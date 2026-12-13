@@ -64,6 +64,7 @@
   let api = $derived(new AuthApiClient(apiUrl, apiToken));
   let ws: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectSeq = 0;
 
   function notify(text: string, isError = false) {
     toast = { text, err: isError };
@@ -90,7 +91,8 @@
     }
   }
 
-  function connectWs() {
+  async function connectWs() {
+    const seq = ++connectSeq;
     if (ws) {
       ws.close();
       ws = null;
@@ -98,8 +100,23 @@
     if (reconnectTimer) clearTimeout(reconnectTimer);
     authFailed = false;
     if (!apiToken) return;
+    let url: string;
     try {
-      const sock = new WebSocket(api.wsUrl());
+      url = await api.createWsUrl();
+    } catch (e) {
+      if (seq !== connectSeq) return;
+      connected = false;
+      if (e instanceof ApiError && e.status === 401) {
+        authFailed = true;
+        notify('The AuthServer rejected the API token. Check it under Logs & Config.', true);
+        return;
+      }
+      reconnectTimer = setTimeout(connectWs, 2000);
+      return;
+    }
+    if (seq !== connectSeq) return;
+    try {
+      const sock = new WebSocket(url);
       ws = sock;
       let opened = false;
       ws.onopen = async () => {

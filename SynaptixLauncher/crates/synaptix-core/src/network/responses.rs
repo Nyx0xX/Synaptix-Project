@@ -13,7 +13,8 @@ pub struct LoginOk {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
-    /// Server flag `m_bOpen`; the list carries no world code, the code is the list position.
+    pub code: u8,
+    /// Server flag `m_bOpen`; for native LoginServer, `code` is the list position.
     pub open: bool,
     pub name: String,
     /// `m_byType` (3 = adult-only per the LoginServer source).
@@ -88,7 +89,7 @@ pub fn parse_world_list(p: &[u8]) -> Vec<World> {
         (0, 0)
     };
     let mut worlds = Vec::new();
-    for _ in 0..count {
+    for idx in 0..count {
         if at + 2 > p.len() {
             break;
         }
@@ -99,7 +100,7 @@ pub fn parse_world_list(p: &[u8]) -> Vec<World> {
         let raw = &p[at + 2..at + 2 + name_len];
         let name: String = raw.iter().map(|&b| char::from(b)).collect();
         let kind = p.get(at + 2 + name_len).copied().unwrap_or(0);
-        worlds.push(World { open: p[at] != 0, name: name.trim_end_matches('\0').to_owned(), kind });
+        worlds.push(World { code: idx, open: p[at] != 0, name: name.trim_end_matches('\0').to_owned(), kind });
         at += 2 + name_len + 1;
     }
     worlds

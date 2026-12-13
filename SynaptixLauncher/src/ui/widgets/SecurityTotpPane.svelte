@@ -21,7 +21,7 @@
     if (!password || busy) return;
     busy = true; err = null; info = null;
     try {
-      setupData = await invoke<TotpSetupReply>('setup_synaptix_2fa', { account, password });
+      setupData = await invoke<TotpSetupReply>('setup_synaptix_2fa', { account, password, totpCode: code.trim() || null });
     } catch (e) { err = t((e as IpcError).code ?? 'error.generic'); }
     finally { busy = false; }
   }

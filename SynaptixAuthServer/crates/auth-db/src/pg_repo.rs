@@ -18,12 +18,13 @@ use crate::repo::{
     ResolvedAccountProfile, SessionLogRecord, UILockUpdateOutcome, MAX_TOKEN_ATTEMPTS,
 };
 
-const MIGRATIONS: [(i32, &str); 5] = [
+const MIGRATIONS: [(i32, &str); 6] = [
     (1, include_str!("../migrations/0001_synaptix_auth.sql")),
     (2, include_str!("../migrations/0002_security_hardening.sql")),
     (3, include_str!("../migrations/0003_ip_blocklist_expires.sql")),
     (4, include_str!("../migrations/0004_account_identity_2fa.sql")),
     (5, include_str!("../migrations/0005_token_attempts_email_unique.sql")),
+    (6, include_str!("../migrations/0006_security_hardening_v2.sql")),
 ];
 
 const PROFILE_SELECT: &str = "SELECT
@@ -337,6 +338,16 @@ impl AuthRepository for PgAuthRepository {
         let staff_expires_at: Option<DateTime<Utc>> = row.get("staff_expires_at");
         let total_log_min: i32 = row.get("total_log_min");
 
+        if !verify_blocking(password, &password_hash).await {
+            let _ = sqlx::query(
+                "UPDATE accounts SET login_failure_cnt = LEAST(login_failure_cnt + 1, 32767) WHERE serial = $1",
+            )
+            .bind(serial_i64)
+            .execute(&self.pool)
+            .await;
+            return Ok(AuthOutcome::WrongPassword);
+        }
+
         if is_staff {
             if let Some(exp) = staff_expires_at {
                 if exp <= Utc::now() {
@@ -346,16 +357,6 @@ impl AuthRepository for PgAuthRepository {
             if grade <= 0 {
                 return Ok(AuthOutcome::Unregistered);
             }
-        }
-
-        if !verify_blocking(password, &password_hash).await {
-            let _ = sqlx::query(
-                "UPDATE accounts SET login_failure_cnt = LEAST(login_failure_cnt + 1, 32767) WHERE serial = $1",
-            )
-            .bind(serial_i64)
-            .execute(&self.pool)
-            .await;
-            return Ok(AuthOutcome::WrongPassword);
         }
 
         let mut chat_lock = false;
@@ -606,9 +607,10 @@ impl AuthRepository for PgAuthRepository {
         hint_answer: &str,
     ) -> Result<UILockUpdateOutcome, DbError> {
         let serial_i64 = i64::from(account_serial);
-        let row = sqlx::query("SELECT enabled FROM account_uilock WHERE account_serial = $1")
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query("SELECT enabled FROM account_uilock WHERE account_serial = $1 FOR UPDATE")
             .bind(serial_i64)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?;
         let Some(row) = row else {
             return Ok(UILockUpdateOutcome::NotFound);
@@ -625,8 +627,9 @@ impl AuthRepository for PgAuthRepository {
         .bind(pw)
         .bind(i16::from(hint_index))
         .bind(hint_answer)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(UILockUpdateOutcome::Success)
     }
 
@@ -638,9 +641,10 @@ impl AuthRepository for PgAuthRepository {
         hint_answer: &str,
     ) -> Result<UILockUpdateOutcome, DbError> {
         let serial_i64 = i64::from(account_serial);
-        let row = sqlx::query("SELECT enabled FROM account_uilock WHERE account_serial = $1")
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query("SELECT enabled FROM account_uilock WHERE account_serial = $1 FOR UPDATE")
             .bind(serial_i64)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?;
         let Some(row) = row else {
             return Ok(UILockUpdateOutcome::NotFound);
@@ -657,8 +661,9 @@ impl AuthRepository for PgAuthRepository {
         .bind(pw)
         .bind(i16::from(hint_index))
         .bind(hint_answer)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(UILockUpdateOutcome::Success)
     }
 
@@ -669,11 +674,12 @@ impl AuthRepository for PgAuthRepository {
         find_pass_fail_cnt: u8,
     ) -> Result<UILockUpdateOutcome, DbError> {
         let serial_i64 = i64::from(account_serial);
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "SELECT enabled, fail_cnt, find_pass_fail_cnt FROM account_uilock WHERE account_serial = $1",
+            "SELECT enabled, fail_cnt, find_pass_fail_cnt FROM account_uilock WHERE account_serial = $1 FOR UPDATE",
         )
         .bind(serial_i64)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
         let Some(row) = row else {
             return Ok(UILockUpdateOutcome::NotFound);
@@ -690,8 +696,9 @@ impl AuthRepository for PgAuthRepository {
         .bind(serial_i64)
         .bind(i16::from(fail_cnt))
         .bind(i16::from(find_pass_fail_cnt))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(UILockUpdateOutcome::Success)
     }
 
@@ -1640,13 +1647,24 @@ impl AuthRepository for PgAuthRepository {
     ) -> Result<(), DbError> {
         let serial_i64 = i64::from(account_serial);
         let ip_str = client_ip.to_string();
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "SELECT id FROM account_tokens
+             WHERE account_serial = $1 AND purpose = $2 AND consumed_at IS NULL
+             FOR UPDATE",
+        )
+        .bind(serial_i64)
+        .bind(purpose)
+        .fetch_all(&mut *tx)
+        .await?;
+
         sqlx::query(
             "UPDATE account_tokens SET consumed_at = NOW()
              WHERE account_serial = $1 AND purpose = $2 AND consumed_at IS NULL",
         )
         .bind(serial_i64)
         .bind(purpose)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
 
         sqlx::query(
@@ -1662,8 +1680,9 @@ impl AuthRepository for PgAuthRepository {
         .bind(target_email)
         .bind(ttl_mins.max(1) as i32)
         .bind(&ip_str)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -1720,6 +1739,18 @@ impl AuthRepository for PgAuthRepository {
         .await?;
         tx.commit().await?;
         Ok(None)
+    }
+
+    async fn revoke_account_tokens(&self, account_serial: u32, purpose: &str) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE account_tokens SET consumed_at = NOW()
+             WHERE account_serial = $1 AND purpose = $2 AND consumed_at IS NULL",
+        )
+        .bind(i64::from(account_serial))
+        .bind(purpose)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn mark_email_verified(&self, account_serial: u32) -> Result<(), DbError> {
@@ -1826,7 +1857,7 @@ impl AuthRepository for PgAuthRepository {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE accounts
-             SET totp_secret = $2, totp_pending_secret = NULL, totp_enabled = TRUE
+             SET totp_secret = $2, totp_pending_secret = NULL, totp_enabled = TRUE, totp_last_step = NULL
              WHERE serial = $1",
         )
         .bind(serial_i64)
@@ -1857,7 +1888,7 @@ impl AuthRepository for PgAuthRepository {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE accounts
-             SET totp_secret = NULL, totp_pending_secret = NULL, totp_enabled = FALSE
+             SET totp_secret = NULL, totp_pending_secret = NULL, totp_enabled = FALSE, totp_last_step = NULL
              WHERE serial = $1",
         )
         .bind(serial_i64)
@@ -1911,5 +1942,19 @@ impl AuthRepository for PgAuthRepository {
             r.get("totp_secret"),
             r.get("totp_pending_secret"),
         ))
+    }
+
+    async fn record_totp_step_if_newer(&self, account_serial: u32, step: u64) -> Result<bool, DbError> {
+        let step_i64 = i64::try_from(step).map_err(|_| DbError::InvalidInput("TOTP step overflow".into()))?;
+        let res = sqlx::query(
+            "UPDATE accounts
+             SET totp_last_step = $2
+             WHERE serial = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
+        )
+        .bind(i64::from(account_serial))
+        .bind(step_i64)
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() > 0)
     }
 }

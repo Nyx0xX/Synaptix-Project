@@ -57,17 +57,24 @@ impl Mailer {
         subject: &str,
         code: Option<&str>,
         body: &str,
-    ) {
+    ) -> Result<(), String> {
         let mut delivered_via = "DEV_OUTBOX".to_owned();
+        let mut smtp_err: Option<String> = None;
 
-        if cfg.enabled && !cfg.host.trim().is_empty() {
-            match self.send_smtp(cfg, to_email, subject, body).await {
-                Ok(()) => {
-                    delivered_via = "SMTP".to_owned();
-                }
-                Err(e) => {
-                    tracing::warn!("SMTP delivery to '{to_email}' failed ({e}); recorded in outbox");
-                    delivered_via = "DEV_OUTBOX (smtp_err)".to_owned();
+        if cfg.enabled {
+            if cfg.host.trim().is_empty() {
+                smtp_err = Some("SMTP enabled but host is empty".to_owned());
+                delivered_via = "SMTP_FAILED".to_owned();
+            } else {
+                match self.send_smtp(cfg, to_email, subject, body).await {
+                    Ok(()) => {
+                        delivered_via = "SMTP".to_owned();
+                    }
+                    Err(e) => {
+                        tracing::warn!("SMTP delivery to '{to_email}' failed ({e})");
+                        smtp_err = Some(e);
+                        delivered_via = "SMTP_FAILED".to_owned();
+                    }
                 }
             }
         }
@@ -79,11 +86,15 @@ impl Mailer {
             account_id: account_id.map(str::to_owned),
             purpose: purpose.to_owned(),
             subject: subject.to_owned(),
-            // A code that really went out by SMTP is a live credential: keep it out of
-            // the outbox log and the admin API. The dev outbox still shows it.
-            code: if delivered_via == "SMTP" { None } else { code.map(str::to_owned) },
-            body: if delivered_via == "SMTP" {
-                "(delivered by SMTP; body not retained)".to_owned()
+            // Whenever SMTP is enabled, never store plaintext OTPs or bodies in the
+            // outbox or JSONL log — even on SMTP error.
+            code: if cfg.enabled { None } else { code.map(str::to_owned) },
+            body: if cfg.enabled {
+                if smtp_err.is_some() {
+                    "(SMTP delivery failed; body redacted)".to_owned()
+                } else {
+                    "(delivered by SMTP; body not retained)".to_owned()
+                }
             } else {
                 body.to_owned()
             },
@@ -110,6 +121,11 @@ impl Mailer {
                     let _ = writeln!(f, "{line}");
                 }
             }
+        }
+
+        match smtp_err {
+            Some(e) => Err(e),
+            None => Ok(()),
         }
     }
 

@@ -6,10 +6,15 @@ param(
     [string]$SqlServer = "127.0.0.1",
     [string]$Database = "RF_World",
     [string]$BackupDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "backups"),
-    [int]$RetentionDays = 14
+    [int]$RetentionDays = 14,
+    [string]$OffHostDir = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Database -notmatch '^[A-Za-z0-9_]+$') {
+    throw "Invalid database name '$Database': only ASCII letters, digits, and underscores are allowed."
+}
 
 New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
@@ -56,6 +61,13 @@ if ($RetentionDays -gt 0) {
     Get-ChildItem -LiteralPath $BackupDir -File | Where-Object {
         ($_.Name -like "rf_world_*.bak" -or $_.Name -like "rf_world_*.bak.sha256") -and $_.LastWriteTime -lt $cutoff
     } | Remove-Item -Force
+}
+
+if (-not [string]::IsNullOrWhiteSpace($OffHostDir)) {
+    New-Item -ItemType Directory -Force -Path $OffHostDir | Out-Null
+    Copy-Item -LiteralPath $outFile -Destination $OffHostDir -Force
+    Copy-Item -LiteralPath $hashFile -Destination $OffHostDir -Force
+    Write-Warning "Off-host copy written to '$OffHostDir'. Ensure this destination is encrypted at rest."
 }
 
 $size = (Get-Item -LiteralPath $outFile).Length

@@ -1,7 +1,6 @@
 //! `synaptix-authd` — Cross-platform headless unified RF Online 4.15 AuthServer daemon.
 
 use std::fmt as stdfmt;
-use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -331,9 +330,10 @@ async fn serve_legacy_control_listener(engine: Arc<AuthEngine>, listener: TcpLis
     loop {
         match listener.accept().await {
             Ok((mut stream, peer)) => {
-                let ipv4 = match peer.ip() {
-                    IpAddr::V4(v4) => v4,
-                    IpAddr::V6(v6) => v6.to_ipv4_mapped().unwrap_or(Ipv4Addr::UNSPECIFIED),
+                let Some(ipv4) = auth_core::firewall::ip_to_ipv4_strict(peer.ip()) else {
+                    tracing::warn!("Dropped native IPv6 Legacy Control connection from {peer}");
+                    drop(stream);
+                    continue;
                 };
                 if !engine.firewall.is_zone_ip_allowed(ipv4) {
                     tracing::warn!("Dropped unauthorized Legacy Control connection from {peer}");

@@ -194,19 +194,28 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
         .route("/api/v1/launcher-hub/config", put(api_put_launcher_hub))
         .route("/api/v1/launcher-hub/keygen", post(api_keygen_launcher_hub))
         .route("/api/v1/logs", get(api_recent_logs))
-        .route("/ws/v1/live", get(ws_live))
+        .route("/api/v1/ws/ticket", post(api_issue_ws_ticket))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&engine),
             bearer_auth_middleware,
         ));
 
+    let metrics_route = Router::new()
+        .route("/metrics", get(prometheus_metrics))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&engine),
+            metrics_auth_middleware,
+        ));
+
+    let sec_state = Arc::new(ApiSecurityState::default());
+
     Router::new()
         .route("/healthz", get(healthz))
-        .route("/metrics", get(prometheus_metrics))
         .route("/patches/*path", get(serve_patch_file))
         .route("/launcher/race-online.json", get(launcher_race_online))
         .route("/launcher/remote.json", get(launcher_remote_json))
         .route("/launcher/remote.json.sig", get(launcher_remote_sig))
+        .route("/ws/v1/live", get(ws_live))
         .route("/api/v1/client/login", post(api_client_login))
         .route("/api/v1/client/register", post(api_client_register))
         .route("/api/v1/client/change-password", post(api_client_change_password))
@@ -226,43 +235,158 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
         .route("/api/v1/client/select-world", post(api_client_select_world))
         .route("/api/v1/client/logout", post(api_client_logout))
         .merge(protected)
+        .merge(metrics_route)
+        .layer(Extension(sec_state))
         .layer(Extension(shutdown))
         .layer(cors)
         .with_state(engine)
 }
 
+#[derive(Default)]
+struct ApiSecurityState {
+    ws_tickets: std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    auth_401_fails: std::sync::Mutex<std::collections::HashMap<IpAddr, (std::time::Instant, u32)>>,
+}
+
+impl ApiSecurityState {
+    fn issue_ws_ticket(&self) -> String {
+        use rand::RngCore;
+        let mut bytes = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut bytes);
+        let ticket = hex::encode(bytes);
+        let now = std::time::Instant::now();
+        let mut map = self.ws_tickets.lock().unwrap();
+        map.retain(|_, exp| *exp > now);
+        map.insert(ticket.clone(), now + Duration::from_secs(30));
+        ticket
+    }
+
+    fn consume_ws_ticket(&self, ticket: &str) -> bool {
+        let now = std::time::Instant::now();
+        let mut map = self.ws_tickets.lock().unwrap();
+        map.retain(|_, exp| *exp > now);
+        map.remove(ticket).is_some_and(|exp| exp > now)
+    }
+
+    fn record_401_and_check_limit(&self, ip: IpAddr) -> bool {
+        let now = std::time::Instant::now();
+        let mut map = self.auth_401_fails.lock().unwrap();
+        map.retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(60));
+        let entry = map.entry(ip).or_insert((now, 0));
+        if now.duration_since(entry.0) >= Duration::from_secs(60) {
+            *entry = (now, 0);
+        }
+        entry.1 += 1;
+        entry.1 > 20
+    }
+}
+
 #[derive(Deserialize)]
-struct TokenQuery {
-    token: Option<String>,
+struct WsTicketQuery {
+    ticket: Option<String>,
+}
+
+fn is_bot_allowed_route(method: &Method, path: &str) -> bool {
+    matches!(
+        (method, path),
+        (&Method::GET, "/api/v1/overview")
+            | (&Method::GET, "/api/v1/accounts/resolve")
+            | (&Method::POST, "/api/v1/accounts/link-code/request")
+            | (&Method::POST, "/api/v1/accounts/link-code/confirm")
+            | (&Method::GET, "/api/v1/launcher-hub")
+    )
+}
+
+fn record_bearer_auth_failure(
+    engine: &AuthEngine,
+    sec_state: &ApiSecurityState,
+    connect: Option<ConnectInfo<SocketAddr>>,
+    headers: &HeaderMap,
+    path: &str,
+) -> StatusCode {
+    let ip = extract_client_ip(engine, connect, headers)
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    engine.events.push_audit(
+        "API_AUTH_FAIL",
+        None,
+        Some(ip.to_string()),
+        format!("Unauthorized bearer request to {path}"),
+    );
+    if sec_state.record_401_and_check_limit(ip) {
+        StatusCode::TOO_MANY_REQUESTS
+    } else {
+        StatusCode::UNAUTHORIZED
+    }
 }
 
 async fn bearer_auth_middleware(
     State(engine): State<Arc<AuthEngine>>,
-    Query(q): Query<TokenQuery>,
+    Extension(sec_state): Extension<Arc<ApiSecurityState>>,
+    connect: Option<ConnectInfo<SocketAddr>>,
     req: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    let expected = engine.config.read().security.api_bearer_token.clone();
-    let header_tok = req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(str::trim);
-
-    // `?token=` exists only because browsers cannot set headers on a WebSocket
-    // upgrade; everywhere else a token in the URL would leak into logs and history.
-    let query_tok = if req.uri().path() == "/ws/v1/live" {
-        q.token.as_deref()
-    } else {
-        None
+    let (admin_tok, bot_tok) = {
+        let sec = &engine.config.read().security;
+        (sec.api_bearer_token.clone(), sec.bot_bearer_token.clone())
     };
-    let provided = header_tok.or(query_tok);
-    match provided {
-        Some(tok) if !expected.is_empty() && constant_time_eq(tok.as_bytes(), expected.as_bytes()) => {
-            Ok(next.run(req).await)
+    let provided = extract_bearer_token(req.headers());
+    let path = req.uri().path().to_owned();
+    let method = req.method().clone();
+
+    let authorized = match provided {
+        Some(tok) if !admin_tok.is_empty() && constant_time_eq(tok.as_bytes(), admin_tok.as_bytes()) => {
+            true
         }
-        _ => Err(StatusCode::UNAUTHORIZED),
+        Some(tok)
+            if !bot_tok.is_empty()
+                && constant_time_eq(tok.as_bytes(), bot_tok.as_bytes())
+                && is_bot_allowed_route(&method, &path) =>
+        {
+            true
+        }
+        _ => false,
+    };
+
+    if authorized {
+        Ok(next.run(req).await)
+    } else {
+        Err(record_bearer_auth_failure(&engine, &sec_state, connect, req.headers(), &path))
+    }
+}
+
+async fn metrics_auth_middleware(
+    State(engine): State<Arc<AuthEngine>>,
+    Extension(sec_state): Extension<Arc<ApiSecurityState>>,
+    connect: Option<ConnectInfo<SocketAddr>>,
+    req: Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let (admin_tok, metrics_tok) = {
+        let sec = &engine.config.read().security;
+        (sec.api_bearer_token.clone(), sec.metrics_bearer_token.clone())
+    };
+    let provided = extract_bearer_token(req.headers());
+    let authorized = match provided {
+        Some(tok) if !metrics_tok.is_empty() && constant_time_eq(tok.as_bytes(), metrics_tok.as_bytes()) => {
+            true
+        }
+        Some(tok) if !admin_tok.is_empty() && constant_time_eq(tok.as_bytes(), admin_tok.as_bytes()) => {
+            true
+        }
+        _ => false,
+    };
+
+    if authorized {
+        Ok(next.run(req).await)
+    } else {
+        Err(record_bearer_auth_failure(
+            &engine,
+            &sec_state,
+            connect,
+            req.headers(),
+            "/metrics",
+        ))
     }
 }
 
@@ -536,7 +660,7 @@ async fn api_world_max_users(
     let Some(w) = worlds.iter_mut().find(|w| w.code == code) else {
         return Err(StatusCode::NOT_FOUND);
     };
-    w.max_users = body.max_users.clamp(1, 4032);
+    w.max_users = body.max_users.clamp(1, auth_config::MAX_WORLD_USERS);
     Ok(Json(serde_json::json!({ "ok": true, "max_users": w.max_users })))
 }
 
@@ -788,40 +912,70 @@ async fn api_activate_premium(
     Ok(Json(profile))
 }
 
-fn extract_client_ipv4(
+fn invalid_xff_response() -> Response {
+    json_error(
+        StatusCode::BAD_REQUEST,
+        "account.invalid_forwarded_for",
+        "Invalid X-Forwarded-For header",
+    )
+}
+
+pub(crate) fn extract_client_ip(
     engine: &AuthEngine,
     connect: Option<ConnectInfo<SocketAddr>>,
     headers: &HeaderMap,
-) -> Ipv4Addr {
+) -> Result<IpAddr, Response> {
     let peer = connect
-        .map(|c| match c.0.ip() {
-            IpAddr::V4(v4) => v4,
-            IpAddr::V6(v6) => v6.to_ipv4_mapped().unwrap_or(Ipv4Addr::LOCALHOST),
-        })
-        .unwrap_or(Ipv4Addr::LOCALHOST);
+        .map(|c| auth_core::firewall::normalize_ip(c.0.ip()))
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
 
     let trusted_nets = engine.config.read().parsed_trusted_proxy_cidrs();
-    let is_trusted = |ip: Ipv4Addr| trusted_nets.iter().any(|net| net.contains(&IpAddr::V4(ip)));
+    let is_trusted = |ip: IpAddr| trusted_nets.iter().any(|net| net.contains(&ip));
 
     if !is_trusted(peer) {
-        return peer;
+        return Ok(peer);
     }
-    // Walk X-Forwarded-For from the right: each trusted proxy appends the address it
-    // saw, so the first untrusted entry from the right is the real client. Anything
-    // further left was supplied by that client and proves nothing.
-    let hops: Vec<Ipv4Addr> = headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
-        .filter_map(|s| s.trim().parse::<Ipv4Addr>().ok())
-        .collect();
-    hops.iter()
-        .rev()
-        .copied()
-        .find(|ip| !is_trusted(*ip))
-        .or_else(|| hops.first().copied())
-        .unwrap_or(peer)
+
+    // Walk X-Forwarded-For right-to-left: parse every hop as IpAddr (fail-closed on
+    // invalid hops), normalize IPv4-mapped IPv6, and stop at the first non-trusted-proxy IP.
+    let xff_values: Vec<_> = headers.get_all("x-forwarded-for").iter().collect();
+    if xff_values.is_empty() {
+        return Ok(peer);
+    }
+
+    let mut last_trusted: Option<IpAddr> = None;
+    for val in xff_values.iter().rev() {
+        let s = val.to_str().map_err(|_| invalid_xff_response())?;
+        for raw_hop in s.rsplit(',') {
+            let trimmed = raw_hop.trim();
+            if trimmed.is_empty() {
+                return Err(invalid_xff_response());
+            }
+            let parsed = trimmed.parse::<IpAddr>().map_err(|_| invalid_xff_response())?;
+            let ip = auth_core::firewall::normalize_ip(parsed);
+            if !is_trusted(ip) {
+                return Ok(ip);
+            }
+            last_trusted = Some(ip);
+        }
+    }
+
+    Ok(last_trusted.unwrap_or(peer))
+}
+
+pub(crate) fn extract_client_ipv4(
+    engine: &AuthEngine,
+    connect: Option<ConnectInfo<SocketAddr>>,
+    headers: &HeaderMap,
+) -> Result<Ipv4Addr, Response> {
+    let ip = extract_client_ip(engine, connect, headers)?;
+    auth_core::firewall::ip_to_ipv4_strict(ip).ok_or_else(|| {
+        json_error(
+            StatusCode::FORBIDDEN,
+            "account.ipv6_unsupported",
+            "Native IPv6 client addresses are not supported on this endpoint",
+        )
+    })
 }
 
 fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
@@ -859,7 +1013,10 @@ async fn api_client_login(
     headers: HeaderMap,
     Json(body): Json<ClientLoginReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     match engine
         .http_client_login(&body.account_id, &body.password, body.totp_code.as_deref(), ip)
         .await
@@ -885,7 +1042,10 @@ async fn api_client_register(
     headers: HeaderMap,
     Json(body): Json<ClientRegisterReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     if !engine.firewall.is_ip_allowed(ip) {
         return (
             StatusCode::FORBIDDEN,
@@ -941,7 +1101,7 @@ async fn api_client_register(
                     .is_ok()
                 {
                     let smtp_cfg = engine.config.read().smtp.clone();
-                    engine
+                    if let Err(e) = engine
                         .mailer
                         .send_code_email(
                             &smtp_cfg,
@@ -954,7 +1114,11 @@ async fn api_client_register(
                                 "Welcome to Synaptix RF Online!\nYour email verification code is: {otp}\nValid for 15 minutes."
                             ),
                         )
-                        .await;
+                        .await
+                    {
+                        tracing::warn!("Registration verification email failed for '{}': {e}", body.account_id.trim());
+                        let _ = engine.repo.revoke_account_tokens(serial, "EMAIL_VERIFY").await;
+                    }
                 }
             }
             engine.events.push_audit(
@@ -1001,7 +1165,10 @@ async fn api_client_change_password(
     headers: HeaderMap,
     Json(body): Json<ClientChangePasswordReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let acc = match authorize_account(
         &engine,
         &body.account_id,
@@ -1051,7 +1218,10 @@ async fn api_client_reset_pin(
     headers: HeaderMap,
     Json(body): Json<ClientResetPinReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let acc = match authorize_account(
         &engine,
         &body.account_id,
@@ -1351,11 +1521,12 @@ async fn api_ban_ip(
     State(engine): State<Arc<AuthEngine>>,
     Json(body): Json<IpReq>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let ip: Ipv4Addr = body
+    let ip: IpAddr = body
         .ip
         .trim()
         .parse()
-        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid IPv4".into()))?;
+        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid IP address".into()))?;
+    let ip = auth_core::firewall::normalize_ip(ip);
     engine.firewall.ban_ip(ip);
     engine.events.push_audit("FIREWALL_BAN_IP", None, Some(ip.to_string()), format!("Blocked IP {ip}"));
     Ok(Json(engine.firewall_snapshot()))
@@ -1365,11 +1536,12 @@ async fn api_unban_ip(
     State(engine): State<Arc<AuthEngine>>,
     Json(body): Json<IpReq>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let ip: Ipv4Addr = body
+    let ip: IpAddr = body
         .ip
         .trim()
         .parse()
-        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid IPv4".into()))?;
+        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid IP address".into()))?;
+    let ip = auth_core::firewall::normalize_ip(ip);
     engine.firewall.unban_ip(ip);
     engine.events.push_audit("FIREWALL_UNBAN_IP", None, Some(ip.to_string()), format!("Unblocked IP {ip}"));
     Ok(Json(engine.firewall_snapshot()))
@@ -1385,8 +1557,8 @@ fn parse_cidr_input(s: &str) -> Result<IpNet, (StatusCode, String)> {
     if let Ok(net) = t.parse::<IpNet>() {
         return Ok(net);
     }
-    if let Ok(ip) = t.parse::<Ipv4Addr>() {
-        return Ok(IpNet::from(std::net::IpAddr::V4(ip)));
+    if let Ok(ip) = t.parse::<IpAddr>() {
+        return Ok(IpNet::from(auth_core::firewall::normalize_ip(ip)));
     }
     Err((StatusCode::BAD_REQUEST, "Invalid IP or CIDR".into()))
 }
@@ -1647,10 +1819,47 @@ async fn api_recent_logs(
     Json(engine.recent_logs(q.limit.unwrap_or(200).min(1000)))
 }
 
+async fn api_issue_ws_ticket(Extension(sec_state): Extension<Arc<ApiSecurityState>>) -> impl IntoResponse {
+    let ticket = sec_state.issue_ws_ticket();
+    Json(serde_json::json!({ "ticket": ticket, "expires_in": 30 }))
+}
+
 async fn ws_live(
     State(engine): State<Arc<AuthEngine>>,
+    Extension(sec_state): Extension<Arc<ApiSecurityState>>,
+    connect: Option<ConnectInfo<SocketAddr>>,
+    headers: HeaderMap,
+    Query(q): Query<WsTicketQuery>,
     ws: WebSocketUpgrade,
-) -> impl IntoResponse {
+) -> Response {
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        let allowed = engine
+            .config
+            .read()
+            .security
+            .cors_allowed_origins
+            .iter()
+            .any(|o| o.trim().eq_ignore_ascii_case(origin.trim()));
+        if !allowed {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+
+    let admin_tok = engine.config.read().security.api_bearer_token.clone();
+    let header_ok = extract_bearer_token(&headers)
+        .is_some_and(|tok| !admin_tok.is_empty() && constant_time_eq(tok.as_bytes(), admin_tok.as_bytes()));
+    let ticket_ok = q
+        .ticket
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .is_some_and(|t| sec_state.consume_ws_ticket(t));
+
+    if !header_ok && !ticket_ok {
+        return record_bearer_auth_failure(&engine, &sec_state, connect, &headers, "/ws/v1/live")
+            .into_response();
+    }
+
     ws.on_upgrade(move |socket| handle_ws_live(engine, socket))
 }
 

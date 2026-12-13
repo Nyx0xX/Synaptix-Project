@@ -19,8 +19,15 @@ pub fn url_allowed(url: &str) -> bool {
 }
 
 fn get(url: &str, limit: u64) -> Option<Vec<u8>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .max_redirects(0)
+        .build()
+        .into();
     let mut response = agent.get(url).call().ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
     response.body_mut().with_config().limit(limit).read_to_vec().ok()
 }
 
@@ -50,14 +57,21 @@ pub fn fetch_file(url: &str, limit: u64) -> Option<Vec<u8>> {
         log::warn!("[Fetch] refusing non-HTTPS url");
         return None;
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(FILE_TIMEOUT)).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(FILE_TIMEOUT))
+        .max_redirects(0)
+        .build()
+        .into();
     let mut response = agent.get(url).call().ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
     response.body_mut().with_config().limit(limit).read_to_vec().ok()
 }
 
 /// Plain text body for the race-online counts (decorative data, parsed defensively).
 pub fn fetch_status_text(url: &str) -> Option<String> {
-    if !url.to_ascii_lowercase().starts_with("http") {
+    if !url_allowed(url) {
         return None;
     }
     String::from_utf8(get(url, MAX_STATUS_BYTES)?).ok()
@@ -125,5 +139,20 @@ mod tests {
     fn oversize_body_is_refused() {
         let base = serve(vec![("/big", vec![b'x'; 20 * 1024])], 1);
         assert!(fetch_status_text(&format!("{base}/big")).is_none());
+    }
+
+    #[test]
+    fn status_text_refuses_non_https_remote_and_redirects() {
+        assert!(fetch_status_text("http://example.com/online.txt").is_none());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf);
+                let _ = write!(s, "HTTP/1.1 302 Found\r\nLocation: http://evil.example/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        assert!(fetch_limited(&format!("{base}/x"), 1024).is_none());
     }
 }

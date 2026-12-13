@@ -1,6 +1,6 @@
 //! Public Login Port (`10001`) async TCP listener (`[21, x]` + `[101, 0]` heartbeat).
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,9 +30,10 @@ pub async fn serve_login_listener(engine: Arc<AuthEngine>, listener: TcpListener
             }
         };
 
-        let ipv4 = match peer.ip() {
-            IpAddr::V4(v4) => v4,
-            IpAddr::V6(v6) => v6.to_ipv4_mapped().unwrap_or(Ipv4Addr::LOCALHOST),
+        let Some(ipv4) = crate::firewall::ip_to_ipv4_strict(peer.ip()) else {
+            tracing::debug!("Rejected native IPv6 login connection from {}", peer.ip());
+            drop(stream);
+            continue;
         };
 
         match engine.firewall.try_acquire(ipv4) {
@@ -61,7 +62,7 @@ async fn handle_login_client(
     let conn_id = engine.next_login_conn_id();
     let framed = Framed::new(stream, RfFrameCodec::new(LOGIN_MAX_FRAME_SIZE));
     let (mut sink, mut stream_rx) = framed.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<RfFrame>();
+    let (tx, mut rx) = mpsc::channel::<RfFrame>(64);
     engine.register_login_sender(conn_id, tx.clone());
     let closer = engine.register_login_closer(conn_id);
 
@@ -123,14 +124,16 @@ async fn handle_login_client(
             Ok(m) => m,
             Err(_) => {
                 engine.firewall.on_malformed_packet(client_ip);
-                let _ = tx.send(encode_login_result(&LoginResultPayload {
+                if tx.try_send(encode_login_result(&LoginResultPayload {
                     ret_code: login_ret::WRONG_ACCOUNT_FORMAT,
                     account_serial: 0,
                     changed_pass: 0,
                     billing_type: 0,
                     is_adult: false,
                     block_reason: String::new(),
-                }));
+                })).is_err() {
+                    break;
+                }
                 continue;
             }
         };
@@ -139,7 +142,9 @@ async fn handle_login_client(
             LoginInbound::CryptKeyRequest => {
                 let key = CryptKey::random();
                 crypt_key = Some(key);
-                let _ = tx.send(encode_crypt_key_inform(key.plus, key.xor));
+                if tx.try_send(encode_crypt_key_inform(key.plus, key.xor)).is_err() {
+                    break;
+                }
             }
             LoginInbound::JoinAccountRequest { enc_id, enc_pw } => {
                 let Some(key) = crypt_key else {
@@ -149,20 +154,28 @@ async fn handle_login_client(
                 let dec_pw = key.decrypt_field(&enc_pw);
                 let (Some(id), Some(pw)) = (decode_cstr_field(&dec_id), decode_cstr_field(&dec_pw))
                 else {
-                    let _ = tx.send(encode_join_result(28));
+                    if tx.try_send(encode_join_result(28)).is_err() {
+                        break;
+                    }
                     continue;
                 };
                 let registration_open = engine.config.read().security.allow_public_registration;
                 if !registration_open || !engine.firewall.try_register(client_ip) {
-                    let _ = tx.send(encode_join_result(1));
+                    if tx.try_send(encode_join_result(1)).is_err() {
+                        break;
+                    }
                     continue;
                 }
                 match engine.repo.create_player_account(&id, &pw, true, client_ip).await {
                     Ok(_) => {
-                        let _ = tx.send(encode_join_result(0));
+                        if tx.try_send(encode_join_result(0)).is_err() {
+                            break;
+                        }
                     }
                     Err(_) => {
-                        let _ = tx.send(encode_join_result(1));
+                        if tx.try_send(encode_join_result(1)).is_err() {
+                            break;
+                        }
                     }
                 }
             }
@@ -179,14 +192,16 @@ async fn handle_login_client(
                 let dec_pw = key.decrypt_field(&enc_pw);
                 let (Some(id), Some(pw)) = (decode_cstr_field(&dec_id), decode_cstr_field(&dec_pw))
                 else {
-                    let _ = tx.send(encode_login_result(&LoginResultPayload {
+                    if tx.try_send(encode_login_result(&LoginResultPayload {
                         ret_code: login_ret::WRONG_ACCOUNT_FORMAT,
                         account_serial: 0,
                         changed_pass: 0,
                         billing_type: 0,
                         is_adult: false,
                         block_reason: String::new(),
-                    }));
+                    })).is_err() {
+                        break;
+                    }
                     continue;
                 };
 
@@ -194,7 +209,9 @@ async fn handle_login_client(
                 if id.starts_with('#') {
                     let (challenge_frame, digest) = engine.start_manage_auth();
                     manage_challenge_digest = Some(digest);
-                    let _ = tx.send(challenge_frame);
+                    if tx.try_send(challenge_frame).is_err() {
+                        break;
+                    }
                     continue;
                 }
 
@@ -206,16 +223,22 @@ async fn handle_login_client(
                     authed_serial = Some(ser);
                     overlap_pending = None;
                 }
-                let _ = tx.send(reply);
+                if tx.try_send(reply).is_err() {
+                    break;
+                }
             }
             LoginInbound::WorldListRequest { .. } => {
                 let Some(serial) = authed_serial else {
-                    let _ = tx.send(encode_world_list_error(3));
+                    if tx.try_send(encode_world_list_error(3)).is_err() {
+                        break;
+                    }
                     continue;
                 };
                 engine.touch_session(serial);
                 if world_list_sent {
-                    let _ = tx.send(encode_world_list_error(31));
+                    if tx.try_send(encode_world_list_error(31)).is_err() {
+                        break;
+                    }
                     continue;
                 }
                 world_list_sent = true;
@@ -224,26 +247,32 @@ async fn handle_login_client(
                     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                 }
                 let worlds = engine.build_world_list();
-                let _ = tx.send(encode_world_list(&worlds));
+                if tx.try_send(encode_world_list(&worlds)).is_err() {
+                    break;
+                }
             }
             LoginInbound::SelectWorldRequest { world_index } => {
                 let Some(serial) = authed_serial else {
                     continue;
                 };
                 if !world_list_sent {
-                    let _ = tx.send(auth_proto::login_wire::encode_select_world_result(
+                    if tx.try_send(auth_proto::login_wire::encode_select_world_result(
                         32,
                         [0; 4],
                         0,
                         [0; 4],
-                    ));
+                    )).is_err() {
+                        break;
+                    }
                     continue;
                 }
                 let (reply, ok) = engine.handle_select_world(serial, world_index).await;
                 if ok {
                     handed_off = true;
                 }
-                let _ = tx.send(reply);
+                if tx.try_send(reply).is_err() {
+                    break;
+                }
             }
             LoginInbound::PushCloseRequest {
                 enc_id,
@@ -266,11 +295,15 @@ async fn handle_login_client(
                     .handle_push_close(client_ip, &id, &pw, account_serial)
                     .await;
                 overlap_pending = None;
-                let _ = tx.send(reply);
+                if tx.try_send(reply).is_err() {
+                    break;
+                }
             }
             LoginInbound::ManageAuthRequest { digest } => {
                 if let Some(expected) = manage_challenge_digest.take() {
-                    let _ = tx.send(engine.verify_manage_auth(&expected, &digest));
+                    if tx.try_send(engine.verify_manage_auth(&expected, &digest)).is_err() {
+                        break;
+                    }
                 }
             }
             LoginInbound::Unknown { .. } => {

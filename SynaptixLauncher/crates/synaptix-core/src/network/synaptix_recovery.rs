@@ -83,3 +83,46 @@ pub fn verify_email(
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn recovery_rejects_remote_http_and_forwards_trimmed_fields() {
+        assert_eq!(forgot_password("http://remote.example", "alice", None).unwrap_err().code, "auth.invalidUrl");
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !raw.windows(4).any(|w| w == b"\r\n\r\n") && raw.len() < 16 * 1024 {
+                    let Ok(n) = s.read(&mut buf) else { break };
+                    if n == 0 { break; }
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                if let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4) {
+                    let cl = String::from_utf8_lossy(&raw[..end]).lines()
+                        .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.trim().parse::<usize>().ok()))
+                        .unwrap_or(0);
+                    while raw.len() < end + cl {
+                        let Ok(n) = s.read(&mut buf) else { break };
+                        if n == 0 { break; }
+                        raw.extend_from_slice(&buf[..n]);
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&raw).into_owned());
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+            }
+        });
+        verify_email(&base, " alice ", " 123456 ").unwrap();
+        let req = rx.recv().unwrap();
+        assert!(req.contains(r#""account_id":"alice""#));
+        assert!(req.contains(r#""code":"123456""#));
+    }
+}

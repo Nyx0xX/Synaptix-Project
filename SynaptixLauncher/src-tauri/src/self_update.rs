@@ -1,10 +1,13 @@
-//! Applies a launcher update offered by the verified remote config: download and check the new
-//! exe, swap it in by renaming, start it and exit. The new copy is started with `--updated` so it
-//! waits for this process to release the single-instance lock (see `single_instance`).
+//! Applies a launcher update offered by the verified remote config: stage download in
+//! admin-only `%ProgramData%\SynaptixLauncher\staging`, verify handle + SHA-256, swap in,
+//! re-verify the installed exe on an open handle, start it and exit.
+use std::path::Path;
 use std::process::Command;
 
 use synaptix_core::config::remote::RemoteConfig;
-use synaptix_core::self_update::{download, new_path, swap, wanted};
+use synaptix_core::self_update::{
+    cleanup, install_verified, stage_download, staging_dir, verify_handle, wanted,
+};
 use tauri::AppHandle;
 
 pub const UPDATED_FLAG: &str = "--updated";
@@ -16,21 +19,32 @@ pub fn apply_if_offered(app: &AppHandle, cfg: &RemoteConfig) {
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
-    let new = new_path(&exe);
-    log::info!("[Update] launcher {current} -> {}: downloading", offer.version);
-    if let Err(e) = download(offer, &new) {
-        log::warn!("[Update] not installed: {e}");
-        let _ = std::fs::remove_file(&new);
-        return;
-    }
-    if let Err(e) = swap(&exe, &new) {
+    let staging = staging_dir();
+    log::info!("[Update] launcher {current} -> {}: staging download", offer.version);
+    let staged = match stage_download(offer, &staging) {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("[Update] not staged: {e}");
+            return;
+        }
+    };
+    if let Err(e) = install_verified(&exe, &staged, &staging, offer) {
         log::warn!("[Update] could not replace the launcher: {e}");
-        let _ = std::fs::remove_file(&new);
+        let _ = std::fs::remove_file(&staged);
+        cleanup(&exe);
         return;
     }
+    let _ = std::fs::remove_file(&staged);
+    let exe_dir = exe.parent().unwrap_or(Path::new("."));
+    let _verified_guard = match verify_handle(&exe, exe_dir, offer.size, &offer.sha256) {
+        Ok(h) => h,
+        Err(e) => {
+            log::warn!("[Update] post-swap handle verification failed: {e}");
+            return;
+        }
+    };
     log::info!("[Update] installed {}, restarting", offer.version);
-    // The path now holds the new exe; this elevated process hands its rights to the child.
-    match Command::new(&exe).arg(UPDATED_FLAG).current_dir(exe.parent().unwrap_or(std::path::Path::new("."))).spawn() {
+    match Command::new(&exe).arg(UPDATED_FLAG).current_dir(exe_dir).spawn() {
         Ok(_) => app.exit(0),
         Err(e) => log::warn!("[Update] installed but the restart failed: {e}"),
     }

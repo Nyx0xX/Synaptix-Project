@@ -499,3 +499,276 @@ async fn orphaned_closing_for_push_session_is_reaped() {
     let (reply, _) = engine.handle_login(2, ip, "test2", "test2").await;
     assert_eq!(reply.payload[0], 0, "the account can sign in again");
 }
+
+// ---- Security Audit v2 Regressions ------------------------------------------
+
+#[tokio::test]
+async fn ipv6_xff_and_native_ipv6_rejected() {
+    let (engine, _repo) = make_engine(|cfg| {
+        cfg.security.max_auth_attempts_per_min = 2;
+    });
+    let api = serve_api(&engine).await;
+
+    // 1. Invalid X-Forwarded-For hop fails closed (400) instead of falling back to 127.0.0.1
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("not-an-ip"),
+        Some(r#"{"account_id":"test1","password":"wrong"}"#),
+    )
+    .await;
+    assert_eq!(st, 400);
+
+    // 2. Non-mapped native IPv6 in XFF is rejected on IPv4-only paths (403)
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("2001:db8::1"),
+        Some(r#"{"account_id":"test1","password":"wrong"}"#),
+    )
+    .await;
+    assert_eq!(st, 403);
+
+    // 3. IPv4-mapped IPv6 in XFF is normalized to IPv4 and tracked per normalized IP
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("::ffff:198.51.100.7, ::ffff:127.0.0.1"),
+        Some(r#"{"account_id":"test1","password":"wrong"}"#),
+    )
+    .await;
+    assert_eq!(st, 401);
+
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("198.51.100.7"),
+        Some(r#"{"account_id":"test1","password":"wrong"}"#),
+    )
+    .await;
+    assert_eq!(st, 401);
+
+    // 3rd attempt from normalized 198.51.100.7 is banned
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("::ffff:198.51.100.7"),
+        Some(r#"{"account_id":"test1","password":"test1"}"#),
+    )
+    .await;
+    assert_eq!(st, 429);
+
+    // 4. ::1 in XFF maps to 127.0.0.1 and is allowed
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("::1"),
+        Some(r#"{"account_id":"test1","password":"test1"}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+}
+
+#[tokio::test]
+async fn two_fa_enforced_on_set_birthday_and_email_send_verify() {
+    let (engine, repo) = make_engine(|_| {});
+    let serial = repo
+        .create_player_account_ex("twofauser", "PassWord123", Some("twofa@example.com"), true, Ipv4Addr::LOCALHOST)
+        .await
+        .unwrap();
+    let secret = auth_crypto::totp::generate_totp_secret();
+    let enc = engine.encrypt_totp_secret(serial, &secret).unwrap();
+    repo.enable_totp(serial, &enc, &[sha256_hex("BACKUP-01")]).await.unwrap();
+    let api = serve_api(&engine).await;
+
+    // Without totp_code, both endpoints must reject
+    let (st, j) = req(
+        api,
+        "POST",
+        "/api/v1/client/profile/birthday",
+        None,
+        None,
+        Some(r#"{"account_id":"twofauser","password":"PassWord123","birth_date":"1995-05-05"}"#),
+    )
+    .await;
+    assert_eq!(st, 401);
+    assert_eq!(j["code"], "login.2fa_required");
+
+    let (st, j) = req(
+        api,
+        "POST",
+        "/api/v1/client/email/send-verify",
+        None,
+        None,
+        Some(r#"{"account_id":"twofauser","password":"PassWord123"}"#),
+    )
+    .await;
+    assert_eq!(st, 401);
+    assert_eq!(j["code"], "login.2fa_required");
+
+    // With valid totp_code (using backup code so step isn't consumed across the two calls)
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/profile/birthday",
+        None,
+        None,
+        Some(r#"{"account_id":"twofauser","password":"PassWord123","birth_date":"1995-05-05","totp_code":"BACKUP-01"}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let code = totp_code(&secret, now).unwrap();
+    let body = format!(
+        r#"{{"account_id":"twofauser","password":"PassWord123","totp_code":"{code}"}}"#
+    );
+    let (st, _) = req(api, "POST", "/api/v1/client/email/send-verify", None, None, Some(&body)).await;
+    assert_eq!(st, 200);
+}
+
+#[tokio::test]
+async fn scoped_tokens_and_ws_ticket_origin_check() {
+    let (engine, _repo) = make_engine(|cfg| {
+        cfg.security.bot_bearer_token = "bot-scoped-token-123".into();
+        cfg.security.metrics_bearer_token = "metrics-scoped-token-456".into();
+    });
+    let api = serve_api(&engine).await;
+
+    // Bot token can read overview, cannot access admin-only logs/shutdown
+    let (st, _) = req(api, "GET", "/api/v1/overview", Some("bot-scoped-token-123"), None, None).await;
+    assert_eq!(st, 200);
+    let (st, _) = req(api, "GET", "/api/v1/logs", Some("bot-scoped-token-123"), None, None).await;
+    assert_eq!(st, 401);
+
+    // /metrics requires metrics or admin token
+    let (st, _) = req(api, "GET", "/metrics", None, None, None).await;
+    assert_eq!(st, 401);
+    let (st, _) = req(api, "GET", "/metrics", Some("bot-scoped-token-123"), None, None).await;
+    assert_eq!(st, 401);
+    let (st, _) = req(api, "GET", "/metrics", Some("metrics-scoped-token-456"), None, None).await;
+    assert_eq!(st, 200);
+
+    // Issue one-time WS ticket
+    let (st, j) = req(api, "POST", "/api/v1/ws/ticket", Some(ADMIN), None, None).await;
+    assert_eq!(st, 200);
+    let ticket = j["ticket"].as_str().unwrap().to_owned();
+
+    // Disallowed Origin is rejected with 403
+    let mut s = TcpStream::connect(api).await.unwrap();
+    let ws_bad_origin = format!(
+        "GET /ws/v1/live?ticket={ticket} HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    );
+    s.write_all(ws_bad_origin.as_bytes()).await.unwrap();
+    let mut buf = [0u8; 256];
+    let n = s.read(&mut buf).await.unwrap();
+    let head = String::from_utf8_lossy(&buf[..n]);
+    assert!(head.starts_with("HTTP/1.1 403"), "unexpected head: {head}");
+
+    // Valid ticket + allowed Origin succeeds (101 Switching Protocols)
+    let mut s2 = TcpStream::connect(api).await.unwrap();
+    let ws_ok = format!(
+        "GET /ws/v1/live?ticket={ticket} HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1:5175\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    );
+    s2.write_all(ws_ok.as_bytes()).await.unwrap();
+    let n2 = s2.read(&mut buf).await.unwrap();
+    let head2 = String::from_utf8_lossy(&buf[..n2]);
+    assert!(head2.starts_with("HTTP/1.1 101"), "unexpected head: {head2}");
+
+    // Reusing the same one-time ticket fails (401)
+    let mut s3 = TcpStream::connect(api).await.unwrap();
+    s3.write_all(ws_ok.as_bytes()).await.unwrap();
+    let n3 = s3.read(&mut buf).await.unwrap();
+    let head3 = String::from_utf8_lossy(&buf[..n3]);
+    assert!(head3.starts_with("HTTP/1.1 401"), "unexpected head: {head3}");
+}
+
+#[tokio::test]
+async fn max_users_clamped_to_2532() {
+    let (engine, _repo) = make_engine(|_| {});
+    let api = serve_api(&engine).await;
+    let (st, j) = req(
+        api,
+        "POST",
+        "/api/v1/worlds/0/max-users",
+        Some(ADMIN),
+        None,
+        Some(r#"{"max_users": 9999}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(j["max_users"], 2532);
+}
+
+#[tokio::test]
+async fn persistent_totp_last_step_prevents_replay_across_engines() {
+    let (engine1, repo) = make_engine(|_| {});
+    repo.create_player_account_ex("replayu", "PassWord123", None, true, Ipv4Addr::LOCALHOST)
+        .await
+        .unwrap();
+    let api1 = serve_api(&engine1).await;
+
+    let (st, setup_j) = req(
+        api1,
+        "POST",
+        "/api/v1/client/2fa/setup",
+        None,
+        None,
+        Some(r#"{"account_id":"replayu","password":"PassWord123"}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+    let secret = setup_j["secret"].as_str().unwrap().to_owned();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let code = totp_code(&secret, now).unwrap();
+
+    let (st, _) = req(
+        api1,
+        "POST",
+        "/api/v1/client/2fa/confirm",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"replayu","password":"PassWord123","code":"{code}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    // Replaying the same code on a brand-new AuthEngine sharing the same repo must fail
+    let mut cfg2 = engine1.config.read().clone();
+    cfg2.security.api_bearer_token = ADMIN.into();
+    let engine2 = AuthEngine::new(cfg2, Arc::clone(&repo) as Arc<dyn AuthRepository>);
+    let api2 = serve_api(&engine2).await;
+    let (st, j) = req(
+        api2,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"replayu","password":"PassWord123","totp_code":"{code}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 401);
+    assert_eq!(j["code"], "login.2fa_reused");
+}

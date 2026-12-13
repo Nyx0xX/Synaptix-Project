@@ -209,6 +209,9 @@ New-NetFirewallRule -DisplayName "Synaptix-Allow-Login-10001" `
 New-NetFirewallRule -DisplayName "Synaptix-Allow-ZoneServer-27780" `
   -Direction Inbound -Protocol TCP -LocalPort 27780 -Action Allow -Profile Any
 
+New-NetFirewallRule -DisplayName "Synaptix-Allow-ModSyncServer-10005" `
+  -Direction Inbound -Protocol TCP -LocalPort 10005 -Action Allow -Profile Any
+
 New-NetFirewallRule -DisplayName "Synaptix-Allow-HTTPS-443" `
   -Direction Inbound -Protocol TCP -LocalPort 443 -Action Allow -Profile Any
 
@@ -244,7 +247,7 @@ Complete every item below before opening external login traffic:
 - [ ] **Ed25519 Key Backup (`Initialize/launcher_ed25519.key`):** Copy `Initialize/launcher_ed25519.key` to encrypted offline storage. Losing this private key breaks launcher manifest signature verification for all deployed clients.
 - [ ] **Discord Bot & Ticket Bridge (`discord_rfo_bot.env`, `discord-bot/guild_state.json`):** Back up both files securely (never commit `discord_rfo_bot.env`) and verify the Ticket HTTP Bridge remains bound exclusively to `127.0.0.1:28085`.
 - [ ] **Live Operations & E2E Verification (`Synaptix-Manager.bat`, `ops/Test-LiveE2E.ps1`):** Use `Synaptix-Manager.bat` for 1-click live monitoring/control, and run `.\ops\Test-LiveE2E.ps1` (27 live checks) before opening external traffic.
-- [ ] **Windows Scheduled Tasks (`ops/Install-VpsTasks.ps1`):** Run `.\ops\Install-VpsTasks.ps1` as Administrator to register:
+- [ ] **Windows Scheduled Tasks (`ops/Install-VpsTasks.ps1`):** Create a dedicated low-privilege local service account (e.g. `.\synaptix-svc`) with `"Log on as a batch job"` and write access to the AuthServer and PostgreSQL data directories (`SYSTEM` is rejected). Run `.\ops\Install-VpsTasks.ps1 -RunAsUser .\synaptix-svc` as Administrator (or register PostgreSQL as a native service with `pg_ctl register` and pass `-SkipPostgresTask`) to register:
   - `Synaptix-PostgreSQL17` (at startup)
   - `Synaptix-AuthServer` (at startup)
   - `Synaptix-DiscordBot` (at startup)
@@ -296,7 +299,7 @@ Rotating this key invalidates **every installed launcher** until a build with th
 
 ## 6. Backup and Restore
 
-`ops/Invoke-PgBackup.ps1` and `ops/Invoke-WorldBackup.ps1` write to `backups/` with a `.sha256` file and prune after 14 days. The dumps contain password hashes, 2FA secrets and emails, and they sit on the same disk as the server: copy them off the machine (encrypted) on a schedule. `backups/` is git-ignored.
+`ops/Invoke-PgBackup.ps1` and `ops/Invoke-WorldBackup.ps1` write to `backups/` with a `.sha256` file and prune after 14 days. The dumps contain password hashes, 2FA secrets and emails, and they sit on the same disk as the server: pass `-OffHostDir <encrypted-share-or-volume>` to copy backups off the machine onto encrypted storage (BitLocker, age, or AES-256) on a schedule. Pass `-IncludeKeyAndBotData` to `ops/Invoke-PgBackup.ps1` to also archive `Initialize/launcher_ed25519.key` and `discord-bot/data/` (encrypt the resulting `secrets_bundle_*.zip` before storing off-host). `backups/` is git-ignored.
 
 ### 6.1 Restore the auth database (PostgreSQL)
 

@@ -769,7 +769,8 @@ async fn api_wave2_ban_kick_db_blocks_reset_pin_metrics_patches_announce_e2e() {
     }
 
     // 4. Prometheus /metrics
-    let (st, metrics_body) = http_req(api_addr, "GET", "/metrics", None, None).await;
+    let metrics_tok = engine.config.read().security.api_bearer_token.clone();
+    let (st, metrics_body) = http_req(api_addr, "GET", "/metrics", Some(&metrics_tok), None).await;
     assert_eq!(st, 200);
     for needle in [
         "synaptix_online_players 12",

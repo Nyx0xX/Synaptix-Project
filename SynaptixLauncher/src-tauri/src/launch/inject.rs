@@ -69,6 +69,8 @@ pub fn inject(target: &Suspended, dll: &Path) -> Result<(), LaunchError> {
         }
         let thread = OwnedHandle(thread);
         if WaitForSingleObject(thread.raw(), WAIT_MS) != WAIT_OBJECT_0 {
+            // Leave the remote buffer allocated if the loader thread may still be reading it.
+            std::mem::forget(remote);
             return Err(LaunchError::Message("the injected library did not finish loading in time"));
         }
         let mut code = 0u32;

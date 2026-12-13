@@ -498,6 +498,9 @@ pub trait AuthRepository: Send + Sync {
         token_hash: &str,
     ) -> Result<Option<Option<String>>, DbError>;
 
+    /// Marks any unconsumed tokens for `(account_serial, purpose)` as consumed/revoked.
+    async fn revoke_account_tokens(&self, account_serial: u32, purpose: &str) -> Result<(), DbError>;
+
     async fn mark_email_verified(&self, account_serial: u32) -> Result<(), DbError>;
 
     async fn update_email_verified(
@@ -537,4 +540,8 @@ pub trait AuthRepository: Send + Sync {
         &self,
         account_serial: u32,
     ) -> Result<(bool, Option<String>, Option<String>), DbError>;
+
+    /// Atomically records `step` as the last accepted TOTP 30-second step if and only if
+    /// no equal or newer step has been recorded yet. Returns `true` if accepted.
+    async fn record_totp_step_if_newer(&self, account_serial: u32, step: u64) -> Result<bool, DbError>;
 }

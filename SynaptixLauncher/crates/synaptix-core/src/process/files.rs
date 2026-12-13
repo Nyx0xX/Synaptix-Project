@@ -1,7 +1,9 @@
 //! Writes `System\DefaultSet.tmp` so the game never reads a half-written file.
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+use super::safe_fs;
 
 pub const DEFAULT_SET_RELATIVE: [&str; 2] = ["System", "DefaultSet.tmp"];
 
@@ -23,11 +25,14 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 fn write_inner(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
+        safe_fs::reject_reparse_point(dir)?;
     }
+    safe_fs::reject_reparse_point(path)?;
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".new");
     let tmp = PathBuf::from(tmp);
-    let result = File::create(&tmp).and_then(|mut f| {
+    safe_fs::reject_reparse_point(&tmp)?;
+    let result = safe_fs::open_write_no_reparse(&tmp, true, false, true).and_then(|mut f| {
         f.write_all(bytes)?;
         f.sync_all()
     });

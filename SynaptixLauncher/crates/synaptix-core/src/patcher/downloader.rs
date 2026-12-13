@@ -1,11 +1,13 @@
 //! Streams one file to `<name>.part`, resumes an interrupted part with a Range request,
 //! verifies size and hash, and only then renames over the target (R-B2). A half-downloaded
 //! or tampered file therefore never replaces a good one.
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+use crate::process::safe_fs;
 
 use super::hasher;
 use super::manifest::Entry;
@@ -23,6 +25,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_recv_response(Some(Duration::from_secs(15)))
+        .max_redirects(0)
         .build()
         .into()
 }
@@ -31,8 +34,11 @@ fn agent() -> ureq::Agent {
 pub fn download(url: &str, dest: &Path, entry: &Entry, cancel: &AtomicBool, on_bytes: &dyn Fn(u64)) -> Result<(), PatchError> {
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir).map_err(|e| PatchError::io(&e))?;
+        safe_fs::reject_reparse_point(dir).map_err(|e| PatchError::io(&e))?;
     }
+    safe_fs::reject_reparse_point(dest).map_err(|e| PatchError::io(&e))?;
     let part = part_path(dest);
+    safe_fs::reject_reparse_point(&part).map_err(|e| PatchError::io(&e))?;
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if have >= entry.size {
         let _ = fs::remove_file(&part);
@@ -47,12 +53,7 @@ pub fn download(url: &str, dest: &Path, entry: &Entry, cancel: &AtomicBool, on_b
     if !resumed {
         have = 0;
     }
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .append(resumed)
-        .truncate(!resumed)
-        .open(&part)
+    let mut file = safe_fs::open_write_no_reparse(&part, true, resumed, !resumed)
         .map_err(|e| PatchError::io(&e))?;
     on_bytes(have);
     let mut written = have;

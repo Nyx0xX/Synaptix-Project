@@ -157,10 +157,10 @@ pub struct AccountSession {
     pub login_time_str: String,
     pub password_plain: Zeroizing<String>,
     pub uilock: u8,
-    pub uilock_pw: String,
+    pub uilock_pw: Zeroizing<String>,
     pub uilock_failcnt: u8,
     pub uilock_hint_index: u8,
-    pub uilock_hint_answer: String,
+    pub uilock_hint_answer: Zeroizing<String>,
     pub uilock_find_pass_fail_cnt: u8,
     pub connected_at: Instant,
     pub last_activity: Instant,
@@ -184,7 +184,9 @@ pub struct WorldSlot {
     pub cora_users: u32,
     pub accretia_users: u32,
     pub last_ping: Option<Instant>,
-    pub tx: Option<mpsc::UnboundedSender<RfFrame>>,
+    pub conn_id: Option<u64>,
+    pub closer: Option<Arc<Notify>>,
+    pub tx: Option<mpsc::Sender<RfFrame>>,
 }
 
 impl From<&WorldEntryConfig> for WorldSlot {
@@ -195,7 +197,7 @@ impl From<&WorldEntryConfig> for WorldSlot {
             db_ip: world.db_ip.clone(),
             db_name: world.db_name.clone(),
             world_type: world.world_type,
-            max_users: world.max_users,
+            max_users: world.max_users.clamp(1, auth_config::MAX_WORLD_USERS),
             open: false,
             service: false,
             run_mode: 0,
@@ -205,6 +207,8 @@ impl From<&WorldEntryConfig> for WorldSlot {
             cora_users: 0,
             accretia_users: 0,
             last_ping: None,
+            conn_id: None,
+            closer: None,
             tx: None,
         }
     }
@@ -293,11 +297,11 @@ pub struct AuthEngine {
 
     pub sessions_by_serial: RwLock<HashMap<u32, AccountSession>>,
     pub http_sessions: RwLock<HashMap<String, HttpClientSession>>,
-    pub login_senders: RwLock<HashMap<u64, mpsc::UnboundedSender<RfFrame>>>,
+    pub login_senders: RwLock<HashMap<u64, mpsc::Sender<RfFrame>>>,
     login_closers: RwLock<HashMap<u64, Arc<Notify>>>,
     pub worlds: RwLock<Vec<WorldSlot>>,
     pending_trans: Mutex<HashMap<u32, oneshot::Sender<u8>>>,
-    totp_last_step: Mutex<HashMap<u32, u64>>,
+    totp_key: [u8; 32],
     db_health_cache: Mutex<Option<(Instant, DbHealth)>>,
 }
 
@@ -307,10 +311,15 @@ impl AuthEngine {
     }
 
     pub fn with_config_path(
-        cfg: AuthServerConfig,
+        mut cfg: AuthServerConfig,
         repo: Arc<dyn AuthRepository>,
         config_path: Option<PathBuf>,
     ) -> Arc<Self> {
+        cfg.ensure_api_token();
+        cfg.ensure_totp_key();
+        let totp_key = cfg
+            .resolve_totp_key()
+            .unwrap_or_else(|e| panic!("Cannot start: invalid TOTP encryption key: {e}"));
         let firewall = TrafficGuard::new(&cfg.security, &[]);
         let key_material = if cfg.server.account_key_path.trim().is_empty() {
             AccountKeyMaterial::embedded_fallback()
@@ -371,7 +380,7 @@ impl AuthEngine {
             login_closers: RwLock::new(HashMap::new()),
             worlds: RwLock::new(worlds),
             pending_trans: Mutex::new(HashMap::new()),
-            totp_last_step: Mutex::new(HashMap::new()),
+            totp_key,
             db_health_cache: Mutex::new(None),
         });
         engine
@@ -384,8 +393,48 @@ impl AuthEngine {
         self.next_conn_id.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub fn register_login_sender(&self, conn_id: u64, tx: mpsc::UnboundedSender<RfFrame>) {
+    pub fn register_login_sender(&self, conn_id: u64, tx: mpsc::Sender<RfFrame>) {
         self.login_senders.write().insert(conn_id, tx);
+    }
+
+    pub fn try_send_login(&self, conn_id: u64, frame: RfFrame) -> bool {
+        let tx = self.login_senders.read().get(&conn_id).cloned();
+        let Some(tx) = tx else {
+            return false;
+        };
+        match tx.try_send(frame) {
+            Ok(()) => true,
+            Err(_) => {
+                tracing::warn!("Disconnecting slow/closed login connection {conn_id}");
+                self.login_senders.write().remove(&conn_id);
+                self.close_login_conn(conn_id);
+                false
+            }
+        }
+    }
+
+    pub fn try_send_world(&self, world_code: u8, frame: RfFrame) -> bool {
+        let (tx, closer) = {
+            let worlds = self.worlds.read();
+            match worlds.iter().find(|w| w.code == world_code) {
+                Some(w) => (w.tx.clone(), w.closer.clone()),
+                None => (None, None),
+            }
+        };
+        let Some(tx) = tx else {
+            return false;
+        };
+        match tx.try_send(frame) {
+            Ok(()) => true,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                tracing::warn!("Disconnecting slow ZoneServer for world {world_code}");
+                if let Some(c) = closer {
+                    c.notify_waiters();
+                }
+                false
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => false,
+        }
     }
 
     pub fn unregister_login_sender(&self, conn_id: u64) {
@@ -486,6 +535,22 @@ impl AuthEngine {
         }
     }
 
+    pub fn encrypt_totp_secret(
+        &self,
+        account_serial: u32,
+        plaintext_b32: &str,
+    ) -> Result<String, auth_crypto::CryptoError> {
+        auth_crypto::totp::encrypt_totp_secret(&self.totp_key, account_serial, plaintext_b32)
+    }
+
+    pub fn decrypt_totp_secret(
+        &self,
+        account_serial: u32,
+        stored: &str,
+    ) -> Result<String, auth_crypto::CryptoError> {
+        auth_crypto::totp::decrypt_totp_secret(&self.totp_key, account_serial, stored)
+    }
+
     /// Second-factor check for an account that already passed `verify_credentials`.
     /// Accounts without 2FA pass. A TOTP code is accepted once; `allow_backup`
     /// additionally accepts (and consumes) a one-time backup code.
@@ -504,19 +569,26 @@ impl AuthEngine {
             return Err(SecondFactorError::Required);
         }
         let now_secs = chrono::Utc::now().timestamp().max(0) as u64;
-        let step = acc
+        let decrypted_secret = acc
             .totp_secret
+            .as_deref()
+            .and_then(|s| self.decrypt_totp_secret(acc.account_serial, s).ok());
+        let step = decrypted_secret
             .as_deref()
             .and_then(|sec| auth_crypto::totp::verify_totp_step(sec, code, now_secs, 1));
         if let Some(step) = step {
-            let mut used = self.totp_last_step.lock();
-            if used.get(&acc.account_serial).is_some_and(|last| *last >= step) {
-                return Err(SecondFactorError::Reused);
+            match self
+                .repo
+                .record_totp_step_if_newer(acc.account_serial, step)
+                .await
+            {
+                Ok(true) => {
+                    self.firewall.on_account_success(&acc.account_id);
+                    return Ok(());
+                }
+                Ok(false) => return Err(SecondFactorError::Reused),
+                Err(_) => return Err(SecondFactorError::Invalid),
             }
-            used.insert(acc.account_serial, step);
-            drop(used);
-            self.firewall.on_account_success(&acc.account_id);
-            return Ok(());
         }
         if allow_backup {
             let hash = auth_crypto::totp::sha256_hex(&code.to_ascii_uppercase());
@@ -885,17 +957,15 @@ impl AuthEngine {
                 zone_clid,
                 rx,
             } => {
-                let sent = if let Some(tx) = self.world_sender(world_code) {
-                    tx.send(encode_force_close_command(
+                let sent = self.try_send_world(
+                    world_code,
+                    encode_force_close_command(
                         zone_clid,
                         false,
                         1,
                         client_ip.octets(),
-                    ))
-                    .is_ok()
-                } else {
-                    false
-                };
+                    ),
+                );
                 if sent {
                     match tokio::time::timeout(Duration::from_secs(5), rx).await {
                         Ok(Ok(_)) => {
@@ -953,10 +1023,10 @@ impl AuthEngine {
             login_time_str: acc.login_time_str,
             password_plain: acc.password_plain,
             uilock: acc.uilock,
-            uilock_pw: acc.uilock_pw,
+            uilock_pw: Zeroizing::new(acc.uilock_pw),
             uilock_failcnt: acc.uilock_failcnt,
             uilock_hint_index: acc.uilock_hint_index,
-            uilock_hint_answer: acc.uilock_hint_answer,
+            uilock_hint_answer: Zeroizing::new(acc.uilock_hint_answer),
             uilock_find_pass_fail_cnt: acc.uilock_find_pass_fail_cnt,
             connected_at: Instant::now(),
             last_activity: Instant::now(),
@@ -998,15 +1068,11 @@ impl AuthEngine {
     fn force_disconnect_session_sync(&self, sess: &AccountSession, push_ip: Ipv4Addr) {
         match &sess.phase {
             SessionPhase::Lobby { login_conn_id } => {
-                if let Some(tx) = self.login_senders.read().get(login_conn_id) {
-                    let _ = tx.send(encode_server_notify(5));
-                }
+                self.try_send_login(*login_conn_id, encode_server_notify(5));
             }
             SessionPhase::HandoverToWorld { login_conn_id, .. } => {
                 if let Some(cid) = login_conn_id {
-                    if let Some(tx) = self.login_senders.read().get(cid) {
-                        let _ = tx.send(encode_server_notify(5));
-                    }
+                    self.try_send_login(*cid, encode_server_notify(5));
                 }
             }
             SessionPhase::InWorld {
@@ -1014,14 +1080,15 @@ impl AuthEngine {
                 zone_clid,
                 ..
             } => {
-                if let Some(tx) = self.world_sender(*world_code) {
-                    let _ = tx.send(encode_force_close_command(
+                self.try_send_world(
+                    *world_code,
+                    encode_force_close_command(
                         *zone_clid,
                         false,
                         1,
                         push_ip.octets(),
-                    ));
-                }
+                    ),
+                );
             }
             SessionPhase::ClosingForPush { .. } => {}
         }
@@ -1113,14 +1180,15 @@ impl AuthEngine {
                 rx,
                 old_ip,
             } => {
-                if let Some(tx) = self.world_sender(world_code) {
-                    let _ = tx.send(encode_force_close_command(
+                self.try_send_world(
+                    world_code,
+                    encode_force_close_command(
                         zone_clid,
                         false,
                         1,
                         pusher_ip.octets(),
-                    ));
-                }
+                    ),
+                );
                 let _ = tokio::time::timeout(Duration::from_secs(15), rx).await;
                 self.sessions_by_serial.write().remove(&account_serial);
                 let _ = self.repo.set_user_online_state(account_serial, false).await;
@@ -1204,7 +1272,10 @@ impl AuthEngine {
             if world.world_type == 3 && !sess.is_adult {
                 return (encode_select_world_result(72, [0; 4], 0, [0; 4]), false);
             }
-            let cur_online = (world.bellato_users + world.cora_users + world.accretia_users)
+            let cur_online = world
+                .bellato_users
+                .saturating_add(world.cora_users)
+                .saturating_add(world.accretia_users)
                 .max(in_world_count);
             if sess.user_code == 0 && cur_online >= world.max_users {
                 return (encode_select_world_result(8, [0; 4], 0, [0; 4]), false);
@@ -1240,10 +1311,10 @@ impl AuthEngine {
                 end_date: WinSystemTime::default(),
                 uilock: sess.uilock,
                 uilock_failcnt: sess.uilock_failcnt,
-                uilock_pw: sess.uilock_pw.clone(),
+                uilock_pw: (*sess.uilock_pw).clone(),
                 account_pw: (*sess.password_plain).clone(),
                 uilock_hint_index: sess.uilock_hint_index,
-                uilock_hint_answer: sess.uilock_hint_answer.clone(),
+                uilock_hint_answer: (*sess.uilock_hint_answer).clone(),
                 uilock_find_pass_fail_cnt: sess.uilock_find_pass_fail_cnt,
                 move_char_serials: [0; 3],
                 tournament_char_serials: [0; 3],
@@ -1258,7 +1329,7 @@ impl AuthEngine {
         let (tx, rx) = oneshot::channel();
         self.pending_trans.lock().insert(inform.gid_global.index, tx);
 
-        if zone_tx.send(encode_trans_account_inform(&inform)).is_err() {
+        if zone_tx.try_send(encode_trans_account_inform(&inform)).is_err() {
             self.pending_trans.lock().remove(&inform.gid_global.index);
             return (encode_select_world_result(29, [0; 4], 0, [0; 4]), false);
         }
@@ -1514,17 +1585,15 @@ impl AuthEngine {
                 zone_clid,
                 rx,
             } => {
-                let sent = self
-                    .world_sender(world_code)
-                    .is_some_and(|tx| {
-                        tx.send(encode_force_close_command(
-                            zone_clid,
-                            false,
-                            1,
-                            client_ip.octets(),
-                        ))
-                        .is_ok()
-                    });
+                let sent = self.try_send_world(
+                    world_code,
+                    encode_force_close_command(
+                        zone_clid,
+                        false,
+                        1,
+                        client_ip.octets(),
+                    ),
+                );
                 if sent {
                     if tokio::time::timeout(Duration::from_secs(5), rx).await.is_err() {
                         self.sessions_by_serial.write().remove(&acc.account_serial);
@@ -1568,10 +1637,10 @@ impl AuthEngine {
             login_time_str: acc.login_time_str,
             password_plain: acc.password_plain,
             uilock: acc.uilock,
-            uilock_pw: acc.uilock_pw,
+            uilock_pw: Zeroizing::new(acc.uilock_pw),
             uilock_failcnt: acc.uilock_failcnt,
             uilock_hint_index: acc.uilock_hint_index,
-            uilock_hint_answer: acc.uilock_hint_answer,
+            uilock_hint_answer: Zeroizing::new(acc.uilock_hint_answer),
             uilock_find_pass_fail_cnt: acc.uilock_find_pass_fail_cnt,
             connected_at: Instant::now(),
             last_activity: Instant::now(),
@@ -1903,7 +1972,7 @@ impl AuthEngine {
         }
     }
 
-    pub fn world_sender(&self, world_code: u8) -> Option<mpsc::UnboundedSender<RfFrame>> {
+    pub fn world_sender(&self, world_code: u8) -> Option<mpsc::Sender<RfFrame>> {
         self.worlds
             .read()
             .iter()
@@ -1951,7 +2020,7 @@ impl AuthEngine {
             w.tx.clone()
         };
         if let Some(tx) = tx {
-            let _ = tx.send(encode_world_service_inform(service));
+            let _ = tx.try_send(encode_world_service_inform(service));
         }
         self.events.push_audit(
             "WORLD_SERVICE",
@@ -1964,8 +2033,7 @@ impl AuthEngine {
     }
 
     pub fn kick_all_world(&self, world_code: u8) -> bool {
-        if let Some(tx) = self.world_sender(world_code) {
-            let _ = tx.send(encode_world_exit_inform());
+        if self.try_send_world(world_code, encode_world_exit_inform()) {
             self.events.push_audit(
                 "WORLD_KICK_ALL",
                 None,
@@ -1979,17 +2047,26 @@ impl AuthEngine {
 
     pub fn broadcast_world_msg(&self, world_code: Option<u8>, message: &str) -> usize {
         let frame = encode_world_msg_inform(message);
-        let senders: Vec<mpsc::UnboundedSender<RfFrame>> = {
+        let senders: Vec<(u8, mpsc::Sender<RfFrame>, Option<Arc<Notify>>)> = {
             let worlds = self.worlds.read();
             worlds
                 .iter()
                 .filter(|w| w.open && world_code.map_or(true, |c| w.code == c))
-                .filter_map(|w| w.tx.clone())
+                .filter_map(|w| w.tx.clone().map(|tx| (w.code, tx, w.closer.clone())))
                 .collect()
         };
-        let count = senders.len();
-        for tx in senders {
-            let _ = tx.send(frame.clone());
+        let mut count = 0usize;
+        for (wc, tx, closer) in senders {
+            match tx.try_send(frame.clone()) {
+                Ok(()) => count += 1,
+                Err(mpsc::error::TrySendError::Full(_)) => {
+                    tracing::warn!("Disconnecting slow ZoneServer for world {wc}");
+                    if let Some(c) = closer {
+                        c.notify_waiters();
+                    }
+                }
+                Err(mpsc::error::TrySendError::Closed(_)) => {}
+            }
         }
         self.events.push_audit(
             "WORLD_BROADCAST",
@@ -2043,8 +2120,7 @@ impl AuthEngine {
             ..
         } = sess.phase
         {
-            if let Some(tx) = self.world_sender(world_code) {
-                let _ = tx.send(encode_chat_lock_command(zone_clid, hours));
+            if self.try_send_world(world_code, encode_chat_lock_command(zone_clid, hours)) {
                 self.events.push_audit(
                     "ADMIN_CHAT_MUTE",
                     Some(&sess.account_id),
@@ -2085,7 +2161,10 @@ impl AuthEngine {
                     .values()
                     .filter(|s| matches!(s.phase, SessionPhase::InWorld { world_code, .. } if world_code == w.code))
                     .count() as u32;
-                let race_sum = w.bellato_users + w.cora_users + w.accretia_users;
+                let race_sum = w
+                    .bellato_users
+                    .saturating_add(w.cora_users)
+                    .saturating_add(w.accretia_users);
                 let gate = w.configured_gate.or(w.gate);
                 WorldSnapshot {
                     code: w.code,
@@ -2198,13 +2277,13 @@ impl AuthEngine {
     pub async fn shutdown_cleanup(&self) {
         self.external_login_open.store(false, Ordering::Relaxed);
 
-        let senders: Vec<mpsc::UnboundedSender<RfFrame>> = {
+        let senders: Vec<mpsc::Sender<RfFrame>> = {
             let mut map = self.login_senders.write();
             map.drain().map(|(_, tx)| tx).collect()
         };
         let notified_lobby = senders.len();
         for tx in senders {
-            let _ = tx.send(encode_server_notify(5));
+            let _ = tx.try_send(encode_server_notify(5));
         }
 
         let active_serials: Vec<u32> = {

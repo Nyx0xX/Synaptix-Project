@@ -47,7 +47,7 @@ pub async fn list_worlds(state: State<'_, AppState>) -> Result<Vec<WorldDto>, Cm
         .iter()
         .enumerate()
         .map(|(i, w)| WorldDto {
-            id: i as u32,
+            id: u32::from(w.code),
             name: w.name.clone(),
             status: if w.open { "online" } else { "offline" },
             population: session.populations.get(i).copied().unwrap_or(0),

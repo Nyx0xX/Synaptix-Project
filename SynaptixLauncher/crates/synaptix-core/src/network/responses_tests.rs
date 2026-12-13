@@ -63,8 +63,8 @@ fn world_list_parses_entries() {
     assert_eq!(
         w,
         vec![
-            World { open: true, name: "Ether".into(), kind: 0 },
-            World { open: false, name: "Rift".into(), kind: 3 }
+            World { code: 0, open: true, name: "Ether".into(), kind: 0 },
+            World { code: 1, open: false, name: "Rift".into(), kind: 3 }
         ]
     );
 }
@@ -86,7 +86,7 @@ fn world_list_short_layout() {
     assert!(parse_world_list(&[8, 0, 0x15, 0x06, 1, 2, 3, 0]).is_empty());
     // 7 bytes: short layout with an empty-name world.
     let w = parse_world_list(&[7, 0, 0x15, 0x06, 1, 9, 0]);
-    assert_eq!(w, vec![World { open: true, name: String::new(), kind: 0 }]);
+    assert_eq!(w, vec![World { code: 0, open: true, name: String::new(), kind: 0 }]);
 }
 
 #[test]

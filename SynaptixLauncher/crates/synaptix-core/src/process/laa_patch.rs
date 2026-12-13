@@ -1,9 +1,11 @@
 //! Sets the Large-Address-Aware flag in the game executable's PE header (R-A5).
 //! The legacy launcher did this blindly on every start; here the header is validated, the
 //! original is backed up once, and nothing is written when the flag is already set.
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+
+use super::safe_fs;
 
 pub const LAA_FLAG: u16 = 0x0020;
 /// COFF `Characteristics` sits 22 bytes after the `PE\0\0` signature starts.
@@ -30,15 +32,17 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> LaaError + '_ {
 
 /// File offset of the characteristics word, validated against the DOS and PE signatures.
 pub fn characteristics_offset(head: &[u8]) -> Result<usize, LaaError> {
-    if head.len() < 0x40 || &head[..2] != b"MZ" {
+    if head.len() < 0x40 || head.get(..2) != Some(b"MZ") {
         return Err(LaaError::NotPe("missing MZ header"));
     }
     let pe = u32::from_le_bytes([head[0x3C], head[0x3D], head[0x3E], head[0x3F]]) as usize;
     let at = pe.checked_add(CHARACTERISTICS_FROM_PE).ok_or(LaaError::NotPe("bad PE offset"))?;
-    if at + 2 > head.len() {
+    let end = at.checked_add(2).ok_or(LaaError::NotPe("bad PE offset"))?;
+    if end > head.len() {
         return Err(LaaError::NotPe("PE header outside the first 4 KiB"));
     }
-    if &head[pe..pe + 4] != b"PE\0\0" {
+    let pe_end = pe.checked_add(4).ok_or(LaaError::NotPe("bad PE offset"))?;
+    if head.get(pe..pe_end) != Some(b"PE\0\0") {
         return Err(LaaError::NotPe("missing PE signature"));
     }
     Ok(at)
@@ -50,7 +54,7 @@ pub const MACHINE_X64: u16 = 0x8664;
 /// COFF `Machine` field of the executable (`0x14C` = x86, `0x8664` = x64).
 pub fn pe_machine(exe: &Path) -> Result<u16, LaaError> {
     let mut head = vec![0u8; HEADER_WINDOW];
-    let read = File::open(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
+    let read = safe_fs::open_read_no_reparse(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
     head.truncate(read);
     let at = characteristics_offset(&head)? - (CHARACTERISTICS_FROM_PE - 4);
     Ok(u16::from_le_bytes([head[at], head[at + 1]]))
@@ -59,7 +63,7 @@ pub fn pe_machine(exe: &Path) -> Result<u16, LaaError> {
 /// Makes sure `exe` carries the LAA flag; keeps `<exe>.bak` of the untouched original.
 pub fn ensure_laa(exe: &Path) -> Result<LaaState, LaaError> {
     let mut head = vec![0u8; HEADER_WINDOW];
-    let read = File::open(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
+    let read = safe_fs::open_read_no_reparse(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
     head.truncate(read);
     let at = characteristics_offset(&head)?;
     let flags = u16::from_le_bytes([head[at], head[at + 1]]);
@@ -69,10 +73,11 @@ pub fn ensure_laa(exe: &Path) -> Result<LaaState, LaaError> {
     let mut backup = exe.as_os_str().to_owned();
     backup.push(".bak");
     let backup = PathBuf::from(backup);
+    safe_fs::reject_reparse_point(&backup).map_err(io(&backup))?;
     if !backup.exists() {
         fs::copy(exe, &backup).map_err(io(&backup))?;
     }
-    let mut f = OpenOptions::new().write(true).open(exe).map_err(io(exe))?;
+    let mut f = safe_fs::open_write_no_reparse(exe, false, false, false).map_err(io(exe))?;
     f.seek(SeekFrom::Start(at as u64)).map_err(io(exe))?;
     f.write_all(&(flags | LAA_FLAG).to_le_bytes()).map_err(io(exe))?;
     Ok(LaaState::Patched)
@@ -151,5 +156,12 @@ mod tests {
     fn missing_file_is_an_io_error() {
         let dir = tempfile::tempdir().unwrap();
         assert!(matches!(ensure_laa(&dir.path().join("nope")), Err(LaaError::Io { .. })));
+    }
+
+    #[test]
+    fn checked_offset_rejects_overflow_values() {
+        let mut pe = fake_pe(0);
+        pe[0x3C..0x40].copy_from_slice(&0xFFFF_FFFEu32.to_le_bytes());
+        assert!(characteristics_offset(&pe).is_err());
     }
 }

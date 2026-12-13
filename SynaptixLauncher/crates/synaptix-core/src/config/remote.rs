@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::rollback;
 use crate::patcher::signature;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +54,8 @@ pub struct RemoteConfig {
     pub forgot_url: Option<String>,
     pub launcher_version: Option<String>,
     pub launcher_update: Option<LauncherUpdate>,
+    pub revision: u64,
+    pub expires_at: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,16 +68,21 @@ pub enum Source {
 /// Verifies, then parses. The signature covers the exact bytes received.
 pub fn parse_signed(json: &[u8], sig_hex: &str, key_hex: &str) -> Result<RemoteConfig, String> {
     signature::verify_hex(json, sig_hex.trim(), key_hex).map_err(|e| e.to_string())?;
-    serde_json::from_slice(json).map_err(|e| format!("remote config is not valid: {e}"))
+    let cfg: RemoteConfig = serde_json::from_slice(json).map_err(|e| format!("remote config is not valid: {e}"))?;
+    rollback::check_expiry(cfg.expires_at, rollback::now_unix())?;
+    Ok(cfg)
 }
 
 const JSON_FILE: &str = "remote.json";
 const SIG_FILE: &str = "remote.sig";
+const REV_FILE: &str = "remote.rev";
 
 fn read_cache(dir: &Path, key_hex: &str) -> Option<RemoteConfig> {
     let json = std::fs::read(dir.join(JSON_FILE)).ok()?;
     let sig = std::fs::read_to_string(dir.join(SIG_FILE)).ok()?;
-    parse_signed(&json, &sig, key_hex).ok()
+    let cfg = parse_signed(&json, &sig, key_hex).ok()?;
+    rollback::check_revision(cfg.revision, rollback::load_floor(&dir.join(REV_FILE))).ok()?;
+    Some(cfg)
 }
 
 fn write_cache(dir: &Path, json: &[u8], sig_hex: &str) {
@@ -90,8 +98,12 @@ fn write_cache(dir: &Path, json: &[u8], sig_hex: &str) {
 /// verification is logged and discarded in favour of the cache; the cache is re-verified on
 /// every read, so tampering with it on disk has the same effect.
 pub fn resolve(fetched: Option<(Vec<u8>, String)>, cache_dir: &Path, key_hex: &str) -> (RemoteConfig, Source) {
+    let floor_path = cache_dir.join(REV_FILE);
     if let Some((json, sig)) = fetched {
-        match parse_signed(&json, &sig, key_hex) {
+        match parse_signed(&json, &sig, key_hex).and_then(|cfg| {
+            rollback::enforce(cfg.revision, cfg.expires_at, &floor_path, rollback::now_unix())?;
+            Ok(cfg)
+        }) {
             Ok(cfg) => {
                 write_cache(cache_dir, &json, sig.trim());
                 return (cfg, Source::Fresh);
@@ -160,5 +172,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (cfg, src) = resolve(None, dir.path(), &"00".repeat(32));
         assert_eq!((src, cfg), (Source::Defaults, RemoteConfig::default()));
+    }
+
+    #[test]
+    fn rollback_and_expired_configs_are_rejected() {
+        let key = SigningKey::from_bytes(&[3; 32]);
+        let pubkey = hex(&key.verifying_key().to_bytes());
+        let dir = tempfile::tempdir().unwrap();
+        let v5 = r#"{"revision":5,"expires_at":4102444800,"theme":"v5"}"#;
+        assert_eq!(resolve(Some(signed(&key, v5)), dir.path(), &pubkey).1, Source::Fresh);
+        let v4 = r#"{"revision":4,"expires_at":4102444800,"theme":"v4"}"#;
+        let (cfg, src) = resolve(Some(signed(&key, v4)), dir.path(), &pubkey);
+        assert_eq!((src, cfg.theme.as_deref()), (Source::Cache, Some("v5")));
+        let expired = r#"{"revision":6,"expires_at":1,"theme":"old"}"#;
+        assert_eq!(resolve(Some(signed(&key, expired)), dir.path(), &pubkey).1, Source::Cache);
     }
 }

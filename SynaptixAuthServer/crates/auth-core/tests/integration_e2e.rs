@@ -287,7 +287,7 @@ async fn traffic_guard_drops_malformed_and_bans_ip() {
     assert!(engine.firewall.on_malformed_packet(bad_ip)); // 3rd strike -> temp ban
     assert!(engine.firewall.try_acquire(bad_ip).is_err());
     assert!(engine.firewall.is_zone_ip_allowed(Ipv4Addr::LOCALHOST));
-    assert!(!engine.firewall.is_zone_ip_allowed(IpAddr::V4(bad_ip).to_string().parse().unwrap()));
+    assert!(!engine.firewall.is_zone_ip_allowed(IpAddr::V4(bad_ip).to_string().parse::<IpAddr>().unwrap()));
 }
 
 #[tokio::test]
@@ -429,4 +429,114 @@ async fn same_ip_in_world_reconnect_waits_for_zone_logout() {
         assert!(matches!(s.phase, SessionPhase::Lobby { login_conn_id: 601 }));
         assert_ne!(s.gid_global, old_gid);
     }
+}
+
+#[tokio::test]
+async fn smtp_failure_redacts_otp_and_returns_err() {
+    let engine = make_test_engine();
+    let mut smtp = engine.config.read().smtp.clone();
+    smtp.enabled = true;
+    smtp.host = "127.0.0.1".into();
+    smtp.port = 1; // closed port -> SMTP error
+    smtp.outbox_log_path = String::new();
+
+    let res = engine
+        .mailer
+        .send_code_email(
+            &smtp,
+            "player@example.com",
+            Some("test1"),
+            "EMAIL_VERIFY",
+            "Verify",
+            Some("654321"),
+            "Your code is 654321",
+        )
+        .await;
+    assert!(res.is_err());
+
+    let entries = engine.mailer.recent_outbox(5);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].code, None);
+    assert!(!entries[0].body.contains("654321"));
+}
+
+#[test]
+fn aead_totp_encrypt_decrypt_aad_and_legacy_compat() {
+    let engine = make_test_engine();
+    let plain = "JBSWY3DPEHPK3PXP";
+    let enc = engine.encrypt_totp_secret(42, plain).unwrap();
+    assert!(enc.starts_with("enc:v1:"));
+    assert!(!enc.contains(plain));
+
+    // Correct AAD decrypts
+    assert_eq!(engine.decrypt_totp_secret(42, &enc).unwrap(), plain);
+    // Wrong account_serial AAD fails
+    assert!(engine.decrypt_totp_secret(43, &enc).is_err());
+    // Legacy unencrypted row is read transparently
+    assert_eq!(engine.decrypt_totp_secret(42, plain).unwrap(), plain);
+}
+
+#[tokio::test]
+async fn stale_zoneserver_disconnect_does_not_clobber_new_connection() {
+    let engine = make_test_engine();
+    let (_login_addr, zone_addr) = spawn_listeners(Arc::clone(&engine)).await;
+
+    // 1. ZoneServer A connects and opens world 0
+    let mut z1 = Framed::new(
+        TcpStream::connect(zone_addr).await.unwrap(),
+        RfFrameCodec::new(65535),
+    );
+    let mut open_payload = vec![0u8; 70];
+    open_payload[0..33].copy_from_slice(&write_cstr::<33>("RF NOVUS"));
+    open_payload[34..38].copy_from_slice(&[127, 0, 0, 1]);
+    open_payload[38..70].copy_from_slice(&HASH_VERIFY);
+    z1.send(RfFrame::new(TYPE_ACCOUNT, acct_sub::OPEN_WORLD_REQ, open_payload.clone()))
+        .await
+        .unwrap();
+    let r1 = z1.next().await.unwrap().unwrap();
+    assert_eq!((r1.type0, r1.type1), (TYPE_ACCOUNT, acct_sub::OPEN_WORLD_OK));
+
+    let (conn1_id, tx1) = {
+        let worlds = engine.worlds.read();
+        (worlds[0].conn_id, worlds[0].tx.clone().unwrap())
+    };
+
+    // 2. Simulate reaper ping timeout closing world 0 for conn1_id
+    auth_core::zone_listener::cleanup_disconnected_world(&engine, 0, conn1_id, None).await;
+    assert!(!engine.worlds.read()[0].open);
+
+    // 3. ZoneServer B connects and opens world 0
+    let mut z2 = Framed::new(
+        TcpStream::connect(zone_addr).await.unwrap(),
+        RfFrameCodec::new(65535),
+    );
+    z2.send(RfFrame::new(TYPE_ACCOUNT, acct_sub::OPEN_WORLD_REQ, open_payload))
+        .await
+        .unwrap();
+    let r2 = z2.next().await.unwrap().unwrap();
+    assert_eq!(r2.payload[0], 0);
+
+    // 4. Stale disconnect from ZoneServer A must NOT clobber ZoneServer B
+    auth_core::zone_listener::cleanup_disconnected_world(&engine, 0, conn1_id, Some(&tx1)).await;
+    let worlds = engine.worlds.read();
+    assert!(worlds[0].open);
+    assert_ne!(worlds[0].conn_id, conn1_id);
+}
+
+#[test]
+fn population_sums_use_saturating_add() {
+    let engine = make_test_engine();
+    {
+        let mut worlds = engine.worlds.write();
+        worlds[0].open = true;
+        worlds[0].bellato_users = u32::MAX - 1;
+        worlds[0].cora_users = 10;
+        worlds[0].accretia_users = 10;
+    }
+    let counts = engine.race_counts();
+    assert_eq!(counts.bellato, u32::MAX - 1);
+    assert_eq!(counts.cora, 10);
+    assert_eq!(counts.accretia, 10);
+    let snaps = engine.world_snapshots();
+    assert_eq!(snaps[0].online_users, u32::MAX);
 }

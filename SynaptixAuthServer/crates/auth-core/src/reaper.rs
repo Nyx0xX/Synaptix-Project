@@ -72,7 +72,7 @@ pub fn spawn_reaper(engine: Arc<AuthEngine>) -> JoinHandle<()> {
                 for s in removed {
                     if let SessionPhase::Lobby { login_conn_id } = s.phase {
                         if let Some(tx) = engine.login_senders.write().remove(&login_conn_id) {
-                            let _ = tx.send(encode_server_notify(5));
+                            let _ = tx.try_send(encode_server_notify(5));
                         }
                         engine.close_login_conn(login_conn_id);
                     }
@@ -112,7 +112,7 @@ pub fn spawn_reaper(engine: Arc<AuthEngine>) -> JoinHandle<()> {
             }
 
             // 3. Check silent ZoneServers (>120s without [20, 1] Ping)
-            let timed_out_worlds: Vec<u8> = {
+            let timed_out_worlds: Vec<(u8, Option<u64>)> = {
                 let worlds = engine.worlds.read();
                 worlds
                     .iter()
@@ -121,13 +121,13 @@ pub fn spawn_reaper(engine: Arc<AuthEngine>) -> JoinHandle<()> {
                             && w.last_ping
                                 .map_or(false, |t| now.duration_since(t) > Duration::from_secs(120))
                     })
-                    .map(|w| w.code)
+                    .map(|w| (w.code, w.conn_id))
                     .collect()
             };
 
-            for wc in timed_out_worlds {
+            for (wc, conn_id) in timed_out_worlds {
                 tracing::warn!("World {wc} timed out on ping (>120s); closing world");
-                cleanup_disconnected_world(&engine, wc).await;
+                cleanup_disconnected_world(&engine, wc, conn_id, None).await;
             }
 
             // 4. Once a minute, drop idle firewall counters.

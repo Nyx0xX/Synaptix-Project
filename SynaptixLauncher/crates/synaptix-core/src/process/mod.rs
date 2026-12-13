@@ -4,3 +4,4 @@ pub mod bins;
 pub mod default_set;
 pub mod files;
 pub mod laa_patch;
+pub mod safe_fs;

@@ -43,6 +43,9 @@ pub fn sync(cfg: &SyncConfig, cancel: &AtomicBool, emit: &(dyn Fn(Progress) + Sy
     let sig = fetch_limited(&format!("{url}.sig"), 1024).ok_or_else(|| PatchError::Http("manifest signature not reachable".into()))?;
     signature::verify_hex(&body, String::from_utf8_lossy(&sig).trim(), &cfg.public_key_hex)?;
     let manifest = manifest::parse(&body, false)?;
+    let floor_path = cfg.game_dir.join("Synaptix").join("Launcher").join("manifest.rev");
+    crate::config::rollback::enforce(manifest.revision, manifest.expires_at, &floor_path, crate::config::rollback::now_unix())
+        .map_err(PatchError::manifest)?;
 
     let total = manifest.entries.len();
     let outdated = hasher::find_outdated(&cfg.game_dir, &manifest.entries, scheduler::WORKERS, cancel, &|n| {

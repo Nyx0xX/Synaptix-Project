@@ -22,7 +22,7 @@
     if (!password || busy) return;
     busy = true; err = null; info = null;
     try {
-      await invoke('send_synaptix_email_verify', { account, password });
+      await invoke('send_synaptix_email_verify', { account, password, totpCode: profile.totpEnabled ? (totpCode.trim() || null) : null });
       info = t('security.verifySent');
     } catch (e) { err = t((e as IpcError).code ?? 'error.generic'); }
     finally { busy = false; }
@@ -60,7 +60,7 @@
     if (!password || !birthDate.trim() || busy) return;
     busy = true; err = null; info = null;
     try {
-      await invoke('set_synaptix_birthday', { account, password, birthDate: birthDate.trim() });
+      await invoke('set_synaptix_birthday', { account, password, birthDate: birthDate.trim(), totpCode: profile.totpEnabled ? (totpCode.trim() || null) : null });
       info = t('security.birthdaySaved');
       await onUpdated();
     } catch (e) { err = t((e as IpcError).code ?? 'error.generic'); }
@@ -70,14 +70,14 @@
 
 <div class="pane">
   <Input label={t('accountModal.password')} type="password" bind:value={password} maxlength={64} disabled={busy} />
+  {#if profile.totpEnabled}
+    <Input label={t('login.totpCode')} bind:value={totpCode} maxlength={16} disabled={busy} />
+  {/if}
   {#if profile.email && !profile.emailVerified}
     <Button disabled={busy || !password} onclick={resendVerify}>{t('security.resendVerify')}</Button>
   {/if}
   {#if !awaitingConfirm}
     <Input label={t('security.newEmail')} bind:value={newEmail} maxlength={120} disabled={busy} />
-    {#if profile.totpEnabled}
-      <Input label={t('login.totpCode')} bind:value={totpCode} maxlength={16} disabled={busy} />
-    {/if}
     <Button disabled={busy || !password || !newEmail.trim()} onclick={requestEmailChange}>{t('security.changeEmail')}</Button>
   {:else}
     <Input label={t('recoveryModal.code')} bind:value={emailOtp} maxlength={12} disabled={busy} />

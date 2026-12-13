@@ -132,8 +132,8 @@ pub fn import_from_dir(dir: &Path) -> ImportedIniBundle {
                 let max_users = acc
                     .get("World", &format!("MaxUser{i}"))
                     .and_then(|s| s.parse::<u32>().ok())
-                    .unwrap_or(4032)
-                    .min(4032);
+                    .unwrap_or(crate::MAX_WORLD_USERS)
+                    .min(crate::MAX_WORLD_USERS);
                 worlds.push(WorldEntryConfig {
                     code: i as u8,
                     name,

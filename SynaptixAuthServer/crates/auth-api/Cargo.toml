@@ -19,6 +19,8 @@ serde_json.workspace = true
 ipnet.workspace = true
 tracing.workspace = true
 futures.workspace = true
+rand.workspace = true
+hex.workspace = true
 
 [dev-dependencies]
 auth-proto = { path = "../auth-proto" }

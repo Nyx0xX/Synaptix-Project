@@ -69,6 +69,28 @@ export class AuthApiClient {
     return res.json() as Promise<T>;
   }
 
+  async wsTicket(): Promise<string> {
+    const res = await this.request<{ ticket: string }>('/api/v1/ws/ticket', {
+      method: 'POST',
+    });
+    return res.ticket;
+  }
+
+  async createWsUrl(): Promise<string> {
+    const u = this.baseUrl.replace(/^http/i, 'ws');
+    try {
+      const ticket = await this.wsTicket();
+      if (ticket) {
+        return `${u}/ws/v1/live?ticket=${encodeURIComponent(ticket)}`;
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status !== 404) {
+        throw e;
+      }
+    }
+    return `${u}/ws/v1/live?token=${encodeURIComponent(this.token)}`;
+  }
+
   wsUrl(): string {
     const u = this.baseUrl.replace(/^http/i, 'ws');
     return `${u}/ws/v1/live?token=${encodeURIComponent(this.token)}`;

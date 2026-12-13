@@ -35,12 +35,13 @@ pub async fn change_synaptix_password(
     account: String,
     old_password: String,
     new_password: String,
+    totp_code: Option<String>,
 ) -> Result<(), CmdError> {
     validator::validate_for_synaptix_auth(&account, &old_password)?;
     validator::validate_for_synaptix_auth(&account, &new_password)?;
     let api_url = auth_mode::load(&state.exe_dir).api_url;
     tauri::async_runtime::spawn_blocking(move || {
-        synaptix_account::change_password(&api_url, &account, &old_password, &new_password)
+        synaptix_account::change_password(&api_url, &account, &old_password, &new_password, totp_code.as_deref())
             .map_err(|e| CmdError { code: e.code, message: e.message })
     })
     .await
@@ -52,11 +53,12 @@ pub async fn reset_synaptix_pin(
     state: State<'_, AppState>,
     account: String,
     password: String,
+    totp_code: Option<String>,
 ) -> Result<(), CmdError> {
     validator::validate_for_synaptix_auth(&account, &password)?;
     let api_url = auth_mode::load(&state.exe_dir).api_url;
     tauri::async_runtime::spawn_blocking(move || {
-        synaptix_account::reset_game_pin(&api_url, &account, &password)
+        synaptix_account::reset_game_pin(&api_url, &account, &password, totp_code.as_deref())
             .map_err(|e| CmdError { code: e.code, message: e.message })
     })
     .await

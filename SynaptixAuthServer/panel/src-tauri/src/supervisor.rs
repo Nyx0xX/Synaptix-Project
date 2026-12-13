@@ -73,14 +73,18 @@ pub struct LauncherUpdatePublishResult {
     pub sha256: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct PatchManifest {
     schema: u32,
+    #[serde(default)]
+    revision: u64,
     generated: String,
+    #[serde(default)]
+    expires_at: u64,
     files: Vec<PatchManifestEntry>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct PatchManifestEntry {
     path: String,
     size: u64,
@@ -647,15 +651,26 @@ impl DaemonSupervisor {
             });
         }
 
+        let manifest_path = patches_dir.join("manifest.json");
+        let prev_revision = std::fs::read(&manifest_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<PatchManifest>(&bytes).ok())
+            .map(|m| m.revision)
+            .unwrap_or(0);
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let manifest = PatchManifest {
             schema: 2,
+            revision: prev_revision.saturating_add(1),
             generated: format_utc_iso(),
+            expires_at: now_secs.saturating_add(90 * 24 * 3600),
             files: entries,
         };
         let manifest_bytes = serde_json::to_vec_pretty(&manifest)
             .map_err(|e| format!("Failed to serialize manifest: {e}"))?;
 
-        let manifest_path = patches_dir.join("manifest.json");
         std::fs::write(&manifest_path, &manifest_bytes)
             .map_err(|e| format!("Failed to write manifest.json: {e}"))?;
 

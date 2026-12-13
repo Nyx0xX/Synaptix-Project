@@ -20,6 +20,7 @@
   let password = $state('');
   let oldPassword = $state('');
   let newPassword = $state('');
+  let totpCode = $state('');
   let busy = $state(false);
   let errorCode = $state<string | null>(null);
   let successKey = $state<string | null>(null);
@@ -32,6 +33,7 @@
       password = '';
       oldPassword = '';
       newPassword = '';
+      totpCode = '';
       errorCode = null;
       successKey = null;
     }
@@ -80,13 +82,15 @@
         password = '';
         successKey = 'accountModal.registerSuccess';
       } else if (mode === 'resetPin') {
-        await invoke('reset_synaptix_pin', { account: id, password });
+        await invoke('reset_synaptix_pin', { account: id, password, totpCode: totpCode.trim() || null });
         password = '';
+        totpCode = '';
         successKey = 'accountModal.resetPinSuccess';
       } else {
-        await invoke('change_synaptix_password', { account: id, oldPassword, newPassword });
+        await invoke('change_synaptix_password', { account: id, oldPassword, newPassword, totpCode: totpCode.trim() || null });
         oldPassword = '';
         newPassword = '';
+        totpCode = '';
         successKey = 'accountModal.passwordSuccess';
       }
     } catch (err) {
@@ -117,9 +121,11 @@
       <Input label={t('accountModal.password')} bind:value={password} type="password" maxlength={64} disabled={busy} />
     {:else if mode === 'resetPin'}
       <Input label={t('accountModal.password')} bind:value={password} type="password" maxlength={64} disabled={busy} />
+      <Input label={t('login.totpCode')} bind:value={totpCode} maxlength={16} disabled={busy} />
     {:else}
       <Input label={t('accountModal.oldPassword')} bind:value={oldPassword} type="password" maxlength={64} disabled={busy} />
       <Input label={t('accountModal.newPassword')} bind:value={newPassword} type="password" maxlength={64} disabled={busy} />
+      <Input label={t('login.totpCode')} bind:value={totpCode} maxlength={16} disabled={busy} />
     {/if}
     <p class="hint">{t('accountModal.passwordHint')}</p>
 

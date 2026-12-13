@@ -4,8 +4,6 @@ use super::crypto::{encrypt_field, plain_field, CryptKey, FIELD_LEN};
 pub const OP_CRYPT_KEY_REQUEST: [u8; 5] = [0x05, 0x00, 0x15, 0x0C, 0x00];
 pub const OP_SELECT_WORLD: [u8; 8] = [0x08, 0x00, 0x15, 0x05, 0, 0, 0, 0];
 
-/// Client version string that selects the short 17-byte login layout.
-pub const LEGACY_VERSION: &str = "2.2.3.2";
 pub const DEFAULT_VERSION: &str = "4.15";
 
 pub fn crypt_key_request() -> Vec<u8> {
@@ -22,15 +20,9 @@ pub fn enter_world(index: u8) -> Vec<u8> {
 }
 
 /// 57 bytes: header, encrypted user/pass, plain user/pass, trailing zero.
-/// For [`LEGACY_VERSION`] only the encrypted password is sent (17 bytes).
-pub fn login_request(user: &str, pass: &str, key: CryptKey, version: &str) -> Vec<u8> {
+pub fn login_request(user: &str, pass: &str, key: CryptKey, _version: &str) -> Vec<u8> {
     let (user, pass) = (plain_field(user), plain_field(pass));
     let enc_pass = encrypt_field(&pass, key);
-    if version == LEGACY_VERSION {
-        let mut p = vec![17, 0, 0x15, 0x03];
-        p.extend_from_slice(&enc_pass);
-        return p;
-    }
     let mut p = Vec::with_capacity(4 + 4 * FIELD_LEN + 1);
     p.extend_from_slice(&[57, 0, 0x15, 0x03]);
     p.extend_from_slice(&encrypt_field(&user, key));
@@ -65,13 +57,5 @@ mod tests {
         assert_eq!(p[17], (b'p' + 0x11) ^ 0x37);
         assert_eq!(p[56], 0);
         assert!(p[34..43].iter().all(|&b| b == 0));
-    }
-
-    #[test]
-    fn login_legacy_layout_has_only_password() {
-        let p = login_request("user", "pw", KEY, LEGACY_VERSION);
-        assert_eq!(p.len(), 17);
-        assert_eq!(&p[..4], [17, 0, 0x15, 0x03]);
-        assert_eq!(p[4], (b'p' + 0x11) ^ 0x37);
     }
 }

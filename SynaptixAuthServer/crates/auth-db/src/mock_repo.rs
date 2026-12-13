@@ -45,6 +45,7 @@ struct MockUser {
     totp_enabled: bool,
     totp_secret: Option<String>,
     totp_pending_secret: Option<String>,
+    totp_last_step: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +158,7 @@ impl InMemoryAuthRepository {
                 totp_enabled: false,
                 totp_secret: None,
                 totp_pending_secret: None,
+                totp_last_step: None,
             },
         );
         users.insert(
@@ -188,6 +190,7 @@ impl InMemoryAuthRepository {
                 totp_enabled: false,
                 totp_secret: None,
                 totp_pending_secret: None,
+                totp_last_step: None,
             },
         );
         users.insert(
@@ -219,6 +222,7 @@ impl InMemoryAuthRepository {
                 totp_enabled: false,
                 totp_secret: None,
                 totp_pending_secret: None,
+                totp_last_step: None,
             },
         );
 
@@ -572,6 +576,7 @@ impl AuthRepository for InMemoryAuthRepository {
                 totp_enabled: false,
                 totp_secret: None,
                 totp_pending_secret: None,
+                totp_last_step: None,
             },
         );
         Ok(serial)
@@ -629,6 +634,7 @@ impl AuthRepository for InMemoryAuthRepository {
                 totp_enabled: false,
                 totp_secret: None,
                 totp_pending_secret: None,
+                totp_last_step: None,
             },
         );
         Ok(serial)
@@ -1064,6 +1070,16 @@ impl AuthRepository for InMemoryAuthRepository {
         Ok(None)
     }
 
+    async fn revoke_account_tokens(&self, account_serial: u32, purpose: &str) -> Result<(), DbError> {
+        let mut tokens = self.tokens.write();
+        for t in tokens.iter_mut() {
+            if t.account_serial == account_serial && t.purpose == purpose && !t.consumed {
+                t.consumed = true;
+            }
+        }
+        Ok(())
+    }
+
     async fn mark_email_verified(&self, account_serial: u32) -> Result<(), DbError> {
         if let Some(u) = self.users.write().values_mut().find(|u| u.serial == account_serial) {
             u.email_verified = true;
@@ -1143,6 +1159,7 @@ impl AuthRepository for InMemoryAuthRepository {
             u.totp_secret = Some(secret_b32.to_owned());
             u.totp_pending_secret = None;
             u.totp_enabled = true;
+            u.totp_last_step = None;
         }
         self.backup_codes.write().insert(
             account_serial,
@@ -1156,6 +1173,7 @@ impl AuthRepository for InMemoryAuthRepository {
             u.totp_secret = None;
             u.totp_pending_secret = None;
             u.totp_enabled = false;
+            u.totp_last_step = None;
         }
         self.backup_codes.write().remove(&account_serial);
         Ok(())
@@ -1186,5 +1204,17 @@ impl AuthRepository for InMemoryAuthRepository {
             return Err(DbError::NotFound(account_serial.to_string()));
         };
         Ok((u.totp_enabled, u.totp_secret.clone(), u.totp_pending_secret.clone()))
+    }
+
+    async fn record_totp_step_if_newer(&self, account_serial: u32, step: u64) -> Result<bool, DbError> {
+        let mut users = self.users.write();
+        let Some(u) = users.values_mut().find(|u| u.serial == account_serial) else {
+            return Err(DbError::NotFound(account_serial.to_string()));
+        };
+        if u.totp_last_step.is_some_and(|last| last >= step) {
+            return Ok(false);
+        }
+        u.totp_last_step = Some(step);
+        Ok(true)
     }
 }

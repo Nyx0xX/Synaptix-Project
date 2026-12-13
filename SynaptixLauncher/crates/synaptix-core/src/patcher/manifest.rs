@@ -28,6 +28,8 @@ pub struct Entry {
 pub struct Manifest {
     pub entries: Vec<Entry>,
     pub legacy: bool,
+    pub revision: u64,
+    pub expires_at: u64,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +39,10 @@ struct RawManifest {
     #[serde(default)]
     #[allow(dead_code)]
     generated: Option<String>,
+    #[serde(default)]
+    revision: u64,
+    #[serde(default)]
+    expires_at: u64,
     files: Vec<RawEntry>,
 }
 
@@ -71,6 +77,8 @@ fn parse_v2(text: &str) -> Result<Manifest, PatchError> {
     if raw.files.len() > MAX_ENTRIES {
         return Err(PatchError::manifest("too many entries"));
     }
+    crate::config::rollback::check_expiry(raw.expires_at, crate::config::rollback::now_unix())
+        .map_err(PatchError::manifest)?;
     let entries = raw
         .files
         .into_iter()
@@ -79,7 +87,7 @@ fn parse_v2(text: &str) -> Result<Manifest, PatchError> {
             Ok(Entry { path: normalize(&f.path)?, size: f.size, hash: Hash::Sha256(sha) })
         })
         .collect::<Result<_, PatchError>>()?;
-    Ok(Manifest { entries, legacy: false })
+    Ok(Manifest { entries, legacy: false, revision: raw.revision, expires_at: raw.expires_at })
 }
 
 fn parse_legacy(text: &str) -> Result<Manifest, PatchError> {
@@ -98,7 +106,7 @@ fn parse_legacy(text: &str) -> Result<Manifest, PatchError> {
             return Err(PatchError::manifest("too many entries"));
         }
     }
-    Ok(Manifest { entries, legacy: true })
+    Ok(Manifest { entries, legacy: true, revision: 0, expires_at: 0 })
 }
 
 /// Windows is case-insensitive, so two paths differing only by case would collide on disk.
@@ -170,5 +178,14 @@ mod tests {
     fn empty_and_non_utf8_are_handled() {
         assert!(parse(b"", true).unwrap().entries.is_empty());
         assert!(parse(&[0xFF, 0xFE], true).is_err());
+    }
+
+    #[test]
+    fn parses_revision_and_rejects_expired_manifest() {
+        let ok = format!(r#"{{"schema":2,"revision":7,"expires_at":4102444800,"files":[]}}"#);
+        let m = parse(ok.as_bytes(), false).unwrap();
+        assert_eq!((m.revision, m.expires_at), (7, 4102444800));
+        let expired = r#"{"schema":2,"revision":8,"expires_at":1,"files":[]}"#;
+        assert!(parse(expired.as_bytes(), false).is_err());
     }
 }

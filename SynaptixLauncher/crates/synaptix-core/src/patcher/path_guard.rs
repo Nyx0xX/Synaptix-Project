@@ -40,11 +40,12 @@ pub fn normalize(rel: &str) -> Result<String, PatchError> {
     Ok(unified)
 }
 
-/// `base` joined with a validated relative path.
+/// `base` joined with a validated relative path, rejecting any reparse-point ancestors.
 pub fn safe_join(base: &Path, rel: &str) -> Result<PathBuf, PatchError> {
     let clean = normalize(rel)?;
     let mut out = base.to_path_buf();
     out.extend(clean.split('/'));
+    crate::process::safe_fs::check_ancestors_no_reparse(base, &out).map_err(|e| PatchError::io(&e))?;
     Ok(out)
 }
 

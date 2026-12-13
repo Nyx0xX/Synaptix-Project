@@ -95,6 +95,7 @@ pub fn login(
             (
                 w.code,
                 World {
+                    code: w.code,
                     open: w.open && w.service,
                     name: w.name,
                     kind: w.world_type,
@@ -149,7 +150,7 @@ pub fn fetch_worlds(api_url: &str, session_token: &str) -> Result<(Vec<World>, V
     let raw: Vec<WorldSnapshotDto> = super::synaptix_account::get_json(&format!("{base}/api/v1/client/worlds"), session_token, 64 * 1024)?;
     let mut pairs: Vec<(u8, World, u32)> = raw
         .into_iter()
-        .map(|w| (w.code, World { open: w.open && w.service, name: w.name, kind: w.world_type }, w.online_users))
+        .map(|w| (w.code, World { code: w.code, open: w.open && w.service, name: w.name, kind: w.world_type }, w.online_users))
         .collect();
     pairs.sort_by_key(|(code, _, _)| *code);
     Ok((
@@ -161,8 +162,15 @@ pub fn fetch_worlds(api_url: &str, session_token: &str) -> Result<(Vec<World>, V
 pub fn logout(api_url: &str, session_token: &str) {
     let base = api_url.trim().trim_end_matches('/');
     let url = format!("{base}/api/v1/client/logout");
+    if super::synaptix_account::validate_request_url(&url).is_err() {
+        return;
+    }
     let _ = agent()
         .post(&url)
         .header("Authorization", &format!("Bearer {session_token}"))
         .send_empty();
 }
+
+#[cfg(test)]
+#[path = "synaptix_auth_tests.rs"]
+mod tests;

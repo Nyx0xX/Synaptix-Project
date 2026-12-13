@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 aes.workspace = true
+aes-gcm.workspace = true
 argon2.workspace = true
 cbc.workspace = true
 ed25519-dalek.workspace = true

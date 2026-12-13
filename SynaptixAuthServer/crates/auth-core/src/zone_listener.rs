@@ -1,6 +1,8 @@
 //! Private ZoneServer / Account Port (`29000`) async TCP listener (`[1, x]`, `[20, 1]`, `[50, x]`).
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::collections::HashMap;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,13 +16,71 @@ use auth_proto::zone_wire::{
     encode_uilock_result, encode_user_block_result, ZoneInbound,
 };
 use futures::{SinkExt, StreamExt};
+use parking_lot::Mutex;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tokio_util::codec::Framed;
 
 use crate::engine::{AuthEngine, SessionPhase};
 
+const MAX_ZONE_GLOBAL_CONNS: usize = 64;
+const MAX_ZONE_PER_IP_CONNS: usize = 16;
+const ZONE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const ZONE_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+
+struct ZoneConnLimits {
+    global: AtomicUsize,
+    per_ip: Mutex<HashMap<Ipv4Addr, usize>>,
+}
+
+impl ZoneConnLimits {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            global: AtomicUsize::new(0),
+            per_ip: Mutex::new(HashMap::new()),
+        })
+    }
+
+    fn try_acquire(self: &Arc<Self>, ip: Ipv4Addr) -> Option<ZoneConnGuard> {
+        let prev = self.global.fetch_add(1, Ordering::Relaxed);
+        if prev >= MAX_ZONE_GLOBAL_CONNS {
+            self.global.fetch_sub(1, Ordering::Relaxed);
+            return None;
+        }
+        let mut map = self.per_ip.lock();
+        let count = map.entry(ip).or_insert(0);
+        if *count >= MAX_ZONE_PER_IP_CONNS {
+            self.global.fetch_sub(1, Ordering::Relaxed);
+            return None;
+        }
+        *count += 1;
+        Some(ZoneConnGuard {
+            limits: Arc::clone(self),
+            ip,
+        })
+    }
+}
+
+struct ZoneConnGuard {
+    limits: Arc<ZoneConnLimits>,
+    ip: Ipv4Addr,
+}
+
+impl Drop for ZoneConnGuard {
+    fn drop(&mut self) {
+        self.limits.global.fetch_sub(1, Ordering::Relaxed);
+        let mut map = self.limits.per_ip.lock();
+        if let Some(c) = map.get_mut(&self.ip) {
+            *c = c.saturating_sub(1);
+            if *c == 0 {
+                map.remove(&self.ip);
+            }
+        }
+    }
+}
+
 pub async fn serve_zone_listener(engine: Arc<AuthEngine>, listener: TcpListener) {
+    let limits = ZoneConnLimits::new();
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(v) => v,
@@ -31,9 +91,15 @@ pub async fn serve_zone_listener(engine: Arc<AuthEngine>, listener: TcpListener)
             }
         };
 
-        let ipv4 = match peer.ip() {
-            IpAddr::V4(v4) => v4,
-            IpAddr::V6(v6) => v6.to_ipv4_mapped().unwrap_or(Ipv4Addr::LOCALHOST),
+        let Some(ipv4) = crate::firewall::ip_to_ipv4_strict(peer.ip()) else {
+            engine.events.push_audit(
+                "ZONE_IP_REJECTED",
+                None,
+                Some(peer.ip().to_string()),
+                format!("Rejected native IPv6 ZoneServer connection from {}", peer.ip()),
+            );
+            drop(stream);
+            continue;
         };
 
         if !engine.firewall.is_zone_ip_allowed(ipv4) {
@@ -47,8 +113,20 @@ pub async fn serve_zone_listener(engine: Arc<AuthEngine>, listener: TcpListener)
             continue;
         }
 
+        let Some(conn_guard) = limits.try_acquire(ipv4) else {
+            engine.events.push_audit(
+                "ZONE_CONN_LIMIT",
+                None,
+                Some(ipv4.to_string()),
+                format!("Rejected ZoneServer connection from {ipv4}: connection limit reached"),
+            );
+            drop(stream);
+            continue;
+        };
+
         let eng = Arc::clone(&engine);
         tokio::spawn(async move {
+            let _guard = conn_guard;
             handle_zone_client(eng, stream, peer, ipv4).await;
         });
     }
@@ -61,9 +139,11 @@ async fn handle_zone_client(
     zone_ip: Ipv4Addr,
 ) {
     let _ = stream.set_nodelay(true);
+    let conn_id = engine.next_login_conn_id();
+    let closer = Arc::new(Notify::new());
     let framed = Framed::new(stream, RfFrameCodec::new(65535));
     let (mut sink, mut stream_rx) = framed.split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<RfFrame>();
+    let (tx, mut rx) = mpsc::channel::<RfFrame>(64);
 
     let mut writer = tokio::spawn(async move {
         loop {
@@ -86,14 +166,28 @@ async fn handle_zone_client(
     let mut registered_world: Option<u8> = None;
     let mut writer_done = false;
     let mut warned_unregistered = false;
+    let handshake_deadline = tokio::time::Instant::now() + ZONE_HANDSHAKE_TIMEOUT;
+    let mut idle_deadline = tokio::time::Instant::now() + ZONE_IDLE_TIMEOUT;
 
     loop {
         // A failed heartbeat write means the link is dead: stop reading now so the
         // world slot is freed at once instead of after the 120 s ping timeout.
         let res = tokio::select! {
+            _ = closer.notified() => {
+                tracing::warn!("ZoneServer link to {zone_ip} (conn_id={conn_id}) closed by server");
+                break;
+            }
             _ = &mut writer => {
                 writer_done = true;
                 tracing::warn!("ZoneServer link to {zone_ip} is no longer writable; closing");
+                break;
+            }
+            _ = tokio::time::sleep_until(handshake_deadline), if registered_world.is_none() => {
+                tracing::warn!("ZoneServer {zone_ip} handshake timeout (no OpenWorld within 15s)");
+                break;
+            }
+            _ = tokio::time::sleep_until(idle_deadline) => {
+                tracing::warn!("ZoneServer {zone_ip} idle read timeout (>120s)");
                 break;
             }
             r = stream_rx.next() => match r {
@@ -101,6 +195,7 @@ async fn handle_zone_client(
                 None => break,
             },
         };
+        idle_deadline = tokio::time::Instant::now() + ZONE_IDLE_TIMEOUT;
         let frame = match res {
             Ok(f) => f,
             Err(e) => {
@@ -159,8 +254,9 @@ async fn handle_zone_client(
                 world_server_ip: _,
                 hash,
             } => {
-                if !engine.key_material.verify_world_hash(&hash) {
-                    let _ = tx.send(encode_open_world_failure("Invalid World Hash"));
+                let hash_override = engine.config.read().security.zone_hash_verify_override;
+                if !engine.key_material.verify_world_hash(&hash) && !hash_override {
+                    let _ = tx.try_send(encode_open_world_failure("Invalid World Hash"));
                     engine.events.push_audit(
                         "WORLD_HASH_FAIL",
                         None,
@@ -169,21 +265,31 @@ async fn handle_zone_client(
                     );
                     break;
                 }
+                if hash_override && !engine.key_material.verify_world_hash(&hash) {
+                    tracing::warn!("ZoneServer '{world_name}' accepted via zone_hash_verify_override");
+                }
 
+                let mut old_closer: Option<Arc<Notify>> = None;
                 let reg = {
                     let mut worlds = engine.worlds.write();
                     if let Some(w) = worlds
                         .iter_mut()
                         .find(|w| w.name.eq_ignore_ascii_case(world_name.trim()))
                     {
-                        if w.open {
+                        let dead_prev = w.open && w.tx.as_ref().is_some_and(|t| t.is_closed());
+                        if w.open && !dead_prev {
                             Err("World already open")
                         } else {
+                            if dead_prev {
+                                old_closer = w.closer.take();
+                            }
                             w.open = true;
                             w.service = false;
                             w.gate = None;
                             w.run_mode = run_mode;
                             w.last_ping = Some(Instant::now());
+                            w.conn_id = Some(conn_id);
+                            w.closer = Some(Arc::clone(&closer));
                             w.tx = Some(tx.clone());
                             Ok((w.code, w.db_name.clone(), w.db_ip.clone(), w.world_type))
                         }
@@ -191,16 +297,21 @@ async fn handle_zone_client(
                         Err("Unknown WorldName")
                     }
                 };
+                if let Some(c) = old_closer {
+                    c.notify_waiters();
+                }
 
                 match reg {
                     Ok((code, db_name, db_ip, world_type)) => {
                         registered_world = Some(code);
-                        let _ = tx.send(encode_open_world_success(
+                        if tx.try_send(encode_open_world_success(
                             code,
                             &db_name,
                             &db_ip,
                             world_type,
-                        ));
+                        )).is_err() {
+                            break;
+                        }
                         let _ = engine.repo.log_world_state(code, true).await;
                         engine.events.push_audit(
                             "WORLD_OPEN",
@@ -211,7 +322,7 @@ async fn handle_zone_client(
                         engine.events.notify_state_changed("world_open");
                     }
                     Err(err_msg) => {
-                        let _ = tx.send(encode_open_world_failure(err_msg));
+                        let _ = tx.try_send(encode_open_world_failure(err_msg));
                         break;
                     }
                 }
@@ -272,8 +383,8 @@ async fn handle_zone_client(
             } => {
                 if let Some(wc) = registered_world {
                     let ret = engine.on_enter_world(wc, gid_global, id_local);
-                    if ret != 0 {
-                        let _ = tx.send(encode_enter_world_result(id_local, ret));
+                    if ret != 0 && tx.try_send(encode_enter_world_result(id_local, ret)).is_err() {
+                        break;
                     }
                 }
             }
@@ -324,14 +435,16 @@ async fn handle_zone_client(
                     Ok(UILockUpdateOutcome::NotFound) => 2,
                     _ => 24,
                 };
-                let _ = tx.send(encode_uilock_result(
+                if tx.try_send(encode_uilock_result(
                     acct_sub::UILOCK_INIT_RES,
                     code,
                     user_index,
                     &uilock_pw,
                     hint_index,
                     &hint_answer,
-                ));
+                )).is_err() {
+                    break;
+                }
             }
             ZoneInbound::UILockUpdateRequest {
                 user_index,
@@ -350,14 +463,16 @@ async fn handle_zone_client(
                     Ok(UILockUpdateOutcome::NotFound) => 2,
                     _ => 24,
                 };
-                let _ = tx.send(encode_uilock_result(
+                if tx.try_send(encode_uilock_result(
                     acct_sub::UILOCK_UPDATE_RES,
                     code,
                     user_index,
                     &uilock_pw,
                     hint_index,
                     &hint_answer,
-                ));
+                )).is_err() {
+                    break;
+                }
             }
             ZoneInbound::UILockRefreshRequest {
                 account_serial,
@@ -393,18 +508,22 @@ async fn handle_zone_client(
                         ),
                     );
                 }
-                let _ = tx.send(encode_uilock_refresh_result(account_serial, code));
+                if tx.try_send(encode_uilock_refresh_result(account_serial, code)).is_err() {
+                    break;
+                }
             }
             ZoneInbound::CashDbSettingRequest => {
                 let cash = engine.config.read().cash_db_info.clone();
-                let _ = tx.send(encode_cashdb_setting_result(
+                if tx.try_send(encode_cashdb_setting_result(
                     &cash.ip,
                     &cash.dsn,
                     &cash.db_name,
                     &cash.account,
                     &cash.password,
                     cash.port,
-                ));
+                )).is_err() {
+                    break;
+                }
             }
             ZoneInbound::WorldServiceReport { before: _, after } => {
                 if let Some(wc) = registered_world {
@@ -457,7 +576,7 @@ async fn handle_zone_client(
                     .await
                     .is_ok();
                 let res_code = if ok { 0 } else { 1 };
-                let _ = tx.send(encode_user_block_result(
+                if tx.try_send(encode_user_block_result(
                     res_code,
                     ClId {
                         index: gid_target.index as u16,
@@ -466,7 +585,9 @@ async fn handle_zone_client(
                     cid_gm,
                     account_serial,
                     1,
-                ));
+                )).is_err() {
+                    break;
+                }
             }
             ZoneInbound::FireguardBlockRequest { .. }
             | ZoneInbound::FireguardDivideBlockRequest { .. }
@@ -477,27 +598,51 @@ async fn handle_zone_client(
         }
     }
 
-    drop(tx);
     if !writer_done {
         writer.abort();
         let _ = writer.await;
     }
     if let Some(wc) = registered_world {
-        cleanup_disconnected_world(&engine, wc).await;
+        cleanup_disconnected_world(&engine, wc, Some(conn_id), Some(&tx)).await;
     }
+    drop(tx);
 }
 
-pub async fn cleanup_disconnected_world(engine: &Arc<AuthEngine>, world_code: u8) {
-    {
+pub async fn cleanup_disconnected_world(
+    engine: &Arc<AuthEngine>,
+    world_code: u8,
+    expected_conn_id: Option<u64>,
+    expected_tx: Option<&mpsc::Sender<RfFrame>>,
+) {
+    let old_closer = {
         let mut worlds = engine.worlds.write();
-        if let Some(w) = worlds.iter_mut().find(|w| w.code == world_code) {
-            w.open = false;
-            w.service = false;
-            w.bellato_users = 0;
-            w.cora_users = 0;
-            w.accretia_users = 0;
-            w.tx = None;
+        let Some(w) = worlds.iter_mut().find(|w| w.code == world_code) else {
+            return;
+        };
+        if !w.open {
+            return;
         }
+        if let Some(cid) = expected_conn_id {
+            if w.conn_id != Some(cid) {
+                return;
+            }
+        }
+        if let Some(tx) = expected_tx {
+            if !w.tx.as_ref().is_some_and(|cur| cur.same_channel(tx)) {
+                return;
+            }
+        }
+        w.open = false;
+        w.service = false;
+        w.bellato_users = 0;
+        w.cora_users = 0;
+        w.accretia_users = 0;
+        w.tx = None;
+        w.conn_id = None;
+        w.closer.take()
+    };
+    if let Some(c) = old_closer {
+        c.notify_waiters();
     }
     let orphaned: Vec<_> = {
         let mut sessions = engine.sessions_by_serial.write();

@@ -8,7 +8,8 @@
 param(
     [string]$AuthRoot = (Split-Path -Parent $PSScriptRoot),
     [string]$ConfigPath = "",
-    [string]$BackupDir = ""
+    [string]$BackupDir = "",
+    [string]$LauncherPubKeyPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,9 @@ if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
 }
 if ([string]::IsNullOrWhiteSpace($BackupDir)) {
     $BackupDir = Join-Path $AuthRoot "backups"
+}
+if ([string]::IsNullOrWhiteSpace($LauncherPubKeyPath)) {
+    $LauncherPubKeyPath = Join-Path (Split-Path -Parent $AuthRoot) "SynaptixLauncher\src-tauri\remote_pubkey.hex"
 }
 
 $script:PassCount = 0
@@ -257,6 +261,63 @@ foreach ($fileName in $requiredInitFiles) {
         }
     } else {
         Write-AuditResult -Status "FAIL" -Check ("Initialize/{0}" -f $fileName) -Detail "Missing required launcher file."
+    }
+}
+
+# 2b. Verify Ed25519 keypair matches SynaptixLauncher/src-tauri/remote_pubkey.hex
+$edKeyPath = Join-Path $initDir "launcher_ed25519.key"
+if ((Test-Path -LiteralPath $edKeyPath) -and (Test-Path -LiteralPath $LauncherPubKeyPath)) {
+    $expectedPubHex = (Get-Content -LiteralPath $LauncherPubKeyPath | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith("#") } | Select-Object -First 1)
+    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($expectedPubHex)) {
+        Write-AuditResult -Status "WARN" -Check "Initialize/Ed25519Pubkey" -Detail "remote_pubkey.hex contains no public key hex."
+    } elseif ($null -eq $nodeCmd) {
+        Write-AuditResult -Status "WARN" -Check "Initialize/Ed25519Pubkey" -Detail "node.exe not found; skipped Ed25519 public key derivation check."
+    } else {
+        $js = "const c=require('crypto'),f=require('fs');const s=Buffer.from(f.readFileSync(process.argv[1],'utf8').trim(),'hex');if(s.length!==32)process.exit(2);const k=c.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),s]),format:'der',type:'pkcs8'});console.log(c.createPublicKey(k).export({format:'der',type:'spki'}).subarray(-32).toString('hex'));"
+        $derivedPubHex = (& $nodeCmd.Source -e $js $edKeyPath 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($derivedPubHex)) {
+            Write-AuditResult -Status "FAIL" -Check "Initialize/Ed25519Pubkey" -Detail "Failed to derive public key from Initialize/launcher_ed25519.key."
+        } elseif ($derivedPubHex.ToLowerInvariant() -eq $expectedPubHex.ToLowerInvariant()) {
+            Write-AuditResult -Status "PASS" -Check "Initialize/Ed25519Pubkey" -Detail "Initialize/launcher_ed25519.key public key matches remote_pubkey.hex."
+        } else {
+            Write-AuditResult -Status "FAIL" -Check "Initialize/Ed25519Pubkey" -Detail "Initialize/launcher_ed25519.key public key does NOT match SynaptixLauncher/src-tauri/remote_pubkey.hex."
+        }
+    }
+} else {
+    Write-AuditResult -Status "WARN" -Check "Initialize/Ed25519Pubkey" -Detail "Skipped keypair match check (launcher_ed25519.key or remote_pubkey.hex not found)."
+}
+
+# 2c. Verify public URLs in Initialize/launcher_remote.json use https://
+$remoteJsonPath = Join-Path $initDir "launcher_remote.json"
+if (Test-Path -LiteralPath $remoteJsonPath) {
+    try {
+        $remoteCfg = Get-Content -LiteralPath $remoteJsonPath -Raw | ConvertFrom-Json
+        $urlFields = @("patch_url", "race_online_url", "website_url", "discord_url", "support_url", "register_url", "forgot_url")
+        $nonHttpsLocal = @()
+        $nonHttpsPublic = @()
+        foreach ($field in $urlFields) {
+            $val = $remoteCfg.$field
+            if (-not [string]::IsNullOrWhiteSpace($val)) {
+                $u = ([string]$val).Trim()
+                if (-not $u.StartsWith("https://", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    if ($u -match '^http://(127\.0\.0\.1|localhost)(:|/|$)') {
+                        $nonHttpsLocal += "$field=$u"
+                    } else {
+                        $nonHttpsPublic += "$field=$u"
+                    }
+                }
+            }
+        }
+        if ($nonHttpsPublic.Count -gt 0) {
+            Write-AuditResult -Status "FAIL" -Check "Initialize/launcher_remote.json:HTTPS" -Detail ("Non-HTTPS public URLs: {0}" -f ($nonHttpsPublic -join ", "))
+        } elseif ($nonHttpsLocal.Count -gt 0) {
+            Write-AuditResult -Status "WARN" -Check "Initialize/launcher_remote.json:HTTPS" -Detail ("Local HTTP URLs found (replace with https:// for production): {0}" -f ($nonHttpsLocal -join ", "))
+        } else {
+            Write-AuditResult -Status "PASS" -Check "Initialize/launcher_remote.json:HTTPS" -Detail "All configured URLs use https://."
+        }
+    } catch {
+        Write-AuditResult -Status "FAIL" -Check "Initialize/launcher_remote.json:HTTPS" -Detail ("Failed to parse JSON: {0}" -f $_.Exception.Message)
     }
 }
 

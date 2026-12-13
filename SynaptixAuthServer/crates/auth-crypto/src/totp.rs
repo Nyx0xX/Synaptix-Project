@@ -1,12 +1,15 @@
 //! RFC 6238 TOTP (HMAC-SHA1, 6 digits, 30-second step), RFC 4648 Base32,
 //! 6-digit email OTPs, backup recovery codes, and SHA-256 token digests.
 
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
 use hmac::{Hmac, Mac};
+use rand::rngs::OsRng;
 use rand::RngCore;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
-use crate::constant_time_eq;
+use crate::{constant_time_eq, CryptoError};
 
 type HmacSha1 = Hmac<Sha1>;
 
@@ -65,7 +68,7 @@ pub fn generate_totp_secret() -> String {
 }
 
 pub fn totp_code_for_step(secret: &[u8], counter: u64) -> Option<String> {
-    let mut mac = HmacSha1::new_from_slice(secret).ok()?;
+    let mut mac = <HmacSha1 as Mac>::new_from_slice(secret).ok()?;
     mac.update(&counter.to_be_bytes());
     let hash = mac.finalize().into_bytes();
     let offset = (hash[19] & 0x0F) as usize;
@@ -157,6 +160,69 @@ pub fn sha256_hex(raw: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(raw.as_bytes());
     hex::encode(hasher.finalize())
+}
+
+const TOTP_ENC_PREFIX: &str = "enc:v1:";
+
+/// Encrypts a TOTP Base32 secret at rest using AES-256-GCM with `account_serial`
+/// bound as AAD (`enc:v1:<nonce_hex>:<ciphertext_hex>`).
+pub fn encrypt_totp_secret(
+    key: &[u8; 32],
+    account_serial: u32,
+    plaintext_b32: &str,
+) -> Result<String, CryptoError> {
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::InvalidCiphertext)?;
+    let mut nonce_bytes = [0u8; 12];
+    OsRng.fill_bytes(&mut nonce_bytes);
+    let nonce = Nonce::from_slice(&nonce_bytes);
+    let aad = account_serial.to_be_bytes();
+    let ct = cipher
+        .encrypt(
+            nonce,
+            Payload {
+                msg: plaintext_b32.as_bytes(),
+                aad: &aad,
+            },
+        )
+        .map_err(|_| CryptoError::InvalidCiphertext)?;
+    Ok(format!(
+        "{TOTP_ENC_PREFIX}{}:{}",
+        hex::encode(nonce_bytes),
+        hex::encode(ct)
+    ))
+}
+
+/// Decrypts a stored TOTP secret. Legacy unencrypted rows (without `enc:v1:`) are
+/// returned transparently so existing deployments can migrate without breaking 2FA.
+pub fn decrypt_totp_secret(
+    key: &[u8; 32],
+    account_serial: u32,
+    stored: &str,
+) -> Result<String, CryptoError> {
+    let Some(rest) = stored.strip_prefix(TOTP_ENC_PREFIX) else {
+        return Ok(stored.to_owned());
+    };
+    let Some((nonce_hex, ct_hex)) = rest.split_once(':') else {
+        return Err(CryptoError::AesDecryptFailed);
+    };
+    let nonce_bytes = hex::decode(nonce_hex).map_err(|_| CryptoError::AesDecryptFailed)?;
+    if nonce_bytes.len() != 12 {
+        return Err(CryptoError::AesDecryptFailed);
+    }
+    let ct = hex::decode(ct_hex).map_err(|_| CryptoError::AesDecryptFailed)?;
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::AesDecryptFailed)?;
+    let nonce = Nonce::from_slice(&nonce_bytes);
+    let aad = account_serial.to_be_bytes();
+    let pt = cipher
+        .decrypt(
+            nonce,
+            Payload {
+                msg: &ct,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| CryptoError::AesDecryptFailed)?;
+    String::from_utf8(pt).map_err(|_| CryptoError::AesDecryptFailed)
 }
 
 #[cfg(test)]

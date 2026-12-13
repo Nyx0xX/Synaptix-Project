@@ -42,10 +42,11 @@ pub async fn setup_synaptix_2fa(
     state: State<'_, AppState>,
     account: String,
     password: String,
+    totp_code: Option<String>,
 ) -> Result<TotpSetupReply, CmdError> {
     let api_url = auth_mode::load(&state.exe_dir).api_url;
     tauri::async_runtime::spawn_blocking(move || {
-        let dto = synaptix_security::totp_setup(&api_url, &account, &password).map_err(map_err)?;
+        let dto = synaptix_security::totp_setup(&api_url, &account, &password, totp_code.as_deref()).map_err(map_err)?;
         let qr = qr_svg::render_svg(&dto.otpauth_uri).unwrap_or_default();
         Ok(TotpSetupReply {
             secret: dto.secret,
@@ -88,11 +89,14 @@ pub async fn send_synaptix_email_verify(
     state: State<'_, AppState>,
     account: String,
     password: String,
+    totp_code: Option<String>,
 ) -> Result<(), CmdError> {
     let api_url = auth_mode::load(&state.exe_dir).api_url;
-    tauri::async_runtime::spawn_blocking(move || synaptix_security::send_email_verify(&api_url, &account, &password).map_err(map_err))
-        .await
-        .map_err(|e| CmdError { code: "net.task".into(), message: e.to_string() })?
+    tauri::async_runtime::spawn_blocking(move || {
+        synaptix_security::send_email_verify(&api_url, &account, &password, totp_code.as_deref()).map_err(map_err)
+    })
+    .await
+    .map_err(|e| CmdError { code: "net.task".into(), message: e.to_string() })?
 }
 
 #[tauri::command]
@@ -129,9 +133,12 @@ pub async fn set_synaptix_birthday(
     account: String,
     password: String,
     birth_date: String,
+    totp_code: Option<String>,
 ) -> Result<String, CmdError> {
     let api_url = auth_mode::load(&state.exe_dir).api_url;
-    tauri::async_runtime::spawn_blocking(move || synaptix_security::set_birthday(&api_url, &account, &password, &birth_date).map_err(map_err))
-        .await
-        .map_err(|e| CmdError { code: "net.task".into(), message: e.to_string() })?
+    tauri::async_runtime::spawn_blocking(move || {
+        synaptix_security::set_birthday(&api_url, &account, &password, &birth_date, totp_code.as_deref()).map_err(map_err)
+    })
+    .await
+    .map_err(|e| CmdError { code: "net.task".into(), message: e.to_string() })?
 }

@@ -4,6 +4,8 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::process::safe_fs;
+
 const RETRY_DELAYS_MS: &[u64] = &[0, 250, 500, 1000];
 
 fn is_lock_error(err: &io::Error) -> bool {
@@ -18,9 +20,11 @@ fn old_sibling(dest: &Path, suffix: &str) -> PathBuf {
 
 fn rename_aside_swap(part: &Path, dest: &Path) -> io::Result<()> {
     let mut old = old_sibling(dest, ".old");
+    safe_fs::reject_reparse_point(&old)?;
     if old.exists() && fs::remove_file(&old).is_err() {
         let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         old = old_sibling(dest, &format!(".old.{ts}"));
+        safe_fs::reject_reparse_point(&old)?;
     }
     fs::rename(dest, &old)?;
     if let Err(e) = fs::rename(part, dest) {
@@ -33,6 +37,8 @@ fn rename_aside_swap(part: &Path, dest: &Path) -> io::Result<()> {
 
 /// Installs a verified `.part` file over `dest` with AV-scan backoff and `.old` rename-aside fallback.
 pub fn install_file(part: &Path, dest: &Path) -> io::Result<()> {
+    safe_fs::reject_reparse_point(part)?;
+    safe_fs::reject_reparse_point(dest)?;
     let mut last_err = None;
     for &delay_ms in RETRY_DELAYS_MS {
         if delay_ms > 0 {
@@ -65,11 +71,17 @@ pub fn is_old_backup(name: &str) -> bool {
 
 /// Best-effort cleanup of leftover `.old` files in `game_dir` and `game_dir\Synaptix`.
 pub fn cleanup_old_files(game_dir: &Path) {
+    if safe_fs::reject_reparse_point(game_dir).is_err() {
+        return;
+    }
     for dir in [game_dir.to_path_buf(), game_dir.join("Synaptix")] {
+        if safe_fs::reject_reparse_point(&dir).is_err() {
+            continue;
+        }
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for e in entries.flatten() {
             let p = e.path();
-            if p.is_file() {
+            if p.is_file() && safe_fs::reject_reparse_point(&p).is_ok() {
                 if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
                     if is_old_backup(name) {
                         let _ = fs::remove_file(&p);

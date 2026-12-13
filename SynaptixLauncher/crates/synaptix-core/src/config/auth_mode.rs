@@ -55,6 +55,19 @@ impl Default for AuthModeSettings {
     }
 }
 
+pub fn is_valid_api_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("https://") {
+        return !rest.is_empty();
+    }
+    if cfg!(debug_assertions) || cfg!(test) {
+        return ["http://127.0.0.1", "http://localhost", "http://[::1]"]
+            .iter()
+            .any(|p| lower.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/'])));
+    }
+    false
+}
+
 impl AuthModeSettings {
     pub fn normalized(&self) -> Self {
         let trimmed = self.api_url.trim().trim_end_matches('/');
@@ -73,11 +86,8 @@ impl AuthModeSettings {
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.mode == AuthMode::SynaptixAuth {
-            let u = self.api_url.trim().to_ascii_lowercase();
-            if !u.starts_with("http://") && !u.starts_with("https://") {
-                return Err("auth.invalidUrl");
-            }
+        if self.mode == AuthMode::SynaptixAuth && !is_valid_api_url(&self.api_url) {
+            return Err("auth.invalidUrl");
         }
         Ok(())
     }

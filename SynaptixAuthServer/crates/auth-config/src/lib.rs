@@ -5,7 +5,7 @@ pub mod ini_import;
 pub mod stores;
 pub mod worlds;
 
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::SocketAddrV4;
 use std::path::Path;
 
 use rand::RngCore;
@@ -96,6 +96,9 @@ impl Default for ServerSection {
 #[serde(default)]
 pub struct SecuritySection {
     pub api_bearer_token: String,
+    pub bot_bearer_token: String,
+    pub metrics_bearer_token: String,
+    pub zone_hash_verify_override: bool,
     pub zone_allowed_cidrs: Vec<String>,
     pub dev_account_allowed_cidrs: Vec<String>,
     pub require_dev_ip_whitelist: bool,
@@ -115,12 +118,16 @@ pub struct SecuritySection {
     pub max_recovery_requests_per_hour: u32,
     pub cors_allowed_origins: Vec<String>,
     pub audit_log_max_bytes: u64,
+    pub totp_encryption_key: String,
 }
 
 impl Default for SecuritySection {
     fn default() -> Self {
         Self {
             api_bearer_token: String::new(),
+            bot_bearer_token: String::new(),
+            metrics_bearer_token: String::new(),
+            zone_hash_verify_override: false,
             zone_allowed_cidrs: vec!["127.0.0.1/32".into()],
             dev_account_allowed_cidrs: vec!["127.0.0.1/32".into()],
             require_dev_ip_whitelist: true,
@@ -146,6 +153,7 @@ impl Default for SecuritySection {
                 "https://tauri.localhost".into(),
             ],
             audit_log_max_bytes: 50 * 1024 * 1024,
+            totp_encryption_key: String::new(),
         }
     }
 }
@@ -272,6 +280,8 @@ pub struct WorldEntryConfig {
     pub gate: Option<SocketAddrV4>,
 }
 
+pub const MAX_WORLD_USERS: u32 = 2532;
+
 impl Default for WorldEntryConfig {
     fn default() -> Self {
         Self {
@@ -280,7 +290,7 @@ impl Default for WorldEntryConfig {
             db_ip: "127.0.0.1".into(),
             db_name: "RF_World".into(),
             world_type: 0,
-            max_users: 4032,
+            max_users: MAX_WORLD_USERS,
             gate: None,
         }
     }
@@ -309,6 +319,7 @@ impl AuthServerConfig {
         let text = std::fs::read_to_string(path)?;
         let mut cfg: Self = toml::from_str(&text)?;
         cfg.ensure_api_token();
+        cfg.ensure_totp_key();
         Ok(cfg)
     }
 
@@ -319,7 +330,7 @@ impl AuthServerConfig {
             }
         }
         let text = toml::to_string_pretty(self)?;
-        stores::write_atomic(path, text.as_bytes())?;
+        stores::write_atomic_secret(path, text.as_bytes())?;
         Ok(())
     }
 
@@ -329,6 +340,34 @@ impl AuthServerConfig {
             rand::rngs::OsRng.fill_bytes(&mut bytes);
             self.security.api_bearer_token = hex::encode(bytes);
         }
+    }
+
+    pub fn ensure_totp_key(&mut self) {
+        if let Ok(env_val) = std::env::var("SYNAPTIX_TOTP_KEY") {
+            if !env_val.trim().is_empty() {
+                return;
+            }
+        }
+        if self.security.totp_encryption_key.trim().is_empty() {
+            let mut bytes = [0u8; 32];
+            rand::rngs::OsRng.fill_bytes(&mut bytes);
+            self.security.totp_encryption_key = hex::encode(bytes);
+        }
+    }
+
+    /// Resolves the 32-byte AES-256-GCM key for TOTP secrets from `SYNAPTIX_TOTP_KEY`
+    /// or `[security].totp_encryption_key`.
+    pub fn resolve_totp_key(&self) -> Result<[u8; 32], ConfigError> {
+        let raw = std::env::var("SYNAPTIX_TOTP_KEY")
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.security.totp_encryption_key.trim().to_owned());
+        let bytes = hex::decode(&raw).map_err(|_| ConfigError::InvalidKeyFile("totp_encryption_key".into()))?;
+        let arr: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| ConfigError::InvalidKeyFile("totp_encryption_key (must be 32 bytes / 64 hex chars)".into()))?;
+        Ok(arr)
     }
 
     pub fn parsed_dev_cidrs(&self) -> Vec<ipnet::IpNet> {
@@ -348,7 +387,7 @@ pub fn parse_cidrs(items: &[String]) -> Vec<ipnet::IpNet> {
     parse_cidrs_checked(items).0
 }
 
-/// Parses CIDR / bare IPv4 entries, returning `(valid, rejected_raw_entries)`.
+/// Parses CIDR / bare IP entries (IPv4 or IPv6), returning `(valid, rejected_raw_entries)`.
 pub fn parse_cidrs_checked(items: &[String]) -> (Vec<ipnet::IpNet>, Vec<String>) {
     let mut out = Vec::new();
     let mut rejected = Vec::new();
@@ -356,8 +395,15 @@ pub fn parse_cidrs_checked(items: &[String]) -> (Vec<ipnet::IpNet>, Vec<String>)
         let t = item.trim();
         if let Ok(net) = t.parse::<ipnet::IpNet>() {
             out.push(net);
-        } else if let Ok(ip) = t.parse::<Ipv4Addr>() {
-            out.push(ipnet::IpNet::from(std::net::IpAddr::V4(ip)));
+        } else if let Ok(ip) = t.parse::<std::net::IpAddr>() {
+            let norm = match ip {
+                std::net::IpAddr::V4(v4) => std::net::IpAddr::V4(v4),
+                std::net::IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+                    Some(v4) => std::net::IpAddr::V4(v4),
+                    None => std::net::IpAddr::V6(v6),
+                },
+            };
+            out.push(ipnet::IpNet::from(norm));
         } else {
             rejected.push(item.clone());
         }

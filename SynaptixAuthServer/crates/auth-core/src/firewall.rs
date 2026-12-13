@@ -62,9 +62,38 @@ impl Default for IpStats {
 fn parse_logged(label: &str, items: &[String]) -> Vec<IpNet> {
     let (valid, rejected) = parse_cidrs_checked(items);
     for bad in rejected {
-        tracing::warn!("Ignoring invalid {label} entry '{bad}' (expected an IPv4 address or CIDR)");
+        tracing::warn!("Ignoring invalid {label} entry '{bad}' (expected an IP address or CIDR)");
     }
     valid
+}
+
+/// Normalizes IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to `IpAddr::V4`.
+pub fn normalize_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(v6),
+        },
+    }
+}
+
+/// Converts an `IpAddr` to `Ipv4Addr` on IPv4-only paths:
+/// accepts IPv4, IPv4-mapped IPv6, and `::1` (mapped to `127.0.0.1`),
+/// and rejects all other native IPv6 addresses (`None`).
+pub fn ip_to_ipv4_strict(ip: IpAddr) -> Option<Ipv4Addr> {
+    match ip {
+        IpAddr::V4(v4) => Some(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                Some(v4)
+            } else if v6.is_loopback() {
+                Some(Ipv4Addr::LOCALHOST)
+            } else {
+                None
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,7 +118,7 @@ pub struct FirewallSnapshot {
 
 pub struct ConnectionPermit {
     guard: Arc<TrafficGuard>,
-    ip: Ipv4Addr,
+    ip: IpAddr,
 }
 
 impl Drop for ConnectionPermit {
@@ -100,8 +129,8 @@ impl Drop for ConnectionPermit {
 
 #[derive(Debug)]
 struct FirewallState {
-    stats: HashMap<Ipv4Addr, IpStats>,
-    blocked_ips: HashSet<Ipv4Addr>,
+    stats: HashMap<IpAddr, IpStats>,
+    blocked_ips: HashSet<IpAddr>,
     whitelist_cidrs: Vec<IpNet>,
     dev_allowed_cidrs: Vec<IpNet>,
     zone_allowed_cidrs: Vec<IpNet>,
@@ -136,9 +165,9 @@ impl TrafficGuard {
 
         let mut blocked_ips = HashSet::new();
         for s in initial_blocked_ips.iter().chain(store.blocked_ips.iter()) {
-            match s.trim().parse::<Ipv4Addr>() {
+            match s.trim().parse::<IpAddr>() {
                 Ok(ip) => {
-                    blocked_ips.insert(ip);
+                    blocked_ips.insert(normalize_ip(ip));
                 }
                 Err(_) => tracing::warn!("Ignoring invalid blocked IP entry '{s}'"),
             }
@@ -183,13 +212,13 @@ impl TrafficGuard {
         })
     }
 
-    pub fn is_ip_allowed(&self, ip: Ipv4Addr) -> bool {
+    pub fn is_ip_allowed(&self, ip: impl Into<IpAddr>) -> bool {
+        let ip = normalize_ip(ip.into());
         let st = self.state.read();
         if st.blocked_ips.contains(&ip) {
             return false;
         }
-        let addr = IpAddr::V4(ip);
-        if st.whitelist_cidrs.iter().any(|net| net.contains(&addr)) {
+        if st.whitelist_cidrs.iter().any(|net| net.contains(&ip)) {
             return true;
         }
         if let Some(entry) = st.stats.get(&ip) {
@@ -202,15 +231,15 @@ impl TrafficGuard {
         true
     }
 
-    pub fn try_acquire(self: &Arc<Self>, ip: Ipv4Addr) -> Result<ConnectionPermit, &'static str> {
+    pub fn try_acquire(self: &Arc<Self>, ip: impl Into<IpAddr>) -> Result<ConnectionPermit, &'static str> {
+        let ip = normalize_ip(ip.into());
         let mut st = self.state.write();
         if st.blocked_ips.contains(&ip) {
             self.total_rejected_accepts.fetch_add(1, Ordering::Relaxed);
             return Err("ip_blocklisted");
         }
 
-        let addr = IpAddr::V4(ip);
-        let is_whitelisted = st.whitelist_cidrs.iter().any(|net| net.contains(&addr));
+        let is_whitelisted = st.whitelist_cidrs.iter().any(|net| net.contains(&ip));
 
         let max_conns = if ip.is_loopback() {
             self.max_conns_loopback
@@ -257,17 +286,17 @@ impl TrafficGuard {
         })
     }
 
-    fn on_close(&self, ip: Ipv4Addr) {
+    fn on_close(&self, ip: IpAddr) {
         let mut st = self.state.write();
         if let Some(entry) = st.stats.get_mut(&ip) {
             entry.active_conns = entry.active_conns.saturating_sub(1);
         }
     }
 
-    pub fn on_login_fail(&self, ip: Ipv4Addr) -> bool {
+    pub fn on_login_fail(&self, ip: impl Into<IpAddr>) -> bool {
+        let ip = normalize_ip(ip.into());
         let mut st = self.state.write();
-        let addr = IpAddr::V4(ip);
-        if st.whitelist_cidrs.iter().any(|net| net.contains(&addr)) {
+        if st.whitelist_cidrs.iter().any(|net| net.contains(&ip)) {
             return false;
         }
         let now = Instant::now();
@@ -288,31 +317,31 @@ impl TrafficGuard {
 
     /// Counts one public registration from `ip`. Returns `false` when the hourly
     /// allowance is used up. Loopback and whitelisted callers are not limited.
-    pub fn try_register(&self, ip: Ipv4Addr) -> bool {
-        self.try_hourly(ip, self.max_registrations_per_hour, |e| {
+    pub fn try_register(&self, ip: impl Into<IpAddr>) -> bool {
+        self.try_hourly(ip.into(), self.max_registrations_per_hour, |e| {
             (&mut e.reg_window_start, &mut e.regs_in_window)
         })
     }
 
     /// Counts one account-recovery request (forgot password, verification mail) from `ip`.
-    pub fn try_recovery_request(&self, ip: Ipv4Addr) -> bool {
-        self.try_hourly(ip, self.max_recovery_requests_per_hour, |e| {
+    pub fn try_recovery_request(&self, ip: impl Into<IpAddr>) -> bool {
+        self.try_hourly(ip.into(), self.max_recovery_requests_per_hour, |e| {
             (&mut e.recovery_window_start, &mut e.recoveries_in_window)
         })
     }
 
     fn try_hourly(
         &self,
-        ip: Ipv4Addr,
+        ip: IpAddr,
         max: u32,
         pick: impl FnOnce(&mut IpStats) -> (&mut Instant, &mut u32),
     ) -> bool {
+        let ip = normalize_ip(ip);
         if max == 0 || ip.is_loopback() {
             return true;
         }
         let mut st = self.state.write();
-        let addr = IpAddr::V4(ip);
-        if st.whitelist_cidrs.iter().any(|net| net.contains(&addr)) {
+        if st.whitelist_cidrs.iter().any(|net| net.contains(&ip)) {
             return true;
         }
         let now = Instant::now();
@@ -367,11 +396,11 @@ impl TrafficGuard {
             .remove(&account_id.trim().to_ascii_lowercase());
     }
 
-    pub fn on_malformed_packet(&self, ip: Ipv4Addr) -> bool {
+    pub fn on_malformed_packet(&self, ip: impl Into<IpAddr>) -> bool {
+        let ip = normalize_ip(ip.into());
         self.total_malformed_drops.fetch_add(1, Ordering::Relaxed);
         let mut st = self.state.write();
-        let addr = IpAddr::V4(ip);
-        if st.whitelist_cidrs.iter().any(|net| net.contains(&addr)) {
+        if st.whitelist_cidrs.iter().any(|net| net.contains(&ip)) {
             return false;
         }
         let now = Instant::now();
@@ -404,26 +433,27 @@ impl TrafficGuard {
 
     /// An empty allowlist refuses everyone: the zone link carries credentials, so
     /// a missing or invalid list must never mean "allow all".
-    pub fn is_zone_ip_allowed(&self, ip: Ipv4Addr) -> bool {
+    pub fn is_zone_ip_allowed(&self, ip: impl Into<IpAddr>) -> bool {
+        let ip = normalize_ip(ip.into());
         let st = self.state.read();
-        let addr = IpAddr::V4(ip);
-        st.zone_allowed_cidrs.iter().any(|net| net.contains(&addr))
+        st.zone_allowed_cidrs.iter().any(|net| net.contains(&ip))
     }
 
-    pub fn is_dev_ip_allowed(&self, ip: Ipv4Addr) -> bool {
+    pub fn is_dev_ip_allowed(&self, ip: impl Into<IpAddr>) -> bool {
         if !self.require_dev_ip_whitelist {
             return true;
         }
+        let ip = normalize_ip(ip.into());
         let st = self.state.read();
-        let addr = IpAddr::V4(ip);
-        let ok = st.dev_allowed_cidrs.iter().any(|net| net.contains(&addr));
+        let ok = st.dev_allowed_cidrs.iter().any(|net| net.contains(&ip));
         if !ok {
             self.total_dev_guard_blocks.fetch_add(1, Ordering::Relaxed);
         }
         ok
     }
 
-    pub fn ban_ip(&self, ip: Ipv4Addr) {
+    pub fn ban_ip(&self, ip: impl Into<IpAddr>) {
+        let ip = normalize_ip(ip.into());
         {
             let mut st = self.state.write();
             st.blocked_ips.insert(ip);
@@ -434,7 +464,8 @@ impl TrafficGuard {
         self.persist_rules();
     }
 
-    pub fn unban_ip(&self, ip: Ipv4Addr) {
+    pub fn unban_ip(&self, ip: impl Into<IpAddr>) {
+        let ip = normalize_ip(ip.into());
         {
             let mut st = self.state.write();
             st.blocked_ips.remove(&ip);

@@ -1,0 +1,36 @@
+{
+  "guildId": "YOUR_DISCORD_GUILD_ID",
+  "inviteUrl": "https://discord.gg/YOUR_INVITE_CODE",
+  "roles": {
+    "founder": "ROLE_ID_FOUNDER",
+    "gameMaster": "ROLE_ID_GAME_MASTER",
+    "citizen": "ROLE_ID_CITIZEN",
+    "accretia": "ROLE_ID_ACCRETIA",
+    "bellato": "ROLE_ID_BELLATO",
+    "cora": "ROLE_ID_CORA",
+    "developer": "ROLE_ID_DEVELOPER"
+  },
+  "channels": {
+    "welcome": "CHANNEL_ID_WELCOME",
+    "verify": "CHANNEL_ID_VERIFY",
+    "announcement": "CHANNEL_ID_ANNOUNCEMENT",
+    "officialLink": "CHANNEL_ID_OFFICIAL_LINK",
+    "event": "CHANNEL_ID_EVENT",
+    "gamerFaq": "CHANNEL_ID_GAMER_FAQ",
+    "patcherGuide": "CHANNEL_ID_PATCHER_GUIDE",
+    "loungeBahasa": "CHANNEL_ID_LOUNGE_BAHASA",
+    "loungeEnglish": "CHANNEL_ID_LOUNGE_ENGLISH",
+    "shareStream": "CHANNEL_ID_SHARE_STREAM",
+    "support": "CHANNEL_ID_SUPPORT",
+    "suggestions": "CHANNEL_ID_SUGGESTIONS",
+    "bugReport": "CHANNEL_ID_BUG_REPORT",
+    "lobby1": "CHANNEL_ID_LOBBY_1",
+    "lobby2": "CHANNEL_ID_LOBBY_2",
+    "staffChat": "CHANNEL_ID_STAFF_CHAT",
+    "authAlerts": "CHANNEL_ID_AUTH_ALERTS",
+    "verifyLogs": "CHANNEL_ID_VERIFY_LOGS",
+    "devLogs": "CHANNEL_ID_DEV_LOGS",
+    "staffVoice": "CHANNEL_ID_STAFF_VOICE"
+  },
+  "supportCategoryId": "CATEGORY_ID_SUPPORT"
+}

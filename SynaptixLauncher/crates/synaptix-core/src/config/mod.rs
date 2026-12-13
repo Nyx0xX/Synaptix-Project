@@ -10,3 +10,4 @@ pub mod r3_settings;
 pub mod renderer_settings;
 pub mod remote;
 pub mod remote_fetch;
+pub mod rollback;

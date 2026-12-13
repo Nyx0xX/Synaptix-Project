@@ -51,14 +51,15 @@ const APP_ID = env.DISCORD_APP_ID;
 const GUILD_ID = env.DISCORD_GUILD_ID;
 const BRIDGE_HOST = '127.0.0.1';
 const BRIDGE_PORT = Number(env.DISCORD_BRIDGE_PORT || 28085);
-const BRIDGE_TOKEN = env.DISCORD_BRIDGE_TOKEN || API_TOKEN;
-const WEB_CALLBACK_URL = env.WEB_TICKET_CALLBACK_URL || 'http://127.0.0.1:4150/api/v1/internal/discord-tickets/events';
+const BRIDGE_TOKEN = (env.DISCORD_BRIDGE_TOKEN || '').trim();
+const BOT_API_TOKEN = (env.BOT_API_TOKEN || '').trim() || API_TOKEN;
+const WEB_CALLBACK_URL = (env.WEB_TICKET_CALLBACK_URL || '').trim();
 const closingChannels = new Set();
 
-if (!env.DISCORD_BRIDGE_TOKEN && API_TOKEN) {
+if (!BRIDGE_TOKEN) {
   console.warn(
-    '[RFO-Bot] DISCORD_BRIDGE_TOKEN is not set: the Ticket Bridge is sharing the AuthServer admin token. ' +
-      'Set a separate DISCORD_BRIDGE_TOKEN in discord_rfo_bot.env and in the website .env.',
+    '[RFO-Bot] DISCORD_BRIDGE_TOKEN is not set: the Ticket HTTP Bridge will be disabled. ' +
+      'Set DISCORD_BRIDGE_TOKEN in discord_rfo_bot.env and in the website .env to enable it.',
   );
 }
 
@@ -90,12 +91,21 @@ function readJson(file, fallback) {
   }
 }
 
+const writeQueues = new Map();
+
 function writeJson(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  // Write-then-rename so a crash mid-write cannot truncate the store.
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  const prev = writeQueues.get(file) ?? Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(async () => {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      // Write-then-rename so a crash mid-write cannot truncate the store.
+      const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+      await fs.promises.writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+      await fs.promises.rename(tmp, file);
+    });
+  writeQueues.set(file, next);
+  return next;
 }
 
 async function discordApi(method, endpoint, body) {
@@ -277,7 +287,7 @@ async function checkChipWarAnnouncements() {
             }],
           });
           announced.add(key);
-          writeJson(chipwarStateFile, { keys: [...announced].slice(-30) });
+          await writeJson(chipwarStateFile, { keys: [...announced].slice(-30) });
         }
       }
 
@@ -295,7 +305,7 @@ async function checkChipWarAnnouncements() {
             }],
           });
           announced.add(key);
-          writeJson(chipwarStateFile, { keys: [...announced].slice(-30) });
+          await writeJson(chipwarStateFile, { keys: [...announced].slice(-30) });
         }
       }
     }
@@ -336,7 +346,7 @@ async function handleStatus(interaction) {
   try {
     const [ovRes, raceRes] = await Promise.all([
       fetch('http://127.0.0.1:28080/api/v1/overview', {
-        headers: { Authorization: `Bearer ${API_TOKEN}` },
+        headers: { Authorization: `Bearer ${BOT_API_TOKEN}` },
         signal: AbortSignal.timeout(3000),
       }),
       fetch('http://127.0.0.1:28080/launcher/race-online.json', { signal: AbortSignal.timeout(3000) }),
@@ -415,7 +425,7 @@ async function handleLink(interaction) {
   const linkApi = async (step, payload) =>
     fetch(`http://127.0.0.1:28080/api/v1/accounts/link-code/${step}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${API_TOKEN}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${BOT_API_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(8000),
     });
@@ -815,7 +825,7 @@ async function handleCloseTicket(interaction) {
     content: '🔒 Ticket transcript saved. This channel will be deleted in 3 seconds...\n*Transkrip tiket disimpan. Channel ini akan dihapus dalam 3 detik...*',
   });
 
-  if (ticket?.web_ticket_id && BRIDGE_TOKEN) {
+  if (ticket?.web_ticket_id && BRIDGE_TOKEN && WEB_CALLBACK_URL) {
     fetch(WEB_CALLBACK_URL, {
       method: 'POST',
       headers: {
@@ -858,23 +868,43 @@ function sendJson(res, status, data) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', (chunk) => {
+      if (settled) return;
       raw += chunk;
-      if (raw.length > 64 * 1024) reject(new Error('Payload too large'));
-    });
-    req.on('end', () => {
-      if (!raw.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(new Error('Invalid JSON'));
+      if (raw.length > 64 * 1024) {
+        req.destroy();
+        fail(new Error('Payload too large'));
       }
     });
-    req.on('error', reject);
+    req.on('end', () => {
+      if (settled) return;
+      if (!raw.trim()) {
+        settled = true;
+        return resolve({});
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        settled = true;
+        resolve(parsed);
+      } catch {
+        fail(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', fail);
   });
 }
 
 function startTicketBridge() {
+  if (!BRIDGE_TOKEN) {
+    console.warn('[RFO-Bot] Ticket HTTP bridge not started because DISCORD_BRIDGE_TOKEN is unset.');
+    return;
+  }
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${BRIDGE_HOST}:${BRIDGE_PORT}`);
     const pathname = url.pathname;
@@ -1331,7 +1361,7 @@ async function handleResolveModalSubmit(interaction) {
     timestamp: new Date().toISOString(),
   });
 
-  if (ticket?.web_ticket_id && BRIDGE_TOKEN) {
+  if (ticket?.web_ticket_id && BRIDGE_TOKEN && WEB_CALLBACK_URL) {
     fetch(WEB_CALLBACK_URL, {
       method: 'POST',
       headers: {

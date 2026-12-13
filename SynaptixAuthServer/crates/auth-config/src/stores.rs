@@ -95,6 +95,8 @@ pub struct LauncherRemoteConfig {
     pub launcher_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub launcher_update: Option<LauncherUpdateSpec>,
+    pub revision: u64,
+    pub expires_at: u64,
 }
 
 impl Default for LauncherRemoteConfig {
@@ -118,12 +120,14 @@ impl Default for LauncherRemoteConfig {
             patch_url: Some("http://127.0.0.1:28080/patches".into()),
             race_online_url: Some("http://127.0.0.1:28080/launcher/race-online.json".into()),
             website_url: None,
-            discord_url: Some("https://discord.gg/9UaGDGg7CR".into()),
+            discord_url: None,
             support_url: None,
             register_url: None,
             forgot_url: None,
             launcher_version: None,
             launcher_update: None,
+            revision: 1,
+            expires_at: 0,
         }
     }
 }
@@ -151,7 +155,7 @@ impl SignedLauncherHub {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let (sk, _) = generate_keypair_hex();
-                write_atomic(key_path, sk.as_bytes())?;
+                write_atomic_secret(key_path, sk.as_bytes())?;
                 sk
             }
             Err(e) => return Err(e.into()),
@@ -195,9 +199,10 @@ impl SignedLauncherHub {
 
     pub fn update_and_sign(
         &mut self,
-        new_cfg: LauncherRemoteConfig,
+        mut new_cfg: LauncherRemoteConfig,
         cfg_path: &Path,
     ) -> Result<(), ConfigError> {
+        new_cfg.revision = self.config.revision.saturating_add(1);
         let json_bytes = serde_json::to_vec_pretty(&new_cfg)?;
         let sig_hex = sign_hex(&self.secret_key_hex, &json_bytes)?;
         write_atomic(cfg_path, &json_bytes)?;
@@ -214,7 +219,7 @@ impl SignedLauncherHub {
         key_path: &Path,
     ) -> Result<String, ConfigError> {
         let (sk, pk) = generate_keypair_hex();
-        write_atomic(key_path, sk.as_bytes())?;
+        write_atomic_secret(key_path, sk.as_bytes())?;
         self.secret_key_hex = sk;
         self.public_key_hex = pk.clone();
         let sig_hex = sign_hex(&self.secret_key_hex, &self.json_bytes)?;
@@ -242,6 +247,55 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+/// Like [`write_atomic`], but restricts permissions to owner-only (`0600` on Unix,
+/// restricted ACL on Windows) for secrets such as `launcher_ed25519.key` and `authserver.toml`.
+pub fn write_atomic_secret(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".{}.{seq}.tmp", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    #[cfg(windows)]
+    restrict_secret_acl_windows(&tmp);
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
+    #[cfg(windows)]
+    restrict_secret_acl_windows(path);
+    Ok(())
+}
+
+#[cfg(windows)]
+fn restrict_secret_acl_windows(path: &Path) {
+    let mut cmd = std::process::Command::new("icacls");
+    cmd.arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg("*S-1-5-18:(F)")
+        .arg("*S-1-5-32-544:(F)");
+    if let Ok(user) = std::env::var("USERNAME") {
+        let u = user.trim();
+        if !u.is_empty() {
+            cmd.arg(format!("{u}:(F)"));
+        }
+    }
+    let _ = cmd
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
 }
 
 fn preserve_corrupt(path: &Path) -> std::path::PathBuf {

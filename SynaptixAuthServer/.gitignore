@@ -21,5 +21,11 @@ discord_rfo_bot.env
 
 # Discord bot runtime data and temp files
 /discord-bot/data/
+/discord-bot/guild_state.json
+/crates/auth-api/logs/
+/panel/src-tauri/gen/
+/patches/
+/Initialize/launcher_remote.json
+/Initialize/launcher_remote.json.sig
 *.tmp
 *.corrupt

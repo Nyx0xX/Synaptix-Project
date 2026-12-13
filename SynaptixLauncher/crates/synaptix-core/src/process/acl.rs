@@ -9,9 +9,9 @@ use std::path::Path;
 const SDDL: &str = "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)";
 
 #[cfg(windows)]
-pub fn restrict_to_owner_and_admins(path: &Path) -> io::Result<()> {
+fn apply_sddl(path: &Path, sddl_str: &str) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use std::ptr::{null_mut, null};
+    use std::ptr::{null, null_mut};
 
     use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
     use windows_sys::Win32::Security::Authorization::{
@@ -19,9 +19,8 @@ pub fn restrict_to_owner_and_admins(path: &Path) -> io::Result<()> {
     };
     use windows_sys::Win32::Security::{GetSecurityDescriptorDacl, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION};
 
-    let sddl: Vec<u16> = SDDL.encode_utf16().chain(Some(0)).collect();
-    let mut name: Vec<u16> = path.as_os_str().encode_wide().collect();
-    name.push(0);
+    let sddl: Vec<u16> = sddl_str.encode_utf16().chain(Some(0)).collect();
+    let mut name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     // SAFETY: all buffers are NUL-terminated and outlive the calls; the descriptor is freed with LocalFree.
     unsafe {
         let mut descriptor = null_mut();
@@ -33,7 +32,7 @@ pub fn restrict_to_owner_and_admins(path: &Path) -> io::Result<()> {
         let ok = GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl as *mut _ as *mut _, &mut defaulted) != 0;
         let status = if ok && present != 0 {
             SetNamedSecurityInfoW(
-                name.as_ptr().cast_mut(),
+                name.as_mut_ptr(),
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
                 null_mut(),
@@ -52,8 +51,25 @@ pub fn restrict_to_owner_and_admins(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+pub fn restrict_to_owner_and_admins(path: &Path) -> io::Result<()> {
+    apply_sddl(path, SDDL)
+}
+
+/// Protected DACL granting full access only to `SYSTEM` and `Administrators`.
+#[cfg(windows)]
+pub fn restrict_admin_only(path: &Path, is_dir: bool) -> io::Result<()> {
+    let sddl = if is_dir { "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" } else { "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)" };
+    apply_sddl(path, sddl)
+}
+
 #[cfg(not(windows))]
 pub fn restrict_to_owner_and_admins(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn restrict_admin_only(_path: &Path, _is_dir: bool) -> io::Result<()> {
     Ok(())
 }
 

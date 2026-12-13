@@ -10,13 +10,13 @@ use serde::Deserialize;
 use auth_core::AuthEngine;
 use auth_crypto::totp::{
     generate_backup_codes, generate_otp_6digit, generate_totp_secret, otpauth_uri, sha256_hex,
-    verify_totp,
+    verify_totp_step,
 };
 use auth_db::repo::{validate_new_password, DbError};
 
 use crate::{
     authorize_account, credential_err_response, extract_client_ipv4, http_auth_err_response,
-    json_error, AuthErrorExt,
+    internal_error_response, json_error, AuthErrorExt,
 };
 use auth_core::engine::second_factor_http_error;
 
@@ -24,6 +24,8 @@ use auth_core::engine::second_factor_http_error;
 pub struct SendVerifyReq {
     pub account_id: String,
     pub password: String,
+    #[serde(default)]
+    pub totp_code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +78,8 @@ pub struct SetBirthdayReq {
     pub account_id: String,
     pub password: String,
     pub birth_date: String,
+    #[serde(default)]
+    pub totp_code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -183,13 +187,22 @@ pub async fn api_client_email_send_verify(
     headers: HeaderMap,
     Json(body): Json<SendVerifyReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
-    let acc = match engine
-        .verify_credentials(&body.account_id, &body.password, ip)
-        .await
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
+    let acc = match authorize_account(
+        &engine,
+        &body.account_id,
+        &body.password,
+        body.totp_code.as_deref(),
+        ip,
+        StatusCode::UNAUTHORIZED,
+    )
+    .await
     {
         Ok(a) => a,
-        Err(e) => return credential_err_response(e, StatusCode::UNAUTHORIZED),
+        Err(resp) => return resp,
     };
     if !engine.firewall.try_recovery_request(ip) {
         return rate_limited_resp();
@@ -216,7 +229,7 @@ pub async fn api_client_email_send_verify(
         return e.into_http_err();
     }
     let smtp_cfg = engine.config.read().smtp.clone();
-    engine
+    if let Err(e) = engine
         .mailer
         .send_code_email(
             &smtp_cfg,
@@ -227,7 +240,16 @@ pub async fn api_client_email_send_verify(
             Some(&otp),
             &format!("Your email verification code is: {otp}\nValid for 15 minutes."),
         )
-        .await;
+        .await
+    {
+        tracing::warn!("EMAIL_VERIFY delivery failed for '{}': {e}", acc.account_id);
+        let _ = engine.repo.revoke_account_tokens(acc.account_serial, "EMAIL_VERIFY").await;
+        return json_error(
+            StatusCode::BAD_GATEWAY,
+            "email.delivery_failed",
+            "Failed to send verification email",
+        );
+    }
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
@@ -237,7 +259,10 @@ pub async fn api_client_email_verify(
     headers: HeaderMap,
     Json(body): Json<VerifyCodeReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let (profile, _) =
         match consume_emailed_code(&engine, &body.account_id, "EMAIL_VERIFY", &body.code, Some(ip)).await {
             Ok(v) => v,
@@ -261,7 +286,10 @@ pub async fn api_client_email_change_request(
     headers: HeaderMap,
     Json(body): Json<ChangeEmailReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let new_email = body.new_email.trim();
     if !email_looks_valid(new_email) {
         return json_error(StatusCode::BAD_REQUEST, "email.invalid", "Invalid email address");
@@ -303,7 +331,7 @@ pub async fn api_client_email_change_request(
         return e.into_http_err();
     }
     let smtp_cfg = engine.config.read().smtp.clone();
-    engine
+    if let Err(e) = engine
         .mailer
         .send_code_email(
             &smtp_cfg,
@@ -314,7 +342,16 @@ pub async fn api_client_email_change_request(
             Some(&otp),
             &format!("Your email change confirmation code is: {otp}\nValid for 15 minutes."),
         )
-        .await;
+        .await
+    {
+        tracing::warn!("EMAIL_CHANGE delivery failed for '{}': {e}", acc.account_id);
+        let _ = engine.repo.revoke_account_tokens(acc.account_serial, "EMAIL_CHANGE").await;
+        return json_error(
+            StatusCode::BAD_GATEWAY,
+            "email.delivery_failed",
+            "Failed to send confirmation email",
+        );
+    }
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
@@ -324,7 +361,10 @@ pub async fn api_client_email_change_confirm(
     headers: HeaderMap,
     Json(body): Json<VerifyCodeReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let (profile, target) =
         match consume_emailed_code(&engine, &body.account_id, "EMAIL_CHANGE", &body.code, Some(ip)).await {
             Ok(v) => v,
@@ -367,7 +407,10 @@ pub async fn api_client_forgot_password(
     headers: HeaderMap,
     Json(body): Json<ForgotPasswordReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     if !engine.firewall.is_ip_allowed(ip) {
         return ip_blocked_resp();
     }
@@ -417,7 +460,7 @@ pub async fn api_client_forgot_password(
                         .is_ok()
                     {
                         let smtp_cfg = engine.config.read().smtp.clone();
-                        engine
+                        if let Err(e) = engine
                             .mailer
                             .send_code_email(
                                 &smtp_cfg,
@@ -431,7 +474,11 @@ pub async fn api_client_forgot_password(
                                     profile.account_id
                                 ),
                             )
-                            .await;
+                            .await
+                        {
+                            tracing::warn!("PASSWORD_RESET delivery failed for '{}': {e}", profile.account_id);
+                            let _ = engine.repo.revoke_account_tokens(profile.serial, "PASSWORD_RESET").await;
+                        }
                     }
                 }
             }
@@ -451,7 +498,10 @@ pub async fn api_client_reset_password(
     headers: HeaderMap,
     Json(body): Json<ResetPasswordReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     // Validate before consuming: a rejected password must not burn the code.
     if let Err(e) = validate_new_password(&body.new_password) {
         return e.into_http_err();
@@ -485,7 +535,10 @@ pub async fn api_client_2fa_setup(
     headers: HeaderMap,
     Json(body): Json<TotpSetupReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     // With 2FA already on, replacing the authenticator needs the current code (or a
     // backup code); the password alone is not enough.
     let acc = match authorize_account(
@@ -502,7 +555,11 @@ pub async fn api_client_2fa_setup(
         Err(resp) => return resp,
     };
     let secret = generate_totp_secret();
-    if let Err(e) = engine.repo.set_totp_pending(acc.account_serial, &secret).await {
+    let enc_secret = match engine.encrypt_totp_secret(acc.account_serial, &secret) {
+        Ok(s) => s,
+        Err(e) => return internal_error_response(&e),
+    };
+    if let Err(e) = engine.repo.set_totp_pending(acc.account_serial, &enc_secret).await {
         return e.into_http_err();
     }
     let uri = otpauth_uri("SynaptixRF", &acc.account_id, &secret);
@@ -515,7 +572,10 @@ pub async fn api_client_2fa_confirm(
     headers: HeaderMap,
     Json(body): Json<TotpCodeReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let acc = match engine
         .verify_credentials(&body.account_id, &body.password, ip)
         .await
@@ -524,18 +584,33 @@ pub async fn api_client_2fa_confirm(
         Err(e) => return credential_err_response(e, StatusCode::UNAUTHORIZED),
     };
     // A pending secret only exists after an authorised `/2fa/setup` call.
-    let Ok((_, _, Some(pending))) = engine.repo.get_totp_state(acc.account_serial).await else {
+    let Ok((_, _, Some(stored_pending))) = engine.repo.get_totp_state(acc.account_serial).await else {
         return json_error(StatusCode::BAD_REQUEST, "2fa.not_setup", "Run 2FA setup first");
     };
-    if !verify_totp(&pending, body.code.trim(), unix_secs_now(), 1) {
+    let pending = match engine.decrypt_totp_secret(acc.account_serial, &stored_pending) {
+        Ok(p) => p,
+        Err(e) => return internal_error_response(&e),
+    };
+    let Some(step) = verify_totp_step(&pending, body.code.trim(), unix_secs_now(), 1) else {
         engine.note_auth_failure(&acc.account_id, ip);
         return json_error(StatusCode::BAD_REQUEST, "login.invalid_2fa", "Invalid 2FA code");
-    }
+    };
+    let enc_secret = match engine.encrypt_totp_secret(acc.account_serial, &pending) {
+        Ok(s) => s,
+        Err(e) => return internal_error_response(&e),
+    };
     let codes = generate_backup_codes(8);
     let hashes: Vec<String> = codes.iter().map(|c| sha256_hex(c)).collect();
     if let Err(e) = engine
         .repo
-        .enable_totp(acc.account_serial, &pending, &hashes)
+        .enable_totp(acc.account_serial, &enc_secret, &hashes)
+        .await
+    {
+        return e.into_http_err();
+    }
+    if let Err(e) = engine
+        .repo
+        .record_totp_step_if_newer(acc.account_serial, step)
         .await
     {
         return e.into_http_err();
@@ -555,7 +630,10 @@ pub async fn api_client_2fa_disable(
     headers: HeaderMap,
     Json(body): Json<TotpCodeReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
     let acc = match engine
         .verify_credentials(&body.account_id, &body.password, ip)
         .await
@@ -590,13 +668,22 @@ pub async fn api_client_set_birthday(
     headers: HeaderMap,
     Json(body): Json<SetBirthdayReq>,
 ) -> Response {
-    let ip = extract_client_ipv4(&engine, connect, &headers);
-    let acc = match engine
-        .verify_credentials(&body.account_id, &body.password, ip)
-        .await
+    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+        Ok(ip) => ip,
+        Err(resp) => return resp,
+    };
+    let acc = match authorize_account(
+        &engine,
+        &body.account_id,
+        &body.password,
+        body.totp_code.as_deref(),
+        ip,
+        StatusCode::UNAUTHORIZED,
+    )
+    .await
     {
         Ok(a) => a,
-        Err(e) => return credential_err_response(e, StatusCode::UNAUTHORIZED),
+        Err(resp) => return resp,
     };
     match engine.repo.find_account_by_id(&acc.account_id).await {
         Ok(Some(profile)) if profile.serial == acc.account_serial => {
@@ -726,7 +813,7 @@ pub async fn api_link_code_request(
         return e.into_http_err();
     }
     let smtp_cfg = engine.config.read().smtp.clone();
-    engine
+    if let Err(e) = engine
         .mailer
         .send_code_email(
             &smtp_cfg,
@@ -740,7 +827,16 @@ pub async fn api_link_code_request(
                 profile.account_id
             ),
         )
-        .await;
+        .await
+    {
+        tracing::warn!("DISCORD_LINK delivery failed for '{}': {e}", profile.account_id);
+        let _ = engine.repo.revoke_account_tokens(profile.serial, "DISCORD_LINK").await;
+        return json_error(
+            StatusCode::BAD_GATEWAY,
+            "email.delivery_failed",
+            "Failed to send Discord link email",
+        );
+    }
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
