@@ -138,7 +138,13 @@ float3 EvalColorOp(uint op, float4 a1, float4 a2, float4 a0, float4 diff, float4
     if (op == 12u) return lerp(a2.rgb, a1.rgb, diff.a);             // BLENDDIFFUSEALPHA
     if (op == 13u) return lerp(a2.rgb, a1.rgb, tex.a);              // BLENDTEXTUREALPHA
     if (op == 14u) return lerp(a2.rgb, a1.rgb, uTexFactor.a);       // BLENDFACTORALPHA
+    if (op == 15u) return saturate(a1.rgb + a2.rgb * (1.0f - tex.a)); // BLENDTEXTUREALPHAPM
     if (op == 16u) return lerp(a2.rgb, a1.rgb, curr.a);             // BLENDCURRENTALPHA
+    if (op == 17u) return a1.rgb;                                   // PREMODULATE
+    if (op == 18u) return saturate(a1.rgb + a1.a * a2.rgb);         // MODULATEALPHA_ADDCOLOR
+    if (op == 19u) return saturate(a1.rgb * a2.rgb + a1.a);         // MODULATECOLOR_ADDALPHA
+    if (op == 20u) return saturate(a1.rgb + (1.0f - a1.a) * a2.rgb); // MODULATEINVALPHA_ADDCOLOR
+    if (op == 21u) return saturate((1.0f - a1.rgb) * a2.rgb + a1.a); // MODULATEINVCOLOR_ADDALPHA
     if (op == 24u) {                                                // DOTPRODUCT3
         float3 v1 = a1.rgb * 2.0f - 1.0f;
         float3 v2 = a2.rgb * 2.0f - 1.0f;
@@ -165,7 +171,9 @@ float EvalAlphaOp(uint op, float4 a1, float4 a2, float4 a0, float4 diff, float4 
     if (op == 12u) return lerp(a2.a, a1.a, diff.a);
     if (op == 13u) return lerp(a2.a, a1.a, tex.a);
     if (op == 14u) return lerp(a2.a, a1.a, uTexFactor.a);
+    if (op == 15u) return saturate(a1.a + a2.a * (1.0f - tex.a));
     if (op == 16u) return lerp(a2.a, a1.a, curr.a);
+    if (op == 17u || op == 18u || op == 19u || op == 20u || op == 21u) return a1.a;
     if (op == 25u) return saturate(a0.a + a1.a * a2.a);
     if (op == 26u) return saturate(lerp(a2.a, a1.a, a0.a));
     return curr.a;
@@ -455,7 +463,12 @@ float4 ComputeTexCoord(int stage, float4 raw0, float4 raw1, float4 raw2, float4 
         uint mode = tci & 0xF0000u;
         if (mode == 0x10000u) coord = float4(camNormal, 1.0f);
         else if (mode == 0x20000u) coord = float4(camPos, 1.0f);
-        else {
+        else if (mode == 0x40000u) {
+            float3 eyeDir = SafeNormalize3(camPos, float3(0.0f, 0.0f, 1.0f));
+            float3 refl = reflect(eyeDir, SafeNormalize3(camNormal, float3(0.0f, 0.0f, 1.0f)));
+            float m = 2.0f * sqrt(max(refl.x * refl.x + refl.y * refl.y + (refl.z + 1.0f) * (refl.z + 1.0f), 1e-12f));
+            coord = float4(refl.x / m + 0.5f, -refl.y / m + 0.5f, 0.0f, 1.0f);
+        } else {
             float3 eyeDir = SafeNormalize3(camPos, float3(0.0f, 0.0f, 1.0f));
             float3 refl = reflect(eyeDir, SafeNormalize3(camNormal, float3(0.0f, 0.0f, 1.0f)));
             coord = float4(refl, 1.0f);
@@ -835,7 +848,7 @@ std::filesystem::path ResolveShaderCachePath(const ShaderDiskCacheState& state) 
 }
 
 constexpr uint32_t kShaderCacheMagic = 0x43535853u; // 'SXSC'
-constexpr uint32_t kShaderCacheFormatVersion = 1u;
+constexpr uint32_t kShaderCacheFormatVersion = 2u;
 
 struct DiskCacheFileHeader {
     uint32_t magic = kShaderCacheMagic;
@@ -1223,6 +1236,7 @@ std::string D3D11FixedFunction::BuildPSHlsl(const FixedFunctionPSKey& key,
         if (!st.texBound) continue;
         const bool needTex =
             st.colorOp == 13u || st.alphaOp == 13u ||
+            st.colorOp == 15u || st.alphaOp == 15u ||
             (opReadsArg1(st.colorOp, true) && argReadsTex(st.colorArg1)) ||
             (opReadsArg2(st.colorOp, true) && argReadsTex(st.colorArg2)) ||
             (opReadsArg0(st.colorOp) && argReadsTex(st.colorArg0)) ||
@@ -1312,7 +1326,13 @@ float4 main(PSInput input) : SV_TARGET {
         case 14u:
             outReadsTexFactor = true;
             return "lerp(" + a2 + ".rgb, " + a1 + ".rgb, uTexFactor.a)";
+        case 15u: return "saturate(" + a1 + ".rgb + " + a2 + ".rgb * (1.0f - " + texVar + ".a))";
         case 16u: return "lerp(" + a2 + ".rgb, " + a1 + ".rgb, currentCol.a)";
+        case 17u: return a1 + ".rgb";
+        case 18u: return "saturate(" + a1 + ".rgb + " + a1 + ".a * " + a2 + ".rgb)";
+        case 19u: return "saturate(" + a1 + ".rgb * " + a2 + ".rgb + " + a1 + ".a)";
+        case 20u: return "saturate(" + a1 + ".rgb + (1.0f - " + a1 + ".a) * " + a2 + ".rgb)";
+        case 21u: return "saturate((1.0f - " + a1 + ".rgb) * " + a2 + ".rgb + " + a1 + ".a)";
         case 24u: {
             char buf[64]{};
             std::snprintf(buf, sizeof(buf), "dotR%u", s);
@@ -1346,7 +1366,13 @@ float4 main(PSInput input) : SV_TARGET {
         case 14u:
             outReadsTexFactor = true;
             return "lerp(" + a2 + ".a, " + a1 + ".a, uTexFactor.a)";
+        case 15u: return "saturate(" + a1 + ".a + " + a2 + ".a * (1.0f - " + texVar + ".a))";
         case 16u: return "lerp(" + a2 + ".a, " + a1 + ".a, currentCol.a)";
+        case 17u:
+        case 18u:
+        case 19u:
+        case 20u:
+        case 21u: return a1 + ".a";
         case 25u: return "saturate(" + a0 + ".a + " + a1 + ".a * " + a2 + ".a)";
         case 26u: return "saturate(lerp(" + a2 + ".a, " + a1 + ".a, " + a0 + ".a))";
         default: return "currentCol.a";

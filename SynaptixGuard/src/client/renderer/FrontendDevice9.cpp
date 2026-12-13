@@ -1394,6 +1394,10 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetTextureStageState(DWORD Stage, D3D
         dirtyFlags_ |= kDirtyFfStages;
         if (Type == D3DTSS_TEXCOORDINDEX || Type == D3DTSS_TEXTURETRANSFORMFLAGS) {
             ++ffVsVersion_;
+        } else if (Type == D3DTSS_COLOROP) {
+            // D3DTSS_COLOROP (DISABLE vs active) changes BuildVSKey activeStageMask / texGenMask / texTransformMask
+            ++ffVsVersion_;
+            ++ffPsVersion_;
         } else {
             ++ffPsVersion_;
         }

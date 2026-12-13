@@ -739,18 +739,14 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     Mods::GameCredits::BindTitleFont(lobbyTitle);
 
     ImGui_ImplWin32_Init(hFocusWindow);
+    // Keep ImGui on ImGui_ImplDX9 even when the D3D11 backend is active:
+    // mod UI windows (e.g. RadarUI terrain layers in RecreateWindowChrome.cpp)
+    // pass IDirect3DTexture9* handles directly as ImTextureID. Routing ImGui
+    // through ImGui_ImplDX9 -> FrontendDevice9 -> D3D11Renderer translates
+    // every D3D9 texture to its D3D11 SRV automatically instead of crashing
+    // inside ImGui_ImplDX11_RenderDrawData::PSSetShaderResources.
     d3d11ImGuiReady = false;
-    if (d3d11BackendSelected) {
-      ID3D11Device *d11Dev = nullptr;
-      ID3D11DeviceContext *d11Ctx = nullptr;
-      if (Synaptix::Client::Renderer::QueryBridgeD3D11Handles(pDevice, &d11Dev, &d11Ctx, nullptr) &&
-          d11Dev && d11Ctx && ImGui_ImplDX11_Init(d11Dev, d11Ctx)) {
-        d3d11ImGuiReady = true;
-      }
-    }
-    if (!d3d11ImGuiReady) {
-      ImGui_ImplDX9_Init(pDevice);
-    }
+    ImGui_ImplDX9_Init(pDevice);
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
     Mods::RecreateCharacterCreation::DeviceReady(true);
