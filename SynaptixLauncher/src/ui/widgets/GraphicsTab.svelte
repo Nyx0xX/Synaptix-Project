@@ -6,7 +6,7 @@
   import { t } from '../../core/stores/theme.svelte';
 
   const d = $derived(settings.draft);
-  const sizes = $derived((settings.data?.resolutions ?? []).map((r) => ({ value: `${r.width}x${r.height}`, label: `${r.width} × ${r.height}` })));
+  const sizes = $derived((settings.data?.resolutions ?? []).map((r) => ({ value: `${r.width}x${r.height}`, label: r.label ? `${r.width} × ${r.height} · ${r.label}` : `${r.width} × ${r.height}` })));
   const current = $derived(d ? `${d.width}x${d.height}` : '');
   const resolutions = $derived(sizes.some((s) => s.value === current) ? sizes : [{ value: current, label: current.replace('x', ' × ') }, ...sizes]);
   const adapters = $derived(settings.data?.adapters ?? []);
@@ -27,6 +27,9 @@
     <Select label={t('gfx.shadow')} options={levels(3)} value={String(d.detail.shadow)} onchange={(v) => (d.detail.shadow = Number(v))} />
     <Select label={t('gfx.glow')} options={levels(2)} value={String(d.detail.glow)} onchange={(v) => (d.detail.glow = Number(v))} />
     <Toggle label={t('gfx.detailTexture')} bind:checked={d.detail.detailTexture} />
+    <Toggle label={t('gfx.vsync')} bind:checked={d.vsync} />
+    <Slider label={t('gfx.renderScale')} bind:value={d.renderScale} min={0.5} max={2.0} step={0.05} />
+    <Slider label={t('gfx.uiScale')} bind:value={d.uiScale} min={0.75} max={2.0} step={0.05} />
     <Slider label={t('gfx.gamma')} bind:value={d.gammaStep} min={8} max={18} />
   </div>
 {/if}

@@ -50,7 +50,8 @@ export interface IpcError {
 export interface Detail { texture: number; light: number; glow: number; shadow: number; detailTexture: boolean }
 export interface R3Settings {
   width: number; height: number; displayMode: 'windowed' | 'borderless' | 'fullscreen'; detail: Detail;
-  gammaStep: number; adapter: string; sound: boolean; music: boolean; mouseAccel: boolean;
+  gammaStep: number; adapter: string; sound: boolean; music: boolean; mouseAccel: boolean; vsync: boolean;
+  renderScale: number; uiScale: number;
 }
 export type AuthMode = 'native' | 'synaptixAuth';
 export type ClientEngine = 'classic' | 'nextGenX64';
@@ -105,12 +106,15 @@ export interface ModFlags {
   viewRangeDots: boolean;
   fontFix: boolean;
   windowResize: boolean;
+  d3d11Renderer: boolean;
+  warMulticore: boolean;
 }
 
 export interface DoctorReport {
   rfBinPresent: boolean;
   rfBinLaa: boolean;
   detectedBins?: string[];
+  laaMissingBins?: string[];
   synaptixDllPresent: boolean;
   avQuarantineSuspected: boolean;
   nextgenX64Present: boolean;
@@ -128,7 +132,7 @@ export interface SettingsData {
   found: boolean;
   hasNextgenX64: boolean;
   settings: R3Settings;
-  resolutions: { width: number; height: number }[];
+  resolutions: { width: number; height: number; label?: string }[];
   adapters: { value: string; label: string }[];
   presets: { id: string; detail: Detail }[];
 }

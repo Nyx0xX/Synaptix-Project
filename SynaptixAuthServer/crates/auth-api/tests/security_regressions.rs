@@ -40,7 +40,7 @@ fn make_engine(tweak: impl FnOnce(&mut AuthServerConfig)) -> (Arc<AuthEngine>, A
         db_ip: "127.0.0.1".into(),
         db_name: "RF_World".into(),
         world_type: 0,
-        max_users: 4032,
+        max_users: 2532,
         gate: None,
     }];
     tweak(&mut cfg);

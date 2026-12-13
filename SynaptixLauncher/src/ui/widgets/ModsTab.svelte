@@ -5,7 +5,7 @@
   import type { ModFlags } from '../../core/types/ipc';
   import Toggle from '../primitives/Toggle.svelte';
 
-  let flags = $state<ModFlags>({ skipUpgradeAnim: false, viewRangeDots: false, fontFix: false, windowResize: false });
+  let flags = $state<ModFlags>({ skipUpgradeAnim: false, viewRangeDots: false, fontFix: false, windowResize: false, d3d11Renderer: false, warMulticore: false });
   let status = $state('');
 
   onMount(async () => {
@@ -41,6 +41,14 @@
   <div class="row">
     <Toggle label={t('mods.windowResize')} checked={flags.windowResize} onchange={(e) => update('windowResize', e.currentTarget.checked)} />
     <p class="desc">{t('mods.windowResizeDesc')}</p>
+  </div>
+  <div class="row">
+    <Toggle label={t('mods.d3d11Renderer')} checked={flags.d3d11Renderer} onchange={(e) => update('d3d11Renderer', e.currentTarget.checked)} />
+    <p class="desc">{t('mods.d3d11RendererDesc')}</p>
+  </div>
+  <div class="row">
+    <Toggle label={t('mods.warMulticore')} checked={flags.warMulticore} onchange={(e) => update('warMulticore', e.currentTarget.checked)} />
+    <p class="desc">{t('mods.warMulticoreDesc')}</p>
   </div>
 </div>
 {#if status}<p class="status">{status}</p>{/if}

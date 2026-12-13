@@ -31,9 +31,13 @@
 <h3>{t('doctor.title')}</h3>
 {#if report}
   <ul class="checks">
-    <li class:ok={report.rfBinPresent && report.rfBinLaa}>
+    <li class:ok={report.rfBinPresent}>
       <span>{report.detectedBins?.length ? report.detectedBins.join(', ') : t('doctor.rfBin')}</span>
-      <strong>{report.rfBinPresent ? (report.rfBinLaa ? 'OK (LAA)' : 'OK (No LAA)') : t('doctor.missing')}</strong>
+      <strong>{report.rfBinPresent ? 'OK' : t('doctor.missing')}</strong>
+    </li>
+    <li class:ok={report.rfBinPresent && report.rfBinLaa} class:warn={report.rfBinPresent && !report.rfBinLaa}>
+      <span>{t('doctor.laaCheck')}</span>
+      <strong>{!report.rfBinPresent ? t('doctor.missing') : report.rfBinLaa ? t('doctor.laaOk') : t('doctor.laaMissing', { bins: report.laaMissingBins?.join(', ') || t('doctor.rfBin') })}</strong>
     </li>
     <li class:ok={report.synaptixDllPresent} class:warn={report.avQuarantineSuspected}>
       <span>{t('doctor.synaptixDll')}</span>

@@ -25,9 +25,9 @@ const APP_ID = env.DISCORD_APP_ID;
 if (!TOKEN || !GUILD_ID || !APP_ID) throw new Error('Missing Discord env vars');
 
 const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-const emblemBuf = fs.readFileSync(path.join(__dirname, 'assets', 'rfo_emblem.jpg'));
+const emblemBuf = fs.readFileSync(path.join(__dirname, 'assets', 'bot_avatar.png'));
 const bannerBuf = fs.readFileSync(path.join(__dirname, 'assets', 'rfo_banner.jpg'));
-const emblemUri = `data:image/jpeg;base64,${emblemBuf.toString('base64')}`;
+const emblemUri = `data:image/png;base64,${emblemBuf.toString('base64')}`;
 const bannerUri = `data:image/jpeg;base64,${bannerBuf.toString('base64')}`;
 
 async function api(method, endpoint, body) {
@@ -88,7 +88,7 @@ async function main() {
             `To unlock all channels (**Important, Lounge, Support, & Voice**), please read and accept our **Terms & Conditions + 18+ Age Confirmation** in <#${state.channels.verify}>.\n*Untuk membuka seluruh channel (Important, Lounge, Support, & Voice), silakan baca dan setujui Syarat & Ketentuan + Konfirmasi Usia 18+ di <#${state.channels.verify}>.*`,
           ].join('\n\n'),
           color: 0xd8b065,
-          thumbnail: { url: 'attachment://rfo_emblem.jpg' },
+          thumbnail: { url: 'attachment://bot_avatar.png' },
           image: { url: 'attachment://rfo_banner.jpg' },
           footer: { text: 'Synaptix RF Online 4.15 • Ether of Heaven' },
         },
@@ -96,7 +96,7 @@ async function main() {
     }),
   );
   form.append('files[0]', new Blob([bannerBuf], { type: 'image/jpeg' }), 'rfo_banner.jpg');
-  form.append('files[1]', new Blob([emblemBuf], { type: 'image/jpeg' }), 'rfo_emblem.jpg');
+  form.append('files[1]', new Blob([emblemBuf], { type: 'image/png' }), 'bot_avatar.png');
 
   const wRes = await api('PATCH', `/channels/${chWelcome}/messages/${welcomeMsg.id}`, form);
   if (!wRes.ok) throw new Error(`PATCH welcome failed: ${wRes.status} ${wRes.text}`);

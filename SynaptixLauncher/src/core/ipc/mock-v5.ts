@@ -54,7 +54,7 @@ export async function mockV5(cmd: string, args?: Record<string, unknown>): Promi
       return String(args?.birthDate ?? '2000-01-01');
     case 'load_mod_flags':
       return JSON.parse(
-        localStorage.getItem('mockMods') ?? '{"skipUpgradeAnim":false,"viewRangeDots":false,"fontFix":true,"windowResize":false}',
+        localStorage.getItem('mockMods') ?? '{"skipUpgradeAnim":false,"viewRangeDots":false,"fontFix":true,"windowResize":false,"d3d11Renderer":true,"warMulticore":false}',
       ) satisfies ModFlags;
     case 'save_mod_flags':
       localStorage.setItem('mockMods', JSON.stringify(args?.flags));
@@ -65,6 +65,7 @@ export async function mockV5(cmd: string, args?: Record<string, unknown>): Promi
         rfBinPresent: true,
         rfBinLaa: true,
         detectedBins: ['Reforged Faith Online.bin', 'RF_Online.bin'],
+        laaMissingBins: [],
         synaptixDllPresent: true,
         avQuarantineSuspected: false,
         nextgenX64Present: true,

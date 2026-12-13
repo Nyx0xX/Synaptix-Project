@@ -23,4 +23,4 @@ pub use events::{AuditEvent, LivePushEvent, LogEntry};
 pub use firewall::{FirewallSnapshot, TrafficGuard};
 pub use login_listener::serve_login_listener;
 pub use reaper::spawn_reaper;
-pub use zone_listener::serve_zone_listener;
+pub use zone_listener::{clamp_zone_max_users, serve_zone_listener, track_zone_ping_jitter};

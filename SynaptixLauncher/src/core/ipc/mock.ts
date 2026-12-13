@@ -148,8 +148,15 @@ async function dispatch(cmd: string, args?: Record<string, unknown>): Promise<un
 const MOCK_SETTINGS = {
   found: true,
   hasNextgenX64: false,
-  settings: { width: 1366, height: 768, displayMode: 'windowed', detail: { texture: 2, light: 2, glow: 1, shadow: 1, detailTexture: true }, gammaStep: 10, adapter: 'Mock%GPU', sound: true, music: true, mouseAccel: true },
-  resolutions: [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }],
+  settings: { width: 1366, height: 768, displayMode: 'windowed', detail: { texture: 2, light: 2, glow: 1, shadow: 1, detailTexture: true }, gammaStep: 10, adapter: 'Mock%GPU', sound: true, music: true, mouseAccel: true, vsync: false, renderScale: 1.0, uiScale: 1.0 },
+  resolutions: [
+    { width: 1280, height: 720, label: 'HD (720p)' },
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080, label: 'Full HD (1080p)' },
+    { width: 2560, height: 1440, label: 'QHD (1440p)' },
+    { width: 3440, height: 1440, label: 'UWQHD (21:9)' },
+    { width: 3840, height: 2160, label: '4K UHD (2160p)' },
+  ],
   adapters: [{ value: 'Mock%GPU', label: 'Mock GPU' }],
   presets: [
     { id: 'low', detail: { texture: 0, light: 0, glow: 0, shadow: 0, detailTexture: false } },

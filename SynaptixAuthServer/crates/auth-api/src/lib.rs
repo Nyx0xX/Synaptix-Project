@@ -660,7 +660,7 @@ async fn api_world_max_users(
     let Some(w) = worlds.iter_mut().find(|w| w.code == code) else {
         return Err(StatusCode::NOT_FOUND);
     };
-    w.max_users = body.max_users.clamp(1, auth_config::MAX_WORLD_USERS);
+    w.max_users = auth_core::clamp_zone_max_users(body.max_users);
     Ok(Json(serde_json::json!({ "ok": true, "max_users": w.max_users })))
 }
 

@@ -197,7 +197,7 @@ impl From<&WorldEntryConfig> for WorldSlot {
             db_ip: world.db_ip.clone(),
             db_name: world.db_name.clone(),
             world_type: world.world_type,
-            max_users: world.max_users.clamp(1, auth_config::MAX_WORLD_USERS),
+            max_users: crate::zone_listener::clamp_zone_max_users(world.max_users),
             open: false,
             service: false,
             run_mode: 0,
@@ -1987,6 +1987,7 @@ impl AuthEngine {
         let mut worlds = self.worlds.write();
         let mut cfg = self.config.write();
         entry.code = u8::try_from(cfg.worlds.len()).map_err(|_| Full)?;
+        entry.max_users = crate::zone_listener::clamp_zone_max_users(entry.max_users);
         let gate = entry.gate.ok_or(Invalid("A game gate is required"))?;
         if worlds.iter().any(|w| w.configured_gate.or(w.gate) == Some(gate)) {
             return Err(Conflict("A world with this game gate already exists"));

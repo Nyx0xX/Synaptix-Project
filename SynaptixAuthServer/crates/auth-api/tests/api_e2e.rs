@@ -40,7 +40,7 @@ fn make_configured_api_test_engine(config_path: Option<std::path::PathBuf>) -> A
         db_ip: "127.0.0.1".into(),
         db_name: "RF_World".into(),
         world_type: 0,
-        max_users: 4032,
+        max_users: 2532,
         gate: None,
     }];
     if let Some(path) = &config_path {

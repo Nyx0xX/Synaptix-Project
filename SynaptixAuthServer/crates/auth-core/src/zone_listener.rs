@@ -27,6 +27,43 @@ const MAX_ZONE_GLOBAL_CONNS: usize = 64;
 const MAX_ZONE_PER_IP_CONNS: usize = 16;
 const ZONE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const ZONE_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+pub const NATIVE_ZONESERVER_HARD_CAP: u32 = auth_config::MAX_WORLD_USERS;
+pub const ZONE_PING_WARN_THRESHOLD: Duration = Duration::from_secs(15);
+
+/// Clamp advertised world capacity to the native ZoneServer `0x9E4` (2532) cap
+/// (and at least 1) so excess logins receive an immediate World-Full rejection
+/// instead of a 120s handover stall.
+#[inline]
+pub fn clamp_zone_max_users(configured: u32) -> u32 {
+    if configured > NATIVE_ZONESERVER_HARD_CAP {
+        tracing::warn!(
+            configured,
+            hard_cap = NATIVE_ZONESERVER_HARD_CAP,
+            "World max_users exceeds native ZoneServer 0x9E4 cap; clamping to 2532"
+        );
+        NATIVE_ZONESERVER_HARD_CAP
+    } else if configured == 0 {
+        tracing::warn!(configured, "World max_users cannot be 0; clamping to 1");
+        1
+    } else {
+        configured
+    }
+}
+
+/// Call inside the `[20, 1]` WorldAccountPing handler to surface CMainThread stalls early
+/// before `ZONE_IDLE_TIMEOUT` (120s) disconnects the world.
+pub fn track_zone_ping_jitter(world_code: u8, last_ping: &mut Instant) {
+    let elapsed = last_ping.elapsed();
+    if elapsed > ZONE_PING_WARN_THRESHOLD {
+        tracing::warn!(
+            world_code,
+            gap_secs = elapsed.as_secs_f32(),
+            timeout_secs = ZONE_IDLE_TIMEOUT.as_secs(),
+            "ZoneServer [20, 1] heartbeat delayed — inspect ZoneServer CMainThread / m_pProcess[1]"
+        );
+    }
+    *last_ping = Instant::now();
+}
 
 struct ZoneConnLimits {
     global: AtomicUsize,
@@ -241,7 +278,10 @@ async fn handle_zone_client(
             ZoneInbound::Ping => {
                 if let Some(wc) = registered_world {
                     if let Some(w) = engine.worlds.write().iter_mut().find(|w| w.code == wc) {
-                        w.last_ping = Some(Instant::now());
+                        match w.last_ping.as_mut() {
+                            Some(last_ping) => track_zone_ping_jitter(wc, last_ping),
+                            None => w.last_ping = Some(Instant::now()),
+                        }
                     }
                 }
             }
@@ -287,6 +327,7 @@ async fn handle_zone_client(
                             w.service = false;
                             w.gate = None;
                             w.run_mode = run_mode;
+                            w.max_users = clamp_zone_max_users(w.max_users);
                             w.last_ping = Some(Instant::now());
                             w.conn_id = Some(conn_id);
                             w.closer = Some(Arc::clone(&closer));
@@ -669,4 +710,101 @@ pub async fn cleanup_disconnected_world(
         format!("World {world_code} disconnected; cleaned up world sessions"),
     );
     engine.events.notify_state_changed("world_close");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    struct WarnCounter {
+        last_msg: Arc<Mutex<Option<String>>>,
+    }
+
+    impl tracing::field::Visit for WarnCounter {
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                *self.last_msg.lock() = Some(format!("{value:?}"));
+            }
+        }
+    }
+
+    struct WarnSubscriber {
+        count: Arc<AtomicUsize>,
+        last_msg: Arc<Mutex<Option<String>>>,
+    }
+
+    impl tracing::Subscriber for WarnSubscriber {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() <= tracing::Level::WARN
+        }
+        fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            if *event.metadata().level() == tracing::Level::WARN {
+                self.count.fetch_add(1, Ordering::Relaxed);
+                let mut visitor = WarnCounter {
+                    last_msg: Arc::clone(&self.last_msg),
+                };
+                event.record(&mut visitor);
+            }
+        }
+        fn enter(&self, _span: &tracing::span::Id) {}
+        fn exit(&self, _span: &tracing::span::Id) {}
+    }
+
+    fn with_warn_capture<F: FnOnce()>(f: F) -> (usize, Option<String>) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let last_msg = Arc::new(Mutex::new(None));
+        let sub = WarnSubscriber {
+            count: Arc::clone(&count),
+            last_msg: Arc::clone(&last_msg),
+        };
+        tracing::subscriber::with_default(sub, f);
+        let msg = last_msg.lock().clone();
+        (count.load(Ordering::Relaxed), msg)
+    }
+
+    #[test]
+    fn clamp_zone_max_users_enforces_2532_cap_and_warns_on_overflow() {
+        let (warns_ok, _) = with_warn_capture(|| {
+            assert_eq!(clamp_zone_max_users(2532), 2532);
+            assert_eq!(clamp_zone_max_users(1000), 1000);
+        });
+        assert_eq!(warns_ok, 0);
+
+        let (warns_over, msg_over) = with_warn_capture(|| {
+            assert_eq!(clamp_zone_max_users(4032), 2532);
+        });
+        assert_eq!(warns_over, 1);
+        assert!(msg_over.unwrap_or_default().contains("0x9E4"));
+
+        let (warns_zero, _) = with_warn_capture(|| {
+            assert_eq!(clamp_zone_max_users(0), 1);
+        });
+        assert_eq!(warns_zero, 1);
+    }
+
+    #[test]
+    fn track_zone_ping_jitter_warns_only_above_threshold_and_resets_timestamp() {
+        let mut recent = Instant::now() - Duration::from_secs(5);
+        let (warns_recent, _) = with_warn_capture(|| {
+            track_zone_ping_jitter(0, &mut recent);
+        });
+        assert_eq!(warns_recent, 0);
+        assert!(recent.elapsed() < Duration::from_secs(1));
+
+        let mut delayed = Instant::now() - Duration::from_secs(20);
+        let (warns_delayed, msg_delayed) = with_warn_capture(|| {
+            track_zone_ping_jitter(0, &mut delayed);
+        });
+        assert_eq!(warns_delayed, 1);
+        assert!(msg_delayed
+            .unwrap_or_default()
+            .contains("ZoneServer [20, 1] heartbeat delayed"));
+        assert!(delayed.elapsed() < Duration::from_secs(1));
+    }
 }

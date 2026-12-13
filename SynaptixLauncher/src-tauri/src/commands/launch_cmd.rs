@@ -63,6 +63,9 @@ pub async fn launch_game(state: State<'_, AppState>, bin_name: Option<String>) -
         };
         if engine == ClientEngine::NextGenX64 && explicit_bin.is_none() {
             launch::preflight_nextgen(&game_dir).map_err(map)?;
+            if let Ok(renderer) = synaptix_core::config::renderer_settings::load_or_migrate(&game_dir) {
+                let _ = crate::settings_source::sync_from_r3_settings(&game_dir, &renderer);
+            }
             files::write_private(&files::default_set_path(&game_dir), &blob).map_err(|e| fail("launch.writeFailed", e.to_string()))?;
             return launch::start_nextgen(&game_dir).map_err(map);
         }
@@ -86,12 +89,12 @@ pub async fn launch_game(state: State<'_, AppState>, bin_name: Option<String>) -
         launch::preflight_bin(&game_dir, &exe_path, machine).map_err(map)?;
         if machine == laa_patch::MACHINE_X86 {
             let renderer = synaptix_core::config::renderer_settings::load_or_migrate(&game_dir).map_err(|e| fail("settings.notFound", e.to_string()))?;
-            synaptix_core::config::renderer_settings::project_legacy(&game_dir, &renderer).map_err(|e| fail("settings.writeFailed", e.to_string()))?;
+            crate::settings_source::sync_from_r3_settings(&game_dir, &renderer).map_err(|e| fail("settings.writeFailed", e.to_string()))?;
             files::write_private(&files::default_set_path(&game_dir), &blob).map_err(|e| fail("launch.writeFailed", e.to_string()))?;
             laa_patch::ensure_laa(&exe_path).map_err(|e| map(e.into()))?;
         } else {
             if let Ok(renderer) = synaptix_core::config::renderer_settings::load_or_migrate(&game_dir) {
-                let _ = synaptix_core::config::renderer_settings::project_legacy(&game_dir, &renderer);
+                let _ = crate::settings_source::sync_from_r3_settings(&game_dir, &renderer);
             }
             files::write_private(&files::default_set_path(&game_dir), &blob).map_err(|e| fail("launch.writeFailed", e.to_string()))?;
         }

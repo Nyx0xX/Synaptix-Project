@@ -45,7 +45,7 @@ fn make_test_engine() -> Arc<AuthEngine> {
         db_ip: "127.0.0.1".into(),
         db_name: "RF_World".into(),
         world_type: 0,
-        max_users: 4032,
+        max_users: 2532,
         gate: None,
     }];
     cfg.ensure_api_token();
@@ -539,4 +539,88 @@ fn population_sums_use_saturating_add() {
     assert_eq!(counts.accretia, 10);
     let snaps = engine.world_snapshots();
     assert_eq!(snaps[0].online_users, u32::MAX);
+}
+
+#[tokio::test]
+async fn world_capacity_clamped_to_2532_rejects_excess_logins_immediately_and_ping_updates_heartbeat() {
+    let engine = make_test_engine();
+    // Simulate an un-clamped legacy 4032 world entry before ZoneServer OpenWorld registration.
+    engine.worlds.write()[0].max_users = 4032;
+    let (login_addr, zone_addr) = spawn_listeners(Arc::clone(&engine)).await;
+
+    // 1. Connect ZoneServer and register World 0 ("RF NOVUS")
+    let z_stream = TcpStream::connect(zone_addr).await.unwrap();
+    let (mut z_tx, mut z_rx) = Framed::new(z_stream, RfFrameCodec::new(65535)).split();
+
+    let mut open_req = vec![0u8; 70];
+    open_req[0..33].copy_from_slice(&write_cstr::<33>("RF NOVUS"));
+    open_req[34..38].copy_from_slice(&[127, 0, 0, 1]);
+    open_req[38..70].copy_from_slice(&HASH_VERIFY);
+    z_tx.send(RfFrame::new(TYPE_ACCOUNT, acct_sub::OPEN_WORLD_REQ, open_req))
+        .await
+        .unwrap();
+    let open_ok = next_non_keepalive(&mut z_rx).await;
+    assert_eq!((open_ok.type0, open_ok.type1), (TYPE_ACCOUNT, acct_sub::OPEN_WORLD_OK));
+    assert_eq!(engine.worlds.read()[0].max_users, 2532);
+
+    let mut start_req = vec![0u8; 6];
+    start_req[0..4].copy_from_slice(&[127, 0, 0, 1]);
+    start_req[4..6].copy_from_slice(&27780u16.to_le_bytes());
+    z_tx.send(RfFrame::new(TYPE_ACCOUNT, acct_sub::START_WORLD_REQ, start_req))
+        .await
+        .unwrap();
+
+    // 2. Report 2,532 active players (1000 + 1000 + 532) — matching ZoneServer 0x9E4 hard cap
+    let mut num_rep = vec![0u8; 37];
+    num_rep[8..12].copy_from_slice(&1000u32.to_le_bytes());
+    num_rep[12..16].copy_from_slice(&1000u32.to_le_bytes());
+    num_rep[16..20].copy_from_slice(&532u32.to_le_bytes());
+    z_tx.send(RfFrame::new(TYPE_CONTROL, ctrl_sub::USER_NUM_REPORT, num_rep))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // 3. Send [20, 1] Ping and confirm world stays open and heartbeat refreshes
+    let prev_ping = engine.worlds.read()[0].last_ping.unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    z_tx.send(RfFrame::new(auth_proto::zone_wire::TYPE_PING, 1, vec![0]))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(engine.worlds.read()[0].open);
+    assert!(engine.worlds.read()[0].last_ping.unwrap() > prev_ping);
+
+    // 4. Player #2,533 login + SelectWorld must be rejected immediately (ret = 8, World Full)
+    //    without transitioning into SessionPhase::HandoverToWorld.
+    let l_stream = TcpStream::connect(login_addr).await.unwrap();
+    let (mut l_tx, mut l_rx) = Framed::new(l_stream, RfFrameCodec::new(4096)).split();
+    l_tx.send(RfFrame::new(TYPE_LOGIN, sub::CRYPT_KEY_REQ, vec![0]))
+        .await
+        .unwrap();
+    let ck = next_non_keepalive(&mut l_rx).await;
+    let key = CryptKey {
+        plus: ck.payload[0],
+        xor: u16::from_le_bytes([ck.payload[1], ck.payload[2]]),
+    };
+    l_tx.send(build_launcher_57_login("test1", "test1", key))
+        .await
+        .unwrap();
+    let login_res = next_non_keepalive(&mut l_rx).await;
+    assert_eq!(login_res.payload[0], login_ret::SUCCESS);
+
+    l_tx.send(RfFrame::new(TYPE_LOGIN, sub::WORLD_LIST_REQ, vec![0; 4]))
+        .await
+        .unwrap();
+    let _wl = next_non_keepalive(&mut l_rx).await;
+
+    l_tx.send(RfFrame::new(TYPE_LOGIN, sub::SELECT_WORLD_REQ, vec![0, 0]))
+        .await
+        .unwrap();
+    let sel_res = next_non_keepalive(&mut l_rx).await;
+    assert_eq!((sel_res.type0, sel_res.type1), (TYPE_LOGIN, sub::SELECT_WORLD_RES));
+    assert_eq!(sel_res.payload[0], 8);
+    assert!(matches!(
+        engine.sessions_by_serial.read().get(&1001).unwrap().phase,
+        SessionPhase::Lobby { .. }
+    ));
 }

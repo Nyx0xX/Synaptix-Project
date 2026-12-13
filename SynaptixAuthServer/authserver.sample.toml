@@ -73,7 +73,8 @@ name = "RF NOVUS"
 db_ip = "127.0.0.1"
 db_name = "RF_World"
 world_type = 0
-max_users = 4032
+# Aligned with native ZoneServer hard cap (0x9E4 = 2532) to prevent 120s HandoverToWorld hangs
+max_users = 2532
 # Optional game gate advertised to players. If absent, use the ZoneServer's StartWorld endpoint.
 # gate = "192.0.2.10:27780"
 

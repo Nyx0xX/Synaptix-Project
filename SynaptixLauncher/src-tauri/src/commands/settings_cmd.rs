@@ -14,6 +14,27 @@ use crate::app_state::{AppState, CmdError};
 struct Resolution {
     width: u32,
     height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<&'static str>,
+}
+
+fn available_resolutions() -> Vec<Resolution> {
+    let mut modes = hardware::resolutions();
+    for &(w, h, _) in crate::settings_source::SUPPORTED_PRESETS {
+        if !modes.contains(&(w, h)) {
+            modes.push((w, h));
+        }
+    }
+    modes.sort_unstable();
+    modes.dedup();
+    modes
+        .into_iter()
+        .map(|(width, height)| Resolution {
+            width,
+            height,
+            label: crate::settings_source::preset_label(width, height),
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -62,7 +83,7 @@ pub async fn load_settings(state: State<'_, AppState>) -> Result<SettingsData, C
             found,
             has_nextgen_x64,
             settings,
-            resolutions: hardware::resolutions().into_iter().map(|(width, height)| Resolution { width, height }).collect(),
+            resolutions: available_resolutions(),
             adapters: hardware::adapters(),
             presets: presets(),
         })
@@ -79,6 +100,10 @@ pub fn save_settings(state: State<'_, AppState>, settings_in: R3Settings) -> Res
     settings_in.validate()?;
     renderer_settings::save(&game, &settings_in).map_err(|e| {
         log::warn!("[Settings] cannot write renderer configuration: {e}");
+        CmdError { code: "settings.writeFailed".into(), message: e.to_string() }
+    })?;
+    crate::settings_source::sync_from_r3_settings(&game, &settings_in).map_err(|e| {
+        log::warn!("[Settings] cannot sync display INI files: {e}");
         CmdError { code: "settings.writeFailed".into(), message: e.to_string() }
     })?;
     log::info!("[Settings] saved");

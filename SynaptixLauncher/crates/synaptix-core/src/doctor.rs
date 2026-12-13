@@ -1,11 +1,10 @@
 //! Client health diagnostics and safe log/temp clutter cleanup.
 use std::fs;
-use std::io::Read;
 use std::path::Path;
 
 use serde::Serialize;
 
-use crate::process::{bins, safe_fs};
+use crate::process::{bins, laa_patch, safe_fs};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +12,7 @@ pub struct DoctorReport {
     pub rf_bin_present: bool,
     pub rf_bin_laa: bool,
     pub detected_bins: Vec<String>,
+    pub laa_missing_bins: Vec<String>,
     pub synaptix_dll_present: bool,
     pub av_quarantine_suspected: bool,
     pub nextgen_x64_present: bool,
@@ -26,23 +26,6 @@ pub struct DoctorReport {
 pub struct CleanReport {
     pub deleted_files: usize,
     pub freed_bytes: u64,
-}
-
-fn check_pe_laa(path: &Path) -> bool {
-    let Ok(mut f) = safe_fs::open_read_no_reparse(path) else { return false };
-    let mut buf = [0u8; 1024];
-    let Ok(n) = f.read(&mut buf) else { return false };
-    let head = &buf[..n];
-    if head.len() < 0x40 || head.get(0..2) != Some(b"MZ") {
-        return false;
-    }
-    let pe = u32::from_le_bytes([head[0x3C], head[0x3D], head[0x3E], head[0x3F]]) as usize;
-    let Some(pe_end) = pe.checked_add(24) else { return false };
-    if pe_end > head.len() || head.get(pe..pe + 4) != Some(b"PE\0\0") {
-        return false;
-    }
-    let chars = u16::from_le_bytes([head[pe + 22], head[pe + 23]]);
-    (chars & 0x0020) != 0
 }
 
 fn is_cleanable_synaptix_log(name: &str) -> bool {
@@ -89,7 +72,12 @@ pub fn diagnose(game_dir: &Path, server_check: impl FnOnce() -> bool) -> DoctorR
     let found_bins = bins::discover_bins(game_dir);
     let detected_bins: Vec<String> = found_bins.iter().map(|b| b.name.clone()).collect();
     let rf_bin_present = !found_bins.is_empty();
-    let rf_bin_laa = found_bins.iter().any(|b| b.is_x64 || check_pe_laa(&game_dir.join(&b.name)));
+    let laa_missing_bins: Vec<String> = found_bins
+        .iter()
+        .filter(|b| !b.is_x64 && !laa_patch::has_laa(&game_dir.join(&b.name)).unwrap_or(false))
+        .map(|b| b.name.clone())
+        .collect();
+    let rf_bin_laa = rf_bin_present && laa_missing_bins.is_empty();
     let needs_x86_hook = found_bins.iter().any(|b| !b.is_x64);
     let synaptix_dll_present = game_dir.join("Synaptix").join("Synaptix.dll").is_file();
     let nextgen_x64_present = game_dir.join("SynaptixClient.exe").is_file();
@@ -102,6 +90,7 @@ pub fn diagnose(game_dir: &Path, server_check: impl FnOnce() -> bool) -> DoctorR
         rf_bin_present,
         rf_bin_laa,
         detected_bins,
+        laa_missing_bins,
         synaptix_dll_present,
         av_quarantine_suspected: needs_x86_hook && !synaptix_dll_present,
         nextgen_x64_present,
@@ -135,43 +124,49 @@ pub fn clean_part_files(game_dir: &Path) {
 mod tests {
     use super::*;
 
+    fn fake_pe(machine: u16, chars: u16) -> Vec<u8> {
+        let mut pe = vec![0u8; 0x200];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        pe[0x84..0x86].copy_from_slice(&machine.to_le_bytes());
+        pe[0x80 + 22..0x80 + 24].copy_from_slice(&chars.to_le_bytes());
+        pe
+    }
+
     #[test]
     fn diagnoses_missing_dll_and_cleans_only_clutter_logs() {
         let dir = tempfile::tempdir().unwrap();
         let syn = dir.path().join("Synaptix");
         fs::create_dir_all(&syn).unwrap();
-        let mut pe = vec![0u8; 0x200];
-        pe[..2].copy_from_slice(b"MZ");
-        pe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
-        pe[0x80..0x84].copy_from_slice(b"PE\0\0");
-        pe[0x84..0x86].copy_from_slice(&0x014Cu16.to_le_bytes());
-        fs::write(dir.path().join("RF_Online.bin"), pe).unwrap();
+        fs::write(dir.path().join("RF_Online.bin"), fake_pe(0x014C, 0)).unwrap();
         fs::write(syn.join("EngineReference-runtime-123.log"), b"hello").unwrap();
         fs::write(syn.join("Recreate-probe.log"), b"world!").unwrap();
         fs::write(dir.path().join("temp.part"), b"1234").unwrap();
         fs::write(syn.join("Synaptix.ini"), b"keep").unwrap();
 
         let rep = diagnose(dir.path(), || true);
-        assert!(rep.rf_bin_present);
-        assert!(rep.av_quarantine_suspected);
-        assert!(rep.server_reachable);
-        assert_eq!(rep.cleanable_files, 3);
-        assert_eq!(rep.cleanable_bytes, 15);
+        assert!(rep.rf_bin_present && !rep.rf_bin_laa);
+        assert_eq!(rep.laa_missing_bins, vec!["RF_Online.bin"]);
+        assert!(rep.av_quarantine_suspected && rep.server_reachable);
+        assert_eq!((rep.cleanable_files, rep.cleanable_bytes), (3, 15));
 
         let cleaned = clean_clutter(dir.path());
-        assert_eq!(cleaned.deleted_files, 3);
-        assert_eq!(cleaned.freed_bytes, 15);
+        assert_eq!((cleaned.deleted_files, cleaned.freed_bytes), (3, 15));
         assert!(syn.join("Synaptix.ini").is_file());
     }
 
     #[test]
-    fn check_pe_laa_handles_overflow_pe_offset_without_panic() {
+    fn diagnoses_laa_across_multiple_bins() {
         let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join("RF_Online.bin");
-        let mut pe = vec![0u8; 0x80];
-        pe[..2].copy_from_slice(b"MZ");
-        pe[0x3C..0x40].copy_from_slice(&0xFFFF_FFFCu32.to_le_bytes());
-        fs::write(&bin, pe).unwrap();
-        assert!(!check_pe_laa(&bin));
+        fs::write(dir.path().join("RF_Online_415.bin"), fake_pe(0x014C, 0)).unwrap();
+        fs::write(dir.path().join("Reforged Faith Online.bin"), fake_pe(0x8664, 0)).unwrap();
+        let rep = diagnose(dir.path(), || false);
+        assert!(rep.rf_bin_present && !rep.rf_bin_laa);
+        assert_eq!(rep.laa_missing_bins, vec!["RF_Online_415.bin"]);
+
+        fs::write(dir.path().join("RF_Online_415.bin"), fake_pe(0x014C, laa_patch::LAA_FLAG)).unwrap();
+        let rep_ok = diagnose(dir.path(), || true);
+        assert!(rep_ok.rf_bin_laa && rep_ok.laa_missing_bins.is_empty());
     }
 }

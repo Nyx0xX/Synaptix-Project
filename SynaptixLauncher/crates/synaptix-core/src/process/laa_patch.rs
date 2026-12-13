@@ -51,20 +51,30 @@ pub fn characteristics_offset(head: &[u8]) -> Result<usize, LaaError> {
 pub const MACHINE_X86: u16 = 0x014C;
 pub const MACHINE_X64: u16 = 0x8664;
 
-/// COFF `Machine` field of the executable (`0x14C` = x86, `0x8664` = x64).
-pub fn pe_machine(exe: &Path) -> Result<u16, LaaError> {
+fn read_pe_head(exe: &Path) -> Result<Vec<u8>, LaaError> {
     let mut head = vec![0u8; HEADER_WINDOW];
     let read = safe_fs::open_read_no_reparse(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
     head.truncate(read);
+    Ok(head)
+}
+
+/// COFF `Machine` field of the executable (`0x14C` = x86, `0x8664` = x64).
+pub fn pe_machine(exe: &Path) -> Result<u16, LaaError> {
+    let head = read_pe_head(exe)?;
     let at = characteristics_offset(&head)? - (CHARACTERISTICS_FROM_PE - 4);
     Ok(u16::from_le_bytes([head[at], head[at + 1]]))
 }
 
+/// Returns true when the PE executable has `IMAGE_FILE_LARGE_ADDRESS_AWARE` (`0x0020`) set.
+pub fn has_laa(exe: &Path) -> Result<bool, LaaError> {
+    let head = read_pe_head(exe)?;
+    let at = characteristics_offset(&head)?;
+    Ok((u16::from_le_bytes([head[at], head[at + 1]]) & LAA_FLAG) != 0)
+}
+
 /// Makes sure `exe` carries the LAA flag; keeps `<exe>.bak` of the untouched original.
 pub fn ensure_laa(exe: &Path) -> Result<LaaState, LaaError> {
-    let mut head = vec![0u8; HEADER_WINDOW];
-    let read = safe_fs::open_read_no_reparse(exe).and_then(|mut f| f.read(&mut head)).map_err(io(exe))?;
-    head.truncate(read);
+    let head = read_pe_head(exe)?;
     let at = characteristics_offset(&head)?;
     let flags = u16::from_le_bytes([head[at], head[at + 1]]);
     if flags & LAA_FLAG != 0 {
@@ -102,7 +112,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("RF_Online.bin");
         fs::write(&exe, fake_pe(0x0102)).unwrap();
+        assert!(!has_laa(&exe).unwrap());
         assert_eq!(ensure_laa(&exe).unwrap(), LaaState::Patched);
+        assert!(has_laa(&exe).unwrap());
         let after = fs::read(&exe).unwrap();
         assert_eq!(u16::from_le_bytes([after[0x96], after[0x97]]), 0x0122);
         assert_eq!(after[0x100], 0xAB);

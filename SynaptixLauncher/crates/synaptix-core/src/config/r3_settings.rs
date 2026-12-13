@@ -8,6 +8,10 @@ use super::r3_schema::{gamma_text, GraphicsDetail};
 
 pub const MIN_SIZE: (u32, u32) = (640, 480);
 pub const MAX_SIZE: (u32, u32) = (7680, 4320);
+pub const RENDER_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=2.0;
+pub const UI_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.75..=2.0;
+
+fn default_scale() -> f32 { 1.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -23,7 +27,7 @@ pub struct Detail {
     pub detail_texture: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct R3Settings {
     pub width: u32,
@@ -37,6 +41,12 @@ pub struct R3Settings {
     pub sound: bool,
     pub music: bool,
     pub mouse_accel: bool,
+    #[serde(default)]
+    pub vsync: bool,
+    #[serde(default = "default_scale")]
+    pub render_scale: f32,
+    #[serde(default = "default_scale")]
+    pub ui_scale: f32,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -79,6 +89,9 @@ impl R3Settings {
             sound: get_bool(&map, "Sound", true),
             music: get_bool(&map, "music", true),
             mouse_accel: get_bool(&map, "bMouseAccelation", true),
+            vsync: get_bool(&map, "VSync", false),
+            render_scale: 1.0,
+            ui_scale: 1.0,
         }
     }
 
@@ -90,7 +103,10 @@ impl R3Settings {
             return Err(SettingsError::Adapter);
         }
         let d = &self.detail;
-        if d.texture > 3 || d.light > 3 || d.glow > 2 || d.shadow > 3 || !(8..=18).contains(&self.gamma_step) {
+        if d.texture > 3 || d.light > 3 || d.glow > 2 || d.shadow > 3 || !(8..=18).contains(&self.gamma_step)
+            || !self.render_scale.is_finite() || !RENDER_SCALE_RANGE.contains(&self.render_scale)
+            || !self.ui_scale.is_finite() || !UI_SCALE_RANGE.contains(&self.ui_scale)
+        {
             return Err(SettingsError::Detail);
         }
         Ok(())
@@ -166,7 +182,22 @@ mod tests {
     #[test]
     fn missing_file_gives_defaults_and_creates_keys() {
         let s = R3Settings::from_text("");
-        assert_eq!((s.width, s.height, s.gamma_step), (1366, 768, 10));
+        assert_eq!((s.width, s.height, s.gamma_step, s.render_scale, s.ui_scale), (1366, 768, 10, 1.0, 1.0));
+        assert!(!s.vsync);
         assert!(s.apply("").unwrap().contains("ScreenXSize=1366"));
+    }
+
+    #[test]
+    fn allows_4k_resolution_and_validates_scales() {
+        let mut s = R3Settings::from_text("");
+        s.width = 3840; s.height = 2160; s.display_mode = DisplayMode::Borderless;
+        s.render_scale = 1.5; s.ui_scale = 1.75;
+        assert!(s.validate().is_ok());
+        let parsed: R3Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(parsed, s);
+        for bad in [(0.49, 1.0), (2.01, 1.0), (f32::NAN, 1.0), (1.0, 0.74), (1.0, 2.01)] {
+            s.render_scale = bad.0; s.ui_scale = bad.1;
+            assert_eq!(s.validate(), Err(SettingsError::Detail));
+        }
     }
 }
