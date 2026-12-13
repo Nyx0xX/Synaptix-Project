@@ -203,9 +203,12 @@ fn utf8_len(b: u8) -> usize {
     }
 }
 
+const MAX_FORMULA_DEPTH: usize = 64;
+
 struct Parser {
     t: Vec<Tok>,
     i: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -226,6 +229,16 @@ impl Parser {
 
     // Excel precedence, loosest first: comparison, &, + -, * /, ^, unary.
     fn cmp(&mut self) -> Result<Expr, String> {
+        self.depth += 1;
+        if self.depth > MAX_FORMULA_DEPTH {
+            self.depth -= 1;
+            return Err("formula nesting too deep".into());
+        }
+        let res = self.cmp_inner();
+        self.depth -= 1;
+        res
+    }
+    fn cmp_inner(&mut self) -> Result<Expr, String> {
         let mut l = self.concat()?;
         while let Some(o) = self.op(&["=", "<>", "<", ">", "<=", ">="]) {
             self.i += 1;
@@ -271,6 +284,16 @@ impl Parser {
         Ok(l)
     }
     fn unary(&mut self) -> Result<Expr, String> {
+        self.depth += 1;
+        if self.depth > MAX_FORMULA_DEPTH {
+            self.depth -= 1;
+            return Err("formula nesting too deep".into());
+        }
+        let res = self.unary_inner();
+        self.depth -= 1;
+        res
+    }
+    fn unary_inner(&mut self) -> Result<Expr, String> {
         if self.op(&["-"]).is_some() {
             self.i += 1;
             return Ok(Expr::Neg(Box::new(self.unary()?)));
@@ -338,7 +361,7 @@ impl Parser {
 }
 
 pub fn parse(src: &str) -> Result<Expr, String> {
-    let mut p = Parser { t: tokenize(src)?, i: 0 };
+    let mut p = Parser { t: tokenize(src)?, i: 0, depth: 0 };
     let e = p.cmp()?;
     if p.i != p.t.len() {
         return Err("trailing input".into());
@@ -553,5 +576,16 @@ mod tests {
         assert_eq!(ev("=IF(AND([S|0|r]>1,[S|0|r]<100),1,0)", 3), Value::Num(1.0));
         assert_eq!(ev("=VLOOKUP([S|2|r],[S|$2|$3]:[S|$4|$9],3,FALSE)", 4), Value::Num(300.0));
         assert!(matches!(ev("=VLOOKUP([S|2|r],[S|$2|$3]:[S|$4|$9],3,FALSE)", 5), Value::Err(_)));
+    }
+
+    #[test]
+    fn deeply_nested_formula_returns_err_without_overflow() {
+        let deep_parens = format!("={}1{}", "(".repeat(100), ")".repeat(100));
+        let err = parse(&deep_parens).unwrap_err();
+        assert_eq!(err, "formula nesting too deep");
+
+        let deep_unary = format!("{}1", "-".repeat(100));
+        let err = parse(&deep_unary).unwrap_err();
+        assert_eq!(err, "formula nesting too deep");
     }
 }

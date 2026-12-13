@@ -1,6 +1,6 @@
 use crate::autodetect::GridLayout;
 use crate::codec::{decode_rgba, encode_full};
-use crate::format::{D3dFormat, SpriteDocument, SpriteEntry, SpriteError};
+use crate::format::{D3dFormat, SpriteDocument, SpriteEntry, SpriteError, MAX_TEXTURE_DIM};
 use image::imageops::FilterType;
 use image::RgbaImage;
 use rayon::prelude::*;
@@ -17,15 +17,21 @@ pub fn build_dds_header(
     hdr[0..4].copy_from_slice(b"DDS ");
     hdr[4..8].copy_from_slice(&124u32.to_le_bytes()); // dwSize
     // DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT | DDSD_LINEARSIZE / PITCH
-    let flags: u32 = if format.block_size().is_some() {
-        0x0008_1007
+    let (flags, pitch_or_linear_size): (u32, u32) = if format.block_size().is_some() {
+        (0x0008_1007, linear_or_pitch)
     } else {
-        0x0008_1007
+        let bpp = format
+            .bytes_per_pixel()
+            .ok_or_else(|| SpriteError::UnsupportedD3dFormat(format.label()))?;
+        let pitch = width
+            .checked_mul(bpp as u32)
+            .ok_or(SpriteError::InvalidDimensions(width, height))?;
+        (0x0000_100F, pitch)
     };
     hdr[8..12].copy_from_slice(&flags.to_le_bytes());
     hdr[12..16].copy_from_slice(&height.to_le_bytes());
     hdr[16..20].copy_from_slice(&width.to_le_bytes());
-    hdr[20..24].copy_from_slice(&linear_or_pitch.to_le_bytes());
+    hdr[20..24].copy_from_slice(&pitch_or_linear_size.to_le_bytes());
     hdr[76..80].copy_from_slice(&32u32.to_le_bytes()); // ddspf.dwSize
 
     match format {
@@ -143,10 +149,20 @@ pub fn create_blank_sprite(
     actual_width: u32,
     actual_height: u32,
 ) -> Result<SpriteEntry, SpriteError> {
-    if width_rf == 0 || height_rf == 0 || actual_width < width_rf || actual_height < height_rf {
+    if width_rf == 0
+        || height_rf == 0
+        || actual_width < width_rf
+        || actual_height < height_rf
+        || actual_width > MAX_TEXTURE_DIM
+        || actual_height > MAX_TEXTURE_DIM
+    {
         return Err(SpriteError::InvalidDimensions(actual_width, actual_height));
     }
-    let rgba = vec![0u8; (actual_width * actual_height * 4) as usize];
+    let rgba_len = (actual_width as usize)
+        .checked_mul(actual_height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or(SpriteError::InvalidDimensions(actual_width, actual_height))?;
+    let rgba = vec![0u8; rgba_len];
     let raw_data = encode_full(format, actual_width, actual_height, &rgba)?;
     let layout = if width_rf >= 64 && height_rf >= 64 && width_rf == actual_width && height_rf == actual_height {
         GridLayout::UniformCell {
@@ -187,10 +203,35 @@ pub fn export_png(
     rect: (u32, u32, u32, u32),
 ) -> Result<(), SpriteError> {
     let (rx, ry, rw, rh) = rect;
-    let mut sub = Vec::with_capacity((rw * rh * 4) as usize);
-    for row in ry..(ry + rh) {
-        let start = ((row * tex_w + rx) * 4) as usize;
-        let end = start + (rw * 4) as usize;
+    if rw == 0 || rh == 0 || rw > MAX_TEXTURE_DIM || rh > MAX_TEXTURE_DIM || tex_w > MAX_TEXTURE_DIM {
+        return Err(SpriteError::InvalidDimensions(rw, rh));
+    }
+    let end_x = rx.checked_add(rw).ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+    let end_y = ry.checked_add(rh).ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+    if end_x > tex_w {
+        return Err(SpriteError::InvalidDimensions(rw, rh));
+    }
+    let sub_len = (rw as usize)
+        .checked_mul(rh as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+    let row_bytes = (rw as usize) * 4;
+    let mut sub = Vec::with_capacity(sub_len);
+    for row in ry..end_y {
+        let start = (row as usize)
+            .checked_mul(tex_w as usize)
+            .and_then(|px| px.checked_add(rx as usize))
+            .and_then(|px| px.checked_mul(4))
+            .ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+        let end = start
+            .checked_add(row_bytes)
+            .ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+        if end > rgba_buf.len() {
+            return Err(SpriteError::TruncatedPayload {
+                expected: end,
+                actual: rgba_buf.len(),
+            });
+        }
         sub.extend_from_slice(&rgba_buf[start..end]);
     }
     let img = RgbaImage::from_raw(rw, rh, sub).ok_or_else(|| SpriteError::InvalidDimensions(rw, rh))?;
@@ -473,5 +514,29 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
         '(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
         ')' => [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
         _ => [0x00; 7],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_uncompressed_dds_header_flags_and_pitch() {
+        let hdr_argb = build_dds_header(D3dFormat::A8R8G8B8, 64, 32, 9999).unwrap();
+        assert_eq!(u32::from_le_bytes(hdr_argb[8..12].try_into().unwrap()), 0x0000_100F);
+        assert_eq!(u32::from_le_bytes(hdr_argb[20..24].try_into().unwrap()), 64 * 4);
+
+        let hdr_rgb = build_dds_header(D3dFormat::R8G8B8, 17, 10, 0).unwrap();
+        assert_eq!(u32::from_le_bytes(hdr_rgb[8..12].try_into().unwrap()), 0x0000_100F);
+        assert_eq!(u32::from_le_bytes(hdr_rgb[20..24].try_into().unwrap()), 17 * 3);
+
+        let hdr_565 = build_dds_header(D3dFormat::R5G6B5, 32, 32, 0).unwrap();
+        assert_eq!(u32::from_le_bytes(hdr_565[8..12].try_into().unwrap()), 0x0000_100F);
+        assert_eq!(u32::from_le_bytes(hdr_565[20..24].try_into().unwrap()), 32 * 2);
+
+        let hdr_dxt1 = build_dds_header(D3dFormat::Dxt1, 64, 64, 2048).unwrap();
+        assert_eq!(u32::from_le_bytes(hdr_dxt1[8..12].try_into().unwrap()), 0x0008_1007);
+        assert_eq!(u32::from_le_bytes(hdr_dxt1[20..24].try_into().unwrap()), 2048);
     }
 }

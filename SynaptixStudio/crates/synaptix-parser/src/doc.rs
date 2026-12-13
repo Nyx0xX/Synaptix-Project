@@ -511,7 +511,7 @@ impl Document {
 
     pub fn delete_rows(&mut self, t: usize, at: usize, count: usize) -> Result<(), String> {
         let table = self.tables.get(t).ok_or("no such table")?;
-        if count == 0 || at + count > table.count() {
+        if count == 0 || at.checked_add(count).map_or(true, |end| end > table.count()) {
             return Err("delete range out of range".into());
         }
         if matches!(self.container.layout, Layout::MapFile | Layout::NdMap) && crate::nested::fixed(self.container.layout, table.key) {

@@ -34,10 +34,13 @@ unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
 }
 
 unsafe fn put(s: &str, buf: *mut u8, cap: usize) -> i32 {
+    let Ok(len) = i32::try_from(s.len()) else {
+        return -1;
+    };
     if !buf.is_null() && s.len() <= cap {
         std::ptr::copy_nonoverlapping(s.as_ptr(), buf, s.len());
     }
-    s.len() as i32
+    len
 }
 
 fn with_doc<R>(h: i64, f: impl FnOnce(&mut Document) -> Result<R, String>) -> Result<R, ()> {
@@ -127,6 +130,10 @@ pub extern "C" fn sp_close(h: i64) {
 
 #[no_mangle]
 pub unsafe extern "C" fn sp_doc_info(h: i64, out: *mut DocInfo) -> i32 {
+    if out.is_null() {
+        fail("null output pointer");
+        return -1;
+    }
     with_doc(h, |d| {
         *out = DocInfo {
             layout: d.layout().code(),
@@ -160,6 +167,10 @@ pub unsafe extern "C" fn sp_doc_text(h: i64, what: u32, buf: *mut u8, cap: usize
 
 #[no_mangle]
 pub unsafe extern "C" fn sp_table_info(h: i64, t: u32, out: *mut TableInfo) -> i32 {
+    if out.is_null() {
+        fail("null output pointer");
+        return -1;
+    }
     with_doc(h, |d| {
         let tb = d.tables.get(t as usize).ok_or("no such table")?;
         *out = TableInfo {
@@ -187,6 +198,10 @@ pub unsafe extern "C" fn sp_table_text(h: i64, t: u32, what: u32, buf: *mut u8, 
 
 #[no_mangle]
 pub unsafe extern "C" fn sp_col_info(h: i64, t: u32, c: u32, out: *mut ColInfo) -> i32 {
+    if out.is_null() {
+        fail("null output pointer");
+        return -1;
+    }
     with_doc(h, |d| {
         let col = d.tables.get(t as usize).and_then(|tb| tb.cols.get(c as usize)).ok_or("no such column")?;
         *out = ColInfo { kind: col.ty.kind.code(), size: col.ty.size as u32, offset: col.offset as u32, numeric: col.ty.kind.is_numeric() as u32 };
@@ -210,16 +225,24 @@ pub unsafe extern "C" fn sp_col_text(h: i64, t: u32, c: u32, what: u32, buf: *mu
 /// to `dirty` (1 = differs from the saved file). Returns bytes of text needed;
 /// if that exceeds `cap`, offsets/dirty are still valid but the text is not.
 #[no_mangle]
-pub unsafe extern "C" fn sp_read_rows(h: i64, t: u32, rows: *const u32, n: u32, buf: *mut u8, cap: usize, offs: *mut u32, dirty: *mut u8) -> i64 {
+pub unsafe extern "C" fn sp_read_rows(h: i64, t: u32, rows: *const u32, n: u32, buf: *mut u8, cap: usize, offs: *mut u32, offs_cap: u32, dirty: *mut u8, dirty_cap: u32) -> i64 {
     with_doc(h, |d| {
         let tb = d.tables.get(t as usize).ok_or("no such table")?;
-        if n == 0 || rows.is_null() || offs.is_null() || dirty.is_null() {
+        if n == 0 {
             return Ok(0);
+        }
+        if rows.is_null() || offs.is_null() || dirty.is_null() || (cap > 0 && buf.is_null()) {
+            return Err("null buffer pointer".into());
         }
         let rows = std::slice::from_raw_parts(rows, n as usize);
         let ncols = tb.cols.len();
-        let offs = std::slice::from_raw_parts_mut(offs, rows.len() * ncols + 1);
-        let dirty = std::slice::from_raw_parts_mut(dirty, rows.len() * ncols);
+        let needed_cells = rows.len().checked_mul(ncols).ok_or("row/col count overflow")?;
+        let needed_offs = needed_cells.checked_add(1).ok_or("offset count overflow")?;
+        if needed_offs > offs_cap as usize || needed_cells > dirty_cap as usize || rows.len() > dirty_cap as usize {
+            return Err("output buffer capacity too small".into());
+        }
+        let offs = std::slice::from_raw_parts_mut(offs, needed_offs);
+        let dirty = std::slice::from_raw_parts_mut(dirty, needed_cells);
         let mut s = String::with_capacity(cap.min(1 << 20));
         let mut k = 0;
         for &r in rows {
@@ -228,13 +251,13 @@ pub unsafe extern "C" fn sp_read_rows(h: i64, t: u32, rows: *const u32, n: u32, 
                 return Err("row out of range".into());
             }
             for c in 0..ncols {
-                offs[k] = s.len() as u32;
+                offs[k] = u32::try_from(s.len()).map_err(|_| "row text exceeds u32::MAX".to_string())?;
                 tb.cell_text(r, c, &mut s);
                 dirty[k] = tb.cell_dirty(r, c) as u8;
                 k += 1;
             }
         }
-        offs[k] = s.len() as u32;
+        offs[k] = u32::try_from(s.len()).map_err(|_| "row text exceeds u32::MAX".to_string())?;
         if !s.is_empty() && !buf.is_null() && s.len() <= cap {
             std::ptr::copy_nonoverlapping(s.as_ptr(), buf, s.len());
         }
@@ -275,11 +298,19 @@ pub extern "C" fn sp_end_batch(h: i64) {
 
 #[no_mangle]
 pub unsafe extern "C" fn sp_undo(h: i64, out: *mut Focus) -> i32 {
+    if out.is_null() {
+        fail("null output pointer");
+        return -1;
+    }
     with_doc(h, |d| Ok(d.undo().map(|f| *out = f).is_some() as i32)).unwrap_or(-1)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn sp_redo(h: i64, out: *mut Focus) -> i32 {
+    if out.is_null() {
+        fail("null output pointer");
+        return -1;
+    }
     with_doc(h, |d| Ok(d.redo().map(|f| *out = f).is_some() as i32)).unwrap_or(-1)
 }
 
@@ -1028,4 +1059,64 @@ fn player_stat(mode: u32, set: &crate::links::LinkSet, reg: &crate::schema::Regi
         "synced_cells": synced, "unchanged": unchanged, "errors": errors,
         "applied": all_applied && errors.is_empty() && mode == 2, "valid": errors.is_empty(), "changes": changes, "saved": saved, "added": Vec::<String>::new(), "removed": Vec::<String>::new(), "deleting": false,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open_test_doc() -> i64 {
+        // Chain layout: 1 table, 1 row of 4 bytes.
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&4u32.to_le_bytes());
+        bytes.extend_from_slice(&42u32.to_le_bytes());
+        let doc = Document::open_bytes(Path::new("test_chain.dat"), bytes, &Registry::default()).unwrap();
+        let h = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        DOCS.lock().unwrap_or_else(|p| p.into_inner()).insert(h, doc);
+        h
+    }
+
+    #[test]
+    fn ffi_null_out_pointers_return_error() {
+        let h = open_test_doc();
+        unsafe {
+            assert_eq!(sp_doc_info(h, std::ptr::null_mut()), -1);
+            assert_eq!(sp_table_info(h, 0, std::ptr::null_mut()), -1);
+            assert_eq!(sp_col_info(h, 0, 0, std::ptr::null_mut()), -1);
+            assert_eq!(sp_undo(h, std::ptr::null_mut()), -1);
+            assert_eq!(sp_redo(h, std::ptr::null_mut()), -1);
+        }
+        sp_close(h);
+    }
+
+    #[test]
+    fn sp_read_rows_checks_nulls_and_capacities() {
+        let h = open_test_doc();
+        let rows = [0u32];
+        let mut buf = [0u8; 64];
+        let mut offs = [0u32; 2];
+        let mut dirty = [0u8; 1];
+
+        unsafe {
+            // Null pointers when n > 0
+            assert_eq!(sp_read_rows(h, 0, std::ptr::null(), 1, buf.as_mut_ptr(), buf.len(), offs.as_mut_ptr(), offs.len() as u32, dirty.as_mut_ptr(), dirty.len() as u32), -1);
+            assert_eq!(sp_read_rows(h, 0, rows.as_ptr(), 1, buf.as_mut_ptr(), buf.len(), std::ptr::null_mut(), offs.len() as u32, dirty.as_mut_ptr(), dirty.len() as u32), -1);
+            assert_eq!(sp_read_rows(h, 0, rows.as_ptr(), 1, buf.as_mut_ptr(), buf.len(), offs.as_mut_ptr(), offs.len() as u32, std::ptr::null_mut(), dirty.len() as u32), -1);
+            assert_eq!(sp_read_rows(h, 0, rows.as_ptr(), 1, std::ptr::null_mut(), 16, offs.as_mut_ptr(), offs.len() as u32, dirty.as_mut_ptr(), dirty.len() as u32), -1);
+
+            // Insufficient offs_cap (needs 1*1 + 1 = 2)
+            assert_eq!(sp_read_rows(h, 0, rows.as_ptr(), 1, buf.as_mut_ptr(), buf.len(), offs.as_mut_ptr(), 1, dirty.as_mut_ptr(), dirty.len() as u32), -1);
+
+            // Insufficient dirty_cap (needs 1*1 = 1)
+            assert_eq!(sp_read_rows(h, 0, rows.as_ptr(), 1, buf.as_mut_ptr(), buf.len(), offs.as_mut_ptr(), offs.len() as u32, dirty.as_mut_ptr(), 0), -1);
+
+            // Valid call succeeds
+            let n = sp_read_rows(h, 0, rows.as_ptr(), 1, buf.as_mut_ptr(), buf.len(), offs.as_mut_ptr(), offs.len() as u32, dirty.as_mut_ptr(), dirty.len() as u32);
+            assert!(n > 0);
+            assert_eq!(offs[0], 0);
+            assert_eq!(offs[1], n as u32);
+        }
+        sp_close(h);
+    }
 }

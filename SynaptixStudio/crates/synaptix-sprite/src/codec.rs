@@ -1,4 +1,4 @@
-use crate::format::{D3dFormat, SpriteEntry, SpriteError};
+use crate::format::{D3dFormat, SpriteEntry, SpriteError, MAX_TEXTURE_DIM};
 use rayon::prelude::*;
 use texpresso::{Algorithm, Format as TexFormat, Params, COLOUR_WEIGHTS_PERCEPTUAL};
 
@@ -25,11 +25,15 @@ pub fn decode_rgba(
     height: u32,
     raw_data: &[u8],
 ) -> Result<Vec<u8>, SpriteError> {
-    if width == 0 || height == 0 {
+    if width == 0 || height == 0 || width > MAX_TEXTURE_DIM || height > MAX_TEXTURE_DIM {
         return Err(SpriteError::InvalidDimensions(width, height));
     }
     let w = width as usize;
     let h = height as usize;
+    let rgba_len = w
+        .checked_mul(h)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or(SpriteError::InvalidDimensions(width, height))?;
     let expected = format
         .expected_payload_len(width, height)
         .ok_or_else(|| SpriteError::UnsupportedD3dFormat(format.label()))?;
@@ -40,7 +44,7 @@ pub fn decode_rgba(
         });
     }
 
-    let mut rgba = vec![0u8; w * h * 4];
+    let mut rgba = vec![0u8; rgba_len];
     if let Some(tf) = to_texpresso(format) {
         tf.decompress(raw_data, w, h, &mut rgba);
         return Ok(rgba);
@@ -117,15 +121,19 @@ pub fn encode_full(
     height: u32,
     rgba: &[u8],
 ) -> Result<Vec<u8>, SpriteError> {
-    if width == 0 || height == 0 {
+    if width == 0 || height == 0 || width > MAX_TEXTURE_DIM || height > MAX_TEXTURE_DIM {
         return Err(SpriteError::InvalidDimensions(width, height));
     }
     let w = width as usize;
     let h = height as usize;
-    if rgba.len() != w * h * 4 {
+    let expected_rgba = w
+        .checked_mul(h)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or(SpriteError::InvalidDimensions(width, height))?;
+    if rgba.len() != expected_rgba {
         return Err(SpriteError::InvalidOperation(format!(
             "Expected {} RGBA bytes, got {}",
-            w * h * 4,
+            expected_rgba,
             rgba.len()
         )));
     }
@@ -139,7 +147,11 @@ pub fn encode_full(
     let bpp = format
         .bytes_per_pixel()
         .ok_or_else(|| SpriteError::UnsupportedD3dFormat(format.label()))?;
-    let mut out = vec![0u8; w * h * bpp];
+    let out_len = w
+        .checked_mul(h)
+        .and_then(|px| px.checked_mul(bpp))
+        .ok_or(SpriteError::InvalidDimensions(width, height))?;
+    let mut out = vec![0u8; out_len];
     for (i, px) in rgba.chunks_exact(4).enumerate() {
         pack_pixel(format, px, &mut out[i * bpp..(i + 1) * bpp])?;
     }
@@ -204,16 +216,42 @@ pub fn patch_subrect_rgba(
     if rw == 0 || rh == 0 {
         return Ok(());
     }
-    if rx + rw > entry.actual_width || ry + rh > entry.actual_height {
+    if entry.actual_width == 0
+        || entry.actual_height == 0
+        || entry.actual_width > MAX_TEXTURE_DIM
+        || entry.actual_height > MAX_TEXTURE_DIM
+    {
+        return Err(SpriteError::InvalidDimensions(
+            entry.actual_width,
+            entry.actual_height,
+        ));
+    }
+    let end_x = rx.checked_add(rw).ok_or_else(|| {
+        SpriteError::InvalidOperation(format!(
+            "Patch rect ({},{} {}x{}) overflows texture bounds ({}x{})",
+            rx, ry, rw, rh, entry.actual_width, entry.actual_height
+        ))
+    })?;
+    let end_y = ry.checked_add(rh).ok_or_else(|| {
+        SpriteError::InvalidOperation(format!(
+            "Patch rect ({},{} {}x{}) overflows texture bounds ({}x{})",
+            rx, ry, rw, rh, entry.actual_width, entry.actual_height
+        ))
+    })?;
+    if end_x > entry.actual_width || end_y > entry.actual_height {
         return Err(SpriteError::InvalidOperation(format!(
             "Patch rect ({},{} {}x{}) exceeds texture bounds ({}x{})",
             rx, ry, rw, rh, entry.actual_width, entry.actual_height
         )));
     }
-    if patch_rgba.len() != (rw * rh * 4) as usize {
+    let expected_patch = (rw as usize)
+        .checked_mul(rh as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or(SpriteError::InvalidDimensions(rw, rh))?;
+    if patch_rgba.len() != expected_patch {
         return Err(SpriteError::InvalidOperation(format!(
             "Patch RGBA buffer mismatch: expected {}, got {}",
-            rw * rh * 4,
+            expected_patch,
             patch_rgba.len()
         )));
     }

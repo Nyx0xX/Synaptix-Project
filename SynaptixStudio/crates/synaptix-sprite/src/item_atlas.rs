@@ -1,5 +1,5 @@
 use crate::codec::{decode_rgba, patch_subrect_rgba};
-use crate::format::{SprSection, SpriteDocument, SpriteEntry, SpriteError};
+use crate::format::{SprSection, SpriteDocument, SpriteEntry, SpriteError, MAX_TEXTURE_DIM};
 use crate::ops::{create_blank_sprite, expand_atlas_height};
 use std::collections::HashSet;
 use std::fs;
@@ -359,9 +359,15 @@ pub fn patch_item_icons(
             continue;
         };
         let d_entry = &donor_spr.sections[0].images[d_slot.sheet_idx];
-        if d_slot.x + cell_size > d_entry.actual_width
-            || d_slot.y + cell_size > d_entry.actual_height
-        {
+        let d_end_x = match d_slot.x.checked_add(cell_size) {
+            Some(v) => v,
+            None => continue,
+        };
+        let d_end_y = match d_slot.y.checked_add(cell_size) {
+            Some(v) => v,
+            None => continue,
+        };
+        if d_end_x > d_entry.actual_width || d_end_y > d_entry.actual_height {
             continue;
         }
 
@@ -387,16 +393,30 @@ pub fn patch_item_icons(
         };
         let t_entry = &mut target_spr.sections[0].images[d_slot.sheet_idx];
 
-        if t_slot.x + cell_size > t_entry.actual_width {
+        let t_end_x = t_slot.x.checked_add(cell_size).ok_or_else(|| {
+            SpriteError::InvalidOperation(format!(
+                "Icon slot x={} + cell_size={} overflows u32",
+                t_slot.x, cell_size
+            ))
+        })?;
+        if t_end_x > t_entry.actual_width {
             return Err(SpriteError::InvalidOperation(format!(
                 "Icon slot x={} + cell_size={} exceeds target sheet {} width {}",
                 t_slot.x, cell_size, d_slot.sheet_idx, t_entry.actual_width
             )));
         }
 
-        let needed_h = t_slot.y + cell_size;
+        let needed_h = t_slot.y.checked_add(cell_size).ok_or_else(|| {
+            SpriteError::InvalidOperation(format!(
+                "Icon slot y={} + cell_size={} overflows u32",
+                t_slot.y, cell_size
+            ))
+        })?;
         if needed_h > t_entry.actual_height {
-            let new_h = needed_h.next_power_of_two();
+            let new_h = needed_h
+                .checked_next_power_of_two()
+                .filter(|&h| h <= MAX_TEXTURE_DIM)
+                .ok_or(SpriteError::InvalidDimensions(t_entry.actual_width, needed_h))?;
             expand_atlas_height(t_entry, new_h)?;
             result.expanded_sheets += 1;
         }

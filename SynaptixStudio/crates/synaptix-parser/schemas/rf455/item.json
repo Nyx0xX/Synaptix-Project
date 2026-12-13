@@ -8416,32 +8416,52 @@
      "dword"
     ],
     [
-     "Param6",
-     "dword"
+     "EffFlag",
+     "byte"
     ],
     [
-     "Param7",
-     "dword"
+     "Eff1",
+     "byte"
     ],
     [
-     "Param8",
-     "dword"
+     "Eff2",
+     "byte"
     ],
     [
-     "Param9",
-     "dword"
+     "Eff3",
+     "byte"
     ],
     [
-     "Param10",
-     "dword"
+     "Eff4",
+     "byte"
     ],
     [
-     "Param11",
-     "dword"
+     "Eff5",
+     "byte"
     ],
     [
-     "Param12",
-     "dword"
+     "EffPad",
+     "word"
+    ],
+    [
+     "Eff1Unit",
+     "float"
+    ],
+    [
+     "Eff2Unit",
+     "float"
+    ],
+    [
+     "Eff3Unit",
+     "float"
+    ],
+    [
+     "Eff4Unit",
+     "float"
+    ],
+    [
+     "Eff5Unit",
+     "float"
     ]
    ]
   },

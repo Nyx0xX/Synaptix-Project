@@ -106,9 +106,6 @@ pub struct ImportOptions {
     pub base_target_item_spr: Option<PathBuf>,
 }
 
-const DEFAULT_BASE_ITEM_SPR_FALLBACK: &str =
-    r"D:\Coding Zone\Synaptix_Project\RFO_AoP_415\Client\SpriteImage\common\item.spr";
-
 /// Strips the Windows `\\?\` or `\\?\UNC\` verbatim prefix for clean UI display & path handling.
 pub fn strip_win_verbatim(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
@@ -140,16 +137,12 @@ pub fn find_item_spr(client_root: &Path) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file()).map(|p| strip_win_verbatim(&p))
 }
 
-/// Checks `target_client_root` first, then falls back to the default AoP 4.15 `item.spr`.
+/// Checks `target_client_root` for `item.spr`, returning `None` if not found.
 pub fn detect_default_base_item_spr(target_client_root: Option<&Path>) -> Option<PathBuf> {
     if let Some(root) = target_client_root {
         if let Some(p) = find_item_spr(root) {
             return Some(p);
         }
-    }
-    let fallback = Path::new(DEFAULT_BASE_ITEM_SPR_FALLBACK);
-    if fallback.is_file() {
-        return Some(strip_win_verbatim(fallback));
     }
     None
 }

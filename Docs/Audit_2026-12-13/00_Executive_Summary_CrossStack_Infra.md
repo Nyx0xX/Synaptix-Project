@@ -64,6 +64,7 @@
 - **Lokasi:** `SynaptixGuard/src/client/mods/ItemFormat455Codec.cpp:480-517` vs `SynaptixStudio/crates/synaptix-parser/schemas/rf455/` & `src/item_version.rs:44-84`  
 - **Root Cause & Dampak:** `SynaptixGuard` menjembatani baris `ItemCombine.edf` 4.55 (128 byte, sisipan 4 byte di offset `+8`) ke 4.15 (124 byte), namun `SynaptixStudio` hanya punya schema AoP 124-byte dan membatasi konversi versi hanya ke `Item.edf`/`NDItem.edf`. Mengimpor resep dari donor 4.55 menggeser seluruh field setelah `+8` sebanyak 4 byte.  
 - **Rekomendasi Fix:** Tambahkan `schemas/rf455/itemcombine.json` dan perluas `item_version.rs` serta `item_importer.rs` untuk konversi 128B \<-\> 124B.
+- **Status:** `RESOLVED` (`SynaptixStudio`) — Ditambahkan `schemas/rf455/itemcombine.json` (128B block 0 dengan `Unknown_8` di `+8`) dan diperluas `item_version.rs` (`detect_item_version` & `convert_document`) untuk konversi `ItemCombine.edf` `128B <-> 124B`; terverifikasi lewat `cargo test --workspace` (`itemcombine_128_and_124_roundtrip`).
 
 ### MEDIUM
 
@@ -86,6 +87,7 @@
 
 - **Lokasi:** `SynaptixStudio/crates/synaptix-parser/schemas/rf455/item.json` (Table 46\) vs `SynaptixGuard/src/shared/protocol/MountItem455.h:140-153`  
 - **Rekomendasi Fix:** Dekode offset `+152..+203` menjadi `ItemGrade`, `EffFlag`, `EffCode1..5`, dan `EffVal1..5` (`float`) agar sinkron dengan `MountItem455.h`.
+- **Status:** `RESOLVED` (`SynaptixStudio`) — `schemas/rf455/item.json` (Table 46 `MountItem`) kini mendekode `+176..+203` menjadi `EffFlag`, `Eff1..Eff5`, `EffPad`, dan `Eff1Unit..Eff5Unit` (`float`) dengan total lebar tepat `204` byte; terverifikasi lewat `cargo test --workspace` (`rf455_mount_item_schema_layout`).
 
 ### Area Paritas Terverifikasi Bersih
 
@@ -136,6 +138,6 @@
 | **SynaptixAuthServer** | `api_e2e.rs`, `security_regressions.rs`, `integration_e2e.rs`, `Test-LiveE2E.ps1` | `discord-bot/` (0 test), `panel/` Tauri UI (0 test), verifikasi migrasi/restore PostgreSQL |
 | **SynaptixGameGuard** | `ClientTests`, `ServerTests`, `CodecTests`, `test_radar_landmarks.py`, `D3D9BridgeTests` | `ItemLock` (3.050 LOC ODBC/packet/trade), `StatUncap`, `MapLimit`, `ModSync` auth round-trip, `MountItem455` multi-efek (`src[176]==2`); tidak dijalankan `Test-Repository.ps1` |
 | **SynaptixLauncher** | `launcher_exe_flow`, `live_loginserver`, `shipped_packs`, `theme_*`, `transfer_flow` | `synaptix_auth.rs`, `synaptix_account.rs`, `synaptix_recovery.rs`, `synaptix_security.rs`, `remote_fetch.rs` (0 test) |
-| **SynaptixStudio** | 6 suite `synaptix-parser/tests/`, `synaptix-core/tests/`, `client_corpus_test.rs` | RF 4.55 `ItemCombine.edf` (128B), round-trip efek `MountItem`, FFI null/bounds safety |
+| **SynaptixStudio** | 6 suite `synaptix-parser/tests/`, `synaptix-core/tests/`, `client_corpus_test.rs` + unit test regresi FFI/sprite/NDMap/formula | **RESOLVED:** `ItemCombine.edf` (128B\<-\>124B), `MountItem` Table 46 layout, FFI null/bounds, corrupt `.spr`/DDS mipmap/pitch, `NDMap` parent bounds, & formula depth limit teruji di `cargo test --workspace` |
 | **SynaptixWebsite** | 7 suite backend `platform-api/src/tests/` | Seluruh frontend `applications/web-platform/` (0 test), alur login/PIN ber-2FA live, webhook Discord masuk |
 

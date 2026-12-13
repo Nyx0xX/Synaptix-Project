@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 pub const SPR_MAGIC: [u8; 4] = [0xCD, 0xCC, 0x8C, 0x3F]; // 1.1f LE (0x3F8CCCCD)
+pub const MAX_TEXTURE_DIM: u32 = 16_384;
 
 #[derive(Debug, Error)]
 pub enum SpriteError {
@@ -130,13 +131,16 @@ impl D3dFormat {
     }
 
     pub fn expected_payload_len(self, width: u32, height: u32) -> Option<usize> {
+        if width == 0 || height == 0 || width > MAX_TEXTURE_DIM || height > MAX_TEXTURE_DIM {
+            return None;
+        }
         if let Some(bs) = self.block_size() {
             let bw = (width as usize).div_ceil(4);
             let bh = (height as usize).div_ceil(4);
-            Some(bw * bh * bs)
+            bw.checked_mul(bh)?.checked_mul(bs)
         } else {
-            self.bytes_per_pixel()
-                .map(|bpp| (width as usize) * (height as usize) * bpp)
+            let bpp = self.bytes_per_pixel()?;
+            (width as usize).checked_mul(height as usize)?.checked_mul(bpp)
         }
     }
 
@@ -275,6 +279,14 @@ impl SpriteDocument {
                     path.display()
                 )));
             }
+            let pos = cursor.position() as usize;
+            let remaining = bytes.len().saturating_sub(pos);
+            if (num_images as usize) > remaining / 24 {
+                return Err(SpriteError::TruncatedPayload {
+                    expected: pos.saturating_add((num_images as usize).saturating_mul(24)),
+                    actual: bytes.len(),
+                });
+            }
             let mut images = Vec::with_capacity(num_images as usize);
             for _ in 0..num_images {
                 let fmt_u32 = cursor.read_u32::<LittleEndian>()?;
@@ -285,14 +297,18 @@ impl SpriteDocument {
                 let data_size = cursor.read_u32::<LittleEndian>()? as usize;
 
                 let pos = cursor.position() as usize;
-                if pos + data_size > bytes.len() {
+                let end = pos.checked_add(data_size).ok_or(SpriteError::TruncatedPayload {
+                    expected: usize::MAX,
+                    actual: bytes.len(),
+                })?;
+                if end > bytes.len() {
                     return Err(SpriteError::TruncatedPayload {
-                        expected: pos + data_size,
+                        expected: end,
                         actual: bytes.len(),
                     });
                 }
-                let raw_data = bytes[pos..pos + data_size].to_vec();
-                cursor.set_position((pos + data_size) as u64);
+                let raw_data = bytes[pos..end].to_vec();
+                cursor.set_position(end as u64);
 
                 images.push(SpriteEntry {
                     format: D3dFormat::from_u32(fmt_u32),
@@ -400,7 +416,14 @@ impl SpriteDocument {
         let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Bmp)?;
         let rgba = img.to_rgba8();
         let (w, h) = rgba.dimensions();
-        let mut raw_bgra = Vec::with_capacity((w * h * 4) as usize);
+        if w == 0 || h == 0 || w > MAX_TEXTURE_DIM || h > MAX_TEXTURE_DIM {
+            return Err(SpriteError::InvalidDimensions(w, h));
+        }
+        let byte_len = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|px| px.checked_mul(4))
+            .ok_or(SpriteError::InvalidDimensions(w, h))?;
+        let mut raw_bgra = Vec::with_capacity(byte_len);
         for px in rgba.pixels() {
             raw_bgra.push(px[2]);
             raw_bgra.push(px[1]);
@@ -497,7 +520,7 @@ impl SpriteDocument {
                 {
                     let orig_h = u32::from_le_bytes(header[12..16].try_into().unwrap());
                     let orig_w = u32::from_le_bytes(header[16..20].try_into().unwrap());
-                    if orig_w == entry.actual_width && orig_h == entry.actual_height {
+                    if !entry.dirty && orig_w == entry.actual_width && orig_h == entry.actual_height {
                         out.extend_from_slice(header);
                         out.extend_from_slice(&entry.raw_data);
                         out.extend_from_slice(trailing_mips);
@@ -541,5 +564,74 @@ impl SpriteDocument {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_corrupt_spr_huge_num_images_and_overflow_dims_rejected() {
+        // num_images = 65535 (passes <= 65535 check) with no image records -> must fail before Vec::with_capacity
+        let mut spr_huge_images = Vec::new();
+        spr_huge_images.extend_from_slice(&SPR_MAGIC);
+        spr_huge_images.extend_from_slice(&1u32.to_le_bytes()); // num_sections
+        spr_huge_images.extend_from_slice(&65535u32.to_le_bytes()); // num_images
+        assert!(SpriteDocument::from_bytes(PathBuf::from("corrupt.spr"), "spr", &spr_huge_images).is_err());
+
+        // num_images = u32::MAX
+        let mut spr_max_images = Vec::new();
+        spr_max_images.extend_from_slice(&SPR_MAGIC);
+        spr_max_images.extend_from_slice(&1u32.to_le_bytes());
+        spr_max_images.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert!(SpriteDocument::from_bytes(PathBuf::from("corrupt_max.spr"), "spr", &spr_max_images).is_err());
+
+        // Single image record with data_size = u32::MAX (tests pos.checked_add(data_size))
+        let mut spr_overflow_data = Vec::new();
+        spr_overflow_data.extend_from_slice(&SPR_MAGIC);
+        spr_overflow_data.extend_from_slice(&1u32.to_le_bytes()); // num_sections
+        spr_overflow_data.extend_from_slice(&1u32.to_le_bytes()); // num_images
+        spr_overflow_data.extend_from_slice(&D3dFormat::A8R8G8B8.to_u32().to_le_bytes());
+        spr_overflow_data.extend_from_slice(&4u32.to_le_bytes());
+        spr_overflow_data.extend_from_slice(&4u32.to_le_bytes());
+        spr_overflow_data.extend_from_slice(&4u32.to_le_bytes());
+        spr_overflow_data.extend_from_slice(&4u32.to_le_bytes());
+        spr_overflow_data.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert!(SpriteDocument::from_bytes(PathBuf::from("corrupt_data.spr"), "spr", &spr_overflow_data).is_err());
+
+        // Overflow / out-of-range dimensions in expected_payload_len
+        assert_eq!(D3dFormat::A8R8G8B8.expected_payload_len(u32::MAX, u32::MAX), None);
+        assert_eq!(D3dFormat::Dxt1.expected_payload_len(MAX_TEXTURE_DIM + 1, 4), None);
+        assert_eq!(D3dFormat::A8R8G8B8.expected_payload_len(0, 4), None);
+        assert_eq!(D3dFormat::A8R8G8B8.expected_payload_len(4, 0), None);
+    }
+
+    #[test]
+    fn test_dds_save_to_drops_trailing_mips_when_dirty() {
+        let hdr = build_dds_header(D3dFormat::Dxt1, 4, 4, 8).unwrap();
+        let mut dds_bytes = Vec::with_capacity(128 + 8 + 16);
+        dds_bytes.extend_from_slice(&hdr);
+        dds_bytes.extend_from_slice(&[0x11u8; 8]); // mip0
+        dds_bytes.extend_from_slice(&[0xAAu8; 16]); // trailing_mips
+
+        let mut doc = SpriteDocument::from_bytes(PathBuf::from("mip_test.dds"), "dds", &dds_bytes).unwrap();
+        let tmp_dir = std::env::temp_dir();
+        let clean_path = tmp_dir.join("synaptix_sprite_test_clean_mips.dds");
+        let dirty_path = tmp_dir.join("synaptix_sprite_test_dirty_mips.dds");
+
+        // Clean save preserves trailing_mips
+        doc.save_to(&clean_path).unwrap();
+        let clean_saved = fs::read(&clean_path).unwrap();
+        assert_eq!(clean_saved.len(), 128 + 8 + 16);
+
+        // Dirty save drops stale trailing_mips
+        doc.sections[0].images[0].dirty = true;
+        doc.save_to(&dirty_path).unwrap();
+        let dirty_saved = fs::read(&dirty_path).unwrap();
+        assert_eq!(dirty_saved.len(), 128 + 8);
+
+        let _ = fs::remove_file(&clean_path);
+        let _ = fs::remove_file(&dirty_path);
     }
 }

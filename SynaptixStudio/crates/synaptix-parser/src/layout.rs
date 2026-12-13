@@ -94,7 +94,7 @@ fn u32_at(d: &[u8], p: usize) -> u32 {
 
 /// `[count][row_size]` header at `p` describing exactly `len` bytes.
 fn table_at(d: &[u8], p: usize, len: usize) -> Option<(usize, usize)> {
-    if len < 8 || p + len > d.len() {
+    if len < 8 || p.checked_add(len).map_or(true, |end| end > d.len()) {
         return None;
     }
     let count = u32_at(d, p) as i32;
@@ -103,7 +103,7 @@ fn table_at(d: &[u8], p: usize, len: usize) -> Option<(usize, usize)> {
         return None;
     }
     let (count, rs) = (count as usize, rs as usize);
-    (count.checked_mul(rs)? + 8 == len).then_some((count, rs))
+    (count.checked_mul(rs)?.checked_add(8)? == len).then_some((count, rs))
 }
 
 pub fn detect(d: &[u8]) -> Result<(Container, Vec<RawTable>), String> {
@@ -134,7 +134,7 @@ fn try_f1(d: &[u8]) -> Option<(Container, Vec<RawTable>)> {
         let id = u16_at(d, pos);
         let len = u32_at(d, pos + 2) as usize;
         let own = u32_at(d, pos + 6) as usize;
-        if id >> 8 != 0xF1 || own != pos || pos + 10 + len > d.len() {
+        if id >> 8 != 0xF1 || own != pos || pos.checked_add(10).and_then(|b| b.checked_add(len)).map_or(true, |end| end > d.len()) {
             return None;
         }
         let body = pos + 10;
@@ -199,7 +199,7 @@ fn try_server(d: &[u8]) -> Option<(Container, Vec<RawTable>)> {
         return None;
     }
     let (count, rs) = (count as usize, rs as usize);
-    if count.checked_mul(rs)? + 12 != d.len() {
+    if count.checked_mul(rs)?.checked_add(12)? != d.len() {
         return None;
     }
     let t = RawTable { key: 0, row_size: rs, count, rows: d[12..].to_vec(), texts: Vec::new() };
@@ -218,7 +218,7 @@ fn try_chain(d: &[u8]) -> Option<(Container, Vec<RawTable>)> {
         if count < 0 || rs <= 0 {
             return None;
         }
-        let len = (count as usize).checked_mul(rs as usize)? + 8;
+        let len = (count as usize).checked_mul(rs as usize)?.checked_add(8)?;
         let (count, rs) = table_at(d, pos, len)?;
         tables.push(RawTable { key: tables.len() as u32, row_size: rs, count, rows: d[pos + 8..pos + len].to_vec(), texts: Vec::new() });
         pos += len;

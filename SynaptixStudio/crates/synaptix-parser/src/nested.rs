@@ -201,6 +201,8 @@ fn by_key(tables: &[Table], k: u32) -> &Table {
     tables.iter().find(|t| t.key == k).expect("nested table")
 }
 
+const MAX_NDMAP_ENTRIES: usize = 65_536;
+
 /// Rows whose parent doesn't exist would silently vanish on save.
 pub fn check(tables: &[Table], ndmap: bool) -> Result<(), String> {
     let pairs: &[(u32, u32)] = if ndmap {
@@ -211,7 +213,7 @@ pub fn check(tables: &[Table], ndmap: bool) -> Result<(), String> {
     for &(child, parent) in pairs {
         let Some(c) = tables.iter().find(|t| t.key == child) else { continue };
         let limit = tables.iter().find(|t| t.key == parent).map(|t| t.count()).unwrap_or(0);
-        let limit = if ndmap && parent != key::MAP { usize::MAX } else { limit };
+        let limit = if ndmap && parent != key::MAP { MAX_NDMAP_ENTRIES } else { limit };
         for r in 0..c.count() {
             let p = parent_of(c, r);
             if p >= limit {
@@ -235,19 +237,38 @@ fn write_minimap(out: &mut Vec<u8>, entries: &Table, points: &Table) {
     out.extend_from_slice(&(entries.count() as u32).to_le_bytes());
     for (e, g) in groups.iter().enumerate() {
         let row = entries.row(e);
+        if row.len() < 18 {
+            out.extend_from_slice(&[0u8; 8]);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(g.len() as u32).to_le_bytes());
+            for &r in g {
+                let prow = points.row(r);
+                if prow.len() > 4 {
+                    out.extend_from_slice(&prow[4..]);
+                }
+            }
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.push(0);
+            out.push(g.len().min(u8::MAX as usize) as u8);
+            continue;
+        }
         out.extend_from_slice(&row[..8]);
         let name = text_of(entries, e, 8);
         out.extend_from_slice(&(name.len() as u32).to_le_bytes());
         out.extend_from_slice(&name);
         out.extend_from_slice(&(g.len() as u32).to_le_bytes());
         for &r in g {
-            out.extend_from_slice(&points.row(r)[4..]);
+            let prow = points.row(r);
+            if prow.len() > 4 {
+                out.extend_from_slice(&prow[4..]);
+            }
         }
         let data = text_of(entries, e, 12);
-        out.extend_from_slice(&(data.len() as u16).to_le_bytes());
-        out.extend_from_slice(&data);
+        let data_len = data.len().min(u16::MAX as usize);
+        out.extend_from_slice(&(data_len as u16).to_le_bytes());
+        out.extend_from_slice(&data[..data_len]);
         out.push(row[16]);
-        out.push(row[17]);
+        out.push(g.len().min(u8::MAX as usize) as u8);
     }
 }
 
@@ -361,7 +382,11 @@ pub fn serialize_ndmap(tables: &[Table], head: &[u8]) -> Vec<u8> {
     for (i, k) in [key::MINIMAP_POINT, key::DETAIL_POINT].into_iter().enumerate() {
         let t = by_key(tables, k);
         let stored = head.get(i * 4..i * 4 + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize).unwrap_or(0);
-        let entries = (0..t.count()).map(|r| parent_of(t, r) + 1).max().unwrap_or(0).max(stored);
+        let max_parent = (0..t.count())
+            .filter_map(|r| parent_of(t, r).checked_add(1))
+            .max()
+            .unwrap_or(0);
+        let entries = max_parent.max(stored).min(MAX_NDMAP_ENTRIES);
         out.extend_from_slice(&(entries as u32).to_le_bytes());
         for g in grouped(t, entries) {
             for r in g {
@@ -372,4 +397,27 @@ pub fn serialize_ndmap(tables: &[Table], head: &[u8]) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::doc::Document;
+    use crate::schema::Registry;
+    use std::path::Path;
+
+    #[test]
+    fn check_rejects_out_of_range_ndmap_parent() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&(MAX_NDMAP_ENTRIES as u32 + 1).to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+
+        let mut doc = Document::open_bytes(Path::new("test_ndmap.dat"), bytes, &Registry::default()).unwrap();
+        doc.tables[0].key = key::MINIMAP_POINT;
+
+        let err = check(&doc.tables, true).unwrap_err();
+        assert!(err.contains("doesn't exist"));
+    }
 }

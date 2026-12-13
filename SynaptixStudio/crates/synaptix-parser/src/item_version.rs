@@ -1,11 +1,21 @@
 //! AoP 4.15 <-> RF 4.55 format detection and lossless structural converter
-//! for `Item.edf` (F1 container) and `NDItem.edf` (stream container).
+//! for `Item.edf` (F1 container), `NDItem.edf` (stream container),
+//! and `ItemCombine.edf` (chain container).
 
 use crate::doc::Document;
 use crate::edf;
+use crate::layout::Layout;
 use crate::schema::Registry;
 use crate::stream;
 use crate::workspace::{is_client_item_doc, is_nd_item_doc};
+
+fn is_item_combine_doc(doc: &Document) -> bool {
+    doc.path
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("itemcombine"))
+        && doc.layout() == Layout::Chain
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemFormatVersion {
@@ -39,7 +49,7 @@ pub struct ItemConversionReport {
     pub dropped_rows: Vec<(String, usize)>,
 }
 
-/// Detects whether an open `Item.edf` or `NDItem.edf` document is AoP 4.15 or RF 4.55.
+/// Detects whether an open `Item.edf`, `NDItem.edf`, or `ItemCombine.edf` document is AoP 4.15 or RF 4.55.
 /// Returns `None` for any other file.
 pub fn detect_item_version(doc: &Document) -> Option<ItemFormatVersion> {
     if is_client_item_doc(doc) {
@@ -57,12 +67,18 @@ pub fn detect_item_version(doc: &Document) -> Option<ItemFormatVersion> {
         } else {
             ItemFormatVersion::Aop415
         })
+    } else if is_item_combine_doc(doc) {
+        match doc.tables.first().map(|t| t.row_size) {
+            Some(128) => Some(ItemFormatVersion::Rf455),
+            Some(124) => Some(ItemFormatVersion::Aop415),
+            _ => None,
+        }
     } else {
         None
     }
 }
 
-/// Converts an `Item.edf` or `NDItem.edf` document to `target` format in memory.
+/// Converts an `Item.edf`, `NDItem.edf`, or `ItemCombine.edf` document to `target` format in memory.
 /// Preserves the EDF envelope and text encoding, and marks the resulting document unsaved.
 pub fn convert_document(
     doc: &Document,
@@ -70,7 +86,7 @@ pub fn convert_document(
     reg: &Registry,
 ) -> Result<(Document, ItemConversionReport), String> {
     let from = detect_item_version(doc)
-        .ok_or_else(|| "Format switching is only supported for Item.edf and NDItem.edf".to_string())?;
+        .ok_or_else(|| "Format switching is only supported for Item.edf, NDItem.edf, and ItemCombine.edf".to_string())?;
     if from == target {
         return Err(format!("Document is already in {} format", target.label()));
     }
@@ -79,6 +95,8 @@ pub fn convert_document(
         convert_item_edf_payload(doc, from, target)?
     } else if is_nd_item_doc(doc) {
         convert_nditem_edf_payload(doc, from, target)?
+    } else if is_item_combine_doc(doc) {
+        convert_itemcombine_edf_payload(doc, from, target)?
     } else {
         return Err("Unsupported document type".into());
     };
@@ -422,6 +440,84 @@ fn convert_nditem_edf_payload(
                 out.extend_from_slice(&stream::serialize(std::slice::from_ref(t), &[head]));
             }
         }
+    }
+
+    Ok((out, report))
+}
+
+fn push_chain_block(out: &mut Vec<u8>, count: usize, row_size: usize, rows: &[u8]) {
+    out.extend_from_slice(&(count as u32).to_le_bytes());
+    out.extend_from_slice(&(row_size as u32).to_le_bytes());
+    out.extend_from_slice(rows);
+}
+
+fn convert_itemcombine_edf_payload(
+    doc: &Document,
+    from: ItemFormatVersion,
+    to: ItemFormatVersion,
+) -> Result<(Vec<u8>, ItemConversionReport), String> {
+    let t0 = doc
+        .tables
+        .first()
+        .ok_or_else(|| "Expected at least 1 table in ItemCombine.edf".to_string())?;
+
+    let mut report = ItemConversionReport {
+        from,
+        to,
+        resized_tables: Vec::new(),
+        added_blocks: 0,
+        dropped_blocks: 0,
+        dropped_rows: Vec::new(),
+    };
+
+    let n = t0.count();
+    let dst_rs = match to {
+        ItemFormatVersion::Aop415 => {
+            if t0.row_size != 128 {
+                return Err(format!(
+                    "Expected 128-byte Combine rows in RF 4.55 ItemCombine.edf, found {}",
+                    t0.row_size
+                ));
+            }
+            124
+        }
+        ItemFormatVersion::Rf455 => {
+            if t0.row_size != 124 {
+                return Err(format!(
+                    "Expected 124-byte Combine rows in AoP 4.15 ItemCombine.edf, found {}",
+                    t0.row_size
+                ));
+            }
+            128
+        }
+    };
+
+    let mut block0_rows = Vec::with_capacity(n * dst_rs);
+    for r in 0..n {
+        let row = t0.row(r);
+        match to {
+            ItemFormatVersion::Aop415 => {
+                // RF 4.55 inserts 4 bytes at offset +8 between OutNum and Commit.
+                block0_rows.extend_from_slice(&row[..8]);
+                block0_rows.extend_from_slice(&row[12..128]);
+            }
+            ItemFormatVersion::Rf455 => {
+                block0_rows.extend_from_slice(&row[..8]);
+                block0_rows.extend_from_slice(&[0u8; 4]);
+                block0_rows.extend_from_slice(&row[8..124]);
+            }
+        }
+    }
+
+    report
+        .resized_tables
+        .push((t0.name.clone(), t0.row_size, dst_rs));
+
+    let tail_cap: usize = doc.tables[1..].iter().map(|t| 8 + t.rows.len()).sum();
+    let mut out = Vec::with_capacity(8 + block0_rows.len() + tail_cap);
+    push_chain_block(&mut out, n, dst_rs, &block0_rows);
+    for t in &doc.tables[1..] {
+        push_chain_block(&mut out, t.count(), t.row_size, &t.rows);
     }
 
     Ok((out, report))

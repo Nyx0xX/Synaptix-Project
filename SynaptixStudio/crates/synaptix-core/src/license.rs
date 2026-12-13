@@ -8,6 +8,7 @@ use wmi::{Variant, WMIConnection};
 
 const API_ACTIVATE_URL: &str = "https://www.nyx-dev.my.id/api/keys/activate";
 const API_VERIFY_URL: &str = "https://www.nyx-dev.my.id/api/keys/verify";
+#[cfg(debug_assertions)]
 const DEV_AUTH_DIGEST: u64 = 0x8611_d79c_2c29_a36b;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -234,6 +235,7 @@ impl LicenseManager {
         }
     }
 
+    #[cfg(debug_assertions)]
     pub fn verify_dev_code(code: &str) -> bool {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         for byte in code.trim().to_ascii_lowercase().as_bytes() {
@@ -241,5 +243,10 @@ impl LicenseManager {
             hash = hash.wrapping_mul(0x0100_0000_01b3);
         }
         hash == DEV_AUTH_DIGEST
+    }
+
+    #[cfg(not(debug_assertions))]
+    pub fn verify_dev_code(_code: &str) -> bool {
+        false
     }
 }
