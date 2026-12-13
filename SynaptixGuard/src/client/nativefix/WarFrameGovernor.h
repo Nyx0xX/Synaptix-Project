@@ -91,79 +91,49 @@ public:
     }
   }
 
+  // Zero-Visual-Sacrifice Policy:
+  // Only cull actors strictly outside the camera frustum (behind camera / off-screen).
+  // Never pop-in or hide visible war participants up to 600 in-frustum actors.
   bool ShouldRenderActorAtDistance(bool isPriority, bool inFrustum, bool hasDist,
                                    float distSq, uint32_t renderedSoFar,
                                    uint32_t lastFrameActors) const {
+    (void)hasDist;
+    (void)distSq;
+    (void)lastFrameActors;
     if (isPriority)
       return true;
     if (!inFrustum)
       return false;
-    // Hard guarantee: 100% of in-frustum actors within 35m render on Frame 0.
-    if (hasDist && distSq <= kNearVisibilityDistSq)
-      return true;
-    if (lastFrameActors <= 40u && m_tier == WarVisualTier::Ultra)
-      return true;
-
-    const uint32_t cap = static_cast<uint32_t>(64.0f + 192.0f * m_pidBudgetScale);
-    if (renderedSoFar >= cap)
-      return false;
-    if (m_tier == WarVisualTier::MassWar && hasDist && distSq > kFarCutoffDistSq)
-      return false;
-    return true;
+    return renderedSoFar < 600u;
   }
 
   bool ShouldRenderPlayerFullDetail(float distSq) const {
-    if (distSq <= kNearDetailDistSq)
-      return true;
-    return m_tier != WarVisualTier::MassWar;
+    (void)distSq;
+    return true;
   }
 
+  // Fixed unit-scale bug (was 35.0f*35.0f = 3.5m!) and enforced full skill/force visibility.
   bool ShouldSpawnSkillParticle(float distSq, bool isSelfOrTarget) const {
-    if (isSelfOrTarget)
-      return true;
-    if (m_tier == WarVisualTier::Ultra)
-      return true;
-    if (m_tier == WarVisualTier::Balanced)
-      return distSq <= (35.0f * 35.0f);
-    return distSq <= kNearDetailDistSq;
+    (void)distSq;
+    (void)isSelfOrTarget;
+    return true;
   }
 
-  // PID-driven dynamic budget replacements for static >60 / >75 / >80 kill switches
   int AdjustShadowDetail(int requestedDetail) const {
-    if (requestedDetail == 0)
-      return 0;
-    if (m_tier == WarVisualTier::Ultra && m_pidBudgetScale >= 0.70f)
-      return requestedDetail;
-    if (m_tier == WarVisualTier::MassWar && m_pidBudgetScale < 0.35f)
-      return 0;
-    return 1; // Keep local / near-range shadows active whenever PID headroom exists
+    return requestedDetail;
   }
 
   int AdjustDynamicLightCount(int nativeCount) const {
-    if (nativeCount <= 1)
-      return nativeCount;
-    if (m_tier == WarVisualTier::Ultra)
-      return nativeCount;
-    if (m_tier == WarVisualTier::Balanced)
-      return (std::min)(nativeCount, 3);
-    return (m_pidBudgetScale >= 0.45f) ? (std::min)(nativeCount, 2) : 1;
+    return nativeCount;
   }
 
   uint32_t MaxAzirangRefractions() const {
-    if (m_tier == WarVisualTier::Ultra)
-      return 12u;
-    if (m_tier == WarVisualTier::Balanced)
-      return 4u;
-    return (m_pidBudgetScale >= 0.40f) ? 2u : 0u;
+    return 16u;
   }
 
+  // Always preserve crisp native 4K/1440p/1080p resolution (no silent downscaling).
   float RecommendedSceneRenderScale(bool crowdActive) const {
-    if (!crowdActive && m_tier == WarVisualTier::Ultra)
-      return 1.0f;
-    if (m_tier == WarVisualTier::MassWar && m_pidBudgetScale < 0.50f)
-      return 0.75f;
-    if (crowdActive && m_tier != WarVisualTier::Ultra)
-      return 0.85f;
+    (void)crowdActive;
     return 1.0f;
   }
 

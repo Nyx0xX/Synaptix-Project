@@ -334,6 +334,8 @@ private:
     bool CopyTextureImmediate(GpuTexture *src, GpuTexture *dst);
     void Begin3DSceneScaleImmediate(float scale);
     void Resolve3DSceneScaleImmediate();
+    void Apply4KPostProcessImmediate();
+    void ReleasePostProcessResources();
     void UploadCrowdBonesImmediate(uint32_t baseMatrixIndex, const Float4x4 *matrices, uint32_t matrixCount);
     bool DrawIndexedInstancedCrowdImmediate(const CrowdBatchDesc &desc, GpuBuffer *vertexBuffer,
                                             GpuBuffer *indexBuffer, GpuTexture *const *textures,
@@ -563,6 +565,20 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> crowdPsCB_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> crowdPS_;
     std::vector<CrowdVsEntry> crowdVsCache_;
+
+    // 4K Remaster Post-Processing (FidelityFX CAS + Subtle HDR Bloom + ACES Filmic)
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> postProcessVS_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> postProcessPS_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> postProcessSampler_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> postProcessCB_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> postProcessSrcTex_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> postProcessSrcSrv_;
+    uint32_t postProcessTexW_ = 0;
+    uint32_t postProcessTexH_ = 0;
+    DXGI_FORMAT postProcessTexFmt_ = DXGI_FORMAT_UNKNOWN;
+    bool postProcessCheckedFlag_ = false;
+    bool postProcessEnabled_ = true;
+    bool postProcessInitFailed_ = false;
 };
 
 } // namespace Synaptix::Renderer

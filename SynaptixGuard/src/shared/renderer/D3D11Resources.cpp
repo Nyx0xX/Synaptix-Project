@@ -494,7 +494,8 @@ void GpuBuffer::Unlock(ID3D11DeviceContext* ctx) {
                 ctx->UpdateSubresource(buffer_.Get(), 0, &box, cpuShadow_.data() + lockOffset_, lockSize_, 0);
                 if (perfCounters_) perfCounters_->shadowBufferUnlockBytes += lockSize_;
             }
-            if (!keepCpuShadow_) {
+            const bool isPartialLock = (lockOffset_ > 0u || lockSize_ < byteSize_);
+            if (!keepCpuShadow_ && !isPartialLock) {
                 std::vector<uint8_t>().swap(cpuShadow_);
                 shadowValid_ = false;
             }
@@ -1081,7 +1082,13 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
     m.snapshotState.NotifyModified();
     if (level == 0) InspectAtlasGutter(m.cpuShadow.data(), m.rowPitch);
 
-    const bool releaseStaticShadow = !desc_.keepCpuShadow &&
+    // CRITICAL: Never free cpuShadow for uncompressed textures (e.g., D3DFMT_A4R4G4B4 font atlases
+    // and loading.spr in D3DPOOL_MANAGED) or any texture updated via sub-rect LockRect.
+    // Freeing cpuShadow caused subsequent partial LockRect calls to zero-fill the entire atlas,
+    // erasing all previously drawn in-game text strings and thrashing RAM during loading.spr.
+    const bool releaseStaticShadow = layout_.blockCompressed &&
+                                     !m.hasSubRect &&
+                                     !desc_.keepCpuShadow &&
                                      !HasUsage(desc_.usage, TextureUsage::Staging) &&
                                      !HasUsage(desc_.usage, TextureUsage::Dynamic);
 

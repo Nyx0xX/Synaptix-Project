@@ -571,8 +571,17 @@ void D3D11Renderer::Shutdown() {
     deviceResetReady_ = true;
 }
 
+void D3D11Renderer::ReleasePostProcessResources() {
+    postProcessSrcSrv_.Reset();
+    postProcessSrcTex_.Reset();
+    postProcessTexW_ = 0;
+    postProcessTexH_ = 0;
+    postProcessTexFmt_ = DXGI_FORMAT_UNKNOWN;
+}
+
 void D3D11Renderer::ReleaseBackBufferViews() {
     ReleaseScaledSceneTargets();
+    ReleasePostProcessResources();
     backBufferRTV_.Reset();
     depthDSV_.Reset();
     depthTex_.Reset();
@@ -680,8 +689,17 @@ void D3D11Renderer::BeginImGuiDX11Pass() {
 void D3D11Renderer::EndImGuiDX11Pass() {
     if (!initialized_ || !context_) return;
     AssertContextThread();
+    // Preserve boundRts_/boundRtCount_/boundDsv_ so PresentImmediate()'s flip-model
+    // OMSetRenderTargets(boundRtCount_, boundRts_, boundDsv_) re-binds the real backbuffer.
+    ID3D11RenderTargetView* savedRts[4]{boundRts_[0], boundRts_[1], boundRts_[2], boundRts_[3]};
+    ID3D11DepthStencilView* savedDsv = boundDsv_;
+    const uint32_t savedRtCount = boundRtCount_;
     stateCache_.InvalidateBindings();
     InvalidateContextBindingsOnly();
+    for (uint32_t i = 0; i < 4u; ++i) boundRts_[i] = savedRts[i];
+    boundDsv_ = savedDsv;
+    boundRtCount_ = savedRtCount;
+    hasBoundTargets_ = (savedRtCount > 0u);
 }
 
 bool D3D11Renderer::QueryD3D11Handles(ID3D11Device** outDevice,
@@ -4059,12 +4077,239 @@ long D3D11Renderer::Present(uint32_t syncInterval) {
     return PresentImmediate(syncInterval);
 }
 
+
+void D3D11Renderer::Apply4KPostProcessImmediate() {
+    if (!initialized_ || !device_ || !context_ || !swapChain_ || !backBufferRTV_ || deviceLost_ || postProcessInitFailed_) {
+        return;
+    }
+    if (!postProcessCheckedFlag_) {
+        postProcessCheckedFlag_ = true;
+        // Opt-in: create an empty file "Synaptix\PostProcess.on" next to RF_Online.bin to enable 4K CAS/Bloom/ACES pass.
+        postProcessEnabled_ = (GetFileAttributesW(L"Synaptix\\PostProcess.on") != INVALID_FILE_ATTRIBUTES);
+    }
+    if (!postProcessEnabled_) {
+        return;
+    }
+    AssertContextThread();
+
+    if (!postProcessVS_ || !postProcessPS_ || !postProcessSampler_ || !postProcessCB_) {
+        static constexpr const char* kPostVsHlsl = R"(
+struct VSOut {
+    float4 pos : SV_POSITION;
+    float2 uv  : TEXCOORD0;
+};
+VSOut main(uint id : SV_VertexID) {
+    VSOut o;
+    o.uv  = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.0f, 1.0f);
+    return o;
+}
+)";
+        static constexpr const char* kPostPsHlsl = R"(
+Texture2D gSceneTex : register(t0);
+SamplerState gLinearClamp : register(s0);
+cbuffer PostProcessCB : register(b0) {
+    float4 gInvRes;   // xy = 1/width, 1/height; zw = width, height
+    float4 gParams;   // x = casStrength, y = bloomStrength, z = acesBlend, w = vibrance
+};
+struct PSIn {
+    float4 pos : SV_POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+float3 ACESFilm(float3 x) {
+    const float a = 2.51f;
+    const float b = 0.03f;
+    const float c = 2.43f;
+    const float d = 0.59f;
+    const float e = 0.14f;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float4 main(PSIn input) : SV_TARGET {
+    float2 uv = input.uv;
+    float2 px = gInvRes.xy;
+
+    // 1. AMD FidelityFX-style Contrast Adaptive Sharpening (CAS)
+    float3 c  = gSceneTex.Sample(gLinearClamp, uv).rgb;
+    float3 n  = gSceneTex.Sample(gLinearClamp, uv + float2(0.0f, -px.y)).rgb;
+    float3 s  = gSceneTex.Sample(gLinearClamp, uv + float2(0.0f,  px.y)).rgb;
+    float3 w  = gSceneTex.Sample(gLinearClamp, uv + float2(-px.x, 0.0f)).rgb;
+    float3 e  = gSceneTex.Sample(gLinearClamp, uv + float2( px.x, 0.0f)).rgb;
+
+    float3 minRGB = min(c, min(min(n, s), min(w, e)));
+    float3 maxRGB = max(c, max(max(n, s), max(w, e)));
+    float3 amp = saturate(min(minRGB, 2.0f - maxRGB) * rcp(max(maxRGB, 1e-4f)));
+    amp = sqrt(amp);
+    float3 weight = amp * (-rcp(lerp(8.0f, 5.0f, gParams.x)));
+    float3 sharp = saturate((c + (n + s + w + e) * weight) * rcp(1.0f + 4.0f * weight));
+
+    // 2. Subtle local HDR Bloom on bright skill/force/weapon glow highlights
+    float2 bOff = px * 2.5f;
+    float3 b1 = gSceneTex.Sample(gLinearClamp, uv + float2( bOff.x,  bOff.y)).rgb;
+    float3 b2 = gSceneTex.Sample(gLinearClamp, uv + float2(-bOff.x,  bOff.y)).rgb;
+    float3 b3 = gSceneTex.Sample(gLinearClamp, uv + float2( bOff.x, -bOff.y)).rgb;
+    float3 b4 = gSceneTex.Sample(gLinearClamp, uv + float2(-bOff.x, -bOff.y)).rgb;
+    float3 avg = (b1 + b2 + b3 + b4) * 0.25f;
+    float lum = dot(avg, float3(0.2126f, 0.7152f, 0.0722f));
+    float3 bloom = max(avg - 0.76f, 0.0f) * smoothstep(0.72f, 0.98f, lum) * gParams.y;
+
+    float3 col = sharp + bloom;
+
+    // 3. Gentle ACES Filmic Tone-Mapping (preserves crisp UI readability)
+    float3 lin = pow(max(col, 0.0f), 2.2f);
+    float3 aces = pow(ACESFilm(lin * 1.12f), 1.0f / 2.2f);
+    col = lerp(col, aces, gParams.z);
+
+    // 4. Subtle Vibrance boost
+    float luma = dot(col, float3(0.299f, 0.587f, 0.114f));
+    float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+    col = saturate(lerp(float3(luma, luma, luma), col, 1.0f + gParams.w * (1.0f - sat)));
+
+    return float4(col, 1.0f);
+}
+)";
+        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
+        Microsoft::WRL::ComPtr<ID3DBlob> psBlob;
+        if (!D3D11FixedFunction::CompileHlsl(kPostVsHlsl, std::strlen(kPostVsHlsl), "PostProcessVS", "main", "vs_4_0", &vsBlob, nullptr) || !vsBlob ||
+            !D3D11FixedFunction::CompileHlsl(kPostPsHlsl, std::strlen(kPostPsHlsl), "PostProcessPS", "main", "ps_4_0", &psBlob, nullptr) || !psBlob) {
+            postProcessInitFailed_ = true;
+            return;
+        }
+        if (FAILED(device_->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &postProcessVS_)) ||
+            FAILED(device_->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &postProcessPS_))) {
+            postProcessInitFailed_ = true;
+            return;
+        }
+        D3D11_SAMPLER_DESC sd{};
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(device_->CreateSamplerState(&sd, &postProcessSampler_))) {
+            postProcessInitFailed_ = true;
+            return;
+        }
+        D3D11_BUFFER_DESC cbd{};
+        cbd.ByteWidth = 32u;
+        cbd.Usage = D3D11_USAGE_DYNAMIC;
+        cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(device_->CreateBuffer(&cbd, nullptr, &postProcessCB_))) {
+            postProcessInitFailed_ = true;
+            return;
+        }
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> backTex;
+    if (FAILED(swapChain_->GetBuffer(0, IID_PPV_ARGS(&backTex))) || !backTex) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC bbDesc{};
+    backTex->GetDesc(&bbDesc);
+    if (bbDesc.Width == 0 || bbDesc.Height == 0) {
+        return;
+    }
+
+    if (!postProcessSrcTex_ || !postProcessSrcSrv_ ||
+        postProcessTexW_ != bbDesc.Width || postProcessTexH_ != bbDesc.Height ||
+        postProcessTexFmt_ != bbDesc.Format) {
+        ReleasePostProcessResources();
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = bbDesc.Width;
+        td.Height = bbDesc.Height;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = bbDesc.Format;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(device_->CreateTexture2D(&td, nullptr, &postProcessSrcTex_)) || !postProcessSrcTex_) {
+            return;
+        }
+        if (FAILED(device_->CreateShaderResourceView(postProcessSrcTex_.Get(), nullptr, &postProcessSrcSrv_)) || !postProcessSrcSrv_) {
+            ReleasePostProcessResources();
+            return;
+        }
+        postProcessTexW_ = bbDesc.Width;
+        postProcessTexH_ = bbDesc.Height;
+        postProcessTexFmt_ = bbDesc.Format;
+    }
+
+    // Copy current backbuffer into SRV texture
+    context_->CopyResource(postProcessSrcTex_.Get(), backTex.Get());
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(context_->Map(postProcessCB_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        float* cb = static_cast<float*>(mapped.pData);
+        cb[0] = 1.0f / static_cast<float>(bbDesc.Width);
+        cb[1] = 1.0f / static_cast<float>(bbDesc.Height);
+        cb[2] = static_cast<float>(bbDesc.Width);
+        cb[3] = static_cast<float>(bbDesc.Height);
+        cb[4] = 0.65f; // CAS sharpening strength (crisp 4K detail without halo)
+        cb[5] = 0.28f; // Subtle HDR bloom on bright skill/force/weapon glow
+        cb[6] = 0.35f; // ACES filmic tone-map blend (rich contrast, clean HUD)
+        cb[7] = 0.14f; // Subtle vibrance
+        context_->Unmap(postProcessCB_.Get(), 0);
+    }
+
+    ID3D11RenderTargetView* rtv = backBufferRTV_.Get();
+    context_->OMSetRenderTargets(1, &rtv, nullptr);
+    D3D11_VIEWPORT vp{};
+    vp.TopLeftX = 0.0f;
+    vp.TopLeftY = 0.0f;
+    vp.Width = static_cast<float>(bbDesc.Width);
+    vp.Height = static_cast<float>(bbDesc.Height);
+    vp.MinDepth = 0.0f;
+    vp.MaxDepth = 1.0f;
+    context_->RSSetViewports(1, &vp);
+    D3D11_RECT sc{0, 0, static_cast<LONG>(bbDesc.Width), static_cast<LONG>(bbDesc.Height)};
+    context_->RSSetScissorRects(1, &sc);
+
+    context_->IASetInputLayout(nullptr);
+    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context_->VSSetShader(postProcessVS_.Get(), nullptr, 0);
+    context_->PSSetShader(postProcessPS_.Get(), nullptr, 0);
+    ID3D11Buffer* cbPtr = postProcessCB_.Get();
+    context_->PSSetConstantBuffers(0, 1, &cbPtr);
+    ID3D11ShaderResourceView* srv = postProcessSrcSrv_.Get();
+    context_->PSSetShaderResources(0, 1, &srv);
+    ID3D11SamplerState* samp = postProcessSampler_.Get();
+    context_->PSSetSamplers(0, 1, &samp);
+    const float blendFactor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    context_->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFFu);
+    context_->OMSetDepthStencilState(nullptr, 0);
+    context_->RSSetState(nullptr);
+
+    context_->Draw(3, 0);
+
+    ID3D11ShaderResourceView* nullSrv = nullptr;
+    context_->PSSetShaderResources(0, 1, &nullSrv);
+    // Restore ONLY the exact pipeline slots touched by the fullscreen post-process pass.
+    // Do NOT call InvalidateContextCache() here: it would zero boundRtCount_/boundRts_/boundDsv_
+    // (breaking flip-model OMSetRenderTargets after Present) and wipe progVsCbPool_ every frame.
+    context_->OMSetRenderTargets(boundRtCount_, boundRts_, boundDsv_);
+    boundInputLayout_ = nullptr;
+    boundVS_ = nullptr;
+    boundPS_ = nullptr;
+    boundPsCB_ = nullptr;
+    boundSrvs_[0] = nullptr;
+    boundTopology_ = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    hasCachedViewport_ = false;
+    hasCachedScissor_ = false;
+    stateCache_.InvalidateBindings();
+    pendingDirtySyncMask_ = kSyncAll;
+    texturesHazardClean_ = false;
+}
+
 long D3D11Renderer::PresentImmediate(uint32_t syncInterval) {
     if (!initialized_ || !swapChain_) return E_FAIL;
     if (deviceLost_) return static_cast<long>(DXGI_ERROR_DEVICE_REMOVED);
     AssertContextThread();
     FlushUpBatchInternal();
     Resolve3DSceneScaleImmediate();
+    Apply4KPostProcessImmediate();
     UINT flags = 0;
     if (syncInterval == 0 && allowTearing_ && usingFlip_) {
         BOOL fullscreen = FALSE;

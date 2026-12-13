@@ -693,7 +693,9 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     if (d3d11BackendSelected) {
       g_activeD3D11Device = pDevice;
       Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(pDevice, true);
-      Synaptix::Client::Renderer::PrewarmBridgeShaders(pDevice);
+      // Do NOT run synchronous PrewarmBridgeShaders() inside CreateDevice: compiling 10 HLSL
+      // permutations on the main thread stalls prelobby/loading.spr ("Not Responding").
+      // Shaders compile lazily on first draw and load instantaneously from ShaderCache_v1.bin.
       Synaptix::Client::Renderer::BeginBridge3DSceneScale(pDevice, configuredRenderScale);
     }
 

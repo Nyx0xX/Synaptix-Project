@@ -438,12 +438,13 @@ struct BoneNameCache908Entry {
 constexpr uint32_t kBoneNameCache908Cap = 2048u;
 BoneNameCache908Entry g_boneNameCache908[kBoneNameCache908Cap]{};
 
+constexpr uint32_t kMaxP5SubDraws = 16u;
 struct CapturedP5Model {
     uintptr_t modelAddr = 0;
     bool captured = false;
     bool eligible = false;
     uint32_t drawCount = 0;
-    Synaptix::Client::Renderer::BridgeCrowdMeshPacket packet{};
+    Synaptix::Client::Renderer::BridgeCrowdMeshPacket packets[kMaxP5SubDraws]{};
 };
 constexpr uint32_t kCapturedP5Cap = 1024u;
 CapturedP5Model g_capturedP5Models[kCapturedP5Cap]{};
@@ -1075,51 +1076,7 @@ int __fastcall hkActorVis(void* self, void*) {
 
 int __fastcall hkActorAnim(void* self, void*) {
     ScopedPhaseTimer timer(g_phaseCounters.animCycles);
-    if (g_lastFrameActors > 10u && SynaptixThreadPool::Get().IsMulticoreEnabled()) {
-        struct Stage2Job {
-            float matA[16];
-            float matB[16];
-            float blend;
-            float out[16];
-        };
-        auto& pool = SynaptixThreadPool::Get();
-        Stage2Job* jobs = pool.Arena().AllocArray<Stage2Job>(256u);
-        uint32_t jobCount = 0u;
-        if (jobs) {
-            for (uint32_t i = 0; i < kStage1VisCap && jobCount < 256u; ++i) {
-                const Stage1ActorEntry& e = g_stage1VisMap[i];
-                if (!e.actor || !e.inFrustum || e.distSq > kDistSq35m)
-                    continue;
-                Stage2Job& j = jobs[jobCount++];
-                for (int m = 0; m < 16; ++m) {
-                    j.matA[m] = (m % 5 == 0) ? 1.0f : 0.0f;
-                    j.matB[m] = (m % 5 == 0) ? 1.0f : 0.0f;
-                }
-                j.blend = 0.5f;
-            }
-            if (jobCount > 0u) {
-                g_stage2WorkersRunning.store(true, std::memory_order_release);
-                pool.ParallelFor(
-                    jobCount, 16u,
-                    [](void* raw, uint32_t s, uint32_t e) {
-                        auto* arr = static_cast<Stage2Job*>(raw);
-                        for (uint32_t k = s; k < e; ++k) {
-                            Stage2Job& j = arr[k];
-                            const __m128 wA = _mm_set1_ps(j.blend);
-                            const __m128 wB = _mm_set1_ps(1.0f - j.blend);
-                            for (int row = 0; row < 16; row += 4) {
-                                const __m128 a = _mm_loadu_ps(j.matA + row);
-                                const __m128 b = _mm_loadu_ps(j.matB + row);
-                                _mm_storeu_ps(j.out + row, _mm_add_ps(_mm_mul_ps(a, wA), _mm_mul_ps(b, wB)));
-                            }
-                        }
-                    },
-                    jobs);
-                g_stage2WorkersRunning.store(false, std::memory_order_release);
-                FlushDeferredAniFrees();
-            }
-        }
-    }
+    FlushDeferredAniFrees();
     return oActorAnim(self);
 }
 
@@ -1147,17 +1104,20 @@ int __fastcall hkActorDraw(void* self, void*) {
 
     if (p5Active && !g_p5CrowdBuckets.empty()) {
         IDirect3DDevice9* dev = Hooks::D3D::g_pd3dDevice;
+        static std::vector<Synaptix::Client::Renderer::BridgeCrowdInstance> s_instScratch;
         for (auto& b : g_p5CrowdBuckets) {
             if (b.draws.empty()) continue;
             bool submitted = false;
             if (b.draws.size() >= 2u) {
-                std::vector<Synaptix::Client::Renderer::BridgeCrowdInstance> inst;
-                inst.reserve(b.draws.size());
+                s_instScratch.clear();
+                if (s_instScratch.capacity() < b.draws.size()) {
+                    s_instScratch.reserve(b.draws.size());
+                }
                 for (const auto& d : b.draws) {
-                    inst.push_back(d.instance);
+                    s_instScratch.push_back(d.instance);
                 }
                 submitted = Synaptix::Client::Renderer::SubmitBridgeCrowdBatch(
-                    dev, b.packet, inst.data(), static_cast<uint32_t>(inst.size()));
+                    dev, b.packet, s_instScratch.data(), static_cast<uint32_t>(s_instScratch.size()));
             }
             if (!submitted) {
                 for (auto& d : b.draws) {
@@ -1507,32 +1467,8 @@ int __cdecl hkSpineTransform(void* actor) {
 }
 
 bool ShouldDrawSkillEffectSlotImpl(int slotIdx) {
-    if (slotIdx < 0 || !g_base) return true;
-    const uintptr_t offset = static_cast<uintptr_t>(slotIdx) * 136u;
-    const uintptr_t flagsAddr = g_base + kRvaSkillEffectFlags + offset;
-    if (!SafeRead::Readable(flagsAddr, sizeof(uint32_t))) return true;
-    const uint32_t flags = *reinterpret_cast<const uint32_t*>(flagsAddr);
-    if ((flags & 2u) != 0u) return true;
-    if (g_lastFrameActors > 50u) {
-        const uintptr_t posAddr = g_base + kRvaSkillEffectPosAlt + offset;
-        if (!SafeRead::Readable(posAddr, 12)) return true;
-        const float* pos = reinterpret_cast<const float*>(posAddr);
-        if (pos[0] == 0.0f && pos[1] == 0.0f && pos[2] == 0.0f) {
-            return true;
-        }
-        float distSq = 0.0f;
-        if (ComputeDistSqToLocal(pos, distSq)) {
-            if (distSq <= kDistSq22m) {
-                ++g_skillEffectsThisFrame;
-                return g_skillEffectsThisFrame <= 160u;
-            }
-            if (distSq <= kDistSq65m) {
-                ++g_skillEffectsThisFrame;
-                return g_skillEffectsThisFrame <= 120u;
-            }
-            return false;
-        }
-    }
+    (void)slotIdx;
+    ++g_skillEffectsThisFrame;
     return true;
 }
 
@@ -1620,15 +1556,6 @@ int __cdecl hkDrawParticleEmitter(int emitter, int a2, float* matrix4x4, unsigne
             return 0;
         }
         ++g_particlesThisFrame;
-        float distSq = 0.0f;
-        if (ComputeDistSqToLocal(pos, distSq)) {
-            if (!g_governor.ShouldSpawnSkillParticle(distSq, false)) {
-                return 0;
-            }
-            if (g_governor.Tier() == WarVisualTier::MassWar && g_particlesThisFrame > 220u && distSq > kDistSq22m) {
-                return 0;
-            }
-        }
     }
     return CallDrawParticleEmitter(emitter, a2, matrix4x4, a4);
 }
@@ -1880,126 +1807,16 @@ uint32_t __cdecl hkCleanMagicEff7704E0() {
 
 int __fastcall hkShouldSkipVisualEffect77A200(void** self, void*) {
     if (!self) return 1;
-    if (oShouldSkipVisualEffect77A200(self) != 0) return 1;
-    if (g_lastFrameActors > 50u) {
-        const void* attacker = self[1];
-        const void* target = self[2];
-        EnsureFrameGlobals();
-        if ((g_localPosValid && (attacker == g_localPlayer || target == g_localPlayer)) ||
-            IsSelectedTargetActor(attacker) || IsSelectedTargetActor(target) ||
-            WasRenderedLastFrame(attacker) || WasRenderedLastFrame(target)) {
-            return 0;
-        }
-        float distSq = 0.0f;
-        if (!ComputeActorDistSq(attacker, distSq) || distSq > kDistSq24m) {
-            if (g_profileCaptureActive) ++g_phaseCounters.effEvtSkip;
-            return 1;
-        }
-    }
-    return 0;
+    return oShouldSkipVisualEffect77A200(self);
 }
 
 int __fastcall hkShouldSkipTargetEffect77A260(void** self, void*) {
     if (!self) return 1;
-    if (oShouldSkipTargetEffect77A260(self) != 0) return 1;
-    if (g_lastFrameActors > 50u) {
-        const void* attacker = self[1];
-        const void* target = self[2];
-        EnsureFrameGlobals();
-        if ((g_localPosValid && (attacker == g_localPlayer || target == g_localPlayer)) ||
-            IsSelectedTargetActor(attacker) || IsSelectedTargetActor(target) ||
-            WasRenderedLastFrame(attacker) || WasRenderedLastFrame(target)) {
-            return 0;
-        }
-        float distSq = 0.0f;
-        if (!ComputeActorDistSq(target, distSq) || distSq > kDistSq24m) {
-            if (g_profileCaptureActive) ++g_phaseCounters.effEvtSkip;
-            return 1;
-        }
-    }
-    return 0;
+    return oShouldSkipTargetEffect77A260(self);
 }
 
 void __fastcall hkDispatchEffectEvent782070(void* self, void*, uint32_t* src) {
-    if (g_lastFrameActors > 50u && g_base && src && SafeRead::Readable(reinterpret_cast<uintptr_t>(src), 24u)) {
-        const uint32_t eventKind = src[0];
-        const uint32_t param = src[1];
-        bool purelyVisual = false;
-        bool cullIfBothUnrenderedFar = false;
-        switch (eventKind) {
-        case 1u: {
-            const uint32_t v2 = (param & 0xF000u) >> 12;
-            const uint32_t v4 = (param & 0xFF0u) >> 4;
-            purelyVisual = (v2 == 0u && v4 != 0x1Eu) || (v2 == 1u);
-            break;
-        }
-        case 2u: {
-            const uint32_t v3 = (param & 0xF0u) >> 4;
-            purelyVisual = (v3 != 5u && v3 != 6u);
-            break;
-        }
-        case 3u: {
-            const uint32_t v9 = (param & 0xF0u) >> 4;
-            purelyVisual = (v9 != 5u);
-            break;
-        }
-        case 4u: {
-            const uint32_t v9 = (param & 0xF0u) >> 4;
-            purelyVisual = (v9 != 5u && v9 != 6u);
-            cullIfBothUnrenderedFar = (v9 == 5u || v9 == 6u);
-            break;
-        }
-        case 5u:
-        case 6u: {
-            const uint32_t sub = param & 0xFu;
-            purelyVisual = (sub < 3u || sub >= 6u);
-            break;
-        }
-        case 7u: {
-            const uint32_t sub = param & 0xFFu;
-            purelyVisual = (sub < 7u || sub >= 14u);
-            break;
-        }
-        case 8u: {
-            const uint32_t v5 = (param & 0xF0u) >> 4;
-            purelyVisual = (v5 != 1u);
-            break;
-        }
-        default:
-            // Preserve cases 9, 0xA, 0xB and any unknown gameplay/state event.
-            purelyVisual = false;
-            break;
-        }
-
-        if ((purelyVisual || cullIfBothUnrenderedFar) && SafeRead::Readable(g_base + kRvaCharMgrPtr, sizeof(int*))) {
-            int* const charMgr = *reinterpret_cast<int* const*>(g_base + kRvaCharMgrPtr);
-            if (charMgr) {
-                void* const attacker = hkFindActor512FC0(charMgr, nullptr, src[2], static_cast<int>(src[3]));
-                if (!attacker) {
-                    return;
-                }
-                void* const target = hkFindActor512FC0(charMgr, nullptr, src[4], static_cast<int>(src[5]));
-                EnsureFrameGlobals();
-                const bool keepPriority =
-                    (g_localPosValid && (attacker == g_localPlayer || target == g_localPlayer)) ||
-                    IsSelectedTargetActor(attacker) || IsSelectedTargetActor(target) ||
-                    WasRenderedLastFrame(attacker) || WasRenderedLastFrame(target);
-                if (!keepPriority) {
-                    float distSq = 0.0f;
-                    if (cullIfBothUnrenderedFar) {
-                        if (ComputeActorDistSq(attacker, distSq) && distSq > kDistSq28m) {
-                            if (g_profileCaptureActive) ++g_phaseCounters.effEvtSkip;
-                            return;
-                        }
-                    } else if (!GetActorFlag(attacker, 4096) || !GetActorFlag(attacker, 0x20000) ||
-                               !ComputeActorDistSq(attacker, distSq) || distSq > kDistSq24m) {
-                        if (g_profileCaptureActive) ++g_phaseCounters.effEvtSkip;
-                        return;
-                    }
-                }
-            }
-        }
-    }
+    // Zero-Visual-Sacrifice: never drop combat/skill/force visual effect events.
     oDispatchEffectEvent782070(self, src);
 }
 
@@ -2833,7 +2650,9 @@ CapturedP5Model* FindOrAllocCapturedP5(uintptr_t modelAddr) {
             slot.captured = false;
             slot.eligible = false;
             slot.drawCount = 0u;
-            slot.packet = Synaptix::Client::Renderer::BridgeCrowdMeshPacket{};
+            for (uint32_t d = 0; d < kMaxP5SubDraws; ++d) {
+                slot.packets[d] = Synaptix::Client::Renderer::BridgeCrowdMeshPacket{};
+            }
             return &slot;
         }
     }
@@ -2845,9 +2664,10 @@ HRESULT APIENTRY hkDrawIndexedPrimitiveP5(IDirect3DDevice9* dev, D3DPRIMITIVETYP
                                           UINT startIdx, UINT primCount) {
     if (g_capturingP5Target && type == D3DPT_TRIANGLELIST && primCount > 0u && dev) {
         CapturedP5Model* cap = g_capturingP5Target;
-        ++cap->drawCount;
-        if (cap->drawCount == 1u) {
-            Synaptix::Client::Renderer::BridgeCrowdMeshPacket& pkt = cap->packet;
+        const uint32_t idx = cap->drawCount++;
+        if (idx < kMaxP5SubDraws) {
+            Synaptix::Client::Renderer::BridgeCrowdMeshPacket& pkt = cap->packets[idx];
+            pkt = Synaptix::Client::Renderer::BridgeCrowdMeshPacket{};
             pkt.baseVertexIndex = baseVtx;
             pkt.startIndex = startIdx;
             pkt.primCount = primCount;
@@ -2878,7 +2698,8 @@ HRESULT APIENTRY hkDrawIndexedPrimitiveP5(IDirect3DDevice9* dev, D3DPRIMITIVETYP
             for (UINT s = 0; s < 4u; ++s) {
                 if (pkt.textures[s]) pkt.textures[s]->Release();
             }
-            cap->eligible = hasGeo && !pkt.alphaBlend;
+            const bool drawOk = hasGeo && !pkt.alphaBlend;
+            cap->eligible = (idx == 0u) ? drawOk : (cap->eligible && drawOk);
         } else {
             cap->eligible = false;
         }
@@ -2942,112 +2763,100 @@ void __fastcall hkMeshDraw918280(void* self, void*, void* a2, float* a3, float a
                 cap->captured = true;
                 return;
             }
-            if (cap->captured && cap->eligible &&
+            if (cap->captured && cap->eligible && cap->drawCount > 0u && cap->drawCount <= kMaxP5SubDraws &&
                 (alreadyValidated || SafeRead::Readable(modelAddr + 532u, 8u))) {
                 const uint32_t subCount = *reinterpret_cast<const uint32_t*>(modelAddr + 532u);
                 const uintptr_t subBase = *reinterpret_cast<const uintptr_t*>(modelAddr + 536u);
-                if (subCount == 1u && subBase && (alreadyValidated || SafeRead::Readable(subBase, 5803u))) {
+                if (subCount >= 1u && subCount <= kMaxP5SubDraws && subBase &&
+                    (alreadyValidated || SafeRead::Readable(subBase, static_cast<size_t>(subCount) * 5803u))) {
                     MarkModelValidatedThisFrame(modelAddr);
-                    const uint32_t boneCount = *reinterpret_cast<const uint32_t*>(subBase + 522u);
-                    const D3DMATRIX* bonePtr = (boneCount > 0u && boneCount <= 39u)
-                        ? reinterpret_cast<const D3DMATRIX*>(subBase + 646u)
-                        : reinterpret_cast<const D3DMATRIX*>(subBase + 4830u);
-                    const uint32_t uploadCount = (boneCount > 0u && boneCount <= 39u) ? boneCount : 1u;
-                    const uint32_t boneOffset = Synaptix::Client::Renderer::UploadBridgeCrowdBones(
-                        Hooks::D3D::g_pd3dDevice, bonePtr, uploadCount);
-                    if (boneOffset != UINT32_MAX) {
-                        DeferredP5Draw draw{};
-                        draw.rendererThis = self;
-                        draw.modelA2 = a2;
-                        draw.pos3[0] = a3[0];
-                        draw.pos3[1] = a3[1];
-                        draw.pos3[2] = a3[2];
-                        draw.rotDeg = a4;
-                        draw.scale = a5;
-                        draw.a6 = a6;
-                        draw.a7 = a7;
-                        ComputeActorWorldMatrix(a3, a4, a5, draw.instance.world);
-                        draw.instance.boneOffset = boneOffset;
-                        draw.instance.boneCount = uploadCount;
-                        draw.instance.tintArgb = 0xFFFFFFFFu;
-                        draw.instance.flags = 0u;
+                    D3DMATRIX actorWorld{};
+                    ComputeActorWorldMatrix(a3, a4, a5, actorWorld);
 
-                        bool added = false;
-                        for (auto& bucket : g_p5CrowdBuckets) {
-                            if (bucket.packet.vertexBuffer == cap->packet.vertexBuffer &&
-                                bucket.packet.indexBuffer == cap->packet.indexBuffer &&
-                                bucket.packet.textures[0] == cap->packet.textures[0] &&
-                                bucket.packet.primCount == cap->packet.primCount) {
-                                bucket.draws.push_back(draw);
+                    uint32_t uploadedOffsets[kMaxP5SubDraws]{};
+                    uint32_t uploadedCounts[kMaxP5SubDraws]{};
+                    bool allBonesUploaded = true;
+                    for (uint32_t s = 0; s < subCount; ++s) {
+                        const uintptr_t subPtr = subBase + 5803u * static_cast<uintptr_t>(s);
+                        const uint32_t boneCount = *reinterpret_cast<const uint32_t*>(subPtr + 522u);
+                        const D3DMATRIX* bonePtr = (boneCount > 0u && boneCount <= 39u)
+                            ? reinterpret_cast<const D3DMATRIX*>(subPtr + 646u)
+                            : reinterpret_cast<const D3DMATRIX*>(subPtr + 4830u);
+                        const uint32_t uploadCount = (boneCount > 0u && boneCount <= 39u) ? boneCount : 1u;
+                        const uint32_t boneOffset = Synaptix::Client::Renderer::UploadBridgeCrowdBones(
+                            Hooks::D3D::g_pd3dDevice, bonePtr, uploadCount);
+                        if (boneOffset == UINT32_MAX) {
+                            allBonesUploaded = false;
+                            break;
+                        }
+                        uploadedOffsets[s] = boneOffset;
+                        uploadedCounts[s] = uploadCount;
+                    }
+
+                    if (allBonesUploaded) {
+                        bool allAdded = true;
+                        for (uint32_t d = 0; d < cap->drawCount; ++d) {
+                            const auto& pkt = cap->packets[d];
+                            const uint32_t subIdx = (d < subCount) ? d : (subCount - 1u);
+                            DeferredP5Draw draw{};
+                            draw.rendererThis = self;
+                            draw.modelA2 = a2;
+                            draw.pos3[0] = a3[0];
+                            draw.pos3[1] = a3[1];
+                            draw.pos3[2] = a3[2];
+                            draw.rotDeg = a4;
+                            draw.scale = a5;
+                            draw.a6 = a6;
+                            draw.a7 = a7;
+                            draw.instance.world = actorWorld;
+                            draw.instance.boneOffset = uploadedOffsets[subIdx];
+                            draw.instance.boneCount = uploadedCounts[subIdx];
+                            draw.instance.tintArgb = 0xFFFFFFFFu;
+                            draw.instance.flags = 0u;
+
+                            bool added = false;
+                            for (auto& bucket : g_p5CrowdBuckets) {
+                                if (bucket.packet.vertexBuffer == pkt.vertexBuffer &&
+                                    bucket.packet.indexBuffer == pkt.indexBuffer &&
+                                    bucket.packet.textures[0] == pkt.textures[0] &&
+                                    bucket.packet.startIndex == pkt.startIndex &&
+                                    bucket.packet.primCount == pkt.primCount) {
+                                    bucket.draws.push_back(draw);
+                                    added = true;
+                                    break;
+                                }
+                            }
+                            if (!added && g_p5CrowdBuckets.size() < 512u) {
+                                CrowdBucket b;
+                                b.packet = pkt;
+                                b.draws.push_back(draw);
+                                g_p5CrowdBuckets.push_back(std::move(b));
                                 added = true;
+                            }
+                            if (!added) {
+                                allAdded = false;
                                 break;
                             }
                         }
-                        if (!added && g_p5CrowdBuckets.size() < 256u) {
-                            CrowdBucket b;
-                            b.packet = cap->packet;
-                            b.draws.push_back(draw);
-                            g_p5CrowdBuckets.push_back(std::move(b));
-                            added = true;
-                        }
-                        if (added) return;
+                        if (allAdded) return;
                     }
                 }
             }
         }
     }
 
-    if (g_inRenderActor && !g_renderActorPriority && g_lastFrameActors > 50u &&
-        g_renderActorDistSq > kDistSq20m && a2 != nullptr) {
-        if (alreadyValidated || SafeRead::Readable(modelAddr + 532u, 8u)) {
-            const uint32_t count = *reinterpret_cast<const uint32_t*>(modelAddr + 532u);
-            const uintptr_t base = *reinterpret_cast<const uintptr_t*>(modelAddr + 536u);
-            if (count > 0u && count <= 64u && base != 0u &&
-                (alreadyValidated || SafeRead::Readable(base, static_cast<size_t>(count) * 5803u))) {
-                MarkModelValidatedThisFrame(modelAddr);
-                uintptr_t mats[64]{};
-                uint32_t saved188[64]{};
-                uint32_t n = 0u;
-                for (uint32_t i = 0; i < count; ++i) {
-                    const uintptr_t mat = *reinterpret_cast<const uintptr_t*>(base + 5803u * static_cast<uintptr_t>(i) + 5455u);
-                    if (mat != 0u && (alreadyValidated || SafeRead::Readable(mat + 188u, 4u))) {
-                        const uint32_t val = *reinterpret_cast<const uint32_t*>(mat + 188u);
-                        if (val != 0u) {
-                            mats[n] = mat;
-                            saved188[n] = val;
-                            ++n;
-                            *reinterpret_cast<uint32_t*>(mat + 188u) = 0u;
-                            if (g_profileCaptureActive) ++g_phaseCounters.pass2Skip;
-                        }
-                    }
-                }
-                oMeshDraw918280(self, a2, a3, a4, a5, a6, a7);
-                for (int k = static_cast<int>(n) - 1; k >= 0; --k) {
-                    *reinterpret_cast<uint32_t*>(mats[k] + 188u) = saved188[k];
-                }
-                return;
-            }
-        }
-    }
+    // Zero-Visual-Sacrifice: keep pass-2 reflective/glow materials intact at all distances.
     oMeshDraw918280(self, a2, a3, a4, a5, a6, a7);
 }
 
 void __fastcall hkGlowQueuePush(void* self, void*, void* src) {
     ScopedPhaseTimer timer(g_phaseCounters.glowQueueCycles);
-    if (g_inRenderActor && !g_renderActorPriority && g_lastFrameActors > 50u &&
-        (g_renderActorDistSq > kDistSq20m || g_glowQueuesThisFrame >= 20u)) {
-        return;
-    }
     ++g_glowQueuesThisFrame;
     if (g_profileCaptureActive) ++g_phaseCounters.glowQueueCalls;
     oGlowQueuePush(self, src);
 }
 
 BOOL __fastcall hkShouldRenderPart454450(void* self, void*, uint8_t partIdx) {
-    if (g_inRenderActor && !g_renderActorPriority && g_lastFrameActors > 50u &&
-        g_renderActorDistSq > kDistSq24m && (partIdx == 8u || partIdx == 9u)) {
-        return FALSE;
-    }
     return oShouldRenderPart454450(self, partIdx);
 }
 
