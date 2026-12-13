@@ -265,7 +265,7 @@ Rotate a secret whenever it may have been exposed (shared screen, chat, support 
 
 1. Generate a new 64-char hex value: `-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })` (or leave the key empty and start the daemon once; it generates and saves one).
 2. Set `[security].api_bearer_token` in `authserver.toml`.
-3. Set the same value as `SYNAPTIX_AUTH_API_TOKEN` in `SynaptixWebsite\services\platform-api\.env`.
+3. Set the same value as `SYNAPTIX_AUTH_API_TOKEN` in `SynaptixWebsite\Reforged Faith Online\services\platform-api\.env`.
 4. Restart the stack (`Synaptix-Manager.bat` -> Stop All, then Start All) and the website API. The panel and the Discord bot read the token from `authserver.toml` on start.
 
 ### 5.2 `DISCORD_BRIDGE_TOKEN` (Discord Ticket Bridge)

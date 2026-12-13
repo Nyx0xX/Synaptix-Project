@@ -31,17 +31,10 @@ Docs/Synaptix_Database_Credentials.md
 /.agents/
 /GITHUB_MONOREPO_PLAN.md
 /Synaptix_Studio_Backup.zip
+/Synaptix_Client_Server_Rebuild_AoP_4.15/
 
 # ==============================================================================
-# Selective Un-Ignores for Nested Product Trees
-# ==============================================================================
-/Synaptix_Client_Server_Rebuild_AoP_4.15/*
-!/Synaptix_Client_Server_Rebuild_AoP_4.15/Client/
-/Synaptix_Client_Server_Rebuild_AoP_4.15/Client/*
-!/Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/
-
-# ==============================================================================
-# Per-Project Ignores (must remain after selective un-ignores)
+# Per-Project Ignores
 # ==============================================================================
 SynaptixGuard/build/
 SynaptixGuard/release/
@@ -52,8 +45,6 @@ SynaptixGuard/prebuilt/
 SynaptixLauncher/release/
 SynaptixLauncher/src-tauri/gen/
 
-Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/build/
-
 SynaptixAuthServer/backups/
 SynaptixAuthServer/logs/
 SynaptixAuthServer/crates/auth-api/logs/
@@ -61,8 +52,8 @@ SynaptixAuthServer/patches/
 SynaptixAuthServer/panel/src-tauri/gen/
 SynaptixAuthServer/discord-bot/data/
 
-SynaptixWebsite/services/platform-api/data/backups/
-SynaptixWebsite/services/platform-api/data/storage/
+SynaptixWebsite/*/services/platform-api/data/backups/
+SynaptixWebsite/*/services/platform-api/data/storage/
 
 # ==============================================================================
 # Global Build, Cache, Runtime & IDE Patterns
