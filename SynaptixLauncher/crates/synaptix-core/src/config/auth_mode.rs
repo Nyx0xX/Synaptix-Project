@@ -60,12 +60,9 @@ pub fn is_valid_api_url(url: &str) -> bool {
     if let Some(rest) = lower.strip_prefix("https://") {
         return !rest.is_empty();
     }
-    if cfg!(debug_assertions) || cfg!(test) {
-        return ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-            .iter()
-            .any(|p| lower.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/'])));
-    }
-    false
+    ["http://127.0.0.1", "http://localhost", "http://[::1]"]
+        .iter()
+        .any(|p| lower.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/'])))
 }
 
 impl AuthModeSettings {
