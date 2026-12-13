@@ -32,6 +32,8 @@ export function AuthModal(): React.ReactElement {
   const [registerUsername, setRegisterUsername] = useState('');
   const [registerEmail, setRegisterEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -55,11 +57,17 @@ export function AuthModal(): React.ReactElement {
     } else if (!authModalOpen && dialog.open) {
       dialog.close();
     }
+    if (!authModalOpen) {
+      setTotpCode('');
+      setTotpRequired(false);
+    }
   }, [authModalOpen]);
 
   const handleTabChange = (nextTab: AuthModalTab): void => {
     setAuthModalTab(nextTab);
     setStatusMessage(null);
+    setTotpCode('');
+    setTotpRequired(false);
   };
 
   const handleLoginSubmit = async (event: React.FormEvent): Promise<void> => {
@@ -67,12 +75,24 @@ export function AuthModal(): React.ReactElement {
     setStatusMessage(null);
     setSubmitting(true);
     try {
-      await login(usernameOrEmail, password);
+      await login(usernameOrEmail, password, totpRequired ? totpCode.trim() : undefined);
+      setTotpCode('');
+      setTotpRequired(false);
       closeAuthModal();
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError ? err.message : 'Unable to sign in right now.';
-      setStatusMessage(msg);
+      if (
+        err instanceof ApiClientError &&
+        (err.code === '2FA_REQUIRED' ||
+          err.code === 'INVALID_2FA_CODE' ||
+          err.code === 'REUSED_2FA_CODE')
+      ) {
+        setTotpRequired(true);
+        setStatusMessage(err.message);
+      } else {
+        const msg =
+          err instanceof ApiClientError ? err.message : 'Unable to sign in right now.';
+        setStatusMessage(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -232,6 +252,26 @@ export function AuthModal(): React.ReactElement {
                 </button>
               </div>
 
+              {totpRequired ? (
+                <>
+                  <label htmlFor="loginTotpCode">Authenticator / Backup Code (2FA)</label>
+                  <input
+                    id="loginTotpCode"
+                    type="text"
+                    name="totpCode"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    minLength={6}
+                    maxLength={32}
+                    placeholder="6-digit code or backup code"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    autoFocus
+                  />
+                </>
+              ) : null}
+
               <button className="cta login-submit" type="submit" disabled={submitting}>
                 {submitting ? 'Signing In...' : 'Log In'}
               </button>
@@ -320,6 +360,8 @@ export function AuthModal(): React.ReactElement {
                       onClick={() => {
                         setUsernameOrEmail(acct.username);
                         setPassword(acct.password);
+                        setTotpCode('');
+                        setTotpRequired(false);
                         setStatusMessage(null);
                         if (!acct.password) {
                           document.getElementById('loginPassword')?.focus();

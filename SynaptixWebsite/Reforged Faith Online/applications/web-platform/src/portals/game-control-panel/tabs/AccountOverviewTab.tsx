@@ -102,8 +102,12 @@ export function AccountOverviewTab({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordTotpCode, setPasswordTotpCode] = useState('');
+  const [passwordTotpRequired, setPasswordTotpRequired] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [pinResetPassword, setPinResetPassword] = useState('');
+  const [pinResetTotpCode, setPinResetTotpCode] = useState('');
+  const [pinResetTotpRequired, setPinResetTotpRequired] = useState(false);
   const [resettingPin, setResettingPin] = useState(false);
   const [lastPinResetAt, setLastPinResetAt] = useState<string | null>(null);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
@@ -152,13 +156,17 @@ export function AccountOverviewTab({
 
     setChangingPassword(true);
     try {
+      const trimmedTotp = passwordTotpCode.trim();
       const res = await apiClient.post<{ message?: string }>('/account/password', {
         currentPassword,
         newPassword,
+        ...(passwordTotpRequired && trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordTotpCode('');
+      setPasswordTotpRequired(false);
       onFeedback({
         type: 'success',
         text:
@@ -166,6 +174,14 @@ export function AccountOverviewTab({
           'Game & Web password updated and synced (Argon2id) to Synaptix-AuthServer.',
       });
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        (err.code === '2FA_REQUIRED' ||
+          err.code === 'INVALID_2FA_CODE' ||
+          err.code === 'REUSED_2FA_CODE')
+      ) {
+        setPasswordTotpRequired(true);
+      }
       const msg = err instanceof ApiClientError ? err.message : 'Unable to update password.';
       onFeedback({ type: 'error', text: msg });
     } finally {
@@ -187,10 +203,14 @@ export function AccountOverviewTab({
 
     setResettingPin(true);
     try {
+      const trimmedTotp = pinResetTotpCode.trim();
       const res = await apiClient.post<ResetGamePinResult>('/account/reset-pin', {
         password: pinResetPassword,
+        ...(pinResetTotpRequired && trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
       setPinResetPassword('');
+      setPinResetTotpCode('');
+      setPinResetTotpRequired(false);
       setLastPinResetAt(res.resetAt);
       onFeedback({
         type: 'success',
@@ -199,6 +219,14 @@ export function AccountOverviewTab({
           'Fireguard PIN (UILock) has been cleared on Synaptix-AuthServer. Set a new PIN upon your next in-game bank access.',
       });
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        (err.code === '2FA_REQUIRED' ||
+          err.code === 'INVALID_2FA_CODE' ||
+          err.code === 'REUSED_2FA_CODE')
+      ) {
+        setPinResetTotpRequired(true);
+      }
       const msg =
         err instanceof ApiClientError ? err.message : 'Unable to reset Fireguard PIN (UILock).';
       onFeedback({ type: 'error', text: msg });
@@ -346,6 +374,23 @@ export function AccountOverviewTab({
               onChange={(e) => setPinResetPassword(e.target.value)}
               placeholder="Current account password"
             />
+            {pinResetTotpRequired ? (
+              <>
+                <label htmlFor="gcp-pin-totp">Authenticator / Backup Code (2FA)</label>
+                <input
+                  id="gcp-pin-totp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  minLength={6}
+                  maxLength={32}
+                  value={pinResetTotpCode}
+                  onChange={(e) => setPinResetTotpCode(e.target.value)}
+                  placeholder="6-digit code or backup code"
+                />
+              </>
+            ) : null}
             <p className="order-note" style={{ marginTop: '2px' }}>
               Clears your in-game Bank &amp; UILock PIN on Synaptix-AuthServer so you can register a
               new PIN on next login.
@@ -402,6 +447,23 @@ export function AccountOverviewTab({
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repeat new password"
             />
+            {passwordTotpRequired ? (
+              <>
+                <label htmlFor="gcp-pw-totp">Authenticator / Backup Code (2FA)</label>
+                <input
+                  id="gcp-pw-totp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  minLength={6}
+                  maxLength={32}
+                  value={passwordTotpCode}
+                  onChange={(e) => setPasswordTotpCode(e.target.value)}
+                  placeholder="6-digit code or backup code"
+                />
+              </>
+            ) : null}
             <p className="order-note" style={{ marginTop: '2px' }}>
               Syncs Argon2id credentials directly to Synaptix-AuthServer for both Web &amp; Game.
             </p>

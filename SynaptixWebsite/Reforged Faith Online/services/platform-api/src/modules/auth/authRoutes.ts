@@ -55,21 +55,61 @@ const LoginSchema = z.object({
     .trim()
     .regex(STAFF_OR_PLAYER_LOGIN_REGEX, 'Invalid account identifier format.'),
   password: z.string().min(1).max(128),
+  totpCode: z.string().trim().min(6).max(32).optional(),
 });
 
-const RecoveryRequestSchema = z.object({
-  email: z.string().trim().email(),
-});
+const RecoveryRequestSchema = z
+  .object({
+    email: z.string().trim().email().optional(),
+    identifier: z.string().trim().min(1).max(128).optional(),
+    birthDate: z.string().trim().max(32).optional(),
+  })
+  .refine((data) => Boolean(data.email || data.identifier), {
+    message: 'Valid email or account identifier is required.',
+  });
 
-const RecoveryConfirmSchema = z.object({
-  token: z.string().trim().min(16),
-  newPassword: z
-    .string()
-    .regex(
-      PRINTABLE_ASCII_PASSWORD_REGEX,
-      'Password must be 8-64 printable ASCII characters without spaces.',
-    ),
-});
+const RecoveryConfirmSchema = z
+  .object({
+    token: z.string().trim().min(1).max(256).optional(),
+    code: z.string().trim().min(1).max(256).optional(),
+    accountId: z.string().trim().min(1).max(64).optional(),
+    newPassword: z
+      .string()
+      .regex(
+        PRINTABLE_ASCII_PASSWORD_REGEX,
+        'Password must be 8-64 printable ASCII characters without spaces.',
+      ),
+  })
+  .refine((data) => Boolean(data.token || data.code), {
+    message: 'Recovery token or code is required.',
+  });
+
+const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function parseJwtExpiresInMs(raw: string | undefined): number {
+  if (!raw) return DEFAULT_SESSION_TTL_MS;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const secs = Number(trimmed);
+    return Number.isFinite(secs) && secs > 0 ? secs * 1000 : DEFAULT_SESSION_TTL_MS;
+  }
+  const match = /^(\d+)\s*([dhms])$/i.exec(trimmed);
+  if (!match) return DEFAULT_SESSION_TTL_MS;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return DEFAULT_SESSION_TTL_MS;
+  switch (match[2]!.toLowerCase()) {
+    case 'd':
+      return amount * 24 * 60 * 60 * 1000;
+    case 'h':
+      return amount * 60 * 60 * 1000;
+    case 'm':
+      return amount * 60 * 1000;
+    case 's':
+      return amount * 1000;
+    default:
+      return DEFAULT_SESSION_TTL_MS;
+  }
+}
 
 const DUMMY_HASH = hashPassword(crypto.randomUUID());
 
@@ -78,7 +118,7 @@ function setSessionCookie(res: Response, env: PlatformEnvironment, token: string
     httpOnly: true,
     sameSite: 'lax',
     secure: env.NODE_ENV === 'production',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: parseJwtExpiresInMs(env.JWT_EXPIRES_IN),
     path: '/',
   });
 }
@@ -97,7 +137,7 @@ function issueSession(
   userAgent: string | undefined,
 ): AuthSession {
   const sessionId = `ses_${crypto.randomUUID()}`;
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + parseJwtExpiresInMs(env.JWT_EXPIRES_IN)).toISOString();
 
   const token = jwt.sign(
     {
@@ -261,7 +301,7 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      const { username, password } = parsed.data;
+      const { username, password, totpCode } = parsed.data;
       const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
       const cooldown = loginTracker.checkCooldown(username, clientIp);
       if (cooldown.blocked) {
@@ -284,9 +324,42 @@ export function createAuthRouter(deps: {
             username,
             password,
             extractClientIpv4(req.ip),
+            totpCode,
           );
         } catch (err) {
           if (err instanceof SynaptixAuthError) {
+            if (err.code === 'login.2fa_required') {
+              next(
+                new AppError(
+                  401,
+                  '2FA_REQUIRED',
+                  err.message || 'Two-factor authentication code is required.',
+                ),
+              );
+              return;
+            }
+            if (err.code === 'login.invalid_2fa') {
+              loginTracker.recordFailure(username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'INVALID_2FA_CODE',
+                  err.message || 'Invalid two-factor authentication code.',
+                ),
+              );
+              return;
+            }
+            if (err.code === 'login.2fa_reused') {
+              loginTracker.recordFailure(username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'REUSED_2FA_CODE',
+                  err.message || 'Two-factor authentication code has already been used.',
+                ),
+              );
+              return;
+            }
             if (
               deps.env.NODE_ENV !== 'production' &&
               deps.env.SEED_DEV_DATA &&
@@ -314,14 +387,15 @@ export function createAuthRouter(deps: {
                 | undefined;
 
               if (localStaff && verifyPassword(password, localStaff.password_hash)) {
-                if (localStaff.account_status === 'BANNED') {
+                if (localStaff.account_status !== 'ACTIVE') {
+                  const isBanned = localStaff.account_status === 'BANNED';
                   next(
                     new AppError(
                       403,
-                      'ACCOUNT_BANNED',
+                      isBanned ? 'ACCOUNT_BANNED' : 'ACCOUNT_SUSPENDED',
                       localStaff.ban_reason
-                        ? `Account banned: ${localStaff.ban_reason}`
-                        : 'Account is banned.',
+                        ? `Account ${isBanned ? 'banned' : 'suspended'}: ${localStaff.ban_reason}`
+                        : `Account is ${isBanned ? 'banned' : 'suspended'}.`,
                     ),
                   );
                   return;
@@ -511,12 +585,15 @@ export function createAuthRouter(deps: {
 
       loginTracker.clear(username, clientIp);
 
-      if (user.account_status === 'BANNED') {
+      if (user.account_status !== 'ACTIVE') {
+        const isBanned = user.account_status === 'BANNED';
         next(
           new AppError(
             403,
-            'ACCOUNT_BANNED',
-            user.ban_reason ? `Account banned: ${user.ban_reason}` : 'Account is banned.',
+            isBanned ? 'ACCOUNT_BANNED' : 'ACCOUNT_SUSPENDED',
+            user.ban_reason
+              ? `Account ${isBanned ? 'banned' : 'suspended'}: ${user.ban_reason}`
+              : `Account is ${isBanned ? 'banned' : 'suspended'}.`,
           ),
         );
         return;
@@ -637,17 +714,35 @@ export function createAuthRouter(deps: {
       if (isLiveMode && deps.authClient) {
         try {
           const billing = await deps.authClient.getBilling(user.account_serial);
-          cashPoints = Number(billing.profile.cash_balance ?? cashPoints);
+          const pendingOrder = deps.platformDb
+            .prepare(
+              `SELECT 1 AS has_pending FROM store_orders
+               WHERE account_id = ? AND status = 'PENDING' LIMIT 1`,
+            )
+            .get(user.id) as { has_pending: number } | undefined;
+
           votePoints = Number(billing.profile.votes ?? votePoints);
           premiumActiveUntil = billing.profile.premium_end_at ?? null;
           cashTransactions = billing.transactions ?? [];
-          deps.platformDb
-            .prepare(
-              `UPDATE platform_users
-               SET cash_points = ?, vote_points = ?, premium_active_until = ?, updated_at = ?
-               WHERE id = ?`,
-            )
-            .run(cashPoints, votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+
+          if (pendingOrder) {
+            deps.platformDb
+              .prepare(
+                `UPDATE platform_users
+                 SET vote_points = ?, premium_active_until = ?, updated_at = ?
+                 WHERE id = ?`,
+              )
+              .run(votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+          } else {
+            cashPoints = Number(billing.profile.cash_balance ?? cashPoints);
+            deps.platformDb
+              .prepare(
+                `UPDATE platform_users
+                 SET cash_points = ?, vote_points = ?, premium_active_until = ?, updated_at = ?
+                 WHERE id = ?`,
+              )
+              .run(cashPoints, votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+          }
         } catch {
           // Fall back to cached SQLite values if AuthServer billing is temporarily unreachable
         }
@@ -687,17 +782,37 @@ export function createAuthRouter(deps: {
     }
   });
 
-  router.post('/password-recovery/request', (req, res, next) => {
+  router.post('/password-recovery/request', async (req, res, next) => {
     try {
       const parsed = RecoveryRequestSchema.safeParse(req.body);
       if (!parsed.success) {
-        next(new AppError(400, 'VALIDATION_ERROR', 'Valid email is required.'));
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            parsed.error.issues[0]?.message ?? 'Valid email or identifier is required.',
+          ),
+        );
+        return;
+      }
+
+      const identifier = parsed.data.identifier ?? parsed.data.email!;
+      if (isLiveMode && deps.authClient) {
+        await deps.authClient.clientForgotPassword(
+          identifier,
+          parsed.data.birthDate,
+          extractClientIpv4(req.ip),
+        );
+        sendSuccess(res, {
+          requested: true,
+          message: 'If an account matches that identifier, a recovery code has been issued.',
+        });
         return;
       }
 
       const user = deps.platformDb
-        .prepare('SELECT id FROM platform_users WHERE email = ?')
-        .get(parsed.data.email) as { id: string } | undefined;
+        .prepare('SELECT id FROM platform_users WHERE email = ? OR username = ?')
+        .get(identifier, identifier) as { id: string } | undefined;
 
       if (user) {
         const rawToken = crypto.randomBytes(24).toString('hex');
@@ -739,7 +854,30 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      const tokenHash = sha256Hex(parsed.data.token);
+      const recoveryCode = parsed.data.code ?? parsed.data.token!;
+
+      if (isLiveMode && deps.authClient) {
+        if (!parsed.data.accountId) {
+          next(
+            new AppError(
+              400,
+              'VALIDATION_ERROR',
+              'accountId is required to confirm password recovery in live mode.',
+            ),
+          );
+          return;
+        }
+        await deps.authClient.clientResetPassword(
+          parsed.data.accountId,
+          recoveryCode,
+          parsed.data.newPassword,
+          extractClientIpv4(req.ip),
+        );
+        sendSuccess(res, { reset: true });
+        return;
+      }
+
+      const tokenHash = sha256Hex(recoveryCode);
       const record = deps.platformDb
         .prepare(
           `SELECT id, account_id, expires_at, used_at
@@ -754,25 +892,23 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      if (isLiveMode && deps.authClient) {
-        const targetUser = deps.platformDb
-          .prepare('SELECT account_serial FROM platform_users WHERE id = ?')
-          .get(record.account_id) as { account_serial: number } | undefined;
-        if (targetUser) {
-          await deps.authClient.setAccountPassword(
-            targetUser.account_serial,
-            parsed.data.newPassword,
-          );
-        }
+      const now = new Date().toISOString();
+      const claimResult = deps.platformDb
+        .prepare(
+          `UPDATE password_recovery_tokens
+           SET used_at = ?
+           WHERE id = ? AND used_at IS NULL AND expires_at > ?`,
+        )
+        .run(now, record.id, now);
+
+      if (Number(claimResult.changes) === 0) {
+        next(new AppError(400, 'INVALID_RECOVERY_TOKEN', 'Recovery token is invalid or expired.'));
+        return;
       }
 
-      const now = new Date().toISOString();
       deps.platformDb
         .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
         .run(hashPassword(parsed.data.newPassword), now, record.account_id);
-      deps.platformDb
-        .prepare('UPDATE password_recovery_tokens SET used_at = ? WHERE id = ?')
-        .run(now, record.id);
       deps.platformDb
         .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL')
         .run(now, record.account_id);

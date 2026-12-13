@@ -13,6 +13,26 @@ interface ParsedSection {
   paragraphs: string[];
 }
 
+const DEFAULT_COVER_IMAGE_URL = '/assets/media/ether-panorama.png';
+
+function sanitizeCoverImageUrl(raw: string | null | undefined): string {
+  if (!raw) return DEFAULT_COVER_IMAGE_URL;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_COVER_IMAGE_URL;
+  if (trimmed.startsWith('/assets/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Fall back to default local asset on invalid URL.
+  }
+  return DEFAULT_COVER_IMAGE_URL;
+}
+
 function parseMarkdownSections(markdown: string): ParsedSection[] {
   const lines = markdown.split(/\r?\n/);
   const sections: ParsedSection[] = [];
@@ -266,8 +286,9 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
 
             <figure className="reader-image">
               <img
-                src={article.coverImageUrl || '/assets/media/ether-panorama.png'}
+                src={sanitizeCoverImageUrl(article.coverImageUrl)}
                 alt={article.title}
+                referrerPolicy="no-referrer"
               />
               <figcaption>{article.authorName} · Reforged Faith Online</figcaption>
             </figure>

@@ -104,12 +104,16 @@ export interface AuthContextValue {
   openAuthModal: (tab?: AuthModalTab) => void;
   closeAuthModal: () => void;
   setAuthModalTab: (tab: AuthModalTab) => void;
-  login: (usernameOrEmail: string, password: string) => Promise<AuthSession>;
+  login: (usernameOrEmail: string, password: string, totpCode?: string) => Promise<AuthSession>;
   register: (username: string, email: string, password: string) => Promise<AuthSession>;
   logout: () => Promise<void>;
   refresh: () => Promise<AuthSession | null>;
   requestPasswordRecovery: (email: string) => Promise<{ message: string }>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<{ message?: string }>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+    totpCode?: string
+  ) => Promise<{ message?: string }>;
   hasStaffPermission: (permission: Permission) => boolean;
 }
 
@@ -178,20 +182,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     void refresh();
   }, [refresh]);
 
-  const login = useCallback(async (usernameOrEmail: string, password: string): Promise<AuthSession> => {
-    setError(null);
-    const result = await apiClient.post<AuthSession>('/auth/login', {
-      username: usernameOrEmail.trim(),
-      usernameOrEmail: usernameOrEmail.trim(),
-      password,
-    });
-    if (result?.token) {
-      setStoredAuthToken(result.token);
-    }
-    clearQueryCache();
-    setSession(result);
-    return result;
-  }, []);
+  const login = useCallback(
+    async (usernameOrEmail: string, password: string, totpCode?: string): Promise<AuthSession> => {
+      setError(null);
+      const trimmedTotp = totpCode?.trim();
+      const result = await apiClient.post<AuthSession>('/auth/login', {
+        username: usernameOrEmail.trim(),
+        usernameOrEmail: usernameOrEmail.trim(),
+        password,
+        ...(trimmedTotp ? { totpCode: trimmedTotp } : {}),
+      });
+      if (result?.token) {
+        setStoredAuthToken(result.token);
+      }
+      clearQueryCache();
+      setSession(result);
+      return result;
+    },
+    []
+  );
 
   const register = useCallback(
     async (username: string, email: string, password: string): Promise<AuthSession> => {
@@ -230,10 +239,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const changePassword = useCallback(
-    async (currentPassword: string, newPassword: string): Promise<{ message?: string }> => {
+    async (
+      currentPassword: string,
+      newPassword: string,
+      totpCode?: string
+    ): Promise<{ message?: string }> => {
+      const trimmedTotp = totpCode?.trim();
       return apiClient.post<{ message?: string }>('/account/password', {
         currentPassword,
         newPassword,
+        ...(trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
     },
     []

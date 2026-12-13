@@ -125,6 +125,7 @@ export function createPublicRouter(deps: {
   sseLimiter?: RequestHandler;
 }) {
   const router = Router();
+  const MAX_LEADERBOARD_CACHE_ENTRIES = 64;
   const leaderboardCache = new Map<string, { data: LeaderboardEntry[]; expiresAt: number }>();
   const isLiveMode = deps.gameGateway.driverName !== 'sandbox' && Boolean(deps.authClient);
 
@@ -375,7 +376,7 @@ export function createPublicRouter(deps: {
 
   router.get('/armory/:name', async (req, res, next) => {
     try {
-      const rawName = decodeURIComponent(String(req.params['name'] ?? '')).trim();
+      const rawName = String(req.params['name'] ?? '').trim();
       if (!rawName) {
         next(new AppError(400, 'INVALID_CHARACTER_NAME', 'Character name is required.'));
         return;
@@ -720,7 +721,10 @@ export function createPublicRouter(deps: {
         return;
       }
 
-      const limit = Number(req.query['limit'] ?? 25) || 25;
+      const rawLimit = Number(req.query['limit'] ?? 25);
+      const limit = Number.isFinite(rawLimit)
+        ? Math.max(1, Math.min(100, Math.trunc(rawLimit)))
+        : 25;
       const cacheKey = `${rawCategory}:${limit}`;
       const now = Date.now();
       const cached = leaderboardCache.get(cacheKey);
@@ -730,6 +734,18 @@ export function createPublicRouter(deps: {
           : await deps.gameGateway.getLeaderboards(rawCategory as LeaderboardCategory, limit);
 
       if (!cached || cached.expiresAt <= now) {
+        if (leaderboardCache.size >= MAX_LEADERBOARD_CACHE_ENTRIES && !leaderboardCache.has(cacheKey)) {
+          for (const [k, v] of leaderboardCache.entries()) {
+            if (v.expiresAt <= now) {
+              leaderboardCache.delete(k);
+            }
+          }
+          while (leaderboardCache.size >= MAX_LEADERBOARD_CACHE_ENTRIES) {
+            const oldestKey = leaderboardCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            leaderboardCache.delete(oldestKey);
+          }
+        }
         leaderboardCache.set(cacheKey, { data: entries, expiresAt: now + 30_000 });
       }
       sendSuccess(res, entries, 200, { category: rawCategory, total: entries.length });

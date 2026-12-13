@@ -103,6 +103,38 @@ export function buildItemChargeRows(
   }));
 }
 
+/**
+ * Builds a valid T-SQL batch for `sqlcmd` that inserts `tbl_ItemCharge` rows
+ * into a table variable before serializing `nSerial` as JSON (SQL Server forbids
+ * `FOR JSON PATH` directly on `INSERT ... OUTPUT`).
+ */
+export function buildSqlcmdItemChargeInsertSql(
+  worldDb: string,
+  chargeRows: ReadonlyArray<ItemChargeInsertRow>,
+): string {
+  if (!SAFE_SQL_IDENTIFIER_REGEX.test(worldDb)) {
+    throw new Error(`Invalid RF_DB_WORLD identifier '${worldDb}'.`);
+  }
+  if (chargeRows.length === 0) {
+    throw new Error('chargeRows must not be empty.');
+  }
+  const valuesClause = chargeRows
+    .map(
+      (row) =>
+        `(${Math.trunc(row.avatorSerial)}, ${Math.trunc(row.itemK)}, ${Math.trunc(row.itemD)}, ${Math.trunc(row.itemU)}, -1)`,
+    )
+    .join(', ');
+  return (
+    `SET NOCOUNT ON; ` +
+    `DECLARE @out TABLE (nSerial INT); ` +
+    `INSERT INTO [${worldDb}].[dbo].[tbl_ItemCharge] ` +
+    `([nAvatorSerial], [nItemCode_K], [nItemCode_D], [nItemCode_U], [T]) ` +
+    `OUTPUT INSERTED.[nSerial] INTO @out ` +
+    `VALUES ${valuesClause}; ` +
+    `SELECT nSerial FROM @out FOR JSON PATH;`
+  );
+}
+
 interface CachedValue<T> {
   value: T;
   expiresAt: number;
@@ -765,7 +797,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     limit: number,
   ): Promise<LeaderboardEntry[]> {
     const worldDb = this.getValidatedWorldDbName();
-    const safeLimit = Math.max(1, Math.min(100, limit));
+    const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit) || 25)));
 
     let orderBy = 'b.Lv DESC, COALESCE(g.PvPPoint, 0) DESC';
     let extraWhere = '';
@@ -890,16 +922,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
         serials.push(insertedRow?.nSerial ?? 0);
       }
     } else {
-      const valuesClause = chargeRows
-        .map(
-          (row) =>
-            `(${Math.trunc(row.avatorSerial)}, ${Math.trunc(row.itemK)}, ${Math.trunc(row.itemD)}, ${Math.trunc(row.itemU)}, -1)`,
-        )
-        .join(', ');
-      const insertSql =
-        `SET NOCOUNT ON; INSERT INTO [${worldDb}].[dbo].[tbl_ItemCharge] ` +
-        `([nAvatorSerial], [nItemCode_K], [nItemCode_D], [nItemCode_U], [T]) ` +
-        `OUTPUT INSERTED.[nSerial] VALUES ${valuesClause} FOR JSON PATH`;
+      const insertSql = buildSqlcmdItemChargeInsertSql(worldDb, chargeRows);
       const serverTarget =
         this.env.RF_MSSQL_HOST === '127.0.0.1' ? 'localhost' : this.env.RF_MSSQL_HOST;
       const { stdout } = await execFileAsync('sqlcmd', [

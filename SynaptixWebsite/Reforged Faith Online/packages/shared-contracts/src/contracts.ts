@@ -332,9 +332,14 @@ export type AuditLogEntry = z.infer<typeof AuditLogEntrySchema>;
 export const AdminCurrencyAdjustRequestSchema = z.object({
   accountId: z.string().min(1),
   currencyType: z.enum(['CASH_POINTS', 'VOTE_POINTS']),
-  delta: z.number().int().refine((value) => value !== 0, {
-    message: 'Delta must be non-zero.',
-  }),
+  delta: z
+    .number()
+    .int()
+    .min(-10_000_000)
+    .max(10_000_000)
+    .refine((value) => value !== 0, {
+      message: 'Delta must be non-zero.',
+    }),
   reason: z.string().trim().min(5).max(300),
 });
 
@@ -506,6 +511,7 @@ export type AdminActiveSession = z.infer<typeof AdminActiveSessionSchema>;
 
 export const ResetGamePinRequestSchema = z.object({
   password: z.string().min(1, 'Current account password is required.').max(64),
+  totpCode: z.string().trim().min(6).max(32).optional(),
 });
 
 export type ResetGamePinRequest = z.infer<typeof ResetGamePinRequestSchema>;

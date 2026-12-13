@@ -38,6 +38,7 @@ import { createAccountRouter } from './modules/account/accountRoutes.js';
 import { createAdministrationRouter } from './modules/administration/administrationRoutes.js';
 import { createAuthRouter } from './modules/auth/authRoutes.js';
 import { createHealthRouter } from './modules/health/healthRoutes.js';
+import { createInternalDiscordTicketsRouter } from './modules/internal/internalDiscordTicketsRoutes.js';
 import { createPublicRouter } from './modules/public/publicRoutes.js';
 
 export interface PlatformAppContext {
@@ -135,7 +136,14 @@ export function createPlatformApp(
   );
   app.use(express.json({ limit: '1mb' }));
   app.use(attachRequestId);
-  app.use(createCsrfProtection(env));
+  const csrfProtection = createCsrfProtection(env);
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/v1/internal/')) {
+      next();
+      return;
+    }
+    csrfProtection(req, res, next);
+  });
 
   // 4-Tier Rate & Concurrency Limiters
   const authRateLimiter = createRateLimiter({
@@ -208,6 +216,8 @@ export function createPlatformApp(
   );
   app.use('/api/v1/account/store', commerceRateLimiter);
   app.use('/api/v1/account/coupons', commerceRateLimiter);
+  app.use('/api/v1/account/reset-pin', authRateLimiter);
+  app.use('/api/v1/account/password', authRateLimiter);
   app.use(
     '/api/v1/account',
     createAccountRouter({
@@ -233,6 +243,7 @@ export function createPlatformApp(
       discordBridge,
     }),
   );
+  app.use('/api/v1/internal', createInternalDiscordTicketsRouter({ platformDb, env }));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'API endpoint not found.');

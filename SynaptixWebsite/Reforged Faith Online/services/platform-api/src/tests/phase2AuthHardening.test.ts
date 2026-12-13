@@ -139,6 +139,21 @@ async function startMockAuthServer(accounts: Map<string, MockAccount>) {
         return;
       }
 
+      if (req.method === 'POST' && req.url === '/api/v1/client/change-password') {
+        const parsed = JSON.parse(raw || '{}') as {
+          account_id?: string;
+          old_password?: string;
+        };
+        const account = accounts.get(parsed.account_id ?? '');
+        if (!account || parsed.old_password !== MOCK_ACCOUNT_PASSWORD) {
+          reply(401, { code: 'auth.invalid', message: 'Invalid credentials' });
+          return;
+        }
+        hits.passwordChange += 1;
+        reply(200, { ok: true });
+        return;
+      }
+
       if (req.method === 'POST' && /^\/api\/v1\/accounts\/\d+\/password$/.test(req.url ?? '')) {
         hits.passwordChange += 1;
         reply(200, { ok: true });

@@ -237,6 +237,7 @@ export class SynaptixAuthClient {
     accountId: string,
     password: string,
     clientIp?: string,
+    totpCode?: string,
   ): Promise<SynaptixClientLoginResponse> {
     const headers: Record<string, string> = {};
     if (clientIp) {
@@ -247,7 +248,11 @@ export class SynaptixAuthClient {
       method: 'POST',
       authMode: 'none',
       headers,
-      body: JSON.stringify({ account_id: accountId, password }),
+      body: JSON.stringify({
+        account_id: accountId,
+        password,
+        ...(totpCode ? { totp_code: totpCode } : {}),
+      }),
     });
 
     try {
@@ -273,6 +278,7 @@ export class SynaptixAuthClient {
     accountId: string,
     password: string,
     clientIp?: string,
+    totpCode?: string,
   ): Promise<{ ok: boolean; serial: number }> {
     const headers: Record<string, string> = {};
     if (clientIp) {
@@ -283,7 +289,83 @@ export class SynaptixAuthClient {
       method: 'POST',
       authMode: 'none',
       headers,
-      body: JSON.stringify({ account_id: accountId, password }),
+      body: JSON.stringify({
+        account_id: accountId,
+        password,
+        ...(totpCode ? { totp_code: totpCode } : {}),
+      }),
+    });
+  }
+
+  public async clientChangePassword(
+    accountId: string,
+    oldPassword: string,
+    newPassword: string,
+    totpCode?: string,
+    clientIp?: string,
+  ): Promise<{ ok: boolean }> {
+    const headers: Record<string, string> = {};
+    if (clientIp) {
+      headers['X-Forwarded-For'] = clientIp;
+    }
+
+    return this.requestJson<{ ok: boolean }>('/api/v1/client/change-password', {
+      method: 'POST',
+      authMode: 'none',
+      headers,
+      body: JSON.stringify({
+        account_id: accountId,
+        old_password: oldPassword,
+        new_password: newPassword,
+        ...(totpCode ? { totp_code: totpCode } : {}),
+      }),
+    });
+  }
+
+  public async clientForgotPassword(
+    identifier: string,
+    birthDate?: string,
+    clientIp?: string,
+  ): Promise<{ ok: boolean; message?: string; dev_code?: string }> {
+    const headers: Record<string, string> = {};
+    if (clientIp) {
+      headers['X-Forwarded-For'] = clientIp;
+    }
+
+    return this.requestJson<{ ok: boolean; message?: string; dev_code?: string }>(
+      '/api/v1/client/forgot-password',
+      {
+        method: 'POST',
+        authMode: 'none',
+        headers,
+        body: JSON.stringify({
+          identifier,
+          ...(birthDate ? { birth_date: birthDate } : {}),
+        }),
+      },
+    );
+  }
+
+  public async clientResetPassword(
+    accountId: string,
+    code: string,
+    newPassword: string,
+    clientIp?: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    const headers: Record<string, string> = {};
+    if (clientIp) {
+      headers['X-Forwarded-For'] = clientIp;
+    }
+
+    return this.requestJson<{ ok: boolean; message?: string }>('/api/v1/client/reset-password', {
+      method: 'POST',
+      authMode: 'none',
+      headers,
+      body: JSON.stringify({
+        account_id: accountId,
+        code,
+        new_password: newPassword,
+      }),
     });
   }
 

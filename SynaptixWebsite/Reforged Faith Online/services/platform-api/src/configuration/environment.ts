@@ -66,11 +66,8 @@ const EnvironmentSchema = z.object({
   CATALOG_DIR: z
     .string()
     .default(path.join(SERVICE_ROOT, 'data', 'catalog')),
-  SERVER_DISPLAY_INI_PATH: z
-    .string()
-    .default(
-      'D:\\Coding Zone\\Synaptix_Project\\RFO_AoP_415\\Server\\Zoneserver\\SystemSave\\ServerDisplay.ini',
-    ),
+  SERVER_DISPLAY_INI_PATH: z.string().default(''),
+  NEWS_IMAGE_ALLOWED_HOSTS: z.string().default(''),
   RF_MSSQL_HOST: z.string().default('127.0.0.1'),
   RF_MSSQL_PORT: z.coerce.number().int().positive().default(1433),
   RF_MSSQL_USER: z.string().default('sa'),

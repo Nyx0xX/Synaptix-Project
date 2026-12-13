@@ -88,6 +88,7 @@ const ChangePasswordSchema = z.object({
       PRINTABLE_ASCII_PASSWORD_REGEX,
       'Password must be 8-64 printable ASCII characters without spaces.',
     ),
+  totpCode: z.string().trim().min(6).max(32).optional(),
 });
 
 export function createAccountRouter(deps: {
@@ -146,17 +147,35 @@ export function createAccountRouter(deps: {
       if (isLiveMode && deps.authClient) {
         try {
           const billing = await deps.authClient.getBilling(user.account_serial);
-          cashPoints = Number(billing.profile.cash_balance ?? cashPoints);
+          const pendingOrder = deps.platformDb
+            .prepare(
+              `SELECT 1 AS has_pending FROM store_orders
+               WHERE account_id = ? AND status = 'PENDING' LIMIT 1`,
+            )
+            .get(user.id) as { has_pending: number } | undefined;
+
           votePoints = Number(billing.profile.votes ?? votePoints);
           premiumActiveUntil = billing.profile.premium_end_at ?? null;
           cashTransactions = billing.transactions ?? [];
-          deps.platformDb
-            .prepare(
-              `UPDATE platform_users
-               SET cash_points = ?, vote_points = ?, premium_active_until = ?, updated_at = ?
-               WHERE id = ?`,
-            )
-            .run(cashPoints, votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+
+          if (pendingOrder) {
+            deps.platformDb
+              .prepare(
+                `UPDATE platform_users
+                 SET vote_points = ?, premium_active_until = ?, updated_at = ?
+                 WHERE id = ?`,
+              )
+              .run(votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+          } else {
+            cashPoints = Number(billing.profile.cash_balance ?? cashPoints);
+            deps.platformDb
+              .prepare(
+                `UPDATE platform_users
+                 SET cash_points = ?, vote_points = ?, premium_active_until = ?, updated_at = ?
+                 WHERE id = ?`,
+              )
+              .run(cashPoints, votePoints, premiumActiveUntil, new Date().toISOString(), user.id);
+          }
         } catch {
           // Fall back to cached SQLite values if AuthServer billing is temporarily unreachable
         }
@@ -238,14 +257,42 @@ export function createAccountRouter(deps: {
 
       if (isLiveMode && deps.authClient) {
         try {
-          await deps.authClient.clientLogin(
+          await deps.authClient.clientChangePassword(
             auth.username,
             parsed.data.currentPassword,
+            parsed.data.newPassword,
+            parsed.data.totpCode,
             extractClientIpv4(req.ip),
           );
         } catch (err) {
           if (err instanceof SynaptixAuthError) {
-            if (err.status === 401 || err.status === 400) {
+            if (err.code === 'login.2fa_required') {
+              next(
+                new AppError(
+                  401,
+                  '2FA_REQUIRED',
+                  err.message || 'Two-factor authentication code is required.',
+                ),
+              );
+            } else if (err.code === 'login.invalid_2fa') {
+              loginFailureTracker.recordFailure(auth.username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'INVALID_2FA_CODE',
+                  err.message || 'Invalid two-factor authentication code.',
+                ),
+              );
+            } else if (err.code === 'login.2fa_reused') {
+              loginFailureTracker.recordFailure(auth.username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'REUSED_2FA_CODE',
+                  err.message || 'Two-factor authentication code has already been used.',
+                ),
+              );
+            } else if (err.status === 401 || err.status === 400) {
               rejectInvalidPassword();
             } else if (err.status === 409) {
               next(
@@ -270,7 +317,6 @@ export function createAccountRouter(deps: {
           }
           throw err;
         }
-        await deps.authClient.setAccountPassword(auth.accountSerial, parsed.data.newPassword);
       } else {
         const currentUser = deps.platformDb
           .prepare('SELECT password_hash FROM platform_users WHERE id = ?')
@@ -318,6 +364,19 @@ export function createAccountRouter(deps: {
         return;
       }
 
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const cooldown = loginFailureTracker.checkCooldown(auth.username, clientIp);
+      if (cooldown.blocked) {
+        res.setHeader('Retry-After', String(cooldown.retryAfterSeconds));
+        sendError(
+          res,
+          429,
+          'ACCOUNT_COOLDOWN',
+          'Too many failed attempts. Please wait before trying again.',
+        );
+        return;
+      }
+
       const user = deps.platformDb
         .prepare(
           'SELECT id, username, account_serial, password_hash FROM platform_users WHERE id = ?',
@@ -346,10 +405,44 @@ export function createAccountRouter(deps: {
             user.username,
             parsed.data.password,
             extractClientIpv4(req.ip),
+            parsed.data.totpCode,
           );
         } catch (err) {
           if (err instanceof SynaptixAuthError) {
-            if (err.code === 'account.wrong_password' || err.status === 400) {
+            if (err.code === 'login.2fa_required') {
+              next(
+                new AppError(
+                  401,
+                  '2FA_REQUIRED',
+                  err.message || 'Two-factor authentication code is required.',
+                ),
+              );
+              return;
+            }
+            if (err.code === 'login.invalid_2fa') {
+              loginFailureTracker.recordFailure(auth.username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'INVALID_2FA_CODE',
+                  err.message || 'Invalid two-factor authentication code.',
+                ),
+              );
+              return;
+            }
+            if (err.code === 'login.2fa_reused') {
+              loginFailureTracker.recordFailure(auth.username, clientIp);
+              next(
+                new AppError(
+                  401,
+                  'REUSED_2FA_CODE',
+                  err.message || 'Two-factor authentication code has already been used.',
+                ),
+              );
+              return;
+            }
+            if (err.code === 'account.wrong_password' || err.status === 400 || err.status === 401) {
+              loginFailureTracker.recordFailure(auth.username, clientIp);
               next(new AppError(401, 'INVALID_PASSWORD', 'Current account password is incorrect.'));
               return;
             }
@@ -370,10 +463,13 @@ export function createAccountRouter(deps: {
         }
       } else {
         if (!verifyPassword(parsed.data.password, user.password_hash)) {
+          loginFailureTracker.recordFailure(auth.username, clientIp);
           next(new AppError(401, 'INVALID_PASSWORD', 'Current account password is incorrect.'));
           return;
         }
       }
+
+      loginFailureTracker.clear(auth.username, clientIp);
 
       const now = new Date().toISOString();
       deps.platformDb
@@ -672,59 +768,92 @@ export function createAccountRouter(deps: {
       const orderCharacterSerial = targetCharacter?.serial ?? 0;
       const orderCharacterName = targetCharacter?.name ?? auth.username;
 
-      const reserved = runImmediateTransaction(deps.platformDb, () => {
-        const debit = deps.platformDb
-          .prepare(
-            `UPDATE platform_users SET cash_points = cash_points - ?, updated_at = ?
-             WHERE id = ? AND cash_points >= ?`,
-          )
-          .run(totalCost, now, auth.accountId, totalCost);
-        if (Number(debit.changes) !== 1) return false;
+      let walletDebited = false;
+      if (isLiveMode) {
+        runImmediateTransaction(deps.platformDb, () => {
+          deps.platformDb
+            .prepare(
+              `INSERT INTO store_orders (
+                id, account_id, character_serial, character_name, product_id,
+                product_name, quantity, total_cash_points, status, created_at, delivered_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, NULL)`,
+            )
+            .run(
+              orderId,
+              auth.accountId,
+              orderCharacterSerial,
+              orderCharacterName,
+              product.id,
+              product.name,
+              quantity,
+              totalCost,
+              now,
+            );
+        });
+      } else {
+        const reserved = runImmediateTransaction(deps.platformDb, () => {
+          const debit = deps.platformDb
+            .prepare(
+              `UPDATE platform_users SET cash_points = cash_points - ?, updated_at = ?
+               WHERE id = ? AND cash_points >= ?`,
+            )
+            .run(totalCost, now, auth.accountId, totalCost);
+          if (Number(debit.changes) !== 1) return false;
 
-        deps.platformDb
-          .prepare(
-            `INSERT INTO store_orders (
-              id, account_id, character_serial, character_name, product_id,
-              product_name, quantity, total_cash_points, status, created_at, delivered_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, NULL)`,
-          )
-          .run(
-            orderId,
-            auth.accountId,
-            orderCharacterSerial,
-            orderCharacterName,
-            product.id,
-            product.name,
-            quantity,
-            totalCost,
-            now,
+          deps.platformDb
+            .prepare(
+              `INSERT INTO store_orders (
+                id, account_id, character_serial, character_name, product_id,
+                product_name, quantity, total_cash_points, status, created_at, delivered_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, NULL)`,
+            )
+            .run(
+              orderId,
+              auth.accountId,
+              orderCharacterSerial,
+              orderCharacterName,
+              product.id,
+              product.name,
+              quantity,
+              totalCost,
+              now,
+            );
+          return true;
+        });
+
+        if (!reserved) {
+          const current = deps.platformDb
+            .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
+            .get(auth.accountId) as { cash_points: number } | undefined;
+          next(
+            new AppError(
+              400,
+              'INSUFFICIENT_CASH_POINTS',
+              `Requires ${totalCost} Cash Points (balance: ${current?.cash_points ?? user.cash_points}).`,
+            ),
           );
-        return true;
-      });
-
-      if (!reserved) {
-        const current = deps.platformDb
-          .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
-          .get(auth.accountId) as { cash_points: number } | undefined;
-        next(
-          new AppError(
-            400,
-            'INSUFFICIENT_CASH_POINTS',
-            `Requires ${totalCost} Cash Points (balance: ${current?.cash_points ?? user.cash_points}).`,
-          ),
-        );
-        return;
+          return;
+        }
       }
 
-      let walletDebited = false;
       try {
-        await deps.gameGateway.adjustCashPoints(auth.accountSerial, -totalCost, {
-          referenceId: orderId,
-          txType: 'PURCHASE',
-          characterName: targetCharacter?.name,
-          itemCode: product.item_code,
-        });
+        const authoritativeBalance = await deps.gameGateway.adjustCashPoints(
+          auth.accountSerial,
+          -totalCost,
+          {
+            referenceId: orderId,
+            txType: 'PURCHASE',
+            characterName: targetCharacter?.name,
+            itemCode: product.item_code,
+          },
+        );
         walletDebited = true;
+
+        if (isLiveMode) {
+          deps.platformDb
+            .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+            .run(authoritativeBalance, new Date().toISOString(), auth.accountId);
+        }
 
         if (product.product_kind === 'PREMIUM') {
           const days = (product.duration_days ?? 1) * quantity;
@@ -742,23 +871,45 @@ export function createAccountRouter(deps: {
           });
         }
       } catch (err) {
-        deps.platformDb
-          .prepare(
-            'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
-          )
-          .run(totalCost, new Date().toISOString(), auth.accountId);
-
         let refundFailed = false;
-        if (walletDebited) {
-          try {
-            await deps.gameGateway.adjustCashPoints(auth.accountSerial, totalCost, {
-              referenceId: `${orderId}:refund`,
-              txType: 'TOPUP',
-              characterName: targetCharacter?.name,
-              itemCode: product.item_code,
-            });
-          } catch {
-            refundFailed = true;
+        if (isLiveMode) {
+          if (walletDebited) {
+            try {
+              const refundedBalance = await deps.gameGateway.adjustCashPoints(
+                auth.accountSerial,
+                totalCost,
+                {
+                  referenceId: `${orderId}:refund`,
+                  txType: 'TOPUP',
+                  characterName: targetCharacter?.name,
+                  itemCode: product.item_code,
+                },
+              );
+              deps.platformDb
+                .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+                .run(refundedBalance, new Date().toISOString(), auth.accountId);
+            } catch {
+              refundFailed = true;
+            }
+          }
+        } else {
+          deps.platformDb
+            .prepare(
+              'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
+            )
+            .run(totalCost, new Date().toISOString(), auth.accountId);
+
+          if (walletDebited) {
+            try {
+              await deps.gameGateway.adjustCashPoints(auth.accountSerial, totalCost, {
+                referenceId: `${orderId}:refund`,
+                txType: 'TOPUP',
+                characterName: targetCharacter?.name,
+                itemCode: product.item_code,
+              });
+            } catch {
+              refundFailed = true;
+            }
           }
         }
 
@@ -773,6 +924,21 @@ export function createAccountRouter(deps: {
         }
 
         if (isLiveWritesDisabledError(err)) throw err;
+        if (
+          isLiveMode &&
+          !walletDebited &&
+          err instanceof SynaptixAuthError &&
+          (err.status === 400 || err.status === 402 || err.code.toLowerCase().includes('insufficient'))
+        ) {
+          next(
+            new AppError(
+              400,
+              'INSUFFICIENT_CASH_POINTS',
+              err.message || `Requires ${totalCost} Cash Points.`,
+            ),
+          );
+          return;
+        }
         next(
           new AppError(
             502,
@@ -943,19 +1109,15 @@ export function createAccountRouter(deps: {
       let walletCredited = false;
       let irreversibleGranted = false;
       try {
-        if (coupon.reward_cash_points > 0) {
-          deps.platformDb
-            .prepare(
-              'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
-            )
-            .run(coupon.reward_cash_points, now, auth.accountId);
-          cashGranted = true;
-          await deps.gameGateway.adjustCashPoints(auth.accountSerial, coupon.reward_cash_points, {
-            referenceId: redemptionId,
-            txType: 'COUPON',
-            characterName: character.name,
+        if (coupon.reward_item_code) {
+          await deps.gameGateway.distributeItem({
+            characterSerial: character.serial,
+            itemCode: coupon.reward_item_code,
+            quantity: coupon.reward_item_quantity,
+            upgradeSlots: 0,
+            talics: [],
           });
-          walletCredited = true;
+          irreversibleGranted = true;
         }
 
         if (coupon.reward_premium_days > 0) {
@@ -969,40 +1131,67 @@ export function createAccountRouter(deps: {
             .run(nextExpiry, auth.accountId);
         }
 
-        if (coupon.reward_item_code) {
-          await deps.gameGateway.distributeItem({
-            characterSerial: character.serial,
-            itemCode: coupon.reward_item_code,
-            quantity: coupon.reward_item_quantity,
-            upgradeSlots: 0,
-            talics: [],
-          });
-          irreversibleGranted = true;
+        if (coupon.reward_cash_points > 0) {
+          const liveBalance = await deps.gameGateway.adjustCashPoints(
+            auth.accountSerial,
+            coupon.reward_cash_points,
+            {
+              referenceId: redemptionId,
+              txType: 'COUPON',
+              characterName: character.name,
+            },
+          );
+          walletCredited = true;
+          if (isLiveMode) {
+            deps.platformDb
+              .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+              .run(liveBalance, now, auth.accountId);
+          } else {
+            deps.platformDb
+              .prepare(
+                'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
+              )
+              .run(coupon.reward_cash_points, now, auth.accountId);
+          }
+          cashGranted = true;
         }
       } catch (err) {
-        if (cashGranted) {
+        if (walletCredited) {
+          try {
+            const reversedBalance = await deps.gameGateway.adjustCashPoints(
+              auth.accountSerial,
+              -coupon.reward_cash_points,
+              {
+                referenceId: `${redemptionId}:reversal`,
+                txType: 'COUPON',
+                characterName: character.name,
+              },
+            );
+            if (cashGranted) {
+              if (isLiveMode) {
+                deps.platformDb
+                  .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+                  .run(reversedBalance, new Date().toISOString(), auth.accountId);
+              } else {
+                deps.platformDb
+                  .prepare(
+                    'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
+                  )
+                  .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
+              }
+            }
+          } catch {
+            irreversibleGranted = true;
+            console.error(
+              `[platform-api] Coupon redemption ${redemptionId} cash reversal failed for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
+            );
+          }
+        } else if (cashGranted) {
           deps.platformDb
             .prepare(
               'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
             )
             .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
-          if (walletCredited) {
-            try {
-              await deps.gameGateway.adjustCashPoints(
-                auth.accountSerial,
-                -coupon.reward_cash_points,
-                {
-                  referenceId: `${redemptionId}:reversal`,
-                  txType: 'COUPON',
-                  characterName: character.name,
-                },
-              );
-            } catch {
-              console.error(
-                `[platform-api] Coupon redemption ${redemptionId} cash reversal failed for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
-              );
-            }
-          }
         }
 
         if (irreversibleGranted) {

@@ -38,8 +38,12 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
     const idx = part.indexOf('=');
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    result[key] = val;
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch {
+      // Skip malformed percent-encoded cookie values instead of throwing URIError
+    }
   }
   return result;
 }
@@ -101,7 +105,7 @@ export function createAuthMiddleware(platformDb: DatabaseSync, env: PlatformEnvi
       return null;
     }
 
-    if (session.account_status === 'BANNED') {
+    if (session.account_status !== 'ACTIVE') {
       return null;
     }
 

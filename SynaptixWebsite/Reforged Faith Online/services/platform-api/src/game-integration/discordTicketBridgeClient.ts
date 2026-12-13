@@ -99,14 +99,11 @@ export class DiscordTicketBridgeClient {
   private readonly timeoutMs: number;
 
   public constructor(
-    env: Pick<
-      PlatformEnvironment,
-      'DISCORD_BRIDGE_URL' | 'DISCORD_BRIDGE_TOKEN' | 'SYNAPTIX_AUTH_API_TOKEN'
-    >,
+    env: Pick<PlatformEnvironment, 'DISCORD_BRIDGE_URL' | 'DISCORD_BRIDGE_TOKEN'>,
     options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
   ) {
     this.baseUrl = env.DISCORD_BRIDGE_URL.trim().replace(/\/+$/, '');
-    this.token = (env.DISCORD_BRIDGE_TOKEN || env.SYNAPTIX_AUTH_API_TOKEN || '').trim();
+    this.token = env.DISCORD_BRIDGE_TOKEN.trim();
     this.fetchImpl = options?.fetchImpl ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? 8000;
   }

@@ -51,6 +51,58 @@ import {
 const NewsStatusEnum = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
 const NewsCategoryEnum = z.enum(['PATCH_NOTES', 'EVENT', 'ANNOUNCEMENT', 'DEV_BLOG']);
 
+function runImmediateTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+function validateCoverImageUrl(
+  rawUrl: string | null | undefined,
+  allowedHostsRaw: string | undefined,
+): { valid: true; url: string | null } | { valid: false; message: string } {
+  if (rawUrl === undefined || rawUrl === null) {
+    return { valid: true, url: null };
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return { valid: true, url: null };
+  }
+  if (trimmed.startsWith('/assets/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
+    return { valid: true, url: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      const allowedHosts = new Set(
+        (allowedHostsRaw ?? '')
+          .split(',')
+          .map((h) => h.trim().toLowerCase())
+          .filter((h) => h.length > 0),
+      );
+      if (allowedHosts.has(parsed.hostname.toLowerCase())) {
+        return { valid: true, url: trimmed };
+      }
+      return {
+        valid: false,
+        message: 'coverImageUrl HTTPS host is not allowed by NEWS_IMAGE_ALLOWED_HOSTS.',
+      };
+    }
+  } catch {
+    // Fall through to invalid URL error
+  }
+  return {
+    valid: false,
+    message: 'coverImageUrl must be a relative /assets/... path or an allowed https:// URL.',
+  };
+}
+
 const PublishNewsSchema = z.object({
   title: z.string().trim().min(5).max(160),
   slug: z
@@ -395,22 +447,39 @@ export function createAdministrationRouter(deps: {
         let newBalance = 0;
 
         if (currencyType === 'CASH_POINTS') {
-          newBalance = Math.max(0, user.cash_points + delta);
           const liveBalance = await deps.gameGateway.adjustCashPoints(user.account_serial, delta, {
             referenceId,
             txType: delta >= 0 ? 'ADMIN_GRANT' : 'ADMIN_DEDUCT',
           });
-          if (isLiveMode) {
-            newBalance = liveBalance;
-          }
-          deps.platformDb
-            .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
-            .run(newBalance, now, user.id);
+          newBalance = runImmediateTransaction(deps.platformDb, () => {
+            if (isLiveMode) {
+              deps.platformDb
+                .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+                .run(liveBalance, now, user.id);
+              return liveBalance;
+            }
+            deps.platformDb
+              .prepare(
+                'UPDATE platform_users SET cash_points = MAX(cash_points + ?, 0), updated_at = ? WHERE id = ?',
+              )
+              .run(delta, now, user.id);
+            const row = deps.platformDb
+              .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
+              .get(user.id) as { cash_points: number } | undefined;
+            return row?.cash_points ?? 0;
+          });
         } else {
-          newBalance = Math.max(0, user.vote_points + delta);
-          deps.platformDb
-            .prepare('UPDATE platform_users SET vote_points = ?, updated_at = ? WHERE id = ?')
-            .run(newBalance, now, user.id);
+          newBalance = runImmediateTransaction(deps.platformDb, () => {
+            deps.platformDb
+              .prepare(
+                'UPDATE platform_users SET vote_points = MAX(vote_points + ?, 0), updated_at = ? WHERE id = ?',
+              )
+              .run(delta, now, user.id);
+            const row = deps.platformDb
+              .prepare('SELECT vote_points FROM platform_users WHERE id = ?')
+              .get(user.id) as { vote_points: number } | undefined;
+            return row?.vote_points ?? 0;
+          });
         }
 
         const auditId = recordAuditLog(deps.platformDb, {
@@ -525,6 +594,17 @@ export function createAdministrationRouter(deps: {
               ? 'SUSPENDED'
               : 'ACTIVE';
 
+        if (isLiveMode && !deps.env.RF_ALLOW_LIVE_WRITES) {
+          next(
+            new AppError(
+              403,
+              'LIVE_WRITES_DISABLED',
+              'Live game moderation writes are disabled (RF_ALLOW_LIVE_WRITES=false).',
+            ),
+          );
+          return;
+        }
+
         let kickedSession = false;
         if (isLiveMode && deps.authClient && deps.env.RF_ALLOW_LIVE_WRITES) {
           if (action === 'UNBAN' || action === 'UNMUTE') {
@@ -555,6 +635,7 @@ export function createAdministrationRouter(deps: {
           );
         }
 
+        const nowIso = new Date().toISOString();
         if (!isMuteAction) {
           deps.platformDb
             .prepare(
@@ -563,9 +644,16 @@ export function createAdministrationRouter(deps: {
             .run(
               nextStatus,
               nextStatus === 'ACTIVE' ? null : reason,
-              new Date().toISOString(),
+              nowIso,
               user.id,
             );
+          if (action === 'BAN' || action === 'SUSPEND') {
+            deps.platformDb
+              .prepare(
+                'UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL',
+              )
+              .run(nowIso, user.id);
+          }
         }
         const resultingStatus = isMuteAction ? user.account_status : nextStatus;
 
@@ -982,10 +1070,15 @@ export function createAdministrationRouter(deps: {
     const normalizedTags = Array.from(
       new Set(parsed.data.tags.map((t) => t.trim()).filter((t) => t.length > 0)),
     );
-    const coverImageUrl =
-      parsed.data.coverImageUrl && parsed.data.coverImageUrl.length > 0
-        ? parsed.data.coverImageUrl
-        : '/assets/media/ether-panorama.png';
+    const coverValidation = validateCoverImageUrl(
+      parsed.data.coverImageUrl,
+      deps.env.NEWS_IMAGE_ALLOWED_HOSTS,
+    );
+    if (!coverValidation.valid) {
+      next(new AppError(400, 'VALIDATION_ERROR', coverValidation.message));
+      return;
+    }
+    const coverImageUrl = coverValidation.url ?? '/assets/media/ether-panorama.png';
 
     deps.platformDb
       .prepare(
@@ -1100,12 +1193,18 @@ export function createAdministrationRouter(deps: {
       | 'PUBLISHED'
       | 'ARCHIVED';
     const nextStatus = parsed.data.status ?? existingStatus;
-    const nextCoverImageUrl =
-      parsed.data.coverImageUrl === undefined
-        ? existing.cover_image_url
-        : parsed.data.coverImageUrl && parsed.data.coverImageUrl.length > 0
-          ? parsed.data.coverImageUrl
-          : '/assets/media/ether-panorama.png';
+    let nextCoverImageUrl = existing.cover_image_url;
+    if (parsed.data.coverImageUrl !== undefined) {
+      const coverValidation = validateCoverImageUrl(
+        parsed.data.coverImageUrl,
+        deps.env.NEWS_IMAGE_ALLOWED_HOSTS,
+      );
+      if (!coverValidation.valid) {
+        next(new AppError(400, 'VALIDATION_ERROR', coverValidation.message));
+        return;
+      }
+      nextCoverImageUrl = coverValidation.url ?? '/assets/media/ether-panorama.png';
+    }
     const nextTags =
       parsed.data.tags !== undefined
         ? Array.from(new Set(parsed.data.tags.map((t) => t.trim()).filter((t) => t.length > 0)))
