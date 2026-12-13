@@ -359,7 +359,8 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             continue;
         }
 
-        const bool upgradeAniso = forceAniso16x_ &&
+        const bool mipEnabled = (s.mipFilter != TextureFilter::None);
+        const bool upgradeAniso = forceAniso16x_ && mipEnabled &&
             (s.minFilter == TextureFilter::Linear || s.magFilter == TextureFilter::Linear ||
              s.minFilter == TextureFilter::Anisotropic || s.magFilter == TextureFilter::Anisotropic);
 
@@ -399,9 +400,9 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             d.BorderColor[2] = bc.z;
             d.BorderColor[3] = bc.w;
             d.MinLOD = static_cast<float>(s.maxMipLevel);
-            d.MaxLOD = (s.mipFilter == TextureFilter::None && !upgradeAniso)
-                           ? static_cast<float>(s.maxMipLevel)
-                           : D3D11_FLOAT32_MAX;
+            d.MaxLOD = mipEnabled
+                           ? D3D11_FLOAT32_MAX
+                           : static_cast<float>(s.maxMipLevel);
 
             Microsoft::WRL::ComPtr<ID3D11SamplerState> state;
             if (FAILED(device_->CreateSamplerState(&d, &state))) continue;

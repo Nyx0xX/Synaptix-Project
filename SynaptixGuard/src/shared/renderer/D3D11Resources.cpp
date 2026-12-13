@@ -847,6 +847,13 @@ bool GpuTexture::InitializeDeviceTextureAndViews(ID3D11Device* device) {
                                        : layout_.gpuTextureFormat;
     DXGI_FORMAT actualSrvFormat = ResolveSrvFormatForTexture(actualGpuFormat, desc_.format);
 
+    UINT fmtSupport = 0;
+    const bool canAutoGenMips =
+        (levels > 1) && !layout_.blockCompressed && !layout_.depthStencil &&
+        SUCCEEDED(device->CheckFormatSupport(actualGpuFormat, &fmtSupport)) &&
+        ((fmtSupport & (D3D11_FORMAT_SUPPORT_MIP_AUTOGEN | D3D11_FORMAT_SUPPORT_RENDER_TARGET | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) ==
+         (D3D11_FORMAT_SUPPORT_MIP_AUTOGEN | D3D11_FORMAT_SUPPORT_RENDER_TARGET | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE));
+
     D3D11_TEXTURE2D_DESC td{};
     td.Width = desc_.width;
     td.Height = desc_.height;
@@ -856,18 +863,24 @@ bool GpuTexture::InitializeDeviceTextureAndViews(ID3D11Device* device) {
     td.SampleDesc.Count = 1;
     td.Usage = D3D11_USAGE_DEFAULT;
     td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    if (isRT) td.BindFlags |= D3D11_BIND_RENDER_TARGET;
+    if (isRT || canAutoGenMips) td.BindFlags |= D3D11_BIND_RENDER_TARGET;
+    if (canAutoGenMips) td.MiscFlags |= D3D11_RESOURCE_MISC_GENERATE_MIPS;
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
     if (FAILED(device->CreateTexture2D(&td, nullptr, &tex))) {
         return false;
     }
 
+    // For multi-mip textures that cannot auto-generate mips (e.g. BC1/BC2/BC3 DXT
+    // armor/wing textures created with Levels=0 where the engine may only upload
+    // Mip 0), start the SRV at MipLevels=1 and expand it as higher mips are
+    // actually unlocked. This prevents zooming out from sampling uninitialized
+    // zeroed Mip 1+ subresources.
     D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
     srvDesc.Format = actualSrvFormat;
     srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
     srvDesc.Texture2D.MostDetailedMip = 0;
-    srvDesc.Texture2D.MipLevels = levels;
+    srvDesc.Texture2D.MipLevels = (!isRT && !canAutoGenMips && levels > 1) ? 1u : levels;
 
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
     if (FAILED(device->CreateShaderResourceView(tex.Get(), &srvDesc, &srv))) return false;
@@ -1101,10 +1114,7 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
             std::vector<uint8_t>().swap(m.cpuShadow);
             std::vector<uint8_t>().swap(unpackScratch_);
         }
-        return;
-    }
-
-    if (m.hasSubRect && !layout_.blockCompressed) {
+    } else if (m.hasSubRect && !layout_.blockCompressed) {
         const uint32_t w = static_cast<uint32_t>(m.subRect.right - m.subRect.left);
         const uint32_t h = static_cast<uint32_t>(m.subRect.bottom - m.subRect.top);
         if (w > 0 && h > 0) {
@@ -1121,12 +1131,33 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
         if (releaseStaticShadow) {
             std::vector<uint8_t>().swap(m.cpuShadow);
         }
-        return;
+    } else {
+        ctx->UpdateSubresource(texture_.Get(), level, nullptr, m.cpuShadow.data(), m.rowPitch, 0);
+        if (releaseStaticShadow) {
+            std::vector<uint8_t>().swap(m.cpuShadow);
+        }
     }
 
-    ctx->UpdateSubresource(texture_.Get(), level, nullptr, m.cpuShadow.data(), m.rowPitch, 0);
-    if (releaseStaticShadow) {
-        std::vector<uint8_t>().swap(m.cpuShadow);
+    if (mips_.size() > 1 && srv_ && texture_) {
+        D3D11_TEXTURE2D_DESC td{};
+        texture_->GetDesc(&td);
+        if ((td.MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS) != 0) {
+            if (level == 0) {
+                ctx->GenerateMips(srv_.Get());
+            }
+        } else if (level > 0 && device_) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+            srv_->GetDesc(&srvDesc);
+            const uint32_t neededMips = level + 1u;
+            if (srvDesc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
+                srvDesc.Texture2D.MipLevels < neededMips) {
+                srvDesc.Texture2D.MipLevels = neededMips;
+                Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> expandedSrv;
+                if (SUCCEEDED(device_->CreateShaderResourceView(texture_.Get(), &srvDesc, &expandedSrv)) && expandedSrv) {
+                    srv_ = expandedSrv;
+                }
+            }
+        }
     }
 }
 
