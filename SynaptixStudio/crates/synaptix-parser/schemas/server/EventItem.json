@@ -1,0 +1,33 @@
+{
+ "name": "EventItem",
+ "files": [
+  "eventitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "EventItem",
+   "indexed": true,
+   "source": "Item.edf/29_EventItem/EventItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

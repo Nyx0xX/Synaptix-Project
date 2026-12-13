@@ -1,0 +1,457 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</ProjectGuid>
+    <RootNamespace>SynaptixClient</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <TargetName>Synaptix</TargetName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <LinkIncremental>false</LinkIncremental>
+    <TargetName>Synaptix</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <LinkIncremental>false</LinkIncremental>
+    <TargetName>Synaptix</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;SYNAPTIXCLIENT_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>libMinHook.x86.lib;ws2_32.lib;user32.lib;Psapi.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <ModuleDefinitionFile>app\Exports.def</ModuleDefinitionFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;SYNAPTIXCLIENT_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>libMinHook.x86.lib;ws2_32.lib;user32.lib;Psapi.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <ModuleDefinitionFile>app\Exports.def</ModuleDefinitionFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- App -->
+    <ClCompile Include="app\DllMain.cpp" />
+    
+    <!-- Core -->
+    <ClCompile Include="core\Globals.cpp" />
+    <ClCompile Include="core\Logger.cpp" />
+    <ClCompile Include="core\ModRegistry.cpp" />
+    <ClCompile Include="core\MemoryModule.c" />
+    <ClCompile Include="core\ThreadOptimizer.cpp" />
+    
+    <!-- Net -->
+    <ClCompile Include="net\ModSyncClient.cpp" />
+    
+    <!-- Mods -->
+    <ClCompile Include="mods\AnimusRank.cpp" />
+    <ClCompile Include="mods\BorderGradeIcon.cpp" />
+    <ClCompile Include="mods\BorderGradeTooltip.cpp" />
+    <ClCompile Include="mods\CameraUnlock.cpp" />
+    <ClCompile Include="mods\ClientStrings.cpp" />
+    <ClCompile Include="mods\CooldownTimer.cpp" />
+    <ClCompile Include="mods\DiscordRPC.cpp" />
+    <ClCompile Include="mods\FPS.cpp" />
+    <ClCompile Include="mods\GameCredits.cpp" />
+    <ClCompile Include="mods\GradeVisuals.cpp" />
+    <ClCompile Include="mods\HideLootName.cpp" />
+    <ClCompile Include="mods\ItemFormat455Bridge.cpp" />
+    <ClCompile Include="mods\ItemFormat455Codec.cpp" />
+    <ClCompile Include="mods\MountSystem.cpp" />
+    <ClCompile Include="mods\OreWindow.cpp" />
+    <ClCompile Include="mods\Ping.cpp" />
+    <ClCompile Include="mods\RightClickBuff.cpp" />
+    <ClCompile Include="mods\ItemLock.cpp" />
+    <ClCompile Include="mods\MaxStackSize.cpp" />
+    <ClCompile Include="mods\MapLimitPatch.cpp" />
+    <ClCompile Include="mods\StatUncap.cpp" />
+    <ClCompile Include="mods\Watermark.cpp" />
+    
+    <!-- Hooks -->
+    <ClCompile Include="hooks\D3D.cpp" />
+    <ClCompile Include="hooks\Grade.cpp" />
+    <ClCompile Include="hooks\Input.cpp" />
+    <ClCompile Include="hooks\UI.cpp" />
+    <ClCompile Include="hooks\Winsock.cpp" />
+    
+    <!-- NativeFix -->
+    <ClCompile Include="nativefix\CloakTooltipType.cpp" />
+    <ClCompile Include="nativefix\HTTP.cpp" />
+    <ClCompile Include="nativefix\PatternListUncap.cpp" />
+    <ClCompile Include="nativefix\WarRenderOptimizer.cpp" />
+    
+    <!-- UI -->
+    <ClCompile Include="ui\Overlay.cpp" />
+
+    <!-- Renderer (D3D11 Core + D3D9 Bridge Opt-In) -->
+    <ClCompile Include="..\shared\renderer\D3D11Formats.cpp">
+      <ObjectFileName>$(IntDir)shared_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\renderer\D3D11StateCache.cpp">
+      <ObjectFileName>$(IntDir)shared_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\renderer\D3D11FixedFunction.cpp">
+      <ObjectFileName>$(IntDir)shared_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\renderer\D3D11Resources.cpp">
+      <ObjectFileName>$(IntDir)shared_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\renderer\D3D11Renderer.cpp">
+      <ObjectFileName>$(IntDir)shared_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="renderer\FrontendResources9.cpp" />
+    <ClCompile Include="renderer\D3D9ShaderTranslator.cpp" />
+    <ClCompile Include="renderer\FrontendDevice9.cpp" />
+    <ClCompile Include="renderer\FrontendDirect3D9.cpp" />
+    
+    <!-- Vendor ImGui -->
+    <ClCompile Include="..\..\third_party\imgui\imgui.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_demo.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx9.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_win32.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Core -->
+    <ClInclude Include="core\Globals.h" />
+    <ClInclude Include="core\IClientMod.h" />
+    <ClInclude Include="core\Logger.h" />
+    <ClInclude Include="core\ModRegistry.h" />
+    <ClInclude Include="core\SafeRead.h" />
+    <ClInclude Include="core\MemoryModule.h" />
+    <ClInclude Include="core\ThreadOptimizer.h" />
+    
+    <!-- Net -->
+    <ClInclude Include="net\ModSyncClient.h" />
+    
+    <!-- Mods -->
+    <ClInclude Include="mods\Adapters.h" />
+    <ClInclude Include="mods\AnimusRank.h" />
+    <ClInclude Include="mods\BorderGradeIcon.h" />
+    <ClInclude Include="mods\BorderGradeTooltip.h" />
+    <ClInclude Include="mods\CameraUnlock.h" />
+    <ClInclude Include="mods\ClientStrings.h" />
+    <ClInclude Include="mods\CooldownTimer.h" />
+    <ClInclude Include="mods\DiscordRPC.h" />
+    <ClInclude Include="mods\FPS.h" />
+    <ClInclude Include="mods\GameCredits.h" />
+    <ClInclude Include="mods\GradeVisuals.h" />
+    <ClInclude Include="mods\HideLootName.h" />
+    <ClInclude Include="mods\ItemFormat455Bridge.h" />
+    <ClInclude Include="mods\ItemFormat455Codec.h" />
+    <ClInclude Include="mods\MountSystem.h" />
+    <ClInclude Include="..\shared\protocol\MountItem455.h" />
+    <ClInclude Include="mods\OreWindow.h" />
+    <ClInclude Include="mods\Ping.h" />
+    <ClInclude Include="mods\RightClickBuff.h" />
+    <ClInclude Include="mods\ItemLock.h" />
+    <ClInclude Include="mods\MaxStackSize.h" />
+    <ClInclude Include="mods\MapLimitPatch.h" />
+    <ClInclude Include="mods\StatUncap.h" />
+    <ClInclude Include="mods\Watermark.h" />
+    <ClInclude Include="..\shared\protocol\StatUncapProtocol.h" />
+    <ClInclude Include="..\shared\protocol\MountSystemProtocol.h" />
+    
+    <!-- Hooks -->
+    <ClInclude Include="hooks\D3D.h" />
+    <ClInclude Include="hooks\Grade.h" />
+    <ClInclude Include="hooks\Input.h" />
+    <ClInclude Include="hooks\UI.h" />
+    <ClInclude Include="hooks\Winsock.h" />
+    
+    <!-- NativeFix -->
+    <ClInclude Include="nativefix\CloakTooltipType.h" />
+    <ClInclude Include="nativefix\HTTP.h" />
+    <ClInclude Include="nativefix\PatternListUncap.h" />
+    <ClInclude Include="nativefix\FontStateBlock.h" />
+    <ClInclude Include="nativefix\RefractionSurfaceLeak.h" />
+    <ClInclude Include="nativefix\WarRenderOptimizer.h" />
+    
+    <!-- Addresses -->
+    <ClInclude Include="addresses\FunctionMap.h" />
+    <ClInclude Include="addresses\Engine.h" />
+    <ClInclude Include="addresses\Global.h" />
+    <ClInclude Include="addresses\Logic.h" />
+    <ClInclude Include="addresses\UI.h" />
+    <ClInclude Include="addresses\Window.h" />
+    
+    <!-- UI -->
+    <ClInclude Include="ui\Overlay.h" />
+
+    <!-- Renderer (D3D11 Core + D3D9 Bridge Opt-In) -->
+    <ClInclude Include="..\shared\renderer\D3D11Types.h" />
+    <ClInclude Include="..\shared\renderer\D3D11Formats.h" />
+    <ClInclude Include="..\shared\renderer\D3D11StateCache.h" />
+    <ClInclude Include="..\shared\renderer\D3D11FixedFunction.h" />
+    <ClInclude Include="..\shared\renderer\D3D11Resources.h" />
+    <ClInclude Include="..\shared\renderer\D3D11Renderer.h" />
+    <ClInclude Include="renderer\D3D9Mapping.h" />
+    <ClInclude Include="renderer\D3D9StateSnapshot.h" />
+    <ClInclude Include="renderer\FrontendResources9.h" />
+    <ClInclude Include="renderer\D3D9ShaderTranslator.h" />
+    <ClInclude Include="renderer\FrontendDevice9.h" />
+    <ClInclude Include="renderer\FrontendDirect3D9.h" />
+    <ClInclude Include="renderer\D3D9Bridge.h" />
+    
+    <!-- Vendor ImGui -->
+    <ClInclude Include="..\..\third_party\imgui\imgui.h" />
+    <ClInclude Include="..\..\third_party\imgui\imgui_internal.h" />
+    <ClInclude Include="..\..\third_party\imgui\imconfig.h" />
+    <ClInclude Include="..\..\third_party\imgui\imstb_rectpack.h" />
+    <ClInclude Include="..\..\third_party\imgui\imstb_textedit.h" />
+    <ClInclude Include="..\..\third_party\imgui\imstb_truetype.h" />
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx9.h" />
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_win32.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="res\Synaptix.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="app\Exports.def" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="mods\RecreateLobby.cpp" />
+    <ClCompile Include="mods\RecreateCharacterSelection.cpp" />
+    <ClCompile Include="mods\RecreateCharacterCreation.cpp" />
+    <ClCompile Include="mods\InGameProbe.cpp" />
+    <ClCompile Include="mods\RecreateHudGauges.cpp" />
+    <ClCompile Include="mods\RecreateWindowChrome.cpp" />
+    <ClCompile Include="mods\NativeFont.cpp" />
+    <ClInclude Include="mods\NativeFont.h" />
+    <ClInclude Include="addresses\NativeFont.h" />
+    <ClCompile Include="ui\RecreateLobby.cpp" />
+    <ClCompile Include="ui\RecreateCharacterSelection.cpp" />
+    <ClCompile Include="ui\RecreateCharacterCreation.cpp" />
+    <ClCompile Include="ui\RecreateHudGauges.cpp" />
+    <ClCompile Include="ui\RecreateWindowChrome.cpp" />
+    <ClCompile Include="net\UIConfig.cpp" />
+    <ClInclude Include="mods\RecreateLobby.h" />
+    <ClInclude Include="mods\RecreateCharacterSelection.h" />
+    <ClInclude Include="mods\RecreateCharacterCreation.h" />
+    <ClInclude Include="mods\InGameProbe.h" />
+    <ClInclude Include="mods\RecreateHudGauges.h" />
+    <ClInclude Include="mods\RecreateWindowChrome.h" />
+    <ClInclude Include="ui\RecreateLobby.h" />
+    <ClInclude Include="ui\RecreateCharacterSelection.h" />
+    <ClInclude Include="ui\RecreateCharacterCreation.h" />
+    <ClInclude Include="ui\RecreateHudGauges.h" />
+    <ClInclude Include="ui\RecreateWindowChrome.h" />
+    <ClInclude Include="ui\ChatCopy.h" />
+    <ClInclude Include="ui\EtherKit.h" />
+    <ClInclude Include="net\UIConfig.h" />
+    <ClInclude Include="net\SocketIO.h" />
+    <ClInclude Include="addresses\RecreateLobby.h" />
+    <ClInclude Include="addresses\RecreateCharacterSelection.h" />
+    <ClInclude Include="addresses\RecreateCharacterCreation.h" />
+    <ClInclude Include="addresses\InGameProbe.h" />
+    <ClInclude Include="addresses\RecreateHudGauges.h" />
+    <ClInclude Include="addresses\RecreateWindowChrome.h" />
+    <ClInclude Include="..\shared\protocol\UIConfigProtocol.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Modular Window Scaffolds -->
+    <ClCompile Include="ui\windows\ChromePrimitives.cpp" />
+    <ClCompile Include="mods\windows\WindowRegistry.cpp" />
+    <ClCompile Include="mods\windows\WindowReaderHelpers.cpp" />
+    <ClInclude Include="ui\windows\ChromePrimitives.h" />
+    <ClInclude Include="mods\windows\WindowModule.h" />
+    <ClInclude Include="mods\windows\WindowRegistry.h" />
+    <ClInclude Include="mods\windows\WindowReaderHelpers.h" />
+    <ClCompile Include="ui\windows\CGUISelectedWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUISelectedWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUISelectedWindows.h" />
+    <ClInclude Include="mods\windows\CGUISelectedWindows.h" />
+    <ClInclude Include="addresses\windows\CGUISelectedWindows.h" />
+    <ClCompile Include="ui\windows\CGUIPartyWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIPartyWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIPartyWindow.h" />
+    <ClInclude Include="mods\windows\CGUIPartyWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIPartyWindow.h" />
+    <ClCompile Include="ui\windows\CGUIAttackPartWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIAttackPartWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIAttackPartWindow.h" />
+    <ClInclude Include="mods\windows\CGUIAttackPartWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIAttackPartWindow.h" />
+    <ClCompile Include="ui\windows\CGUIMiniMapWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIMiniMapWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIMiniMapWindow.h" />
+    <ClInclude Include="mods\windows\CGUIMiniMapWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIMiniMapWindow.h" />
+    <ClCompile Include="ui\windows\CGUIChatInputWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIChatInputWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIChatInputWindow.h" />
+    <ClInclude Include="mods\windows\CGUIChatInputWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIChatInputWindow.h" />
+    <ClCompile Include="ui\windows\CGUIAutoTakeItemWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIAutoTakeItemWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIAutoTakeItemWindow.h" />
+    <ClInclude Include="mods\windows\CGUIAutoTakeItemWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIAutoTakeItemWindow.h" />
+    <ClCompile Include="ui\windows\CGUITrunkWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUITrunkWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUITrunkWindow.h" />
+    <ClInclude Include="mods\windows\CGUITrunkWindow.h" />
+    <ClInclude Include="addresses\windows\CGUITrunkWindow.h" />
+    <ClCompile Include="ui\windows\CGUILockWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUILockWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUILockWindow.h" />
+    <ClInclude Include="mods\windows\CGUILockWindow.h" />
+    <ClInclude Include="addresses\windows\CGUILockWindow.h" />
+    <ClCompile Include="ui\windows\CGUITradeWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUITradeWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUITradeWindow.h" />
+    <ClInclude Include="mods\windows\CGUITradeWindow.h" />
+    <ClInclude Include="addresses\windows\CGUITradeWindow.h" />
+    <ClCompile Include="ui\windows\CGUIVendingWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIVendingWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIVendingWindows.h" />
+    <ClInclude Include="mods\windows\CGUIVendingWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIVendingWindows.h" />
+    <ClCompile Include="ui\windows\CGUIExchangeWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIExchangeWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIExchangeWindow.h" />
+    <ClInclude Include="mods\windows\CGUIExchangeWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIExchangeWindow.h" />
+    <ClCompile Include="ui\windows\CGUICashShopWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUICashShopWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUICashShopWindows.h" />
+    <ClInclude Include="mods\windows\CGUICashShopWindows.h" />
+    <ClInclude Include="addresses\windows\CGUICashShopWindows.h" />
+    <ClCompile Include="ui\windows\CGUIItemCraftWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIItemCraftWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIItemCraftWindows.h" />
+    <ClInclude Include="mods\windows\CGUIItemCraftWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIItemCraftWindows.h" />
+    <ClCompile Include="ui\windows\CGUIClassWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIClassWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIClassWindows.h" />
+    <ClInclude Include="mods\windows\CGUIClassWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIClassWindows.h" />
+    <ClCompile Include="ui\windows\CGUIPortalWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIPortalWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIPortalWindows.h" />
+    <ClInclude Include="mods\windows\CGUIPortalWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIPortalWindows.h" />
+    <ClCompile Include="ui\windows\CGUIGuildWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIGuildWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIGuildWindows.h" />
+    <ClInclude Include="mods\windows\CGUIGuildWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIGuildWindows.h" />
+    <ClCompile Include="ui\windows\CGUIPatriarchWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIPatriarchWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIPatriarchWindows.h" />
+    <ClInclude Include="mods\windows\CGUIPatriarchWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIPatriarchWindows.h" />
+    <ClCompile Include="ui\windows\CGUIRankingVoteWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIRankingVoteWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIRankingVoteWindows.h" />
+    <ClInclude Include="mods\windows\CGUIRankingVoteWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIRankingVoteWindows.h" />
+    <ClCompile Include="ui\windows\CGUIChipWarWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIChipWarWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIChipWarWindows.h" />
+    <ClInclude Include="mods\windows\CGUIChipWarWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIChipWarWindows.h" />
+    <ClCompile Include="ui\windows\CGUIBattleWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIBattleWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIBattleWindows.h" />
+    <ClInclude Include="mods\windows\CGUIBattleWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIBattleWindows.h" />
+    <ClCompile Include="ui\windows\CGUIEventNoticeWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIEventNoticeWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIEventNoticeWindows.h" />
+    <ClInclude Include="mods\windows\CGUIEventNoticeWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIEventNoticeWindows.h" />
+    <ClCompile Include="ui\windows\CGUIUnitWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIUnitWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIUnitWindows.h" />
+    <ClInclude Include="mods\windows\CGUIUnitWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIUnitWindows.h" />
+    <ClCompile Include="ui\windows\CGUIMiningWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUIMiningWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUIMiningWindows.h" />
+    <ClInclude Include="mods\windows\CGUIMiningWindows.h" />
+    <ClInclude Include="addresses\windows\CGUIMiningWindows.h" />
+    <ClCompile Include="ui\windows\CGUIPopWindow.cpp" />
+    <ClCompile Include="mods\windows\CGUIPopWindow.cpp" />
+    <ClInclude Include="ui\windows\CGUIPopWindow.h" />
+    <ClInclude Include="mods\windows\CGUIPopWindow.h" />
+    <ClInclude Include="addresses\windows\CGUIPopWindow.h" />
+    <ClCompile Include="ui\windows\CGUISystemWindows.cpp" />
+    <ClCompile Include="mods\windows\CGUISystemWindows.cpp" />
+    <ClInclude Include="ui\windows\CGUISystemWindows.h" />
+    <ClInclude Include="mods\windows\CGUISystemWindows.h" />
+    <ClInclude Include="addresses\windows\CGUISystemWindows.h" />
+  </ItemGroup>
+</Project>

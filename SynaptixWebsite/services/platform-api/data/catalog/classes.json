@@ -1,0 +1,992 @@
+{
+  "BWB0": {
+    "code": "BWB0",
+    "name": "Warrior",
+    "race": "Bellato",
+    "tier": 0
+  },
+  "BWF1": {
+    "code": "BWF1",
+    "name": "Myrmidon",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BWF2": {
+    "code": "BWF2",
+    "name": "Sentry",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BWS1": {
+    "code": "BWS1",
+    "name": "Berserker",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BWS2": {
+    "code": "BWS2",
+    "name": "Warden",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BWS3": {
+    "code": "BWS3",
+    "name": "Sentinel",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BWS4": {
+    "code": "BWS4",
+    "name": "BWS4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BWT1": {
+    "code": "BWT1",
+    "name": "BWT1",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BWT2": {
+    "code": "BWT2",
+    "name": "BWT2",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BWT3": {
+    "code": "BWT3",
+    "name": "BWT3",
+    "race": "Bellato",
+    "tier": 3
+  },
+  "BWT4": {
+    "code": "BWT4",
+    "name": "BWT4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BWT5": {
+    "code": "BWT5",
+    "name": "BWT5",
+    "race": "Bellato",
+    "tier": 5
+  },
+  "BWT6": {
+    "code": "BWT6",
+    "name": "BWT6",
+    "race": "Bellato",
+    "tier": 6
+  },
+  "BWT7": {
+    "code": "BWT7",
+    "name": "BWT7",
+    "race": "Bellato",
+    "tier": 7
+  },
+  "BWT8": {
+    "code": "BWT8",
+    "name": "BWT8",
+    "race": "Bellato",
+    "tier": 8
+  },
+  "BRB0": {
+    "code": "BRB0",
+    "name": "Ranger",
+    "race": "Bellato",
+    "tier": 0
+  },
+  "BRF1": {
+    "code": "BRF1",
+    "name": "Vigilante",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BRF2": {
+    "code": "BRF2",
+    "name": "Sharpshooter",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BRS1": {
+    "code": "BRS1",
+    "name": "Sniper",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BRS2": {
+    "code": "BRS2",
+    "name": "Harrier",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BRS3": {
+    "code": "BRS3",
+    "name": "Saboteur",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BRS4": {
+    "code": "BRS4",
+    "name": "BRS4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BRT1": {
+    "code": "BRT1",
+    "name": "BRT1",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BRT2": {
+    "code": "BRT2",
+    "name": "BRT2",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BRT3": {
+    "code": "BRT3",
+    "name": "BRT3",
+    "race": "Bellato",
+    "tier": 3
+  },
+  "BRT4": {
+    "code": "BRT4",
+    "name": "BRT4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BRT5": {
+    "code": "BRT5",
+    "name": "BRT5",
+    "race": "Bellato",
+    "tier": 5
+  },
+  "BRT6": {
+    "code": "BRT6",
+    "name": "BRT6",
+    "race": "Bellato",
+    "tier": 6
+  },
+  "BRT7": {
+    "code": "BRT7",
+    "name": "BRT7",
+    "race": "Bellato",
+    "tier": 7
+  },
+  "BRT8": {
+    "code": "BRT8",
+    "name": "BRT8",
+    "race": "Bellato",
+    "tier": 8
+  },
+  "BFB0": {
+    "code": "BFB0",
+    "name": "Mystic",
+    "race": "Bellato",
+    "tier": 0
+  },
+  "BFF1": {
+    "code": "BFF1",
+    "name": "Mage",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BFF2": {
+    "code": "BFF2",
+    "name": "Candra",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BFS1": {
+    "code": "BFS1",
+    "name": "ArchMage",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BFS2": {
+    "code": "BFS2",
+    "name": "Chronomancer",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BFS3": {
+    "code": "BFS3",
+    "name": "Soul Chandra",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BFS4": {
+    "code": "BFS4",
+    "name": "BFS4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BFT1": {
+    "code": "BFT1",
+    "name": "BFT1",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BFT2": {
+    "code": "BFT2",
+    "name": "BFT2",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BFT3": {
+    "code": "BFT3",
+    "name": "BFT3",
+    "race": "Bellato",
+    "tier": 3
+  },
+  "BFT4": {
+    "code": "BFT4",
+    "name": "BFT4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BFT5": {
+    "code": "BFT5",
+    "name": "BFT5",
+    "race": "Bellato",
+    "tier": 5
+  },
+  "BFT6": {
+    "code": "BFT6",
+    "name": "BFT6",
+    "race": "Bellato",
+    "tier": 6
+  },
+  "BFT7": {
+    "code": "BFT7",
+    "name": "BFT7",
+    "race": "Bellato",
+    "tier": 7
+  },
+  "BFT8": {
+    "code": "BFT8",
+    "name": "BFT8",
+    "race": "Bellato",
+    "tier": 8
+  },
+  "BSB0": {
+    "code": "BSB0",
+    "name": "Specialist",
+    "race": "Bellato",
+    "tier": 0
+  },
+  "BSF1": {
+    "code": "BSF1",
+    "name": "Mechanic",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BSF2": {
+    "code": "BSF2",
+    "name": "Rider",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BSS1": {
+    "code": "BSS1",
+    "name": "Machinist",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BSS2": {
+    "code": "BSS2",
+    "name": "Armor Driver",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BSS3": {
+    "code": "BSS3",
+    "name": "BSS3",
+    "race": "Bellato",
+    "tier": 3
+  },
+  "BSS4": {
+    "code": "BSS4",
+    "name": "BSS4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BST1": {
+    "code": "BST1",
+    "name": "BST1",
+    "race": "Bellato",
+    "tier": 1
+  },
+  "BST2": {
+    "code": "BST2",
+    "name": "BST2",
+    "race": "Bellato",
+    "tier": 2
+  },
+  "BST3": {
+    "code": "BST3",
+    "name": "BST3",
+    "race": "Bellato",
+    "tier": 3
+  },
+  "BST4": {
+    "code": "BST4",
+    "name": "BST4",
+    "race": "Bellato",
+    "tier": 4
+  },
+  "BST5": {
+    "code": "BST5",
+    "name": "BST5",
+    "race": "Bellato",
+    "tier": 5
+  },
+  "BST6": {
+    "code": "BST6",
+    "name": "BST6",
+    "race": "Bellato",
+    "tier": 6
+  },
+  "BST7": {
+    "code": "BST7",
+    "name": "BST7",
+    "race": "Bellato",
+    "tier": 7
+  },
+  "BST8": {
+    "code": "BST8",
+    "name": "BST8",
+    "race": "Bellato",
+    "tier": 8
+  },
+  "CWB0": {
+    "code": "CWB0",
+    "name": "Warrior",
+    "race": "Cora",
+    "tier": 0
+  },
+  "CWF1": {
+    "code": "CWF1",
+    "name": "Crusader",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CWF2": {
+    "code": "CWF2",
+    "name": "Knight",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CWS1": {
+    "code": "CWS1",
+    "name": "Zealot",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CWS2": {
+    "code": "CWS2",
+    "name": "Paladin",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CWS3": {
+    "code": "CWS3",
+    "name": "Templar",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CWS4": {
+    "code": "CWS4",
+    "name": "CWS4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CWT1": {
+    "code": "CWT1",
+    "name": "CWT1",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CWT2": {
+    "code": "CWT2",
+    "name": "CWT2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CWT3": {
+    "code": "CWT3",
+    "name": "CWT3",
+    "race": "Cora",
+    "tier": 3
+  },
+  "CWT4": {
+    "code": "CWT4",
+    "name": "CWT4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CWT5": {
+    "code": "CWT5",
+    "name": "CWT5",
+    "race": "Cora",
+    "tier": 5
+  },
+  "CWT6": {
+    "code": "CWT6",
+    "name": "CWT6",
+    "race": "Cora",
+    "tier": 6
+  },
+  "CWT7": {
+    "code": "CWT7",
+    "name": "CWT7",
+    "race": "Cora",
+    "tier": 7
+  },
+  "CWT8": {
+    "code": "CWT8",
+    "name": "CWT8",
+    "race": "Cora",
+    "tier": 8
+  },
+  "CRB0": {
+    "code": "CRB0",
+    "name": "Ranger",
+    "race": "Cora",
+    "tier": 0
+  },
+  "CRF1": {
+    "code": "CRF1",
+    "name": "Archer",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CRF2": {
+    "code": "CRF2",
+    "name": "Hunter",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CRS1": {
+    "code": "CRS1",
+    "name": "Marksman",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CRS2": {
+    "code": "CRS2",
+    "name": "Sleeper",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CRS3": {
+    "code": "CRS3",
+    "name": "Redeemer",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CRS4": {
+    "code": "CRS4",
+    "name": "CRS4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CRT1": {
+    "code": "CRT1",
+    "name": "CRT1",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CRT2": {
+    "code": "CRT2",
+    "name": "CRT2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CRT3": {
+    "code": "CRT3",
+    "name": "CRT3",
+    "race": "Cora",
+    "tier": 3
+  },
+  "CRT4": {
+    "code": "CRT4",
+    "name": "CRT4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CRT5": {
+    "code": "CRT5",
+    "name": "CRT5",
+    "race": "Cora",
+    "tier": 5
+  },
+  "CRT6": {
+    "code": "CRT6",
+    "name": "CRT6",
+    "race": "Cora",
+    "tier": 6
+  },
+  "CRT7": {
+    "code": "CRT7",
+    "name": "CRT7",
+    "race": "Cora",
+    "tier": 7
+  },
+  "CRT8": {
+    "code": "CRT8",
+    "name": "CRT8",
+    "race": "Cora",
+    "tier": 8
+  },
+  "CFB0": {
+    "code": "CFB0",
+    "name": "Mystic",
+    "race": "Cora",
+    "tier": 0
+  },
+  "CFF1": {
+    "code": "CFF1",
+    "name": "Magus",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CFF2": {
+    "code": "CFF2",
+    "name": "Summoner",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CFS1": {
+    "code": "CFS1",
+    "name": "ArchMagus",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CFS2": {
+    "code": "CFS2",
+    "name": "Reave",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CFS3": {
+    "code": "CFS3",
+    "name": "Faust",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CFS4": {
+    "code": "CFS4",
+    "name": "CFS4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CFT1": {
+    "code": "CFT1",
+    "name": "3rd Class #1",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CFT2": {
+    "code": "CFT2",
+    "name": "3rd Class #2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CFT3": {
+    "code": "CFT3",
+    "name": "3rd Class #3",
+    "race": "Cora",
+    "tier": 3
+  },
+  "CFT4": {
+    "code": "CFT4",
+    "name": "CFT4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CFT5": {
+    "code": "CFT5",
+    "name": "CFT5",
+    "race": "Cora",
+    "tier": 5
+  },
+  "CFT6": {
+    "code": "CFT6",
+    "name": "CFT6",
+    "race": "Cora",
+    "tier": 6
+  },
+  "CFT7": {
+    "code": "CFT7",
+    "name": "CFT7",
+    "race": "Cora",
+    "tier": 7
+  },
+  "CFT8": {
+    "code": "CFT8",
+    "name": "CFT8",
+    "race": "Cora",
+    "tier": 8
+  },
+  "CSB0": {
+    "code": "CSB0",
+    "name": "Specialist",
+    "race": "Cora",
+    "tier": 0
+  },
+  "CSF1": {
+    "code": "CSF1",
+    "name": "Craftsman",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CSF2": {
+    "code": "CSF2",
+    "name": "CSF2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CSS1": {
+    "code": "CSS1",
+    "name": "Artisan",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CSS2": {
+    "code": "CSS2",
+    "name": "CSS2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CSS3": {
+    "code": "CSS3",
+    "name": "CSS3",
+    "race": "Cora",
+    "tier": 3
+  },
+  "CSS4": {
+    "code": "CSS4",
+    "name": "CSS4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CST1": {
+    "code": "CST1",
+    "name": "CST1",
+    "race": "Cora",
+    "tier": 1
+  },
+  "CST2": {
+    "code": "CST2",
+    "name": "CST2",
+    "race": "Cora",
+    "tier": 2
+  },
+  "CST3": {
+    "code": "CST3",
+    "name": "CST3",
+    "race": "Cora",
+    "tier": 3
+  },
+  "CST4": {
+    "code": "CST4",
+    "name": "CST4",
+    "race": "Cora",
+    "tier": 4
+  },
+  "CST5": {
+    "code": "CST5",
+    "name": "CST5",
+    "race": "Cora",
+    "tier": 5
+  },
+  "CST6": {
+    "code": "CST6",
+    "name": "CST6",
+    "race": "Cora",
+    "tier": 6
+  },
+  "CST7": {
+    "code": "CST7",
+    "name": "CST7",
+    "race": "Cora",
+    "tier": 7
+  },
+  "CST8": {
+    "code": "CST8",
+    "name": "CST8",
+    "race": "Cora",
+    "tier": 8
+  },
+  "AWB0": {
+    "code": "AWB0",
+    "name": "Warrior",
+    "race": "Accretia",
+    "tier": 0
+  },
+  "AWF1": {
+    "code": "AWF1",
+    "name": "Destroyer",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "AWF2": {
+    "code": "AWF2",
+    "name": "Gladius",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "AWS1": {
+    "code": "AWS1",
+    "name": "Punisher",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "AWS2": {
+    "code": "AWS2",
+    "name": "Dreadnought",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "AWS3": {
+    "code": "AWS3",
+    "name": "Warder",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "AWS4": {
+    "code": "AWS4",
+    "name": "AWS4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "AWT1": {
+    "code": "AWT1",
+    "name": "AWT1",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "AWT2": {
+    "code": "AWT2",
+    "name": "AWT2",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "AWT3": {
+    "code": "AWT3",
+    "name": "AWT3",
+    "race": "Accretia",
+    "tier": 3
+  },
+  "AWT4": {
+    "code": "AWT4",
+    "name": "AWT4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "AWT5": {
+    "code": "AWT5",
+    "name": "AWT5",
+    "race": "Accretia",
+    "tier": 5
+  },
+  "AWT6": {
+    "code": "AWT6",
+    "name": "AWT6",
+    "race": "Accretia",
+    "tier": 6
+  },
+  "AWT7": {
+    "code": "AWT7",
+    "name": "AWT7",
+    "race": "Accretia",
+    "tier": 7
+  },
+  "AWT8": {
+    "code": "AWT8",
+    "name": "AWT8",
+    "race": "Accretia",
+    "tier": 8
+  },
+  "ARB0": {
+    "code": "ARB0",
+    "name": "Ranger",
+    "race": "Accretia",
+    "tier": 0
+  },
+  "ARF1": {
+    "code": "ARF1",
+    "name": "Gunner",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "ARF2": {
+    "code": "ARF2",
+    "name": "Scout",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "ARS1": {
+    "code": "ARS1",
+    "name": "Annihilator",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ARS2": {
+    "code": "ARS2",
+    "name": "Desolator",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ARS3": {
+    "code": "ARS3",
+    "name": "Infiltrator",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ARS4": {
+    "code": "ARS4",
+    "name": "ARS4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "ART1": {
+    "code": "ART1",
+    "name": "ART1",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "ART2": {
+    "code": "ART2",
+    "name": "ART2",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ART3": {
+    "code": "ART3",
+    "name": "ART3",
+    "race": "Accretia",
+    "tier": 3
+  },
+  "ART4": {
+    "code": "ART4",
+    "name": "ART4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "ART5": {
+    "code": "ART5",
+    "name": "ART5",
+    "race": "Accretia",
+    "tier": 5
+  },
+  "ART6": {
+    "code": "ART6",
+    "name": "ART6",
+    "race": "Accretia",
+    "tier": 6
+  },
+  "ART7": {
+    "code": "ART7",
+    "name": "ART7",
+    "race": "Accretia",
+    "tier": 7
+  },
+  "ART8": {
+    "code": "ART8",
+    "name": "ART8",
+    "race": "Accretia",
+    "tier": 8
+  },
+  "ASB0": {
+    "code": "ASB0",
+    "name": "Specialist",
+    "race": "Accretia",
+    "tier": 0
+  },
+  "ASF1": {
+    "code": "ASF1",
+    "name": "Engineer",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "ASF2": {
+    "code": "ASF2",
+    "name": "ASF2",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ASS1": {
+    "code": "ASS1",
+    "name": "Scientist",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ASS2": {
+    "code": "ASS2",
+    "name": "Battle Leader",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "ASS3": {
+    "code": "ASS3",
+    "name": "ASS3",
+    "race": "Accretia",
+    "tier": 3
+  },
+  "ASS4": {
+    "code": "ASS4",
+    "name": "ASS4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "AST1": {
+    "code": "AST1",
+    "name": "AST1",
+    "race": "Accretia",
+    "tier": 1
+  },
+  "AST2": {
+    "code": "AST2",
+    "name": "AST2",
+    "race": "Accretia",
+    "tier": 2
+  },
+  "AST3": {
+    "code": "AST3",
+    "name": "AST3",
+    "race": "Accretia",
+    "tier": 3
+  },
+  "AST4": {
+    "code": "AST4",
+    "name": "AST4",
+    "race": "Accretia",
+    "tier": 4
+  },
+  "AST5": {
+    "code": "AST5",
+    "name": "AST5",
+    "race": "Accretia",
+    "tier": 5
+  },
+  "AST6": {
+    "code": "AST6",
+    "name": "AST6",
+    "race": "Accretia",
+    "tier": 6
+  },
+  "AST7": {
+    "code": "AST7",
+    "name": "AST7",
+    "race": "Accretia",
+    "tier": 7
+  },
+  "AST8": {
+    "code": "AST8",
+    "name": "AST8",
+    "race": "Accretia",
+    "tier": 8
+  }
+}

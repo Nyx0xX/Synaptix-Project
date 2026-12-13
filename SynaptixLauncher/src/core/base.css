@@ -1,0 +1,24 @@
+/* Theme-agnostic reset. Colours and fonts always come from the active pack's variables. */
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--gold-dim, rgba(216, 176, 101, 0.45)) transparent; }
+html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+body {
+  background: var(--ink-900, #000); color: var(--frost-100, inherit); font-family: var(--font-tech, system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+}
+button, input, select { font: inherit; color: inherit; }
+img { -webkit-user-drag: none; }
+input { user-select: text; }
+:focus-visible { outline: 1px solid var(--gold, currentColor); outline-offset: 2px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: color-mix(in srgb, var(--ink-900, #04070d) 45%, transparent); }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--gold-dim, #8c7038) 72%, transparent);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold, #d8b065) 28%, transparent);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--gold, #d8b065); border-color: var(--gold-high, #f0d7a0); }
+::-webkit-scrollbar-corner { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}

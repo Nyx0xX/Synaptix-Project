@@ -1,0 +1,46 @@
+{
+ "name": "Schedule",
+ "files": [
+  "schedule.dat"
+ ],
+ "layout": "server",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Schedule",
+   "indexed": true,
+   "source": "database Schedule.xlsx",
+   "fields": [
+    [
+     "name",
+     "string[64]"
+    ],
+    [
+     "Hour",
+     "dword"
+    ],
+    [
+     "Minute",
+     "dword"
+    ],
+    [
+     "EventCode",
+     "dword"
+    ],
+    [
+     "EventInfo1",
+     "dword"
+    ],
+    [
+     "EventInfo2",
+     "dword"
+    ],
+    [
+     "EventInfo3",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

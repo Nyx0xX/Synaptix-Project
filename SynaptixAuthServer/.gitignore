@@ -1,0 +1,25 @@
+# Rust build outputs
+/target/
+/panel/src-tauri/target/
+
+# Node / frontend build outputs
+/panel/node_modules/
+/panel/dist/
+
+# Runtime secrets, logs, and local deployment config
+/authserver.toml
+/logs/
+/Initialize/launcher_ed25519.key
+/Initialize/firewall_rules.json
+
+discord_bot.env
+
+discord_rfo_bot.env
+
+# Backups (database dumps and source snapshots contain secrets and player data)
+/backups/
+
+# Discord bot runtime data and temp files
+/discord-bot/data/
+*.tmp
+*.corrupt

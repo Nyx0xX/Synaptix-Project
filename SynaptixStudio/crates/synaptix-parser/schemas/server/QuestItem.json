@@ -1,0 +1,29 @@
+{
+ "name": "QuestItem",
+ "files": [
+  "questitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "QuestItem",
+   "indexed": true,
+   "source": "Quest.edf/QuestItem.txt",
+   "fields": [
+    [
+     "code",
+     "string[64]"
+    ],
+    [
+     "index",
+     "dword"
+    ],
+    [
+     "name",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

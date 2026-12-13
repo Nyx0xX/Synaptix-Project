@@ -1,0 +1,1602 @@
+{
+ "name": "NDItem (RF 4.55)",
+ "files": [
+  "nditem.edf"
+ ],
+ "layout": "stream",
+ "tables": [
+  {
+   "key": 0,
+   "name": "FaceItem Names",
+   "indexed": false,
+   "source": "item.php: names of FaceItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 1,
+   "name": "UpperItem Names",
+   "indexed": false,
+   "source": "item.php: names of UpperItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 2,
+   "name": "LowerItem Names",
+   "indexed": false,
+   "source": "item.php: names of LowerItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 3,
+   "name": "GauntletItem Names",
+   "indexed": false,
+   "source": "item.php: names of GauntletItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 4,
+   "name": "ShoeItem Names",
+   "indexed": false,
+   "source": "item.php: names of ShoeItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 5,
+   "name": "HelmetItem Names",
+   "indexed": false,
+   "source": "item.php: names of HelmetItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 6,
+   "name": "WeaponItem Names",
+   "indexed": false,
+   "source": "item.php: names of WeaponItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 7,
+   "name": "ShieldItem Names",
+   "indexed": false,
+   "source": "item.php: names of ShieldItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 8,
+   "name": "CloakItem Names",
+   "indexed": false,
+   "source": "item.php: names of CloakItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 9,
+   "name": "RingItem Names",
+   "indexed": false,
+   "source": "item.php: names of RingItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 10,
+   "name": "AmuletItem Names",
+   "indexed": false,
+   "source": "item.php: names of AmuletItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 11,
+   "name": "BulletItem Names",
+   "indexed": false,
+   "source": "item.php: names of BulletItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 12,
+   "name": "MakeToolItem Names",
+   "indexed": false,
+   "source": "item.php: names of MakeToolItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 13,
+   "name": "PotionItem Names",
+   "indexed": false,
+   "source": "item.php: names of PotionItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 14,
+   "name": "BagItem Names",
+   "indexed": false,
+   "source": "item.php: names of BagItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 15,
+   "name": "BatteryItem Names",
+   "indexed": false,
+   "source": "item.php: names of BatteryItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 16,
+   "name": "OreItem Names",
+   "indexed": false,
+   "source": "item.php: names of OreItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 17,
+   "name": "ResourceItem Names",
+   "indexed": false,
+   "source": "item.php: names of ResourceItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 18,
+   "name": "ForceItem Names",
+   "indexed": false,
+   "source": "item.php: names of ForceItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 19,
+   "name": "UnitKeyItem Names",
+   "indexed": false,
+   "source": "item.php: names of UnitKeyItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 20,
+   "name": "BootyItem Names",
+   "indexed": false,
+   "source": "item.php: names of BootyItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 21,
+   "name": "MapItem Names",
+   "indexed": false,
+   "source": "item.php: names of MapItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 22,
+   "name": "TownItem Names",
+   "indexed": false,
+   "source": "item.php: names of TownItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 23,
+   "name": "BattleDungeonItem Names",
+   "indexed": false,
+   "source": "item.php: names of BattleDungeonItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 24,
+   "name": "AnimusItem Names",
+   "indexed": false,
+   "source": "item.php: names of AnimusItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 25,
+   "name": "GuardTowerItem Names",
+   "indexed": false,
+   "source": "item.php: names of GuardTowerItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 26,
+   "name": "TrapItem Names",
+   "indexed": false,
+   "source": "item.php: names of TrapItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 27,
+   "name": "SiegeKitItem Names",
+   "indexed": false,
+   "source": "item.php: names of SiegeKitItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 28,
+   "name": "TicketItem Names",
+   "indexed": false,
+   "source": "item.php: names of TicketItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 29,
+   "name": "EventItem Names",
+   "indexed": false,
+   "source": "item.php: names of EventItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 30,
+   "name": "RecoveryItem Names",
+   "indexed": false,
+   "source": "item.php: names of RecoveryItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 31,
+   "name": "BoxItem Names",
+   "indexed": false,
+   "source": "item.php: names of BoxItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 32,
+   "name": "Firecracker Names",
+   "indexed": false,
+   "source": "item.php: names of Firecracker (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 33,
+   "name": "Unmannedminer Names",
+   "indexed": false,
+   "source": "item.php: names of Unmannedminer (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 34,
+   "name": "RadarItem Names",
+   "indexed": false,
+   "source": "item.php: names of RadarItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 35,
+   "name": "NPCLinkItem Names",
+   "indexed": false,
+   "source": "item.php: names of NPCLinkItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 36,
+   "name": "CouponItem Names",
+   "indexed": false,
+   "source": "item.php: names of CouponItem (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 37,
+   "name": "UnitHead Names",
+   "indexed": false,
+   "source": "item.php: names of UnitHead (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 38,
+   "name": "UnitUpper Names",
+   "indexed": false,
+   "source": "item.php: names of UnitUpper (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 39,
+   "name": "UnitLower Names",
+   "indexed": false,
+   "source": "item.php: names of UnitLower (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 40,
+   "name": "UnitArms Names",
+   "indexed": false,
+   "source": "item.php: names of UnitArms (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 41,
+   "name": "UnitShoulder Names",
+   "indexed": false,
+   "source": "item.php: names of UnitShoulder (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 42,
+   "name": "UnitBack Names",
+   "indexed": false,
+   "source": "item.php: names of UnitBack (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 43,
+   "name": "UnitBullet Names",
+   "indexed": false,
+   "source": "item.php: names of UnitBullet (pack a64)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 44,
+   "name": "MountItem Names",
+   "indexed": false,
+   "source": "rf455 block 46 names",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 45,
+   "name": "FaceItem Desc",
+   "indexed": false,
+   "source": "item.php: 0desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 46,
+   "name": "UpperItem Desc",
+   "indexed": false,
+   "source": "item.php: 1desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 47,
+   "name": "LowerItem Desc",
+   "indexed": false,
+   "source": "item.php: 2desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 48,
+   "name": "GauntletItem Desc",
+   "indexed": false,
+   "source": "item.php: 3desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 49,
+   "name": "ShoeItem Desc",
+   "indexed": false,
+   "source": "item.php: 4desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 50,
+   "name": "HelmetItem Desc",
+   "indexed": false,
+   "source": "item.php: 5desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 51,
+   "name": "WeaponItem Desc",
+   "indexed": false,
+   "source": "item.php: 6desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 52,
+   "name": "ShieldItem Desc",
+   "indexed": false,
+   "source": "item.php: 7desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 53,
+   "name": "CloakItem Desc",
+   "indexed": false,
+   "source": "item.php: 8desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 54,
+   "name": "RingItem Desc",
+   "indexed": false,
+   "source": "item.php: 9desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 55,
+   "name": "AmuletItem Desc",
+   "indexed": false,
+   "source": "item.php: 10desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 56,
+   "name": "BulletItem Desc",
+   "indexed": false,
+   "source": "item.php: 11desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 57,
+   "name": "MakeToolItem Desc",
+   "indexed": false,
+   "source": "item.php: 12desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 58,
+   "name": "PotionItem Desc",
+   "indexed": false,
+   "source": "item.php: 13desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 59,
+   "name": "BagItem Desc",
+   "indexed": false,
+   "source": "item.php: 14desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 60,
+   "name": "BatteryItem Desc",
+   "indexed": false,
+   "source": "item.php: 15desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 61,
+   "name": "OreItem Desc",
+   "indexed": false,
+   "source": "item.php: 16desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 62,
+   "name": "ResourceItem Desc",
+   "indexed": false,
+   "source": "item.php: 17desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 63,
+   "name": "ForceItem Desc",
+   "indexed": false,
+   "source": "item.php: 18desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 64,
+   "name": "UnitKeyItem Desc",
+   "indexed": false,
+   "source": "item.php: 19desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 65,
+   "name": "BootyItem Desc",
+   "indexed": false,
+   "source": "item.php: 20desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 66,
+   "name": "MapItem Desc",
+   "indexed": false,
+   "source": "item.php: 21desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 67,
+   "name": "TownItem Desc",
+   "indexed": false,
+   "source": "item.php: 22desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 68,
+   "name": "BattleDungeonItem Desc",
+   "indexed": false,
+   "source": "item.php: 23desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 69,
+   "name": "AnimusItem Desc",
+   "indexed": false,
+   "source": "item.php: 24desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 70,
+   "name": "GuardTowerItem Desc",
+   "indexed": false,
+   "source": "item.php: 25desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 71,
+   "name": "TrapItem Desc",
+   "indexed": false,
+   "source": "item.php: 26desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 72,
+   "name": "SiegeKitItem Desc",
+   "indexed": false,
+   "source": "item.php: 27desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 73,
+   "name": "TicketItem Desc",
+   "indexed": false,
+   "source": "item.php: 28desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 74,
+   "name": "EventItem Desc",
+   "indexed": false,
+   "source": "item.php: 29desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 75,
+   "name": "RecoveryItem Desc",
+   "indexed": false,
+   "source": "item.php: 30desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 76,
+   "name": "BoxItem Desc",
+   "indexed": false,
+   "source": "item.php: 31desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 77,
+   "name": "Firecracker Desc",
+   "indexed": false,
+   "source": "item.php: 32desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 78,
+   "name": "Unmannedminer Desc",
+   "indexed": false,
+   "source": "item.php: 33desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 79,
+   "name": "RadarItem Desc",
+   "indexed": false,
+   "source": "item.php: 34desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 80,
+   "name": "NPCLinkItem Desc",
+   "indexed": false,
+   "source": "item.php: 35desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 81,
+   "name": "CouponItem Desc",
+   "indexed": false,
+   "source": "item.php: 36desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 82,
+   "name": "UnitHead Desc",
+   "indexed": false,
+   "source": "item.php: 37desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 83,
+   "name": "UnitUpper Desc",
+   "indexed": false,
+   "source": "item.php: 38desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 84,
+   "name": "UnitLower Desc",
+   "indexed": false,
+   "source": "item.php: 39desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 85,
+   "name": "UnitArms Desc",
+   "indexed": false,
+   "source": "item.php: 40desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 86,
+   "name": "UnitShoulder Desc",
+   "indexed": false,
+   "source": "item.php: 41desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 87,
+   "name": "UnitBack Desc",
+   "indexed": false,
+   "source": "item.php: 42desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 88,
+   "name": "UnitBullet Desc",
+   "indexed": false,
+   "source": "item.php: 43desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 89,
+   "name": "ItemMakeData Desc",
+   "indexed": false,
+   "source": "item.php: 44desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 90,
+   "name": "ItemCombineData Desc",
+   "indexed": false,
+   "source": "item.php: 45desc.txt (index, 0, len, text)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 91,
+   "name": "MountItem Desc",
+   "indexed": false,
+   "source": "rf455 block 46 desc",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  },
+  {
+   "key": 92,
+   "name": "Dungeon Desc",
+   "indexed": false,
+   "source": "item.php: dungeon.txt",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  }
+ ]
+}

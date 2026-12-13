@@ -1,0 +1,69 @@
+{
+ "name": "MonsterCharacterAI",
+ "files": [
+  "monstercharacterai.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "MonsterCharacterAI",
+   "indexed": true,
+   "source": "Character.edf/MonsterCharacterAI.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "SpAttType",
+     "dword"
+    ],
+    [
+     "SpAttCode",
+     "string[64]"
+    ],
+    [
+     "AttLv",
+     "dword"
+    ],
+    [
+     "SpRange",
+     "float"
+    ],
+    [
+     "MotiveCond",
+     "dword"
+    ],
+    [
+     "MotiveVal",
+     "dword"
+    ],
+    [
+     "MotExcepCond",
+     "dword"
+    ],
+    [
+     "MotExcepVal",
+     "dword"
+    ],
+    [
+     "MotiveTime",
+     "dword"
+    ],
+    [
+     "DstType",
+     "dword"
+    ],
+    [
+     "LimitCount",
+     "dword"
+    ],
+    [
+     "Probability",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

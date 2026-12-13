@@ -1,0 +1,33 @@
+{
+ "name": "TimerItem",
+ "files": [
+  "timeritem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "TimerItem",
+   "indexed": true,
+   "source": "ItemTimer.edf/TimerItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Item",
+     "string[64]"
+    ],
+    [
+     "Type",
+     "dword"
+    ],
+    [
+     "Time",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

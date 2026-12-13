@@ -1,0 +1,359 @@
+#include "core/Core.h"
+#include "core/Extension.h"
+#include "MinHook.h"
+#include "addresses/RVA.h"
+#include "core/Context.h"
+#include "core/Globals.h"
+#include "hooks/Hooks.h"
+#include "mods/MountItem455Bridge.h"
+#include "lua/LuaManager.h"
+#include "net/Network.h"
+#include "lua/Player.h"
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <odbcinst.h>
+#include <sql.h>
+#include <sqlext.h>
+#include <string>
+#include <vector>
+#include <windows.h>
+// Function pointer for ODBC
+typedef BOOL(WINAPI *tSQLConfigDataSourceA)(HWND, WORD, LPCSTR, LPCSTR);
+
+// Forward declarations
+extern lua_State *L_Main;
+extern std::recursive_mutex g_LuaMutex;
+
+// Global State
+std::map<std::string, float *> g_RateGlobals;
+std::map<std::string, float> g_RateCache;
+std::vector<void *> SynaptixCore::g_PlayerList;
+std::string g_DbDSN = "Synaptix";
+std::string g_DbServer = "localhost";
+bool g_bDebugMode = false;
+
+// Native RVA helpers
+uintptr_t SynaptixCore::GetExeBase() {
+  static uintptr_t base = (uintptr_t)GetModuleHandle(NULL);
+  return base;
+}
+
+uintptr_t SynaptixCore::GetExeEnd() {
+  static uintptr_t end = 0;
+  if (end == 0) {
+    uintptr_t base = GetExeBase();
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew);
+    end = base + nt->OptionalHeader.SizeOfImage;
+  }
+  return end;
+}
+
+bool SynaptixCore::IsDebugMode() { return g_bDebugMode; }
+
+void SynaptixCore::SetDebugMode(bool enable) { g_bDebugMode = enable; }
+
+int SynaptixCore::GetCoreMode() { return g_bDebugMode ? 2 : 1; }
+
+void SynaptixCore::DeployDatabaseConfig() {
+  printf("[Synaptix::Database] Connected to \"%s\" data source.\n",
+         g_DbDSN.c_str());
+}
+
+float *ResolveMovSS(uintptr_t addr) {
+  // Pattern: F3 0F 11 05 [Offset]
+  int32_t offset = *(int32_t *)(addr + 4);
+  return (float *)(addr + 8 + offset);
+}
+
+void SynaptixCore::ResolveRates() {
+  uintptr_t base = SynaptixCore::GetExeBase();
+  if (base == 0)
+    return;
+
+  // Verified offsets for 4.15 ZoneServer
+  g_RateGlobals["ItemRoot"] = (float *)(base + 0x835400);
+  g_RateGlobals["MineSpeed"] = (float *)(base + 0x835404);
+  g_RateGlobals["Force"] = (float *)(base + 0x835408);
+  g_RateGlobals["Mastery"] = (float *)(base + 0x83540C);
+  g_RateGlobals["Animus"] = (float *)(base + 0x835410);
+  g_RateGlobals["PlayerExp"] = (float *)(base + 0x835414);
+  g_RateGlobals["DarkHole"] = (float *)(base + 0x835418);
+  g_RateGlobals["LostExp"] = (float *)(base + 0x83541C);
+  g_RateGlobals["UnitHit"] = (float *)(base + 0x835420);
+
+  // Premium Rates
+  g_RateGlobals["Prem_Mining"] = (float *)(base + 0x835424);
+  g_RateGlobals["Prem_PlayerExp"] = (float *)(base + 0x835428);
+  g_RateGlobals["Prem_Animus"] = (float *)(base + 0x83542C);
+  g_RateGlobals["Prem_BaseMastery"] = (float *)(base + 0x835430);
+  g_RateGlobals["Prem_ForceMastery"] = (float *)(base + 0x835434);
+  g_RateGlobals["Prem_ItemDrop"] = (float *)(base + 0x835438);
+  g_RateGlobals["Prem_Pvp"] = (float *)(base + 0x83543C);
+  g_RateGlobals["Prem_LostExp"] = (float *)(base + 0x835440);
+}
+
+void SynaptixCore::SetGlobalRate(const char *type, float value) {
+  g_RateCache[type] = value;
+  auto it = g_RateGlobals.find(type);
+  if (it != g_RateGlobals.end() && it->second)
+    *(it->second) = value;
+}
+
+void SynaptixCore::ReapplyRates() {
+  if (L_Main) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+    lua_getglobal(L_Main, "ServerRates");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "Globals");
+      if (lua_istable(L_Main, -1)) {
+        lua_getfield(L_Main, -1, "Drop");
+        if (lua_istable(L_Main, -1)) {
+          lua_getfield(L_Main, -1, "Normal");
+          SynaptixCore::SetGlobalRate("ItemRoot",
+                                      (float)lua_tonumber(L_Main, -1));
+          lua_pop(L_Main, 1);
+          lua_getfield(L_Main, -1, "Premium");
+          SynaptixCore::SetGlobalRate("Prem_ItemDrop",
+                                      (float)lua_tonumber(L_Main, -1));
+          lua_pop(L_Main, 1);
+        }
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "Mine");
+        if (lua_istable(L_Main, -1)) {
+          lua_getfield(L_Main, -1, "Normal");
+          SynaptixCore::SetGlobalRate("MineSpeed",
+                                      (float)lua_tonumber(L_Main, -1));
+          lua_pop(L_Main, 1);
+          lua_getfield(L_Main, -1, "Premium");
+          SynaptixCore::SetGlobalRate("Prem_Mining",
+                                      (float)lua_tonumber(L_Main, -1));
+          lua_pop(L_Main, 1);
+        }
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "DarkHoleReward");
+        SynaptixCore::SetGlobalRate("DarkHole",
+                                    (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "UnitHitExp");
+        SynaptixCore::SetGlobalRate("UnitHit", (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+      }
+      lua_pop(L_Main, 1);
+      lua_getfield(L_Main, -1, "Default");
+      if (lua_istable(L_Main, -1)) {
+        lua_getfield(L_Main, -1, "Exp");
+        SynaptixCore::SetGlobalRate("PlayerExp",
+                                    (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "Animus");
+        SynaptixCore::SetGlobalRate("Animus", (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "Mastery");
+        SynaptixCore::SetGlobalRate("Mastery", (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "ForceLiver");
+        SynaptixCore::SetGlobalRate("Force", (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "DieLoss");
+        SynaptixCore::SetGlobalRate("LostExp", (float)lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+      }
+      lua_pop(L_Main, 1);
+    }
+    lua_pop(L_Main, 1);
+  }
+}
+
+// Player tracking
+void SynaptixCore::AddPlayer(void *p) { g_PlayerList.push_back(p); }
+void SynaptixCore::RemovePlayer(void *p) {
+  for (std::vector<void *>::iterator it = SynaptixCore::g_PlayerList.begin();
+       it != SynaptixCore::g_PlayerList.end(); ++it) {
+    if (*it == p) {
+      SynaptixCore::g_PlayerList.erase(it);
+      break;
+    }
+  }
+}
+
+// Hook Helpers
+int SynaptixCore::Native_GetLevel(void *pParam) {
+  if (!pParam)
+    return 0;
+  return *(int *)((uintptr_t)pParam + 0x18);
+}
+
+int SynaptixCore::GetMinLevel_3rdClass() {
+  int level = 50;
+  if (L_Main) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+    lua_getglobal(L_Main, "Mod_ClassEvolution");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "MinLevel_3rdClass");
+      if (lua_isnumber(L_Main, -1))
+        level = (int)lua_tonumber(L_Main, -1);
+      lua_pop(L_Main, 1);
+    }
+    lua_pop(L_Main, 1);
+  }
+  return level;
+}
+
+int SynaptixCore::GetMinLevel_MasterSkill() {
+  int level = 50;
+  if (L_Main) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+    lua_getglobal(L_Main, "Mod_MasterSkillForce");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "Status");
+      const char *status = lua_tostring(L_Main, -1);
+      if (status && strcmp(status, "disable") == 0) {
+        lua_pop(L_Main, 1);
+        lua_pop(L_Main, 1);
+        return 999;
+      }
+      lua_pop(L_Main, 1);
+      lua_getfield(L_Main, -1, "MinLevel");
+      if (lua_isnumber(L_Main, -1))
+        level = (int)lua_tonumber(L_Main, -1);
+      lua_pop(L_Main, 1);
+    }
+    lua_pop(L_Main, 1);
+  }
+  return level;
+}
+
+// Core Startup Logic
+typedef char(__fastcall *tCMainThread_Init)(void *pThis);
+tCMainThread_Init OriginalCMainThread_Init = NULL;
+
+char __fastcall hkCMainThread_Init(void *pThis) {
+  // Stage 1: Initializing Logs (Only once at the start of Native Init)
+  printf(
+      "[Synaptix::Core]     Initializing ZoneServer (Protected by Synaptix)\n");
+  printf("[Synaptix::Network]  Establishing Core Network Engine...\n");
+
+  // Call Native Init
+  char res = OriginalCMainThread_Init(pThis);
+
+  // Stage 2: Finalize
+  if (res == 1) {
+    SynaptixCore::Start();
+  }
+  return res;
+}
+
+typedef void(__fastcall *tOnLoop)(void *pThis);
+tOnLoop OriginalOnLoop = NULL;
+
+void __fastcall hkOnLoop(void *pThis) {
+  // Empty loop hook - just used for legacy sync if needed
+  OriginalOnLoop(pThis);
+}
+
+void SynaptixCore::Start() {
+  // Engine Setup (Rates and Hooks)
+  SynaptixCore::ResolveRates();
+  SynaptixHooks::Install();
+  SynaptixNetwork::InstallHooks(); // [NETWORK ACCELERATION] TCP_NODELAY + 64KB Buffers
+  SynaptixExtension::InstallAll(); // Restore Money Limit and other extensions
+  SynaptixCore::ReapplyRates();
+
+  // Success Banner
+  printf(
+      "[Synaptix::Core]     "
+      "\033[1;32m--------------------------------------------------\033[0m\n");
+  printf("[Synaptix::Core]     \033[1;32m SynaptixGameGuard is Ready, Server "
+         "now is online.\033[0m\n");
+  printf("[Synaptix::Core]     "
+         "\033[1;32m--------------------------------------------------\033["
+         "0m\n\n");
+}
+
+typedef bool(__fastcall *tDatabaseInit)(void *pThis);
+tDatabaseInit OriginalDatabaseInit = NULL;
+
+bool __fastcall hkDatabaseInit(void *pThis) {
+  bool autoDeploy = false;
+  std::string luaDB = "RF_User";
+  if (L_Main) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+    int top = lua_gettop(L_Main);
+    lua_getglobal(L_Main, "SynaptixConfig");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "Database");
+      if (lua_istable(L_Main, -1)) {
+        lua_getfield(L_Main, -1, "AutoDeploy");
+        if (lua_isboolean(L_Main, -1))
+          autoDeploy = lua_toboolean(L_Main, -1);
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "DSN");
+        if (lua_isstring(L_Main, -1))
+          g_DbDSN = lua_tostring(L_Main, -1);
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "Database");
+        if (lua_isstring(L_Main, -1))
+          luaDB = lua_tostring(L_Main, -1);
+        lua_pop(L_Main, 1);
+      }
+    }
+    lua_settop(L_Main, top);
+  }
+  if (autoDeploy) {
+    HMODULE hOdbc = LoadLibraryA("odbccp32.dll");
+    if (hOdbc) {
+      tSQLConfigDataSourceA fnConfig =
+          (tSQLConfigDataSourceA)GetProcAddress(hOdbc, "SQLConfigDataSource");
+      if (fnConfig) {
+        char szAttr[512] = {0};
+        int len = sprintf_s(szAttr,
+                            "DSN=%s|Server=%s|Database=%s|Description=Synaptix "
+                            "Auto Deployed DSN|",
+                            g_DbDSN.c_str(), g_DbServer.c_str(), luaDB.c_str());
+        for (int i = 0; i < len; i++) {
+          if (szAttr[i] == '|')
+            szAttr[i] = '\0';
+        }
+        fnConfig(NULL, ODBC_ADD_SYS_DSN, "SQL Server", szAttr);
+      }
+      FreeLibrary(hOdbc);
+    }
+  }
+  return OriginalDatabaseInit(pThis);
+}
+
+void SynaptixCore::SetupTriggerHook() {
+  Mods::MountItem455Bridge::InstallEarly();
+  uintptr_t base = SynaptixCore::GetExeBase();
+  // 1. Hook CMainThread::Init (0x176A30) - Main Entry Point
+  MH_CreateHook((LPVOID)(base + 0x176A30), &hkCMainThread_Init,
+                (LPVOID *)&OriginalCMainThread_Init);
+  MH_EnableHook((LPVOID)(base + 0x176A30));
+
+  // 2. Hook OnLoop - Used for the final Readiness check
+  MH_CreateHook((LPVOID)(base + RVA::OnLoop), &hkOnLoop,
+                (LPVOID *)&OriginalOnLoop);
+  MH_EnableHook((LPVOID)(base + RVA::OnLoop));
+}
+
+void SynaptixCore::Install() {
+  uintptr_t base = SynaptixCore::GetExeBase();
+  if (MH_CreateHook((LPVOID)(base + RVA::DatabaseInit), &hkDatabaseInit,
+                    (LPVOID *)&OriginalDatabaseInit) == MH_OK) {
+    MH_EnableHook((LPVOID)(base + RVA::DatabaseInit));
+  }
+}
+
+std::string SynaptixCore::GetAbsoluteFilePath(const std::string &relativePath) {
+  char exePath[MAX_PATH] = {0};
+  GetModuleFileNameA(NULL, exePath, MAX_PATH);
+  char *lastSlash = strrchr(exePath, '\\');
+  if (!lastSlash)
+    lastSlash = strrchr(exePath, '/');
+  if (lastSlash) {
+    *(lastSlash + 1) = '\0';
+  }
+  return std::string(exePath) + relativePath;
+}

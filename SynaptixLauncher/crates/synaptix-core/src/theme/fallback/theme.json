@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "bundled-default",
+  "episode": 0,
+  "name": "Bundled Default",
+  "shell": "ether-classic",
+  "window": { "width": 1280, "height": 720, "minWidth": 1024, "minHeight": 600, "resizable": true },
+  "stylesheets": [],
+  "fonts": [],
+  "assets": {},
+  "copy": "copy.json",
+  "features": { "particles": false, "shimmer": false, "video": false }
+}

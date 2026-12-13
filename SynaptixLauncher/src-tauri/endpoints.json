@@ -1,0 +1,11 @@
+{
+  "login_ip": "127.0.0.1",
+  "login_port": 10001,
+  "world_override": true,
+  "world_ip": "127.0.0.1",
+  "world_port": 27780,
+  "nation": "PH",
+  "remote_url": "http://127.0.0.1:28080/launcher/remote.json",
+  "patch_url": "http://127.0.0.1:28080/patches",
+  "patch_required": false
+}

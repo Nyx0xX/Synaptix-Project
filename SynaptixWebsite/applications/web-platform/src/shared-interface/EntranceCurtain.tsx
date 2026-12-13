@@ -1,0 +1,140 @@
+import React from 'react';
+
+export interface EntranceCurtainProps {
+  progress: number;
+  stageLabel: string;
+  loreLine: string;
+  ready: boolean;
+  entered: boolean;
+  failedMessage: string | null;
+  audioEnabled: boolean;
+  onEnter: () => void;
+  onToggleAudio: () => void;
+  onRetry: () => void;
+}
+
+export function EntranceCurtain({
+  progress,
+  stageLabel,
+  loreLine,
+  ready,
+  entered,
+  failedMessage,
+  audioEnabled,
+  onEnter,
+  onToggleAudio,
+  onRetry,
+}: EntranceCurtainProps): React.ReactElement {
+  const clampedPct = Math.max(0, Math.min(100, Math.round(progress)));
+
+  return (
+    <div
+      id="curtain"
+      className={entered ? 'done' : ''}
+      aria-busy={!ready && !failedMessage}
+      aria-label="Enter Ether of Heaven"
+    >
+      <div className="curtain-inner">
+        <svg
+          className="curtain-sigil"
+          viewBox="0 0 100 100"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <g className="orbit">
+            <circle cx="50" cy="50" r="44" strokeWidth=".7" opacity=".3" strokeDasharray="3 7" />
+          </g>
+          <g className="orbit-r">
+            <circle
+              cx="50"
+              cy="50"
+              r="35"
+              strokeWidth=".7"
+              opacity=".45"
+              strokeDasharray="26 10"
+            />
+          </g>
+          <path
+            d="M50 12l8.6 23.4L82 50l-23.4 8.6L50 88l-8.6-29.4L18 50l23.4-14.6z"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="50" r="6" fill="currentColor" stroke="none" opacity=".9" />
+        </svg>
+
+        <p className="curtain-brand">Reforged Faith Online</p>
+        <h2 className="curtain-title">ETHER OF HEAVEN</h2>
+        <p className="curtain-sub">Stratospheric Platform · 10,420 metres above Planet Novus</p>
+
+        <div
+          className="loadbar"
+          id="loadProgress"
+          role="progressbar"
+          aria-label="Scene preparation"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={clampedPct}
+        >
+          <i id="loadFill" style={{ width: `${clampedPct}%` }} />
+        </div>
+
+        <div className="load-meta">
+          <span id="loadStage" role="status" aria-live="polite">
+            {failedMessage ? 'Unable to enter Ether' : stageLabel}
+          </span>
+          <b id="loadPct">{clampedPct}%</b>
+        </div>
+
+        <p id="loadLore">{failedMessage || loreLine}</p>
+
+        <div className="enter-wrap">
+          <button
+            type="button"
+            className={`cta${ready && !failedMessage ? ' show' : ''}`}
+            id="enterBtn"
+            disabled={!ready || Boolean(failedMessage)}
+            aria-disabled={!ready || Boolean(failedMessage)}
+            onClick={onEnter}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="13"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path
+                d="M5 12h14M13 6l6 6-6 6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Enter</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="gateway-audio"
+          id="gatewayAudio"
+          aria-pressed={audioEnabled}
+          onClick={onToggleAudio}
+        >
+          Ambient sound · {audioEnabled ? 'On' : 'Off'}
+        </button>
+
+        <button
+          type="button"
+          className="cta"
+          id="retryBtn"
+          hidden={!failedMessage}
+          onClick={onRetry}
+        >
+          Retry loading
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/synaptix-core",
+    "crates/synaptix-parser",
+    "crates/synaptix-sprite",
+    "crates/synaptix-studio",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

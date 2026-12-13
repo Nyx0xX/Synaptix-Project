@@ -1,0 +1,125 @@
+{
+ "name": "BoxItem",
+ "files": [
+  "boxitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "BoxItem",
+   "indexed": true,
+   "source": "Item.edf/31_BoxItem/BoxItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "FixPart",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "LvLim",
+     "dword"
+    ],
+    [
+     "ClassGradeLim",
+     "dword"
+    ],
+    [
+     "UpLvLim",
+     "dword"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNormAcc",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ],
+    [
+     "IsCash",
+     "dword"
+    ],
+    [
+     "IsUsePCCash",
+     "dword"
+    ],
+    [
+     "IsTime",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

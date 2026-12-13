@@ -1,0 +1,16 @@
+/* Minimal Episode 1 tokens compiled into the binary; no fonts or art. */
+:root {
+  --ink-900: #04070d; --ink-800: #070c15; --ink-700: #0b1220; --ink-600: #101a2b;
+  --glass: rgba(7, 12, 21, 0.52); --glass-deep: rgba(7, 12, 21, 0.74);
+  --rule: rgba(238, 245, 253, 0.13); --rule-strong: rgba(238, 245, 253, 0.26);
+  --frost-100: #eef5fd; --frost-200: #cfdeef; --frost-400: #8ea6c2; --frost-600: #5a7390;
+  --gold: #d8b065; --gold-high: #f0d7a0; --gold-dim: #8c7038; --ice: #8fc9ea; --violet: #a98fd4;
+  --status-ok: #7fd6a4; --status-warn: #e0b25a; --status-err: #e07a86;
+  --faction-bellato: #e3c27a; --faction-cora: #a98fd4; --faction-accretia: #d9606c;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-lore: Georgia, "Times New Roman", serif;
+  --font-tech: "Segoe UI", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.18s; --dur-base: 0.45s; --dur-slow: 1.2s;
+  --radius: 2px; --chamfer: 10px; --blur: 14px;
+}

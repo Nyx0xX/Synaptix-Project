@@ -1,0 +1,19 @@
+{
+  "theme": "ether-of-heaven",
+  "news": [
+    {
+      "tag": "Launcher",
+      "date": "2026-11-14",
+      "title": "New launcher",
+      "body": "The launcher has been rebuilt: signed news and patches, saved login and in-launcher settings."
+    }
+  ],
+  "gates": [],
+  "website_url": null,
+  "discord_url": "https://discord.com/invite/gQM3JyNbcU",
+  "support_url": "https://discord.com/invite/gQM3JyNbcU",
+  "register_url": null,
+  "forgot_url": null,
+  "race_online_url": null,
+  "patch_url": null
+}

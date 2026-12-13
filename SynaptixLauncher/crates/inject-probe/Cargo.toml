@@ -1,0 +1,10 @@
+[package]
+name = "inject-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Harmless DLL for testing the launcher's injection path; never shipped.
+[lib]
+crate-type = ["cdylib"]

@@ -1,0 +1,30 @@
+{
+ "name": "MsgEvent (AoP)",
+ "files": [
+  "msgevent.edf"
+ ],
+ "layout": "chain",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "MsgEvent",
+   "indexed": false,
+   "source": "MsgEvent.xlsx Data",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Unk",
+     "dword"
+    ],
+    [
+     "Message",
+     "string[2560]"
+    ]
+   ]
+  }
+ ]
+}

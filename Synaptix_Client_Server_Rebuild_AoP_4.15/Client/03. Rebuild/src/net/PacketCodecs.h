@@ -1,0 +1,18 @@
+#pragma once
+
+#include "net/codecs/CodecsAuthWorld.h"
+#include "net/codecs/CodecsCombat.h"
+#include "net/codecs/CodecsEconomy.h"
+#include "net/codecs/CodecsSocial.h"
+#include "net/codecs/CodecsEndgame.h"
+#include "net/codecs/CodecsWave3Core.h"
+#include "net/codecs/CodecsWave3Economy.h"
+#include "net/codecs/CodecsWave3WarParty.h"
+#include "net/codecs/CodecsWave4.h"
+#include "net/codecs/CodecsWave7.h"
+#include "net/codecs/CodecsWave8.h"
+#include "net/codecs/CodecsWave9.h"
+#include "net/codecs/CodecsWave10.h"
+#include "net/codecs/CodecsWave11.h"
+#include "net/codecs/ServerErrorsWave8.h"
+#include "net/codecs/ServerErrorsWave10.h"

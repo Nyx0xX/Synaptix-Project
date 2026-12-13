@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Reforged Faith Launcher",
+  "mainBinaryName": "SynaptixLauncher",
+  "version": "0.5.2",
+  "identifier": "online.reforgedfaith.launcher",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:5174",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Reforged Faith Online",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 1024,
+        "minHeight": 600,
+        "decorations": false,
+        "resizable": true,
+        "center": true,
+        "visible": false,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' http://theme.localhost theme:; img-src 'self' data: http://theme.localhost theme:; font-src 'self' http://theme.localhost theme:; media-src http://theme.localhost theme:; connect-src ipc: http://ipc.localhost http://theme.localhost theme:; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' http://theme.localhost theme:; img-src 'self' data: http://theme.localhost theme:; font-src 'self' http://theme.localhost theme:; media-src http://theme.localhost theme:; connect-src ipc: http://ipc.localhost http://theme.localhost theme: ws://127.0.0.1:5174 http://127.0.0.1:5174; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

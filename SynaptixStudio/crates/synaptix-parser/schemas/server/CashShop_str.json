@@ -1,0 +1,58 @@
+{
+ "name": "CashShop_str",
+ "files": [
+  "cashshop_str.dat"
+ ],
+ "layout": "server",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "CashShop_str",
+   "indexed": true,
+   "source": "AoP cashshop_str.dat (row 104 B)",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Value1",
+     "dword"
+    ],
+    [
+     "Value2",
+     "dword"
+    ],
+    [
+     "Value3",
+     "dword"
+    ],
+    [
+     "Value4",
+     "dword"
+    ],
+    [
+     "Value5",
+     "dword"
+    ],
+    [
+     "Value6",
+     "dword"
+    ],
+    [
+     "Value7",
+     "dword"
+    ],
+    [
+     "Value8",
+     "dword"
+    ],
+    [
+     "Value9",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

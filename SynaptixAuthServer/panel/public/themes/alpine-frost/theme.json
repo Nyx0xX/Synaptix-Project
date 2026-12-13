@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "alpine-frost",
+  "version": "1.0",
+  "episode": 1,
+  "name": "Alpine Frost",
+  "description": "Episode 1 light variant: glacial plates, slate type, and burnished brass.",
+  "colorScheme": "light",
+  "stylesheets": ["tokens.css", "theme.css"],
+  "fonts": [
+    { "family": "Cinzel", "file": "fonts/Cinzel.woff2", "weight": "400 900" },
+    { "family": "Space Grotesk", "file": "fonts/SpaceGrotesk.woff2", "weight": "300 700" },
+    { "family": "Cormorant Garamond", "file": "fonts/CormorantGaramond.woff2", "weight": "300 700" },
+    { "family": "Cormorant Garamond", "file": "fonts/CormorantGaramond-Italic.woff2", "weight": "300 700", "style": "italic" }
+  ],
+  "assets": { "crest": "assets/crest.svg" },
+  "features": { "shimmer": false, "subtleGlow": false }
+}

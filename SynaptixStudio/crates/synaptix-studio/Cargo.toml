@@ -1,0 +1,21 @@
+[package]
+name = "synaptix-studio"
+version = "3.0.0"
+edition = "2021"
+
+[[bin]]
+name = "synaptix-studio"
+path = "src/main.rs"
+
+[dependencies]
+arboard = "3"
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "clipboard", "links"] }
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "ico"] }
+rayon = "1.12"
+rfd = { version = "0.18", default-features = false }
+synaptix-core = { path = "../synaptix-core" }
+synaptix-parser = { path = "../synaptix-parser" }
+synaptix-sprite = { path = "../synaptix-sprite" }
+
+[build-dependencies]
+winresource = "0.1"

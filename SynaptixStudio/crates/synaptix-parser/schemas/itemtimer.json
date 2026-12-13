@@ -1,0 +1,34 @@
+{
+ "name": "ItemTimer",
+ "files": [
+  "itemtimer.dat",
+  "itemtimer.edf"
+ ],
+ "layout": "chain",
+ "tables": [
+  {
+   "key": 0,
+   "name": "ItemTimer",
+   "indexed": true,
+   "source": "ItemTimer.edf/ItemTimer.txt",
+   "fields": [
+    [
+     "Code",
+     "clcode"
+    ],
+    [
+     "Item",
+     "store"
+    ],
+    [
+     "Type",
+     "dword"
+    ],
+    [
+     "Time",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

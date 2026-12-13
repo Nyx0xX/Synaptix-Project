@@ -1,0 +1,105 @@
+{
+ "name": "forCeItem",
+ "files": [
+  "forceitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "forCeItem",
+   "indexed": true,
+   "source": "Item.edf/18_ForceItem/forCeItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "FixPart",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "ForceKey",
+     "string[64]"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNormAcc",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

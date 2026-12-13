@@ -1,0 +1,22 @@
+{
+ "name": "NDItemCash (AoP)",
+ "files": [
+  "nditemcash.edf"
+ ],
+ "layout": "chain",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "CashShop Prices",
+   "indexed": false,
+   "source": "one price per itemcash.edf row, per language (CashShop.xlsx CsPrice)",
+   "fields": [
+    [
+     "CsPrice",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

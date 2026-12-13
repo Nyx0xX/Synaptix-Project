@@ -1,0 +1,11 @@
+[package]
+name = "synaptix-sprite"
+version = "3.0.0"
+edition = "2021"
+
+[dependencies]
+byteorder = "1.5"
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "ico", "jpeg", "webp"] }
+rayon = "1.12"
+texpresso = { version = "2.0.2", features = ["rayon"] }
+thiserror = "2"

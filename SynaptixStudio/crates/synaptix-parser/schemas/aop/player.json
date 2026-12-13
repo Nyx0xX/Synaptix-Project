@@ -1,0 +1,62 @@
+{
+ "name": "Player (AoP, legacy)",
+ "files": [
+  "player.edf"
+ ],
+ "layout": "server",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Player",
+   "indexed": true,
+   "source": "en-ph/Player.edf (2004); database PlayerCharacter.xlsx",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "RaceCode",
+     "dword"
+    ],
+    [
+     "SexCode",
+     "dword"
+    ],
+    [
+     "MoveWalkRate",
+     "float"
+    ],
+    [
+     "MoveRunRate",
+     "float"
+    ],
+    [
+     "Height",
+     "float"
+    ],
+    [
+     "Width",
+     "float"
+    ],
+    [
+     "AttackRange",
+     "float"
+    ],
+    [
+     "DefGap",
+     "float"
+    ],
+    [
+     "DefFacing",
+     "float"
+    ]
+   ]
+  }
+ ]
+}

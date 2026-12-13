@@ -1,0 +1,125 @@
+{
+ "name": "RecoveryItem",
+ "files": [
+  "recoveryitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "RecoveryItem",
+   "indexed": true,
+   "source": "Item.edf/30_RecoveryItem/RecoveryItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "FixPart",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "LvLim",
+     "dword"
+    ],
+    [
+     "UpLvLim",
+     "dword"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "MinRec",
+     "dword"
+    ],
+    [
+     "MaxRec",
+     "dword"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNormAcc",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ],
+    [
+     "IsCash",
+     "dword"
+    ],
+    [
+     "IsTime",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

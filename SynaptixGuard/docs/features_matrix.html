@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Synaptix Guard & Engine — Matriks Fitur, Mod, Fix & Performa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #07090e;
+      --bg-panel: #0d1118;
+      --bg-surface: #131924;
+      --bg-surface-hover: #182232;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-cyan: rgba(0, 169, 157, 0.35);
+      --border-cyan-glow: rgba(0, 169, 157, 0.6);
+      
+      --synaptix-teal: #00a99d;
+      --synaptix-aqua: #80ffff;
+      --synaptix-glow: rgba(0, 169, 157, 0.25);
+      
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      
+      --badge-perf-bg: rgba(168, 85, 247, 0.15);
+      --badge-perf-text: #c084fc;
+      --badge-perf-border: rgba(168, 85, 247, 0.35);
+      
+      --badge-fix-bg: rgba(245, 158, 11, 0.15);
+      --badge-fix-text: #fbbf24;
+      --badge-fix-border: rgba(245, 158, 11, 0.35);
+      
+      --badge-feat-bg: rgba(34, 197, 94, 0.15);
+      --badge-feat-text: #4ade80;
+      --badge-feat-border: rgba(34, 197, 94, 0.35);
+
+      --badge-mod-bg: rgba(6, 182, 212, 0.15);
+      --badge-mod-text: #38bdf8;
+      --badge-mod-border: rgba(6, 182, 212, 0.35);
+
+      --badge-plan-bg: rgba(99, 102, 241, 0.15);
+      --badge-plan-text: #a5b4fc;
+      --badge-plan-border: rgba(99, 102, 241, 0.35);
+
+      --badge-client-bg: rgba(14, 165, 233, 0.12);
+      --badge-client-text: #7dd3fc;
+      --badge-server-bg: rgba(236, 72, 153, 0.12);
+      --badge-server-text: #f472b6;
+      --badge-db-bg: rgba(234, 179, 8, 0.12);
+      --badge-db-text: #fde047;
+      --badge-devops-bg: rgba(139, 92, 246, 0.12);
+      --badge-devops-text: #c4b5fd;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-void);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      line-height: 1.5;
+      padding: 2.5rem 1.5rem 4rem 1.5rem;
+      background-image: 
+        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 169, 157, 0.15), transparent 70%),
+        radial-gradient(ellipse 60% 40% at 85% 10%, rgba(128, 255, 255, 0.05), transparent 60%);
+      background-attachment: fixed;
+    }
+
+    .container {
+      max-width: 1560px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 1.75rem;
+      position: relative;
+    }
+
+    .brand-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--synaptix-teal);
+      background: rgba(0, 169, 157, 0.1);
+      border: 1px solid rgba(0, 169, 157, 0.3);
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      margin-bottom: 0.75rem;
+    }
+
+    .brand-eyebrow::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--synaptix-aqua);
+      box-shadow: 0 0 8px var(--synaptix-aqua);
+      animation: pulse 2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.5rem;
+    }
+
+    h1 span.gradient {
+      background: linear-gradient(135deg, var(--synaptix-teal) 0%, var(--synaptix-aqua) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 30px rgba(0, 169, 157, 0.3);
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      max-width: 900px;
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .stat-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 1.25rem 1.25rem;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.25s ease;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-cyan);
+      box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+    }
+
+    .stat-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--card-color, var(--synaptix-teal)), transparent);
+      opacity: 0.8;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .stat-value {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .stat-desc {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      margin-top: 0.35rem;
+    }
+
+    /* Filter & Controls */
+    .controls-wrapper {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 280px;
+      position: relative;
+    }
+
+    .search-input {
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 0.65rem 1rem 0.65rem 2.5rem;
+      color: var(--text-primary);
+      font-size: 0.875rem;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--synaptix-teal);
+      box-shadow: 0 0 0 3px rgba(0, 169, 157, 0.2);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 0.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .chip-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.775rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+    }
+
+    .chip-btn:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .chip-btn.active {
+      background: var(--synaptix-teal);
+      color: #07090e;
+      border-color: var(--synaptix-teal);
+      font-weight: 700;
+      box-shadow: 0 0 12px rgba(0, 169, 157, 0.4);
+    }
+
+    .actions-box {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .toggle-all-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.775rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .toggle-all-btn:hover {
+      background: var(--bg-surface-hover);
+      color: var(--synaptix-aqua);
+      border-color: var(--synaptix-teal);
+    }
+
+    .count-indicator {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .count-indicator strong {
+      color: var(--synaptix-aqua);
+    }
+
+    /* Table Container */
+    .table-container {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 36px -8px rgba(0, 0, 0, 0.5);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.875rem;
+    }
+
+    thead {
+      background: rgba(19, 25, 36, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    th {
+      padding: 0.85rem 1.15rem;
+      font-size: 0.725rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    th.th-files {
+      color: var(--synaptix-aqua);
+      letter-spacing: 0.1em;
+    }
+
+    /* Table Rows */
+    tbody tr.main-row {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+      user-select: none;
+    }
+
+    tbody tr.main-row:hover {
+      background-color: var(--bg-surface-hover);
+    }
+
+    tbody tr.main-row.expanded {
+      background-color: rgba(0, 169, 157, 0.05);
+      border-bottom-color: rgba(0, 169, 157, 0.2);
+    }
+
+    td {
+      padding: 0.85rem 1.15rem;
+      vertical-align: middle;
+    }
+
+    .col-idx {
+      width: 48px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+    }
+
+    .col-type, .col-scope {
+      width: 110px;
+      white-space: nowrap;
+    }
+
+    .col-title {
+      min-width: 280px;
+    }
+
+    .col-files {
+      min-width: 280px;
+    }
+
+    .col-status {
+      width: 95px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .col-action {
+      width: 80px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* Expand / Collapse Indicator */
+    .expand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.725rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.25rem 0.55rem;
+      border-radius: 5px;
+      transition: all 0.2s;
+    }
+
+    .main-row:hover .expand-btn {
+      color: var(--synaptix-aqua);
+      border-color: var(--border-cyan);
+      background: rgba(0, 169, 157, 0.1);
+    }
+
+    .expand-icon {
+      display: inline-block;
+      transition: transform 0.25s ease;
+      font-size: 0.65rem;
+    }
+
+    .main-row.expanded .expand-icon {
+      transform: rotate(180deg);
+      color: var(--synaptix-aqua);
+    }
+
+    /* Detail Drawer Row */
+    tbody tr.detail-row {
+      display: none;
+      background: #0b0f17;
+      border-bottom: 1px solid rgba(0, 169, 157, 0.2);
+    }
+
+    tbody tr.detail-row.expanded {
+      display: table-row;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .detail-drawer {
+      padding: 1.25rem 1.5rem 1.5rem 3.5rem;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 1.75rem;
+    }
+
+    @media (max-width: 1050px) {
+      .detail-drawer {
+        grid-template-columns: 1fr;
+        padding-left: 1.5rem;
+      }
+    }
+
+    .detail-section-title {
+      font-size: 0.725rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--synaptix-teal);
+      margin-bottom: 0.6rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .detail-desc-text {
+      color: #cbd5e1;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.225rem 0.55rem;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-perf { background: var(--badge-perf-bg); color: var(--badge-perf-text); border-color: var(--badge-perf-border); }
+    .badge-fix { background: var(--badge-fix-bg); color: var(--badge-fix-text); border-color: var(--badge-fix-border); }
+    .badge-feat { background: var(--badge-feat-bg); color: var(--badge-feat-text); border-color: var(--badge-feat-border); }
+    .badge-mod { background: var(--badge-mod-bg); color: var(--badge-mod-text); border-color: var(--badge-mod-border); }
+    .badge-plan { background: var(--badge-plan-bg); color: var(--badge-plan-text); border-color: var(--badge-plan-border); }
+
+    .scope-tag {
+      display: inline-flex;
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.175rem 0.475rem;
+      border-radius: 4px;
+    }
+
+    .scope-client { background: var(--badge-client-bg); color: var(--badge-client-text); }
+    .scope-server { background: var(--badge-server-bg); color: var(--badge-server-text); }
+    .scope-db { background: var(--badge-db-bg); color: var(--badge-db-text); }
+    .scope-devops { background: var(--badge-devops-bg); color: var(--badge-devops-text); }
+
+    .feature-name {
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 0.925rem;
+    }
+
+    .feature-tagline {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+    }
+
+    /* Rujukan File Pill & Copy Action */
+    .file-ref-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .file-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.725rem;
+      color: #93c5fd;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(147, 197, 253, 0.2);
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      word-break: break-all;
+    }
+
+    .file-pill:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: var(--synaptix-teal);
+      color: var(--synaptix-aqua);
+      transform: translateX(3px);
+    }
+
+    .file-pill .copy-hint {
+      display: inline-flex;
+      align-items: center;
+      color: var(--text-muted);
+      opacity: 0.6;
+      transition: opacity 0.2s;
+      flex-shrink: 0;
+    }
+
+    .file-pill:hover .copy-hint {
+      opacity: 1;
+      color: var(--synaptix-aqua);
+    }
+
+    .desc-meta {
+      margin-top: 0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.725rem;
+      color: var(--text-muted);
+    }
+
+    .desc-meta span {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      color: #94a3b8;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.725rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+    }
+
+    .status-live {
+      background: rgba(34, 197, 94, 0.12);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.3);
+    }
+
+    .status-live::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+
+    .status-planned {
+      background: rgba(99, 102, 241, 0.12);
+      color: #a5b4fc;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    .status-planned::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #818cf8;
+    }
+
+    .status-wip {
+      background: rgba(245, 158, 11, 0.12);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .status-wip::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f59e0b;
+      box-shadow: 0 0 6px #f59e0b;
+    }
+
+    /* Toast Notification */
+    #copyToast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: #0f172a;
+      border: 1px solid var(--synaptix-teal);
+      color: var(--synaptix-aqua);
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      font-size: 0.825rem;
+      font-family: 'JetBrains Mono', monospace;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    #copyToast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    
+    /* ==========================================
+       SCORING & GRADING SYSTEM STYLES
+       ========================================== */
+    .col-grade {
+      width: 105px;
+      white-space: nowrap;
+    }
+
+    .grade-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.55rem;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.725rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      user-select: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      transition: all 0.2s ease;
+    }
+
+    .main-row:hover .grade-pill {
+      transform: scale(1.05);
+    }
+
+    .grade-splus {
+      background: linear-gradient(135deg, rgba(255, 215, 0, 0.22), rgba(0, 169, 157, 0.3));
+      border: 1px solid rgba(255, 215, 0, 0.75);
+      color: #ffd700;
+      text-shadow: 0 0 10px rgba(255, 215, 0, 0.65);
+      box-shadow: 0 0 14px rgba(255, 215, 0, 0.22);
+      animation: gradePulseGlow 3s infinite alternate;
+    }
+
+    @keyframes gradePulseGlow {
+      0% { box-shadow: 0 0 8px rgba(255, 215, 0, 0.2); }
+      100% { box-shadow: 0 0 16px rgba(0, 169, 157, 0.45); }
+    }
+
+    .grade-s {
+      background: rgba(168, 85, 247, 0.2);
+      border: 1px solid rgba(168, 85, 247, 0.65);
+      color: #e879f9;
+      text-shadow: 0 0 8px rgba(168, 85, 247, 0.45);
+    }
+
+    .grade-aplus, .grade-a {
+      background: rgba(6, 182, 212, 0.16);
+      border: 1px solid rgba(6, 182, 212, 0.55);
+      color: #38bdf8;
+    }
+
+    .grade-bplus, .grade-b {
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      color: #a5b4fc;
+    }
+
+    .grade-score-val {
+      font-size: 0.7rem;
+      font-weight: 600;
+      opacity: 0.95;
+      padding-left: 0.25rem;
+      border-left: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* Grade Analysis Card inside Detail Drawer */
+    .grade-analysis-card {
+      background: linear-gradient(135deg, rgba(19, 25, 36, 0.95), rgba(13, 17, 24, 0.95));
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 0.85rem 1.15rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .grade-analysis-card.tier-splus {
+      border-color: rgba(255, 215, 0, 0.45);
+      background: linear-gradient(135deg, rgba(255, 215, 0, 0.08), rgba(0, 169, 157, 0.1));
+    }
+
+    .grade-analysis-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--grade-accent, var(--synaptix-teal));
+    }
+
+    .grade-analysis-card.tier-splus::before {
+      background: linear-gradient(180deg, #ffd700, var(--synaptix-aqua));
+      box-shadow: 0 0 10px #ffd700;
+    }
+
+    .grade-banner-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 90px;
+      padding: 0.5rem 0.75rem;
+      background: rgba(7, 9, 14, 0.75);
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .grade-banner-tier {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.35rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      line-height: 1;
+    }
+
+    .tier-color-splus { color: #ffd700; text-shadow: 0 0 12px rgba(255, 215, 0, 0.7); }
+    .tier-color-s { color: #e879f9; text-shadow: 0 0 10px rgba(168, 85, 247, 0.5); }
+    .tier-color-a { color: #38bdf8; }
+    .tier-color-b { color: #a5b4fc; }
+
+    .grade-banner-score {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-top: 0.35rem;
+    }
+
+    .grade-info-body {
+      flex: 1;
+    }
+
+    .grade-impact-heading {
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.35rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .grade-rationale {
+      font-size: 0.825rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Sort Toggle Button */
+    .sort-toggle-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-cyan);
+      color: var(--text-primary);
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.775rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      user-select: none;
+    }
+
+    .sort-toggle-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--synaptix-aqua);
+      box-shadow: 0 0 10px rgba(0, 169, 157, 0.25);
+    }
+
+    .sort-toggle-btn strong {
+      color: var(--synaptix-aqua);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .grade-splus-chip.active {
+      background: linear-gradient(135deg, #ffd700, #00a99d) !important;
+      color: #07090e !important;
+      border-color: #ffd700 !important;
+      box-shadow: 0 0 16px rgba(255, 215, 0, 0.5) !important;
+    }
+
+    .grade-s-chip.active {
+      background: #c084fc !important;
+      color: #07090e !important;
+      border-color: #c084fc !important;
+      box-shadow: 0 0 16px rgba(168, 85, 247, 0.5) !important;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 2.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 1.5rem;
+    }
+
+    @media (max-width: 900px) {
+      .table-container {
+        overflow-x: auto;
+      }
+      table {
+        min-width: 950px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+
+    <!-- Header -->
+    <header>
+      <div class="brand-eyebrow">Synaptix Core Engine & Guard</div>
+      <h1>Matriks Teknis: <span class="gradient">Fitur, Mod, Fix & Performa</span></h1>
+      <p class="subtitle">Daftar ringkas seluruh sistem reverse-engineering, client mods, server logic hooks, optimalisasi rendering, dan script database pada repositori Synaptix RF Online 4.15. <em>Klik baris manapun untuk membuka detail teknis lengkap.</em></p>
+    </header>
+
+    <!-- KPI Summary Grid -->
+    <div class="stats-grid">
+      <div class="stat-card" style="--card-color: #ffd700;">
+        <div class="stat-label">Tier Dewa (Grade S+)</div>
+        <div class="stat-value" id="kpi-splus">15</div>
+        <div class="stat-desc">M02 Ping/FPS HUD (10.0), Shadow 4000 FPS, Socket Accel, 1ms Timer</div>
+      </div>
+      <div class="stat-card" style="--card-color: #c084fc;">
+        <div class="stat-label">High Impact (Grade S)</div>
+        <div class="stat-value" id="kpi-s">10</div>
+        <div class="stat-desc">DQS 2ms QPC budget, Async I/O log, AutoLoot, Server Rates</div>
+      </div>
+      <div class="stat-card" style="--card-color: #38bdf8;">
+        <div class="stat-label">Optimalisasi Performa</div>
+        <div class="stat-value" id="kpi-perf">9</div>
+        <div class="stat-desc">D3D9 filter, 1ms timer, DQS budget, Async I/O, TCP_NODELAY, LuaJIT GC</div>
+      </div>
+      <div class="stat-card" style="--card-color: #4ade80;">
+        <div class="stat-label">Rata-Rata Skor Kualitas</div>
+        <div class="stat-value" id="kpi-avg">9.2 / 10</div>
+        <div class="stat-desc">Total 38 modul reverse engineering & engine live</div>
+      </div>
+    </div>
+
+    <!-- Filter & Controls -->
+    <div class="controls-wrapper">
+      <div class="search-box">
+        <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+        <input type="text" id="searchInput" class="search-input" placeholder="Cari berdasarkan nama fitur, rujukan file, opcode, atau kata kunci...">
+      </div>
+
+      <div class="filter-chips" id="typeFilters">
+        <button class="chip-btn active" data-filter="ALL">Semua Modul</button>
+        <button class="chip-btn grade-chip grade-splus-chip" data-filter="GRADE_SPLUS">⭐ Grade S+ (Tier Dewa)</button>
+        <button class="chip-btn grade-chip grade-s-chip" data-filter="GRADE_S">⚡ Grade S (High Impact)</button>
+        <button class="chip-btn" data-filter="PERFORMANCE">Performa</button>
+        <button class="chip-btn" data-filter="FIX">Fixes</button>
+        <button class="chip-btn" data-filter="FEATURE">Fitur</button>
+        <button class="chip-btn" data-filter="MOD">Mods</button>
+        <button class="chip-btn" data-filter="PLANNED">Terencana</button>
+      </div>
+
+      <div class="actions-box">
+        <button class="sort-toggle-btn" id="sortToggleBtn" title="Ganti pengurutan Skor / ID">
+          <span>Urutkan:</span> <strong id="sortModeLabel">Skor Tertinggi (10.0 → 7.7)</strong> 🔃
+        </button>
+        <button class="toggle-all-btn" id="toggleAllBtn">Buka Semua Detail</button>
+        <div class="count-indicator">
+          <strong id="visibleCount">0</strong> / <strong id="totalCount">0</strong> item
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <!-- Main Table -->
+    <div class="table-container">
+      <table id="matrixTable">
+        <thead>
+          <tr>
+            <th class="col-idx">#</th>
+            <th class="col-grade">Grade / Skor</th>
+            <th class="col-type">Kategori</th>
+            <th class="col-scope">Scope</th>
+            <th class="col-title">Nama Modul / Fitur</th>
+            <th class="col-files th-files">Rujukan File Utama</th>
+            <th class="col-status">Status</th>
+            <th class="col-action">Detail</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <!-- Populated by JavaScript -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <footer>
+      <p>Synaptix Guard &copy; 2026. File dokumentasi ini berada di <code>SynaptixGuard/docs/features_matrix.html</code>.</p>
+    </footer>
+
+  </div>
+
+  <!-- Copy Toast -->
+  <div id="copyToast">
+    <span>📋</span>
+    <span id="copyToastMsg">Path tersalin ke clipboard!</span>
+  </div>
+
+  <script>
+    const DATA = [
+      // ==========================================
+      // OPTIMALISASI PERFORMA & ENGINE
+      // ==========================================
+      {
+        id: "P01",
+        grade: "S+",
+        score: 9.9,
+        impact: "GAME-CHANGING RENDER STABILITY",
+        gradeReason: "Menghilangkan 20x redundant EndScene rendering per frame pada D3D9. Mencegah UI glitch ke shadow texture dan lonjakan pengukuran FPS semu (4000 FPS false spike) ke framerate native stabil.",
+        type: "PERFORMANCE",
+        scope: "CLIENT",
+        name: "Shadow Full 4000 FPS Multi-RT Scene Fix",
+        tagline: "Isolasi render target off-screen pada D3D9",
+        primaryFile: "src/client/hooks/D3D.cpp (hkEndScene)",
+        files: [
+          "src/client/hooks/D3D.cpp (hkEndScene:L60-77)",
+          "BackBuffer Check: pCurrentRT == pBackBuffer"
+        ],
+        desc: "R3Engine merender character shadow map dengan multiple off-screen render target yang memanggil BeginScene/EndScene 15–20 kali per frame. ImGui sebelumnya memproses seluruh sub-pass tersebut sehingga merender UI ke shadow texture dan mengukur sub-pass delta time (~0.00025s = false spike 4000 FPS). Diperbaiki dengan validasi backbuffer agar ImGui hanya diproses pada frame presentasi asli.",
+        meta: ["D3D9", "BackBuffer", "R3Engine", "Shadow Mapping", "Zero UI Glitch"],
+        status: "LIVE"
+      },
+      {
+        id: "P02",
+        grade: "A+",
+        score: 8.9,
+        impact: "ZERO-FLICKER DRAW BATCHING",
+        gradeReason: "Mengonsolidasikan primitive draw-calls berulang di D3D loop menjadi single-pass rendering di OnEndScene() dengan slot caching persisten. Menghilangkan overdraw dan flicker.",
+        type: "PERFORMANCE",
+        scope: "CLIENT",
+        name: "Grade Border Deferred Batch Rendering",
+        tagline: "Single-pass UI draw tanpa overdraw & flicker",
+        primaryFile: "src/client/mods/BorderGradeIcon.cpp",
+        files: [
+          "src/client/mods/BorderGradeIcon.cpp",
+          "src/client/mods/GradeVisuals.cpp"
+        ],
+        desc: "Menghilangkan flickering dan draw-call churn akibat pemanggilan berulang di primitive loop D3D. Direfaktor ke arsitektur deferred batch pass tunggal di OnEndScene() dengan slot caching persisten dan batas viewport layar absolut per frame.",
+        meta: ["D3D9", "Batching", "Zero-Flicker", "Viewport Grid"],
+        status: "LIVE"
+      },
+      {
+        id: "P03",
+        grade: "S+",
+        score: 9.8,
+        impact: "ESPORTS ULTRA LOW-OVERHEAD HUD",
+        gradeReason: "Menggantikan dua debugger box terpisah dengan single-line compact pill badge DIN Bahnschrift. Menghemat memori render dan screen real estate.",
+        type: "PERFORMANCE",
+        scope: "CLIENT",
+        name: "Esports Compact HUD Pill Badge",
+        tagline: "Minimalist low-overhead latency & FPS badge",
+        primaryFile: "src/client/mods/Ping.cpp",
+        files: [
+          "src/client/mods/Ping.cpp",
+          "src/client/mods/FPS.cpp",
+          "src/client/hooks/D3D.cpp:L170-182 (Bahnschrift Font)"
+        ],
+        desc: "Menggantikan debugger box ganda yang berat dan tekstur signal bar lama dengan badge pill kompak single-line ([ 24 ms │ 250 FPS ]) berbasis font Bahnschrift DIN. Menghemat ruang layar dan meminimalisir overdraw render ImGui.",
+        meta: ["ImGui", "Bahnschrift", "Low Overdraw", "Network Roundtrip"],
+        status: "LIVE"
+      },
+      {
+        id: "P04",
+        grade: "A+",
+        score: 8.8,
+        impact: "DEVOPS ZERO-DOWNTIME AUTOMATION",
+        gradeReason: "Otomatisasi packaging 80+ file secara inkremental dan hot deployment ke live server/client runtime dengan checksum hash verification.",
+        type: "PERFORMANCE",
+        scope: "DEVOPS",
+        name: "Async Release Deployer Pipeline",
+        tagline: "Sinkronisasi binary otomatis build -> release -> live",
+        primaryFile: "Tools/Deploy-Release.ps1",
+        files: [
+          "Tools/Deploy-Release.ps1",
+          "Tools/New-ReleasePackage.ps1",
+          "Tools/Build-Solution.ps1"
+        ],
+        desc: "Pipeline automasi packaging dan hot deployment inkremental yang menyinkronkan output build/bin langsung ke direktori staging release/, runtime client aktif, dan live ZoneServer dengan verifikasi hash dan flag -SkipBuild.",
+        meta: ["PowerShell", "DevOps", "Hot Deploy", "Safe Staging"],
+        status: "LIVE"
+      },
+      {
+        id: "P05",
+        grade: "S+",
+        score: 9.8,
+        impact: "MICROSECOND TICK PRECISION",
+        gradeReason: "Mengunci Windows kernel scheduler timer dari 15.6ms ke 1.0ms via timeBeginPeriod(1). Memangkas tick jitter drastis pada seluruh worker threads ZoneServer.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "Kernel High-Precision 1ms Hardware Timer",
+        tagline: "Eliminasi default Windows 15.6ms scheduler timer jitter",
+        primaryFile: "src/server/app/DllMain.cpp (timeBeginPeriod)",
+        files: [
+          "src/server/app/DllMain.cpp (timeBeginPeriod(1) / timeEndPeriod(1))",
+          "winmm.lib"
+        ],
+        desc: "Secara default, Windows scheduler memiliki resolusi timer 15.6ms sehingga panggilan Sleep(1) pada server tick loop dapat stalling hingga 15.6ms. Diaktifkan timeBeginPeriod(1) pada DLL_PROCESS_ATTACH dan timeEndPeriod(1) pada detach untuk mengunci timer kernel pada granularitas presisi 1.0ms, memangkas frame/tick jitter pada seluruh thread ZoneServer.",
+        meta: ["Windows Kernel", "timeBeginPeriod", "1ms Precision", "Low Jitter"],
+        status: "LIVE"
+      },
+      {
+        id: "P06",
+        grade: "S",
+        score: 9.6,
+        impact: "ANTI-LOCKUP QUEUE DRAINAGE",
+        gradeReason: "Throttling konsumsi DQS dengan QPC 2000µs (2ms) budget dan smart spin-yield (Sleep 0 beban aktif / Sleep 1 idle). Mencegah server freeze saat spike query database masif.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "DQS Queue Adaptive Time Budget Throttling",
+        tagline: "Microsecond-budgeted queue drainage anti-lockup",
+        primaryFile: "src/server/nativefix/DQSPerformance.cpp",
+        files: [
+          "src/server/nativefix/DQSPerformance.cpp (Detour_OnDQSRun)",
+          "src/server/nativefix/DQSPerformance.cpp (Detour_PopNode_Front)",
+          "src/server/addresses/RVA.h (OnDQSRun: 0x183330, PopNode_Front: 0x48440)"
+        ],
+        desc: "Detour ganda pada CMainThread::OnDQSRun (RVA 0x183330) dan CNetIndexList::PopNode_Front (RVA 0x48440). Menggantikan Sleep(1) konstan yang membabi buta dengan smart spin-yield (Sleep(0) saat ada beban data, Sleep(1) saat antrean idle) dan membatasi konsumsi DQS per siklus dalam kuota 2000µs (2ms) berbasis QueryPerformanceCounter agar thread utama tidak mengalami freeze saat lonjakan query database.",
+        meta: ["ZoneServer x64", "QPC", "DQS Engine", "Time Budget", "Anti-Lockup"],
+        status: "LIVE"
+      },
+      {
+        id: "P07",
+        grade: "S",
+        score: 9.5,
+        impact: "NON-BLOCKING ASYNC DISK I/O",
+        gradeReason: "Mengalihkan sinkronus fopen/fprintf pada CAsyncLogger dan CLogFile ke antrean batch background thread (1000 entri). Tick thread utama tidak pernah terblokir latensi disk SSD/HDD.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "Multi-File Dedicated Async Disk I/O Logging",
+        tagline: "Bypass sinkronus fopen/fprintf ke background worker queue",
+        primaryFile: "src/server/nativefix/LogBypass.cpp",
+        files: [
+          "src/server/nativefix/LogBypass.cpp (Detour_LogInternal, Detour_CLogFile_Write)",
+          "src/server/core/Logger.cpp (WorkerThread)",
+          "src/server/addresses/RVA.h (AsyncLogger_LogInternal: 0x316240, CLogFile_Write: 0x49540)"
+        ],
+        desc: "Detour pada CAsyncLogger::LogInternal (RVA 0x316240) dan CLogFile::Write (RVA 0x49540). Mengalihkan operasi I/O file sinkronus yang menghambat tick server ke antrean background thread mandiri (batch hingga 1000 entri) dengan caching file pointer dan smart flush berkala. Tick server tidak lagi terblokir oleh latensi disk I/O SSD/HDD saat event besar atau traffic log tinggi.",
+        meta: ["Async I/O", "ZoneServer x64", "Batch Flushing", "Zero Latency Disk"],
+        status: "LIVE"
+      },
+      {
+        id: "P08",
+        grade: "S+",
+        score: 9.9,
+        impact: "ZERO-LAG TCP PACKET PUSH",
+        gradeReason: "Mengaktifkan TCP_NODELAY untuk membypass 40ms Nagle delay dan mendongkrak TCP window buffer menjadi 64KB pada accept(). Transmisi paket pertempuran instan tanpa buffer lag.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "Low-Latency Network Socket Acceleration",
+        tagline: "TCP_NODELAY Nagle bypass & 64KB TCP send/recv buffer",
+        primaryFile: "src/server/net/Network.cpp (Detour_accept)",
+        files: [
+          "src/server/net/Network.cpp (Detour_accept & Detour_WSAAccept)",
+          "src/server/net/Network.cpp (Detour_closesocket)",
+          "ws2_32.dll (accept, WSAAccept, closesocket)"
+        ],
+        desc: "Mengintercept accept dan WSAAccept pada ws2_32.dll secara instan saat koneksi pemain diterima. Mengaktifkan TCP_NODELAY (menonaktifkan algoritma Nagle untuk pengiriman paket instan tanpa buffer-delay 40ms) serta memperbesar ukuran TCP Send & Receive window buffer menjadi 64KB (65536 byte) untuk menangani burst paket skala besar tanpa packet drop.",
+        meta: ["Winsock2", "TCP_NODELAY", "Socket Tuning", "Zero-Lag Packet", "64KB Buffers"],
+        status: "LIVE"
+      },
+      {
+        id: "P09",
+        grade: "S",
+        score: 9.4,
+        impact: "ZERO MICRO-STUTTER MEMORY RECYCLE",
+        gradeReason: "Menyetel setpause 110 dan setstepmul 250 pada GC LuaJIT. Menghilangkan stop-the-world GC latency freeze saat eksekusi event skrip berulang.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "LuaJIT Aggressive Incremental Garbage Collection",
+        tagline: "Pencegahan stop-the-world GC latency freeze spikes",
+        primaryFile: "content/server/Synaptix/System/Init.lua",
+        files: [
+          "content/server/Synaptix/System/Init.lua",
+          "LuaJIT 2.0.5 GC Engine"
+        ],
+        desc: "Menyetel parameter internal garbage collection LuaJIT dengan collectgarbage('setpause', 110) dan collectgarbage('setstepmul', 250). Mengurangi ambang pause dari default 200 ke 110 agar GC mulai membersihkan siklus memori lebih dini, serta menaikkan step multiplier ke 250% agar langkah inkremental berjalan lebih cepat daripada kecepatan alokasi skrip Lua, melenyapkan micro-stutter saat pemrosesan event Lua berkala.",
+        meta: ["LuaJIT", "Incremental GC", "Zero-Stutter", "Garbage Collection"],
+        status: "LIVE"
+      },
+      {
+        id: "P10",
+        grade: "S+",
+        score: 9.9,
+        impact: "HARDWARE AES-NI & ZERO-COPY ENGINE",
+        gradeReason: "Mengintegrasikan staticlib Rust x64 (synaptix_engine.lib) ke dalam Synaptix-core.dll tunggal dengan hardware AES-NI 1-encrypt broadcast, pre-filter 75 KB save loop, flat bitset spatial mirror, active-socket SendThread, dan cache ketinggian BSP.",
+        type: "PERFORMANCE",
+        scope: "SERVER",
+        name: "ZoneServer Rust Native Engine Acceleration",
+        tagline: "Hardware AES-192-CBC broadcast, flat spatial mirror & active SendThread dalam 1 DLL x64",
+        primaryFile: "src/server/nativefix/ZoneEngine.cpp",
+        files: [
+          "src/server/nativefix/ZoneEngine.cpp",
+          "src/server/nativefix/ZoneEngineABI.h",
+          "rust/synaptix_engine/src/crypto.rs",
+          "rust/synaptix_engine/src/ringbuf.rs",
+          "rust/synaptix_engine/src/spatial.rs",
+          "rust/synaptix_engine/src/bsp_cache.rs",
+          "content/server/Synaptix/Mods/Mod_ZoneEngine.lua"
+        ],
+        desc: "Akselerator hybrid Rust staticlib + C++ MinHook di dalam Synaptix-core.dll: mengenkripsi paket CircleReport sekali saja via AES-NI lalu menyalin ke ring buffer _NET_BUFFER, mengakselerasi unicast LoadSendMsg dengan parity fallback otomatis, mem-filter UpdateContUserSave sebelum alokasi stack /RTCs 75 KB, mengganti scan 529 sektor CObjectList dengan bitset u64 PlayerSectorMirror, melewati socket kosong secara lockless di SendThread, dan menyediakan cache ketinggian BSP 0.25-unit.",
+        meta: ["Rust x64", "AES-NI", "CircleReport", "Spatial Bitset", "SendThread", "BSP Cache"],
+        status: "LIVE"
+      },
+
+      // ==========================================
+      // FIXES & REVERSE ENGINEERING PATCHES
+      // ==========================================
+      {
+        id: "F01",
+        grade: "S+",
+        score: 9.8,
+        impact: "CRITICAL ARCHON ENGINE RESTORATION",
+        gradeReason: "Reverse engineering query ZoneServer di 0x140412D8C membuktikan ProcType wajib >= 4 agar Dewan/Archon terdaftar resmi di engine. Mengatasi bug council gagal terpilih.",
+        type: "FIX",
+        scope: "DB",
+        name: "Patriarch Election ProcType >= 4 Requirement",
+        tagline: "Perbaikan pengenalan Archon / Council di ZoneServer",
+        primaryFile: "content/server/Synaptix/Database/Set_Patriarch_Manual.sql",
+        files: [
+          "content/server/Synaptix/Database/Set_Patriarch_Manual.sql",
+          "ZoneServer_Regular_1_0_x64.exe (RVA 0x140412D8C)",
+          "RF_WORLD.dbo.tbl_patriarch_elect"
+        ],
+        desc: "Hasil reverse engineering membuktikan query startup ZoneServer strictly mewajibkan WHERE WorldName = 'RF NOVUS' AND ProcType >= 4 (status periode selesai/settled). Data Serial 1007 sebelumnya memiliki ProcType = 2 (voting) sehingga diabaikan. Script diupdate untuk otomatis mengeset ProcType = 4 dan auto-detect race dari tbl_base.Race / 2.",
+        meta: ["SQL Server", "ZoneServer x64", "0x140412D8C", "tbl_patriarch_elect"],
+        status: "LIVE"
+      },
+      {
+        id: "F02",
+        grade: "A",
+        score: 8.3,
+        impact: "CLEAN TERMINAL STABILITY",
+        gradeReason: "Menghilangkan loop console spam [UpgradeRateAndProtection] Installed di setiap tick siklus server, menjaga konsol tetap bersih untuk pemantauan error kritis.",
+        type: "FIX",
+        scope: "SERVER",
+        name: "UpgradeRateAndProtection Log Silence",
+        tagline: "Pembersihan console spam di server tick cycle",
+        primaryFile: "src/server/mods/UpgradeRateAndProtection.cpp",
+        files: [
+          "src/server/mods/UpgradeRateAndProtection.cpp:L330-336"
+        ],
+        desc: "Menghapus pesan console loop berulang [UpgradeRateAndProtection] Installed yang terpicu pada setiap siklus server, menjaga kebersihan output terminal untuk pemantauan error kritis live.",
+        meta: ["Console Logging", "ZoneServer", "Tick Cycle"],
+        status: "LIVE"
+      },
+      {
+        id: "F03",
+        grade: "A+",
+        score: 8.7,
+        impact: "RELEASE DEPLOY INTEGRITY",
+        gradeReason: "Memperbaiki bug Deploy-Release PowerShell saat file ZoneServer terkunci atau binary lama tertinggal, memastikan rilis binary selalu sinkron.",
+        type: "FIX",
+        scope: "DEVOPS",
+        name: "Deploy-Release Stale Binary Bugfix",
+        tagline: "Jaminan perakitan ulang paket release secara otomatis",
+        primaryFile: "Tools/Deploy-Release.ps1",
+        files: [
+          "Tools/Deploy-Release.ps1"
+        ],
+        desc: "Memperbaiki celah pada deploy pipeline di mana New-ReleasePackage.ps1 dilewati jika folder release/ sudah ada, yang sebelumnya menyebabkan binary Synaptix.dll versi lama tetap terdeploy.",
+        meta: ["Deployment Pipeline", "Stale Binary Guard"],
+        status: "LIVE"
+      },
+      {
+        id: "F04",
+        grade: "S+",
+        score: 9.7,
+        impact: "ZERO-CRASH ALT-TAB STABILITY",
+        gradeReason: "Mengimplementasikan penanganan D3DERR_DEVICELOST pada hkReset dan hkEndScene. Client tidak pernah crash saat Alt-Tab atau pergantian resolusi layar.",
+        type: "FIX",
+        scope: "CLIENT",
+        name: "DirectX9 Device Loss Recovery (hkReset)",
+        tagline: "Stabilitas Alt+Tab dan perubahan resolusi game",
+        primaryFile: "src/client/hooks/D3D.cpp (hkReset)",
+        files: [
+          "src/client/hooks/D3D.cpp (hkReset:L132-150)"
+        ],
+        desc: "Mengimplementasikan penanganan device loss yang memanggil ImGui_ImplDX9_InvalidateDeviceObjects() dan CooldownTimer::OnDeviceLost() sebelum Reset dieksekusi, mencegah crash D3DERR_DEVICELOST saat Alt+Tab atau resize window.",
+        meta: ["D3D9", "hkReset", "Alt+Tab Stability", "Device Lost"],
+        status: "LIVE"
+      },
+      {
+        id: "F05",
+        grade: "A",
+        score: 8.4,
+        impact: "CREDITS FLOW RESTORATION",
+        gradeReason: "Perbaikan interupsi credits flow native R3Engine agar kredit developer kustom dapat dirender sempurna tanpa menimpa layout client.",
+        type: "FIX",
+        scope: "CLIENT",
+        name: "Credit Logic Native Interception",
+        tagline: "Pemblokiran akses file staff.txt bawaan client",
+        primaryFile: "src/client/mods/GameCredits.cpp (Detour_Credits)",
+        files: [
+          "src/client/mods/GameCredits.cpp (Detour_Credits)",
+          "RF_Online.bin (VA 0x00751970)"
+        ],
+        desc: "Mengintersepsi callback native tombol Credits di alamat 0x00751970 untuk memblokir pembacaan file disk staff.txt warisan CCR dan mengalihkan alur secara mulus ke UI Credits berpartikel modern Synaptix via jaringan.",
+        meta: ["RF_Online.bin", "0x00751970", "Native Detour"],
+        status: "LIVE"
+      },
+
+      // ==========================================
+      // FITUR & MOD CLIENT
+      // ==========================================
+      {
+        id: "M01",
+        grade: "S+",
+        score: 9.8,
+        impact: "TACTICAL LOBBY ARMOR & PERFECT CENTERING",
+        gradeReason: "Pelat baja 8-sisi chamfered mecha anti-cheat dengan perisai taktis, sudut neon, launcher teal-aqua gradient, dan kalibrasi tengah matematis (zero padding offset) di atas arch menu.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Watermark Tactical Armor (PROTECTED BY: SYNAPTIX)",
+        tagline: "Pelindung mecha bersudut chamfered tepat di atas menu lobby",
+        primaryFile: "src/client/mods/Watermark.cpp",
+        files: [
+          "src/client/mods/Watermark.cpp",
+          "src/client/mods/Watermark.h",
+          "src/client/mods/Adapters.h (ModWatermark)"
+        ],
+        desc: "Emblem pelat baja 8-sisi chamfered yang terpasang kokoh (statis tanpa goyang alay) persis di atas arch menu lobby START/CREDITS/EXIT. Dilengkapi perisai taktis anti-cheat di sisi kiri, gradien launcher penuh (Persian Teal #00A99D ke Ice Aqua #80FFFF), sudut kurung neon cyber, dan kalibrasi tengah matematis (zero padding offset).",
+        meta: ["Lobby UI", "Launcher Theme", "Tactical Armor", "Zero Offset Centering"],
+        status: "LIVE"
+      },
+      {
+        id: "M02",
+        grade: "S+",
+        score: 10.0,
+        impact: "USER TOP CHOICE / MAXIMUM LATENCY RESPONSIVENESS",
+        gradeReason: "Terverifikasi langsung oleh user: Peningkatan respon latensi visual dan akurasi koneksi sangat signifikan! HUD ringkas berbasis TCP roundtrip yang mengeliminasi lag visual dan memberikan feedback latensi live paling akurat.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Modern Esports Ping & FPS HUD",
+        tagline: "Monitor latensi jaringan TCP & framerate real-time",
+        primaryFile: "src/client/mods/Ping.cpp",
+        files: [
+          "src/client/mods/Ping.cpp",
+          "src/client/mods/FPS.cpp"
+        ],
+        desc: "Mengukur latensi bolak-balik jaringan secara real-time via paket TCP dan framerate murni D3D9 backbuffer dalam format compact pill dengan ambang batas warna dinamis (hijau <50ms, kuning <120ms, merah >120ms).",
+        meta: ["HUD", "Ping", "FPS", "TCP Roundtrip"],
+        status: "LIVE"
+      },
+      {
+        id: "M03",
+        grade: "S",
+        score: 9.2,
+        impact: "EQUIPMENT VISUAL GRADE MATRIX",
+        gradeReason: "Visualisasi border grade item equipment dengan palette warna bertingkat (Normal s/d Relic/Heroic) di inventori dan equipment window.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Item & Equipment Border Grade Visuals",
+        tagline: "Border bercahaya sesuai tingkat kelangkaan (rarity tier)",
+        primaryFile: "src/client/mods/BorderGradeIcon.cpp",
+        files: [
+          "src/client/mods/BorderGradeIcon.cpp",
+          "src/client/mods/GradeVisuals.cpp"
+        ],
+        desc: "Border warna-warni penanda tier item (Normal, Rare B/C, Leon, Relic, Hero, Custom) yang dirender di sekeliling slot inventori, equip terpasang, dan brankas bank dengan shader glow dan scaling responsif.",
+        meta: ["Inventory", "Grade Borders", "Item Rarity", "Visual Enhancer"],
+        status: "LIVE"
+      },
+      {
+        id: "M04",
+        grade: "A+",
+        score: 8.9,
+        impact: "ENHANCED TOOLTIP INSPECTION",
+        gradeReason: "Tooltip item kustom dengan breakdown stat, grade tier, dan detail upgrade yang dirender halus di engine D3D9.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Border Grade Custom Tooltip",
+        tagline: "Styling tooltip item selaras dengan warna tier",
+        primaryFile: "src/client/mods/BorderGradeTooltip.cpp",
+        files: [
+          "src/client/mods/BorderGradeTooltip.cpp"
+        ],
+        desc: "Peningkatan tampilan tooltip item dengan header grade dan rincian stat yang disesuaikan secara dinamis dengan tema warna kelangkaan item.",
+        meta: ["Tooltips", "Item Tier", "UI Theme"],
+        status: "LIVE"
+      },
+      {
+        id: "M05",
+        grade: "S+",
+        score: 9.7,
+        impact: "UNCAPPED COMBAT VISION & FOV",
+        gradeReason: "Membuka batas zoom pitch dan camera distance melebihi default engine RF, memberikan sudut pandang pertempuran taktis yang jauh lebih leluasa.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Uncapped Pitch & Zoom Camera Unlock",
+        tagline: "Kamera bebas tanpa batas jarak dan sudut vertikal",
+        primaryFile: "src/client/mods/CameraUnlock.cpp",
+        files: [
+          "src/client/mods/CameraUnlock.cpp"
+        ],
+        desc: "Membuka batasan sudut pitch vertikal dan jarak zoom maksimal kamera native, memungkinkan sudut pandang taktis bird-eye view serta sudut sinematik di seluruh map Novus.",
+        meta: ["Camera", "Uncapped Zoom", "Free Pitch", "Cinematic"],
+        status: "LIVE"
+      },
+      {
+        id: "M06",
+        grade: "S",
+        score: 9.3,
+        impact: "DIGITAL SKILL COOLDOWN HUD",
+        gradeReason: "Overlay hitungan detik cooldown skill dan item secara digital di atas hotkey bar, memudahkan timing skill combo pemain.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Cooldown Timer Digital Overlay",
+        tagline: "Countdown angka presisi pada bar skill & potion",
+        primaryFile: "src/client/mods/CooldownTimer.cpp",
+        files: [
+          "src/client/mods/CooldownTimer.cpp"
+        ],
+        desc: "Merender hitungan mundur angka digital berpresisi detik tepat di atas slot hotkey skill dan potion disertai animasi radial sweep.",
+        meta: ["Combat UI", "Cooldown", "Skill Bar", "Timer Overlay"],
+        status: "LIVE"
+      },
+      {
+        id: "M07",
+        grade: "A",
+        score: 8.7,
+        impact: "MODERN SOCIAL DISCORD VISIBILITY",
+        gradeReason: "Integrasi Discord RPC client-side native yang menampilkan status permainan, map, level, dan job secara otomatis di profil Discord.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Discord Rich Presence (RPC) Client",
+        tagline: "Sinkronisasi status aktivitas pemain ke profil Discord",
+        primaryFile: "src/client/mods/DiscordRPC.cpp",
+        files: [
+          "src/client/mods/DiscordRPC.cpp"
+        ],
+        desc: "Mengintegrasikan Discord Game SDK / RPC untuk menyiarkan nama karakter, bangsa (Bellato, Cora, Accretia), lokasi map, guild, dan level secara real-time di profil Discord pemain.",
+        meta: ["Discord SDK", "Rich Presence", "Social Integration"],
+        status: "LIVE"
+      },
+      {
+        id: "M08",
+        grade: "S",
+        score: 9.1,
+        impact: "ANIMUS LEVEL PROGRESSION HUD",
+        gradeReason: "HUD monitor progress exp dan level Animus (Inanna, Hecate, Isis, Paimon) secara real-time tanpa perlu membuka status window Animus berulang-ulang.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Animus Rank Progression HUD",
+        tagline: "Monitor progres EXP dan rank Animus summoner Cora",
+        primaryFile: "src/client/mods/AnimusRank.cpp",
+        files: [
+          "src/client/mods/AnimusRank.cpp"
+        ],
+        desc: "Indikator visual langsung pada HUD untuk memantau perolehan EXP dan kenaikan pangkat Animus (Inanna, Hecate, Isis, Paimon) tanpa perlu membuka menu status.",
+        meta: ["Animus", "Cora", "EXP Tracker", "HUD"],
+        status: "LIVE"
+      },
+      {
+        id: "M09",
+        grade: "S",
+        score: 9.2,
+        impact: "STREAMLINED FAST ORE PROCESSING",
+        gradeReason: "Automasi pemrosesan Ore dan jendela keeper cepat untuk mempercepat siklus pengolahan bahan tambang tanpa click delay manual berulang.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Ore Auto-Processor & Fast Keeper Window",
+        tagline: "Otomasi pemrosesan bijih tambang di NPC Keeper",
+        primaryFile: "src/client/mods/OreWindow.cpp",
+        files: [
+          "src/client/mods/OreWindow.cpp"
+        ],
+        desc: "Mempermudah dan mempercepat proses pengolahan ore di NPC Keeper dengan dukungan batch processing dan pemotongan jeda animasi cutscene.",
+        meta: ["Economy", "Ore Cutting", "Automation"],
+        status: "LIVE"
+      },
+      {
+        id: "M10",
+        grade: "A",
+        score: 8.5,
+        impact: "CLUTTER-FREE WAR FIELD SCREEN",
+        gradeReason: "Opsi sembunyikan teks label nama item drop di lantai untuk mengurangi lag visual dan clutter layar saat war pertempuran ribuan monster/pemain.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Hide Ground Loot Name Filter",
+        tagline: "Eliminasi nama item drop yang menutupi layar Chip War",
+        primaryFile: "src/client/mods/HideLootName.cpp",
+        files: [
+          "src/client/mods/HideLootName.cpp"
+        ],
+        desc: "Opsi toggle untuk menyembunyikan teks nama drop item di tanah demi menghilangkan kekacauan visual dan lonjakan beban rendering saat Chip War masal atau raid bos.",
+        meta: ["Graphics", "Loot Filter", "Chip War", "Clean View"],
+        status: "LIVE"
+      },
+      {
+        id: "M11",
+        grade: "A",
+        score: 8.4,
+        impact: "CUSTOM BRANDING CREDITS STREAM",
+        gradeReason: "Integrasi nama server dan tim pengembang ke dalam menu credits resmi game RF Online dengan urutan prioritas nama server di posisi teratas.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Custom Game Credits (Void Stream)",
+        tagline: "Layar kredit server-driven dengan latar partikel void",
+        primaryFile: "src/client/mods/GameCredits.cpp",
+        files: [
+          "src/client/mods/GameCredits.cpp",
+          ".aether/Specs/UI/UI Features/Done - Recreate Credits/info.md",
+          "content/server/Synaptix/Mods/Mod_GameCredits.lua"
+        ],
+        desc: "Menggantikan scroller teks default CCR dengan overlay kredit kustom berbasis jaringan, didorong oleh data konfigurasi Lua server. Sejak 2026-11-06 tampil dengan desain Ether of Heaven (judul Cinzel, kicker emas, slab tinta, salju dan bara); desain lama tetap tersedia lewat file Synaptix\credits_legacy.flag.",
+        meta: ["Credits UI", "Ether of Heaven", "Particle System", "Lua Driven"],
+        status: "LIVE"
+      },
+      {
+        id: "M12",
+        grade: "S+",
+        score: 9.8,
+        impact: "HYBRID SLOT-16 MOUNT SYSTEM & ATOMIC PERSISTENCE",
+        gradeReason: "Implementasi penuh sistem Mount CCR 4.55 parity pada engine 4.15 tanpa memodifikasi struktur tabel EDF native: Slot 16 (Cell 15) di CEquipBoard, transaksi atomic RF_WORLD (dbo.tbl_Synaptix_DB_ModMountSystem) & paket state [250, 16], animasi MOUNTCALL/MOUNTON/MOUNTIDLE/MOUNTOFF, right-click & item-link toggle dismount, serta sinkronisasi cleanup pra-Destroy via Detour_NetClose (0x241E0) dan reset sesi client [3, 4] bebas speed-drift (-14) pasca-relog.",
+        type: "FEATURE",
+        scope: "CLIENT & SERVER",
+        name: "Hybrid Mount System (Slot 16)",
+        tagline: "Sistem kendaraan & tunggangan Slot 16 lengkap dengan visual 3D, animasi, dan persistence DB",
+        primaryFile: "src/client/mods/MountSystem.cpp",
+        files: [
+          "src/client/mods/MountSystem.cpp",
+          "src/server/mods/MountSystem.cpp",
+          "src/server/hooks/Hooks.cpp",
+          "src/server/mods/RightClickBuff.cpp",
+          "src/shared/protocol/MountSystemProtocol.h",
+          "content/server/Synaptix/Mods/Mod_MountSystem.lua",
+          "content/server/Synaptix/Database/Synaptix_DB_ModMountSystem.sql",
+          ".aether/Specs/Done - Mount System/info.md"
+        ],
+        desc: "Sistem kendaraan/mount hibrida pada Storage 1 Cell 15 (UI Slot 16) dengan validasi item cloak (FixPart 200), transisi animasi MOUNTCALL -> MOUNTON/USE -> MOUNTIDLE -> MOUNTOFF/UNUSE untuk lima varian ras/gender, sinkronisasi buff [0, 48] / AF1F2, persistensi DB atomik lintas-relog, serta pembersihan efek server/client pra-Destroy tanpa merusak modifier kecepatan pasca-relog.",
+        meta: ["Mount System", "Slot 16", "Packet [250,16]", "Atomic DB Persistence", "MOUNTON/MOUNTOFF", "Detour_NetClose"],
+        status: "LIVE"
+      },
+      {
+        id: "M13",
+        grade: "A",
+        score: 8.6,
+        impact: "DYNAMIC MULTILINGUAL LOCALIZATION",
+        gradeReason: "Mengizinkan override teks UI dan string pesan sistem client langsung dari file konfigurasi Lua server tanpa perlu repack file DAT client binary.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Client Strings In-Memory Override",
+        tagline: "Modifikasi teks dan label client tanpa ubah file DAT",
+        primaryFile: "src/client/mods/ClientStrings.cpp",
+        files: [
+          "src/client/mods/ClientStrings.cpp",
+          "content/server/Synaptix/Mods/Mod_ClientStrings.lua"
+        ],
+        desc: "Memungkinkan penggantian string antarmuka dan pesan sistem game secara langsung di memori saat runtime tanpa perlu merepack file aset biner .dat/.edf.",
+        meta: ["Localization", "In-Memory Patch", "Client Strings"],
+        status: "LIVE"
+      },
+      {
+        id: "M14",
+        grade: "S+",
+        score: 9.9,
+        impact: "SERVER-AUTHORITATIVE RIGHT-CLICK BUFF REMOVAL",
+        gradeReason: "Interaksi UI modern klik-kanan membatalkan buff aktif di CGUISkillForceQueue via paket native [17, 110], detour RVA 0x16EE90 (CNetworkEX::ClientLineAnalysis), rate limiter per-player, policy gate AllowHarmful=false, dan eksekusi native RemoveSFContEffect tanpa risiko desync, glitch rotasi kamera, atau database leaks.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Right-Click Remove Buff System",
+        tagline: "Batal buff langsung lewat klik-kanan icon antarmuka tanpa camera glitch",
+        primaryFile: "src/client/mods/RightClickBuff.cpp",
+        files: [
+          "src/client/mods/RightClickBuff.cpp",
+          "src/client/hooks/Input.cpp (hkWndProc)",
+          "src/server/mods/RightClickBuff.cpp (0x16EE90)",
+          "src/shared/protocol/Protocol.h ([17, 110])",
+          "content/server/Synaptix/Mods/Mod_RightClickBuff.lua"
+        ],
+        desc: "Mekanisme interaksi modern yang memungkinkan pemain membatalkan buff menguntungkan (Help) yang sedang aktif langsung dengan klik-kanan pada icon antarmuka CGUISkillForceQueue. Menggunakan dynamic child indexing pada CGUIListBoard native (0x005E6560) sehingga presisi saat buff bergeser atau tersisa 1 buff terakhir. Dilengkapi penanganan WM_RBUTTONDOWN + ReleaseCapture() untuk mencegah kamera nyangkut, serta axis gate AllowHarmful=false di ZoneServer untuk menjaga integritas PvP.",
+        meta: ["Buff Cancel", "Right-Click", "Packet [17,110]", "Server-Authoritative", "Zero Camera Glitch", "Anti-Desync"],
+        status: "LIVE"
+      },
+      {
+        id: "M15",
+        grade: "S+",
+        score: 9.9,
+        impact: "200+ ITEM STACK ENGINE EXPANSION",
+        gradeReason: "Mendobrak limitasi native CCR stack 99 menjadi 200 (Tier 1: max 255) secara tersinkronisasi Client-Server melalui Control Plane (Opcode 1100/1101), 20 in-memory client UI/bag/store detours, 30 server handler clamps (CNetworkEX, CPlayer, CUserDB), AutoLoot dynamic container scan, dan dynamic ALTER PROCEDURE RF_BILLING tanpa merusak integritas PT karakter/skill (tetap max 99).",
+        type: "FEATURE",
+        scope: "CLIENT & SERVER",
+        name: "Max Stack Size Expansion (200+ Countable Items)",
+        tagline: "Ekspansi batas tumpukan item inventori, bank, store & drop melewati 99",
+        primaryFile: "src/client/mods/MaxStackSize.cpp",
+        files: [
+          "src/client/mods/MaxStackSize.cpp",
+          "src/server/mods/MaxStackSize.cpp",
+          "src/server/mods/AutoLoot.cpp",
+          "content/server/Synaptix/Mods/Mod_MaxStackSize.lua",
+          "content/server/Synaptix/System/Mods/System_Mod_MaxStackSize.lua",
+          "content/server/Synaptix/Database/Synaptix_DB_ModMaxStackSize.sql",
+          ".aether/Specs/Done - Max Stack Size/info.md"
+        ],
+        desc: "Membuka batasan klasik CCR di mana item bertumpuk (potion, talic, ore, consumable) dibatasi maksimal 99. Ditingkatkan menjadi 200 secara default (standar RF 4.55) pada tas inventori, transaksi jual-beli NPC, penyimpanan bank trunk, pemisahan item (split dialog & spin), drag-and-drop merge, dan ground drop looting. Terintegrasi penuh dengan bypass auto-revise database dan preservasi batas PT Karakter/Skill tetap 99.",
+        meta: ["MaxStack", "Inventory", "Bank Trunk", "Store Buy/Sell", "AutoLoot Merge", "Control Plane", "Tier 1: 255"],
+        status: "LIVE"
+      },
+      {
+        id: "M16",
+        grade: "S+",
+        score: 9.7,
+        impact: "ETHER OF HEAVEN CHARACTER SELECTION",
+        gradeReason: "Layar Character Selection (state 12) dirombak dengan bahasa visual Recreate Lobby, tanpa mengubah scene 3D, model karakter, maupun SpriteImage. Panel native disembunyikan hanya selama draw CGUISelectCharacter (wrapper vtable slot 10, flag +40 dipulihkan sebelum return). Keenam kontrol native tetap memegang input, kini dipindah ke layout custom setelah panel diam (hit test panel bawah diperluas lewat salinan vtable per-instance) dan klik dijaga press lease; saat keluar dikembalikan ke rectangle native. V1 (lingkup P2) diterima in-game 2026-11-02; V2 (P3–P5: layout custom, entrance, seal) diterima in-game 2026-11-03.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Recreate Character Selection (Ether of Heaven)",
+        tagline: "Kartu identitas, slot rail & action row Ether dengan kontrol native di layout custom, plus BACK ke Lobby",
+        primaryFile: "src/client/mods/RecreateCharacterSelection.cpp",
+        files: [
+          "src/client/mods/RecreateCharacterSelection.cpp",
+          "src/client/mods/RecreateCharacterSelection.h",
+          "src/client/ui/RecreateCharacterSelection.cpp",
+          "src/client/ui/EtherKit.h",
+          "src/client/addresses/RecreateCharacterSelection.h (Event 0x3404C0, ButtonState 0x1E55B0, Key 0x340700)",
+          "src/client/hooks/D3D.cpp / Input.cpp",
+          ".aether/Specs/UI/UI Features/Done - Recreate Character Selection/info.md"
+        ],
+        desc: "Header CHARACTER SELECTION dengan slot rail 3 pip, kartu identitas (ras & gender, nama Cinzel, level, mata uang ras + gold dengan label dari string table native), dan action row Ether (CREATE, DELETE, Prev/Next berbentuk chevron, ENTER WORLD dengan mark START Lobby, BACK sebagai chip di kanan atas) pada baris yang sama dengan tombol Lobby sehingga seal Synaptix tetap sejajar. Entrance mengikuti aturan hold Lobby dan bergerak seirama slide native. Data dibaca langsung dari record avatar native dan di-latch selama slide agar tidak pernah tampil data yang salah. End (BACK) dan Esc menjalankan sekuens START terbalik kembali ke Lobby. Setiap signature, identity atau vtable yang tidak cocok membuat mod inert dan UI native tetap utuh.",
+        meta: ["Character Selection", "State 12", "Draw Suppression", "Native Input (Leased)", "Panel Hit Test", "Back to Lobby", "Watermark Seal", "EtherKit"],
+        status: "LIVE"
+      },
+      {
+        id: "M17",
+        grade: "A",
+        score: 9.0,
+        impact: "ETHER OF HEAVEN CHARACTER CREATION",
+        gradeReason: "Tiga tahap Character Creation (Race 13, Attribute 16, Create 17) plus bar Rotate dirombak dengan bahasa visual Lobby dan Character Selection, tanpa mengubah scene 3D, logika native, data, maupun SpriteImage. Satu wrapper vtable slot 10 (dipakai bersama keempat window) hanya menggambar potongan native yang dipertahankan (kartu ras, ikon class, kotak nama) di atas well gelap native; V2: tombol OK/CANCEL/Rotate dipindah ke baris aksi custom (hit test parent diperluas lewat salinan vtable per-instance, dikembalikan saat keluar), Esc = Cancel, header stage kiri atas, scene ringan, seal watermark di state 13/16/17. V1 dan V2 diterima in-game 2026-11-06.",
+        type: "FEATURE",
+        scope: "CLIENT",
+        name: "Recreate Character Creation (Ether of Heaven)",
+        tagline: "Race, class/attribute dan appearance bergaya Ether di atas rectangle native, input tetap native",
+        primaryFile: "src/client/mods/RecreateCharacterCreation.cpp",
+        files: [
+          "src/client/mods/RecreateCharacterCreation.cpp",
+          "src/client/mods/RecreateCharacterCreation.h",
+          "src/client/ui/RecreateCharacterCreation.cpp",
+          "src/client/ui/EtherKit.h",
+          "src/client/addresses/RecreateCharacterCreation.h (slot 10 0x233B90, SubWindows 0x233BD0, Fill 0x4B9700, GetString 0x1DE430)",
+          "src/client/hooks/D3D.cpp",
+          ".aether/Specs/UI/UI Features/Done - Recreate Character Creation/info.md"
+        ],
+        desc: "Race: header Cinzel SELECT YOUR RACE dengan step rail 3 pip, tab ras berbentuk plate (ras terpilih emas), bingkai emas di luar kartu ras native yang ikut fade kartu, OK/CANCEL. Attribute: panel Ether dengan lubang di atas ikon class native, cincin emas pada class terpilih, nama class, bar status (ice), combat (gold) dan craft (violet) yang di-ease ke nilai tabel native per ras dan class. Create: panel dengan baris appearance (strip ink dan chevron di panah native), kotak nama native di well gelap, OK/Cancel. Rotate: dua plate dengan chevron. Label dari string table native lewat ClientStrings, dengan fallback bila kosong atau tidak bisa digambar. Setiap slot, identity atau signature yang tidak cocok membuat window itu tetap native.",
+        meta: ["Character Creation", "States 13/16/17", "Selective Draw", "Native Input", "Native Wells", "EtherKit"],
+        status: "LIVE"
+      },
+
+      // ==========================================
+      // FITUR & MOD SERVER
+      // ==========================================
+      {
+        id: "S01",
+        grade: "S+",
+        score: 9.8,
+        impact: "SECURE SERVER-SIDE UPGRADE LOGIC",
+        gradeReason: "Kalkulasi rate tempa dan proteksi item anti-pecah sepenuhnya dikontrol di ZoneServer via skrip Lua, melenyapkan celah exploit memory-hack tempa client-side.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Upgrade Rate & Anti-Break Protection System",
+        tagline: "Probabilitas tempa & proteksi talic via Lua",
+        primaryFile: "src/server/mods/UpgradeRateAndProtection.cpp",
+        files: [
+          "src/server/mods/UpgradeRateAndProtection.cpp",
+          "content/server/Synaptix/Mods/Mod_UpgradeRateAndProtection.lua"
+        ],
+        desc: "Pengaturan penuh persentase sukses, gagal, hancur, dan turun tingkat tempa per tipe Talic (Ignorant, Favor, Grace, Darkness, dll.) dari slot +1 hingga +7 via file konfigurasi Lua dengan dukungan proteksi anti-pecah.",
+        meta: ["Talic", "Upgrade Rates", "Lua Config", "Item Protection"],
+        status: "LIVE"
+      },
+      {
+        id: "S02",
+        grade: "S+",
+        score: 9.7,
+        impact: "INSTANT DIRECT-TO-BAG HARVEST",
+        gradeReason: "Hook CPlayer::pc_TakeGroundingItem dengan radius jangkauan 300 unit dan bypass batas slot tas penuh. Item langsung masuk ke inventori tanpa animasi lambat.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Auto-Loot Direct-to-Inventory System",
+        tagline: "Distribusi loot solo & party langsung ke tas",
+        primaryFile: "src/server/mods/AutoLoot.cpp",
+        files: [
+          "src/server/mods/AutoLoot.cpp",
+          "content/server/Synaptix/Mods/Mod_AutoLoot.lua"
+        ],
+        desc: "Mendistribusikan item drop monster langsung ke inventori pemain dan anggota party dengan validasi jarak, mitigasi tas penuh, dan aturan pembagian drop bangsa/party.",
+        meta: ["Looting", "Party Distribution", "Inventory Auto-Route"],
+        status: "LIVE"
+      },
+      {
+        id: "S03",
+        grade: "S+",
+        score: 9.9,
+        impact: "13-SLOT BUFF ENGINE EXPANSION",
+        gradeReason: "Mendobrak batas kapasitas buff engine lawas dari 8 slot menjadi 13 slot buff aktif serentak dengan hook _db_Load_UI dan CCharacter::InsertSFContEffect.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Continuous Effect & Expanded Buffs System",
+        tagline: "Slot buff/debuff diperluas dengan persistensi SQL",
+        primaryFile: "src/server/mods/ContEffect.cpp",
+        files: [
+          "src/server/mods/ContEffect.cpp",
+          "content/server/Synaptix/Mods/Mod_ContEffect.lua",
+          "content/server/Synaptix/Database/Synaptix_DB_ModContEffect.sql"
+        ],
+        desc: "Ekspansi kapasitas slot buff/debuff berkelanjutan serta efek potion kustom yang tersimpan di database SQL, memastikan efek tetap aktif saat pemain berpindah map atau relog.",
+        meta: ["Buffs", "ContEffect", "SQL Persistence", "Custom Potions"],
+        status: "LIVE"
+      },
+      {
+        id: "S04",
+        grade: "S+",
+        score: 9.8,
+        impact: "2 TRILLION CURRENCY EXPANSION",
+        gradeReason: "Bypass limitasi int32 signed (2.147.483.647) pada Dalant dan Gold hingga 2 Triliun pada bank, inventori, dan trunk melalui 10 static hook patch.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Player & Bank Money Limit Expansion",
+        tagline: "Batas Dalant, Disena & CP diperluas melampaui 2 Miliar",
+        primaryFile: "src/server/mods/MoneyLimit.cpp",
+        files: [
+          "src/server/mods/MoneyLimit.cpp",
+          "content/server/Synaptix/Mods/Mod_PlayerMoneyLimit.lua",
+          "content/server/Synaptix/Database/Synaptix_DB_ModPlayerMoneyLimit.sql"
+        ],
+        desc: "Menaikkan limit mata uang Dalant, Disena, dan Gold/CP pada dompet karakter serta brankas bank guild melewati batas native INT32 (2.000.000.000) menuju batas bilangan bulat INT64.",
+        meta: ["Economy", "Currency Uncap", "Bank Cap", "INT64"],
+        status: "LIVE"
+      },
+      {
+        id: "S05",
+        grade: "A+",
+        score: 8.8,
+        impact: "FLEXIBLE SKILL UNLOCK PROGRESSION",
+        gradeReason: "Mendekopel persyaratan level kaku untuk pembukaan skill Master/GM, memungkinkan konfigurasi level minimum custom via skrip Lua Mod_MasterSkillForce.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Master Skill & Force Overrides",
+        tagline: "Penyesuaian cooldown & kurva buff skill master",
+        primaryFile: "src/server/mods/MasterSkillForce.cpp",
+        files: [
+          "src/server/mods/MasterSkillForce.cpp",
+          "content/server/Synaptix/Mods/Mod_MasterSkillForce.lua"
+        ],
+        desc: "Mekanisme skill tingkat master, override durasi cooldown, dan penyesuaian kurva buff skill/force yang dapat dikonfigurasi fleksibel lewat skrip Lua tanpa kompilasi ulang server.",
+        meta: ["Skills", "Force", "Combat Tuning", "Lua Engine"],
+        status: "LIVE"
+      },
+      {
+        id: "S06",
+        grade: "S",
+        score: 9.3,
+        impact: "3RD TIER CLASS EVOLUTION RULES",
+        gradeReason: "Membuka batas evolusi class tier 3 pada level 50 dan 55 via hook pc_SelectClassRequest dan IsClassChangeableLv dengan konfigurasi fleksibel di Lua.",
+        type: "MOD",
+        scope: "SERVER",
+        name: "Class Evolution Dynamic Rules",
+        tagline: "Sistem percabangan kelas & spesialisasi karakter",
+        primaryFile: "src/server/mods/ClassEvolution.cpp",
+        files: [
+          "src/server/mods/ClassEvolution.cpp",
+          "content/server/Synaptix/Mods/Mod_ClassEvolution.lua"
+        ],
+        desc: "Aturan progresi pemilihan kelas karakter, opsi spesialisasi lintas kelas, dan sistem reset skill yang ditangani langsung oleh server hooks.",
+        meta: ["Classes", "Evolution", "Specialization"],
+        status: "LIVE"
+      },
+      {
+        id: "S07",
+        grade: "S",
+        score: 9.4,
+        impact: "RUNTIME DYNAMIC SERVER RATES",
+        gradeReason: "Pengaturan exp, drop, animus, mining, dan mastery rate secara dinamis tanpa perlu restart ZoneServer via hot reload skrip Lua ServerRates.",
+        type: "FEATURE",
+        scope: "SERVER",
+        name: "Dynamic Server Rates Manager",
+        tagline: "Multiplikasi EXP, Animus, PT & Drop saat server berjalan",
+        primaryFile: "content/server/Synaptix/Config/ServerRates.lua",
+        files: [
+          "content/server/Synaptix/Config/ServerRates.lua"
+        ],
+        desc: "Pengaturan pengali dinamis saat runtime untuk EXP Karakter, EXP Animus, PT Skill, PT Force, kecepatan Menambang (Mining), dan Rate Drop monster.",
+        meta: ["Server Rates", "EXP Multipliers", "Drop Table"],
+        status: "LIVE"
+      },
+      {
+        id: "S08",
+        grade: "A",
+        score: 8.6,
+        impact: "CROSS-PLATFORM DISCORD BRIDGE",
+        gradeReason: "Jembatan komunikasi server ZoneServer ke Discord webhook / bot untuk notifikasi pengumuman game, status server, dan event server otomatis.",
+        type: "FEATURE",
+        scope: "SERVER",
+        name: "Discord RPC Server Bridge",
+        tagline: "Integrasi telemetry dan status dunia game",
+        primaryFile: "src/server/mods/DiscordRPC.cpp",
+        files: [
+          "src/server/mods/DiscordRPC.cpp"
+        ],
+        desc: "Menghubungkan telemetry server (jumlah online, status HSK, jadwal Chip War) ke kanal Discord komunitas melalui control plane.",
+        meta: ["Discord", "Telemetry", "Control Plane"],
+        status: "LIVE"
+      },
+
+      // ==========================================
+      // SPESIFIKASI FITUR TERENCANA (.aether/Specs)
+      // ==========================================
+      {
+        id: "SP01",
+        grade: "B",
+        score: 7.5,
+        impact: "FUTURE ROADMAP: 16-BIT ABI STACK (999+)",
+        gradeReason: "Tier 1 (cap 200-255) telah berhasil diimplementasikan penuh di M15. Spesifikasi ini merupakan roadmap jangka panjang (Tier 2) jika kelak diinginkan restrukturisasi ABI CNormalItem dan perluasan paket kawat uint16 untuk stack hingga 999/9999.",
+        type: "PLANNED",
+        scope: "CLIENT & SERVER",
+        name: "Max Stack Size Tier 2 (999 / 9999 ABI Restructure)",
+        tagline: "Roadmap jangka panjang perluasan wire protocol ke uint16",
+        primaryFile: ".aether/Specs/Done - Max Stack Size/design.md",
+        files: [
+          ".aether/Specs/Done - Max Stack Size/design.md"
+        ],
+        desc: "Roadmap masa depan (Tier 2) untuk membongkar struktur biner 8-bit CNormalItem::this[24] menjadi 16-bit uint16_t guna mendukung tumpukan 999 atau 9999. Memerlukan penulisan ulang serialisasi paket kawat pada client dan server.",
+        meta: ["Roadmap", "Tier 2", "16-bit ABI", "Stack 999+"],
+        status: "PLANNED"
+      },
+      {
+        id: "SP02",
+        grade: "B+",
+        score: 7.8,
+        impact: "PLANNED COMBAT SIMULATION",
+        gradeReason: "Spesifikasi terencana untuk bot kecerdasan buatan simulasi Chip War dengan pathfinding otomatis dan eksekusi skill tempur di Holy Stone.",
+        type: "PLANNED",
+        scope: "SERVER",
+        name: "War Simulation Combat Bots",
+        tagline: "Pasukan bot tempur simulasi untuk stress test Chip War",
+        primaryFile: ".aether/Specs/Planned - War Simulation Bots/info.md",
+        files: [
+          ".aether/Specs/Planned - War Simulation Bots/info.md",
+          "Command: /spawn_war_bots [race] [count]"
+        ],
+        desc: "Perintah GM untuk memunculkan 50–100 bot pemain tiruan dari 3 bangsa (Bellato, Cora, Accretia) yang otomatis bergerak, cast skill, dan bertempur di sekitar Core Crag Mine untuk menguji beban server dan mekanika Chip War.",
+        meta: ["Planned", "Bot AI", "Stress Test", "Chip War", "GM Command"],
+        status: "PLANNED"
+      },
+      {
+        id: "SP03",
+        grade: "B+",
+        score: 7.7,
+        impact: "PLANNED RAID TEAM EXPANSION",
+        gradeReason: "Spesifikasi terencana untuk memperluas batas anggota party dari 8 menjadi 12 pemain guna mendukung skala raid boss besar.",
+        type: "PLANNED",
+        scope: "SERVER",
+        name: "Party Size Expansion (8 -> 12 Players)",
+        tagline: "Ekspansi kapasitas anggota party setara RF 4.55",
+        primaryFile: ".aether/Specs/Planned - Party Size Expansion/info.md",
+        files: [
+          ".aether/Specs/Planned - Party Size Expansion/info.md",
+          "Party Array Buffer & Client Party HUD Sync"
+        ],
+        desc: "Meningkatkan batas maksimal anggota satu grup party dari standar bawaan CCR (8 pemain) menjadi 12 pemain, disertai penyesuaian render antarmuka anggota party dan protokol sinkronisasi status HP/FP/SP.",
+        meta: ["Planned", "Party Size", "Raid Groups", "UI Expansion"],
+        status: "PLANNED"
+      }
+    ];
+
+    // State
+    let currentFilter = 'ALL';
+    let searchQuery = '';
+    let areAllExpanded = false;
+    let sortMode = 'SCORE_DESC'; // 'SCORE_DESC' or 'DEFAULT_ID'
+
+    // DOM Elements
+    const tableBody = document.getElementById('tableBody');
+    const searchInput = document.getElementById('searchInput');
+    const filterBtns = document.querySelectorAll('.chip-btn');
+    const toggleAllBtn = document.getElementById('toggleAllBtn');
+    const sortToggleBtn = document.getElementById('sortToggleBtn');
+    const sortModeLabel = document.getElementById('sortModeLabel');
+    const visibleCountEl = document.getElementById('visibleCount');
+    const totalCountEl = document.getElementById('totalCount');
+    const copyToast = document.getElementById('copyToast');
+    const copyToastMsg = document.getElementById('copyToastMsg');
+
+    function getGradeClass(grade) {
+      if (grade === 'S+') return 'grade-splus';
+      if (grade === 'S') return 'grade-s';
+      if (grade === 'A+' || grade === 'A') return 'grade-aplus';
+      return 'grade-bplus';
+    }
+
+    function getGradeTextClass(grade) {
+      if (grade === 'S+') return 'tier-color-splus';
+      if (grade === 'S') return 'tier-color-s';
+      if (grade === 'A+' || grade === 'A') return 'tier-color-a';
+      return 'tier-color-b';
+    }
+
+    function getBadgeClass(type) {
+      switch (type) {
+        case 'PERFORMANCE': return 'badge-perf';
+        case 'FIX': return 'badge-fix';
+        case 'FEATURE': return 'badge-feat';
+        case 'MOD': return 'badge-mod';
+        case 'PLANNED': return 'badge-plan';
+        default: return '';
+      }
+    }
+
+    function getScopeClass(scope) {
+      switch (scope) {
+        case 'CLIENT': return 'scope-client';
+        case 'SERVER': return 'scope-server';
+        case 'DB': return 'scope-db';
+        case 'DEVOPS': return 'scope-devops';
+        default: return '';
+      }
+    }
+
+    function getStatusClass(status) {
+      if (status === 'LIVE') return 'status-live';
+      if (status === 'IN-DEV' || status === 'WIP') return 'status-wip';
+      return 'status-planned';
+    }
+
+    function copyToClipboard(event, text) {
+      event.stopPropagation();
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('Tersalin: ' + text);
+      }).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Tersalin: ' + text);
+      });
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      if (toastTimer) clearTimeout(toastTimer);
+      copyToastMsg.textContent = msg;
+      copyToast.classList.add('show');
+      toastTimer = setTimeout(() => {
+        copyToast.classList.remove('show');
+      }, 2500);
+    }
+
+    function toggleRow(id) {
+      const mainRow = document.getElementById('row-' + id);
+      const detailRow = document.getElementById('detail-' + id);
+      if (!mainRow || !detailRow) return;
+
+      const isExpanded = mainRow.classList.contains('expanded');
+      if (isExpanded) {
+        mainRow.classList.remove('expanded');
+        detailRow.classList.remove('expanded');
+      } else {
+        mainRow.classList.add('expanded');
+        detailRow.classList.add('expanded');
+      }
+    }
+
+    function renderTable() {
+      tableBody.innerHTML = '';
+
+      // Filter
+      let filtered = DATA.filter(item => {
+        let matchesFilter = true;
+        if (currentFilter === 'ALL') {
+          matchesFilter = true;
+        } else if (currentFilter === 'GRADE_SPLUS') {
+          matchesFilter = (item.grade === 'S+');
+        } else if (currentFilter === 'GRADE_S') {
+          matchesFilter = (item.grade === 'S');
+        } else {
+          matchesFilter = (item.type === currentFilter);
+        }
+
+        const q = searchQuery.toLowerCase();
+        const matchesSearch = !q || 
+          item.id.toLowerCase().includes(q) ||
+          item.name.toLowerCase().includes(q) ||
+          item.tagline.toLowerCase().includes(q) ||
+          item.desc.toLowerCase().includes(q) ||
+          item.primaryFile.toLowerCase().includes(q) ||
+          item.files.some(f => f.toLowerCase().includes(q)) ||
+          item.meta.some(m => m.toLowerCase().includes(q)) ||
+          item.scope.toLowerCase().includes(q) ||
+          item.grade.toLowerCase().includes(q) ||
+          item.score.toString().includes(q) ||
+          item.impact.toLowerCase().includes(q);
+
+        return matchesFilter && matchesSearch;
+      });
+
+      // Sort
+      if (sortMode === 'SCORE_DESC') {
+        filtered.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+      } else {
+        filtered.sort((a, b) => a.id.localeCompare(b.id));
+      }
+
+      filtered.forEach((item) => {
+        // Main Row (Clean, Compact List)
+        const trMain = document.createElement('tr');
+        trMain.className = 'main-row';
+        trMain.id = 'row-' + item.id;
+        trMain.onclick = () => toggleRow(item.id);
+
+        const statusClass = getStatusClass(item.status);
+
+        trMain.innerHTML = `
+          <td class="col-idx">${item.id}</td>
+          <td class="col-grade">
+            <span class="grade-pill ${getGradeClass(item.grade)}">
+              <span class="grade-label">${item.grade}</span>
+              <span class="grade-score-val">${item.score.toFixed(1)}</span>
+            </span>
+          </td>
+          <td class="col-type"><span class="badge ${getBadgeClass(item.type)}">${item.type}</span></td>
+          <td class="col-scope"><span class="scope-tag ${getScopeClass(item.scope)}">${item.scope}</span></td>
+          <td class="col-title">
+            <div class="feature-name">${escapeHtml(item.name)}</div>
+            <div class="feature-tagline">${escapeHtml(item.tagline)}</div>
+          </td>
+          <td class="col-files">
+            <div class="file-pill" onclick="copyToClipboard(event, '${escapeJs(item.primaryFile)}')" title="Klik untuk menyalin">
+              <span>${escapeHtml(item.primaryFile)}</span>
+              <span class="copy-hint">📋</span>
+            </div>
+          </td>
+          <td class="col-status"><span class="status-pill ${statusClass}">${item.status}</span></td>
+          <td class="col-action">
+            <span class="expand-btn">
+              <span>Detail</span>
+              <span class="expand-icon">▼</span>
+            </span>
+          </td>
+        `;
+
+        // Detail Drawer Row (Hidden by Default)
+        const trDetail = document.createElement('tr');
+        trDetail.className = 'detail-row';
+        trDetail.id = 'detail-' + item.id;
+
+        const filesHtml = `
+          <div class="file-ref-list">
+            ${item.files.map(f => `
+              <div class="file-pill" onclick="copyToClipboard(event, '${escapeJs(f)}')" title="Klik untuk menyalin path file">
+                <span>${escapeHtml(f)}</span>
+                <span class="copy-hint">📋</span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        const metaHtml = `
+          <div class="desc-meta">
+            ${item.meta.map(m => `<span>#${escapeHtml(m)}</span>`).join('')}
+          </div>
+        `;
+
+        trDetail.innerHTML = `
+          <td colspan="8">
+            <div class="drawer-content">
+              <!-- Grade & Impact Card -->
+              <div class="grade-analysis-card ${item.grade === 'S+' ? 'tier-splus' : ''}">
+                <div class="grade-banner-box">
+                  <div class="grade-banner-tier ${getGradeTextClass(item.grade)}">${item.grade}</div>
+                  <div class="grade-banner-score">SKOR ${item.score.toFixed(1)}/10</div>
+                </div>
+                <div class="grade-info-body">
+                  <div class="grade-impact-heading ${getGradeTextClass(item.grade)}">
+                    <span>⭐</span> DAMPAK TEKNIS: ${escapeHtml(item.impact)}
+                  </div>
+                  <div class="grade-rationale">${escapeHtml(item.gradeReason)}</div>
+                </div>
+              </div>
+
+              <!-- Technical Description -->
+              <div class="detail-section">
+                <h4>Deskripsi Teknis Lengkap</h4>
+                <p class="detail-desc">${escapeHtml(item.desc)}</p>
+                ${metaHtml}
+              </div>
+
+              <!-- File References -->
+              <div class="detail-section">
+                <div class="file-ref-header">
+                  <h4>Rujukan File Implementasi & Hook Target (${item.files.length} file)</h4>
+                  <span class="hint">Klik kotak file manapun untuk menyalin path absolut / relatif</span>
+                </div>
+                ${filesHtml}
+              </div>
+            </div>
+          </td>
+        `;
+
+        tableBody.appendChild(trMain);
+        tableBody.appendChild(trDetail);
+      });
+
+      visibleCountEl.textContent = filtered.length;
+      totalCountEl.textContent = DATA.length;
+
+      // Reset toggle state
+      areAllExpanded = false;
+      toggleAllBtn.textContent = 'Buka Semua Detail';
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    }
+
+    function escapeJs(text) {
+      return (text || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function updateKpis() {
+      const splusCount = DATA.filter(d => d.grade === 'S+').length;
+      const sCount = DATA.filter(d => d.grade === 'S').length;
+      const perfCount = DATA.filter(d => d.type === 'PERFORMANCE').length;
+      const totalScore = DATA.reduce((acc, cur) => acc + cur.score, 0);
+      const avgScore = (totalScore / DATA.length).toFixed(1);
+
+      const splusEl = document.getElementById('kpi-splus');
+      const sEl = document.getElementById('kpi-s');
+      const perfEl = document.getElementById('kpi-perf');
+      const avgEl = document.getElementById('kpi-avg');
+
+      if (splusEl) splusEl.textContent = splusCount;
+      if (sEl) sEl.textContent = sCount;
+      if (perfEl) perfEl.textContent = perfCount;
+      if (avgEl) avgEl.textContent = avgScore + ' / 10';
+    }
+
+    // Event Listeners
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      renderTable();
+    });
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.getAttribute('data-filter');
+        renderTable();
+      });
+    });
+
+    sortToggleBtn.addEventListener('click', () => {
+      if (sortMode === 'SCORE_DESC') {
+        sortMode = 'DEFAULT_ID';
+        sortModeLabel.textContent = 'Default ID (P01 → SP03)';
+      } else {
+        sortMode = 'SCORE_DESC';
+        sortModeLabel.textContent = 'Skor Tertinggi (10.0 → 7.7)';
+      }
+      renderTable();
+    });
+
+    toggleAllBtn.addEventListener('click', () => {
+      areAllExpanded = !areAllExpanded;
+      const mainRows = document.querySelectorAll('.main-row');
+      const detailRows = document.querySelectorAll('.detail-row');
+
+      mainRows.forEach(r => {
+        if (areAllExpanded) r.classList.add('expanded');
+        else r.classList.remove('expanded');
+      });
+
+      detailRows.forEach(r => {
+        if (areAllExpanded) r.classList.add('expanded');
+        else r.classList.remove('expanded');
+      });
+
+      toggleAllBtn.textContent = areAllExpanded ? 'Tutup Semua Detail' : 'Buka Semua Detail';
+    });
+
+    // Initial render
+    updateKpis();
+    renderTable();
+  </script>
+
+</body>
+</html>

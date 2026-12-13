@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{589104d3-f1e9-4916-892e-4b55013e158a}</ProjectGuid>
+    <RootNamespace>SynaptixCore</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <TargetName>Synaptix-core</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);$(SolutionDir)third_party\luajit\include;$(SolutionDir)third_party\minhook\include;$(SolutionDir)third_party\mimalloc\include;$(SolutionDir)third_party\asio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)build\rust\$(Platform)\$(Configuration);$(SolutionDir)third_party\luajit\lib;$(SolutionDir)third_party\minhook\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <DelayLoadDLLs>lua51.dll</DelayLoadDLLs>
+      <AdditionalOptions>/IGNORE:4286 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);$(SolutionDir)third_party\luajit\include;$(SolutionDir)third_party\minhook\include;$(SolutionDir)third_party\mimalloc\include;$(SolutionDir)third_party\asio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)build\rust\$(Platform)\$(Configuration);$(SolutionDir)third_party\luajit\lib;$(SolutionDir)third_party\minhook\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <DelayLoadDLLs>lua51.dll</DelayLoadDLLs>
+      <AdditionalOptions>/IGNORE:4286 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\third_party\mimalloc\src\static.c" />
+    <ClCompile Include="app\DllMain.cpp" />
+    <ClCompile Include="core\Core.cpp" />
+    <ClCompile Include="core\Globals.cpp" />
+    <ClCompile Include="core\Logger.cpp" />
+    <ClCompile Include="core\Context.cpp" />
+    <ClCompile Include="core\Extension.cpp" />
+    <ClCompile Include="net\ModSyncServer.cpp" />
+    <ClCompile Include="net\Network.cpp" />
+    <ClCompile Include="hooks\Hooks.cpp" />
+    <ClCompile Include="hooks\Patches.cpp" />
+    <ClCompile Include="nativefix\DQSPerformance.cpp" />
+    <ClCompile Include="nativefix\LogBypass.cpp" />
+    <ClCompile Include="nativefix\MapCollisionLimit.cpp" />
+    <ClCompile Include="nativefix\MapLimit.cpp" />
+    <ClCompile Include="nativefix\SkillTableLimit.cpp" />
+    <ClCompile Include="nativefix\ZoneEngine.cpp" />
+    <ClCompile Include="mods\AutoLoot.cpp" />
+    <ClCompile Include="mods\DiscordRPC.cpp" />
+    <ClCompile Include="mods\MasterSkillForce.cpp" />
+    <ClCompile Include="mods\UpgradeRateAndProtection.cpp" />
+    <ClCompile Include="mods\MoneyLimit.cpp" />
+    <ClCompile Include="mods\ContEffect.cpp" />
+    <ClCompile Include="mods\MountItem455Bridge.cpp" />
+    <ClCompile Include="mods\MountSystem.cpp" />
+    <ClCompile Include="mods\ClassEvolution.cpp" />
+    <ClCompile Include="mods\RightClickBuff.cpp" />
+    <ClCompile Include="mods\ItemLock.cpp" />
+    <ClCompile Include="mods\MaxStackSize.cpp" />
+    <ClCompile Include="mods\StatUncap.cpp" />
+    <ClCompile Include="mods\WarSimulationBots.cpp" />
+    <ClCompile Include="lua\LuaManager.cpp" />
+    <ClCompile Include="lua\Player.cpp" />
+    <ClCompile Include="lua\Memory.cpp" />
+    <ClCompile Include="lua\Account.cpp" />
+    <ClCompile Include="lua\Animus.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="core\Core.h" />
+    <ClInclude Include="core\Globals.h" />
+    <ClInclude Include="core\Logger.h" />
+    <ClInclude Include="core\Context.h" />
+    <ClInclude Include="core\Command.h" />
+    <ClInclude Include="core\Extension.h" />
+    <ClInclude Include="net\ModSyncServer.h" />
+    <ClInclude Include="net\Network.h" />
+    <ClInclude Include="net\Queue.h" />
+    <ClInclude Include="hooks\Hooks.h" />
+    <ClInclude Include="hooks\Patches.h" />
+    <ClInclude Include="nativefix\DQSPerformance.h" />
+    <ClInclude Include="nativefix\LogBypass.h" />
+    <ClInclude Include="nativefix\MapCollisionLimit.h" />
+    <ClInclude Include="nativefix\MapLimit.h" />
+    <ClInclude Include="nativefix\SkillTableLimit.h" />
+    <ClInclude Include="nativefix\ZoneEngine.h" />
+    <ClInclude Include="nativefix\ZoneEngineABI.h" />
+    <ClInclude Include="mods\AutoLoot.h" />
+    <ClInclude Include="mods\DiscordRPC.h" />
+    <ClInclude Include="mods\MasterSkillForce.h" />
+    <ClInclude Include="mods\UpgradeRateAndProtection.h" />
+    <ClInclude Include="mods\MoneyLimit.h" />
+    <ClInclude Include="mods\ContEffect.h" />
+    <ClInclude Include="mods\MountItem455Bridge.h" />
+    <ClInclude Include="mods\MountSystem.h" />
+    <ClInclude Include="..\shared\protocol\MountSystemProtocol.h" />
+    <ClInclude Include="mods\ClassEvolution.h" />
+    <ClInclude Include="mods\RightClickBuff.h" />
+    <ClInclude Include="mods\ItemLock.h" />
+    <ClInclude Include="mods\MaxStackSize.h" />
+    <ClInclude Include="mods\StatUncap.h" />
+    <ClInclude Include="mods\WarSimulationBots.h" />
+    <ClInclude Include="..\shared\protocol\StatUncapProtocol.h" />
+    <ClInclude Include="lua\LuaManager.h" />
+    <ClInclude Include="lua\Player.h" />
+    <ClInclude Include="lua\Memory.h" />
+    <ClInclude Include="lua\Account.h" />
+    <ClInclude Include="lua\Animus.h" />
+    <ClInclude Include="addresses\RVA.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="lua\UIConfig.cpp" />
+    <ClInclude Include="lua\UIConfig.h" />
+    <ClInclude Include="..\shared\protocol\UIConfigProtocol.h" />
+  </ItemGroup>
+</Project>

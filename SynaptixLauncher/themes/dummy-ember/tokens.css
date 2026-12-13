@@ -1,0 +1,16 @@
+/* Test pack proving a different episode needs only data: palette, type, shape. */
+:root {
+  --ink-900: #0d0503; --ink-800: #170906; --ink-700: #22100a; --ink-600: #331a10;
+  --glass: rgba(23, 9, 6, 0.55); --glass-deep: rgba(23, 9, 6, 0.8);
+  --rule: rgba(255, 226, 200, 0.14); --rule-strong: rgba(255, 226, 200, 0.3);
+  --frost-100: #fff1e6; --frost-200: #f1d3bd; --frost-400: #c39a80; --frost-600: #8d6650;
+  --gold: #ff8a3d; --gold-high: #ffc08a; --gold-dim: #8f4a1c; --ice: #ffb199; --violet: #e07aa0;
+  --status-ok: #9bd67f; --status-warn: #f0b84e; --status-err: #ff6b6b;
+  --faction-bellato: #ffc08a; --faction-cora: #e07aa0; --faction-accretia: #ff6b6b;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-lore: Georgia, "Times New Roman", serif;
+  --font-tech: "Trebuchet MS", "Segoe UI", sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.14s; --dur-base: 0.35s; --dur-slow: 0.9s;
+  --radius: 8px; --chamfer: 2px; --blur: 8px;
+}

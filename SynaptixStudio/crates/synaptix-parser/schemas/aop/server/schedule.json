@@ -1,0 +1,45 @@
+{
+ "name": "schedule",
+ "files": [
+  "schedule.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "schedule",
+   "indexed": true,
+   "source": "parser database: Schedule.xlsx / Schedule",
+   "fields": [
+    [
+     "name",
+     "string[64]"
+    ],
+    [
+     "Hour",
+     "dword"
+    ],
+    [
+     "Minute",
+     "dword"
+    ],
+    [
+     "EventCode",
+     "dword"
+    ],
+    [
+     "EventInfo1",
+     "dword"
+    ],
+    [
+     "EventInfo2",
+     "dword"
+    ],
+    [
+     "EventInfo3",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

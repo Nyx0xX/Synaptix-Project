@@ -1,0 +1,29 @@
+{
+ "name": "Grade",
+ "files": [
+  "grade.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Grade",
+   "indexed": true,
+   "source": "Grade.txt",
+   "fields": [
+    [
+     "LV",
+     "string[64]"
+    ],
+    [
+     "unk",
+     "float"
+    ],
+    [
+     "grade",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

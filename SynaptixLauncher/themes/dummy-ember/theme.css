@@ -1,0 +1,9 @@
+:root {
+  --hero-veil:
+    radial-gradient(ellipse at 30% 110%, rgba(255, 138, 61, 0.32), rgba(13, 5, 3, 0) 60%),
+    linear-gradient(180deg, rgba(13, 5, 3, 0.4), rgba(13, 5, 3, 0.9));
+  --title-tracking: 0.08em;
+  --title-case: none;
+  --start-glow: 0 0 22px rgba(255, 138, 61, 0.4);
+  --mote-colour: 255, 138, 61;
+}

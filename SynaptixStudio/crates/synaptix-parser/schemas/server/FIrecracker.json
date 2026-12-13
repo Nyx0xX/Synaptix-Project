@@ -1,0 +1,125 @@
+{
+ "name": "FIrecracker",
+ "files": [
+  "firecracker.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "FIrecracker",
+   "indexed": true,
+   "source": "Item.edf/32_Firecracker/FIrecracker.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "FixPart",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "ActDelay",
+     "float"
+    ],
+    [
+     "LvLim",
+     "dword"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "IsAbr",
+     "dword"
+    ],
+    [
+     "EquipSpeed",
+     "float"
+    ],
+    [
+     "Duration",
+     "dword"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNormAcc",
+     "dword"
+    ],
+    [
+     "IsUpgrade",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

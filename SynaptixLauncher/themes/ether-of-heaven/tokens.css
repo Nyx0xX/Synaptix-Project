@@ -1,0 +1,33 @@
+/* Ether of Heaven (Episode 1) — token contract values.
+   Mirrors the website :root and the in-game EtherKit.h palette. */
+:root {
+  /* Surface */
+  --ink-900: #04070d; --ink-800: #070c15; --ink-700: #0b1220; --ink-600: #101a2b;
+  --glass: rgba(7, 12, 21, 0.52); --glass-deep: rgba(7, 12, 21, 0.74);
+  --rule: rgba(238, 245, 253, 0.13); --rule-strong: rgba(238, 245, 253, 0.26);
+
+  /* Text */
+  --frost-100: #eef5fd; --frost-200: #cfdeef; --frost-400: #8ea6c2; --frost-600: #5a7390;
+
+  /* Accent */
+  --gold: #d8b065; --gold-high: #f0d7a0; --gold-dim: #8c7038;
+  --ice: #8fc9ea; --violet: #a98fd4;
+
+  /* Status (tuned to the palette) */
+  --status-ok: #7fd6a4; --status-warn: #e0b25a; --status-err: #e07a86;
+
+  /* Faction */
+  --faction-bellato: #e3c27a; --faction-cora: #a98fd4; --faction-accretia: #d9606c;
+
+  /* Type */
+  --font-display: "Cinzel", "Times New Roman", serif;
+  --font-lore: "Cormorant Garamond", Georgia, serif;
+  --font-tech: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.18s; --dur-base: 0.45s; --dur-slow: 1.2s;
+
+  /* Shape */
+  --radius: 2px; --chamfer: 10px; --blur: 14px;
+}

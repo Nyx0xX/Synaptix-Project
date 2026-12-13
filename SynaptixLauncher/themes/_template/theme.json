@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "your-theme-id",
+  "episode": 2,
+  "name": "Your Theme Name",
+  "shell": "ether-classic",
+  "window": { "width": 1280, "height": 720, "minWidth": 1024, "minHeight": 600, "resizable": true },
+  "stylesheets": ["tokens.css", "theme.css"],
+  "fonts": [],
+  "assets": {},
+  "copy": "copy.json",
+  "features": { "particles": true, "shimmer": false, "video": false }
+}

@@ -1,0 +1,218 @@
+{
+ "name": "EventShip (AoP)",
+ "files": [
+  "eventship.edf"
+ ],
+ "layout": "chain",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Schedule",
+   "indexed": false,
+   "source": "EventShip.xlsx Schedule",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "Evt0",
+     "byte"
+    ],
+    [
+     "Evt1",
+     "byte"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "MapObjB",
+   "indexed": true,
+   "source": "EventShip.xlsx MapObjB",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "MapObjC",
+   "indexed": true,
+   "source": "EventShip.xlsx MapObjC",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "MapObjA",
+   "indexed": true,
+   "source": "EventShip.xlsx MapObjA",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 4,
+   "name": "AnnSchedB",
+   "indexed": true,
+   "source": "EventShip.xlsx AnnSchedB",
+   "fields": [
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 5,
+   "name": "AnnSchedC",
+   "indexed": true,
+   "source": "EventShip.xlsx AnnSchedC",
+   "fields": [
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 6,
+   "name": "AnnSchedA",
+   "indexed": true,
+   "source": "EventShip.xlsx AnnSchedA",
+   "fields": [
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

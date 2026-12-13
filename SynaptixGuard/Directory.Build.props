@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <!-- Root Paths -->
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+    <SrcRoot Condition="Exists('$(RepoRoot)src')">$(RepoRoot)src\</SrcRoot>
+    <SrcRoot Condition="!Exists('$(RepoRoot)src')">$(RepoRoot)</SrcRoot>
+    
+    <ThirdPartyRoot Condition="Exists('$(RepoRoot)third_party')">$(RepoRoot)third_party\</ThirdPartyRoot>
+    <ThirdPartyRoot Condition="!Exists('$(RepoRoot)third_party')">$(RepoRoot)Vendor\</ThirdPartyRoot>
+    
+    <BuildRoot>$(RepoRoot)build\</BuildRoot>
+    
+    <!-- Unified Output & Intermediate Directories -->
+    <OutDir>$(BuildRoot)bin\$(MSBuildProjectName)\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>$(BuildRoot)obj\$(MSBuildProjectName)\$(Configuration)_$(Platform)\</IntDir>
+  </PropertyGroup>
+
+  <!-- C++ Common Properties -->
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj'">
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <!-- ObjectFileName with %(RelativeDir) prevents collision of same-name files in different folders -->
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+      <AdditionalIncludeDirectories>
+        $(RepoRoot)src\shared;
+        $(RepoRoot)src\shared\protocol;
+        $(ThirdPartyRoot)MinHook\include;
+        $(ThirdPartyRoot)minhook\include;
+        $(ThirdPartyRoot)LuaJIT\include;
+        $(ThirdPartyRoot)luajit\include;
+        $(ThirdPartyRoot)ImGui;
+        $(ThirdPartyRoot)imgui;
+        $(ThirdPartyRoot)ImGui\backends;
+        $(ThirdPartyRoot)imgui\backends;
+        $(ThirdPartyRoot)asio\include;
+        $(ThirdPartyRoot)mimalloc\include;
+        %(AdditionalIncludeDirectories)
+      </AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>
+        $(ThirdPartyRoot)minhook\lib;
+        $(ThirdPartyRoot)MinHook\lib;
+        $(ThirdPartyRoot)luajit\lib;
+        $(ThirdPartyRoot)LuaJIT\lib;
+        %(AdditionalLibraryDirectories)
+      </AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+
+</Project>

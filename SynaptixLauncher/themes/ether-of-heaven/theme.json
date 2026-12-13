@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "ether-of-heaven",
+  "episode": 1,
+  "name": "Ether of Heaven",
+  "shell": "ether-classic",
+  "window": { "width": 1280, "height": 720, "minWidth": 1024, "minHeight": 600, "resizable": true },
+  "stylesheets": ["tokens.css", "theme.css"],
+  "fonts": [
+    { "family": "Cinzel", "file": "fonts/Cinzel.woff2", "weight": "400 900" },
+    { "family": "Cormorant Garamond", "file": "fonts/CormorantGaramond.woff2", "weight": "300 700" },
+    { "family": "Cormorant Garamond", "file": "fonts/CormorantGaramond-Italic.woff2", "weight": "300 700", "style": "italic" },
+    { "family": "Space Grotesk", "file": "fonts/SpaceGrotesk.woff2", "weight": "300 700" }
+  ],
+  "assets": { "panorama": "assets/panorama.webp", "crest": "assets/crest.svg", "bgm": "assets/bgm.mp3" },
+  "copy": "copy.json",
+  "features": { "particles": true, "shimmer": true, "video": false }
+}

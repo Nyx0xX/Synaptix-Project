@@ -1,0 +1,6 @@
+# Ed25519 public key (64 hex characters) that signs the remote config.
+# Empty = remote config is disabled and the launcher runs on built-in defaults.
+# Generate a pair with:  cargo run -p synaptix-core --example remote_sign -- keygen <secret-file>
+# Keep the secret file offline; anyone holding it can change what every launcher shows.
+
+59ddc09fd765a2955ca65dc97556d099631d6501d32a95a0c3528d9987b5cb1a

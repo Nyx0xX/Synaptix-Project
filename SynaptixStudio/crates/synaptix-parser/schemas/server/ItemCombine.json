@@ -1,0 +1,81 @@
+{
+ "name": "ItemCombine",
+ "files": [
+  "itemcombine.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "ItemCombine",
+   "indexed": true,
+   "source": "Item.edf/45_ItemCombineData/ItemCombine.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "CombineIdx",
+     "dword"
+    ],
+    [
+     "dwFee",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "TradeValue",
+     "dword"
+    ],
+    [
+     "dwTradeMoney",
+     "dword"
+    ],
+    [
+     "Mat1",
+     "string[8]"
+    ],
+    [
+     "Dur1",
+     "dword"
+    ],
+    [
+     "Mat2",
+     "string[8]"
+    ],
+    [
+     "Dur2",
+     "dword"
+    ],
+    [
+     "Mat3",
+     "string[8]"
+    ],
+    [
+     "Dur3",
+     "dword"
+    ],
+    [
+     "Mat4",
+     "string[8]"
+    ],
+    [
+     "Dur4",
+     "dword"
+    ],
+    [
+     "Mat5",
+     "string[8]"
+    ],
+    [
+     "Dur5",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

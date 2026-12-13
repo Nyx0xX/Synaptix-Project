@@ -1,0 +1,81 @@
+{
+ "name": "NDMap (AoP)",
+ "files": [
+  "ndmap.edf"
+ ],
+ "layout": "rfndmap",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Map Names",
+   "source": "NDMap.edf (nested; counts from Map.edf)",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "Portal Names",
+   "source": "NDMap.edf (nested; counts from Map.edf)",
+   "fields": [
+    [
+     "Map",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "Area Names",
+   "source": "NDMap.edf (nested; counts from Map.edf)",
+   "fields": [
+    [
+     "Map",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 5,
+   "name": "Minimap Point Names",
+   "source": "NDMap.edf (nested; counts from Map.edf)",
+   "fields": [
+    [
+     "Minimap",
+     "dword"
+    ],
+    [
+     "Name",
+     "text"
+    ]
+   ]
+  },
+  {
+   "key": 7,
+   "name": "Minimap Detail Point Names",
+   "source": "NDMap.edf (nested; counts from Map.edf)",
+   "fields": [
+    [
+     "Minimap Detail",
+     "dword"
+    ],
+    [
+     "Name",
+     "text"
+    ]
+   ]
+  }
+ ]
+}

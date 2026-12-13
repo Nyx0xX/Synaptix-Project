@@ -1,0 +1,81 @@
+{
+ "name": "Map portals",
+ "files": [
+  "*-[portal].dat",
+  "*-portal.dat",
+  "*-[portal]_.dat",
+  "*-[potal].dat"
+ ],
+ "layout": "server",
+ "priority": -1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Portals",
+   "indexed": true,
+   "source": "AoP <map>-[PORTAL].dat, columns from the server's own [PORTAL].txt (15 fields)",
+   "fields": [
+    [
+     "dm_code",
+     "string[64]"
+    ],
+    [
+     "link_map",
+     "string[64]"
+    ],
+    [
+     "link_dm",
+     "string[64]"
+    ],
+    [
+     "active_map",
+     "string[64]"
+    ],
+    [
+     "NeedConCheck",
+     "dword"
+    ],
+    [
+     "NeedChrLevel",
+     "dword"
+    ],
+    [
+     "UpperLevelLim",
+     "dword"
+    ],
+    [
+     "NeedItem1",
+     "string[8]"
+    ],
+    [
+     "NeedItmCount1",
+     "dword"
+    ],
+    [
+     "NeedItem2",
+     "string[8]"
+    ],
+    [
+     "NeedItmCount2",
+     "dword"
+    ],
+    [
+     "NeedItem3",
+     "string[8]"
+    ],
+    [
+     "NeedItmCount3",
+     "dword"
+    ],
+    [
+     "dummy_type",
+     "dword"
+    ],
+    [
+     "use_race",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

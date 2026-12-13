@@ -1,0 +1,242 @@
+{
+  "0": {
+    "id": 0,
+    "name": "Bellato HQ"
+  },
+  "1": {
+    "id": 1,
+    "name": "Cora HQ"
+  },
+  "2": {
+    "id": 2,
+    "name": "Crag Mine Field"
+  },
+  "3": {
+    "id": 3,
+    "name": "Accretia HQ"
+  },
+  "4": {
+    "id": 4,
+    "name": "Solus"
+  },
+  "5": {
+    "id": 5,
+    "name": "Anacaade"
+  },
+  "6": {
+    "id": 6,
+    "name": "Haram"
+  },
+  "7": {
+    "id": 7,
+    "name": "Numerus"
+  },
+  "8": {
+    "id": 8,
+    "name": "Armory 213"
+  },
+  "9": {
+    "id": 9,
+    "name": "Armory 117"
+  },
+  "10": {
+    "id": 10,
+    "name": "Ether of Heaven"
+  },
+  "11": {
+    "id": 11,
+    "name": "Sette Desert"
+  },
+  "12": {
+    "id": 12,
+    "name": "Cauldron Volcanic"
+  },
+  "13": {
+    "id": 13,
+    "name": "Elan Plateau"
+  },
+  "14": {
+    "id": 14,
+    "name": "Battle Dungeon"
+  },
+  "15": {
+    "id": 15,
+    "name": "Cartella Ship"
+  },
+  "16": {
+    "id": 16,
+    "name": "Battle Dungeon"
+  },
+  "17": {
+    "id": 17,
+    "name": "Accretia Guildroom"
+  },
+  "18": {
+    "id": 18,
+    "name": "Bellato Guildroom"
+  },
+  "19": {
+    "id": 19,
+    "name": "Cora Guildroom"
+  },
+  "20": {
+    "id": 20,
+    "name": "Accretia Guildroom"
+  },
+  "21": {
+    "id": 21,
+    "name": "Bellato Guildroom"
+  },
+  "22": {
+    "id": 22,
+    "name": "Cora Guildroom"
+  },
+  "23": {
+    "id": 23,
+    "name": "Hora Dark Hall"
+  },
+  "24": {
+    "id": 24,
+    "name": "Outcast's Land"
+  },
+  "25": {
+    "id": 25,
+    "name": "Beast's Mountain"
+  },
+  "26": {
+    "id": 26,
+    "name": "Cartella Bionic Laboratory"
+  },
+  "27": {
+    "id": 27,
+    "name": "Hidden Land of Elf"
+  },
+  "28": {
+    "id": 28,
+    "name": "Chaos Hole"
+  },
+  "29": {
+    "id": 29,
+    "name": "Cartella Bionic Laboratory 2nd"
+  },
+  "30": {
+    "id": 30,
+    "name": "Instant Dungeon"
+  },
+  "31": {
+    "id": 31,
+    "name": "Destroyed Novajan's Fortress"
+  },
+  "32": {
+    "id": 32,
+    "name": "Beasts' Earth"
+  },
+  "33": {
+    "id": 33,
+    "name": "Belphegor Holy Land"
+  },
+  "34": {
+    "id": 34,
+    "name": "Historic Elven Site"
+  },
+  "35": {
+    "id": 35,
+    "name": "Garden of Heaven"
+  },
+  "36": {
+    "id": 36,
+    "name": "Immortal Tower"
+  },
+  "37": {
+    "id": 37,
+    "name": "Time Paused Forest"
+  },
+  "38": {
+    "id": 38,
+    "name": "Hill of the Deceased"
+  },
+  "39": {
+    "id": 39,
+    "name": "Outcasts' Castle"
+  },
+  "40": {
+    "id": 40,
+    "name": "Cemetery of Ancient People"
+  },
+  "41": {
+    "id": 41,
+    "name": "Insect's Maze"
+  },
+  "42": {
+    "id": 42,
+    "name": "Beast's Maze"
+  },
+  "43": {
+    "id": 43,
+    "name": "Mutation's Maze"
+  },
+  "44": {
+    "id": 44,
+    "name": "Novajan's Maze"
+  },
+  "45": {
+    "id": 45,
+    "name": "Shell's Maze"
+  },
+  "46": {
+    "id": 46,
+    "name": "Plant's Maze"
+  },
+  "47": {
+    "id": 47,
+    "name": "Light's Exit"
+  },
+  "48": {
+    "id": 48,
+    "name": "Darkness Exit"
+  },
+  "49": {
+    "id": 49,
+    "name": "Central Maze"
+  },
+  "50": {
+    "id": 50,
+    "name": "Bellato Land's"
+  },
+  "51": {
+    "id": 51,
+    "name": "Cartella Bio-Labor B3"
+  },
+  "52": {
+    "id": 52,
+    "name": "Caravan's Space-time"
+  },
+  "53": {
+    "id": 53,
+    "name": "Elite Training School"
+  },
+  "54": {
+    "id": 54,
+    "name": "Land Of Ancient Elf's"
+  },
+  "55": {
+    "id": 55,
+    "name": "Feisil Sectia Land"
+  },
+  "56": {
+    "id": 56,
+    "name": "Beast's Earth (B)"
+  },
+  "57": {
+    "id": 57,
+    "name": "Beast's Earth (C)"
+  },
+  "58": {
+    "id": 58,
+    "name": "Beast's Earth (A)"
+  },
+  "59": {
+    "id": 59,
+    "name": "Station Dome"
+  }
+}

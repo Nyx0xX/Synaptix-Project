@@ -1,0 +1,6 @@
+[submodule "SynaptixGuard/third_party/argon2"]
+	path = SynaptixGuard/third_party/argon2
+	url = https://github.com/P-H-C/phc-winner-argon2.git
+[submodule "SynaptixGuard/third_party/asio"]
+	path = SynaptixGuard/third_party/asio
+	url = https://github.com/chriskohlhoff/asio.git

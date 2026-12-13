@@ -1,0 +1,46 @@
+{
+ "name": "Map spawn",
+ "files": [
+  "*.dat"
+ ],
+ "layout": "server",
+ "priority": -1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Monster Spawn",
+   "indexed": true,
+   "source": "AoP map spawn files (<map>m##.dat, ...areaM##.dat): the database's Map.edf 'Monster Spawn' sheet without szName (the file is the group)",
+   "fields": [
+    [
+     "MonsterCode",
+     "string[64]"
+    ],
+    [
+     "RegenTime",
+     "dword"
+    ],
+    [
+     "RegenLimNum",
+     "dword"
+    ],
+    [
+     "RegenProp",
+     "dword"
+    ],
+    [
+     "RegenMinNum",
+     "dword"
+    ],
+    [
+     "StdKill",
+     "dword"
+    ],
+    [
+     "RegenMaxNum",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

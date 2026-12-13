@@ -1,0 +1,430 @@
+#pragma once
+
+#include "renderer/D3D11Types.h"
+#include "renderer/D3D11Resources.h"
+#include "renderer/D3D11StateCache.h"
+#include "renderer/D3D11FixedFunction.h"
+
+#include <d3d11.h>
+#include <d3d11_1.h>
+#include <dxgi1_5.h>
+#include <wrl/client.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Synaptix::Renderer
+{
+
+struct ProgrammableDrawDesc
+{
+    std::shared_ptr<GpuVertexShader> vertexShader;
+    std::shared_ptr<GpuPixelShader> pixelShader;
+    GpuVertexShader *rawVertexShader = nullptr;
+    GpuPixelShader *rawPixelShader = nullptr;
+    const float *vsConstants = nullptr;
+    uint32_t vsConstVecCount = 0;
+    uint64_t vsConstVersion = 0;
+    const float *psConstants = nullptr;
+    uint32_t psConstVecCount = 0;
+    uint64_t psConstVersion = 0;
+};
+
+class D3D11Renderer
+{
+public:
+    ~D3D11Renderer();
+
+    bool Init(const RendererInitParams &params, std::string *outError = nullptr);
+    void Shutdown();
+    bool Resize(uint32_t width, uint32_t height, PixelFormat backBufferFormat, bool autoDepthStencil,
+                PixelFormat depthStencilFormat, std::string *outError = nullptr);
+    bool RecreateDevice(void *hwnd, uint32_t width, uint32_t height, bool windowed, PixelFormat backBufferFormat,
+                        bool autoDepthStencil, PixelFormat depthStencilFormat, std::string *outError = nullptr);
+
+    bool IsDeviceLost() const { return deviceLost_; }
+    bool IsDeviceResetReady() const { return deviceResetReady_; }
+    void SimulateDeviceLost(bool resetReady = true) { deviceLost_ = true; deviceResetReady_ = resetReady; }
+    void SetDeviceResetReady(bool resetReady) { deviceResetReady_ = resetReady; }
+    uint64_t DeviceEpoch() const { return deviceEpoch_; }
+
+    std::shared_ptr<GpuBuffer> CreateBuffer(BufferBind bind, BufferUsage usage, uint32_t byteSize);
+    std::shared_ptr<GpuTexture> CreateTexture(const TextureDesc &desc);
+    std::shared_ptr<GpuSurface> CreateRenderTarget(uint32_t width, uint32_t height, PixelFormat format);
+    std::shared_ptr<GpuSurface> CreateDepthStencil(uint32_t width, uint32_t height, PixelFormat format);
+    std::shared_ptr<GpuSurface> CreateOffscreenPlain(uint32_t width, uint32_t height, PixelFormat format);
+    std::shared_ptr<GpuQuery> CreateQuery(QueryType type);
+    std::shared_ptr<GpuVertexShader> CreateVertexShaderFromHlsl(const char *hlslSource, size_t hlslBytes,
+                                                                const VertexLayoutDesc &layout,
+                                                                std::string *outError = nullptr);
+    std::shared_ptr<GpuPixelShader> CreatePixelShaderFromHlsl(const char *hlslSource, size_t hlslBytes,
+                                                              std::string *outError = nullptr);
+
+    void SetRenderTargets(uint32_t count, const std::shared_ptr<GpuSurface> *rts,
+                          const std::shared_ptr<GpuSurface> &dsv);
+    void SetViewport(const ViewportDesc &viewport);
+    void SetScissorRect(const Rect &rect);
+
+    bool Clear(const std::shared_ptr<GpuSurface> &activeRt, const std::shared_ptr<GpuSurface> &activeDsv,
+               bool clearColor, uint32_t argbColor, bool clearDepth, float depth, bool clearStencil, uint8_t stencil,
+               const Rect *rects, uint32_t rectCount);
+
+    bool DrawPrimitive(PrimitiveType primType, uint32_t startVertex, uint32_t primCount, const VertexLayoutDesc &layout,
+                       const std::shared_ptr<GpuBuffer> *streams, const uint32_t *strides, const uint32_t *offsets,
+                       uint32_t streamCount, const std::shared_ptr<GpuTexture> *textures,
+                       const SamplerStateDesc *samplers, uint32_t textureSlotCount, const RasterStateDesc &raster,
+                       const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                       const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                       const ProgrammableDrawDesc *programmable = nullptr);
+
+    bool DrawIndexedPrimitive(PrimitiveType primType, int32_t baseVertexIndex, uint32_t startIndex, uint32_t primCount,
+                              const VertexLayoutDesc &layout, const std::shared_ptr<GpuBuffer> *streams,
+                              const uint32_t *strides, const uint32_t *offsets, uint32_t streamCount,
+                              const std::shared_ptr<GpuBuffer> &indexBuffer, bool indexIs32Bit,
+                              const std::shared_ptr<GpuTexture> *textures, const SamplerStateDesc *samplers,
+                              uint32_t textureSlotCount, const RasterStateDesc &raster,
+                              const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                              const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                              const ProgrammableDrawDesc *programmable = nullptr);
+
+    bool DrawPrimitiveUP(PrimitiveType primType, uint32_t primCount, const void *vertexData, uint32_t vertexStride,
+                         const VertexLayoutDesc &layout, const std::shared_ptr<GpuTexture> *textures,
+                         const SamplerStateDesc *samplers, uint32_t textureSlotCount, const RasterStateDesc &raster,
+                         const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                         const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                         const ProgrammableDrawDesc *programmable = nullptr);
+
+    bool DrawIndexedPrimitiveUP(PrimitiveType primType, uint32_t minVertexIndex, uint32_t numVertices,
+                                uint32_t primCount, const void *indexData, bool indexIs32Bit, const void *vertexData,
+                                uint32_t vertexStride, const VertexLayoutDesc &layout,
+                                const std::shared_ptr<GpuTexture> *textures, const SamplerStateDesc *samplers,
+                                uint32_t textureSlotCount, const RasterStateDesc &raster,
+                                const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                                const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                                const ProgrammableDrawDesc *programmable = nullptr);
+
+    // Zero-refcount raw-pointer fast paths for high-frequency bridge callers (FrontendDevice9).
+    bool DrawPrimitiveRaw(PrimitiveType primType, uint32_t startVertex, uint32_t primCount,
+                          const VertexLayoutDesc &layout, GpuBuffer *const *streams, const uint32_t *strides,
+                          const uint32_t *offsets, uint32_t streamCount, GpuTexture *const *textures,
+                          const SamplerStateDesc *samplers, uint32_t textureSlotCount, const RasterStateDesc &raster,
+                          const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                          const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                          const ProgrammableDrawDesc *programmable = nullptr, uint64_t ffVsVersion = 0,
+                          uint64_t ffPsVersion = 0, uint64_t ffWorldVersion = 0,
+                          uint32_t syncMask = kSyncAll, uint32_t maxActiveTextureSlot = kMaxSamplerSlots,
+                          uint32_t maxActiveStream = 4u);
+
+    bool DrawIndexedPrimitiveRaw(PrimitiveType primType, int32_t baseVertexIndex, uint32_t startIndex,
+                                 uint32_t primCount, const VertexLayoutDesc &layout, GpuBuffer *const *streams,
+                                 const uint32_t *strides, const uint32_t *offsets, uint32_t streamCount,
+                                 GpuBuffer *indexBuffer, bool indexIs32Bit, GpuTexture *const *textures,
+                                 const SamplerStateDesc *samplers, uint32_t textureSlotCount,
+                                 const RasterStateDesc &raster, const DepthStencilStateDesc &depthStencil,
+                                 const BlendStateDesc &blend, const FixedFunctionState &ffState,
+                                 const ViewportDesc &viewport, const Rect &scissor,
+                                 const ProgrammableDrawDesc *programmable = nullptr, uint64_t ffVsVersion = 0,
+                                 uint64_t ffPsVersion = 0, uint64_t ffWorldVersion = 0,
+                                 uint32_t syncMask = kSyncAll, uint32_t maxActiveTextureSlot = kMaxSamplerSlots,
+                                 uint32_t maxActiveStream = 4u);
+
+    bool DrawPrimitiveUPRaw(PrimitiveType primType, uint32_t primCount, const void *vertexData,
+                            uint32_t vertexStride, const VertexLayoutDesc &layout, GpuTexture *const *textures,
+                            const SamplerStateDesc *samplers, uint32_t textureSlotCount, const RasterStateDesc &raster,
+                            const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                            const FixedFunctionState &ffState, const ViewportDesc &viewport, const Rect &scissor,
+                            const ProgrammableDrawDesc *programmable = nullptr, uint64_t ffVsVersion = 0,
+                            uint64_t ffPsVersion = 0, uint64_t ffWorldVersion = 0,
+                            uint32_t syncMask = kSyncAll, uint32_t maxActiveTextureSlot = kMaxSamplerSlots);
+
+    bool DrawIndexedPrimitiveUPRaw(PrimitiveType primType, uint32_t minVertexIndex, uint32_t numVertices,
+                                   uint32_t primCount, const void *indexData, bool indexIs32Bit,
+                                   const void *vertexData, uint32_t vertexStride, const VertexLayoutDesc &layout,
+                                   GpuTexture *const *textures, const SamplerStateDesc *samplers,
+                                   uint32_t textureSlotCount, const RasterStateDesc &raster,
+                                   const DepthStencilStateDesc &depthStencil, const BlendStateDesc &blend,
+                                   const FixedFunctionState &ffState, const ViewportDesc &viewport,
+                                   const Rect &scissor, const ProgrammableDrawDesc *programmable = nullptr,
+                                   uint64_t ffVsVersion = 0, uint64_t ffPsVersion = 0, uint64_t ffWorldVersion = 0,
+                                   uint32_t syncMask = kSyncAll, uint32_t maxActiveTextureSlot = kMaxSamplerSlots);
+
+    void FlushPendingBatch() { if (upBatch_.active) FlushUpBatchInternal(); }
+    void Begin3DSceneScale(float scale);
+    void Resolve3DSceneScale();
+    bool IsSceneScaleActive() const { return sceneScaleActive_; }
+    float SceneRenderScale() const { return sceneScaleFactor_; }
+
+    void SetTimingEnabled(bool enabled) { perfCounters_.timingEnabled = enabled; }
+    bool IsTimingEnabled() const { return perfCounters_.timingEnabled; }
+    void AddCpuCyclesDraw(uint64_t cycles) { perfCounters_.cpuCyclesDraw += cycles; }
+    void AddCpuCyclesState(uint64_t cycles) { perfCounters_.cpuCyclesState += cycles; }
+    void AddCpuCyclesLock(uint64_t cycles) { perfCounters_.cpuCyclesLock += cycles; }
+    void AddCpuCyclesCopyClearRt(uint64_t cycles) { perfCounters_.cpuCyclesCopyClearRt += cycles; }
+    void AddCpuCyclesPresent(uint64_t cycles) { perfCounters_.cpuCyclesPresent += cycles; }
+    void AddCpuCyclesImGui(uint64_t cycles) { perfCounters_.cpuCyclesImGui += cycles; }
+
+    bool StretchRect(const std::shared_ptr<GpuSurface> &src, const Rect *srcRect,
+                     const std::shared_ptr<GpuSurface> &dst, const Rect *dstRect, bool linearFilter);
+    bool CopyTexture(const std::shared_ptr<GpuTexture> &src, const std::shared_ptr<GpuTexture> &dst);
+    bool UpdateSurface(const std::shared_ptr<GpuSurface> &srcOffscreen, const Rect *srcRect,
+                       const std::shared_ptr<GpuSurface> &dst, int32_t dstX, int32_t dstY);
+    bool GetRenderTargetData(const std::shared_ptr<GpuSurface> &srcRt, const std::shared_ptr<GpuSurface> &dstOffscreen);
+
+    long Present(uint32_t syncInterval);
+    bool ReadbackSurfaceBGRA(const std::shared_ptr<GpuSurface> &surface, std::vector<uint8_t> &outBgra,
+                             uint32_t &outWidth, uint32_t &outHeight);
+
+    std::shared_ptr<GpuSurface> DefaultBackBuffer() const { return defaultBackBuffer_; }
+    std::shared_ptr<GpuSurface> DefaultDepthStencil() const { return defaultDepthStencil_; }
+    ID3D11Device *Device() const { return device_.Get(); }
+    ID3D11DeviceContext *Context() const { return context_.Get(); }
+    RendererDiagnostics QueryDiagnostics() const;
+    RendererPerfCounters QueryPerfCounters() const;
+    void ResetPerfCounters();
+    void PumpDebugInfoQueue(uint32_t &outErrors, uint32_t &outWarnings);
+
+    static bool ProbeHardwareSupport(RendererDiagnostics *outDiag = nullptr);
+
+private:
+    bool InitializeDeviceAndSwapChain(const RendererInitParams &params, std::string *outError);
+    void ReleasePipelineAndSwapChain(bool preserveDefaultSurfaceWrappers, bool keepDepthWrapper);
+    bool CreateBackBufferViews(uint32_t width, uint32_t height, PixelFormat backBufferFormat, bool autoDepthStencil,
+                               PixelFormat depthFormat, std::string *outError);
+    void ReleaseBackBufferViews();
+    bool IsTargetingDefaultBackBuffer() const;
+    bool EnsureScaledSceneTargets(uint32_t scaledW, uint32_t scaledH);
+    void ReleaseScaledSceneTargets();
+    void ApplyCommonDrawStateRaw(const VertexLayoutDesc &layout, GpuTexture *const *textures,
+                                 const SamplerStateDesc *samplers, uint32_t textureSlotCount,
+                                 const RasterStateDesc &raster, const DepthStencilStateDesc &depthStencil,
+                                 const BlendStateDesc &blend, const FixedFunctionState &ffState,
+                                 const ViewportDesc &viewport, const Rect &scissor,
+                                 const ProgrammableDrawDesc *programmable, uint64_t ffVsVersion,
+                                 uint64_t ffPsVersion, uint64_t ffWorldVersion,
+                                 uint32_t syncMask, uint32_t maxActiveTextureSlot);
+    void FlushUpBatchInternal();
+    bool PrepareUpBatchForDraw(bool isIndexed,
+                               PrimitiveType targetBatchType,
+                               uint32_t addVerts,
+                               uint32_t addIndices,
+                               uint32_t vertexStride,
+                               const VertexLayoutDesc &layout,
+                               GpuTexture *const *textures,
+                               const SamplerStateDesc *samplers,
+                               uint32_t slotCount,
+                               const RasterStateDesc &raster,
+                               const DepthStencilStateDesc &depthStencil,
+                               const BlendStateDesc &blend,
+                               const FixedFunctionState &ffState,
+                               const ViewportDesc &viewport,
+                               const Rect &scissor,
+                               const ProgrammableDrawDesc *programmable,
+                               GpuVertexShader *progVs,
+                               GpuPixelShader *progPs,
+                               uint64_t ffVsVersion,
+                               uint64_t ffPsVersion,
+                               uint64_t ffWorldVersion,
+                               uint32_t syncMask,
+                               uint32_t maxActiveTextureSlot);
+    ID3D11Buffer *UploadProgVsSlice(const float *data, uint32_t vecCount, uint64_t version,
+                                    UINT &outFirstConst, UINT &outNumConsts);
+    ID3D11Buffer *UploadProgVsPooled(const float *data, uint32_t vecCount, uint64_t version);
+    bool HasRtvSrvHazard(GpuTexture *const *textures, uint32_t slotCount) const;
+    void NotifyRenderTargetsDrawn(GpuTexture *const *textures, uint32_t textureSlotCount,
+                                  const BlendStateDesc &blend, const ProgrammableDrawDesc *programmable);
+    ID3D11ShaderResourceView *ResolveTextureSrv(GpuTexture *tex);
+    void InvalidateContextBindingsOnly();
+    void InvalidateContextCache();
+    void BindInputLayout(ID3D11InputLayout *layout);
+    void BindVertexShader(ID3D11VertexShader *vs);
+    void BindVsConstantBuffers(ID3D11Buffer *cb0, ID3D11Buffer *cb1,
+                               UINT cb0FirstConst = 0, UINT cb0NumConsts = 0);
+    void BindPixelShader(ID3D11PixelShader *ps);
+    void BindPsConstantBuffer(ID3D11Buffer *cb);
+    void BindVertexBuffers(uint32_t count, ID3D11Buffer *const *vbs, const UINT *strides, const UINT *offsets);
+    void BindIndexBuffer(ID3D11Buffer *ib, DXGI_FORMAT format, UINT offset);
+    void BindPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY topology);
+    bool AllocateScratchVB(uint32_t requiredBytes, uint32_t &outOffset, void **outMapped);
+    bool AllocateScratchVBAligned(uint32_t requiredBytes, uint32_t stride, uint32_t &outBaseVertex, void **outMapped);
+    bool AllocateScratchIB(uint32_t requiredBytes, uint32_t &outOffset, void **outMapped);
+    bool EnsureScratchVB(uint32_t requiredBytes);
+    bool EnsureScratchIB(uint32_t requiredBytes);
+    bool EnsureFanIB(uint32_t primCount);
+    uint32_t IndexCountForPrimitives(PrimitiveType type, uint32_t primCount) const;
+    D3D11_PRIMITIVE_TOPOLOGY ToD3DTopology(PrimitiveType type) const;
+
+    Microsoft::WRL::ComPtr<ID3D11Device> device_;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext1> context1_;
+    bool supportsCbOffsetting_ = false;
+    Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
+    Microsoft::WRL::ComPtr<ID3D11InfoQueue> infoQueue_;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> backBufferRTV_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> depthTex_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> depthDSV_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> scratchVB_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> scratchIB_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> fanIB_;
+    static constexpr uint32_t kProgVsCbPoolSize = 4u;
+    struct ProgCbSlot {
+        Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
+        float data[256 * 4]{};
+        uint32_t bytes = 0;
+        uint64_t hash = 0;
+        uint64_t version = 0;
+        uint64_t lastUsedSeq = 0;
+        bool valid = false;
+    };
+    ProgCbSlot progVsCbPool_[kProgVsCbPoolSize]{};
+    ID3D11Buffer *activeProgVsCB_ = nullptr;
+    uint64_t progVsCbUseSeq_ = 0;
+    static constexpr uint32_t kProgVsRingBytes = 1024u * 1024u;
+    struct RingCbVersionEntry {
+        uint64_t version = 0;
+        UINT firstConst = 0;
+        UINT numConsts = 0;
+        uint32_t bytes = 0;
+        uint64_t lastUsedSeq = 0;
+    };
+    Microsoft::WRL::ComPtr<ID3D11Buffer> progVsRingCB_;
+    uint32_t progVsRingOffset_ = 0;
+    RingCbVersionEntry progVsRingCache_[kProgVsCbPoolSize]{};
+    uint64_t progVsRingUseSeq_ = 0;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> progClipCBuffer_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> progPsCBuffer_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> stretchTempTex_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> stretchTempSrv_;
+    uint32_t stretchTempWidth_ = 0;
+    uint32_t stretchTempHeight_ = 0;
+    uint32_t stretchTempMips_ = 0;
+    DXGI_FORMAT stretchTempFormat_ = DXGI_FORMAT_UNKNOWN;
+    uint64_t stretchTempSourceId_ = 0;
+    uint64_t stretchTempSourceEpoch_ = 0;
+    uint32_t scratchVBBytes_ = 0;
+    uint32_t scratchVBOffset_ = 0;
+    bool scratchVBHasData_ = false;
+    uint32_t scratchIBBytes_ = 0;
+    uint32_t scratchIBOffset_ = 0;
+    bool scratchIBHasData_ = false;
+    uint32_t fanIBCapacityIndices_ = 0;
+
+    // Context binding shadow cache
+    ID3D11RenderTargetView *boundRts_[4]{};
+    ID3D11DepthStencilView *boundDsv_ = nullptr;
+    uint32_t boundRtCount_ = 0;
+    bool hasBoundTargets_ = false;
+    ViewportDesc cachedViewport_{};
+    bool hasCachedViewport_ = false;
+    bool cachedViewportScaled_ = false;
+    Rect cachedScissor_{};
+    bool hasCachedScissor_ = false;
+    bool cachedScissorScaled_ = false;
+    ID3D11ShaderResourceView *boundSrvs_[kMaxSamplerSlots]{};
+    ID3D11InputLayout *boundInputLayout_ = nullptr;
+    ID3D11VertexShader *boundVS_ = nullptr;
+    ID3D11Buffer *boundVsCB_ = nullptr;
+    UINT boundVsCB0FirstConst_ = 0;
+    UINT boundVsCB0NumConsts_ = 0;
+    ID3D11Buffer *boundVsCB1_ = nullptr;
+    ID3D11PixelShader *boundPS_ = nullptr;
+    ID3D11Buffer *boundPsCB_ = nullptr;
+    bool forceFullStateSync_ = true;
+    bool texturesHazardClean_ = false;
+
+    struct PendingUpBatch {
+        bool active = false;
+        bool isIndexed = false;
+        PrimitiveType batchPrimType = PrimitiveType::TriangleList;
+        uint32_t vertexStride = 0;
+        uint32_t vertexCount = 0;
+        uint32_t queuedDraws = 0;
+        VertexLayoutDesc layout{};
+        GpuTexture *textures[kMaxSamplerSlots]{};
+        std::shared_ptr<GpuTexture> keptTextures[kMaxSamplerSlots]{};
+        SamplerStateDesc samplers[kMaxSamplerSlots]{};
+        uint32_t textureSlotCount = 0;
+        uint32_t keptTextureCount = 0;
+        bool ffWorldBaked = false;
+        uint32_t posElementOffset = 0xFFFFFFFFu;
+        uint64_t lastCopiedFfVsVersion = 0;
+        uint64_t lastCopiedFfPsVersion = 0;
+        uint64_t lastCopiedFfWorldVersion = 0;
+        RasterStateDesc raster{};
+        DepthStencilStateDesc depthStencil{};
+        BlendStateDesc blend{};
+        FixedFunctionState ffState{};
+        ViewportDesc viewport{};
+        Rect scissor{};
+        bool hasProg = false;
+        ProgrammableDrawDesc prog{};
+        std::shared_ptr<GpuVertexShader> keptProgVs;
+        std::shared_ptr<GpuPixelShader> keptProgPs;
+        std::vector<float> progVsConsts;
+        std::vector<float> progPsConsts;
+        uint64_t ffVsVersion = 0;
+        uint64_t ffPsVersion = 0;
+        uint64_t ffWorldVersion = 0;
+        uint32_t syncMask = 0;
+        uint32_t maxActiveTextureSlot = kMaxSamplerSlots;
+        std::vector<uint8_t> vertexData;
+        std::vector<uint16_t> indexData;
+    } upBatch_{};
+    ID3D11Buffer *boundVbs_[4]{};
+    UINT boundVbStrides_[4]{};
+    UINT boundVbOffsets_[4]{};
+    ID3D11Buffer *boundIb_ = nullptr;
+    DXGI_FORMAT boundIbFormat_ = DXGI_FORMAT_UNKNOWN;
+    UINT boundIbOffset_ = 0;
+    D3D11_PRIMITIVE_TOPOLOGY boundTopology_ = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+
+    // Programmable constant buffer shadow state
+    float lastProgClipOffset_[4]{};
+    bool hasLastProgClipOffset_ = false;
+    float lastProgPsData_[224 * 4]{};
+    uint32_t lastProgPsBytes_ = 0;
+    uint64_t lastProgPsVersion_ = 0;
+    bool hasLastProgPs_ = false;
+
+    std::shared_ptr<GpuSurface> defaultBackBuffer_;
+    std::shared_ptr<GpuSurface> defaultDepthStencil_;
+    std::shared_ptr<GpuSurface> scaledSceneRT_;
+    std::shared_ptr<GpuSurface> scaledSceneDSV_;
+    uint32_t scaledWidth_ = 0;
+    uint32_t scaledHeight_ = 0;
+    float sceneScaleFactor_ = 1.0f;
+    bool sceneScaleActive_ = false;
+    bool sceneScaleApplied_ = false;
+    bool inInternalBlit_ = false;
+    std::shared_ptr<GpuSurface> currentRts_[4];
+    std::shared_ptr<GpuSurface> currentDsv_;
+    uint32_t currentRtCount_ = 1;
+
+    D3D11StateCache stateCache_;
+    D3D11FixedFunction fixedFunction_;
+
+    std::vector<std::weak_ptr<GpuBuffer>> liveBuffers_;
+    std::vector<std::weak_ptr<GpuTexture>> liveTextures_;
+    std::vector<std::weak_ptr<GpuSurface>> liveOffscreens_;
+    std::vector<std::weak_ptr<GpuQuery>> liveQueries_;
+
+    RendererDiagnostics diag_{};
+    RendererPerfCounters perfCounters_{};
+    uint64_t progShaderCompiles_ = 0;
+    uint64_t shaderCompileBaseline_ = 0;
+    void *hwnd_ = nullptr;
+    uint32_t width_ = 0;
+    uint32_t height_ = 0;
+    PixelFormat backBufferFormat_ = PixelFormat::B8G8R8X8_UNORM;
+    bool autoDepthStencil_ = true;
+    PixelFormat depthFormat_ = PixelFormat::D24_UNORM_S8_UINT;
+    bool enableDebugLayer_ = false;
+    bool allowTearing_ = false;
+    bool usingFlip_ = false;
+    bool initialized_ = false;
+    bool deviceLost_ = false;
+    bool deviceResetReady_ = true;
+    uint64_t deviceEpoch_ = 1;
+};
+
+} // namespace Synaptix::Renderer

@@ -1,0 +1,16 @@
+[package]
+name = "synaptix_engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "synaptix_engine"
+crate-type = ["staticlib"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

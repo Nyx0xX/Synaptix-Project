@@ -1,0 +1,113 @@
+{
+ "name": "CheckPotionEffect",
+ "files": [
+  "checkpotioneffect.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "CheckPotionEffect",
+   "indexed": true,
+   "source": "parser database: CheckPotionEffect.xlsx / Лист1",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "KOR_name",
+     "string[64]"
+    ],
+    [
+     "ContEffectType",
+     "dword"
+    ],
+    [
+     "ContAreaType",
+     "dword"
+    ],
+    [
+     "ContParamCode_1",
+     "dword"
+    ],
+    [
+     "ContParamIndex_1",
+     "dword"
+    ],
+    [
+     "ContValue_1",
+     "float"
+    ],
+    [
+     "ContValSt_1",
+     "dword"
+    ],
+    [
+     "ContParamCode_1#2",
+     "dword"
+    ],
+    [
+     "ContParamIndex_1#2",
+     "dword"
+    ],
+    [
+     "ContValue_1#2",
+     "float"
+    ],
+    [
+     "ContValSt_1#2",
+     "dword"
+    ],
+    [
+     "ContParamCode_1#3",
+     "dword"
+    ],
+    [
+     "ContParamIndex_1#3",
+     "dword"
+    ],
+    [
+     "ContValue_1#3",
+     "float"
+    ],
+    [
+     "ContValSt_1#3",
+     "dword"
+    ],
+    [
+     "ContParamCode_1#4",
+     "dword"
+    ],
+    [
+     "ContParamIndex_1#4",
+     "dword"
+    ],
+    [
+     "ContValue_1#4",
+     "float"
+    ],
+    [
+     "ContValSt_1#4",
+     "dword"
+    ],
+    [
+     "ContParamCode_1#5",
+     "dword"
+    ],
+    [
+     "ContParamIndex_1#5",
+     "dword"
+    ],
+    [
+     "ContValue_1#5",
+     "float"
+    ],
+    [
+     "ContValSt_1#5",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

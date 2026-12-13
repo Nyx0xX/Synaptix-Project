@@ -1,0 +1,35 @@
+{
+ "name": "NDStore (AoP)",
+ "files": [
+  "ndstore.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Store Text",
+   "indexed": false,
+   "header": "count",
+   "source": "AoP NDStore.edf: GU layout with 64-byte names (as in Store.edf; NDSTore-AOP.strs agrees)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "NPCMapName",
+     "string[64]"
+    ],
+    [
+     "NPCName",
+     "string[64]"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,70 @@
+{
+ "name": "NDCharacter",
+ "files": [
+  "ndcharacter.dat",
+  "ndcharacter.edf"
+ ],
+ "layout": "chain",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Character",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[1024]"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "Grade",
+   "indexed": false,
+   "source": "Character.edf/ndgrade.txt",
+   "fields": [
+    [
+     "Bellato",
+     "string[32]"
+    ],
+    [
+     "Cora",
+     "string[32]"
+    ],
+    [
+     "Accretia",
+     "string[32]"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "Monster",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "Action",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ]
+   ]
+  }
+ ]
+}

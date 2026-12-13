@@ -1,0 +1,22 @@
+{
+ "name": "NDMsgEvent (AoP)",
+ "files": [
+  "ndmsgevent.edf"
+ ],
+ "layout": "chain",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "MsgEvent Text",
+   "indexed": false,
+   "source": "localized MsgEvent messages",
+   "fields": [
+    [
+     "Message",
+     "string[2560]"
+    ]
+   ]
+  }
+ ]
+}

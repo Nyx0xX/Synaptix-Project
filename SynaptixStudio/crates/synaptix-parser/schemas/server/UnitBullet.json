@@ -1,0 +1,69 @@
+{
+ "name": "UnitBullet",
+ "files": [
+  "unitbullet.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "UnitBullet",
+   "indexed": true,
+   "source": "Item.edf/43_UnitBullet/UnitBullet.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "WPType",
+     "dword"
+    ],
+    [
+     "IsAbr",
+     "dword"
+    ],
+    [
+     "DurUnit",
+     "dword"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GAAF",
+     "float"
+    ],
+    [
+     "EffectIndex",
+     "string[64]"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

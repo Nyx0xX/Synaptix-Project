@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "next-episode",
+  "version": "1.0",
+  "episode": 2,
+  "name": "Next Episode",
+  "description": "Replace this description with your theme's visual identity.",
+  "colorScheme": "dark",
+  "stylesheets": ["tokens.css"],
+  "fonts": [],
+  "assets": {},
+  "features": { "shimmer": false, "subtleGlow": false }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "reforged-faith-discord-bot",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Reforged Faith Discord bot and localhost Ticket Bridge. No npm dependencies: uses Node's built-in fetch and WebSocket.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node bot.mjs",
+    "check": "node --check bot.mjs"
+  }
+}

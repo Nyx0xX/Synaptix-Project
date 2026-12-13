@@ -1,0 +1,255 @@
+{
+  "defaultSprite": {
+    "url": "/assets/item-sprites/item-1-12.png",
+    "columns": 4,
+    "iconSize": 64
+  },
+  "sheets": [
+    {
+      "category": 0,
+      "url": "/assets/item-sprites/item-1-15.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 1,
+      "url": "/assets/item-sprites/item-1-16.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 2,
+      "url": "/assets/item-sprites/item-1-17.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 3,
+      "url": "/assets/item-sprites/item-1-18.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 4,
+      "url": "/assets/item-sprites/item-1-14.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 5,
+      "url": "/assets/item-sprites/item-1-19.png",
+      "columns": 8,
+      "iconSize": 64
+    },
+    {
+      "category": 6,
+      "url": "/assets/item-sprites/item-1-1.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 7,
+      "url": "/assets/item-sprites/item-1-20.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 8,
+      "url": "/assets/item-sprites/item-1-20.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 9,
+      "url": "/assets/item-sprites/item-1-20.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 10,
+      "url": "/assets/item-sprites/item-1-5.png",
+      "columns": 16,
+      "iconSize": 64
+    },
+    {
+      "category": 11,
+      "url": "/assets/item-sprites/item-1-10.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 12,
+      "url": "/assets/item-sprites/item-1-7.png",
+      "columns": 2,
+      "iconSize": 64
+    },
+    {
+      "category": 13,
+      "url": "/assets/item-sprites/item-1-6.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 14,
+      "url": "/assets/item-sprites/item-1-14.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 15,
+      "url": "/assets/item-sprites/item-1-4.png",
+      "columns": 16,
+      "iconSize": 64
+    },
+    {
+      "category": 16,
+      "url": "/assets/item-sprites/item-1-11.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 17,
+      "url": "/assets/item-sprites/item-1-8.png",
+      "columns": 8,
+      "iconSize": 64
+    },
+    {
+      "category": 18,
+      "url": "/assets/item-sprites/item-1-9.png",
+      "columns": 16,
+      "iconSize": 64
+    },
+    {
+      "category": 19,
+      "url": "/assets/item-sprites/item-1-12.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 20,
+      "url": "/assets/item-sprites/item-1-13.png",
+      "columns": 32,
+      "iconSize": 64,
+      "iconIndexRange": {
+        "start": 0,
+        "end": 1023
+      }
+    },
+    {
+      "category": 20,
+      "url": "/assets/item-sprites/item-1-38.png",
+      "columns": 32,
+      "iconSize": 64,
+      "iconIndexRange": {
+        "start": 1024,
+        "end": 2047
+      }
+    },
+    {
+      "category": 20,
+      "url": "/assets/item-sprites/item-1-39.png",
+      "columns": 32,
+      "iconSize": 64,
+      "iconIndexRange": {
+        "start": 2048,
+        "end": 3071
+      }
+    },
+    {
+      "category": 21,
+      "url": "/assets/item-sprites/item-1-21.png",
+      "columns": 2,
+      "iconSize": 64
+    },
+    {
+      "category": 22,
+      "url": "/assets/item-sprites/item-1-22.png",
+      "columns": 8,
+      "iconSize": 64
+    },
+    {
+      "category": 23,
+      "url": "/assets/item-sprites/item-1-23.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 24,
+      "url": "/assets/item-sprites/item-1-24.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 25,
+      "url": "/assets/item-sprites/item-1-26.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 26,
+      "url": "/assets/item-sprites/item-1-30.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 27,
+      "url": "/assets/item-sprites/item-1-31.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 28,
+      "url": "/assets/item-sprites/item-1-32.png",
+      "columns": 2,
+      "iconSize": 64
+    },
+    {
+      "category": 29,
+      "url": "/assets/item-sprites/item-1-6.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 30,
+      "url": "/assets/item-sprites/item-1-6.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 31,
+      "url": "/assets/item-sprites/item-1-6.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 32,
+      "url": "/assets/item-sprites/item-1-6.png",
+      "columns": 32,
+      "iconSize": 64
+    },
+    {
+      "category": 33,
+      "url": "/assets/item-sprites/item-1-34.png",
+      "columns": 4,
+      "iconSize": 64
+    },
+    {
+      "category": 34,
+      "url": "/assets/item-sprites/item-1-35.png",
+      "columns": 2,
+      "iconSize": 64
+    },
+    {
+      "category": 35,
+      "url": "/assets/item-sprites/item-1-36.png",
+      "columns": 16,
+      "iconSize": 64
+    },
+    {
+      "category": 36,
+      "url": "/assets/item-sprites/item-1-38.png",
+      "columns": 32,
+      "iconSize": 64
+    }
+  ]
+}

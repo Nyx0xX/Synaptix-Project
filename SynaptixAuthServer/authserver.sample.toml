@@ -1,0 +1,105 @@
+# Synaptix-AuthServer Configuration (Unified Login + Account Server + PostgreSQL)
+
+[server]
+nation_code = "RU"
+login_bind = "0.0.0.0:10001"
+zone_bind = "127.0.0.1:29000"
+api_bind = "127.0.0.1:28080"
+legacy_control_bind = "127.0.0.1:28000"
+enable_legacy_control = false
+external_login_open = true
+maintenance_mode = false
+world_list_delay_ms = 50
+max_login_clients = 5120
+max_accounts = 100000
+# Leave empty to use built-in verified secp256k1 key material.
+account_key_path = ""
+
+[security]
+# Leave empty to auto-generate a 64-char hex bearer token on first startup.
+api_bearer_token = ""
+# Only these addresses may connect as a ZoneServer. An empty or invalid list refuses everyone.
+zone_allowed_cidrs = ["127.0.0.1/32"]
+dev_account_allowed_cidrs = ["127.0.0.1/32"]
+require_dev_ip_whitelist = true
+check_db_block_ip = false
+max_conns_per_ip = 15
+max_conns_loopback = 64
+max_accepts_per_sec = 30
+max_auth_attempts_per_min = 20
+auto_ban_minutes = 5
+malformed_packet_ban_strikes = 3
+firewall_store_path = "./Initialize/firewall_rules.json"
+audit_log_path = "./logs/audit.jsonl"
+# audit.jsonl is renamed to audit.jsonl.1 at this size (0 = never rotate).
+audit_log_max_bytes = 52428800
+# Public self-registration (HTTP /api/v1/client/register and the in-game [21, 1] join).
+allow_public_registration = true
+# Reverse proxies whose X-Forwarded-For is trusted. The client IP is the right-most
+# address in that header that is not itself a trusted proxy.
+trusted_proxy_cidrs = ["127.0.0.1/32"]
+# Failed password / 2FA / code checks per account within 15 minutes before the
+# account is throttled (0 = off). Per-IP limits above still apply.
+max_auth_fails_per_account = 10
+# Per-IP hourly allowances (0 = unlimited). Loopback callers are not limited.
+max_registrations_per_hour = 5
+max_recovery_requests_per_hour = 5
+# Browser origins allowed to call this API (the control panel). Native clients are unaffected.
+cors_allowed_origins = ["http://127.0.0.1:5175", "http://localhost:5175", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]
+
+[database]
+enabled = true
+host = "127.0.0.1"
+port = 5432
+database = "synaptix_auth"
+username = "synaptix"
+password = ""
+# Valid values: "disable", "allow", "prefer", "require"
+ssl_mode = "prefer"
+pool_max_size = 16
+auto_migrate = true
+
+[cash_db_info]
+ip = "127.0.0.1"
+dsn = "synaptix_auth"
+db_name = "synaptix_auth"
+account = "synaptix"
+password = ""
+port = 5432
+
+[[worlds]]
+code = 0
+name = "RF NOVUS"
+db_ip = "127.0.0.1"
+db_name = "RF_World"
+world_type = 0
+max_users = 4032
+# Optional game gate advertised to players. If absent, use the ZoneServer's StartWorld endpoint.
+# gate = "192.0.2.10:27780"
+
+[launcher_hub]
+enabled = true
+remote_config_path = "./Initialize/launcher_remote.json"
+ed25519_secret_key_path = "./Initialize/launcher_ed25519.key"
+
+[alerts]
+# Set enabled = true and supply a Discord webhook URL to receive security & zone alerts.
+enabled = false
+discord_webhook_url = "https://discord.com/api/webhooks/REPLACE_WITH_WEBHOOK_ID/REPLACE_WITH_WEBHOOK_TOKEN"
+notify_zone_events = true
+notify_brute_force_ban = true
+notify_dev_ip_block = true
+notify_staff_login = true
+
+[smtp]
+# Set enabled = true for live SMTP delivery; when disabled, emails are still recorded to outbox_log_path.
+enabled = false
+# Examples: "smtp.resend.com", "smtp-relay.brevo.com", "smtp.mailgun.org", "smtp.gmail.com"
+host = "smtp.resend.com"
+port = 587
+username = "resend"
+password = "REPLACE_WITH_SMTP_API_KEY_OR_APP_PASSWORD"
+from_email = "noreply@yourdomain.com"
+from_name = "Synaptix RF Online"
+use_starttls = true
+outbox_log_path = "./logs/mail_outbox.jsonl"

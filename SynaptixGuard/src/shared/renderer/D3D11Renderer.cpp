@@ -1,0 +1,3336 @@
+#include "renderer/D3D11Renderer.h"
+#include "renderer/D3D11Formats.h"
+
+#include <algorithm>
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
+
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3dcompiler.lib")
+
+namespace Synaptix::Renderer {
+
+namespace {
+
+inline DXGI_FORMAT SwapChainFormatFor(PixelFormat fmt) {
+    switch (fmt) {
+    case PixelFormat::B8G8R8A8_UNORM:
+    case PixelFormat::B8G8R8X8_UNORM:
+        return DXGI_FORMAT_B8G8R8A8_UNORM;
+    case PixelFormat::R8G8B8A8_UNORM:
+    case PixelFormat::R8G8B8X8_UNORM:
+        return DXGI_FORMAT_R8G8B8A8_UNORM;
+    default:
+        return DXGI_FORMAT_B8G8R8A8_UNORM;
+    }
+}
+
+inline uint32_t VertexCountForPrimitives(PrimitiveType type, uint32_t primCount) {
+    switch (type) {
+    case PrimitiveType::PointList: return primCount;
+    case PrimitiveType::LineList: return primCount * 2u;
+    case PrimitiveType::LineStrip: return primCount + 1u;
+    case PrimitiveType::TriangleList: return primCount * 3u;
+    case PrimitiveType::TriangleStrip:
+    case PrimitiveType::TriangleFan: return primCount + 2u;
+    default: return 0u;
+    }
+}
+
+inline bool CheckAllowTearing(IDXGIFactory* factory) {
+    if (!factory) return false;
+    Microsoft::WRL::ComPtr<IDXGIFactory5> f5;
+    if (FAILED(factory->QueryInterface(IID_PPV_ARGS(&f5))) || !f5) return false;
+    BOOL allow = FALSE;
+    if (FAILED(f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allow, sizeof(allow)))) {
+        return false;
+    }
+    return allow == TRUE;
+}
+
+template <typename T>
+void TrackWeakResource(std::vector<std::weak_ptr<T>>& list, const std::shared_ptr<T>& item) {
+    if (!item) return;
+    if (list.size() >= 256u) {
+        list.erase(
+            std::remove_if(list.begin(), list.end(), [](const std::weak_ptr<T>& w) { return w.expired(); }),
+            list.end());
+    }
+    list.push_back(item);
+}
+
+template <typename T, typename Fn>
+void ForEachLiveResource(std::vector<std::weak_ptr<T>>& list, Fn&& fn) {
+    list.erase(
+        std::remove_if(list.begin(), list.end(), [](const std::weak_ptr<T>& w) { return w.expired(); }),
+        list.end());
+    for (const auto& weakItem : list) {
+        if (auto item = weakItem.lock()) {
+            fn(item);
+        }
+    }
+}
+
+} // namespace
+
+D3D11Renderer::~D3D11Renderer() {
+    Shutdown();
+}
+
+bool D3D11Renderer::ProbeHardwareSupport(RendererDiagnostics* outDiag) {
+    static const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_10_0,
+    };
+    Microsoft::WRL::ComPtr<ID3D11Device> dev;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    D3D_FEATURE_LEVEL selected = D3D_FEATURE_LEVEL_10_0;
+    const HRESULT hr = D3D11CreateDevice(
+        nullptr,
+        D3D_DRIVER_TYPE_HARDWARE,
+        nullptr,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+        levels,
+        static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
+        D3D11_SDK_VERSION,
+        &dev,
+        &selected,
+        &ctx);
+
+    if (outDiag) {
+        std::memset(outDiag, 0, sizeof(RendererDiagnostics));
+        outDiag->lastHresult = static_cast<long>(hr);
+        if (SUCCEEDED(hr) && dev) {
+            outDiag->featureLevel = static_cast<uint32_t>(selected);
+            Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDev;
+            Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+            if (SUCCEEDED(dev.As(&dxgiDev)) && SUCCEEDED(dxgiDev->GetAdapter(&adapter))) {
+                DXGI_ADAPTER_DESC desc{};
+                if (SUCCEEDED(adapter->GetDesc(&desc))) {
+                    wcsncpy_s(outDiag->adapterDescription, desc.Description, _TRUNCATE);
+                }
+            }
+        }
+    }
+    return SUCCEEDED(hr) && dev != nullptr;
+}
+
+bool D3D11Renderer::Init(const RendererInitParams& params, std::string* outError) {
+    Shutdown();
+    if (!InitializeDeviceAndSwapChain(params, outError)) {
+        Shutdown();
+        return false;
+    }
+    deviceLost_ = false;
+    deviceResetReady_ = true;
+    return true;
+}
+
+bool D3D11Renderer::InitializeDeviceAndSwapChain(const RendererInitParams& params, std::string* outError) {
+    if (!params.hwnd) {
+        if (outError) *outError = "HWND is null";
+        return false;
+    }
+
+    hwnd_ = params.hwnd;
+    enableDebugLayer_ = params.enableDebugLayer;
+
+    HWND hwnd = static_cast<HWND>(params.hwnd);
+    uint32_t width = params.width;
+    uint32_t height = params.height;
+    if (width == 0 || height == 0) {
+        RECT rc{};
+        if (GetClientRect(hwnd, &rc)) {
+            width = static_cast<uint32_t>((std::max<LONG>)(1, rc.right - rc.left));
+            height = static_cast<uint32_t>((std::max<LONG>)(1, rc.bottom - rc.top));
+        } else {
+            width = 800;
+            height = 600;
+        }
+    }
+
+    UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    if (params.enableDebugLayer) {
+        flags |= D3D11_CREATE_DEVICE_DEBUG;
+    }
+
+    static const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_10_0,
+    };
+
+    D3D_FEATURE_LEVEL selectedLevel = D3D_FEATURE_LEVEL_10_0;
+    HRESULT hr = D3D11CreateDevice(
+        nullptr,
+        D3D_DRIVER_TYPE_HARDWARE,
+        nullptr,
+        flags,
+        levels,
+        static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
+        D3D11_SDK_VERSION,
+        &device_,
+        &selectedLevel,
+        &context_);
+
+    bool debugActive = params.enableDebugLayer && SUCCEEDED(hr);
+    if (FAILED(hr) && params.enableDebugLayer) {
+        flags &= ~D3D11_CREATE_DEVICE_DEBUG;
+        hr = D3D11CreateDevice(
+            nullptr,
+            D3D_DRIVER_TYPE_HARDWARE,
+            nullptr,
+            flags,
+            levels,
+            static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
+            D3D11_SDK_VERSION,
+            &device_,
+            &selectedLevel,
+            &context_);
+        debugActive = false;
+    }
+
+    if (FAILED(hr) || !device_ || !context_) {
+        diag_.lastHresult = static_cast<long>(hr);
+        if (outError) *outError = "D3D11CreateDevice failed";
+        return false;
+    }
+
+    if (debugActive) {
+        device_.As(&infoQueue_);
+    }
+
+    Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
+    Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+    if (FAILED(device_.As(&dxgiDevice)) ||
+        FAILED(dxgiDevice->GetAdapter(&adapter)) ||
+        FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) {
+        if (outError) *outError = "Failed resolving DXGI factory";
+        ReleasePipelineAndSwapChain(true, true);
+        return false;
+    }
+
+    DXGI_ADAPTER_DESC adapterDesc{};
+    if (SUCCEEDED(adapter->GetDesc(&adapterDesc))) {
+        wcsncpy_s(diag_.adapterDescription, adapterDesc.Description, _TRUNCATE);
+    }
+
+    allowTearing_ = CheckAllowTearing(factory.Get());
+    const DXGI_FORMAT swapFormat = SwapChainFormatFor(params.backBufferFormat);
+
+    Microsoft::WRL::ComPtr<IDXGIFactory2> factory2;
+    // RF's D3D9 frontend expects a stable fullscreen back buffer. Keep flip
+    // presentation for windowed/borderless, and use the exclusive discard path
+    // for fullscreen mode switches (including non-desktop resolutions).
+    if (params.windowed && SUCCEEDED(factory.As(&factory2)) && factory2) {
+        DXGI_SWAP_CHAIN_DESC1 sd1{};
+        sd1.Width = width;
+        sd1.Height = height;
+        sd1.Format = swapFormat;
+        sd1.SampleDesc.Count = 1;
+        sd1.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
+        sd1.BufferCount = 2;
+        sd1.Scaling = DXGI_SCALING_STRETCH;
+        sd1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        sd1.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+        sd1.Flags = allowTearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+
+        Microsoft::WRL::ComPtr<IDXGISwapChain1> sc1;
+        hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &sd1, nullptr, nullptr, &sc1);
+        if (FAILED(hr)) {
+            sd1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+            hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &sd1, nullptr, nullptr, &sc1);
+        }
+        if (FAILED(hr)) {
+            sd1.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            sd1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+            hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &sd1, nullptr, nullptr, &sc1);
+            if (FAILED(hr)) {
+                sd1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+                hr = factory2->CreateSwapChainForHwnd(device_.Get(), hwnd, &sd1, nullptr, nullptr, &sc1);
+            }
+        }
+        if (SUCCEEDED(hr) && sc1) {
+            usingFlip_ = true;
+            swapChain_ = sc1;
+        }
+    }
+
+    if (!swapChain_) {
+        usingFlip_ = false;
+        allowTearing_ = false;
+        if (!params.windowed && IsWindow(hwnd) && !IsWindowVisible(hwnd)) {
+            ShowWindow(hwnd, SW_SHOW);
+        }
+        DXGI_SWAP_CHAIN_DESC sd{};
+        sd.BufferCount = 1;
+        sd.BufferDesc.Width = width;
+        sd.BufferDesc.Height = height;
+        sd.BufferDesc.Format = swapFormat;
+        sd.BufferUsage = params.windowed
+                             ? (DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT)
+                             : DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        sd.OutputWindow = hwnd;
+        sd.SampleDesc.Count = 1;
+        sd.Windowed = params.windowed ? TRUE : FALSE;
+        sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+        sd.Flags = params.windowed ? 0u : DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+        hr = factory->CreateSwapChain(device_.Get(), &sd, &swapChain_);
+        if (FAILED(hr) || !swapChain_) {
+            sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            hr = factory->CreateSwapChain(device_.Get(), &sd, &swapChain_);
+        }
+        if (FAILED(hr) || !swapChain_) {
+            diag_.lastHresult = static_cast<long>(hr);
+            if (outError) *outError = "CreateSwapChain failed";
+            ReleasePipelineAndSwapChain(true, true);
+            return false;
+        }
+    }
+
+    factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+
+    width_ = width;
+    height_ = height;
+    backBufferFormat_ = params.backBufferFormat;
+    autoDepthStencil_ = params.autoDepthStencil;
+    depthFormat_ = params.depthStencilFormat;
+
+    if (!CreateBackBufferViews(width_, height_, backBufferFormat_, autoDepthStencil_, depthFormat_, outError)) {
+        ReleasePipelineAndSwapChain(true, true);
+        return false;
+    }
+
+    supportsCbOffsetting_ = false;
+    context1_.Reset();
+    progVsRingCB_.Reset();
+    progVsRingOffset_ = 0;
+    progVsRingUseSeq_ = 0;
+    for (auto& e : progVsRingCache_) e = {};
+    if (SUCCEEDED(context_.As(&context1_)) && context1_) {
+        D3D11_FEATURE_DATA_D3D11_OPTIONS opts{};
+        if (SUCCEEDED(device_->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &opts, sizeof(opts))) &&
+            opts.ConstantBufferOffsetting) {
+            supportsCbOffsetting_ = true;
+        }
+    }
+
+    stateCache_.Init(device_.Get(), &perfCounters_);
+    if (!fixedFunction_.Init(device_.Get(), outError, &perfCounters_, supportsCbOffsetting_)) {
+        ReleasePipelineAndSwapChain(true, true);
+        return false;
+    }
+
+    auto createDynamicCb = [&](UINT byteWidth, Microsoft::WRL::ComPtr<ID3D11Buffer>& outCb) {
+        D3D11_BUFFER_DESC cbd{};
+        cbd.ByteWidth = byteWidth;
+        cbd.Usage = D3D11_USAGE_DYNAMIC;
+        cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        return SUCCEEDED(device_->CreateBuffer(&cbd, nullptr, &outCb));
+    };
+    for (uint32_t i = 0; i < kProgVsCbPoolSize; ++i) {
+        if (!createDynamicCb(256u * 16u, progVsCbPool_[i].buffer)) {
+            if (outError) *outError = "Failed creating programmable VS constant buffer";
+            ReleasePipelineAndSwapChain(true, true);
+            return false;
+        }
+        progVsCbPool_[i].valid = false;
+        progVsCbPool_[i].lastUsedSeq = 0;
+    }
+    activeProgVsCB_ = progVsCbPool_[0].buffer.Get();
+    progVsCbUseSeq_ = 0;
+    if (supportsCbOffsetting_ && !createDynamicCb(kProgVsRingBytes, progVsRingCB_)) {
+        progVsRingCB_.Reset();
+    }
+    if (!createDynamicCb(16u, progClipCBuffer_) ||
+        !createDynamicCb(224u * 16u, progPsCBuffer_)) {
+        if (outError) *outError = "Failed creating programmable shader constant buffers";
+        ReleasePipelineAndSwapChain(true, true);
+        return false;
+    }
+
+    InvalidateContextCache();
+    currentRtCount_ = 1;
+    currentRts_[0] = defaultBackBuffer_;
+    currentDsv_ = defaultDepthStencil_;
+    SetRenderTargets(1, currentRts_, currentDsv_);
+
+    diag_.featureLevel = static_cast<uint32_t>(selectedLevel);
+    diag_.usingFlipSwapEffect = usingFlip_;
+    diag_.allowTearing = allowTearing_;
+    diag_.debugLayerActive = debugActive;
+    diag_.lastHresult = S_OK;
+    initialized_ = true;
+    return true;
+}
+
+void D3D11Renderer::ReleasePipelineAndSwapChain(bool preserveDefaultSurfaceWrappers, bool keepDepthWrapper) {
+    initialized_ = false;
+    upBatch_.active = false;
+    upBatch_.vertexCount = 0;
+    upBatch_.queuedDraws = 0;
+    upBatch_.indexData.clear();
+    upBatch_.keptTextureCount = 0;
+    upBatch_.ffWorldBaked = false;
+    upBatch_.lastCopiedFfVsVersion = 0;
+    upBatch_.lastCopiedFfPsVersion = 0;
+    upBatch_.lastCopiedFfWorldVersion = 0;
+    upBatch_.keptProgVs.reset();
+    upBatch_.keptProgPs.reset();
+    for (auto& kt : upBatch_.keptTextures) kt.reset();
+    if (context_) {
+        context_->ClearState();
+        context_->Flush();
+    }
+    for (auto& rt : currentRts_) rt.reset();
+    currentDsv_.reset();
+    if (defaultBackBuffer_) defaultBackBuffer_->ReleaseDeviceResources();
+    if (defaultDepthStencil_) defaultDepthStencil_->ReleaseDeviceResources();
+    if (!preserveDefaultSurfaceWrappers) {
+        defaultBackBuffer_.reset();
+        defaultDepthStencil_.reset();
+    } else if (!keepDepthWrapper) {
+        defaultDepthStencil_.reset();
+    }
+    ReleaseBackBufferViews();
+
+    scratchVB_.Reset();
+    scratchIB_.Reset();
+    fanIB_.Reset();
+    for (auto& slot : progVsCbPool_) {
+        slot.buffer.Reset();
+        slot.bytes = 0;
+        slot.hash = 0;
+        slot.version = 0;
+        slot.lastUsedSeq = 0;
+        slot.valid = false;
+    }
+    activeProgVsCB_ = nullptr;
+    progVsCbUseSeq_ = 0;
+    progVsRingCB_.Reset();
+    progVsRingOffset_ = 0;
+    progVsRingUseSeq_ = 0;
+    supportsCbOffsetting_ = false;
+    for (auto& e : progVsRingCache_) e = {};
+    progClipCBuffer_.Reset();
+    progPsCBuffer_.Reset();
+    stretchTempSrv_.Reset();
+    stretchTempTex_.Reset();
+    stretchTempWidth_ = 0;
+    stretchTempHeight_ = 0;
+    stretchTempMips_ = 0;
+    stretchTempFormat_ = DXGI_FORMAT_UNKNOWN;
+    stretchTempSourceId_ = 0;
+    stretchTempSourceEpoch_ = 0;
+    scratchVBBytes_ = 0;
+    scratchVBOffset_ = 0;
+    scratchVBHasData_ = false;
+    scratchIBBytes_ = 0;
+    scratchIBOffset_ = 0;
+    scratchIBHasData_ = false;
+    fanIBCapacityIndices_ = 0;
+    InvalidateContextCache();
+
+    fixedFunction_.Shutdown();
+    stateCache_.Shutdown();
+
+    if (swapChain_) {
+        swapChain_->SetFullscreenState(FALSE, nullptr);
+        swapChain_.Reset();
+    }
+    infoQueue_.Reset();
+    context1_.Reset();
+    context_.Reset();
+    device_.Reset();
+}
+
+void D3D11Renderer::Shutdown() {
+    ForEachLiveResource(liveBuffers_, [](const std::shared_ptr<GpuBuffer>& b) { b->SetPerfCounters(nullptr); });
+    ReleasePipelineAndSwapChain(false, false);
+    liveBuffers_.clear();
+    liveTextures_.clear();
+    liveOffscreens_.clear();
+    liveQueries_.clear();
+    hwnd_ = nullptr;
+    deviceLost_ = false;
+    deviceResetReady_ = true;
+}
+
+void D3D11Renderer::ReleaseBackBufferViews() {
+    ReleaseScaledSceneTargets();
+    backBufferRTV_.Reset();
+    depthDSV_.Reset();
+    depthTex_.Reset();
+}
+
+void D3D11Renderer::ReleaseScaledSceneTargets() {
+    scaledSceneRT_.reset();
+    scaledSceneDSV_.reset();
+    scaledWidth_ = 0;
+    scaledHeight_ = 0;
+    sceneScaleActive_ = false;
+    sceneScaleApplied_ = false;
+    sceneScaleFactor_ = 1.0f;
+}
+
+bool D3D11Renderer::IsTargetingDefaultBackBuffer() const {
+    return sceneScaleActive_ && scaledSceneRT_ && defaultBackBuffer_ &&
+           currentRtCount_ > 0 && currentRts_[0] == defaultBackBuffer_;
+}
+
+bool D3D11Renderer::EnsureScaledSceneTargets(uint32_t scaledW, uint32_t scaledH) {
+    if (!device_ || scaledW == 0 || scaledH == 0) return false;
+    if (scaledSceneRT_ && scaledWidth_ == scaledW && scaledHeight_ == scaledH &&
+        (!autoDepthStencil_ || scaledSceneDSV_)) {
+        return true;
+    }
+    scaledSceneRT_.reset();
+    scaledSceneDSV_.reset();
+    scaledSceneRT_ = GpuSurface::CreateRenderTarget(device_.Get(), scaledW, scaledH, backBufferFormat_);
+    if (!scaledSceneRT_) {
+        ReleaseScaledSceneTargets();
+        return false;
+    }
+    if (autoDepthStencil_) {
+        scaledSceneDSV_ = GpuSurface::CreateDepthStencil(device_.Get(), scaledW, scaledH, depthFormat_);
+        if (!scaledSceneDSV_) {
+            ReleaseScaledSceneTargets();
+            return false;
+        }
+    }
+    scaledWidth_ = scaledW;
+    scaledHeight_ = scaledH;
+    return true;
+}
+
+void D3D11Renderer::Begin3DSceneScale(float scale) {
+    if (!initialized_ || !device_ || !context_ || deviceLost_) return;
+    if (scale < 0.5f) scale = 0.5f;
+    if (scale > 1.0f) scale = 1.0f;
+    if (scale >= 0.99f || width_ < 64u || height_ < 64u) {
+        if (sceneScaleActive_) {
+            Resolve3DSceneScale();
+        }
+        sceneScaleFactor_ = 1.0f;
+        return;
+    }
+    const uint32_t scaledW = (std::max)(32u, (static_cast<uint32_t>(static_cast<float>(width_) * scale) + 1u) & ~1u);
+    const uint32_t scaledH = (std::max)(32u, (static_cast<uint32_t>(static_cast<float>(height_) * scale) + 1u) & ~1u);
+    if (scaledW >= width_ && scaledH >= height_) {
+        if (sceneScaleActive_) {
+            Resolve3DSceneScale();
+        }
+        sceneScaleFactor_ = 1.0f;
+        return;
+    }
+    if (!EnsureScaledSceneTargets(scaledW, scaledH)) {
+        return;
+    }
+    FlushPendingBatch();
+    sceneScaleFactor_ = scale;
+    sceneScaleActive_ = true;
+    sceneScaleApplied_ = false;
+    SetRenderTargets(currentRtCount_, currentRts_, currentDsv_);
+    hasCachedViewport_ = false;
+    hasCachedScissor_ = false;
+    forceFullStateSync_ = true;
+}
+
+void D3D11Renderer::Resolve3DSceneScale() {
+    if (!sceneScaleActive_) return;
+    FlushPendingBatch();
+    const bool shouldBlit = sceneScaleApplied_ && scaledSceneRT_ && defaultBackBuffer_;
+    sceneScaleActive_ = false;
+    sceneScaleApplied_ = false;
+    SetRenderTargets(currentRtCount_, currentRts_, currentDsv_);
+    if (shouldBlit && context_ && !deviceLost_) {
+        StretchRect(scaledSceneRT_, nullptr, defaultBackBuffer_, nullptr, true);
+    }
+    hasCachedViewport_ = false;
+    hasCachedScissor_ = false;
+    forceFullStateSync_ = true;
+}
+
+bool D3D11Renderer::CreateBackBufferViews(uint32_t width,
+                                          uint32_t height,
+                                          PixelFormat backBufferFormat,
+                                          bool autoDepthStencil,
+                                          PixelFormat depthFormat,
+                                          std::string* outError) {
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> backTex;
+    if (FAILED(swapChain_->GetBuffer(0, IID_PPV_ARGS(&backTex))) || !backTex) {
+        if (outError) *outError = "SwapChain->GetBuffer failed";
+        return false;
+    }
+    if (FAILED(device_->CreateRenderTargetView(backTex.Get(), nullptr, &backBufferRTV_))) {
+        if (outError) *outError = "CreateRenderTargetView failed";
+        return false;
+    }
+
+    if (defaultBackBuffer_) {
+        defaultBackBuffer_->UpdateWrappedViews(backBufferRTV_.Get(), nullptr, width, height, backBufferFormat);
+    } else {
+        defaultBackBuffer_ = GpuSurface::WrapSwapChainView(backBufferRTV_.Get(), nullptr, width, height, backBufferFormat, false);
+    }
+
+    if (autoDepthStencil) {
+        const FormatLayoutInfo dInfo = QueryFormatLayout(depthFormat);
+        const DXGI_FORMAT texFmt = (dInfo.gpuTextureFormat != DXGI_FORMAT_UNKNOWN && dInfo.depthStencil)
+                                       ? dInfo.gpuTextureFormat
+                                       : DXGI_FORMAT_R24G8_TYPELESS;
+        const DXGI_FORMAT dsvFmt = (dInfo.gpuDepthViewFormat != DXGI_FORMAT_UNKNOWN && dInfo.depthStencil)
+                                       ? dInfo.gpuDepthViewFormat
+                                       : DXGI_FORMAT_D24_UNORM_S8_UINT;
+        const PixelFormat resolvedFmt = dInfo.depthStencil ? depthFormat : PixelFormat::D24_UNORM_S8_UINT;
+
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = width;
+        td.Height = height;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = texFmt;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        if (FAILED(device_->CreateTexture2D(&td, nullptr, &depthTex_))) {
+            if (outError) *outError = "CreateDepthTexture failed";
+            return false;
+        }
+        D3D11_DEPTH_STENCIL_VIEW_DESC dsvd{};
+        dsvd.Format = dsvFmt;
+        dsvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+        if (FAILED(device_->CreateDepthStencilView(depthTex_.Get(), &dsvd, &depthDSV_))) {
+            if (outError) *outError = "CreateDepthStencilView failed";
+            return false;
+        }
+        if (defaultDepthStencil_) {
+            defaultDepthStencil_->UpdateWrappedViews(nullptr, depthDSV_.Get(), width, height, resolvedFmt);
+        } else {
+            defaultDepthStencil_ = GpuSurface::WrapSwapChainView(nullptr, depthDSV_.Get(), width, height, resolvedFmt, true);
+        }
+    } else {
+        defaultDepthStencil_.reset();
+    }
+
+    return true;
+}
+
+bool D3D11Renderer::Resize(uint32_t width,
+                           uint32_t height,
+                           PixelFormat backBufferFormat,
+                           bool autoDepthStencil,
+                           PixelFormat depthStencilFormat,
+                           std::string* outError) {
+    if (!initialized_ || !swapChain_ || !context_) return false;
+    FlushPendingBatch();
+    const uint32_t w = (std::max)(1u, width);
+    const uint32_t h = (std::max)(1u, height);
+
+    context_->ClearState();
+    stateCache_.InvalidateBindings();
+    InvalidateContextCache();
+    scratchVBOffset_ = 0;
+    scratchVBHasData_ = false;
+    scratchIBOffset_ = 0;
+    scratchIBHasData_ = false;
+    if (defaultBackBuffer_) defaultBackBuffer_->UpdateWrappedViews(nullptr, nullptr, w, h, backBufferFormat);
+    if (defaultDepthStencil_) defaultDepthStencil_->UpdateWrappedViews(nullptr, nullptr, w, h, depthStencilFormat);
+    ReleaseBackBufferViews();
+
+    DXGI_SWAP_CHAIN_DESC currentDesc{};
+    const UINT flags = SUCCEEDED(swapChain_->GetDesc(&currentDesc)) ? currentDesc.Flags : (allowTearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u);
+    const HRESULT hr = swapChain_->ResizeBuffers(0, w, h, SwapChainFormatFor(backBufferFormat), flags);
+    if (FAILED(hr)) {
+        diag_.lastHresult = static_cast<long>(hr);
+        if (outError) *outError = "SwapChain->ResizeBuffers failed";
+        return false;
+    }
+
+    width_ = w;
+    height_ = h;
+    backBufferFormat_ = backBufferFormat;
+    autoDepthStencil_ = autoDepthStencil;
+    depthFormat_ = depthStencilFormat;
+
+    if (!CreateBackBufferViews(w, h, backBufferFormat_, autoDepthStencil_, depthFormat_, outError)) {
+        return false;
+    }
+
+    InvalidateContextCache();
+    currentRtCount_ = 1;
+    currentRts_[0] = defaultBackBuffer_;
+    currentDsv_ = defaultDepthStencil_;
+    SetRenderTargets(1, currentRts_, currentDsv_);
+    return true;
+}
+
+bool D3D11Renderer::RecreateDevice(void* hwnd,
+                                   uint32_t width,
+                                   uint32_t height,
+                                   bool windowed,
+                                   PixelFormat backBufferFormat,
+                                   bool autoDepthStencil,
+                                   PixelFormat depthStencilFormat,
+                                   std::string* outError) {
+    void* targetHwnd = hwnd ? hwnd : hwnd_;
+    if (!targetHwnd) {
+        if (outError) *outError = "HWND is null";
+        return false;
+    }
+    FlushPendingBatch();
+
+    ForEachLiveResource(liveBuffers_, [](const std::shared_ptr<GpuBuffer>& b) { b->ReleaseDeviceResources(); });
+    ForEachLiveResource(liveTextures_, [](const std::shared_ptr<GpuTexture>& t) { t->ReleaseDeviceResources(); });
+    ForEachLiveResource(liveOffscreens_, [](const std::shared_ptr<GpuSurface>& s) { s->ReleaseDeviceResources(); });
+    ForEachLiveResource(liveQueries_, [](const std::shared_ptr<GpuQuery>& q) { q->ReleaseDeviceResources(); });
+
+    ReleasePipelineAndSwapChain(true, autoDepthStencil);
+
+    RendererInitParams rp{};
+    rp.hwnd = targetHwnd;
+    rp.width = (std::max)(1u, width);
+    rp.height = (std::max)(1u, height);
+    rp.windowed = windowed;
+    rp.backBufferFormat = backBufferFormat;
+    rp.autoDepthStencil = autoDepthStencil;
+    rp.depthStencilFormat = depthStencilFormat;
+    rp.enableDebugLayer = enableDebugLayer_;
+
+    if (!InitializeDeviceAndSwapChain(rp, outError)) {
+        deviceLost_ = true;
+        return false;
+    }
+
+    bool ok = true;
+    ForEachLiveResource(liveBuffers_, [&](const std::shared_ptr<GpuBuffer>& b) {
+        if (ok && !b->Recreate(device_.Get(), context_.Get())) ok = false;
+    });
+    ForEachLiveResource(liveTextures_, [&](const std::shared_ptr<GpuTexture>& t) {
+        if (ok && !t->Recreate(device_.Get(), context_.Get())) ok = false;
+    });
+    ForEachLiveResource(liveOffscreens_, [&](const std::shared_ptr<GpuSurface>& s) {
+        if (ok && !s->RecreateOffscreenPlain(device_.Get())) ok = false;
+    });
+    ForEachLiveResource(liveQueries_, [&](const std::shared_ptr<GpuQuery>& q) {
+        if (ok && !q->Recreate(device_.Get())) ok = false;
+    });
+
+    if (!ok) {
+        if (outError) *outError = "Failed recreating tracked resources on new D3D11 device";
+        deviceLost_ = true;
+        return false;
+    }
+
+    deviceLost_ = false;
+    deviceResetReady_ = true;
+    ++deviceEpoch_;
+    return true;
+}
+
+std::shared_ptr<GpuBuffer> D3D11Renderer::CreateBuffer(BufferBind bind, BufferUsage usage, uint32_t byteSize) {
+    auto out = GpuBuffer::Create(device_.Get(), bind, usage, byteSize, &perfCounters_);
+    TrackWeakResource(liveBuffers_, out);
+    return out;
+}
+
+std::shared_ptr<GpuTexture> D3D11Renderer::CreateTexture(const TextureDesc& desc) {
+    auto out = GpuTexture::Create(device_.Get(), desc);
+    TrackWeakResource(liveTextures_, out);
+    return out;
+}
+
+std::shared_ptr<GpuSurface> D3D11Renderer::CreateRenderTarget(uint32_t width, uint32_t height, PixelFormat format) {
+    return GpuSurface::CreateRenderTarget(device_.Get(), width, height, format);
+}
+
+std::shared_ptr<GpuSurface> D3D11Renderer::CreateDepthStencil(uint32_t width, uint32_t height, PixelFormat format) {
+    return GpuSurface::CreateDepthStencil(device_.Get(), width, height, format);
+}
+
+std::shared_ptr<GpuSurface> D3D11Renderer::CreateOffscreenPlain(uint32_t width, uint32_t height, PixelFormat format) {
+    auto out = GpuSurface::CreateOffscreenPlain(device_.Get(), width, height, format);
+    TrackWeakResource(liveOffscreens_, out);
+    return out;
+}
+
+std::shared_ptr<GpuQuery> D3D11Renderer::CreateQuery(QueryType type) {
+    auto out = GpuQuery::Create(device_.Get(), type);
+    TrackWeakResource(liveQueries_, out);
+    return out;
+}
+
+namespace {
+
+struct CachedDxbcKey {
+    bool isVertexShader = false;
+    uint64_t hlslHash = 0;
+    std::string hlslSource;
+
+    bool operator==(const CachedDxbcKey& rhs) const {
+        return isVertexShader == rhs.isVertexShader &&
+               hlslHash == rhs.hlslHash &&
+               hlslSource == rhs.hlslSource;
+    }
+};
+
+struct CachedDxbcKeyHash {
+    size_t operator()(const CachedDxbcKey& k) const {
+        return static_cast<size_t>(k.hlslHash ^ (k.isVertexShader ? 0x9E3779B97F4A7C15ull : 0ull));
+    }
+};
+
+uint64_t HashHlslBytes(const char* data, size_t bytes) {
+    uint64_t h = 14695981039346656037ull;
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < bytes; ++i) {
+        h ^= p[i];
+        h *= 1099511628211ull;
+    }
+    return h ? h : 1ull;
+}
+
+bool GetOrCompileCachedDxbc(bool isVS,
+                            const char* hlslSource,
+                            size_t hlslBytes,
+                            std::vector<uint8_t>& outDxbc,
+                            std::string* outError,
+                            bool* outCompiled = nullptr) {
+    if (outCompiled) *outCompiled = false;
+    static std::mutex s_cacheMutex;
+    static std::unordered_map<CachedDxbcKey, std::vector<uint8_t>, CachedDxbcKeyHash> s_dxbcCache;
+    constexpr size_t kMaxCachedShaders = 2048;
+
+    const uint64_t hash = HashHlslBytes(hlslSource, hlslBytes);
+    CachedDxbcKey lookup{isVS, hash, std::string(hlslSource, hlslBytes)};
+    {
+        std::lock_guard<std::mutex> lock(s_cacheMutex);
+        auto it = s_dxbcCache.find(lookup);
+        if (it != s_dxbcCache.end()) {
+            outDxbc = it->second;
+            return true;
+        }
+    }
+
+    Microsoft::WRL::ComPtr<ID3DBlob> code;
+    if (!D3D11FixedFunction::CompileHlsl(hlslSource,
+                                         hlslBytes,
+                                         isVS ? "ProgVS" : "ProgPS",
+                                         "main",
+                                         isVS ? "vs_4_0" : "ps_4_0",
+                                         &code,
+                                         outError) ||
+        !code) {
+        return false;
+    }
+    if (outCompiled) *outCompiled = true;
+
+    const uint8_t* ptr = static_cast<const uint8_t*>(code->GetBufferPointer());
+    outDxbc.assign(ptr, ptr + code->GetBufferSize());
+
+    std::lock_guard<std::mutex> lock(s_cacheMutex);
+    if (s_dxbcCache.size() >= kMaxCachedShaders) {
+        s_dxbcCache.clear();
+    }
+    s_dxbcCache.emplace(std::move(lookup), outDxbc);
+    return true;
+}
+
+} // namespace
+
+std::shared_ptr<GpuVertexShader> D3D11Renderer::CreateVertexShaderFromHlsl(const char* hlslSource,
+                                                                           size_t hlslBytes,
+                                                                           const VertexLayoutDesc& layout,
+                                                                           std::string* outError) {
+    if (!device_ || !hlslSource || hlslBytes == 0) return nullptr;
+    std::vector<uint8_t> dxbc;
+    bool compiled = false;
+    if (!GetOrCompileCachedDxbc(true, hlslSource, hlslBytes, dxbc, outError, &compiled) || dxbc.empty()) {
+        return nullptr;
+    }
+    if (compiled) ++progShaderCompiles_;
+    return GpuVertexShader::Create(device_.Get(), dxbc.data(), dxbc.size(), layout, outError);
+}
+
+std::shared_ptr<GpuPixelShader> D3D11Renderer::CreatePixelShaderFromHlsl(const char* hlslSource,
+                                                                         size_t hlslBytes,
+                                                                         std::string* outError) {
+    if (!device_ || !hlslSource || hlslBytes == 0) return nullptr;
+    std::vector<uint8_t> dxbc;
+    bool compiled = false;
+    if (!GetOrCompileCachedDxbc(false, hlslSource, hlslBytes, dxbc, outError, &compiled) || dxbc.empty()) {
+        return nullptr;
+    }
+    if (compiled) ++progShaderCompiles_;
+    return GpuPixelShader::Create(device_.Get(), dxbc.data(), dxbc.size(), outError);
+}
+
+void D3D11Renderer::InvalidateContextBindingsOnly() {
+    std::memset(boundRts_, 0, sizeof(boundRts_));
+    boundDsv_ = nullptr;
+    boundRtCount_ = 0;
+    hasBoundTargets_ = false;
+    cachedViewport_ = {};
+    hasCachedViewport_ = false;
+    cachedViewportScaled_ = false;
+    cachedScissor_ = {};
+    hasCachedScissor_ = false;
+    cachedScissorScaled_ = false;
+    std::memset(boundSrvs_, 0, sizeof(boundSrvs_));
+    boundInputLayout_ = nullptr;
+    boundVS_ = nullptr;
+    boundVsCB_ = nullptr;
+    boundVsCB0FirstConst_ = 0;
+    boundVsCB0NumConsts_ = 0;
+    boundVsCB1_ = nullptr;
+    boundPS_ = nullptr;
+    boundPsCB_ = nullptr;
+    std::memset(boundVbs_, 0, sizeof(boundVbs_));
+    std::memset(boundVbStrides_, 0, sizeof(boundVbStrides_));
+    std::memset(boundVbOffsets_, 0, sizeof(boundVbOffsets_));
+    boundIb_ = nullptr;
+    boundIbFormat_ = DXGI_FORMAT_UNKNOWN;
+    boundIbOffset_ = 0;
+    boundTopology_ = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    forceFullStateSync_ = true;
+    texturesHazardClean_ = false;
+}
+
+void D3D11Renderer::InvalidateContextCache() {
+    InvalidateContextBindingsOnly();
+    for (auto& slot : progVsCbPool_) {
+        slot.bytes = 0;
+        slot.hash = 0;
+        slot.version = 0;
+        slot.lastUsedSeq = 0;
+        slot.valid = false;
+    }
+    activeProgVsCB_ = progVsCbPool_[0].buffer.Get();
+    progVsRingOffset_ = 0;
+    progVsRingUseSeq_ = 0;
+    for (auto& e : progVsRingCache_) e = {};
+    std::memset(lastProgClipOffset_, 0, sizeof(lastProgClipOffset_));
+    hasLastProgClipOffset_ = false;
+    std::memset(lastProgPsData_, 0, sizeof(lastProgPsData_));
+    lastProgPsBytes_ = 0;
+    lastProgPsVersion_ = 0;
+    hasLastProgPs_ = false;
+}
+
+void D3D11Renderer::BindInputLayout(ID3D11InputLayout* layout) {
+    if (boundInputLayout_ != layout) {
+        context_->IASetInputLayout(layout);
+        boundInputLayout_ = layout;
+    }
+}
+
+void D3D11Renderer::BindVertexShader(ID3D11VertexShader* vs) {
+    if (boundVS_ != vs) {
+        context_->VSSetShader(vs, nullptr, 0);
+        boundVS_ = vs;
+        ++perfCounters_.shaderBindChanges;
+    }
+}
+
+void D3D11Renderer::BindVsConstantBuffers(ID3D11Buffer* cb0, ID3D11Buffer* cb1,
+                                          UINT cb0FirstConst, UINT cb0NumConsts) {
+    const bool c0 = (boundVsCB_ != cb0 ||
+                     boundVsCB0FirstConst_ != cb0FirstConst ||
+                     boundVsCB0NumConsts_ != cb0NumConsts);
+    const bool c1 = (boundVsCB1_ != cb1);
+    if (!c0 && !c1) return;
+    if (c0) {
+        if (cb0NumConsts != 0 && context1_ && supportsCbOffsetting_) {
+            context1_->VSSetConstantBuffers1(0, 1, &cb0, &cb0FirstConst, &cb0NumConsts);
+        } else {
+            context_->VSSetConstantBuffers(0, 1, &cb0);
+        }
+        boundVsCB_ = cb0;
+        boundVsCB0FirstConst_ = cb0FirstConst;
+        boundVsCB0NumConsts_ = cb0NumConsts;
+    }
+    if (c1) {
+        context_->VSSetConstantBuffers(1, 1, &cb1);
+        boundVsCB1_ = cb1;
+    }
+}
+
+void D3D11Renderer::BindPixelShader(ID3D11PixelShader* ps) {
+    if (boundPS_ != ps) {
+        context_->PSSetShader(ps, nullptr, 0);
+        boundPS_ = ps;
+        ++perfCounters_.shaderBindChanges;
+    }
+}
+
+void D3D11Renderer::BindPsConstantBuffer(ID3D11Buffer* cb) {
+    if (boundPsCB_ != cb) {
+        context_->PSSetConstantBuffers(0, 1, &cb);
+        boundPsCB_ = cb;
+    }
+}
+
+void D3D11Renderer::BindVertexBuffers(uint32_t count, ID3D11Buffer* const* vbs, const UINT* strides, const UINT* offsets) {
+    const uint32_t n = (std::min)(count, 4u);
+    uint32_t effectiveN = n;
+    for (uint32_t i = n; i < 4u; ++i) {
+        if (boundVbs_[i] != nullptr) {
+            effectiveN = i + 1u;
+        }
+    }
+    if (effectiveN == 0) return;
+
+    ID3D11Buffer* localVbs[4]{};
+    UINT localStrides[4]{};
+    UINT localOffsets[4]{};
+    bool changed = false;
+    for (uint32_t i = 0; i < effectiveN; ++i) {
+        localVbs[i] = (i < n) ? vbs[i] : nullptr;
+        localStrides[i] = (i < n) ? strides[i] : 0u;
+        localOffsets[i] = (i < n) ? offsets[i] : 0u;
+        if (boundVbs_[i] != localVbs[i] || boundVbStrides_[i] != localStrides[i] || boundVbOffsets_[i] != localOffsets[i]) {
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    context_->IASetVertexBuffers(0, effectiveN, localVbs, localStrides, localOffsets);
+    ++perfCounters_.vbBindChanges;
+    for (uint32_t i = 0; i < effectiveN; ++i) {
+        boundVbs_[i] = localVbs[i];
+        boundVbStrides_[i] = localStrides[i];
+        boundVbOffsets_[i] = localOffsets[i];
+    }
+}
+
+void D3D11Renderer::BindIndexBuffer(ID3D11Buffer* ib, DXGI_FORMAT format, UINT offset) {
+    if (boundIb_ != ib || boundIbFormat_ != format || boundIbOffset_ != offset) {
+        context_->IASetIndexBuffer(ib, format, offset);
+        boundIb_ = ib;
+        boundIbFormat_ = format;
+        boundIbOffset_ = offset;
+        ++perfCounters_.ibBindChanges;
+    }
+}
+
+void D3D11Renderer::BindPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY topology) {
+    if (boundTopology_ != topology) {
+        context_->IASetPrimitiveTopology(topology);
+        boundTopology_ = topology;
+    }
+}
+
+void D3D11Renderer::SetRenderTargets(uint32_t count,
+                                     const std::shared_ptr<GpuSurface>* rts,
+                                     const std::shared_ptr<GpuSurface>& dsv) {
+    if (!context_) return;
+
+    const std::shared_ptr<GpuSurface> logicalDsv = dsv;
+    ID3D11RenderTargetView* views[4]{};
+    const uint32_t clamped = (std::min)(count, 4u);
+    const std::shared_ptr<GpuSurface> effDsv =
+        (sceneScaleActive_ && scaledSceneDSV_ && logicalDsv == defaultDepthStencil_) ? scaledSceneDSV_ : logicalDsv;
+    ID3D11DepthStencilView* targetDsv = effDsv ? effDsv->DSV() : nullptr;
+
+    for (uint32_t i = 0; i < clamped; ++i) {
+        std::shared_ptr<GpuSurface> effRt = (rts && rts[i]) ? rts[i] : nullptr;
+        if (effRt && sceneScaleActive_ && scaledSceneRT_ && effRt == defaultBackBuffer_) {
+            effRt = scaledSceneRT_;
+        }
+        if (effRt && effRt->RTV()) {
+            views[i] = effRt->RTV();
+            if (targetDsv && effDsv && (effRt->Width() != effDsv->Width() || effRt->Height() != effDsv->Height())) {
+                // D3D11 requires all bound RTVs and the DSV to have identical dimensions;
+                // D3D9 games often bind a smaller offscreen RT before clearing depth.
+                targetDsv = nullptr;
+            }
+        }
+    }
+
+    const bool prevScaledTarget = (boundRtCount_ > 0 && scaledSceneRT_ && boundRts_[0] == scaledSceneRT_->RTV());
+    const bool nowScaledTarget = (clamped > 0 && scaledSceneRT_ && views[0] == scaledSceneRT_->RTV());
+
+    if (hasBoundTargets_ && boundRtCount_ == clamped && boundDsv_ == targetDsv &&
+        std::memcmp(boundRts_, views, sizeof(views)) == 0) {
+        for (uint32_t i = 0; i < 4; ++i) {
+            if (i < clamped && rts && rts[i] && rts[i]->RTV()) {
+                currentRts_[i] = rts[i];
+            } else {
+                currentRts_[i].reset();
+            }
+        }
+        currentRtCount_ = clamped;
+        currentDsv_ = logicalDsv;
+        return;
+    }
+
+    FlushPendingBatch();
+
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (i < clamped && rts && rts[i] && rts[i]->RTV()) {
+            currentRts_[i] = rts[i];
+        } else {
+            currentRts_[i].reset();
+        }
+    }
+    currentRtCount_ = clamped;
+    currentDsv_ = logicalDsv;
+
+    // Only unbind SRV slots that are currently bound to prevent RTV/SRV hazard warnings.
+    uint32_t firstBoundSrv = kMaxSamplerSlots;
+    uint32_t lastBoundSrv = 0;
+    for (uint32_t i = 0; i < kMaxSamplerSlots; ++i) {
+        if (boundSrvs_[i] != nullptr) {
+            if (i < firstBoundSrv) firstBoundSrv = i;
+            if (i > lastBoundSrv) lastBoundSrv = i;
+            boundSrvs_[i] = nullptr;
+        }
+    }
+    if (firstBoundSrv <= lastBoundSrv && firstBoundSrv < kMaxSamplerSlots) {
+        ID3D11ShaderResourceView* nullSrvs[kMaxSamplerSlots]{};
+        context_->PSSetShaderResources(firstBoundSrv, lastBoundSrv - firstBoundSrv + 1u, nullSrvs);
+        ++perfCounters_.srvBindChanges;
+    }
+
+    context_->OMSetRenderTargets(clamped, views, targetDsv);
+    ++perfCounters_.rtSwitches;
+    forceFullStateSync_ = true;
+    texturesHazardClean_ = false;
+    if (prevScaledTarget != nowScaledTarget) {
+        hasCachedViewport_ = false;
+        hasCachedScissor_ = false;
+    }
+    std::memcpy(boundRts_, views, sizeof(views));
+    boundRtCount_ = clamped;
+    boundDsv_ = targetDsv;
+    hasBoundTargets_ = true;
+}
+
+void D3D11Renderer::SetViewport(const ViewportDesc& viewport) {
+    if (!context_) return;
+    const bool scaleNow = !inInternalBlit_ && IsTargetingDefaultBackBuffer() &&
+                          width_ > 0 && height_ > 0 && scaledWidth_ > 0 && scaledHeight_ > 0;
+    if (hasCachedViewport_ && cachedViewportScaled_ == scaleNow &&
+        viewport.x == cachedViewport_.x && viewport.y == cachedViewport_.y &&
+        viewport.width == cachedViewport_.width && viewport.height == cachedViewport_.height &&
+        viewport.minZ == cachedViewport_.minZ && viewport.maxZ == cachedViewport_.maxZ) {
+        return;
+    }
+    D3D11_VIEWPORT vp{};
+    if (scaleNow) {
+        const float sx = static_cast<float>(scaledWidth_) / static_cast<float>(width_);
+        const float sy = static_cast<float>(scaledHeight_) / static_cast<float>(height_);
+        vp.TopLeftX = static_cast<float>(viewport.x) * sx;
+        vp.TopLeftY = static_cast<float>(viewport.y) * sy;
+        vp.Width = (std::max)(1.0f, static_cast<float>(viewport.width) * sx);
+        vp.Height = (std::max)(1.0f, static_cast<float>(viewport.height) * sy);
+    } else {
+        vp.TopLeftX = static_cast<float>(viewport.x);
+        vp.TopLeftY = static_cast<float>(viewport.y);
+        vp.Width = static_cast<float>((std::max)(1u, viewport.width));
+        vp.Height = static_cast<float>((std::max)(1u, viewport.height));
+    }
+    vp.MinDepth = viewport.minZ;
+    vp.MaxDepth = viewport.maxZ;
+    context_->RSSetViewports(1, &vp);
+    cachedViewport_ = viewport;
+    hasCachedViewport_ = true;
+    cachedViewportScaled_ = scaleNow;
+}
+
+void D3D11Renderer::SetScissorRect(const Rect& rect) {
+    if (!context_) return;
+    const bool scaleNow = !inInternalBlit_ && IsTargetingDefaultBackBuffer() &&
+                          width_ > 0 && height_ > 0 && scaledWidth_ > 0 && scaledHeight_ > 0;
+    if (hasCachedScissor_ && cachedScissorScaled_ == scaleNow &&
+        rect.left == cachedScissor_.left && rect.top == cachedScissor_.top &&
+        rect.right == cachedScissor_.right && rect.bottom == cachedScissor_.bottom) {
+        return;
+    }
+    D3D11_RECT r{rect.left, rect.top, rect.right, rect.bottom};
+    if (scaleNow) {
+        const float sx = static_cast<float>(scaledWidth_) / static_cast<float>(width_);
+        const float sy = static_cast<float>(scaledHeight_) / static_cast<float>(height_);
+        const LONG maxW = static_cast<LONG>(scaledWidth_);
+        const LONG maxH = static_cast<LONG>(scaledHeight_);
+        r.left = (std::max)(0L, (std::min)(maxW, static_cast<LONG>(static_cast<float>(rect.left) * sx)));
+        r.top = (std::max)(0L, (std::min)(maxH, static_cast<LONG>(static_cast<float>(rect.top) * sy)));
+        r.right = (std::max)(r.left, (std::min)(maxW, static_cast<LONG>(static_cast<float>(rect.right) * sx + 0.5f)));
+        r.bottom = (std::max)(r.top, (std::min)(maxH, static_cast<LONG>(static_cast<float>(rect.bottom) * sy + 0.5f)));
+    }
+    context_->RSSetScissorRects(1, &r);
+    cachedScissor_ = rect;
+    hasCachedScissor_ = true;
+    cachedScissorScaled_ = scaleNow;
+}
+
+bool D3D11Renderer::Clear(const std::shared_ptr<GpuSurface>& activeRt,
+                          const std::shared_ptr<GpuSurface>& activeDsv,
+                          bool clearColor,
+                          uint32_t argbColor,
+                          bool clearDepth,
+                          float depth,
+                          bool clearStencil,
+                          uint8_t stencil,
+                          const Rect* rects,
+                          uint32_t rectCount) {
+    if (!initialized_ || !context_ || deviceLost_) return false;
+    FlushPendingBatch();
+    ++perfCounters_.clearCalls;
+    const bool redirectedRt = sceneScaleActive_ && scaledSceneRT_ && (!activeRt || activeRt == defaultBackBuffer_);
+    const auto rt = redirectedRt ? scaledSceneRT_ : (activeRt ? activeRt : defaultBackBuffer_);
+    const auto dsv = (sceneScaleActive_ && scaledSceneDSV_ && activeDsv == defaultDepthStencil_) ? scaledSceneDSV_ : activeDsv;
+    if (redirectedRt && clearColor) {
+        sceneScaleApplied_ = true;
+    }
+
+    const int32_t logicalW = redirectedRt ? static_cast<int32_t>(width_) : (rt ? static_cast<int32_t>(rt->Width()) : 0);
+    const int32_t logicalH = redirectedRt ? static_cast<int32_t>(height_) : (rt ? static_cast<int32_t>(rt->Height()) : 0);
+    const bool fullClear =
+        (!rects || rectCount == 0) ||
+        (rectCount == 1 && rt &&
+         rects[0].left <= 0 && rects[0].top <= 0 &&
+         rects[0].right >= logicalW &&
+         rects[0].bottom >= logicalH);
+
+    const uint32_t clearArgb = (rt && rt->Format() == PixelFormat::B8G8R8X8_UNORM)
+                                   ? (argbColor | 0xFF000000u)
+                                   : argbColor;
+
+    if (fullClear) {
+        if (clearColor && rt && rt->RTV()) {
+            const Float4 c = UnpackArgbColor(clearArgb);
+            const float rgba[4] = {c.x, c.y, c.z, c.w};
+            context_->ClearRenderTargetView(rt->RTV(), rgba);
+            rt->SnapshotState().NotifyModified();
+        }
+        if ((clearDepth || clearStencil) && dsv && dsv->DSV()) {
+            UINT dflags = 0;
+            if (clearDepth) dflags |= D3D11_CLEAR_DEPTH;
+            if (clearStencil) dflags |= D3D11_CLEAR_STENCIL;
+            context_->ClearDepthStencilView(dsv->DSV(), dflags, depth, stencil);
+        }
+        return true;
+    }
+
+    // Sub-rect clear via scissored screen-space quad draw
+    if (!rt || !rt->RTV()) return false;
+    const uint32_t rtW = redirectedRt ? width_ : rt->Width();
+    const uint32_t rtH = redirectedRt ? height_ : rt->Height();
+    ViewportDesc vp{0, 0, rtW, rtH, 0.0f, 1.0f};
+
+    struct ClearVertex {
+        float x, y, z, rhw;
+        uint32_t diffuse;
+    };
+
+    VertexLayoutDesc layout{};
+    layout.count = 2;
+    layout.elements[0] = {0, 0, VertexElementType::Float4, VertexUsage::PositionT, 0};
+    layout.elements[1] = {0, 16, VertexElementType::ColorBgra8, VertexUsage::Color, 0};
+
+    FixedFunctionState ff{};
+    ff.stages[0].colorOp = TextureOp::SelectArg1;
+    ff.stages[0].colorArg1 = 0; // DIFFUSE
+    ff.stages[0].alphaOp = TextureOp::SelectArg1;
+    ff.stages[0].alphaArg1 = 0; // DIFFUSE
+    ff.stages[1].colorOp = TextureOp::Disable;
+    ff.stages[1].alphaOp = TextureOp::Disable;
+    ff.lightingEnabled = false;
+    ff.fogEnabled = false;
+    ff.alphaTestEnabled = false;
+
+    RasterStateDesc raster{};
+    raster.cullMode = CullMode::None;
+    raster.scissorEnable = true;
+
+    DepthStencilStateDesc ds{};
+    ds.depthEnable = clearDepth;
+    ds.depthWriteEnable = clearDepth;
+    ds.depthFunc = CompareFunc::Always;
+    ds.stencilEnable = clearStencil;
+    ds.stencilRef = stencil;
+    ds.stencilPass = StencilOp::Replace;
+    ds.stencilFunc = CompareFunc::Always;
+
+    BlendStateDesc blend{};
+    blend.blendEnable = false;
+    blend.colorWriteMask = clearColor ? 0x0Fu : 0x00u;
+
+    for (uint32_t i = 0; i < rectCount; ++i) {
+        const Rect& r = rects[i];
+        const float x0 = static_cast<float>(r.left) - 0.5f;
+        const float y0 = static_cast<float>(r.top) - 0.5f;
+        const float x1 = static_cast<float>(r.right) - 0.5f;
+        const float y1 = static_cast<float>(r.bottom) - 0.5f;
+        const ClearVertex quad[4] = {
+            {x0, y0, depth, 1.0f, clearArgb},
+            {x1, y0, depth, 1.0f, clearArgb},
+            {x0, y1, depth, 1.0f, clearArgb},
+            {x1, y1, depth, 1.0f, clearArgb},
+        };
+        DrawPrimitiveUP(
+            PrimitiveType::TriangleStrip,
+            2,
+            quad,
+            sizeof(ClearVertex),
+            layout,
+            nullptr,
+            nullptr,
+            0,
+            raster,
+            ds,
+            blend,
+            ff,
+            vp,
+            r);
+    }
+    return true;
+}
+
+bool D3D11Renderer::EnsureScratchVB(uint32_t requiredBytes) {
+    if (requiredBytes <= scratchVBBytes_ && scratchVB_) return true;
+    const uint32_t alloc = (std::max)(requiredBytes, (std::max)(scratchVBBytes_ * 2u, 4u * 1024u * 1024u));
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = (alloc + 15u) & ~15u;
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&bd, nullptr, &buf))) return false;
+    scratchVB_ = buf;
+    scratchVBBytes_ = bd.ByteWidth;
+    scratchVBOffset_ = 0;
+    scratchVBHasData_ = false;
+    return true;
+}
+
+bool D3D11Renderer::EnsureScratchIB(uint32_t requiredBytes) {
+    if (requiredBytes <= scratchIBBytes_ && scratchIB_) return true;
+    const uint32_t alloc = (std::max)(requiredBytes, (std::max)(scratchIBBytes_ * 2u, 1u * 1024u * 1024u));
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = (alloc + 15u) & ~15u;
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&bd, nullptr, &buf))) return false;
+    scratchIB_ = buf;
+    scratchIBBytes_ = bd.ByteWidth;
+    scratchIBOffset_ = 0;
+    scratchIBHasData_ = false;
+    return true;
+}
+
+bool D3D11Renderer::AllocateScratchVB(uint32_t requiredBytes, uint32_t& outOffset, void** outMapped) {
+    if (!context_ || !outMapped) return false;
+    const uint32_t aligned = (requiredBytes + 15u) & ~15u;
+    if (!EnsureScratchVB(aligned)) return false;
+
+    D3D11_MAP mapType = D3D11_MAP_WRITE_NO_OVERWRITE;
+    if (!scratchVBHasData_ || scratchVBOffset_ + aligned > scratchVBBytes_) {
+        scratchVBOffset_ = 0;
+        mapType = D3D11_MAP_WRITE_DISCARD;
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(scratchVB_.Get(), 0, mapType, 0, &mapped))) return false;
+    ++perfCounters_.scratchVbMaps;
+    if (mapType == D3D11_MAP_WRITE_DISCARD) ++perfCounters_.scratchVbDiscards;
+    outOffset = scratchVBOffset_;
+    *outMapped = static_cast<uint8_t*>(mapped.pData) + scratchVBOffset_;
+    scratchVBOffset_ += aligned;
+    scratchVBHasData_ = true;
+    return true;
+}
+
+bool D3D11Renderer::AllocateScratchVBAligned(uint32_t requiredBytes, uint32_t stride, uint32_t& outBaseVertex, void** outMapped) {
+    if (!context_ || !outMapped || stride == 0) return false;
+    if (!EnsureScratchVB(requiredBytes)) return false;
+
+    const uint32_t rem = scratchVBOffset_ % stride;
+    const uint32_t alignedStart = (rem == 0u) ? scratchVBOffset_ : (scratchVBOffset_ + (stride - rem));
+    D3D11_MAP mapType = D3D11_MAP_WRITE_NO_OVERWRITE;
+    uint32_t startOffset = alignedStart;
+    if (!scratchVBHasData_ || startOffset + requiredBytes > scratchVBBytes_) {
+        startOffset = 0;
+        mapType = D3D11_MAP_WRITE_DISCARD;
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(scratchVB_.Get(), 0, mapType, 0, &mapped))) return false;
+    ++perfCounters_.scratchVbMaps;
+    if (mapType == D3D11_MAP_WRITE_DISCARD) ++perfCounters_.scratchVbDiscards;
+    outBaseVertex = startOffset / stride;
+    *outMapped = static_cast<uint8_t*>(mapped.pData) + startOffset;
+    scratchVBOffset_ = (startOffset + requiredBytes + 15u) & ~15u;
+    scratchVBHasData_ = true;
+    return true;
+}
+
+bool D3D11Renderer::AllocateScratchIB(uint32_t requiredBytes, uint32_t& outOffset, void** outMapped) {
+    if (!context_ || !outMapped) return false;
+    const uint32_t aligned = (requiredBytes + 15u) & ~15u;
+    if (!EnsureScratchIB(aligned)) return false;
+
+    D3D11_MAP mapType = D3D11_MAP_WRITE_NO_OVERWRITE;
+    if (!scratchIBHasData_ || scratchIBOffset_ + aligned > scratchIBBytes_) {
+        scratchIBOffset_ = 0;
+        mapType = D3D11_MAP_WRITE_DISCARD;
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(scratchIB_.Get(), 0, mapType, 0, &mapped))) return false;
+    ++perfCounters_.scratchIbMaps;
+    if (mapType == D3D11_MAP_WRITE_DISCARD) ++perfCounters_.scratchIbDiscards;
+    outOffset = scratchIBOffset_;
+    *outMapped = static_cast<uint8_t*>(mapped.pData) + scratchIBOffset_;
+    scratchIBOffset_ += aligned;
+    scratchIBHasData_ = true;
+    return true;
+}
+
+bool D3D11Renderer::EnsureFanIB(uint32_t primCount) {
+    const uint32_t neededIndices = primCount * 3u;
+    if (neededIndices <= fanIBCapacityIndices_ && fanIB_) return true;
+    const uint32_t cap = (std::max)(neededIndices, (std::max)(fanIBCapacityIndices_ * 2u, 3072u));
+    std::vector<uint32_t> indices(cap);
+    const uint32_t maxPrims = cap / 3u;
+    for (uint32_t p = 0; p < maxPrims; ++p) {
+        indices[p * 3u + 0u] = 0u;
+        indices[p * 3u + 1u] = p + 1u;
+        indices[p * 3u + 2u] = p + 2u;
+    }
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = static_cast<UINT>(indices.size() * sizeof(uint32_t));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA initData{indices.data(), 0, 0};
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&bd, &initData, &buf))) return false;
+    fanIB_ = buf;
+    fanIBCapacityIndices_ = cap;
+    return true;
+}
+
+uint32_t D3D11Renderer::IndexCountForPrimitives(PrimitiveType type, uint32_t primCount) const {
+    return VertexCountForPrimitives(type, primCount);
+}
+
+D3D11_PRIMITIVE_TOPOLOGY D3D11Renderer::ToD3DTopology(PrimitiveType type) const {
+    switch (type) {
+    case PrimitiveType::PointList: return D3D11_PRIMITIVE_TOPOLOGY_POINTLIST;
+    case PrimitiveType::LineList: return D3D11_PRIMITIVE_TOPOLOGY_LINELIST;
+    case PrimitiveType::LineStrip: return D3D11_PRIMITIVE_TOPOLOGY_LINESTRIP;
+    case PrimitiveType::TriangleStrip: return D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;
+    case PrimitiveType::TriangleList:
+    case PrimitiveType::TriangleFan:
+    default: return D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+    }
+}
+
+namespace {
+
+bool UploadProgBuffer(ID3D11DeviceContext* ctx,
+                      ID3D11Buffer* cb,
+                      const float* data,
+                      uint32_t vecCount,
+                      uint32_t maxVecs,
+                      float* shadowBuf,
+                      uint32_t& inOutPrevBytes,
+                      uint64_t& inOutVersion,
+                      bool& inOutHasData,
+                      uint64_t version,
+                      uint64_t& outMapCount,
+                      uint64_t& outMapBytes) {
+    if (!ctx || !cb) return false;
+    const uint32_t copyVecs = (std::min)(vecCount, maxVecs);
+    const uint32_t copyBytes = data ? (copyVecs * 16u) : 0u;
+    if (copyBytes == 0u) return true;
+
+    if (version != 0 && inOutHasData && version == inOutVersion && copyBytes <= inOutPrevBytes) {
+        return true;
+    }
+    if (version == 0 && inOutVersion == 0 && inOutHasData && copyBytes == inOutPrevBytes &&
+        std::memcmp(shadowBuf, data, copyBytes) == 0) {
+        return true;
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(ctx->Map(cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
+    std::memcpy(mapped.pData, data, copyBytes);
+    ctx->Unmap(cb, 0);
+    ++outMapCount;
+    outMapBytes += copyBytes;
+
+    if (version == 0) {
+        std::memcpy(shadowBuf, data, copyBytes);
+    }
+    inOutPrevBytes = copyBytes;
+    inOutVersion = version;
+    inOutHasData = true;
+    return true;
+}
+
+} // namespace
+
+ID3D11ShaderResourceView* D3D11Renderer::ResolveTextureSrv(GpuTexture* tex) {
+    if (!tex) return nullptr;
+    ID3D11Texture2D* nativeTex = tex->NativeTexture();
+    if (!nativeTex) return tex->SRV();
+
+    GpuSurface* matchedRt = nullptr;
+    for (uint32_t r = 0; r < currentRtCount_; ++r) {
+        if (currentRts_[r] && currentRts_[r]->NativeTexture() == nativeTex) {
+            matchedRt = currentRts_[r].get();
+            break;
+        }
+    }
+    if (!matchedRt) {
+        return tex->SRV();
+    }
+
+    // Active RenderTarget is simultaneously bound as a shader texture (e.g. R3Engine Glow RT
+    // dword_291FC48 sampled by pFraction.sho / pPlazma.sho during skill refraction/tornado).
+    // Snapshot the RT into stretchTempTex_ so D3D11 never hits an RTV/SRV hazard (which nulls SRV -> black quad).
+    D3D11_TEXTURE2D_DESC td{};
+    nativeTex->GetDesc(&td);
+    if (!stretchTempTex_ || !stretchTempSrv_ ||
+        stretchTempWidth_ != td.Width || stretchTempHeight_ != td.Height ||
+        stretchTempMips_ != td.MipLevels || stretchTempFormat_ != td.Format) {
+        if (stretchTempSrv_) {
+            ID3D11ShaderResourceView* oldSrv = stretchTempSrv_.Get();
+            for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
+                if (boundSrvs_[s] == oldSrv) {
+                    ID3D11ShaderResourceView* nullSrv = nullptr;
+                    context_->PSSetShaderResources(s, 1, &nullSrv);
+                    boundSrvs_[s] = nullptr;
+                }
+            }
+        }
+        stretchTempSrv_.Reset();
+        stretchTempTex_.Reset();
+        stretchTempSourceId_ = 0;
+        stretchTempSourceEpoch_ = 0;
+
+        D3D11_TEXTURE2D_DESC cloneDesc = td;
+        cloneDesc.Usage = D3D11_USAGE_DEFAULT;
+        cloneDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        cloneDesc.CPUAccessFlags = 0;
+        cloneDesc.MiscFlags = 0;
+        if (FAILED(device_->CreateTexture2D(&cloneDesc, nullptr, &stretchTempTex_))) {
+            return nullptr;
+        }
+
+        D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+        srvd.Format = ResolveSrvFormatForTexture(td.Format, tex->Desc().format);
+        srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        srvd.Texture2D.MostDetailedMip = 0;
+        srvd.Texture2D.MipLevels = td.MipLevels;
+        if (FAILED(device_->CreateShaderResourceView(stretchTempTex_.Get(), &srvd, &stretchTempSrv_))) {
+            stretchTempTex_.Reset();
+            return nullptr;
+        }
+        stretchTempWidth_ = td.Width;
+        stretchTempHeight_ = td.Height;
+        stretchTempMips_ = td.MipLevels;
+        stretchTempFormat_ = td.Format;
+    }
+
+    const SurfaceSnapshotState& rtSnap = matchedRt->SnapshotState();
+    if (stretchTempSourceId_ != 0 && rtSnap.surfaceId != 0 &&
+        stretchTempSourceId_ == rtSnap.surfaceId &&
+        stretchTempSourceEpoch_ == rtSnap.sceneWriteEpoch) {
+        ++perfCounters_.srvSnapshotCoalesced;
+        return stretchTempSrv_.Get();
+    }
+
+    context_->CopyResource(stretchTempTex_.Get(), nativeTex);
+    stretchTempSourceId_ = rtSnap.surfaceId;
+    stretchTempSourceEpoch_ = rtSnap.sceneWriteEpoch;
+    ++perfCounters_.srvSnapshotExecuted;
+    return stretchTempSrv_.Get();
+}
+
+void D3D11Renderer::NotifyRenderTargetsDrawn(GpuTexture* const* textures,
+                                             uint32_t textureSlotCount,
+                                             const BlendStateDesc& blend,
+                                             const ProgrammableDrawDesc* programmable) {
+    if (blend.colorWriteMask == 0) return;
+    const bool singleRt0 = (currentRts_[0] != nullptr &&
+                            currentRts_[1] == nullptr &&
+                            currentRts_[2] == nullptr &&
+                            currentRts_[3] == nullptr);
+    if (singleRt0 &&
+        programmable != nullptr &&
+        (programmable->rawPixelShader != nullptr || programmable->pixelShader != nullptr)) {
+        const SurfaceSnapshotState& rtSnap = currentRts_[0]->SnapshotState();
+        ID3D11Texture2D* rtTex = currentRts_[0]->NativeTexture();
+        const uint32_t slotCount = (std::min)(textureSlotCount, kMaxSamplerSlots);
+        bool isRefractionSelfOrSnapshot = false;
+        for (uint32_t i = 0; i < slotCount; ++i) {
+            GpuTexture* t = textures ? textures[i] : nullptr;
+            if (!t) continue;
+            if (rtTex != nullptr && t->NativeTexture() == rtTex) {
+                isRefractionSelfOrSnapshot = true;
+                break;
+            }
+            const SurfaceSnapshotState* mip0 = t->MipSnapshotState(0);
+            if (mip0 && mip0->snapshotSourceId != 0 && rtSnap.surfaceId != 0 &&
+                mip0->snapshotSourceId == rtSnap.surfaceId &&
+                mip0->snapshotSourceEpoch == rtSnap.sceneWriteEpoch) {
+                isRefractionSelfOrSnapshot = true;
+                break;
+            }
+        }
+        if (isRefractionSelfOrSnapshot) {
+            currentRts_[0]->SnapshotState().ClearSnapshotSourceOnly();
+            if (IsTargetingDefaultBackBuffer()) {
+                scaledSceneRT_->SnapshotState().ClearSnapshotSourceOnly();
+                sceneScaleApplied_ = true;
+            }
+            return;
+        }
+    }
+
+    for (uint32_t r = 0; r < currentRtCount_; ++r) {
+        if (currentRts_[r]) {
+            currentRts_[r]->SnapshotState().NotifyModified();
+        }
+    }
+    if (IsTargetingDefaultBackBuffer()) {
+        scaledSceneRT_->SnapshotState().NotifyModified();
+        sceneScaleApplied_ = true;
+    }
+}
+
+ID3D11Buffer* D3D11Renderer::UploadProgVsSlice(const float* data, uint32_t vecCount, uint64_t version,
+                                               UINT& outFirstConst, UINT& outNumConsts) {
+    if (!supportsCbOffsetting_ || !context1_ || !progVsRingCB_) {
+        outFirstConst = 0;
+        outNumConsts = 0;
+        return UploadProgVsPooled(data, vecCount, version);
+    }
+
+    const uint32_t copyVecs = (std::min)(vecCount, 256u);
+    const uint32_t copyBytes = data ? (copyVecs * 16u) : 0u;
+    if (copyBytes == 0u) {
+        if (boundVsCB_ == progVsRingCB_.Get() && boundVsCB0NumConsts_ != 0) {
+            outFirstConst = boundVsCB0FirstConst_;
+            outNumConsts = boundVsCB0NumConsts_;
+            return progVsRingCB_.Get();
+        }
+        outFirstConst = 0;
+        outNumConsts = 0;
+        return progVsCbPool_[0].buffer.Get();
+    }
+
+    RingCbVersionEntry* lru = &progVsRingCache_[0];
+    if (version != 0) {
+        for (uint32_t i = 0; i < kProgVsCbPoolSize; ++i) {
+            RingCbVersionEntry& e = progVsRingCache_[i];
+            if (e.numConsts != 0 && e.version == version && copyBytes <= e.bytes) {
+                e.lastUsedSeq = ++progVsRingUseSeq_;
+                outFirstConst = e.firstConst;
+                outNumConsts = e.numConsts;
+                return progVsRingCB_.Get();
+            }
+            if (e.numConsts == 0) {
+                lru = &e;
+            } else if (lru->numConsts != 0 && e.lastUsedSeq < lru->lastUsedSeq) {
+                lru = &e;
+            }
+        }
+    }
+
+    const uint32_t alignedBytes = (copyBytes + 255u) & ~255u;
+    D3D11_MAP mapType = D3D11_MAP_WRITE_NO_OVERWRITE;
+    if (progVsRingOffset_ + alignedBytes > kProgVsRingBytes) {
+        mapType = D3D11_MAP_WRITE_DISCARD;
+        progVsRingOffset_ = 0;
+        for (auto& e : progVsRingCache_) e = {};
+        lru = &progVsRingCache_[0];
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(context_->Map(progVsRingCB_.Get(), 0, mapType, 0, &mapped))) {
+        std::memcpy(static_cast<uint8_t*>(mapped.pData) + progVsRingOffset_, data, copyBytes);
+        context_->Unmap(progVsRingCB_.Get(), 0);
+        outFirstConst = static_cast<UINT>(progVsRingOffset_ / 16u);
+        outNumConsts = static_cast<UINT>(alignedBytes / 16u);
+        progVsRingOffset_ += alignedBytes;
+        ++perfCounters_.progVsCbMaps;
+        perfCounters_.progVsCbBytes += copyBytes;
+        if (version != 0) {
+            lru->version = version;
+            lru->firstConst = outFirstConst;
+            lru->numConsts = outNumConsts;
+            lru->bytes = copyBytes;
+            lru->lastUsedSeq = ++progVsRingUseSeq_;
+        }
+        return progVsRingCB_.Get();
+    }
+
+    outFirstConst = 0;
+    outNumConsts = 0;
+    return progVsCbPool_[0].buffer.Get();
+}
+
+ID3D11Buffer* D3D11Renderer::UploadProgVsPooled(const float* data, uint32_t vecCount, uint64_t version) {
+    const uint32_t copyVecs = (std::min)(vecCount, 256u);
+    const uint32_t copyBytes = data ? (copyVecs * 16u) : 0u;
+    if (copyBytes == 0u) {
+        return activeProgVsCB_ ? activeProgVsCB_ : progVsCbPool_[0].buffer.Get();
+    }
+
+    if (version != 0) {
+        for (uint32_t i = 0; i < kProgVsCbPoolSize; ++i) {
+            ProgCbSlot& s = progVsCbPool_[i];
+            if (s.valid && s.version == version && copyBytes <= s.bytes) {
+                s.lastUsedSeq = ++progVsCbUseSeq_;
+                activeProgVsCB_ = s.buffer.Get();
+                return activeProgVsCB_;
+            }
+        }
+    }
+
+    const uint64_t* words = reinterpret_cast<const uint64_t*>(data);
+    const size_t wordCount = copyBytes / sizeof(uint64_t);
+    uint64_t hash = 14695981039346656037ull;
+    for (size_t w = 0; w < wordCount; ++w) {
+        hash ^= words[w];
+        hash *= 1099511628211ull;
+    }
+
+    ProgCbSlot* lruSlot = &progVsCbPool_[0];
+    for (uint32_t i = 0; i < kProgVsCbPoolSize; ++i) {
+        ProgCbSlot& s = progVsCbPool_[i];
+        if (s.valid && s.hash == hash && s.bytes == copyBytes &&
+            std::memcmp(s.data, data, copyBytes) == 0) {
+            s.lastUsedSeq = ++progVsCbUseSeq_;
+            if (version != 0) s.version = version;
+            activeProgVsCB_ = s.buffer.Get();
+            return activeProgVsCB_;
+        }
+        if (!s.valid) {
+            lruSlot = &s;
+            break;
+        }
+        if (s.lastUsedSeq < lruSlot->lastUsedSeq) {
+            lruSlot = &s;
+        }
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(context_->Map(lruSlot->buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        std::memcpy(mapped.pData, data, copyBytes);
+        context_->Unmap(lruSlot->buffer.Get(), 0);
+        std::memcpy(lruSlot->data, data, copyBytes);
+        lruSlot->bytes = copyBytes;
+        lruSlot->hash = hash;
+        lruSlot->version = version;
+        lruSlot->lastUsedSeq = ++progVsCbUseSeq_;
+        lruSlot->valid = true;
+        ++perfCounters_.progVsCbMaps;
+        perfCounters_.progVsCbBytes += copyBytes;
+        activeProgVsCB_ = lruSlot->buffer.Get();
+    }
+    return activeProgVsCB_ ? activeProgVsCB_ : progVsCbPool_[0].buffer.Get();
+}
+
+bool D3D11Renderer::HasRtvSrvHazard(GpuTexture* const* textures, uint32_t slotCount) const {
+    if (!textures || slotCount == 0 || currentRtCount_ == 0) return false;
+    const uint32_t n = (std::min)(slotCount, kMaxSamplerSlots);
+    for (uint32_t i = 0; i < n; ++i) {
+        GpuTexture* t = textures[i];
+        if (!t || !t->NativeTexture()) continue;
+        ID3D11Texture2D* texPtr = t->NativeTexture();
+        for (uint32_t r = 0; r < currentRtCount_; ++r) {
+            if (currentRts_[r] && currentRts_[r]->NativeTexture() == texPtr) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void D3D11Renderer::ApplyCommonDrawStateRaw(const VertexLayoutDesc& layout,
+                                            GpuTexture* const* textures,
+                                            const SamplerStateDesc* samplers,
+                                            uint32_t textureSlotCount,
+                                            const RasterStateDesc& raster,
+                                            const DepthStencilStateDesc& depthStencil,
+                                            const BlendStateDesc& blend,
+                                            const FixedFunctionState& ffState,
+                                            const ViewportDesc& viewport,
+                                            const Rect& scissor,
+                                            const ProgrammableDrawDesc* programmable,
+                                            uint64_t ffVsVersion,
+                                            uint64_t ffPsVersion,
+                                            uint64_t ffWorldVersion,
+                                            uint32_t syncMask,
+                                            uint32_t maxActiveTextureSlot) {
+    const uint32_t effMask = forceFullStateSync_ ? kSyncAll : syncMask;
+    forceFullStateSync_ = false;
+
+    if (effMask & kSyncViewport) {
+        SetViewport(viewport);
+    }
+    if ((effMask & (kSyncScissor | kSyncRaster)) && raster.scissorEnable) {
+        SetScissorRect(scissor);
+    }
+
+    uint32_t effectiveTextureMask = ffState.boundTextureMask;
+    const uint32_t slotCount = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    const uint32_t checkSlots = (effMask == kSyncAll) ? slotCount : (std::min)(slotCount, maxActiveTextureSlot);
+    uint32_t activeSamplerMask = 0;
+
+    const bool checkHazard = ((effMask & kSyncTextures) != 0) || !texturesHazardClean_;
+    const bool hasHazard = checkHazard ? HasRtvSrvHazard(textures, checkSlots) : false;
+    if ((effMask & kSyncTextures) || hasHazard) {
+        ID3D11ShaderResourceView* srvs[kMaxSamplerSlots]{};
+        for (uint32_t i = 0; i < checkSlots; ++i) {
+            ID3D11ShaderResourceView* srv = (textures && textures[i]) ? ResolveTextureSrv(textures[i]) : nullptr;
+            srvs[i] = srv;
+            if (srv) {
+                activeSamplerMask |= (1u << i);
+                if (i < kMaxTextureStages) effectiveTextureMask |= (1u << i);
+            } else {
+                if (i < kMaxTextureStages) effectiveTextureMask &= ~(1u << i);
+            }
+        }
+        for (uint32_t i = checkSlots; i < kMaxTextureStages; ++i) {
+            effectiveTextureMask &= ~(1u << i);
+        }
+
+        uint32_t firstDiff = kMaxSamplerSlots;
+        uint32_t lastDiff = 0;
+        for (uint32_t i = 0; i < kMaxSamplerSlots; ++i) {
+            if (boundSrvs_[i] != srvs[i]) {
+                if (i < firstDiff) firstDiff = i;
+                if (i > lastDiff) lastDiff = i;
+                boundSrvs_[i] = srvs[i];
+            }
+        }
+        if (firstDiff <= lastDiff && firstDiff < kMaxSamplerSlots) {
+            context_->PSSetShaderResources(firstDiff, lastDiff - firstDiff + 1u, &srvs[firstDiff]);
+            ++perfCounters_.srvBindChanges;
+        }
+        texturesHazardClean_ = !hasHazard;
+    } else if (effMask & kSyncSamplers) {
+        for (uint32_t i = 0; i < slotCount; ++i) {
+            if (boundSrvs_[i] != nullptr) activeSamplerMask |= (1u << i);
+        }
+    }
+
+    if ((effMask & (kSyncSamplers | kSyncTextures)) && samplers && slotCount > 0) {
+        stateCache_.ApplySamplerStates(context_.Get(), 0, slotCount, samplers, activeSamplerMask);
+    }
+
+    if (effMask & kSyncRaster) {
+        stateCache_.ApplyRasterState(context_.Get(), raster);
+    }
+    if (effMask & kSyncDepth) {
+        stateCache_.ApplyDepthStencilState(context_.Get(), depthStencil);
+    }
+    if (effMask & kSyncBlend) {
+        stateCache_.ApplyBlendState(context_.Get(), blend);
+    }
+
+    GpuVertexShader* progVs =
+        programmable ? (programmable->rawVertexShader ? programmable->rawVertexShader : programmable->vertexShader.get())
+                     : nullptr;
+    GpuPixelShader* progPs =
+        programmable ? (programmable->rawPixelShader ? programmable->rawPixelShader : programmable->pixelShader.get())
+                     : nullptr;
+
+    if (progVs) ++perfCounters_.drawProgVs;
+    if (progPs) ++perfCounters_.drawProgPs;
+    if (!progVs && !progPs) ++perfCounters_.drawFF;
+
+    if (progVs && progVs->Shader() && progVs->InputLayout()) {
+        const float vpW = static_cast<float>((std::max)(1u, viewport.width));
+        const float vpH = static_cast<float>((std::max)(1u, viewport.height));
+        const float clipOffset[4] = {1.0f / vpW, -1.0f / vpH, 0.0f, 0.0f};
+        UINT cb0FirstConst = 0;
+        UINT cb0NumConsts = 0;
+        ID3D11Buffer* vsCb0 = UploadProgVsSlice(
+            programmable->vsConstants,
+            programmable->vsConstVecCount,
+            programmable->vsConstVersion,
+            cb0FirstConst,
+            cb0NumConsts);
+        if (progClipCBuffer_) {
+            if (!hasLastProgClipOffset_ || std::memcmp(lastProgClipOffset_, clipOffset, sizeof(clipOffset)) != 0) {
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                if (SUCCEEDED(context_->Map(progClipCBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                    std::memcpy(mapped.pData, clipOffset, sizeof(clipOffset));
+                    context_->Unmap(progClipCBuffer_.Get(), 0);
+                    std::memcpy(lastProgClipOffset_, clipOffset, sizeof(clipOffset));
+                    hasLastProgClipOffset_ = true;
+                }
+            }
+        }
+        BindInputLayout(progVs->InputLayout());
+        BindVertexShader(progVs->Shader());
+        BindVsConstantBuffers(vsCb0, progClipCBuffer_.Get(), cb0FirstConst, cb0NumConsts);
+    } else {
+        D3D11FixedFunction::ResolvedVertexStage vsStage{};
+        if (fixedFunction_.PrepareVertexOnly(context_.Get(), layout, viewport, ffState, vsStage,
+                                              ffVsVersion, nullptr, ffWorldVersion, progPs != nullptr)) {
+            BindInputLayout(vsStage.inputLayout);
+            BindVertexShader(vsStage.vertexShader);
+            BindVsConstantBuffers(vsStage.worldConstantBuffer, vsStage.passConstantBuffer,
+                                  vsStage.worldFirstConst, vsStage.worldNumConsts);
+        }
+    }
+
+    if (progPs && progPs->Shader()) {
+        UploadProgBuffer(context_.Get(),
+                         progPsCBuffer_.Get(),
+                         programmable->psConstants,
+                         programmable->psConstVecCount,
+                         224u,
+                         lastProgPsData_,
+                         lastProgPsBytes_,
+                         lastProgPsVersion_,
+                         hasLastProgPs_,
+                         programmable->psConstVersion,
+                         perfCounters_.progPsCbMaps,
+                         perfCounters_.progPsCbBytes);
+        BindPixelShader(progPs->Shader());
+        BindPsConstantBuffer(progPsCBuffer_.Get());
+    } else {
+        D3D11FixedFunction::ResolvedPixelStage psStage{};
+        if (fixedFunction_.PreparePixelOnly(context_.Get(), ffState, effectiveTextureMask, psStage, ffPsVersion)) {
+            BindPixelShader(psStage.pixelShader);
+            BindPsConstantBuffer(psStage.constantBuffer);
+        }
+    }
+}
+
+bool D3D11Renderer::DrawPrimitive(PrimitiveType primType,
+                                  uint32_t startVertex,
+                                  uint32_t primCount,
+                                  const VertexLayoutDesc& layout,
+                                  const std::shared_ptr<GpuBuffer>* streams,
+                                  const uint32_t* strides,
+                                  const uint32_t* offsets,
+                                  uint32_t streamCount,
+                                  const std::shared_ptr<GpuTexture>* textures,
+                                  const SamplerStateDesc* samplers,
+                                  uint32_t textureSlotCount,
+                                  const RasterStateDesc& raster,
+                                  const DepthStencilStateDesc& depthStencil,
+                                  const BlendStateDesc& blend,
+                                  const FixedFunctionState& ffState,
+                                  const ViewportDesc& viewport,
+                                  const Rect& scissor,
+                                  const ProgrammableDrawDesc* programmable) {
+    GpuBuffer* rawStreams[4]{};
+    const uint32_t boundStreams = (std::min)(streamCount, 4u);
+    for (uint32_t i = 0; i < boundStreams; ++i) {
+        rawStreams[i] = (streams && streams[i]) ? streams[i].get() : nullptr;
+    }
+    GpuTexture* rawTextures[kMaxSamplerSlots]{};
+    const uint32_t texSlots = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    for (uint32_t i = 0; i < texSlots; ++i) {
+        rawTextures[i] = (textures && textures[i]) ? textures[i].get() : nullptr;
+    }
+    return DrawPrimitiveRaw(primType, startVertex, primCount, layout, rawStreams, strides, offsets, streamCount,
+                            rawTextures, samplers, textureSlotCount, raster, depthStencil, blend, ffState,
+                            viewport, scissor, programmable, 0, 0);
+}
+
+bool D3D11Renderer::DrawPrimitiveRaw(PrimitiveType primType,
+                                     uint32_t startVertex,
+                                     uint32_t primCount,
+                                     const VertexLayoutDesc& layout,
+                                     GpuBuffer* const* streams,
+                                     const uint32_t* strides,
+                                     const uint32_t* offsets,
+                                     uint32_t streamCount,
+                                     GpuTexture* const* textures,
+                                     const SamplerStateDesc* samplers,
+                                     uint32_t textureSlotCount,
+                                     const RasterStateDesc& raster,
+                                     const DepthStencilStateDesc& depthStencil,
+                                     const BlendStateDesc& blend,
+                                     const FixedFunctionState& ffState,
+                                     const ViewportDesc& viewport,
+                                     const Rect& scissor,
+                                     const ProgrammableDrawDesc* programmable,
+                                     uint64_t ffVsVersion,
+                                     uint64_t ffPsVersion,
+                                     uint64_t ffWorldVersion,
+                                     uint32_t syncMask,
+                                     uint32_t maxActiveTextureSlot,
+                                     uint32_t maxActiveStream) {
+    if (!initialized_ || !context_ || deviceLost_) return false;
+    if (primCount == 0) return true;
+    FlushPendingBatch();
+    ++perfCounters_.drawDP;
+    if (primType == PrimitiveType::TriangleFan) ++perfCounters_.drawFan;
+
+    ApplyCommonDrawStateRaw(layout, textures, samplers, textureSlotCount, raster, depthStencil, blend,
+                            ffState, viewport, scissor, programmable, ffVsVersion, ffPsVersion,
+                            ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+    const uint32_t boundStreams = (std::min)(streamCount, (std::min)(maxActiveStream, 4u));
+    ID3D11Buffer* vbs[4]{};
+    UINT vbStrides[4]{};
+    UINT vbOffsets[4]{};
+    for (uint32_t i = 0; i < boundStreams; ++i) {
+        vbs[i] = (streams && streams[i]) ? streams[i]->NativeBuffer() : nullptr;
+        vbStrides[i] = strides ? strides[i] : 0u;
+        vbOffsets[i] = offsets ? offsets[i] : 0u;
+    }
+    BindVertexBuffers(boundStreams, vbs, vbStrides, vbOffsets);
+
+    if (primType == PrimitiveType::TriangleFan) {
+        if (!EnsureFanIB(primCount)) return false;
+        BindPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        BindIndexBuffer(fanIB_.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context_->DrawIndexed(primCount * 3u, 0, static_cast<INT>(startVertex));
+        ++perfCounters_.drawCalls;
+        NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+        return true;
+    }
+
+    BindPrimitiveTopology(ToD3DTopology(primType));
+    context_->Draw(VertexCountForPrimitives(primType, primCount), startVertex);
+    ++perfCounters_.drawCalls;
+    NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    return true;
+}
+
+bool D3D11Renderer::DrawIndexedPrimitive(PrimitiveType primType,
+                                         int32_t baseVertexIndex,
+                                         uint32_t startIndex,
+                                         uint32_t primCount,
+                                         const VertexLayoutDesc& layout,
+                                         const std::shared_ptr<GpuBuffer>* streams,
+                                         const uint32_t* strides,
+                                         const uint32_t* offsets,
+                                         uint32_t streamCount,
+                                         const std::shared_ptr<GpuBuffer>& indexBuffer,
+                                         bool indexIs32Bit,
+                                         const std::shared_ptr<GpuTexture>* textures,
+                                         const SamplerStateDesc* samplers,
+                                         uint32_t textureSlotCount,
+                                         const RasterStateDesc& raster,
+                                         const DepthStencilStateDesc& depthStencil,
+                                         const BlendStateDesc& blend,
+                                         const FixedFunctionState& ffState,
+                                         const ViewportDesc& viewport,
+                                         const Rect& scissor,
+                                         const ProgrammableDrawDesc* programmable) {
+    GpuBuffer* rawStreams[4]{};
+    const uint32_t boundStreams = (std::min)(streamCount, 4u);
+    for (uint32_t i = 0; i < boundStreams; ++i) {
+        rawStreams[i] = (streams && streams[i]) ? streams[i].get() : nullptr;
+    }
+    GpuTexture* rawTextures[kMaxSamplerSlots]{};
+    const uint32_t texSlots = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    for (uint32_t i = 0; i < texSlots; ++i) {
+        rawTextures[i] = (textures && textures[i]) ? textures[i].get() : nullptr;
+    }
+    return DrawIndexedPrimitiveRaw(primType, baseVertexIndex, startIndex, primCount, layout, rawStreams,
+                                   strides, offsets, streamCount, indexBuffer.get(), indexIs32Bit,
+                                   rawTextures, samplers, textureSlotCount, raster, depthStencil, blend,
+                                   ffState, viewport, scissor, programmable, 0, 0);
+}
+
+bool D3D11Renderer::DrawIndexedPrimitiveRaw(PrimitiveType primType,
+                                            int32_t baseVertexIndex,
+                                            uint32_t startIndex,
+                                            uint32_t primCount,
+                                            const VertexLayoutDesc& layout,
+                                            GpuBuffer* const* streams,
+                                            const uint32_t* strides,
+                                            const uint32_t* offsets,
+                                            uint32_t streamCount,
+                                            GpuBuffer* indexBuffer,
+                                            bool indexIs32Bit,
+                                            GpuTexture* const* textures,
+                                            const SamplerStateDesc* samplers,
+                                            uint32_t textureSlotCount,
+                                            const RasterStateDesc& raster,
+                                            const DepthStencilStateDesc& depthStencil,
+                                            const BlendStateDesc& blend,
+                                            const FixedFunctionState& ffState,
+                                            const ViewportDesc& viewport,
+                                            const Rect& scissor,
+                                            const ProgrammableDrawDesc* programmable,
+                                            uint64_t ffVsVersion,
+                                            uint64_t ffPsVersion,
+                                            uint64_t ffWorldVersion,
+                                            uint32_t syncMask,
+                                            uint32_t maxActiveTextureSlot,
+                                            uint32_t maxActiveStream) {
+    if (!initialized_ || !context_ || deviceLost_) return false;
+    if (primCount == 0) return true;
+    if (!indexBuffer || !indexBuffer->NativeBuffer()) return false;
+    FlushPendingBatch();
+    ++perfCounters_.drawDIP;
+
+    ApplyCommonDrawStateRaw(layout, textures, samplers, textureSlotCount, raster, depthStencil, blend,
+                            ffState, viewport, scissor, programmable, ffVsVersion, ffPsVersion,
+                            ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+    const uint32_t boundStreams = (std::min)(streamCount, (std::min)(maxActiveStream, 4u));
+    ID3D11Buffer* vbs[4]{};
+    UINT vbStrides[4]{};
+    UINT vbOffsets[4]{};
+    for (uint32_t i = 0; i < boundStreams; ++i) {
+        vbs[i] = (streams && streams[i]) ? streams[i]->NativeBuffer() : nullptr;
+        vbStrides[i] = strides ? strides[i] : 0u;
+        vbOffsets[i] = offsets ? offsets[i] : 0u;
+    }
+    BindVertexBuffers(boundStreams, vbs, vbStrides, vbOffsets);
+    BindIndexBuffer(indexBuffer->NativeBuffer(),
+                    indexIs32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
+                    0);
+    BindPrimitiveTopology(ToD3DTopology(primType));
+    context_->DrawIndexed(IndexCountForPrimitives(primType, primCount), startIndex, baseVertexIndex);
+    ++perfCounters_.drawCalls;
+    NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    return true;
+}
+
+bool D3D11Renderer::DrawPrimitiveUP(PrimitiveType primType,
+                                    uint32_t primCount,
+                                    const void* vertexData,
+                                    uint32_t vertexStride,
+                                    const VertexLayoutDesc& layout,
+                                    const std::shared_ptr<GpuTexture>* textures,
+                                    const SamplerStateDesc* samplers,
+                                    uint32_t textureSlotCount,
+                                    const RasterStateDesc& raster,
+                                    const DepthStencilStateDesc& depthStencil,
+                                    const BlendStateDesc& blend,
+                                    const FixedFunctionState& ffState,
+                                    const ViewportDesc& viewport,
+                                    const Rect& scissor,
+                                    const ProgrammableDrawDesc* programmable) {
+    GpuTexture* rawTextures[kMaxSamplerSlots]{};
+    const uint32_t texSlots = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    for (uint32_t i = 0; i < texSlots; ++i) {
+        rawTextures[i] = (textures && textures[i]) ? textures[i].get() : nullptr;
+    }
+    return DrawPrimitiveUPRaw(primType, primCount, vertexData, vertexStride, layout, rawTextures, samplers,
+                              textureSlotCount, raster, depthStencil, blend, ffState, viewport, scissor,
+                              programmable, 0, 0);
+}
+
+namespace {
+
+struct UpLayoutInfo {
+    bool isTransformed = false;
+    bool hasNormal = false;
+    bool hasSkinning = false;
+    uint32_t posFloat3Offset = 0xFFFFFFFFu;
+};
+
+UpLayoutInfo InspectUpLayout(const VertexLayoutDesc& layout) {
+    UpLayoutInfo info{};
+    for (uint32_t i = 0; i < layout.count; ++i) {
+        const VertexElement& e = layout.elements[i];
+        if (e.usage == VertexUsage::PositionT) {
+            info.isTransformed = true;
+        } else if (e.usage == VertexUsage::Position && e.usageIndex == 0 && e.type == VertexElementType::Float3) {
+            info.posFloat3Offset = e.offset;
+        } else if (e.usage == VertexUsage::Normal) {
+            info.hasNormal = true;
+        } else if (e.usage == VertexUsage::BlendWeight || e.usage == VertexUsage::BlendIndices) {
+            info.hasSkinning = true;
+        }
+    }
+    return info;
+}
+
+bool IsAffineWorldMatrix(const Float4x4& w) {
+    return w.m[0][3] == 0.0f && w.m[1][3] == 0.0f && w.m[2][3] == 0.0f && w.m[3][3] == 1.0f;
+}
+
+bool CanBakeWorldForFF(const FixedFunctionState& ff, const UpLayoutInfo& info) {
+    if (info.isTransformed || info.hasNormal || info.hasSkinning ||
+        info.posFloat3Offset == 0xFFFFFFFFu || ff.lightingEnabled) {
+        return false;
+    }
+    for (uint32_t i = 0; i < kMaxTextureStages; ++i) {
+        if ((ff.stages[i].texTransformFlags & 0xFFu) != 0u || ff.stages[i].texCoordIndex >= 0x10000u) {
+            return false;
+        }
+    }
+    return IsAffineWorldMatrix(ff.world);
+}
+
+Float4x4 MakeIdentityFloat4x4() {
+    Float4x4 id{};
+    id.m[0][0] = 1.0f;
+    id.m[1][1] = 1.0f;
+    id.m[2][2] = 1.0f;
+    id.m[3][3] = 1.0f;
+    return id;
+}
+
+void TransformFloat3Positions(uint8_t* verts, uint32_t count, uint32_t stride,
+                              uint32_t posOffset, const Float4x4& w) {
+    for (uint32_t i = 0; i < count; ++i) {
+        float* p = reinterpret_cast<float*>(verts + static_cast<size_t>(i) * stride + posOffset);
+        const float x = p[0];
+        const float y = p[1];
+        const float z = p[2];
+        p[0] = x * w.m[0][0] + y * w.m[1][0] + z * w.m[2][0] + w.m[3][0];
+        p[1] = x * w.m[0][1] + y * w.m[1][1] + z * w.m[2][1] + w.m[3][1];
+        p[2] = x * w.m[0][2] + y * w.m[1][2] + z * w.m[2][2] + w.m[3][2];
+    }
+}
+
+} // namespace
+
+void D3D11Renderer::FlushUpBatchInternal() {
+    if (!upBatch_.active) return;
+    upBatch_.active = false;
+    const uint32_t vCount = upBatch_.vertexCount;
+    const uint32_t strideVal = upBatch_.vertexStride;
+    const uint32_t queued = upBatch_.queuedDraws;
+    const bool isIndexed = upBatch_.isIndexed;
+    const uint32_t iCount = isIndexed ? static_cast<uint32_t>(upBatch_.indexData.size()) : 0u;
+    if (vCount == 0 || strideVal == 0 || (isIndexed && iCount == 0) || !initialized_ || !context_ || deviceLost_) {
+        upBatch_.vertexCount = 0;
+        upBatch_.queuedDraws = 0;
+        upBatch_.indexData.clear();
+        upBatch_.keptProgVs.reset();
+        upBatch_.keptProgPs.reset();
+        for (uint32_t i = 0; i < upBatch_.keptTextureCount; ++i) upBatch_.keptTextures[i].reset();
+        upBatch_.keptTextureCount = 0;
+        return;
+    }
+
+    const uint32_t vBytes = vCount * strideVal;
+    uint32_t baseVertex = 0;
+    void* vbPtr = nullptr;
+    if (AllocateScratchVBAligned(vBytes, strideVal, baseVertex, &vbPtr)) {
+        std::memcpy(vbPtr, upBatch_.vertexData.data(), vBytes);
+        context_->Unmap(scratchVB_.Get(), 0);
+
+        uint32_t ibOffset = 0;
+        bool ibOk = true;
+        if (isIndexed) {
+            const uint32_t iBytes = iCount * static_cast<uint32_t>(sizeof(uint16_t));
+            void* ibPtr = nullptr;
+            ibOk = AllocateScratchIB(iBytes, ibOffset, &ibPtr);
+            if (ibOk) {
+                std::memcpy(ibPtr, upBatch_.indexData.data(), iBytes);
+                context_->Unmap(scratchIB_.Get(), 0);
+            }
+        }
+
+        if (ibOk) {
+            ProgrammableDrawDesc progLocal{};
+            const ProgrammableDrawDesc* progPtr = nullptr;
+            if (upBatch_.hasProg) {
+                progLocal = upBatch_.prog;
+                progLocal.vsConstants = upBatch_.progVsConsts.empty() ? nullptr : upBatch_.progVsConsts.data();
+                progLocal.psConstants = upBatch_.progPsConsts.empty() ? nullptr : upBatch_.progPsConsts.data();
+                progPtr = &progLocal;
+            }
+
+            ApplyCommonDrawStateRaw(upBatch_.layout,
+                                    upBatch_.textures,
+                                    upBatch_.samplers,
+                                    upBatch_.textureSlotCount,
+                                    upBatch_.raster,
+                                    upBatch_.depthStencil,
+                                    upBatch_.blend,
+                                    upBatch_.ffState,
+                                    upBatch_.viewport,
+                                    upBatch_.scissor,
+                                    progPtr,
+                                    upBatch_.ffVsVersion,
+                                    upBatch_.ffPsVersion,
+                                    upBatch_.ffWorldVersion,
+                                    upBatch_.syncMask,
+                                    upBatch_.maxActiveTextureSlot);
+
+            ID3D11Buffer* vb = scratchVB_.Get();
+            const UINT stride = strideVal;
+            const UINT zeroOffset = 0u;
+            BindVertexBuffers(1, &vb, &stride, &zeroOffset);
+            if (isIndexed) {
+                BindIndexBuffer(scratchIB_.Get(), DXGI_FORMAT_R16_UINT, ibOffset);
+                BindPrimitiveTopology(ToD3DTopology(upBatch_.batchPrimType));
+                context_->DrawIndexed(iCount, 0, static_cast<INT>(baseVertex));
+            } else {
+                BindPrimitiveTopology(ToD3DTopology(upBatch_.batchPrimType));
+                context_->Draw(vCount, baseVertex);
+            }
+            ++perfCounters_.drawCalls;
+            ++perfCounters_.dpupBatchFlushes;
+            if (queued > 1u) {
+                perfCounters_.dpupBatchedDraws += (queued - 1u);
+            }
+            NotifyRenderTargetsDrawn(upBatch_.textures, upBatch_.textureSlotCount, upBatch_.blend, progPtr);
+        }
+    }
+
+    upBatch_.vertexCount = 0;
+    upBatch_.queuedDraws = 0;
+    upBatch_.indexData.clear();
+    upBatch_.keptProgVs.reset();
+    upBatch_.keptProgPs.reset();
+    for (uint32_t i = 0; i < upBatch_.keptTextureCount; ++i) upBatch_.keptTextures[i].reset();
+    upBatch_.keptTextureCount = 0;
+}
+
+bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
+                                          PrimitiveType targetBatchType,
+                                          uint32_t addVerts,
+                                          uint32_t addIndices,
+                                          uint32_t vertexStride,
+                                          const VertexLayoutDesc& layout,
+                                          GpuTexture* const* textures,
+                                          const SamplerStateDesc* samplers,
+                                          uint32_t slotCount,
+                                          const RasterStateDesc& raster,
+                                          const DepthStencilStateDesc& depthStencil,
+                                          const BlendStateDesc& blend,
+                                          const FixedFunctionState& ffState,
+                                          const ViewportDesc& viewport,
+                                          const Rect& scissor,
+                                          const ProgrammableDrawDesc* programmable,
+                                          GpuVertexShader* progVs,
+                                          GpuPixelShader* progPs,
+                                          uint64_t ffVsVersion,
+                                          uint64_t ffPsVersion,
+                                          uint64_t ffWorldVersion,
+                                          uint32_t syncMask,
+                                          uint32_t maxActiveTextureSlot) {
+    const bool hasProg = (progVs != nullptr || progPs != nullptr);
+    const UpLayoutInfo layoutInfo = InspectUpLayout(layout);
+    if (upBatch_.active) {
+        bool matches =
+            upBatch_.isIndexed == isIndexed &&
+            upBatch_.batchPrimType == targetBatchType &&
+            upBatch_.vertexStride == vertexStride &&
+            (upBatch_.vertexCount + addVerts) <= 8192u &&
+            (!isIndexed || (upBatch_.indexData.size() + addIndices) <= 24576u) &&
+            ((upBatch_.vertexCount + addVerts) * vertexStride) <= (1024u * 1024u) &&
+            upBatch_.textureSlotCount == slotCount &&
+            upBatch_.hasProg == hasProg &&
+            upBatch_.viewport.x == viewport.x &&
+            upBatch_.viewport.y == viewport.y &&
+            upBatch_.viewport.width == viewport.width &&
+            upBatch_.viewport.height == viewport.height &&
+            upBatch_.viewport.minZ == viewport.minZ &&
+            upBatch_.viewport.maxZ == viewport.maxZ &&
+            upBatch_.raster == raster &&
+            (!raster.scissorEnable || upBatch_.scissor == scissor) &&
+            upBatch_.depthStencil == depthStencil &&
+            upBatch_.depthStencil.stencilRef == depthStencil.stencilRef &&
+            upBatch_.blend == blend &&
+            upBatch_.blend.blendFactorArgb == blend.blendFactorArgb &&
+            upBatch_.layout == layout;
+
+        if (matches) {
+            if (hasProg) {
+                matches = (upBatch_.prog.rawVertexShader == progVs &&
+                           upBatch_.prog.rawPixelShader == progPs &&
+                           (!progVs || (upBatch_.prog.vsConstVersion == programmable->vsConstVersion &&
+                                        upBatch_.prog.vsConstVecCount == programmable->vsConstVecCount)) &&
+                           (!progPs || (upBatch_.prog.psConstVersion == programmable->psConstVersion &&
+                                        upBatch_.prog.psConstVecCount == programmable->psConstVecCount)));
+            }
+            if (matches && (!progVs || !progPs)) {
+                matches = (upBatch_.ffVsVersion == ffVsVersion &&
+                           upBatch_.ffPsVersion == ffPsVersion &&
+                           upBatch_.ffState.boundTextureMask == ffState.boundTextureMask);
+                if (matches && !layoutInfo.isTransformed) {
+                    const bool sameWorld =
+                        !upBatch_.ffWorldBaked &&
+                        (upBatch_.ffWorldVersion == ffWorldVersion ||
+                         std::memcmp(&upBatch_.ffState.world, &ffState.world, sizeof(Float4x4)) == 0);
+                    if (!sameWorld) {
+                        if (CanBakeWorldForFF(ffState, layoutInfo) &&
+                            (upBatch_.ffWorldBaked || CanBakeWorldForFF(upBatch_.ffState, layoutInfo))) {
+                            if (!upBatch_.ffWorldBaked) {
+                                if (upBatch_.vertexCount > 0) {
+                                    TransformFloat3Positions(upBatch_.vertexData.data(),
+                                                             upBatch_.vertexCount,
+                                                             upBatch_.vertexStride,
+                                                             layoutInfo.posFloat3Offset,
+                                                             upBatch_.ffState.world);
+                                }
+                                upBatch_.ffState.world = MakeIdentityFloat4x4();
+                                upBatch_.ffWorldBaked = true;
+                                upBatch_.ffWorldVersion = 0;
+                                upBatch_.lastCopiedFfWorldVersion = 0;
+                            }
+                        } else {
+                            matches = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (matches) {
+            const uint32_t cmpSlots = (std::min)(slotCount, (std::max)(upBatch_.maxActiveTextureSlot, maxActiveTextureSlot));
+            for (uint32_t i = 0; i < cmpSlots; ++i) {
+                GpuTexture* t = textures ? textures[i] : nullptr;
+                if (upBatch_.textures[i] != t) {
+                    matches = false;
+                    break;
+                }
+                if (t && samplers && !(upBatch_.samplers[i] == samplers[i])) {
+                    matches = false;
+                    break;
+                }
+            }
+            for (uint32_t i = cmpSlots; matches && i < slotCount; ++i) {
+                GpuTexture* t = textures ? textures[i] : nullptr;
+                if (upBatch_.textures[i] != t) {
+                    matches = false;
+                    break;
+                }
+            }
+        }
+
+        if (!matches) {
+            FlushUpBatchInternal();
+        }
+    }
+
+    if (!upBatch_.active) {
+        upBatch_.active = true;
+        upBatch_.isIndexed = isIndexed;
+        upBatch_.batchPrimType = targetBatchType;
+        upBatch_.vertexStride = vertexStride;
+        upBatch_.vertexCount = 0;
+        upBatch_.queuedDraws = 0;
+        upBatch_.layout = layout;
+        upBatch_.textureSlotCount = slotCount;
+        upBatch_.ffWorldBaked = false;
+        upBatch_.posElementOffset = layoutInfo.posFloat3Offset;
+        uint32_t newKeptCount = 0;
+        for (uint32_t i = 0; i < slotCount; ++i) {
+            GpuTexture* t = textures ? textures[i] : nullptr;
+            upBatch_.textures[i] = t;
+            if (t && !t->weak_from_this().expired()) {
+                upBatch_.keptTextures[newKeptCount++] = t->shared_from_this();
+            }
+            if (samplers) {
+                upBatch_.samplers[i] = samplers[i];
+            } else {
+                upBatch_.samplers[i] = {};
+            }
+        }
+        for (uint32_t i = slotCount; i < kMaxSamplerSlots; ++i) {
+            upBatch_.textures[i] = nullptr;
+        }
+        upBatch_.keptTextureCount = newKeptCount;
+        upBatch_.raster = raster;
+        upBatch_.depthStencil = depthStencil;
+        upBatch_.blend = blend;
+        upBatch_.viewport = viewport;
+        upBatch_.scissor = scissor;
+        upBatch_.hasProg = hasProg;
+        upBatch_.keptProgVs.reset();
+        upBatch_.keptProgPs.reset();
+        upBatch_.progVsConsts.clear();
+        upBatch_.progPsConsts.clear();
+        if (hasProg) {
+            upBatch_.prog = *programmable;
+            upBatch_.prog.rawVertexShader = progVs;
+            upBatch_.prog.rawPixelShader = progPs;
+            if (progVs && !progVs->weak_from_this().expired()) upBatch_.keptProgVs = progVs->shared_from_this();
+            if (progPs && !progPs->weak_from_this().expired()) upBatch_.keptProgPs = progPs->shared_from_this();
+            if (progVs && programmable->vsConstants && programmable->vsConstVecCount > 0) {
+                const uint32_t vecs = (std::min)(programmable->vsConstVecCount, 256u);
+                upBatch_.progVsConsts.assign(programmable->vsConstants, programmable->vsConstants + vecs * 4u);
+            }
+            if (progPs && programmable->psConstants && programmable->psConstVecCount > 0) {
+                const uint32_t vecs = (std::min)(programmable->psConstVecCount, 224u);
+                upBatch_.progPsConsts.assign(programmable->psConstants, programmable->psConstants + vecs * 4u);
+            }
+        }
+        if (!progVs || !progPs) {
+            const bool sameVsPs =
+                upBatch_.lastCopiedFfVsVersion != 0 &&
+                upBatch_.lastCopiedFfVsVersion == ffVsVersion &&
+                upBatch_.lastCopiedFfPsVersion == ffPsVersion &&
+                upBatch_.ffState.boundTextureMask == ffState.boundTextureMask;
+            if (!sameVsPs) {
+                upBatch_.ffState = ffState;
+                upBatch_.lastCopiedFfVsVersion = ffVsVersion;
+                upBatch_.lastCopiedFfPsVersion = ffPsVersion;
+                upBatch_.lastCopiedFfWorldVersion = ffWorldVersion;
+            } else if (upBatch_.lastCopiedFfWorldVersion == 0 ||
+                       upBatch_.lastCopiedFfWorldVersion != ffWorldVersion) {
+                upBatch_.ffState.world = ffState.world;
+                upBatch_.lastCopiedFfWorldVersion = ffWorldVersion;
+            }
+        }
+        upBatch_.ffVsVersion = ffVsVersion;
+        upBatch_.ffPsVersion = ffPsVersion;
+        upBatch_.ffWorldVersion = ffWorldVersion;
+        upBatch_.syncMask = syncMask;
+        upBatch_.maxActiveTextureSlot = maxActiveTextureSlot;
+        upBatch_.vertexData.clear();
+        upBatch_.indexData.clear();
+    } else {
+        upBatch_.syncMask |= syncMask;
+        upBatch_.maxActiveTextureSlot = (std::max)(upBatch_.maxActiveTextureSlot, maxActiveTextureSlot);
+    }
+    return true;
+}
+
+bool D3D11Renderer::DrawPrimitiveUPRaw(PrimitiveType primType,
+                                       uint32_t primCount,
+                                       const void* vertexData,
+                                       uint32_t vertexStride,
+                                       const VertexLayoutDesc& layout,
+                                       GpuTexture* const* textures,
+                                       const SamplerStateDesc* samplers,
+                                       uint32_t textureSlotCount,
+                                       const RasterStateDesc& raster,
+                                       const DepthStencilStateDesc& depthStencil,
+                                       const BlendStateDesc& blend,
+                                       const FixedFunctionState& ffState,
+                                       const ViewportDesc& viewport,
+                                       const Rect& scissor,
+                                       const ProgrammableDrawDesc* programmable,
+                                       uint64_t ffVsVersion,
+                                       uint64_t ffPsVersion,
+                                       uint64_t ffWorldVersion,
+                                       uint32_t syncMask,
+                                       uint32_t maxActiveTextureSlot) {
+    if (!initialized_ || !context_ || deviceLost_) return false;
+    if (primCount == 0) return true;
+    if (!vertexData || vertexStride == 0) return false;
+    ++perfCounters_.drawDPUP;
+    if (primType == PrimitiveType::TriangleFan) ++perfCounters_.drawFan;
+
+    const uint32_t slotCount = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    GpuVertexShader* progVs =
+        programmable ? (programmable->rawVertexShader ? programmable->rawVertexShader : programmable->vertexShader.get())
+                     : nullptr;
+    GpuPixelShader* progPs =
+        programmable ? (programmable->rawPixelShader ? programmable->rawPixelShader : programmable->pixelShader.get())
+                     : nullptr;
+    const bool hasProg = (progVs != nullptr || progPs != nullptr);
+
+    bool batchableType = false;
+    PrimitiveType targetBatchType = PrimitiveType::TriangleList;
+    uint32_t expandedVerts = 0;
+    switch (primType) {
+    case PrimitiveType::TriangleList:
+    case PrimitiveType::TriangleStrip:
+    case PrimitiveType::TriangleFan:
+        batchableType = true;
+        targetBatchType = PrimitiveType::TriangleList;
+        expandedVerts = primCount * 3u;
+        break;
+    case PrimitiveType::PointList:
+        batchableType = true;
+        targetBatchType = PrimitiveType::PointList;
+        expandedVerts = primCount;
+        break;
+    case PrimitiveType::LineList:
+        batchableType = true;
+        targetBatchType = PrimitiveType::LineList;
+        expandedVerts = primCount * 2u;
+        break;
+    default:
+        batchableType = false;
+        break;
+    }
+
+    const bool versionsReady =
+        (!hasProg && ffVsVersion != 0 && ffPsVersion != 0 && ffWorldVersion != 0) ||
+        (hasProg &&
+         (!progVs || (programmable->vsConstVersion != 0)) &&
+         (!progPs || (programmable->psConstVersion != 0)) &&
+         ((progVs && progPs) || (ffVsVersion != 0 && ffPsVersion != 0 && ffWorldVersion != 0)));
+
+    const bool canBatch =
+        batchableType &&
+        versionsReady &&
+        expandedVerts > 0u &&
+        expandedVerts <= 2048u &&
+        !HasRtvSrvHazard(textures, (std::min)(slotCount, maxActiveTextureSlot));
+
+    if (canBatch) {
+        PrepareUpBatchForDraw(false, targetBatchType, expandedVerts, 0u, vertexStride, layout,
+                              textures, samplers, slotCount, raster, depthStencil, blend, ffState,
+                              viewport, scissor, programmable, progVs, progPs,
+                              ffVsVersion, ffPsVersion, ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+        const size_t baseBytes = static_cast<size_t>(upBatch_.vertexCount) * vertexStride;
+        const size_t addBytes = static_cast<size_t>(expandedVerts) * vertexStride;
+        if (upBatch_.vertexData.size() < baseBytes + addBytes) {
+            upBatch_.vertexData.resize(baseBytes + addBytes);
+        }
+        uint8_t* dst = upBatch_.vertexData.data() + baseBytes;
+        const uint8_t* src = static_cast<const uint8_t*>(vertexData);
+        if (primType == PrimitiveType::TriangleStrip) {
+            for (uint32_t t = 0; t < primCount; ++t) {
+                const uint32_t i0 = (t & 1u) ? (t + 1u) : t;
+                const uint32_t i1 = (t & 1u) ? t : (t + 1u);
+                const uint32_t i2 = t + 2u;
+                std::memcpy(dst, src + static_cast<size_t>(i0) * vertexStride, vertexStride); dst += vertexStride;
+                std::memcpy(dst, src + static_cast<size_t>(i1) * vertexStride, vertexStride); dst += vertexStride;
+                std::memcpy(dst, src + static_cast<size_t>(i2) * vertexStride, vertexStride); dst += vertexStride;
+            }
+        } else if (primType == PrimitiveType::TriangleFan) {
+            for (uint32_t t = 0; t < primCount; ++t) {
+                std::memcpy(dst, src, vertexStride); dst += vertexStride;
+                std::memcpy(dst, src + static_cast<size_t>(t + 1u) * vertexStride, vertexStride); dst += vertexStride;
+                std::memcpy(dst, src + static_cast<size_t>(t + 2u) * vertexStride, vertexStride); dst += vertexStride;
+            }
+        } else {
+            std::memcpy(dst, src, addBytes);
+        }
+        if (upBatch_.ffWorldBaked) {
+            TransformFloat3Positions(upBatch_.vertexData.data() + baseBytes,
+                                     expandedVerts,
+                                     vertexStride,
+                                     upBatch_.posElementOffset,
+                                     ffState.world);
+        }
+        upBatch_.vertexCount += expandedVerts;
+        ++upBatch_.queuedDraws;
+        return true;
+    }
+
+    FlushPendingBatch();
+
+    const uint32_t vCount = VertexCountForPrimitives(primType, primCount);
+    const uint32_t vBytes = vCount * vertexStride;
+    uint32_t baseVertex = 0;
+    void* vbPtr = nullptr;
+    if (!AllocateScratchVBAligned(vBytes, vertexStride, baseVertex, &vbPtr)) return false;
+    std::memcpy(vbPtr, vertexData, vBytes);
+    context_->Unmap(scratchVB_.Get(), 0);
+
+    ApplyCommonDrawStateRaw(layout, textures, samplers, textureSlotCount, raster, depthStencil, blend,
+                            ffState, viewport, scissor, programmable, ffVsVersion, ffPsVersion,
+                            ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+    ID3D11Buffer* vb = scratchVB_.Get();
+    const UINT stride = vertexStride;
+    const UINT zeroOffset = 0u;
+    BindVertexBuffers(1, &vb, &stride, &zeroOffset);
+
+    if (primType == PrimitiveType::TriangleFan) {
+        if (!EnsureFanIB(primCount)) return false;
+        BindPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        BindIndexBuffer(fanIB_.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context_->DrawIndexed(primCount * 3u, 0, static_cast<INT>(baseVertex));
+        ++perfCounters_.drawCalls;
+        NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+        return true;
+    }
+
+    BindPrimitiveTopology(ToD3DTopology(primType));
+    context_->Draw(vCount, baseVertex);
+    ++perfCounters_.drawCalls;
+    NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    return true;
+}
+
+bool D3D11Renderer::DrawIndexedPrimitiveUP(PrimitiveType primType,
+                                           uint32_t minVertexIndex,
+                                           uint32_t numVertices,
+                                           uint32_t primCount,
+                                           const void* indexData,
+                                           bool indexIs32Bit,
+                                           const void* vertexData,
+                                           uint32_t vertexStride,
+                                           const VertexLayoutDesc& layout,
+                                           const std::shared_ptr<GpuTexture>* textures,
+                                           const SamplerStateDesc* samplers,
+                                           uint32_t textureSlotCount,
+                                           const RasterStateDesc& raster,
+                                           const DepthStencilStateDesc& depthStencil,
+                                           const BlendStateDesc& blend,
+                                           const FixedFunctionState& ffState,
+                                           const ViewportDesc& viewport,
+                                           const Rect& scissor,
+                                           const ProgrammableDrawDesc* programmable) {
+    GpuTexture* rawTextures[kMaxSamplerSlots]{};
+    const uint32_t texSlots = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    for (uint32_t i = 0; i < texSlots; ++i) {
+        rawTextures[i] = (textures && textures[i]) ? textures[i].get() : nullptr;
+    }
+    return DrawIndexedPrimitiveUPRaw(primType, minVertexIndex, numVertices, primCount, indexData, indexIs32Bit,
+                                     vertexData, vertexStride, layout, rawTextures, samplers, textureSlotCount,
+                                     raster, depthStencil, blend, ffState, viewport, scissor, programmable,
+                                     0, 0);
+}
+
+bool D3D11Renderer::DrawIndexedPrimitiveUPRaw(PrimitiveType primType,
+                                              uint32_t minVertexIndex,
+                                              uint32_t numVertices,
+                                              uint32_t primCount,
+                                              const void* indexData,
+                                              bool indexIs32Bit,
+                                              const void* vertexData,
+                                              uint32_t vertexStride,
+                                              const VertexLayoutDesc& layout,
+                                              GpuTexture* const* textures,
+                                              const SamplerStateDesc* samplers,
+                                              uint32_t textureSlotCount,
+                                              const RasterStateDesc& raster,
+                                              const DepthStencilStateDesc& depthStencil,
+                                              const BlendStateDesc& blend,
+                                              const FixedFunctionState& ffState,
+                                              const ViewportDesc& viewport,
+                                              const Rect& scissor,
+                                              const ProgrammableDrawDesc* programmable,
+                                              uint64_t ffVsVersion,
+                                              uint64_t ffPsVersion,
+                                              uint64_t ffWorldVersion,
+                                              uint32_t syncMask,
+                                              uint32_t maxActiveTextureSlot) {
+    if (!initialized_ || !context_ || deviceLost_) return false;
+    if (primCount == 0) return true;
+    if (!indexData || !vertexData || vertexStride == 0) return false;
+    ++perfCounters_.drawDIPUP;
+    if (primType == PrimitiveType::TriangleFan) ++perfCounters_.drawFan;
+
+    const uint32_t vCount = minVertexIndex + numVertices;
+    const uint32_t iCount = IndexCountForPrimitives(primType, primCount);
+    const uint32_t slotCount = (std::min)(textureSlotCount, kMaxSamplerSlots);
+    GpuVertexShader* progVs =
+        programmable ? (programmable->rawVertexShader ? programmable->rawVertexShader : programmable->vertexShader.get())
+                     : nullptr;
+    GpuPixelShader* progPs =
+        programmable ? (programmable->rawPixelShader ? programmable->rawPixelShader : programmable->pixelShader.get())
+                     : nullptr;
+    const bool hasProg = (progVs != nullptr || progPs != nullptr);
+
+    bool batchableType = false;
+    PrimitiveType targetBatchType = PrimitiveType::TriangleList;
+    uint32_t expandedIndices = 0;
+    switch (primType) {
+    case PrimitiveType::TriangleList:
+    case PrimitiveType::TriangleStrip:
+    case PrimitiveType::TriangleFan:
+        batchableType = true;
+        targetBatchType = PrimitiveType::TriangleList;
+        expandedIndices = primCount * 3u;
+        break;
+    case PrimitiveType::PointList:
+        batchableType = true;
+        targetBatchType = PrimitiveType::PointList;
+        expandedIndices = primCount;
+        break;
+    case PrimitiveType::LineList:
+        batchableType = true;
+        targetBatchType = PrimitiveType::LineList;
+        expandedIndices = primCount * 2u;
+        break;
+    default:
+        batchableType = false;
+        break;
+    }
+
+    const bool versionsReady =
+        (!hasProg && ffVsVersion != 0 && ffPsVersion != 0 && ffWorldVersion != 0) ||
+        (hasProg &&
+         (!progVs || (programmable->vsConstVersion != 0)) &&
+         (!progPs || (programmable->psConstVersion != 0)) &&
+         ((progVs && progPs) || (ffVsVersion != 0 && ffPsVersion != 0 && ffWorldVersion != 0)));
+
+    const bool canBatch =
+        batchableType &&
+        versionsReady &&
+        vCount > 0u &&
+        vCount <= 2048u &&
+        expandedIndices > 0u &&
+        expandedIndices <= 4096u &&
+        !HasRtvSrvHazard(textures, (std::min)(slotCount, maxActiveTextureSlot));
+
+    if (canBatch) {
+        PrepareUpBatchForDraw(true, targetBatchType, vCount, expandedIndices, vertexStride, layout,
+                              textures, samplers, slotCount, raster, depthStencil, blend, ffState,
+                              viewport, scissor, programmable, progVs, progPs,
+                              ffVsVersion, ffPsVersion, ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+        const uint32_t baseV = upBatch_.vertexCount;
+        const size_t baseVBytes = static_cast<size_t>(baseV) * vertexStride;
+        const size_t addVBytes = static_cast<size_t>(vCount) * vertexStride;
+        if (upBatch_.vertexData.size() < baseVBytes + addVBytes) {
+            upBatch_.vertexData.resize(baseVBytes + addVBytes);
+        }
+        std::memcpy(upBatch_.vertexData.data() + baseVBytes, vertexData, addVBytes);
+        if (upBatch_.ffWorldBaked) {
+            TransformFloat3Positions(upBatch_.vertexData.data() + baseVBytes,
+                                     vCount,
+                                     vertexStride,
+                                     upBatch_.posElementOffset,
+                                     ffState.world);
+        }
+
+        const size_t baseICount = upBatch_.indexData.size();
+        upBatch_.indexData.resize(baseICount + expandedIndices);
+        uint16_t* dstIdx = upBatch_.indexData.data() + baseICount;
+
+        if (primType == PrimitiveType::TriangleList && !indexIs32Bit && baseV == 0u) {
+            std::memcpy(dstIdx, indexData, static_cast<size_t>(iCount) * sizeof(uint16_t));
+        } else {
+            auto appendIndices = [&](const auto* sIdx) {
+                if (primType == PrimitiveType::TriangleStrip) {
+                    for (uint32_t t = 0; t < primCount; ++t) {
+                        dstIdx[t * 3u + 0u] = static_cast<uint16_t>(sIdx[(t & 1u) ? (t + 1u) : t] + baseV);
+                        dstIdx[t * 3u + 1u] = static_cast<uint16_t>(sIdx[(t & 1u) ? t : (t + 1u)] + baseV);
+                        dstIdx[t * 3u + 2u] = static_cast<uint16_t>(sIdx[t + 2u] + baseV);
+                    }
+                } else if (primType == PrimitiveType::TriangleFan) {
+                    for (uint32_t t = 0; t < primCount; ++t) {
+                        dstIdx[t * 3u + 0u] = static_cast<uint16_t>(sIdx[0] + baseV);
+                        dstIdx[t * 3u + 1u] = static_cast<uint16_t>(sIdx[t + 1u] + baseV);
+                        dstIdx[t * 3u + 2u] = static_cast<uint16_t>(sIdx[t + 2u] + baseV);
+                    }
+                } else {
+                    for (uint32_t k = 0; k < iCount; ++k) {
+                        dstIdx[k] = static_cast<uint16_t>(sIdx[k] + baseV);
+                    }
+                }
+            };
+
+            if (indexIs32Bit) {
+                appendIndices(static_cast<const uint32_t*>(indexData));
+            } else {
+                appendIndices(static_cast<const uint16_t*>(indexData));
+            }
+        }
+
+        upBatch_.vertexCount += vCount;
+        ++upBatch_.queuedDraws;
+        return true;
+    }
+
+    FlushPendingBatch();
+
+    const uint32_t vBytes = vCount * vertexStride;
+    const uint32_t iBytes = iCount * (indexIs32Bit ? 4u : 2u);
+
+    uint32_t baseVertex = 0;
+    void* vbPtr = nullptr;
+    if (!AllocateScratchVBAligned(vBytes, vertexStride, baseVertex, &vbPtr)) return false;
+    std::memcpy(vbPtr, vertexData, vBytes);
+    context_->Unmap(scratchVB_.Get(), 0);
+
+    uint32_t ibOffset = 0;
+    void* ibPtr = nullptr;
+    if (!AllocateScratchIB(iBytes, ibOffset, &ibPtr)) return false;
+    std::memcpy(ibPtr, indexData, iBytes);
+    context_->Unmap(scratchIB_.Get(), 0);
+
+    ApplyCommonDrawStateRaw(layout, textures, samplers, textureSlotCount, raster, depthStencil, blend,
+                            ffState, viewport, scissor, programmable, ffVsVersion, ffPsVersion,
+                            ffWorldVersion, syncMask, maxActiveTextureSlot);
+
+    ID3D11Buffer* vb = scratchVB_.Get();
+    const UINT stride = vertexStride;
+    const UINT zeroOffset = 0u;
+    BindVertexBuffers(1, &vb, &stride, &zeroOffset);
+    BindIndexBuffer(scratchIB_.Get(),
+                    indexIs32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
+                    ibOffset);
+    BindPrimitiveTopology(ToD3DTopology(primType));
+    context_->DrawIndexed(iCount, 0, static_cast<INT>(baseVertex));
+    ++perfCounters_.drawCalls;
+    NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    return true;
+}
+
+bool D3D11Renderer::StretchRect(const std::shared_ptr<GpuSurface>& src,
+                                const Rect* srcRect,
+                                const std::shared_ptr<GpuSurface>& dst,
+                                const Rect* dstRect,
+                                bool linearFilter) {
+    if (!initialized_ || !context_ || deviceLost_ || !src || !dst) return false;
+    const bool srcIsScaledDefault = (sceneScaleActive_ && scaledSceneRT_ && src == defaultBackBuffer_);
+    const bool dstIsScaledDefault = (sceneScaleActive_ && scaledSceneRT_ && dst == defaultBackBuffer_);
+    const auto effectiveSrc = srcIsScaledDefault ? scaledSceneRT_ : src;
+    const auto effectiveDst = dstIsScaledDefault ? scaledSceneRT_ : dst;
+    if (!effectiveSrc->NativeTexture() || !effectiveDst->NativeTexture()) return false;
+    FlushPendingBatch();
+
+    auto scaleRectToSurface = [&](const Rect& inR, const std::shared_ptr<GpuSurface>& surf) -> Rect {
+        if (width_ == 0 || height_ == 0) return inR;
+        const float sx = static_cast<float>(surf->Width()) / static_cast<float>(width_);
+        const float sy = static_cast<float>(surf->Height()) / static_cast<float>(height_);
+        const int32_t maxW = static_cast<int32_t>(surf->Width());
+        const int32_t maxH = static_cast<int32_t>(surf->Height());
+        Rect out{};
+        out.left = (std::max)(0, (std::min)(maxW, static_cast<int32_t>(static_cast<float>(inR.left) * sx)));
+        out.top = (std::max)(0, (std::min)(maxH, static_cast<int32_t>(static_cast<float>(inR.top) * sy)));
+        out.right = (std::max)(out.left, (std::min)(maxW, static_cast<int32_t>(static_cast<float>(inR.right) * sx + 0.5f)));
+        out.bottom = (std::max)(out.top, (std::min)(maxH, static_cast<int32_t>(static_cast<float>(inR.bottom) * sy + 0.5f)));
+        if (inR.right > inR.left && out.right == out.left && out.right < maxW) ++out.right;
+        if (inR.bottom > inR.top && out.bottom == out.top && out.bottom < maxH) ++out.bottom;
+        return out;
+    };
+
+    const Rect sR = srcRect
+                        ? (srcIsScaledDefault ? scaleRectToSurface(*srcRect, effectiveSrc) : *srcRect)
+                        : Rect{0, 0, static_cast<int32_t>(effectiveSrc->Width()), static_cast<int32_t>(effectiveSrc->Height())};
+    const Rect dR = dstRect
+                        ? (dstIsScaledDefault ? scaleRectToSurface(*dstRect, effectiveDst) : *dstRect)
+                        : Rect{0, 0, static_cast<int32_t>(effectiveDst->Width()), static_cast<int32_t>(effectiveDst->Height())};
+    const bool fullSrc = (sR.left == 0 && sR.top == 0 &&
+                          sR.right == static_cast<int32_t>(effectiveSrc->Width()) &&
+                          sR.bottom == static_cast<int32_t>(effectiveSrc->Height()));
+    const bool fullDst = (dR.left == 0 && dR.top == 0 &&
+                          dR.right == static_cast<int32_t>(effectiveDst->Width()) &&
+                          dR.bottom == static_cast<int32_t>(effectiveDst->Height()));
+    const bool sameSize = (sR.right - sR.left == dR.right - dR.left) && (sR.bottom - sR.top == dR.bottom - dR.top);
+    const bool sameSubresource =
+        (effectiveSrc->NativeTexture() == effectiveDst->NativeTexture()) &&
+        (effectiveSrc->SubresourceIndex() == effectiveDst->SubresourceIndex());
+    if (sameSubresource && sameSize && sR.left == dR.left && sR.top == dR.top) {
+        return true;
+    }
+
+    if (!sameSubresource && fullSrc && fullDst &&
+        effectiveDst->SnapshotState().HasValidSnapshotOf(effectiveSrc->SnapshotState(), linearFilter)) {
+        ++perfCounters_.stretchRectCoalesced;
+        return true;
+    }
+
+    D3D11_TEXTURE2D_DESC sd{}, dd{};
+    effectiveSrc->NativeTexture()->GetDesc(&sd);
+    effectiveDst->NativeTexture()->GetDesc(&dd);
+    if (!sameSubresource && sameSize && AreCopyCompatibleFormats(sd.Format, dd.Format) &&
+        sR.left >= 0 && sR.top >= 0 && dR.left >= 0 && dR.top >= 0) {
+        D3D11_BOX box{
+            static_cast<UINT>(sR.left),
+            static_cast<UINT>(sR.top),
+            0,
+            static_cast<UINT>(sR.right),
+            static_cast<UINT>(sR.bottom),
+            1
+        };
+        context_->CopySubresourceRegion(
+            effectiveDst->NativeTexture(),
+            effectiveDst->SubresourceIndex(),
+            static_cast<UINT>(dR.left),
+            static_cast<UINT>(dR.top),
+            0,
+            effectiveSrc->NativeTexture(),
+            effectiveSrc->SubresourceIndex(),
+            &box);
+        ++perfCounters_.stretchRectExecuted;
+        if (fullSrc && fullDst) {
+            effectiveDst->SnapshotState().RecordSnapshotFrom(effectiveSrc->SnapshotState(), linearFilter);
+        } else {
+            effectiveDst->SnapshotState().NotifyModified();
+        }
+        if (dstIsScaledDefault) {
+            sceneScaleApplied_ = true;
+        }
+        return true;
+    }
+
+    // Fallback shader-based blit for scaled or cross-format RT stretch
+    if (!effectiveDst->RTV()) return false;
+    ID3D11ShaderResourceView* rawSrcSrv = nullptr;
+    if (effectiveSrc->NativeTexture() != effectiveDst->NativeTexture()) {
+        rawSrcSrv = effectiveSrc->GetOrCreateSRV(device_.Get());
+    }
+    if (!rawSrcSrv) {
+        if (!stretchTempTex_ || !stretchTempSrv_ ||
+            stretchTempWidth_ != sd.Width || stretchTempHeight_ != sd.Height ||
+            stretchTempMips_ != 1u || stretchTempFormat_ != sd.Format) {
+            if (stretchTempSrv_) {
+                ID3D11ShaderResourceView* oldSrv = stretchTempSrv_.Get();
+                for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
+                    if (boundSrvs_[s] == oldSrv) {
+                        ID3D11ShaderResourceView* nullSrv = nullptr;
+                        context_->PSSetShaderResources(s, 1, &nullSrv);
+                        boundSrvs_[s] = nullptr;
+                    }
+                }
+            }
+            stretchTempSrv_.Reset();
+            stretchTempTex_.Reset();
+            stretchTempSourceId_ = 0;
+            stretchTempSourceEpoch_ = 0;
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = sd.Width;
+            td.Height = sd.Height;
+            td.MipLevels = 1;
+            td.ArraySize = 1;
+            td.Format = sd.Format;
+            td.SampleDesc.Count = 1;
+            td.Usage = D3D11_USAGE_DEFAULT;
+            td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(device_->CreateTexture2D(&td, nullptr, &stretchTempTex_))) return false;
+
+            D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+            srvd.Format = ResolveSrvFormatForTexture(sd.Format, effectiveSrc->Format());
+            srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            srvd.Texture2D.MostDetailedMip = 0;
+            srvd.Texture2D.MipLevels = 1;
+            if (FAILED(device_->CreateShaderResourceView(stretchTempTex_.Get(), &srvd, &stretchTempSrv_))) {
+                stretchTempTex_.Reset();
+                return false;
+            }
+            stretchTempWidth_ = sd.Width;
+            stretchTempHeight_ = sd.Height;
+            stretchTempMips_ = 1u;
+            stretchTempFormat_ = sd.Format;
+        }
+        context_->CopySubresourceRegion(
+            stretchTempTex_.Get(), 0, 0, 0, 0, effectiveSrc->NativeTexture(), effectiveSrc->SubresourceIndex(), nullptr);
+        stretchTempSourceId_ = 0;
+        stretchTempSourceEpoch_ = 0;
+        rawSrcSrv = stretchTempSrv_.Get();
+    }
+
+    ID3D11RenderTargetView* savedRts[4]{};
+    uint32_t effectiveSavedW[4]{};
+    uint32_t effectiveSavedH[4]{};
+    for (uint32_t i = 0; i < currentRtCount_; ++i) {
+        const auto& effRt = (sceneScaleActive_ && scaledSceneRT_ && currentRts_[i] == defaultBackBuffer_)
+                                ? scaledSceneRT_
+                                : currentRts_[i];
+        savedRts[i] = effRt ? effRt->RTV() : nullptr;
+        effectiveSavedW[i] = effRt ? effRt->Width() : 0u;
+        effectiveSavedH[i] = effRt ? effRt->Height() : 0u;
+    }
+    const bool hadSavedVp = hasCachedViewport_;
+    const ViewportDesc savedVp = cachedViewport_;
+    const bool hadSavedScissor = hasCachedScissor_;
+    const Rect savedScissor = cachedScissor_;
+
+    inInternalBlit_ = true;
+    ID3D11ShaderResourceView* nullSrvs[8]{};
+    context_->PSSetShaderResources(0, 8, nullSrvs);
+    ID3D11RenderTargetView* targetRtv = effectiveDst->RTV();
+    context_->OMSetRenderTargets(1, &targetRtv, nullptr);
+
+    const ViewportDesc vp{0, 0, effectiveDst->Width(), effectiveDst->Height(), 0.0f, 1.0f};
+    const Rect scissor{0, 0, static_cast<int32_t>(effectiveDst->Width()), static_cast<int32_t>(effectiveDst->Height())};
+    SetViewport(vp);
+    SetScissorRect(scissor);
+
+    struct BlitVertex {
+        float x, y, z, rhw;
+        uint32_t diffuse;
+        float u, v;
+    };
+    const float u0 = static_cast<float>(sR.left) / static_cast<float>(effectiveSrc->Width());
+    const float v0 = static_cast<float>(sR.top) / static_cast<float>(effectiveSrc->Height());
+    const float u1 = static_cast<float>(sR.right) / static_cast<float>(effectiveSrc->Width());
+    const float v1 = static_cast<float>(sR.bottom) / static_cast<float>(effectiveSrc->Height());
+    const BlitVertex verts[4] = {
+        {static_cast<float>(dR.left) - 0.5f, static_cast<float>(dR.top) - 0.5f, 0.0f, 1.0f, 0xFFFFFFFFu, u0, v0},
+        {static_cast<float>(dR.right) - 0.5f, static_cast<float>(dR.top) - 0.5f, 0.0f, 1.0f, 0xFFFFFFFFu, u1, v0},
+        {static_cast<float>(dR.left) - 0.5f, static_cast<float>(dR.bottom) - 0.5f, 0.0f, 1.0f, 0xFFFFFFFFu, u0, v1},
+        {static_cast<float>(dR.right) - 0.5f, static_cast<float>(dR.bottom) - 0.5f, 0.0f, 1.0f, 0xFFFFFFFFu, u1, v1},
+    };
+
+    VertexLayoutDesc layout{};
+    layout.count = 3;
+    layout.elements[0] = {0, 0, VertexElementType::Float4, VertexUsage::PositionT, 0};
+    layout.elements[1] = {0, 16, VertexElementType::ColorBgra8, VertexUsage::Color, 0};
+    layout.elements[2] = {0, 20, VertexElementType::Float2, VertexUsage::TexCoord, 0};
+
+    FixedFunctionState ff{};
+    ff.stages[0].colorOp = TextureOp::SelectArg1;
+    ff.stages[0].colorArg1 = 2; // TEXTURE
+    ff.stages[0].alphaOp = TextureOp::SelectArg1;
+    ff.stages[0].alphaArg1 = 2;
+    ff.stages[1].colorOp = TextureOp::Disable;
+    ff.boundTextureMask = 1u;
+
+    SamplerStateDesc samp{};
+    samp.addressU = TextureAddress::Clamp;
+    samp.addressV = TextureAddress::Clamp;
+    samp.minFilter = linearFilter ? TextureFilter::Linear : TextureFilter::Point;
+    samp.magFilter = linearFilter ? TextureFilter::Linear : TextureFilter::Point;
+    const SamplerStateDesc samps[4] = {samp, samp, samp, samp};
+
+    RasterStateDesc raster{};
+    raster.cullMode = CullMode::None;
+    DepthStencilStateDesc ds{};
+    ds.depthEnable = false;
+    ds.depthWriteEnable = false;
+    BlendStateDesc blend{};
+
+    uint32_t vbOffset = 0;
+    void* vbPtr = nullptr;
+    if (AllocateScratchVB(sizeof(verts), vbOffset, &vbPtr)) {
+        std::memcpy(vbPtr, verts, sizeof(verts));
+        context_->Unmap(scratchVB_.Get(), 0);
+        context_->PSSetShaderResources(0, 1, &rawSrcSrv);
+        stateCache_.ApplySamplerStates(context_.Get(), 0, 4, samps);
+        stateCache_.ApplyRasterState(context_.Get(), raster);
+        stateCache_.ApplyDepthStencilState(context_.Get(), ds);
+        stateCache_.ApplyBlendState(context_.Get(), blend);
+        fixedFunction_.BindPipeline(context_.Get(), layout, vp, ff, nullptr);
+        ID3D11Buffer* vb = scratchVB_.Get();
+        const UINT stride = sizeof(BlitVertex);
+        const UINT off = vbOffset;
+        context_->IASetVertexBuffers(0, 1, &vb, &stride, &off);
+        context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        context_->Draw(4, 0);
+    }
+
+    const auto& effDsv = (sceneScaleActive_ && scaledSceneDSV_ && currentDsv_ == defaultDepthStencil_)
+                             ? scaledSceneDSV_
+                             : currentDsv_;
+    ID3D11DepthStencilView* restoredDsv = effDsv ? effDsv->DSV() : nullptr;
+    for (uint32_t i = 0; i < currentRtCount_ && restoredDsv; ++i) {
+        if (savedRts[i] &&
+            (effectiveSavedW[i] != effDsv->Width() ||
+             effectiveSavedH[i] != effDsv->Height())) {
+            restoredDsv = nullptr;
+        }
+    }
+    context_->PSSetShaderResources(0, 8, nullSrvs);
+    InvalidateContextBindingsOnly();
+    context_->OMSetRenderTargets(currentRtCount_, savedRts, restoredDsv);
+    std::memcpy(boundRts_, savedRts, sizeof(savedRts));
+    boundRtCount_ = currentRtCount_;
+    boundDsv_ = restoredDsv;
+    hasBoundTargets_ = true;
+    inInternalBlit_ = false;
+    if (hadSavedVp) SetViewport(savedVp);
+    if (hadSavedScissor) SetScissorRect(savedScissor);
+    ++perfCounters_.stretchRectExecuted;
+    if (!sameSubresource && fullSrc && fullDst) {
+        effectiveDst->SnapshotState().RecordSnapshotFrom(effectiveSrc->SnapshotState(), linearFilter);
+    } else {
+        effectiveDst->SnapshotState().NotifyModified();
+    }
+    if (dstIsScaledDefault) {
+        sceneScaleApplied_ = true;
+    }
+    return true;
+}
+
+bool D3D11Renderer::CopyTexture(const std::shared_ptr<GpuTexture>& src, const std::shared_ptr<GpuTexture>& dst) {
+    if (!initialized_ || !context_ || deviceLost_ || !src || !dst) return false;
+    if (!src->NativeTexture() || !dst->NativeTexture()) return false;
+    FlushPendingBatch();
+    context_->CopyResource(dst->NativeTexture(), src->NativeTexture());
+    dst->CopyAtlasIdentity(*src);
+    dst->NotifyAllMipsModified();
+    return true;
+}
+
+bool D3D11Renderer::UpdateSurface(const std::shared_ptr<GpuSurface>& srcOffscreen,
+                                  const Rect* srcRect,
+                                  const std::shared_ptr<GpuSurface>& dst,
+                                  int32_t dstX,
+                                  int32_t dstY) {
+    if (!initialized_ || !context_ || deviceLost_ || !srcOffscreen || !dst) return false;
+    if (!dst->NativeTexture()) return false;
+    FlushPendingBatch();
+    void* bits = nullptr;
+    uint32_t pitch = 0;
+    if (!srcOffscreen->Lock(context_.Get(), nullptr, true, bits, pitch)) return false;
+
+    const Rect sR = srcRect
+                        ? *srcRect
+                        : Rect{0, 0, static_cast<int32_t>(srcOffscreen->Width()), static_cast<int32_t>(srcOffscreen->Height())};
+    const FormatLayoutInfo fInfo = QueryFormatLayout(srcOffscreen->Format());
+    if (fInfo.unpackToBgra8) {
+        std::vector<uint8_t> bgra;
+        uint32_t bgraPitch = 0;
+        const bool ok = UnpackSourceRowsToBgra8(
+            srcOffscreen->Format(),
+            static_cast<const uint8_t*>(bits),
+            pitch,
+            srcOffscreen->Width(),
+            srcOffscreen->Height(),
+            bgra,
+            bgraPitch);
+        srcOffscreen->Unlock(context_.Get());
+        if (!ok) return false;
+        D3D11_BOX box{
+            static_cast<UINT>(dstX),
+            static_cast<UINT>(dstY),
+            0,
+            static_cast<UINT>(dstX + (sR.right - sR.left)),
+            static_cast<UINT>(dstY + (sR.bottom - sR.top)),
+            1
+        };
+        const uint8_t* start = bgra.data() + static_cast<size_t>(sR.top) * bgraPitch + static_cast<size_t>(sR.left) * 4u;
+        context_->UpdateSubresource(dst->NativeTexture(), dst->SubresourceIndex(), &box, start, bgraPitch, 0);
+        dst->SnapshotState().NotifyModified();
+        return true;
+    }
+
+    D3D11_BOX box{
+        static_cast<UINT>(dstX),
+        static_cast<UINT>(dstY),
+        0,
+        static_cast<UINT>(dstX + (sR.right - sR.left)),
+        static_cast<UINT>(dstY + (sR.bottom - sR.top)),
+        1
+    };
+    const uint8_t* start =
+        static_cast<const uint8_t*>(bits) + static_cast<size_t>(sR.top) * pitch + static_cast<size_t>(sR.left) * fInfo.sourceBytesPerPixel;
+    context_->UpdateSubresource(dst->NativeTexture(), dst->SubresourceIndex(), &box, start, pitch, 0);
+    if (auto parent = dst->ParentTexture(); parent && dst->SubresourceIndex() == 0 &&
+        dstX == 0 && dstY == 0 && sR.right - sR.left == int(dst->Width()) &&
+        sR.bottom - sR.top == int(dst->Height()) && dst->Format() == srcOffscreen->Format()) {
+        parent->InspectAtlasGutter(start, pitch);
+    }
+    srcOffscreen->Unlock(context_.Get());
+    dst->SnapshotState().NotifyModified();
+    return true;
+}
+
+bool D3D11Renderer::GetRenderTargetData(const std::shared_ptr<GpuSurface>& srcRt,
+                                        const std::shared_ptr<GpuSurface>& dstOffscreen) {
+    if (!initialized_ || !context_ || deviceLost_ || !srcRt || !dstOffscreen) return false;
+    if (!srcRt->NativeTexture()) return false;
+    FlushPendingBatch();
+    std::vector<uint8_t> pixels;
+    uint32_t w = 0, h = 0;
+    if (!ReadbackSurfaceBGRA(srcRt, pixels, w, h)) return false;
+
+    void* dstBits = nullptr;
+    uint32_t dstPitch = 0;
+    if (!dstOffscreen->Lock(context_.Get(), nullptr, false, dstBits, dstPitch)) return false;
+    const uint32_t copyRows = (std::min)(h, dstOffscreen->Height());
+    const uint32_t copyBytes = (std::min)(w * 4u, dstPitch);
+    for (uint32_t y = 0; y < copyRows; ++y) {
+        std::memcpy(static_cast<uint8_t*>(dstBits) + static_cast<size_t>(y) * dstPitch,
+                    pixels.data() + static_cast<size_t>(y) * (w * 4u),
+                    copyBytes);
+    }
+    dstOffscreen->Unlock(context_.Get());
+    return true;
+}
+
+long D3D11Renderer::Present(uint32_t syncInterval) {
+    if (!initialized_ || !swapChain_) return E_FAIL;
+    if (deviceLost_) return static_cast<long>(DXGI_ERROR_DEVICE_REMOVED);
+    FlushPendingBatch();
+    Resolve3DSceneScale();
+    UINT flags = 0;
+    if (syncInterval == 0 && allowTearing_ && usingFlip_) {
+        BOOL fullscreen = FALSE;
+        swapChain_->GetFullscreenState(&fullscreen, nullptr);
+        if (!fullscreen) flags = DXGI_PRESENT_ALLOW_TEARING;
+    }
+    const HRESULT hr = swapChain_->Present(syncInterval, flags);
+    diag_.lastHresult = static_cast<long>(hr);
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        deviceLost_ = true;
+        deviceResetReady_ = true;
+    }
+    if (!deviceLost_ && defaultBackBuffer_) {
+        defaultBackBuffer_->SnapshotState().NotifyModified();
+    }
+    if (usingFlip_ && !deviceLost_) {
+        context_->OMSetRenderTargets(boundRtCount_, boundRts_, boundDsv_);
+    }
+    return static_cast<long>(hr);
+}
+
+bool D3D11Renderer::ReadbackSurfaceBGRA(const std::shared_ptr<GpuSurface>& surface,
+                                          std::vector<uint8_t>& outBgra,
+                                          uint32_t& outWidth,
+                                          uint32_t& outHeight) {
+    if (!initialized_ || !device_ || !context_) return false;
+    FlushPendingBatch();
+    const auto target = surface ? surface : defaultBackBuffer_;
+    if (!target || !target->NativeTexture()) return false;
+
+    D3D11_TEXTURE2D_DESC td{};
+    target->NativeTexture()->GetDesc(&td);
+    const uint32_t w = target->Width();
+    const uint32_t h = target->Height();
+
+    td.Width = w;
+    td.Height = h;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    td.MiscFlags = 0;
+
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(device_->CreateTexture2D(&td, nullptr, &staging))) return false;
+
+    D3D11_BOX box{0, 0, 0, w, h, 1};
+    context_->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, target->NativeTexture(), target->SubresourceIndex(), &box);
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context_->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
+
+    outWidth = w;
+    outHeight = h;
+    outBgra.resize(static_cast<size_t>(w) * h * 4u);
+    for (uint32_t y = 0; y < h; ++y) {
+        const uint8_t* sRow = static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch;
+        uint8_t* dRow = outBgra.data() + static_cast<size_t>(y) * (w * 4u);
+        std::memcpy(dRow, sRow, static_cast<size_t>(w) * 4u);
+    }
+    context_->Unmap(staging.Get(), 0);
+    return true;
+}
+
+void D3D11Renderer::PumpDebugInfoQueue(uint32_t& outErrors, uint32_t& outWarnings) {
+    if (!infoQueue_) {
+        outErrors = diag_.infoQueueErrors;
+        outWarnings = diag_.infoQueueWarnings;
+        return;
+    }
+    const UINT64 count = infoQueue_->GetNumStoredMessages();
+    for (UINT64 i = 0; i < count; ++i) {
+        SIZE_T len = 0;
+        if (FAILED(infoQueue_->GetMessage(i, nullptr, &len)) || len == 0) continue;
+        std::vector<uint8_t> buf(len);
+        auto* msg = reinterpret_cast<D3D11_MESSAGE*>(buf.data());
+        if (SUCCEEDED(infoQueue_->GetMessage(i, msg, &len))) {
+            if (msg->Severity == D3D11_MESSAGE_SEVERITY_ERROR || msg->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION) {
+                ++diag_.infoQueueErrors;
+            } else if (msg->Severity == D3D11_MESSAGE_SEVERITY_WARNING) {
+                ++diag_.infoQueueWarnings;
+            }
+        }
+    }
+    infoQueue_->ClearStoredMessages();
+    outErrors = diag_.infoQueueErrors;
+    outWarnings = diag_.infoQueueWarnings;
+}
+
+RendererDiagnostics D3D11Renderer::QueryDiagnostics() const {
+    return diag_;
+}
+
+RendererPerfCounters D3D11Renderer::QueryPerfCounters() const {
+    RendererPerfCounters out = perfCounters_;
+    const uint64_t totalCompiles = progShaderCompiles_ + fixedFunction_.ShaderCompileCount();
+    out.shaderCompiles = (totalCompiles >= shaderCompileBaseline_) ? (totalCompiles - shaderCompileBaseline_) : 0;
+    return out;
+}
+
+void D3D11Renderer::ResetPerfCounters() {
+    const bool timingEnabled = perfCounters_.timingEnabled;
+    perfCounters_ = {};
+    perfCounters_.timingEnabled = timingEnabled;
+    shaderCompileBaseline_ = progShaderCompiles_ + fixedFunction_.ShaderCompileCount();
+}
+
+} // namespace Synaptix::Renderer

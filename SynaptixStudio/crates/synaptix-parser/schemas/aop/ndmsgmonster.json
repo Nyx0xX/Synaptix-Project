@@ -1,0 +1,107 @@
+{
+ "name": "NDMsgMonster (AoP)",
+ "files": [
+  "ndmsgmonster.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "MobMessage",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "MobMessage.xlsx Client: Code + 10 messages (text after the rows)",
+   "fields": [
+    [
+     "Code",
+     "dword"
+    ],
+    [
+     "Msg0",
+     "dtext"
+    ],
+    [
+     "Msg1",
+     "dtext"
+    ],
+    [
+     "Msg2",
+     "dtext"
+    ],
+    [
+     "Msg3",
+     "dtext"
+    ],
+    [
+     "Msg4",
+     "dtext"
+    ],
+    [
+     "Msg5",
+     "dtext"
+    ],
+    [
+     "Msg6",
+     "dtext"
+    ],
+    [
+     "Msg7",
+     "dtext"
+    ],
+    [
+     "Msg8",
+     "dtext"
+    ],
+    [
+     "Msg9",
+     "dtext"
+    ],
+    [
+     "Unk0",
+     "dword"
+    ],
+    [
+     "Unk1",
+     "dword"
+    ],
+    [
+     "Unk2",
+     "dword"
+    ],
+    [
+     "Unk3",
+     "dword"
+    ],
+    [
+     "Unk4",
+     "dword"
+    ],
+    [
+     "Unk5",
+     "dword"
+    ],
+    [
+     "Unk6",
+     "dword"
+    ],
+    [
+     "Unk7",
+     "dword"
+    ],
+    [
+     "Unk8",
+     "dword"
+    ],
+    [
+     "Unk9",
+     "dword"
+    ],
+    [
+     "MsgCount",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

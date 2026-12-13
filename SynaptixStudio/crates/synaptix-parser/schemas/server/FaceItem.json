@@ -1,0 +1,49 @@
+{
+ "name": "FaceItem",
+ "files": [
+  "faceitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "FaceItem",
+   "indexed": true,
+   "source": "Item.edf/00_FaceItem/FaceItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "FixPart",
+     "dword"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "DefEffType",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "name": "NDEventShip (AoP)",
+ "files": [
+  "ndeventship.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "MapObjB Names",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "names of EventShip.edf MapObjB",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "MapObjC Names",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "names of EventShip.edf MapObjC",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "MapObjA Names",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "names of EventShip.edf MapObjA",
+   "fields": [
+    [
+     "Name",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "Turbulence",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "EventShip.xlsx TurbulenceAnn (11 rows)",
+   "fields": [
+    [
+     "Data",
+     "raw[20]"
+    ]
+   ]
+  },
+  {
+   "key": 4,
+   "name": "Announcements",
+   "indexed": false,
+   "header": "count",
+   "source": "EventShip.xlsx Strings (61 rows)",
+   "fields": [
+    [
+     "Text",
+     "text"
+    ],
+    [
+     "Next",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

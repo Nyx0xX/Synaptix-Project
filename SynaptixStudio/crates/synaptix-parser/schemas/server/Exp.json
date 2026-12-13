@@ -1,0 +1,33 @@
+{
+ "name": "Exp",
+ "files": [
+  "exp.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Exp",
+   "indexed": true,
+   "source": "Character.edf/Exp.txt",
+   "fields": [
+    [
+     "Lv",
+     "string[64]"
+    ],
+    [
+     "Bell",
+     "string[64]"
+    ],
+    [
+     "Cora",
+     "string[64]"
+    ],
+    [
+     "Accretia",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

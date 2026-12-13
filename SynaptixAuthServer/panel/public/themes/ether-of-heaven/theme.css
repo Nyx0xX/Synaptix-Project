@@ -1,0 +1,6 @@
+:root {
+  --plate-edge: linear-gradient(160deg, rgb(143 201 234 / 7%), transparent 55%);
+  --accent-glow: 0 0 22px rgb(216 176 101 / 19%);
+  --atmosphere: radial-gradient(ellipse at 88% 0%, rgb(70 103 149 / 24%), transparent 48%);
+  --orbital-ink: rgb(216 176 101 / 23%);
+}

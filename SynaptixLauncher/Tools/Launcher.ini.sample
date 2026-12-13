@@ -1,0 +1,27 @@
+; DEVELOPMENT ONLY. Only debug builds read this file. A shipped launcher ignores it: its server
+; addresses are compiled in (src-tauri/endpoints.json) so a planted file cannot redirect the login.
+; Same keys as the legacy launcher; unknown keys are ignored.
+[SETTINGS]
+LoginIP=127.0.0.1
+LoginPort=10001
+WorldIP=127.0.0.1
+WorldPort=27780
+Nation=PH
+OverrideWorld=true
+
+; Folder that holds RF_Online.bin. Empty = the launcher's own folder.
+;GameDir=D:\Game\Client
+
+; Theme pack id from the themes folder. Empty = default (or the signed remote config's choice).
+;Theme=ether-of-heaven
+
+; Signed remote config (news, links, race counts). Needs a public key built into the launcher.
+;RemoteConfigUrl=https://example.com/launcher/remote.json
+
+; Signed patch server: serves manifest.json, manifest.json.sig and files/<path>.
+;PatchUrl=https://example.com/patch
+; 1 = do not start the game while the patch server is unreachable (default 0: warn only).
+;PatchRequired=0
+
+; Gates shown in the selector: gateN=Name,IP,Port
+;gate1=Main Gate,127.0.0.1,10001

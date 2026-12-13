@@ -1,0 +1,34 @@
+{
+ "name": "Exp (AoP, legacy)",
+ "files": [
+  "exp.edf"
+ ],
+ "layout": "server",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Exp",
+   "indexed": true,
+   "source": "en-ph/Exp.edf (2004); database Character.edf/Exp.xlsx",
+   "fields": [
+    [
+     "Lv",
+     "string[64]"
+    ],
+    [
+     "Bell",
+     "string[64]"
+    ],
+    [
+     "Cora",
+     "string[64]"
+    ],
+    [
+     "Accretia",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

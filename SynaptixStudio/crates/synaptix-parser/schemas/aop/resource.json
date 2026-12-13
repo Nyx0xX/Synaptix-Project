@@ -1,0 +1,1117 @@
+{
+ "name": "Resource (AoP)",
+ "files": [
+  "resource.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Player Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/0_Player (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "Player Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/0_Player (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "Player Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/0_Player (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "Monster Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/1_Monster (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 4,
+   "name": "Monster Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/1_Monster (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 5,
+   "name": "Monster Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/1_Monster (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 6,
+   "name": "Animus Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/2_Animus (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 7,
+   "name": "Animus Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/2_Animus (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 8,
+   "name": "Animus Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/2_Animus (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 9,
+   "name": "Guard Tower Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/3_GuardTower (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 10,
+   "name": "Guard Tower Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/3_GuardTower (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 11,
+   "name": "Guard Tower Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/3_GuardTower (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 12,
+   "name": "NPC Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/4_NPC (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 13,
+   "name": "NPC Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/4_NPC (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 14,
+   "name": "NPC Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/4_NPC (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 15,
+   "name": "Item Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/5_Item (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 16,
+   "name": "Item Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/5_Item (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 17,
+   "name": "Item Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/5_Item (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 18,
+   "name": "Unit Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/6_Unit (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 19,
+   "name": "Unit Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/6_Unit (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 20,
+   "name": "Unit Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/6_Unit (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 21,
+   "name": "Skill Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/7_Skill (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 22,
+   "name": "Skill Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/7_Skill (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 23,
+   "name": "Skill Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/7_Skill (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 24,
+   "name": "Force Bones",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/8_Force (Bones)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "BBoxName",
+     "string[64]"
+    ]
+   ]
+  },
+  {
+   "key": 25,
+   "name": "Force Meshes",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/8_Force (Meshes)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "BoneID",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "TexturePath",
+     "string[128]"
+    ]
+   ]
+  },
+  {
+   "key": 26,
+   "name": "Force Animations",
+   "indexed": false,
+   "header": "count",
+   "source": "Resource.edf; database Resource.edf/8_Force (Animations)",
+   "fields": [
+    [
+     "ID",
+     "xeh"
+    ],
+    [
+     "Num",
+     "xeh"
+    ],
+    [
+     "PathName",
+     "string[128]"
+    ],
+    [
+     "FileName",
+     "string[64]"
+    ],
+    [
+     "EffectNum",
+     "dword"
+    ],
+    [
+     "EffectFrame_0",
+     "dword"
+    ],
+    [
+     "EffectFrame_1",
+     "dword"
+    ],
+    [
+     "EffectFrame_2",
+     "dword"
+    ],
+    [
+     "EffectFrame_3",
+     "dword"
+    ],
+    [
+     "EffectFrame_4",
+     "dword"
+    ],
+    [
+     "EffectFrame_5",
+     "dword"
+    ],
+    [
+     "EffectFrame_6",
+     "dword"
+    ],
+    [
+     "EffectFrame_7",
+     "dword"
+    ],
+    [
+     "EffectFrame_8",
+     "dword"
+    ],
+    [
+     "EffectFrame_9",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,121 @@
+{
+ "name": "UnitFrame",
+ "files": [
+  "unitframe.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "UnitFrame",
+   "indexed": true,
+   "source": "Item.edf/19_UnitKeyItem/UnitFrame.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "FRAType",
+     "dword"
+    ],
+    [
+     "Unit_HP",
+     "dword"
+    ],
+    [
+     "DefGap",
+     "float"
+    ],
+    [
+     "DefFacing",
+     "float"
+    ],
+    [
+     "MoveRateSpeed",
+     "float"
+    ],
+    [
+     "Height",
+     "float"
+    ],
+    [
+     "Width",
+     "float"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "RepPrice",
+     "dword"
+    ],
+    [
+     "IsDestroy",
+     "dword"
+    ],
+    [
+     "IsRepair",
+     "dword"
+    ],
+    [
+     "Head",
+     "string[64]"
+    ],
+    [
+     "Upper",
+     "string[64]"
+    ],
+    [
+     "Lower",
+     "string[64]"
+    ],
+    [
+     "Arms",
+     "string[64]"
+    ],
+    [
+     "Shoulder",
+     "string[64]"
+    ],
+    [
+     "Back",
+     "string[64]"
+    ],
+    [
+     "BullaetArms",
+     "string[64]"
+    ],
+    [
+     "BulletShould",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

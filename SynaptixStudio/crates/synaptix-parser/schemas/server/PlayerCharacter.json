@@ -1,0 +1,61 @@
+{
+ "name": "PlayerCharacter",
+ "files": [
+  "playercharacter.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "PlayerCharacter",
+   "indexed": true,
+   "source": "PlayerCharacter.edf/PlayerCharacter.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "RaceCode",
+     "dword"
+    ],
+    [
+     "SexCode",
+     "dword"
+    ],
+    [
+     "MoveWalkRate",
+     "float"
+    ],
+    [
+     "MoveRunRate",
+     "float"
+    ],
+    [
+     "Height",
+     "float"
+    ],
+    [
+     "Width",
+     "float"
+    ],
+    [
+     "AttackRange",
+     "float"
+    ],
+    [
+     "DefGap",
+     "float"
+    ],
+    [
+     "DefFacing",
+     "float"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+LIBRARY Synaptix
+EXPORTS
+    SynaptixInit
+    SynaptixVersion
+    SynaptixConfig
+    SynAPI_SetHost
+    SynAPI_Login
+    SynAPI_GetServers
+    SynAPI_Launch

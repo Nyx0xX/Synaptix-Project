@@ -1,0 +1,73 @@
+{
+ "name": "CashShop",
+ "files": [
+  "cashshop.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "CashShop",
+   "indexed": true,
+   "source": "parser database: ItemCash.edf\\CashShop.xlsx / CashShop",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "CashCode",
+     "string[64]"
+    ],
+    [
+     "CsPrice",
+     "dword"
+    ],
+    [
+     "IsView",
+     "dword"
+    ],
+    [
+     "ItemPart",
+     "string[64]"
+    ],
+    [
+     "Discount",
+     "dword"
+    ],
+    [
+     "Event1",
+     "dword"
+    ],
+    [
+     "Event2",
+     "dword"
+    ],
+    [
+     "Event3",
+     "dword"
+    ],
+    [
+     "Event4",
+     "dword"
+    ],
+    [
+     "Event5",
+     "dword"
+    ],
+    [
+     "Event6",
+     "dword"
+    ],
+    [
+     "Event7",
+     "dword"
+    ],
+    [
+     "Event8",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

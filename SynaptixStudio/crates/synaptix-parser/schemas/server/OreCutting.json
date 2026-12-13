@@ -1,0 +1,29 @@
+{
+ "name": "OreCutting",
+ "files": [
+  "orecutting.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "OreCutting",
+   "indexed": true,
+   "source": "Item.edf/16_OreItem/OreCutting.txt",
+   "fields": [
+    [
+     "OreType",
+     "string[64]"
+    ],
+    [
+     "ItemCode",
+     "string[64]"
+    ],
+    [
+     "Chanse",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

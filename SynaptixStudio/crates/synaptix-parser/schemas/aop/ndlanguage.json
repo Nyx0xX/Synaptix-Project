@@ -1,0 +1,27 @@
+{
+ "name": "NDLanguage (AoP)",
+ "files": [
+  "ndlanguage.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Language",
+   "indexed": false,
+   "header": "count",
+   "source": "AoP NDLanguage.edf; rows line up with the database's Language.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Text",
+     "text"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+{
+ "name": "Map area spawn",
+ "files": [
+  "*.dat"
+ ],
+ "layout": "server",
+ "priority": -1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Area Spawn",
+   "indexed": true,
+   "source": "AoP ...bareaM##.dat (80-byte rows): a code and three values, all zero in the shipped files; meaning not confirmed",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Value1",
+     "dword"
+    ],
+    [
+     "Value2",
+     "dword"
+    ],
+    [
+     "Value3",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

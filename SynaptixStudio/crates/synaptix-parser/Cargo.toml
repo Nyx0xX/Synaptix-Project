@@ -1,0 +1,13 @@
+[package]
+name = "synaptix-parser"
+version = "3.0.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+calamine = "0.26"
+zip = "=2.4.2"
+rust_xlsxwriter = "0.80"
+encoding_rs = "0.8"
+synaptix-sprite = { path = "../synaptix-sprite" }

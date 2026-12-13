@@ -1,0 +1,45 @@
+{
+ "name": "Map portals (short)",
+ "files": [
+  "*-[portal].dat",
+  "*-portal.dat",
+  "*-[portal]_.dat",
+  "*-[potal].dat"
+ ],
+ "layout": "server",
+ "priority": -1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Portals",
+   "indexed": true,
+   "source": "AoP <map>-[PORTAL].dat, 6-field form (guild rooms), columns from the server's [PORTAL].txt",
+   "fields": [
+    [
+     "dm_code",
+     "string[64]"
+    ],
+    [
+     "link_map",
+     "string[64]"
+    ],
+    [
+     "link_dm",
+     "string[64]"
+    ],
+    [
+     "active_map",
+     "string[64]"
+    ],
+    [
+     "dummy_type",
+     "dword"
+    ],
+    [
+     "use_race",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

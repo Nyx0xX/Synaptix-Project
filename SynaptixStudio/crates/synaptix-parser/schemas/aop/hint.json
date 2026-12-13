@@ -1,0 +1,49 @@
+{
+ "name": "Hint (AoP)",
+ "files": [
+  "hint.edf"
+ ],
+ "layout": "rfhint",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Hints",
+   "source": "Hint.edf (read from AoP 4.15). Coloured segments as markup: {rrggbb} starts a segment in that colour; {{ is a literal brace.",
+   "fields": [
+    [
+     "Id",
+     "dword"
+    ],
+    [
+     "Unknown_04",
+     "ubyte"
+    ],
+    [
+     "Unknown_05",
+     "ubyte"
+    ],
+    [
+     "Unknown_06",
+     "ubyte"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "DisplayTime",
+     "dword"
+    ],
+    [
+     "Unknown_0F",
+     "dword"
+    ],
+    [
+     "Text",
+     "rich"
+    ]
+   ]
+  }
+ ]
+}

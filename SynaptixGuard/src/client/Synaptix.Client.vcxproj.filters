@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="app">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="net">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="mods">
+      <UniqueIdentifier>{11111111-2222-3333-4444-555555555555}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="hooks">
+      <UniqueIdentifier>{22222222-3333-4444-5555-666666666666}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="nativefix">
+      <UniqueIdentifier>{33333333-4444-5555-6666-777777777777}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="addresses">
+      <UniqueIdentifier>{44444444-5555-6666-7777-888888888888}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui">
+      <UniqueIdentifier>{55555555-6666-7777-8888-999999999999}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party">
+      <UniqueIdentifier>{66666666-7777-8888-9999-000000000000}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui\windows"><UniqueIdentifier>{55555555-6666-7777-8888-999999999901}</UniqueIdentifier></Filter>
+    <Filter Include="mods\windows"><UniqueIdentifier>{11111111-2222-3333-4444-555555555501}</UniqueIdentifier></Filter>
+    <Filter Include="addresses\windows"><UniqueIdentifier>{44444444-5555-6666-7777-888888888801}</UniqueIdentifier></Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="app\DllMain.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="core\Globals.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\Logger.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\ModRegistry.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\ThreadOptimizer.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="net\ModSyncClient.cpp"><Filter>net</Filter></ClCompile>
+    <ClCompile Include="mods\AnimusRank.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\BorderGradeIcon.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\BorderGradeTooltip.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\CameraUnlock.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\ClientStrings.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\CooldownTimer.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\DiscordRPC.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\FPS.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\GameCredits.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\GradeVisuals.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\HideLootName.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MountSystem.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\OreWindow.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\Ping.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\RightClickBuff.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\ItemLock.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MaxStackSize.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MapLimitPatch.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\StatUncap.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\Watermark.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="hooks\D3D.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="hooks\Grade.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="hooks\Input.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="hooks\UI.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="hooks\Winsock.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="nativefix\HTTP.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\WarRenderOptimizer.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="ui\Overlay.cpp"><Filter>ui</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\imgui.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\imgui_demo.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\imgui_draw.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\imgui_tables.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\imgui_widgets.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx9.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_win32.cpp"><Filter>third_party</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="core\Globals.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\IClientMod.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Logger.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\ModRegistry.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\SafeRead.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\ThreadOptimizer.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="net\ModSyncClient.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="mods\Adapters.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\AnimusRank.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\BorderGradeIcon.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\BorderGradeTooltip.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\CameraUnlock.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\ClientStrings.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\CooldownTimer.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\DiscordRPC.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\FPS.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\GameCredits.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\GradeVisuals.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\HideLootName.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MountSystem.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\OreWindow.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\Ping.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\RightClickBuff.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\ItemLock.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MaxStackSize.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MapLimitPatch.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\StatUncap.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\Watermark.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\StatUncapProtocol.h"><Filter>protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\MountSystemProtocol.h"><Filter>protocol</Filter></ClInclude>
+    <ClInclude Include="hooks\D3D.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\Grade.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\Input.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\UI.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\Winsock.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="nativefix\HTTP.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\WarRenderOptimizer.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="addresses\FunctionMap.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\Engine.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\Global.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\Logic.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\UI.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\Window.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="ui\Overlay.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imgui.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imgui_internal.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imconfig.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imstb_rectpack.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imstb_textedit.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\imstb_truetype.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx9.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_win32.h"><Filter>third_party</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="app\Exports.def"><Filter>app</Filter></None>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="mods\RecreateLobby.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\RecreateCharacterSelection.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\RecreateCharacterCreation.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="ui\RecreateLobby.cpp"><Filter>ui</Filter></ClCompile>
+    <ClCompile Include="ui\RecreateCharacterSelection.cpp"><Filter>ui</Filter></ClCompile>
+    <ClCompile Include="ui\RecreateCharacterCreation.cpp"><Filter>ui</Filter></ClCompile>
+    <ClCompile Include="net\UIConfig.cpp"><Filter>net</Filter></ClCompile>
+    <ClInclude Include="mods\RecreateLobby.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\RecreateCharacterSelection.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\RecreateCharacterCreation.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="ui\RecreateLobby.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="ui\RecreateCharacterSelection.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="ui\RecreateCharacterCreation.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="ui\EtherKit.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="ui\ChatCopy.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="net\UIConfig.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="net\SocketIO.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="addresses\RecreateLobby.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\RecreateCharacterSelection.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="addresses\RecreateCharacterCreation.h"><Filter>addresses</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\UIConfigProtocol.h"><Filter>net</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="mods\NativeFont.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\NativeFont.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="addresses\NativeFont.h"><Filter>addresses</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ui\windows\ChromePrimitives.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\WindowRegistry.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\WindowReaderHelpers.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\ChromePrimitives.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\WindowModule.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\WindowRegistry.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\WindowReaderHelpers.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUISelectedWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUISelectedWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUISelectedWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUISelectedWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUISelectedWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIPartyWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIPartyWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIPartyWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIPartyWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIPartyWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIAttackPartWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIAttackPartWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIAttackPartWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIAttackPartWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIAttackPartWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIMiniMapWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIMiniMapWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIMiniMapWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIMiniMapWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIMiniMapWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIChatInputWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIChatInputWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIChatInputWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIChatInputWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIChatInputWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIAutoTakeItemWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIAutoTakeItemWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIAutoTakeItemWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIAutoTakeItemWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIAutoTakeItemWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUITrunkWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUITrunkWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUITrunkWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUITrunkWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUITrunkWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUILockWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUILockWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUILockWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUILockWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUILockWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUITradeWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUITradeWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUITradeWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUITradeWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUITradeWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIVendingWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIVendingWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIVendingWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIVendingWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIVendingWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIExchangeWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIExchangeWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIExchangeWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIExchangeWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIExchangeWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUICashShopWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUICashShopWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUICashShopWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUICashShopWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUICashShopWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIItemCraftWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIItemCraftWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIItemCraftWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIItemCraftWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIItemCraftWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIClassWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIClassWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIClassWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIClassWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIClassWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIPortalWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIPortalWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIPortalWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIPortalWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIPortalWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIGuildWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIGuildWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIGuildWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIGuildWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIGuildWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIPatriarchWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIPatriarchWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIPatriarchWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIPatriarchWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIPatriarchWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIRankingVoteWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIRankingVoteWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIRankingVoteWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIRankingVoteWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIRankingVoteWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIChipWarWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIChipWarWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIChipWarWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIChipWarWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIChipWarWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIBattleWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIBattleWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIBattleWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIBattleWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIBattleWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIEventNoticeWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIEventNoticeWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIEventNoticeWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIEventNoticeWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIEventNoticeWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIUnitWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIUnitWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIUnitWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIUnitWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIUnitWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIMiningWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIMiningWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIMiningWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIMiningWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIMiningWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUIPopWindow.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUIPopWindow.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUIPopWindow.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUIPopWindow.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUIPopWindow.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="ui\windows\CGUISystemWindows.cpp"><Filter>ui\windows</Filter></ClCompile>
+    <ClCompile Include="mods\windows\CGUISystemWindows.cpp"><Filter>mods\windows</Filter></ClCompile>
+    <ClInclude Include="ui\windows\CGUISystemWindows.h"><Filter>ui\windows</Filter></ClInclude>
+    <ClInclude Include="mods\windows\CGUISystemWindows.h"><Filter>mods\windows</Filter></ClInclude>
+    <ClInclude Include="addresses\windows\CGUISystemWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+  </ItemGroup>
+</Project>

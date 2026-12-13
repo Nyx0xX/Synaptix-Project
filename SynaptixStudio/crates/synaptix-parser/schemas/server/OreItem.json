@@ -1,0 +1,125 @@
+{
+ "name": "OreItem",
+ "files": [
+  "oreitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "OreItem",
+   "indexed": true,
+   "source": "Item.edf/16_OreItem/OreItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "OreList",
+     "dword"
+    ],
+    [
+     "OreLevel",
+     "dword"
+    ],
+    [
+     "OreProb",
+     "dword"
+    ],
+    [
+     "KindClt",
+     "dword"
+    ],
+    [
+     "Money",
+     "dword"
+    ],
+    [
+     "StdPrice",
+     "dword"
+    ],
+    [
+     "StdPoint",
+     "dword"
+    ],
+    [
+     "GoldPoint",
+     "dword"
+    ],
+    [
+     "KillPoint",
+     "dword"
+    ],
+    [
+     "ProcPoint",
+     "dword"
+    ],
+    [
+     "ProcessPoint",
+     "dword"
+    ],
+    [
+     "StorePrice",
+     "dword"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNorAcc",
+     "dword"
+    ],
+    [
+     "MinCRandom",
+     "dword"
+    ],
+    [
+     "MaxCRandom",
+     "dword"
+    ],
+    [
+     "ProcessPrice",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ],
+    [
+     "IsTime",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

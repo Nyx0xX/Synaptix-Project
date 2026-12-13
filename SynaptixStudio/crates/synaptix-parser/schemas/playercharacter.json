@@ -1,0 +1,66 @@
+{
+ "name": "PlayerCharacter",
+ "files": [
+  "playercharacter.dat",
+  "playercharacter.edf"
+ ],
+ "layout": "chain",
+ "tables": [
+  {
+   "key": 0,
+   "name": "PlayerCharacter",
+   "indexed": true,
+   "source": "PlayerCharacter.edf/cliplayer.txt",
+   "fields": [
+    [
+     "Code",
+     "xeh"
+    ],
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "RaceCode",
+     "byte"
+    ],
+    [
+     "SexCode",
+     "byte"
+    ],
+    [
+     "none",
+     "word"
+    ],
+    [
+     "MoveWalkRate",
+     "float"
+    ],
+    [
+     "MoveRunRate",
+     "float"
+    ],
+    [
+     "Height",
+     "float"
+    ],
+    [
+     "Width",
+     "float"
+    ],
+    [
+     "AttackRange",
+     "float"
+    ],
+    [
+     "DefGap",
+     "float"
+    ],
+    [
+     "DefFacing",
+     "float"
+    ]
+   ]
+  }
+ ]
+}

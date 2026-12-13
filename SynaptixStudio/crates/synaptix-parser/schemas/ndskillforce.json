@@ -1,0 +1,90 @@
+{
+ "name": "NDSkillForce",
+ "files": [
+  "ndskillforce.dat",
+  "ndskillforce.edf"
+ ],
+ "layout": "chain",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Force",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[512]"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "Skill",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[512]"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "ClassSkill",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[512]"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "BulletEffect",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[512]"
+    ]
+   ]
+  },
+  {
+   "key": 4,
+   "name": "PotionEffect",
+   "indexed": false,
+   "source": "synthesised from PHP pack() calls",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "string[512]"
+    ]
+   ]
+  }
+ ]
+}

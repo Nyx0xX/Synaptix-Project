@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "dummy-ember",
+  "episode": 2,
+  "name": "Ember (switch test)",
+  "shell": "ether-classic",
+  "window": { "width": 1280, "height": 720, "minWidth": 1024, "minHeight": 600, "resizable": true },
+  "stylesheets": ["tokens.css", "theme.css"],
+  "fonts": [],
+  "assets": {},
+  "copy": "copy.json",
+  "features": { "particles": true, "shimmer": false, "video": false }
+}

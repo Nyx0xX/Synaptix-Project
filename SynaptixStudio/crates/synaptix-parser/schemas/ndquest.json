@@ -1,0 +1,48 @@
+{
+ "name": "NDQuest",
+ "files": [
+  "ndquest.dat",
+  "ndquest.edf"
+ ],
+ "layout": "stream",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Quest Item Names",
+   "indexed": false,
+   "source": "quest.php: QuestItemCli.txt",
+   "fields": [
+    [
+     "Name",
+     "string[32]"
+    ]
+   ],
+   "header": "count+rowsize"
+  },
+  {
+   "key": 1,
+   "name": "Quest Text",
+   "indexed": false,
+   "source": "quest.php: QDescCli.txt (strings stored after the rows)",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "Text",
+     "dtext"
+    ],
+    [
+     "Reserved2",
+     "dword"
+    ]
+   ],
+   "header": "count+rowsize"
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "name": "UnitkeyItem",
+ "files": [
+  "unitkeyitem.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "UnitkeyItem",
+   "indexed": true,
+   "source": "Item.edf/19_UnitKeyItem/UnitkeyItem.txt",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "IsExist",
+     "dword"
+    ],
+    [
+     "Model",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Civil",
+     "string[64]"
+    ],
+    [
+     "FRAType",
+     "dword"
+    ],
+    [
+     "IsSell",
+     "dword"
+    ],
+    [
+     "IsExchange",
+     "dword"
+    ],
+    [
+     "IsGround",
+     "dword"
+    ],
+    [
+     "IsStore",
+     "dword"
+    ],
+    [
+     "IsNormAcc",
+     "dword"
+    ],
+    [
+     "ToolTip",
+     "string[64]"
+    ]
+   ]
+  }
+ ]
+}

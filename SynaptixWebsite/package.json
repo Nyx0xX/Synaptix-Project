@@ -1,0 +1,24 @@
+{
+  "name": "reforged-faith-online-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reforged Faith Online (RF AoP 4.15) unified web platform, API, and design system monorepo.",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "applications/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/start-dev.mjs",
+    "start": "npm run start --workspace=@reforged-faith/platform-api",
+    "dev:api": "npm run dev --workspace=@reforged-faith/platform-api",
+    "dev:web": "npm run dev --workspace=@reforged-faith/web-platform",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22.5.0",
+    "npm": ">=10.0.0"
+  }
+}

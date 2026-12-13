@@ -1,0 +1,35 @@
+{
+ "name": "NDStore",
+ "files": [
+  "ndstore.dat",
+  "ndstore.edf"
+ ],
+ "layout": "stream",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Store Text",
+   "indexed": false,
+   "source": "store.php: ndstore.txt",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "NPCMapName",
+     "string[32]"
+    ],
+    [
+     "NPCName",
+     "string[32]"
+    ],
+    [
+     "Description",
+     "text"
+    ]
+   ],
+   "header": "count"
+  }
+ ]
+}

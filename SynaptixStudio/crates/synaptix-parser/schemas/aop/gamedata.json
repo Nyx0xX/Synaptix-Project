@@ -1,0 +1,283 @@
+{
+ "name": "GameData (AoP)",
+ "files": [
+  "gamedata.edf"
+ ],
+ "layout": "stream",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "Schedule",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "Evt0",
+     "byte"
+    ],
+    [
+     "Evt1",
+     "byte"
+    ]
+   ]
+  },
+  {
+   "key": 1,
+   "name": "Bellato Route",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 2,
+   "name": "Cora Route",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 3,
+   "name": "Accretia Route",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Name",
+     "string[64]"
+    ],
+    [
+     "Icon",
+     "byte"
+    ],
+    [
+     "Unk",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "X",
+     "dword"
+    ],
+    [
+     "Y",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 4,
+   "name": "Bellato Announcement Times",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 5,
+   "name": "Cora Announcement Times",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 6,
+   "name": "Accretia Announcement Times",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "Hour",
+     "byte"
+    ],
+    [
+     "Minute",
+     "byte"
+    ],
+    [
+     "padding",
+     "word"
+    ],
+    [
+     "Second0",
+     "dword"
+    ],
+    [
+     "Second1",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 7,
+   "name": "Turbulence",
+   "indexed": false,
+   "header": "count+rowsize",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Index",
+     "dword"
+    ],
+    [
+     "MsgIndex",
+     "dword"
+    ]
+   ]
+  },
+  {
+   "key": 8,
+   "name": "Announcements",
+   "indexed": false,
+   "header": "count",
+   "source": "GameData.edf (2009; superseded by EventShip.edf + NDEventShip.edf). Names from EventShip.xlsx",
+   "fields": [
+    [
+     "Text",
+     "text"
+    ],
+    [
+     "Next",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+/* Optional personality hooks. Widgets fall back to neutral values when a hook is absent. */
+:root {
+  --hero-veil:
+    linear-gradient(90deg, rgba(4, 7, 13, 0.82) 0%, rgba(4, 7, 13, 0.38) 46%, rgba(4, 7, 13, 0.7) 100%),
+    linear-gradient(180deg, rgba(4, 7, 13, 0.55) 0%, rgba(4, 7, 13, 0) 28%, rgba(4, 7, 13, 0.88) 100%);
+  --title-tracking: 0.22em;
+  --title-case: uppercase;
+  --plate-edge: linear-gradient(180deg, rgba(238, 245, 253, 0.1), rgba(238, 245, 253, 0) 40%);
+  --start-glow: 0 0 28px rgba(216, 176, 101, 0.34);
+  --mote-colour: 240, 215, 160;
+}

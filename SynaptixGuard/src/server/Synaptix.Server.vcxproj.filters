@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="app">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A201}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A202}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="net">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A203}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="hooks">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A204}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="nativefix">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A205}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="mods">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A206}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="lua">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A207}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="addresses">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A208}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vendor">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A209}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\third_party\mimalloc\src\static.c"><Filter>vendor</Filter></ClCompile>
+    <ClCompile Include="app\DllMain.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="core\Core.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\Globals.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\Logger.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\Context.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\Extension.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="net\ModSyncServer.cpp"><Filter>net</Filter></ClCompile>
+    <ClCompile Include="net\Network.cpp"><Filter>net</Filter></ClCompile>
+    <ClCompile Include="hooks\Hooks.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="hooks\Patches.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClCompile Include="nativefix\DQSPerformance.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\LogBypass.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\MapCollisionLimit.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\MapLimit.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\ZoneEngine.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="mods\AutoLoot.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\DiscordRPC.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MasterSkillForce.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\UpgradeRateAndProtection.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MoneyLimit.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\ContEffect.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MountSystem.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\ClassEvolution.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\RightClickBuff.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\ItemLock.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\MaxStackSize.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\StatUncap.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="mods\WarSimulationBots.cpp"><Filter>mods</Filter></ClCompile>
+    <ClCompile Include="lua\LuaManager.cpp"><Filter>lua</Filter></ClCompile>
+    <ClCompile Include="lua\Player.cpp"><Filter>lua</Filter></ClCompile>
+    <ClCompile Include="lua\Memory.cpp"><Filter>lua</Filter></ClCompile>
+    <ClCompile Include="lua\Account.cpp"><Filter>lua</Filter></ClCompile>
+    <ClCompile Include="lua\Animus.cpp"><Filter>lua</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="core\Core.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Globals.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Logger.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Context.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Command.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\Extension.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="net\ModSyncServer.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="net\Network.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="net\Queue.h"><Filter>net</Filter></ClInclude>
+    <ClInclude Include="hooks\Hooks.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\Patches.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="nativefix\DQSPerformance.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\LogBypass.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\MapCollisionLimit.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\MapLimit.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\ZoneEngine.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\ZoneEngineABI.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="mods\AutoLoot.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\DiscordRPC.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MasterSkillForce.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\UpgradeRateAndProtection.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MoneyLimit.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\ContEffect.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MountSystem.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\MountSystemProtocol.h"><Filter>protocol</Filter></ClInclude>
+    <ClInclude Include="mods\ClassEvolution.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\RightClickBuff.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\ItemLock.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\MaxStackSize.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\StatUncap.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="mods\WarSimulationBots.h"><Filter>mods</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\StatUncapProtocol.h"><Filter>protocol</Filter></ClInclude>
+    <ClInclude Include="lua\LuaManager.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="lua\Player.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="lua\Memory.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="lua\Account.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="lua\Animus.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="addresses\RVA.h"><Filter>addresses</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="lua\UIConfig.cpp"><Filter>lua</Filter></ClCompile>
+    <ClInclude Include="lua\UIConfig.h"><Filter>lua</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\UIConfigProtocol.h"><Filter>net</Filter></ClInclude>
+  </ItemGroup>
+</Project>

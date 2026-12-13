@@ -1,0 +1,127 @@
+{
+ "name": "Cash shop (AoP)",
+ "files": [
+  "itemcash.edf"
+ ],
+ "layout": "chain",
+ "priority": 1,
+ "tables": [
+  {
+   "key": 0,
+   "name": "CashShop",
+   "indexed": true,
+   "code_prefix_by": {
+    "column": "ItemKind",
+    "prefixes": [
+     "if",
+     "iu",
+     "il",
+     "ig",
+     "is",
+     "ih",
+     "iw",
+     "id",
+     "ik",
+     "ii",
+     "ia",
+     "ib",
+     "im",
+     "ip",
+     "ie",
+     "it",
+     "io",
+     "ir",
+     "ic",
+     "in",
+     "iy",
+     "iz",
+     "iq",
+     "ix",
+     "ij",
+     "gt",
+     "tr",
+     "sk",
+     "ti",
+     "ev",
+     "re",
+     "bx",
+     "fi",
+     "un",
+     "rd",
+     "lk",
+     "cu",
+     "un",
+     "un",
+     "un",
+     "un",
+     "un",
+     "un",
+     "un"
+    ]
+   },
+   "source": "CashShop.xlsx matched byte by byte; CodeKey/ItemKind/ItemPartBits read from the data",
+   "fields": [
+    [
+     "CodeKey",
+     "xeh"
+    ],
+    [
+     "ItemKind",
+     "dword"
+    ],
+    [
+     "CashCode",
+     "clcode"
+    ],
+    [
+     "Reserved",
+     "dword"
+    ],
+    [
+     "IsView",
+     "dword"
+    ],
+    [
+     "ItemPartBits",
+     "dword"
+    ],
+    [
+     "Discount",
+     "dword"
+    ],
+    [
+     "Event1",
+     "dword"
+    ],
+    [
+     "Event2",
+     "dword"
+    ],
+    [
+     "Event3",
+     "dword"
+    ],
+    [
+     "Event4",
+     "dword"
+    ],
+    [
+     "Event5",
+     "dword"
+    ],
+    [
+     "Event6",
+     "dword"
+    ],
+    [
+     "Event7",
+     "dword"
+    ],
+    [
+     "Event8",
+     "dword"
+    ]
+   ]
+  }
+ ]
+}

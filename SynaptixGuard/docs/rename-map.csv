@@ -1,0 +1,195 @@
+Phase,OriginalPath,TargetPath,Type,Rationale
+0,Verified Baseline Archive: backup/01.00/Synaptix_Project (v01.07) - before monorepo.zip,,,,
+1,Synaptix_Client/Features/Features_BorderGradeIcon - fix ItemLink.cpp,,Deleted,Superseded local copy (older by 6 days vs active Features_BorderGradeIcon.cpp)
+1,Synaptix_Core/Mods/Mod_UpgradeRate - Copy.cpp,,Deleted,Superseded local copy (older by 40 min vs active Mod_UpgradeRateAndProtection.cpp)
+1,Synaptix_Core/archive,,Deleted,Empty directory
+1,Synaptix_Client/HookLibrary,,Deleted,Dead unreferenced C# prototype
+1,Intermediate build dirs (Release/Debug/obj/bin/x64),,Deleted,Intermediate compilation artifacts
+2,Directory.Build.props,,Created,Centralized build configuration (OutDir/IntDir/v143/stdcpp17/RelativeDir obj mapping)
+2,Synaptix.sln,,Modified,Standardized architecture platforms (x64/Win32/AnyCPU mapping without Mixed)
+2,Synaptix_Core/Synaptix_Core.vcxproj,,Modified,Stripped non-functional Win32 configuration blocks
+2,SynaptixLauncher/SynaptixLauncher.csproj,,Modified,Aligned IntermediateOutputPath and AnyCPU/Any CPU condition
+2,Tools/Build-Solution.ps1,,Created,PowerShell build orchestrator with vswhere resolution
+2,build.bat,,Created,Clean root build wrapper
+3,src/shared/protocol/Protocol.h,,Created,Single-source-of-truth network packet header
+3,src/shared/protocol/Opcodes.h,,Created,Strongly typed Opcode enum class with wire compatibility
+3,src/shared/protocol/ModNames.h,,Created,Wire-safe ModConfig key name constants
+3,Synaptix_Client/Core/NetworkClient.cpp,,Modified,Replaced cross-project include with Protocol.h and mapped opcodes/ModNames
+3,Synaptix_Core/SynaptixProtocol.h,,Modified,Forwarded to shared Protocol.h
+3,docs/protocol.md,,Created,Full protocol specification and opcode documentation
+4,Synaptix_Client/SynaptixClient.cpp,src/client/app/DllMain.cpp,Move,Client entry point
+4,Synaptix_Client/Synaptix.def,src/client/app/Exports.def,Move,Client export definition
+4,Synaptix_Client/Core/Globals.h,src/client/core/Globals.h,Move,Client globals
+4,Synaptix_Client/Core/Globals.cpp,src/client/core/Globals.cpp,Move,Client globals
+4,Synaptix_Client/Core/Logger.h,src/client/core/Logger.h,Move,Client logger
+4,Synaptix_Client/Core/Logger.cpp,src/client/core/Logger.cpp,Move,Client logger
+4,Synaptix_Client/Core/ModRegistry.h,src/client/core/ModRegistry.h,Move,Client mod registry
+4,Synaptix_Client/Core/ModRegistry.cpp,src/client/core/ModRegistry.cpp,Move,Client mod registry
+4,Synaptix_Client/Core/IClientMod.h,src/client/core/IClientMod.h,Move,Client mod interface
+4,Synaptix_Client/Core/NetworkClient.h,src/client/net/ControlPlaneClient.h,Move,Control plane client net
+4,Synaptix_Client/Core/NetworkClient.cpp,src/client/net/ControlPlaneClient.cpp,Move,Control plane client net
+4,Synaptix_Client/Core/ModAdapters.h,src/client/mods/Adapters.h,Move,Client mod adapters
+4,Synaptix_Client/Hooks/GameHooks.h,src/client/mods/ClientStrings.h,Move,R1: ClientStrings header
+4,Synaptix_Client/Hooks/GameHooks.cpp,src/client/mods/ClientStrings.cpp,Move,R1: ClientStrings implementation
+4,Synaptix_Client/Mods/Mod_Credits.h,src/client/mods/GameCredits.h,Move,R1: GameCredits header
+4,Synaptix_Client/Mods/Mod_Credits.cpp,src/client/mods/GameCredits.cpp,Move,R1: GameCredits implementation
+4,Synaptix_Client/Mods/Mod_AnimusRank.h,src/client/mods/AnimusRank.h,Move,AnimusRank mod
+4,Synaptix_Client/Mods/Mod_AnimusRank.cpp,src/client/mods/AnimusRank.cpp,Move,AnimusRank mod
+4,Synaptix_Client/Mods/Mod_DiscordRPC.h,src/client/mods/DiscordRPC.h,Move,DiscordRPC mod
+4,Synaptix_Client/Mods/Mod_DiscordRPC.cpp,src/client/mods/DiscordRPC.cpp,Move,DiscordRPC mod
+4,Synaptix_Client/Mods/Mod_FPS.h,src/client/mods/FPS.h,Move,FPS mod
+4,Synaptix_Client/Mods/Mod_FPS.cpp,src/client/mods/FPS.cpp,Move,FPS mod
+4,Synaptix_Client/Mods/Mod_HideLootName.h,src/client/mods/HideLootName.h,Move,HideLootName mod
+4,Synaptix_Client/Mods/Mod_HideLootName.cpp,src/client/mods/HideLootName.cpp,Move,HideLootName mod
+4,Synaptix_Client/Mods/Mod_Ping.h,src/client/mods/Ping.h,Move,Ping mod
+4,Synaptix_Client/Mods/Mod_Ping.cpp,src/client/mods/Ping.cpp,Move,Ping mod
+4,Synaptix_Client/Mods/Mod_Watermark.h,src/client/mods/Watermark.h,Move,Watermark mod
+4,Synaptix_Client/Mods/Mod_Watermark.cpp,src/client/mods/Watermark.cpp,Move,Watermark mod
+4,Synaptix_Client/Mods/Mod_GradeVisuals.h,src/client/mods/GradeVisuals.h,Move,GradeVisuals mod
+4,Synaptix_Client/Mods/Mod_GradeVisuals.cpp,src/client/mods/GradeVisuals.cpp,Move,GradeVisuals mod
+4,Synaptix_Client/Mods/Mod_MountSystem.h,src/client/mods/MountSystem.h,Move,MountSystem mod
+4,Synaptix_Client/Mods/Mod_MountSystem.cpp,src/client/mods/MountSystem.cpp,Move,MountSystem mod
+4,Synaptix_Client/Mods/Mod_OreWindow.h,src/client/mods/OreWindow.h,Move,OreWindow mod
+4,Synaptix_Client/Mods/Mod_OreWindow.cpp,src/client/mods/OreWindow.cpp,Move,OreWindow mod
+4,Synaptix_Client/Features/Features_BorderGradeIcon.h,src/client/mods/BorderGradeIcon.h,Move,BorderGradeIcon mod
+4,Synaptix_Client/Features/Features_BorderGradeIcon.cpp,src/client/mods/BorderGradeIcon.cpp,Move,BorderGradeIcon mod
+4,Synaptix_Client/Features/Features_BorderGradeTooltip.h,src/client/mods/BorderGradeTooltip.h,Move,BorderGradeTooltip mod
+4,Synaptix_Client/Features/Features_BorderGradeTooltip.cpp,src/client/mods/BorderGradeTooltip.cpp,Move,BorderGradeTooltip mod
+4,Synaptix_Client/Features/Features_CooldownTimer.h,src/client/mods/CooldownTimer.h,Move,CooldownTimer mod
+4,Synaptix_Client/Features/Features_CooldownTimer.cpp,src/client/mods/CooldownTimer.cpp,Move,CooldownTimer mod
+4,Synaptix_Client/Hooks/D3DHooks.h,src/client/hooks/D3D.h,Move,D3D detour hooks
+4,Synaptix_Client/Hooks/D3DHooks.cpp,src/client/hooks/D3D.cpp,Move,D3D detour hooks
+4,Synaptix_Client/Hooks/WinsockHooks.h,src/client/hooks/Winsock.h,Move,Winsock detour hooks
+4,Synaptix_Client/Hooks/WinsockHooks.cpp,src/client/hooks/Winsock.cpp,Move,Winsock detour hooks
+4,Synaptix_Client/Hooks/InputHooks.h,src/client/hooks/Input.h,Move,Input detour hooks
+4,Synaptix_Client/Hooks/InputHooks.cpp,src/client/hooks/Input.cpp,Move,Input detour hooks
+4,Synaptix_Client/Hooks/UIHooks.h,src/client/hooks/UI.h,Move,UI detour hooks
+4,Synaptix_Client/Hooks/UIHooks.cpp,src/client/hooks/UI.cpp,Move,UI detour hooks
+4,Synaptix_Client/Hooks/GradeHooks.h,src/client/hooks/Grade.h,Move,Grade detour hooks
+4,Synaptix_Client/Hooks/GradeHooks.cpp,src/client/hooks/Grade.cpp,Move,Grade detour hooks
+4,Synaptix_Client/NativeFix/Fix_Http.h,src/client/nativefix/HTTP.h,Move,HTTP nativefix
+4,Synaptix_Client/NativeFix/Fix_Http.cpp,src/client/nativefix/HTTP.cpp,Move,HTTP nativefix
+4,Synaptix_Client/Synaptix_FunctionMap.h,src/client/addresses/FunctionMap.h,Move,Function RVA map
+4,Synaptix_Client/Database/Symbols/Engine_Symbols.h,src/client/addresses/Engine.h,Move,Engine IDA symbols
+4,Synaptix_Client/Database/Symbols/Global_Symbols.h,src/client/addresses/Global.h,Move,Global IDA symbols
+4,Synaptix_Client/Database/Symbols/Logic_Symbols.h,src/client/addresses/Logic.h,Move,Logic IDA symbols
+4,Synaptix_Client/Database/Symbols/UI_Symbols.h,src/client/addresses/UI.h,Move,UI IDA symbols
+4,Synaptix_Client/Database/Symbols/Window_Symbols.h,src/client/addresses/Window.h,Move,Window IDA symbols
+4,Synaptix_Client/SynaptixUI.h,src/client/ui/Overlay.h,Move,ImGui UI overlay
+4,Synaptix_Client/SynaptixUI.cpp,src/client/ui/Overlay.cpp,Move,ImGui UI overlay
+4,Synaptix_Client/SynaptixMain.cpp,,Deleted,Retired deprecated dummy file
+4,SynaptixBoot/SynaptixBoot.cpp,src/boot/BootMain.cpp,Move,Entry point for bootloader stub
+4,SynaptixLauncher/Core,src/launcher/Core,Move,Move launcher to src/launcher
+4,SynaptixLauncher/Models,src/launcher/Models,Move,Move launcher to src/launcher
+4,SynaptixLauncher/Properties,src/launcher/Properties,Move,Move launcher to src/launcher
+4,SynaptixLauncher/Resources,src/launcher/Resources,Move,Move launcher to src/launcher
+4,SynaptixLauncher/App.config,src/launcher/App.config,Move,Move launcher to src/launcher
+4,SynaptixLauncher/app.ico,src/launcher/app.ico,Move,Move launcher to src/launcher
+4,SynaptixLauncher/app.manifest,src/launcher/app.manifest,Move,Move launcher to src/launcher
+4,SynaptixLauncher/app.png,src/launcher/app.png,Move,Move launcher to src/launcher
+4,SynaptixLauncher/ConfigManager.cs,src/launcher/ConfigManager.cs,Move,Move launcher to src/launcher
+4,SynaptixLauncher/LoginForm.cs,src/launcher/LoginForm.cs,Move,Move launcher to src/launcher
+4,SynaptixLauncher/LoginForm.Designer.cs,src/launcher/LoginForm.Designer.cs,Move,Move launcher to src/launcher
+4,SynaptixLauncher/obfuscar.xml,src/launcher/obfuscar.xml,Move,Move launcher to src/launcher
+4,SynaptixLauncher/Program.cs,src/launcher/Program.cs,Move,Move launcher to src/launcher
+4,SynaptixLauncher/SettingsForm.cs,src/launcher/SettingsForm.cs,Move,Move launcher to src/launcher
+4,SynaptixLauncher/SynaptixLauncher.csproj,src/launcher/Synaptix.Launcher.csproj,Move,Move launcher to src/launcher
+5,Synaptix_Core/SynaptixMain.cpp,src/server/app/DllMain.cpp,Move,Entry point for server DLL
+5,Synaptix_Core/SynaptixCore.cpp,src/server/core/Core.cpp,Move,Core subsystem implementation
+5,Synaptix_Core/SynaptixCore.h,src/server/core/Core.h,Move,Core subsystem header
+5,Synaptix_Core/SynaptixGlobals.cpp,src/server/core/Globals.cpp,Move,Global state implementation
+5,Synaptix_Core/SynaptixGlobals.h,src/server/core/Globals.h,Move,Global state header
+5,Synaptix_Core/SynaptixLogger.cpp,src/server/core/Logger.cpp,Move,Logger implementation
+5,Synaptix_Core/SynaptixLogger.h,src/server/core/Logger.h,Move,Logger header
+5,Synaptix_Core/SynaptixContext.cpp,src/server/core/Context.cpp,Move,Context implementation
+5,Synaptix_Core/SynaptixContext.h,src/server/core/Context.h,Move,Context header
+5,Synaptix_Core/SynaptixCommand.h,src/server/core/Command.h,Move,Command queue and types
+5,Synaptix_Core/Extensions/SynaptixExtension.cpp,src/server/core/Extension.cpp,Move,Extension manager implementation
+5,Synaptix_Core/Extensions/SynaptixExtension.h,src/server/core/Extension.h,Move,Extension manager header
+5,Synaptix_Core/SynaptixControlPlane.cpp,src/server/net/ControlPlane.cpp,Move,Control plane server implementation
+5,Synaptix_Core/SynaptixControlPlane.h,src/server/net/ControlPlane.h,Move,Control plane server header
+5,Synaptix_Core/SynaptixNetwork.cpp,src/server/net/Network.cpp,Move,Network transport implementation
+5,Synaptix_Core/SynaptixNetwork.h,src/server/net/Network.h,Move,Network transport header
+5,Synaptix_Core/SynaptixQueue.h,src/server/net/Queue.h,Move,Packet queue header
+5,Synaptix_Core/SynaptixHooks.cpp,src/server/hooks/Hooks.cpp,Move,Hooks implementation
+5,Synaptix_Core/SynaptixHooks.h,src/server/hooks/Hooks.h,Move,Hooks header
+5,Synaptix_Core/SynaptixPatches.cpp,src/server/hooks/Patches.cpp,Move,Patches implementation
+5,Synaptix_Core/SynaptixPatches.h,src/server/hooks/Patches.h,Move,Patches header
+5,Synaptix_Core/Extensions/Optimizations/Opt_DQSPerformance.cpp,src/server/nativefix/DQSPerformance.cpp,Move,DQS optimization fix
+5,Synaptix_Core/Extensions/Optimizations/Opt_DQSPerformance.h,src/server/nativefix/DQSPerformance.h,Move,DQS optimization header
+5,Synaptix_Core/Extensions/Optimizations/Opt_LogBypass.cpp,src/server/nativefix/LogBypass.cpp,Move,Log bypass native fix
+5,Synaptix_Core/Extensions/Optimizations/Opt_LogBypass.h,src/server/nativefix/LogBypass.h,Move,Log bypass header
+5,Synaptix_Core/Extensions/Tweaks/Twk_Map.cpp,src/server/nativefix/MapCollisionLimit.cpp,Move,Map collision limit fix
+5,Synaptix_Core/Extensions/Tweaks/Twk_Map.h,src/server/nativefix/MapCollisionLimit.h,Move,Map collision limit header
+5,Synaptix_Core/Mods/Mod_AutoLoot.cpp,src/server/mods/AutoLoot.cpp,Move,AutoLoot mod implementation
+5,Synaptix_Core/Mods/Mod_AutoLoot.h,src/server/mods/AutoLoot.h,Move,AutoLoot mod header
+5,Synaptix_Core/Mods/Mod_DiscordRPC.cpp,src/server/mods/DiscordRPC.cpp,Move,Discord RPC mod implementation
+5,Synaptix_Core/Mods/Mod_DiscordRPC.h,src/server/mods/DiscordRPC.h,Move,Discord RPC mod header
+5,Synaptix_Core/Mods/Mod_SkillsMaster.cpp,src/server/mods/MasterSkillForce.cpp,Move,Master skill force mod implementation
+5,Synaptix_Core/Mods/Mod_SkillsMaster.h,src/server/mods/MasterSkillForce.h,Move,Master skill force mod header
+5,Synaptix_Core/Mods/Mod_UpgradeRateAndProtection.cpp,src/server/mods/UpgradeRateAndProtection.cpp,Move,Upgrade rate mod implementation
+5,Synaptix_Core/Mods/Mod_UpgradeRateAndProtection.h,src/server/mods/UpgradeRateAndProtection.h,Move,Upgrade rate mod header
+5,Synaptix_Core/Mods/SynaptixMoneyLimit.cpp,src/server/mods/MoneyLimit.cpp,Move,Money limit mod implementation
+5,Synaptix_Core/Mods/SynaptixMoneyLimit.h,src/server/mods/MoneyLimit.h,Move,Money limit mod header
+5,Synaptix_Core/Mods/ContEffect/SynaptixContEffect.cpp,src/server/mods/ContEffect.cpp,Move,Continuous effect mod implementation
+5,Synaptix_Core/Mods/ContEffect/SynaptixContEffect.h,src/server/mods/ContEffect.h,Move,Continuous effect mod header
+5,Synaptix_Core/Extensions/Tweaks/Twk_Class.cpp,src/server/mods/ClassEvolution.cpp,Move,Class evolution mod implementation
+5,Synaptix_Core/Extensions/Tweaks/Twk_Class.h,src/server/mods/ClassEvolution.h,Move,Class evolution mod header
+5,Synaptix_Core/SynaptixLua.cpp,src/server/lua/LuaManager.cpp,Move,Lua manager implementation
+5,Synaptix_Core/SynaptixLua.h,src/server/lua/LuaManager.h,Move,Lua manager header
+5,Synaptix_Core/SynaptixPlayer.cpp,src/server/lua/Player.cpp,Move,Lua player bindings
+5,Synaptix_Core/SynaptixPlayer.h,src/server/lua/Player.h,Move,Lua player bindings header
+5,Synaptix_Core/SynaptixMemory.cpp,src/server/lua/Memory.cpp,Move,Lua memory bindings
+5,Synaptix_Core/SynaptixMemory.h,src/server/lua/Memory.h,Move,Lua memory bindings header
+5,Synaptix_Core/SynaptixAccount.cpp,src/server/lua/Account.cpp,Move,Lua account bindings
+5,Synaptix_Core/SynaptixAccount.h,src/server/lua/Account.h,Move,Lua account bindings header
+5,Synaptix_Core/SynaptixAnimus.cpp,src/server/lua/Animus.cpp,Move,Lua animus bindings
+5,Synaptix_Core/SynaptixAnimus.h,src/server/lua/Animus.h,Move,Lua animus bindings header
+5,Synaptix_Core/SynaptixAddresses.h,src/server/addresses/RVA.h,Move,Server RVA addresses header
+5,Synaptix_Core/SynaptixGameLoop.cpp,,Retired,Deprecated empty stub logic moved to Hooks
+4,Vendor/ImGui,third_party/imgui,Move,Vendor migration to third_party with standard naming
+4,Vendor/LuaJIT,third_party/luajit,Move,Vendor migration to third_party with standard naming
+4,Vendor/LuaModules,third_party/lua-modules,Move,Vendor migration to third_party with standard naming
+4,Vendor/MinHook,third_party/minhook,Move,Vendor migration to third_party with standard naming
+4,Vendor/argon2,third_party/argon2,Move,Vendor migration to third_party with standard naming
+4,Vendor/asio,third_party/asio,Move,Vendor migration to third_party with standard naming
+4,Vendor/mimalloc,third_party/mimalloc,Move,Vendor migration to third_party with standard naming
+4,Vendor/nanodbc,third_party/nanodbc,Move,Vendor migration to third_party with standard naming
+6,Synaptix-CustConfig,Tools/License,Move,Move config encryption tools to Tools/License
+6,Tools/check_http_imports.py,Tools/RE/check_http_imports.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/check_ret.py,Tools/RE/check_ret.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/check_ret_79b040.py,Tools/RE/check_ret_79b040.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/disasm_ga.py,Tools/RE/disasm_ga.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_80d83e.py,Tools/RE/find_80d83e.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_analytics_xrefs.py,Tools/RE/find_analytics_xrefs.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_billing_xrefs.py,Tools/RE/find_billing_xrefs.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_ineturl.py,Tools/RE/find_ineturl.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_inet_callers.py,Tools/RE/find_inet_callers.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_refs.py,Tools/RE/find_refs.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/find_urls.py,Tools/RE/find_urls.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/inspect_billing.py,Tools/RE/inspect_billing.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/search_cash_shop.py,Tools/RE/search_cash_shop.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/search_client_c.py,Tools/RE/search_client_c.py,Move,Group reverse engineering scripts in Tools/RE
+6,Tools/verify_targets.py,Tools/RE/verify_targets.py,Move,Group reverse engineering scripts in Tools/RE
+6,Synaptix_Release/Client/SpriteImage,content/client/SpriteImage,Move,Client UI assets
+6,Synaptix_Release/Client/Synaptix/Fonts,content/client/Synaptix/Fonts,Move,Client UI fonts
+6,Synaptix_Release/Client/Synaptix/Launcher,content/client/Synaptix/Launcher,Move,Client launcher configuration
+6,Synaptix_Release/Server/Synaptix/Config,content/server/Synaptix/Config,Move,Server Lua configs
+6,Synaptix_Release/Server/Synaptix/Database,content/server/Synaptix/Database,Move,Server SQL schemas
+6,Synaptix_Release/Server/Synaptix/Mods,content/server/Synaptix/Mods,Move,Server Lua mods
+6,Synaptix_Release/Server/Synaptix/System,content/server/Synaptix/System,Move,Server system scripts
+6,Synaptix_Release/Server/Synaptix/SDK,content/server/Synaptix/SDK,Move,Server user wrapper SDK
+6,Synaptix_Release/Client/RF_Online.bin,prebuilt/client/RF_Online.bin,Move,Prebuilt client executable
+6,Synaptix_Release/Server/AntiCpXSvr.dll,prebuilt/server/AntiCpXSvr.dll,Move,Prebuilt server security module
+6,Synaptix_Release/Server/aop_zone_extender.dll,prebuilt/server/aop_zone_extender.dll,Move,Prebuilt zone extender module
+6,Synaptix_Release/Server/ZoneServer_Regular_1_0_x64.exe,prebuilt/server/ZoneServer_Regular_1_0_x64.exe,Move,Prebuilt server core executable
+6,Synaptix_Release/Server/Synaptix/Bin/lua51.dll,prebuilt/server/Synaptix/Bin/lua51.dll,Move,Prebuilt LuaJIT 64-bit runtime
+6,Synaptix_Release/Server/Synaptix/Bin/mime.dll,prebuilt/server/Synaptix/Bin/mime.dll,Move,Prebuilt Lua MIME module
+6,Synaptix_Release/Server/Synaptix/Bin/mime.lua,prebuilt/server/Synaptix/Bin/mime.lua,Move,Prebuilt Lua MIME script
+6,Synaptix_Release/Server/Synaptix/Bin/socket.lua,prebuilt/server/Synaptix/Bin/socket.lua,Move,Prebuilt LuaSocket script
+6,Synaptix_Release/Server/Synaptix/Bin/ltn12.lua,prebuilt/server/Synaptix/Bin/ltn12.lua,Move,Prebuilt Lua LTN12 script
+6,Synaptix_Release/Server/Synaptix/Bin/url.lua,prebuilt/server/Synaptix/Bin/url.lua,Move,Prebuilt Lua URL script
+6,Synaptix_Release/Server/Synaptix/Bin/socket,prebuilt/server/Synaptix/Bin/socket,Move,Prebuilt socket C binaries
+6,Synaptix_Release/Server/Synaptix/Bin/luasql,prebuilt/server/Synaptix/Bin/luasql,Move,Prebuilt luasql C binaries
+6,_backup.bat,,Deleted,Removed legacy forwarder script in favor of backup.bat
+6,_build.bat,,Deleted,Removed legacy forwarder script in favor of build.bat

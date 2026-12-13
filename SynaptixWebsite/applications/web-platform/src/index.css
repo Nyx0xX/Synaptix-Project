@@ -1,0 +1,24 @@
+@import './ether-shell.css';
+
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --rfo-bg-abyss: #04070d;
+  --rfo-bg-surface: #070c15;
+  --rfo-bg-elevated: #0b1220;
+  --rfo-text-primary: #eef5fd;
+  --rfo-text-secondary: #cfdeef;
+  --rfo-text-muted: #7f93ab;
+  --rfo-accent-gold: #d8b065;
+  --rfo-accent-secondary: #8fc9ea;
+  --rfo-accent-faction: #a98fd4;
+  --rfo-border-hairline: rgba(207, 222, 239, 0.12);
+  --rfo-border-strong: rgba(216, 176, 101, 0.36);
+  --rfo-status-success: #4ea885;
+  --rfo-status-warning: #d8b065;
+  --rfo-status-danger: #c95a5a;
+  --rfo-font-display: 'Cinzel', Georgia, serif;
+  --rfo-font-serif: 'Cormorant Garamond', Georgia, serif;
+  --rfo-font-sans: 'Space Grotesk', system-ui, sans-serif;
+}

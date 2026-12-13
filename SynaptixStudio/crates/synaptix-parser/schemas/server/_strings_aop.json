@@ -1,0 +1,116 @@
+{
+ "name": "Server strings (AoP)",
+ "files": [
+  "amuletitem_str.dat",
+  "animusitem_str.dat",
+  "battledungeonitem_str.dat",
+  "boxitem_str.dat",
+  "bulletitemeffect_str.dat",
+  "bulletitem_str.dat",
+  "classskill_str.dat",
+  "class_str.dat",
+  "couponitem_str.dat",
+  "eventitem_str.dat",
+  "firecracker_str.dat",
+  "faceitem_str.dat",
+  "force_str.dat",
+  "gauntletitem_str.dat",
+  "guardtoweritem_str.dat",
+  "helmetitem_str.dat",
+  "loweritem_str.dat",
+  "mapitem_str.dat",
+  "maketoolitem_str.dat",
+  "monstercharacter_str.dat",
+  "npclinkitem_str.dat",
+  "npcharacter_str.dat",
+  "oreitem_str.dat",
+  "playercharacter_str.dat",
+  "potionitemeffect_str.dat",
+  "potionitem_str.dat",
+  "questitem_str.dat",
+  "radaritem_str.dat",
+  "recoveryitem_str.dat",
+  "resourceitem_str.dat",
+  "shoeitem_str.dat",
+  "siegekititem_str.dat",
+  "skill_str.dat",
+  "storelist_str.dat",
+  "townitem_str.dat",
+  "ticketitem_str.dat",
+  "trapitem_str.dat",
+  "unmannedminer_str.dat",
+  "unitarms_str.dat",
+  "unitback_str.dat",
+  "unitbullet_str.dat",
+  "unithead_str.dat",
+  "unitlower_str.dat",
+  "unitshoulder_str.dat",
+  "unitupper_str.dat",
+  "unitkeyitem_str.dat",
+  "upperitem_str.dat",
+  "weaponitem_str.dat",
+  "batteryitem_str.dat",
+  "bagitem_str.dat",
+  "bootyitem_str.dat",
+  "cloakitem_str.dat",
+  "forceitem_str.dat",
+  "ringitem_str.dat",
+  "shielditem_str.dat",
+  "checkpotioneffect_str.dat",
+  "*-[portal]_str.dat",
+  "*-portal_str.dat",
+  "*-[potal]_str.dat"
+ ],
+ "layout": "server",
+ "tables": [
+  {
+   "key": 0,
+   "name": "Strings",
+   "indexed": true,
+   "source": "AoP *_str.dat: index + Code + 9 name columns (row 644 B)",
+   "fields": [
+    [
+     "Code",
+     "string[64]"
+    ],
+    [
+     "Text1",
+     "string[64]"
+    ],
+    [
+     "Text2",
+     "string[64]"
+    ],
+    [
+     "Text3",
+     "string[64]"
+    ],
+    [
+     "Text4",
+     "string[64]"
+    ],
+    [
+     "Text5",
+     "string[64]"
+    ],
+    [
+     "Text6",
+     "string[64]"
+    ],
+    [
+     "Text7",
+     "string[64]"
+    ],
+    [
+     "Text8",
+     "string[64]"
+    ],
+    [
+     "Text9",
+     "string[64]"
+    ]
+   ]
+  }
+ ],
+ "priority": 2
+}
