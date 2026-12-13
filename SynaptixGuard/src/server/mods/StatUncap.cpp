@@ -5,9 +5,13 @@
 #include "core/Globals.h"
 #include "MinHook.h"
 #include <windows.h>
+#include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <mutex>
 
 extern lua_State *L_Main;
+extern std::recursive_mutex g_LuaMutex;
 
 namespace SynaptixStatUncap {
 
@@ -29,7 +33,14 @@ static bool SendToClient(uint16_t wClientIndex, const uint8_t byType[2], const v
     return true;
 }
 
-uint32_t GetStatCap(const char* key, uint32_t defaultCap) {
+static std::atomic<uint32_t> g_CachedMaxHP{2000000000};
+static std::atomic<uint32_t> g_CachedMaxFP{2000000000};
+static std::atomic<uint32_t> g_CachedMaxSP{2000000000};
+static std::atomic<uint32_t> g_CachedMaxDP{2000000000};
+static std::atomic<uint32_t> g_CachedMaxHit{2000000000};
+
+static uint32_t ReadStatCapFromLua(const char* key, uint32_t defaultCap) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
     if (!L_Main) return defaultCap;
 
     uint32_t result = defaultCap;
@@ -43,6 +54,24 @@ uint32_t GetStatCap(const char* key, uint32_t defaultCap) {
     }
     lua_pop(L_Main, 1);
     return result;
+}
+
+static void RefreshStatCaps() {
+    g_CachedMaxHP.store(ReadStatCapFromLua("MaxHP", 2000000000), std::memory_order_relaxed);
+    g_CachedMaxFP.store(ReadStatCapFromLua("MaxFP", 2000000000), std::memory_order_relaxed);
+    g_CachedMaxSP.store(ReadStatCapFromLua("MaxSP", 2000000000), std::memory_order_relaxed);
+    g_CachedMaxDP.store(ReadStatCapFromLua("MaxDP", 2000000000), std::memory_order_relaxed);
+    g_CachedMaxHit.store(ReadStatCapFromLua("MaxSingleHitDamage", 2000000000), std::memory_order_relaxed);
+}
+
+uint32_t GetStatCap(const char* key, uint32_t defaultCap) {
+    if (!key) return defaultCap;
+    if (strcmp(key, "MaxHP") == 0) return g_CachedMaxHP.load(std::memory_order_relaxed);
+    if (strcmp(key, "MaxFP") == 0) return g_CachedMaxFP.load(std::memory_order_relaxed);
+    if (strcmp(key, "MaxSP") == 0) return g_CachedMaxSP.load(std::memory_order_relaxed);
+    if (strcmp(key, "MaxDP") == 0) return g_CachedMaxDP.load(std::memory_order_relaxed);
+    if (strcmp(key, "MaxSingleHitDamage") == 0) return g_CachedMaxHit.load(std::memory_order_relaxed);
+    return ReadStatCapFromLua(key, defaultCap);
 }
 
 // ============================================================================
@@ -478,6 +507,7 @@ static void __fastcall hkSendMsg_AttackResult_SelfDestruction(void *thisPtr, voi
 void Install() {
     g_BaseExe = (uintptr_t)GetModuleHandle(NULL);
     if (!g_BaseExe) return;
+    RefreshStatCaps();
 
     // Phase 1 Detours
     if (MH_CreateHook((LPVOID)(g_BaseExe + RVA::SendMsg_Recover), (LPVOID)&hkSendMsg_Recover, (LPVOID*)&g_origSendMsg_Recover) == MH_OK) {

@@ -201,28 +201,36 @@ static char __fastcall hkAnalysisServerPacket(void *thisPtr, void * /*edx*/, con
 
     if (byType0 == 5) {
         if (byType1 == 7) { // [5,7] Normal Attack
-            uint8_t byListNum = pMsgBody[10];
-            uint16_t expected32 = (uint16_t)(sizeof(_attack_gen_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4);
-            if (wSize == expected32) {
-                g_currentPacketStride = 14;
+            if (wSize >= 4 + sizeof(_attack_gen_result_zocl_header_32)) {
+                uint8_t byListNum = pMsgBody[10];
+                size_t expected32 = sizeof(_attack_gen_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4;
+                if (wSize == expected32) {
+                    g_currentPacketStride = 14;
+                }
             }
         } else if (byType1 == 8) { // [5,8] Skill Attack
-            uint8_t byListNum = pMsgBody[18];
-            uint16_t expected32 = (uint16_t)(sizeof(_attack_skill_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4);
-            if (wSize == expected32) {
-                g_currentPacketStride = 14;
+            if (wSize >= 4 + sizeof(_attack_skill_result_zocl_header_32)) {
+                uint8_t byListNum = pMsgBody[18];
+                size_t expected32 = sizeof(_attack_skill_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4;
+                if (wSize == expected32) {
+                    g_currentPacketStride = 14;
+                }
             }
         } else if (byType1 == 9) { // [5,9] Force Attack
-            uint8_t byListNum = pMsgBody[14];
-            uint16_t expected32 = (uint16_t)(sizeof(_attack_force_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4);
-            if (wSize == expected32) {
-                g_currentPacketStride = 14;
+            if (wSize >= 4 + sizeof(_attack_force_result_zocl_header_32)) {
+                uint8_t byListNum = pMsgBody[14];
+                size_t expected32 = sizeof(_attack_force_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4;
+                if (wSize == expected32) {
+                    g_currentPacketStride = 14;
+                }
             }
         } else if (byType1 == 25) { // [5,25] Self-Destruct Attack
-            uint8_t byListNum = pMsgBody[9];
-            uint16_t expected32 = (uint16_t)(sizeof(_attack_selfdestruct_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4);
-            if (wSize == expected32) {
-                g_currentPacketStride = 14;
+            if (wSize >= 4 + sizeof(_attack_selfdestruct_result_zocl_header_32)) {
+                uint8_t byListNum = pMsgBody[9];
+                size_t expected32 = sizeof(_attack_selfdestruct_result_zocl_header_32) + byListNum * sizeof(_attack_dam_list_t_32) + 4;
+                if (wSize == expected32) {
+                    g_currentPacketStride = 14;
+                }
             }
         }
     }
@@ -275,6 +283,9 @@ static int __fastcall hkSub582570(void *thisPtr, void * /*edx*/, unsigned char b
 
         // 2. Setup internal target slot via sub_582360
         uint8_t currentCount = *(uint8_t*)((char*)thisPtr + 44);
+        if (currentCount >= 32) {
+            break;
+        }
         char *pSlot = (char*)thisPtr + 48 + 24 * currentCount;
         typedef void*(__thiscall *t_Sub582360)(void*, uint8_t, uint32_t);
         ((t_Sub582360)0x00582360)(pSlot, byDstID, dwDstSerial);
@@ -289,9 +300,9 @@ static int __fastcall hkSub582570(void *thisPtr, void * /*edx*/, unsigned char b
 
         // 3. Active weapon proc damage (offset 64 & 68)
         if (*(uint32_t*)((char*)thisPtr + 828) == 1) {
-            *(uint32_t*)((char*)thisPtr + 64 + 24 * i) = bActive;
+            *(uint32_t*)((char*)thisPtr + 64 + 24 * currentCount) = bActive;
             if (bActive == 1 && dwActiveDamage > 0) {
-                *(uint32_t*)((char*)thisPtr + 68 + 24 * i) = dwActiveDamage;
+                *(uint32_t*)((char*)thisPtr + 68 + 24 * currentCount) = dwActiveDamage;
             }
         }
     }

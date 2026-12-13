@@ -7,8 +7,11 @@
 #include "MinHook.h"
 #include <cstdio>
 #include <iostream>
+#include <mutex>
 #include <vector>
 #include <ctime>
+
+extern std::recursive_mutex g_LuaMutex;
 
 using namespace Synaptix;
 
@@ -52,6 +55,7 @@ constexpr size_t STRIDE_SFCONT_RECORD = 0x30;
 
 // Internal Helpers
 void DispatchPersistence(void* pPlayer, const char* action) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
     if (!LuaManager::GetState()) return;
     lua_State* L = LuaManager::GetState();
     lua_getglobal(L, "Synaptix_Hook_Dispatch");
@@ -248,6 +252,7 @@ bool SynaptixContEffect::AddBuff(void* pPlayer, unsigned char byContCode, unsign
 }
 
 bool SynaptixContEffect::RemoveBuff(void* pPlayer, unsigned char byContCode, unsigned short wListIndex) {
+    if (wListIndex >= 5) return false;
     auto it = g_ShadowMap.find(pPlayer);
     if (it == g_ShadowMap.end()) return false;
 
@@ -292,7 +297,9 @@ void SynaptixContEffect::ApplyShadowEffect(void* pPlayer, ShadowBuff* pBuff, boo
         _cont_param_list* p = &pfEffectValue[i];
         if (p->m_nContParamCode == -1) break;
         int mode = bApply ? 1 : 0;
-        float val = p->m_fContValue[pBuff->m_byLv > 0 ? pBuff->m_byLv - 1 : 0];
+        int lvIdx = (pBuff->m_byLv > 0) ? (int)(pBuff->m_byLv - 1) : 0;
+        if (lvIdx > 6) lvIdx = 6;
+        float val = p->m_fContValue[lvIdx];
         if (p->m_nContParamCode == 0) fnSetEff_Rate(pEP, p->m_nContParamIndex, val, mode);
         else if (p->m_nContParamCode == 1) fnSetEff_Plus(pEP, p->m_nContParamIndex, val, mode);
         else if (p->m_nContParamCode == 2) fnSetEff_State(pEP, p->m_nContParamIndex, mode);

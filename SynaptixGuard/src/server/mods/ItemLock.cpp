@@ -2240,6 +2240,18 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
 
         // 5. Custom Item Lock Action Request [85, 17]
         if (isCustomReq) {
+            {
+                static std::unordered_map<uint32_t, uint64_t> g_LastCustomReqTick;
+                constexpr uint64_t kCustomReqCooldownMs = 500;
+                uint64_t nowMs = GetTickCount64();
+                std::lock_guard<std::recursive_mutex> lock(g_LockMutex);
+                auto itCooldown = g_LastCustomReqTick.find(charSerial);
+                if (itCooldown != g_LastCustomReqTick.end() &&
+                    (nowMs - itCooldown->second) < kCustomReqCooldownMs) {
+                    return true; // Rate-limited: swallow packet without hitting ODBC
+                }
+                g_LastCustomReqTick[charSerial] = nowMs;
+            }
             if (!pMsg || !HasPayloadSize(payloadBytes, sizeof(uint8_t))) return true;
             uint8_t rawSubOp = *reinterpret_cast<const uint8_t*>(pMsg);
             auto subOp = static_cast<ItemLockProtocol::SubOpcode>(rawSubOp);

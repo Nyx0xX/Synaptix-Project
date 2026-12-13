@@ -61,7 +61,11 @@ extern "C" {
 void __cdecl _invalid_parameter(const wchar_t *expression,
                                 const wchar_t *function, const wchar_t *file,
                                 unsigned int line, uintptr_t pReserved) {
-  // Do nothing in release mode
+  (void)expression;
+  (void)function;
+  (void)file;
+  (void)pReserved;
+  printf("[Synaptix] CRT _invalid_parameter invoked (line %u)\n", line);
 }
 
 // Stub for __imp__CrtDbgReport

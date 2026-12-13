@@ -15,7 +15,8 @@ function Logic.GetConnection()
     local conn, err = env:connect(db.DSN, db.User, db.Pass)
     if not conn then
         print("[Synaptix::ContEffect] ERROR: Could not connect to Database (" .. db.DSN .. "): " .. tostring(err))
-        return nil, env
+        if env then pcall(function() env:close() end) end
+        return nil, nil
     end
     return conn, env
 end
@@ -38,12 +39,17 @@ end
 -- [EVENT: ON_LOGIN]
 function Logic.OnLogin(player)
     local serial = player:GetSerial()
-    local conn = Logic.GetConnection()
+    local conn, env = Logic.GetConnection()
     if not conn then return end
 
     -- Fetch horizontal row
     local query = string.format("SELECT * FROM tbl_Synaptix_DB_ModContEffect WHERE Serial = %d", serial)
     local cur = conn:execute(query)
+    if not cur then
+        pcall(function() conn:close() end)
+        if env then pcall(function() env:close() end) end
+        return
+    end
     local row = cur:fetch({}, "a")
     
     if row then
@@ -67,14 +73,15 @@ function Logic.OnLogin(player)
         end
     end
 
-    cur:close()
-    conn:close()
+    pcall(function() cur:close() end)
+    pcall(function() conn:close() end)
+    if env then pcall(function() env:close() end) end
 end
 
 -- [EVENT: ON_LOGOUT]
 function Logic.OnLogout(player)
     local serial = player:GetSerial()
-    local conn = Logic.GetConnection()
+    local conn, env = Logic.GetConnection()
     if not conn then return end
 
     -- Fetch current shadow buffs from Native API
@@ -121,7 +128,8 @@ function Logic.OnLogout(player)
     sets.DCF8, sets.DCF9, sets.DCF10, sets.DCF11, sets.DCF12)
 
     conn:execute(query)
-    conn:close()
+    pcall(function() conn:close() end)
+    if env then pcall(function() env:close() end) end
 end
 
 -- [HOOK REGISTRATION]

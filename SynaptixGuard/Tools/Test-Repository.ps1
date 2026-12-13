@@ -48,8 +48,25 @@ if ($LASTEXITCODE -ne 0) {
 
 # Test 5: Verify binary exports
 Write-Host "`n[TEST 5] Checking binary export tables..." -ForegroundColor Yellow
-$dumpbin = "D:\Apps\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.42.34433\bin\Hostx64\x64\dumpbin.exe"
-if (Test-Path $dumpbin) {
+$dumpbin = $null
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (Test-Path $vswhere) {
+    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($vsPath) {
+        $foundDumpbin = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe") -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+        if ($foundDumpbin) { $dumpbin = $foundDumpbin }
+    }
+}
+if (-not $dumpbin) {
+    $cmdDumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    if ($cmdDumpbin) { $dumpbin = $cmdDumpbin }
+}
+if (-not $dumpbin) {
+    $fallbackDumpbin = "D:\Apps\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.42.34433\bin\Hostx64\x64\dumpbin.exe"
+    if (Test-Path $fallbackDumpbin) { $dumpbin = $fallbackDumpbin }
+}
+
+if ($dumpbin -and (Test-Path $dumpbin)) {
     $clientDll = Join-Path $repoRoot "build\bin\Synaptix.Client\Release_Win32\Synaptix.dll"
     $bootDll = Join-Path $repoRoot "build\bin\Synaptix.Boot\Release_x64\SynaptixBoot.dll"
     
@@ -63,7 +80,48 @@ if (Test-Path $dumpbin) {
         $failed = $true
     }
 } else {
-    Write-Host "  [SKIP] Dumpbin not found at static path." -ForegroundColor DarkGray
+    Write-Host "  [SKIP] Dumpbin not found via vswhere or fallback path." -ForegroundColor DarkGray
+}
+
+# Test 6: Run ClientTests.exe and ServerTests.exe when built
+Write-Host "`n[TEST 6] Running C++ unit tests (ClientTests.exe & ServerTests.exe)..." -ForegroundColor Yellow
+$projectRoot = Split-Path -Path $repoRoot -Parent
+$luaBinDir = Join-Path $projectRoot "RFO_AoP_415\Server\Zoneserver\RF_Bin\Synaptix\Bin"
+$vectorsPath = Join-Path $repoRoot "tests\ui\vectors.tsv"
+$clientTestsExe = Join-Path $repoRoot "build\bin\ClientTests\Release_Win32\ClientTests.exe"
+$serverTestsExe = Join-Path $repoRoot "build\bin\ServerTests\Release_x64\ServerTests.exe"
+
+$prevPath = $env:PATH
+try {
+    if (Test-Path $luaBinDir) {
+        $env:PATH = "$luaBinDir;$env:PATH"
+    }
+
+    if (Test-Path $clientTestsExe) {
+        & $clientTestsExe $vectorsPath $repoRoot
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  [FAIL] ClientTests.exe failed with exit code $LASTEXITCODE." -ForegroundColor Red
+            $failed = $true
+        } else {
+            Write-Host "  [PASS] ClientTests.exe passed." -ForegroundColor Green
+        }
+    } else {
+        Write-Host "  [SKIP] ClientTests.exe not built at $clientTestsExe." -ForegroundColor DarkGray
+    }
+
+    if (Test-Path $serverTestsExe) {
+        & $serverTestsExe $vectorsPath $repoRoot
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  [FAIL] ServerTests.exe failed with exit code $LASTEXITCODE." -ForegroundColor Red
+            $failed = $true
+        } else {
+            Write-Host "  [PASS] ServerTests.exe passed." -ForegroundColor Green
+        }
+    } else {
+        Write-Host "  [SKIP] ServerTests.exe not built at $serverTestsExe." -ForegroundColor DarkGray
+    }
+} finally {
+    $env:PATH = $prevPath
 }
 
 Write-Host "`n=========================================================" -ForegroundColor Cyan

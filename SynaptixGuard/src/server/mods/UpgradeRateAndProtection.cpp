@@ -186,12 +186,12 @@ static void LC() {
 // Scan storage list for an item matching targetTC/targetWI.
 // If consume=true, remove 1 from the stack and notify client.
 static bool ScanForItem(void *pP, void *lst, unsigned char targetTC,
-                        unsigned short targetWI, bool consume) {
-  if (!lst)
+                        unsigned short targetWI, bool consume, int maxSlots) {
+  if (!lst || maxSlots <= 0)
     return false;
   uintptr_t base = (uintptr_t)lst + 0x14;
   int emptyCount = 0;
-  for (int i = 0; emptyCount < 32; i++) {
+  for (int i = 0; i < maxSlots && emptyCount < 32; i++) {
     uintptr_t entry = base + i * 0x32;
     unsigned char load = *(unsigned char *)entry;
     if (!load) {
@@ -230,6 +230,17 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   unsigned char sc = *(unsigned char *)pU;
   unsigned short si = *(unsigned short *)((uintptr_t)pU + 1);
 
+  if (sc > 1) {
+    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    return;
+  }
+
+  int maxSlots = (sc == 0) ? 100 : 16;
+  if (si >= maxSlots) {
+    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    return;
+  }
+
   void **sb = (void **)((uintptr_t)pP + 0x4CF0);
   void *lst = sb[sc];
   if (!lst) {
@@ -250,8 +261,32 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
 
   int gr = fGG(tc, wi);
   unsigned char ul = fGL(lv);
+  if (!pTo || !pT || ul >= 7 || jN > 4) {
+    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    return;
+  }
+
+  void *inv = (void *)((uintptr_t)pP + 0x80B);
+  unsigned short ts = *(unsigned short *)((uintptr_t)pT + 1);
+  void *talik = fGS(inv, ts);
+  if (!talik) {
+    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    return;
+  }
+  for (unsigned char i = 0; i < jN; i++) {
+    if (!pJ) {
+      g_Orig(pP, pT, pTo, pU, jN, pJ);
+      return;
+    }
+    unsigned short js = *(unsigned short *)((uintptr_t)pJ + i * 4 + 1);
+    if (!fGS(inv, js)) {
+      g_Orig(pP, pT, pTo, pU, jN, pJ);
+      return;
+    }
+  }
+
   int g = (gr < 0) ? 0 : (gr >= 11) ? 10 : gr;
-  int l = (ul >= 7) ? 6 : (int)ul;
+  int l = (int)ul;
 
   float sp = gS[g][l];
   if (sp < 0)
@@ -263,8 +298,6 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   if (up < 0)
     up = 0.0f;
 
-  void *inv = (void *)((uintptr_t)pP + 0x80B);
-
   if ((rand() % 100) < (int)sp) {
     // SUCCESS: cheat flag → call original
     unsigned char *pch = (unsigned char *)((uintptr_t)pP + 0xB8F0);
@@ -274,14 +307,8 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
     *pch = old;
   } else {
     // FAILURE: consume talik + jewels, then handle destroy/downgrade
-    if (pT) {
-      unsigned short ts = *(unsigned short *)((uintptr_t)pT + 1);
-      void *talik = fGS(inv, ts);
-      if (talik) {
-        unsigned char tsdx = *(unsigned char *)((uintptr_t)talik + 0x31);
-        fEA(pP, 0, tsdx, -1, 0, 0);
-      }
-    }
+    unsigned char tsdx = *(unsigned char *)((uintptr_t)talik + 0x31);
+    fEA(pP, 0, tsdx, -1, 0, 0);
     for (unsigned char i = 0; i < jN && i < 4; i++) {
       unsigned short js = *(unsigned short *)((uintptr_t)pJ + i * 4 + 1);
       void *jewel = fGS(inv, js);
@@ -297,7 +324,7 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
     if (roll < (int)dp) {
       // DESTROY path
       if (gPrtEnabled && gPrtD &&
-          ScanForItem(pP, lst, gPrtDTC, gPrtDWI, gConsumeItem)) {
+          ScanForItem(pP, lst, gPrtDTC, gPrtDWI, gConsumeItem, maxSlots)) {
         err = 100; // protected
       } else {
         fED(pP, sc, sdx, 0, 1, "UpgradeRate");
@@ -306,7 +333,7 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
     } else if (roll < (int)(dp + up)) {
       // DOWNGRADE path
       bool prot = gPrtEnabled && gPrtU &&
-                  ScanForItem(pP, lst, gPrtUTC, gPrtUWI, gConsumeItem);
+                  ScanForItem(pP, lst, gPrtUTC, gPrtUWI, gConsumeItem, maxSlots);
       if (prot || ul == 0) {
         err = 100; // protected or can't downgrade +0
       } else {

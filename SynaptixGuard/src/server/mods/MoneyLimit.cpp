@@ -1,4 +1,6 @@
 ﻿#include <Windows.h>
+#include <atomic>
+#include <mutex>
 #include <stdio.h>
 #include "mods/MoneyLimit.h"
 #include "addresses/RVA.h"
@@ -8,6 +10,10 @@
 
 // Globals from SynaptixCore/Hooks
 extern lua_State *L_Main;
+extern std::recursive_mutex g_LuaMutex;
+
+static std::atomic<unsigned int> g_CachedMaxDalant{2000000000};
+static std::atomic<unsigned int> g_CachedMaxGold{500000};
 
 // Function signatures from pseudo-code verified by user
 // bool __fastcall CanAddMoneyForMaxLimMoney(unsigned __int64 ui64AddMoney, unsigned __int64 ui64HasMoney)
@@ -18,6 +24,7 @@ tCanAddMoney fpCanAddGold = nullptr;
 
 // Helper to get limit from Lua config
 static unsigned int GetLimitFromLua(const char* field, unsigned int nativeDefault) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
     if (!L_Main) return nativeDefault;
 
     unsigned int result = nativeDefault;
@@ -36,9 +43,14 @@ static unsigned int GetLimitFromLua(const char* field, unsigned int nativeDefaul
     return result;
 }
 
-// Detour implementation: Check against Lua Config
+static void RefreshMoneyCaps() {
+    g_CachedMaxDalant.store(GetLimitFromLua("MaxDalant", 2000000000), std::memory_order_relaxed);
+    g_CachedMaxGold.store(GetLimitFromLua("MaxGold", 500000), std::memory_order_relaxed);
+}
+
+// Detour implementation: Check against cached Lua Config
 bool __fastcall hkCanAddMoney(unsigned __int64 ui64Add, unsigned __int64 ui64Has) {
-    unsigned int limit = GetLimitFromLua("MaxDalant", 2000000000);
+    unsigned int limit = g_CachedMaxDalant.load(std::memory_order_relaxed);
     
     if (ui64Add > (unsigned __int64)limit) return false;
     if (ui64Has <= (unsigned __int64)limit) {
@@ -48,7 +60,7 @@ bool __fastcall hkCanAddMoney(unsigned __int64 ui64Add, unsigned __int64 ui64Has
 }
 
 bool __fastcall hkCanAddGold(unsigned __int64 ui64Add, unsigned __int64 ui64Has) {
-    unsigned int limit = GetLimitFromLua("MaxGold", 500000);
+    unsigned int limit = g_CachedMaxGold.load(std::memory_order_relaxed);
 
     if (ui64Add > (unsigned __int64)limit) return false;
     if (ui64Has <= (unsigned __int64)limit) {
@@ -147,8 +159,9 @@ void SynaptixMoneyLimit::Install() {
     
     // 2. The Hacker Way: Dynamic Assembly Byte-Patching
     // We scan the specific RVA regions for the hardcoded 2B and 500K clamps and overwrite them!
-    unsigned int maxDalant = GetLimitFromLua("MaxDalant", 2000000000);
-    unsigned int maxGold = GetLimitFromLua("MaxGold", 500000);
+    RefreshMoneyCaps();
+    unsigned int maxDalant = g_CachedMaxDalant.load(std::memory_order_relaxed);
+    unsigned int maxGold = g_CachedMaxGold.load(std::memory_order_relaxed);
 
 
     

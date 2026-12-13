@@ -50,11 +50,13 @@ static tIsBossMonster oIsBossMonster = nullptr;
 static tGetPtrFromItemInfo oGetPtrFromItemInfo = nullptr;
 
 // Offsets verified from IDA Local Types (ZoneServer PDB)
+constexpr uintptr_t OFFSET_m_dwObjSerial = 0x14;
 constexpr uintptr_t OFFSET_m_bCorpse = 0x20;
 constexpr uintptr_t OFFSET_m_fCurPos = 0x28;
 constexpr uintptr_t OFFSET_m_pCurMap = 0x58; // CGameObject::m_pCurMap
 constexpr uintptr_t OFFSET_m_nMapIndex = 0x0C; // CMapData::m_nMapIndex
 constexpr uintptr_t OFFSET_ItemBox_m_fCurPos = 0x28;
+constexpr uintptr_t OFFSET_ItemBox_m_dwOwnerSerial = 0xC0;
 constexpr uintptr_t OFFSET_EP = 0x708;
 constexpr uintptr_t OFFSET_m_pPartyMgr = 0x798;
 constexpr uintptr_t OFFSET_m_Param = 0x7A0;
@@ -69,9 +71,9 @@ constexpr uintptr_t SCON_DUR = 0x05;
 constexpr uintptr_t SCON_SERIAL = 0x11;
 
 #define MAX_BOXES 64
-static CItemBox *g_BoxQueue[MAX_BOXES];
-static int g_nBoxCount = 0;
-static CPlayer *g_ActiveOwner = nullptr;
+static thread_local CItemBox *g_BoxQueue[MAX_BOXES];
+static thread_local int g_nBoxCount = 0;
+static thread_local CPlayer *g_ActiveOwner = nullptr;
 
 struct AutoLootConfig {
   bool Enabled, RequireJade, NoParty, NeedFreeSlot;
@@ -322,9 +324,15 @@ static unsigned short FindStackSerial(CPlayer *pOwner, void *pBox) {
 static void FlushBoxQueue(CPlayer *pOwner) {
   if (g_nBoxCount == 0 || !pOwner || !oTakeGroundingItem)
     return;
+  unsigned int ownerSerial =
+      *(unsigned int *)((uintptr_t)pOwner + OFFSET_m_dwObjSerial);
   for (int i = 0; i < g_nBoxCount; i++) {
     CItemBox *pBox = g_BoxQueue[i];
     if (!pBox)
+      continue;
+    unsigned int boxOwnerSerial =
+        *(unsigned int *)((uintptr_t)pBox + OFFSET_ItemBox_m_dwOwnerSerial);
+    if (boxOwnerSerial != ownerSerial && boxOwnerSerial != 0xFFFFFFFF)
       continue;
     unsigned short ws = FindStackSerial(pOwner, pBox);
     DWORD now = GetTickCount();
@@ -393,8 +401,15 @@ char __fastcall hkItemBoxCreate(void *pBox, void *pParam, bool bHide) {
   char r = oItemBoxCreate(pBox, pParam, bHide);
   if (!r)
     return 0;
-  if (g_ActiveOwner && g_nBoxCount < MAX_BOXES)
-    g_BoxQueue[g_nBoxCount++] = (CItemBox *)pBox;
+  if (g_ActiveOwner && g_nBoxCount < MAX_BOXES) {
+    unsigned int ownerSerial =
+        *(unsigned int *)((uintptr_t)g_ActiveOwner + OFFSET_m_dwObjSerial);
+    unsigned int boxOwnerSerial =
+        *(unsigned int *)((uintptr_t)pBox + OFFSET_ItemBox_m_dwOwnerSerial);
+    if (boxOwnerSerial == ownerSerial || boxOwnerSerial == 0xFFFFFFFF) {
+      g_BoxQueue[g_nBoxCount++] = (CItemBox *)pBox;
+    }
+  }
   return 1;
 }
 

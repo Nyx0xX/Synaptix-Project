@@ -2,6 +2,7 @@ use core::arch::x86_64::{
     __m128i, _mm_aesenc_si128, _mm_aesenclast_si128, _mm_loadu_si128, _mm_setzero_si128,
     _mm_storeu_si128, _mm_xor_si128,
 };
+use core::ptr;
 use std::cell::RefCell;
 
 pub const MAX_ENCRYPT_PLAIN: usize = 19984;
@@ -16,7 +17,7 @@ pub fn cpu_has_aesni() -> bool {
 struct CachedAesSchedule {
     aes_key_ptr: usize,
     rounds: u32,
-    tag_words: [u32; 4],
+    raw_rd_key: [u32; 60],
     round_keys: [__m128i; 15],
 }
 
@@ -26,7 +27,7 @@ impl Default for CachedAesSchedule {
             Self {
                 aes_key_ptr: 0,
                 rounds: 0,
-                tag_words: [0; 4],
+                raw_rd_key: [0; 60],
                 round_keys: [_mm_setzero_si128(); 15],
             }
         }
@@ -37,30 +38,54 @@ thread_local! {
     static TLS_KEY_CACHE: RefCell<CachedAesSchedule> = RefCell::new(CachedAesSchedule::default());
 }
 
-/// Converts OpenSSL-format big-endian `AES_KEY::rd_key` words into little-endian
+/// Loads and caches OpenSSL-format big-endian `AES_KEY::rd_key` words as little-endian
 /// AES-NI `__m128i` round keys, matching `ZoneServer`'s `AES_encrypt` layout.
 #[target_feature(enable = "aes,sse2")]
-unsafe fn load_schedule_uncached(aes_key_ptr: *const u8) -> Option<(u32, [__m128i; 15])> {
-    let rd_key_ptr = aes_key_ptr as *const u32;
-    let rounds = *(aes_key_ptr.add(60 * 4) as *const i32);
+unsafe fn get_or_load_schedule(aes_key_ptr: *const u8) -> Option<(u32, [__m128i; 15])> {
+    if aes_key_ptr.is_null() {
+        return None;
+    }
+
+    let rounds = ptr::read_unaligned(aes_key_ptr.add(60 * 4) as *const i32);
     if rounds != 10 && rounds != 12 && rounds != 14 {
         return None;
     }
 
     let rounds_u = rounds as u32;
-    let mut rks = [_mm_setzero_si128(); 15];
-    for r in 0..=(rounds_u as usize) {
-        let base = r * 4;
-        let words: [u32; 4] = [
-            (*rd_key_ptr.add(base)).swap_bytes(),
-            (*rd_key_ptr.add(base + 1)).swap_bytes(),
-            (*rd_key_ptr.add(base + 2)).swap_bytes(),
-            (*rd_key_ptr.add(base + 3)).swap_bytes(),
-        ];
-        rks[r] = _mm_loadu_si128(words.as_ptr() as *const __m128i);
+    let word_count = (rounds_u as usize + 1) * 4;
+    let rd_key_ptr = aes_key_ptr as *const u32;
+    let mut raw_words = [0u32; 60];
+    for i in 0..word_count {
+        raw_words[i] = ptr::read_unaligned(rd_key_ptr.add(i));
     }
 
-    Some((rounds_u, rks))
+    TLS_KEY_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        if cache.aes_key_ptr == aes_key_ptr as usize
+            && cache.rounds == rounds_u
+            && cache.raw_rd_key[..word_count] == raw_words[..word_count]
+        {
+            return Some((cache.rounds, cache.round_keys));
+        }
+
+        let mut rks = [_mm_setzero_si128(); 15];
+        for r in 0..=(rounds_u as usize) {
+            let base = r * 4;
+            let words: [u32; 4] = [
+                raw_words[base].swap_bytes(),
+                raw_words[base + 1].swap_bytes(),
+                raw_words[base + 2].swap_bytes(),
+                raw_words[base + 3].swap_bytes(),
+            ];
+            rks[r] = _mm_loadu_si128(words.as_ptr() as *const __m128i);
+        }
+
+        cache.aes_key_ptr = aes_key_ptr as usize;
+        cache.rounds = rounds_u;
+        cache.raw_rd_key = raw_words;
+        cache.round_keys = rks;
+        Some((rounds_u, rks))
+    })
 }
 
 #[target_feature(enable = "aes,sse2")]
@@ -104,27 +129,7 @@ pub unsafe fn encrypt_raw_vcaes_aesni(
         return None;
     }
 
-    let rd_key_ptr = aes_key_ptr as *const u32;
-    let tag: [u32; 4] = [
-        *rd_key_ptr,
-        *rd_key_ptr.add(1),
-        *rd_key_ptr.add(2),
-        *rd_key_ptr.add(3),
-    ];
-
-    let (rounds, rks) = TLS_KEY_CACHE.with(|cell| {
-        let mut cache = cell.borrow_mut();
-        if cache.aes_key_ptr == aes_key_ptr as usize && cache.tag_words == tag && cache.rounds != 0
-        {
-            return Some((cache.rounds, cache.round_keys));
-        }
-        let loaded = load_schedule_uncached(aes_key_ptr)?;
-        cache.aes_key_ptr = aes_key_ptr as usize;
-        cache.rounds = loaded.0;
-        cache.tag_words = tag;
-        cache.round_keys = loaded.1;
-        Some(loaded)
-    })?;
+    let (rounds, rks) = get_or_load_schedule(aes_key_ptr)?;
 
     let mut iv = _mm_setzero_si128();
     let mut offset = 0usize;
@@ -165,6 +170,9 @@ pub unsafe fn build_encrypted_wire_frame(
     payload: &[u8],
     out_frame: *mut u8,
 ) -> Option<usize> {
+    if aes_key_ptr.is_null() {
+        return None;
+    }
     let plain_len = 4usize.checked_add(payload.len())?;
     if plain_len > MAX_ENCRYPT_PLAIN {
         return None;
@@ -178,27 +186,7 @@ pub unsafe fn build_encrypted_wire_frame(
         return None;
     }
 
-    let rd_key_ptr = aes_key_ptr as *const u32;
-    let tag: [u32; 4] = [
-        *rd_key_ptr,
-        *rd_key_ptr.add(1),
-        *rd_key_ptr.add(2),
-        *rd_key_ptr.add(3),
-    ];
-
-    let (rounds, rks) = TLS_KEY_CACHE.with(|cell| {
-        let mut cache = cell.borrow_mut();
-        if cache.aes_key_ptr == aes_key_ptr as usize && cache.tag_words == tag && cache.rounds != 0
-        {
-            return Some((cache.rounds, cache.round_keys));
-        }
-        let loaded = load_schedule_uncached(aes_key_ptr)?;
-        cache.aes_key_ptr = aes_key_ptr as usize;
-        cache.rounds = loaded.0;
-        cache.tag_words = tag;
-        cache.round_keys = loaded.1;
-        Some(loaded)
-    })?;
+    let (rounds, rks) = get_or_load_schedule(aes_key_ptr)?;
 
     // Write VCHeader { uint16_t encSize; uint8_t paddingSize; }
     let wire_le = (wire_size as u16).to_le_bytes();

@@ -45,6 +45,8 @@ t_Dmalloc fpDmalloc = nullptr;
 // TIDAK override operator new/delete (mencegah conflict dengan MFC)
 
 void *__fastcall Detour_Jmalloc(int size) {
+  if (size < 0)
+    return nullptr;
 #ifdef USE_MIMALLOC
   return mi_malloc((size_t)size);
 #else
@@ -53,16 +55,22 @@ void *__fastcall Detour_Jmalloc(int size) {
 }
 
 void __fastcall Detour_FreePointer(void *ptr) {
-  if (ptr) {
+  if (!ptr)
+    return;
 #ifdef USE_MIMALLOC
+  if (mi_is_in_heap_region(ptr)) {
     mi_free(ptr);
-#else
-    free(ptr);
-#endif
+  } else if (fpFreePointer) {
+    fpFreePointer(ptr);
   }
+#else
+  free(ptr);
+#endif
 }
 
 void *__fastcall Detour_Dmalloc(int size) {
+  if (size < 0)
+    return nullptr;
 #ifdef USE_MIMALLOC
   return mi_malloc((size_t)size);
 #else

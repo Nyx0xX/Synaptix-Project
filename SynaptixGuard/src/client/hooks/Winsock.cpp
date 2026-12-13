@@ -8,6 +8,7 @@
 #include "MinHook.h"
 #include <algorithm>
 #include <cstdio>
+#include <mutex>
 #include <vector>
 
 
@@ -21,9 +22,11 @@ namespace Winsock {
 // -------------------------------------------------------------
 bool g_bHandshakeSent = false;
 std::vector<SOCKET> g_AuthenticatedSockets; // Track sockets we've handshaked
+static std::mutex g_AuthSocketsMutex;
 
 // Helper: Check if socket is authenticated
 bool IsAuthenticated(SOCKET s) {
+  std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
   auto it = std::find(g_AuthenticatedSockets.begin(),
                       g_AuthenticatedSockets.end(), s);
   return it != g_AuthenticatedSockets.end();
@@ -94,7 +97,14 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
       bool bIsZone = (port >= 27000 && port <= 29000);
 
       if (bIsLogin || bIsZone) {
-        g_AuthenticatedSockets.push_back(s);
+        {
+          std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
+          if (std::find(g_AuthenticatedSockets.begin(),
+                        g_AuthenticatedSockets.end(), s) ==
+              g_AuthenticatedSockets.end()) {
+            g_AuthenticatedSockets.push_back(s);
+          }
+        }
 
         if (bIsZone)
           g_GameSocket = s;
@@ -163,7 +173,8 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
 // -------------------------------------------------------------
 
 int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
-  if (name->sa_family == AF_INET) {
+  if (name != nullptr && namelen >= static_cast<int>(sizeof(sockaddr_in)) &&
+      name->sa_family == AF_INET) {
     struct sockaddr_in *sin = (struct sockaddr_in *)name;
     int port = ntohs(sin->sin_port);
 
@@ -185,7 +196,14 @@ int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
         send(s, pkt, 8, 0);
       */
 
-      g_AuthenticatedSockets.push_back(s);
+      {
+        std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
+        if (std::find(g_AuthenticatedSockets.begin(),
+                      g_AuthenticatedSockets.end(), s) ==
+            g_AuthenticatedSockets.end()) {
+          g_AuthenticatedSockets.push_back(s);
+        }
+      }
 
       // Only Capture "Zone" as the Main Game Socket (for Features like Credits)
       // Login Server (10001) is temporary and doesn't need features.
@@ -233,7 +251,8 @@ int WSAAPI HookedRecv(SOCKET s, char *buf, int len, int flags) {
 int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
                             LPWSABUF lpCallerData, LPWSABUF lpCalleeData,
                             LPQOS lpSQOS, LPQOS lpGQOS) {
-  if (name->sa_family == AF_INET) {
+  if (name != nullptr && namelen >= static_cast<int>(sizeof(sockaddr_in)) &&
+      name->sa_family == AF_INET) {
     struct sockaddr_in *sin = (struct sockaddr_in *)name;
     int port = ntohs(sin->sin_port);
 
@@ -249,7 +268,14 @@ int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
         fpSend(s, pkt, 8, 0);
       */
 
-      g_AuthenticatedSockets.push_back(s);
+      {
+        std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
+        if (std::find(g_AuthenticatedSockets.begin(),
+                      g_AuthenticatedSockets.end(), s) ==
+            g_AuthenticatedSockets.end()) {
+          g_AuthenticatedSockets.push_back(s);
+        }
+      }
 
       if (port >= 27000 && port <= 29000) {
         g_GameSocket = s;
@@ -322,10 +348,13 @@ int WSAAPI HookedClosesocket(SOCKET s) {
     g_bHookVerified = false;
   }
   // Remove from auth list
-  auto it = std::find(g_AuthenticatedSockets.begin(),
-                      g_AuthenticatedSockets.end(), s);
-  if (it != g_AuthenticatedSockets.end()) {
-    g_AuthenticatedSockets.erase(it);
+  {
+    std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
+    auto it = std::find(g_AuthenticatedSockets.begin(),
+                        g_AuthenticatedSockets.end(), s);
+    if (it != g_AuthenticatedSockets.end()) {
+      g_AuthenticatedSockets.erase(it);
+    }
   }
   return fpClosesocket(s);
 }

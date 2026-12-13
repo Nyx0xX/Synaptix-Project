@@ -18,7 +18,7 @@ SynaptixConfig.Database = {
     ServerIP = "127.0.0.1",
     Database = "RF_World",
     DSN = "RF_WORLD",
-    User = "rfrusworld",
-    Pass = "#rf%rusworld",
+    User = os.getenv("SYNAPTIX_MSSQL_USER") or "",
+    Pass = os.getenv("SYNAPTIX_MSSQL_PASS") or "",
     Driver = "ODBC Driver 18 for SQL Server" -- Ultra modern default (18/17)
 }

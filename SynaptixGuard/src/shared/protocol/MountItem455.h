@@ -238,12 +238,19 @@ inline void BuildServerCloak544FromMount204(const uint8_t src[kMountItem455RowSi
   writeI32(360, 1);                  // m_nEffState
   writeI32(364, 13);                 // m_nGASpd
 
-  const uint8_t effCount = (std::min<uint8_t>)(src[176], 4);
-  for (uint8_t e = 0; e < effCount; ++e) {
-    writeI32(408 + static_cast<size_t>(e) * 8,
-             static_cast<int32_t>(src[177 + e]));
-    memcpy(dst + 412 + static_cast<size_t>(e) * 8,
+  // Effects: RF 4.55 MountItem stores a flag at +176 (1=none, 2=active), not an
+  // effect count. Iterate all 4 effect slots and compact non-zero entries into
+  // server offsets 408..439 (matching ConvertMount204ToCloak244Proxy).
+  uint8_t outEffCount = 0;
+  for (uint8_t e = 0; e < 4; ++e) {
+    const uint8_t code = src[177 + e];
+    if (code == 0)
+      continue;
+    writeI32(408 + static_cast<size_t>(outEffCount) * 8,
+             static_cast<int32_t>(code));
+    memcpy(dst + 412 + static_cast<size_t>(outEffCount) * 8,
            src + 184 + static_cast<size_t>(e) * 4, 4);
+    ++outEffCount;
   }
 
   writeI32(444, readI32(src + 120));   // m_bSell

@@ -50,6 +50,10 @@ int Lua_AddCredit(lua_State *L) {
 
   size_t roleLen = strlen(role);
   size_t nameLen = strlen(name);
+  if (roleLen > 255)
+    roleLen = 255;
+  if (nameLen > 255)
+    nameLen = 255;
 
   if (g_CreditsCache.empty()) {
     g_CreditsCache.resize(4, 0); // 4-byte count header
@@ -160,8 +164,20 @@ int Lua_SynaptixLog(lua_State *L) {
   const char *msg = luaL_checkstring(L, 1);
   const char *category = (lua_gettop(L) >= 2) ? lua_tostring(L, 2) : nullptr;
 
+  bool validCategory = (category != nullptr && category[0] != '\0');
+  if (validCategory) {
+    for (const char *p = category; *p != '\0'; ++p) {
+      unsigned char c = (unsigned char)*p;
+      if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '_' || c == '-')) {
+        validCategory = false;
+        break;
+      }
+    }
+  }
+
   char logPath[256];
-  if (category) {
+  if (validCategory) {
     snprintf(logPath, sizeof(logPath), "Synaptix\\Log_%s.log", category);
   } else {
     snprintf(logPath, sizeof(logPath), "Synaptix\\Synaptix_Async.log");

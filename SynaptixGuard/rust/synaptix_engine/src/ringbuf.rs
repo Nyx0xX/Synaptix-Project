@@ -132,18 +132,30 @@ unsafe fn push_wire_frame_to_socket(
         return RingPushResult::OverflowFallback;
     }
 
-    if (plain_header_len as i32) + left_load > max_size {
-        // Must delegate to native LoadSendMsg so ExpulsionSocket fires identically.
+    let wire_len = wire_frame.len();
+    let wire_len_i32 = match i32::try_from(wire_len) {
+        Ok(v) => v,
+        Err(_) => {
+            LeaveCriticalSection(cs_push);
+            LeaveCriticalSection(cs_pop);
+            return RingPushResult::OverflowFallback;
+        }
+    };
+
+    if wire_len_i32 > max_left_size {
         LeaveCriticalSection(cs_push);
         LeaveCriticalSection(cs_pop);
         return RingPushResult::OverflowFallback;
     }
 
-    let wire_len = wire_frame.len();
-    if (wire_len as i32) > max_left_size {
-        LeaveCriticalSection(cs_push);
-        LeaveCriticalSection(cs_pop);
-        return RingPushResult::OverflowFallback;
+    match wire_len_i32.checked_add(left_load) {
+        Some(total) if total <= max_size => {}
+        _ => {
+            // Must delegate to native LoadSendMsg so ExpulsionSocket fires identically.
+            LeaveCriticalSection(cs_push);
+            LeaveCriticalSection(cs_pop);
+            return RingPushResult::OverflowFallback;
+        }
     }
 
     // Release m_csPop before memcpy while holding m_csPush so AddPushPos stays atomic.

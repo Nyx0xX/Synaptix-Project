@@ -73,6 +73,9 @@ void SynaptixPlayer::OnGameLoop(void *pPlayer) {
 
 // FACTORY: Get Player by Index
 CPlayer *SynaptixPlayer::GetNative(int idx) {
+  if (idx < 0 || idx >= 2532) {
+    return NULL;
+  }
   uintptr_t base = (uintptr_t)GetModuleHandle(NULL);
   uintptr_t pPlayerBase = base + RVA::g_Player;
   uintptr_t pPlayerAddr = pPlayerBase + (idx * 0xC6E0);

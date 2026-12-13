@@ -53,10 +53,21 @@ bool SendCommand(int type, long long /*value*/, std::vector<char>* dataInOut) {
   if (type == static_cast<int>(Opcode::SessionAuthRequest)) {
     if (!dataInOut || dataInOut->size() < 64) return false;
     head.length = 64;
-    const bool ok = SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&head), sizeof(head), true, deadline) &&
-      SocketIO::Transfer(g_AuthSocket, dataInOut->data(), 64, true, deadline);
-    if (!ok) Stop();
-    return ok; // Preserve existing no-reply contract for the session token helper.
+    SynPacketHeader response{};
+    bool ok = SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&head), sizeof(head), true, deadline) &&
+      SocketIO::Transfer(g_AuthSocket, dataInOut->data(), 64, true, deadline) &&
+      SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&response), sizeof(response), false, deadline);
+    ok = ok && response.magic == SYN_PACKET_MAGIC &&
+      response.opcode == static_cast<uint16_t>(Opcode::SessionAuthSuccess) &&
+      response.length == 36;
+    std::vector<char> body;
+    if (ok) {
+      body.resize(response.length);
+      ok = SocketIO::Transfer(g_AuthSocket, body.data(), body.size(), false, deadline);
+    }
+    if (!ok) { Stop(); return false; }
+    *dataInOut = std::move(body);
+    return true;
   }
   switch (static_cast<Opcode>(type)) {
     case Opcode::CreditsRequest: case Opcode::StringsRequest: case Opcode::MapCountRequest:

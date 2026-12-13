@@ -9,6 +9,7 @@
 #include "lua/LuaManager.h"
 #include "net/Network.h"
 #include "lua/Player.h"
+#include <atomic>
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -101,6 +102,10 @@ void SynaptixCore::SetGlobalRate(const char *type, float value) {
     *(it->second) = value;
 }
 
+static std::atomic<int> g_CachedMinLevel3rdClass{50};
+static std::atomic<int> g_CachedMinLevelMasterSkill{50};
+static std::atomic<bool> g_MinLevelsCached{false};
+
 void SynaptixCore::ReapplyRates() {
   if (L_Main) {
     std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
@@ -163,6 +168,36 @@ void SynaptixCore::ReapplyRates() {
       lua_pop(L_Main, 1);
     }
     lua_pop(L_Main, 1);
+
+    int min3rd = 50;
+    lua_getglobal(L_Main, "Mod_ClassEvolution");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "MinLevel_3rdClass");
+      if (lua_isnumber(L_Main, -1))
+        min3rd = (int)lua_tonumber(L_Main, -1);
+      lua_pop(L_Main, 1);
+    }
+    lua_pop(L_Main, 1);
+    g_CachedMinLevel3rdClass.store(min3rd, std::memory_order_relaxed);
+
+    int minMaster = 50;
+    lua_getglobal(L_Main, "Mod_MasterSkillForce");
+    if (lua_istable(L_Main, -1)) {
+      lua_getfield(L_Main, -1, "Status");
+      const char *status = lua_tostring(L_Main, -1);
+      if (status && strcmp(status, "disable") == 0) {
+        minMaster = 999;
+      } else {
+        lua_getfield(L_Main, -2, "MinLevel");
+        if (lua_isnumber(L_Main, -1))
+          minMaster = (int)lua_tonumber(L_Main, -1);
+        lua_pop(L_Main, 1);
+      }
+      lua_pop(L_Main, 1);
+    }
+    lua_pop(L_Main, 1);
+    g_CachedMinLevelMasterSkill.store(minMaster, std::memory_order_relaxed);
+    g_MinLevelsCached.store(true, std::memory_order_release);
   }
 }
 
@@ -186,6 +221,9 @@ int SynaptixCore::Native_GetLevel(void *pParam) {
 }
 
 int SynaptixCore::GetMinLevel_3rdClass() {
+  if (g_MinLevelsCached.load(std::memory_order_acquire)) {
+    return g_CachedMinLevel3rdClass.load(std::memory_order_relaxed);
+  }
   int level = 50;
   if (L_Main) {
     std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
@@ -198,10 +236,14 @@ int SynaptixCore::GetMinLevel_3rdClass() {
     }
     lua_pop(L_Main, 1);
   }
+  g_CachedMinLevel3rdClass.store(level, std::memory_order_relaxed);
   return level;
 }
 
 int SynaptixCore::GetMinLevel_MasterSkill() {
+  if (g_MinLevelsCached.load(std::memory_order_acquire)) {
+    return g_CachedMinLevelMasterSkill.load(std::memory_order_relaxed);
+  }
   int level = 50;
   if (L_Main) {
     std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
@@ -212,6 +254,7 @@ int SynaptixCore::GetMinLevel_MasterSkill() {
       if (status && strcmp(status, "disable") == 0) {
         lua_pop(L_Main, 1);
         lua_pop(L_Main, 1);
+        g_CachedMinLevelMasterSkill.store(999, std::memory_order_relaxed);
         return 999;
       }
       lua_pop(L_Main, 1);
@@ -222,6 +265,7 @@ int SynaptixCore::GetMinLevel_MasterSkill() {
     }
     lua_pop(L_Main, 1);
   }
+  g_CachedMinLevelMasterSkill.store(level, std::memory_order_relaxed);
   return level;
 }
 

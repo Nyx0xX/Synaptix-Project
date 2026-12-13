@@ -14,6 +14,7 @@ struct PlayerMeta {
     sector: u32,
     obj_ptr: usize,
     obj_serial: u32,
+    user_dgr: u8,
 }
 
 struct LayerGrid {
@@ -121,6 +122,7 @@ impl SpatialMirror {
             sector,
             obj_ptr,
             obj_serial,
+            user_dgr: 0,
         };
     }
 
@@ -187,7 +189,15 @@ impl SpatialMirror {
             sector: new_sector,
             obj_ptr: if obj_ptr != 0 { obj_ptr } else { prev.obj_ptr },
             obj_serial: if obj_serial != 0 { obj_serial } else { prev.obj_serial },
+            user_dgr: prev.user_dgr,
         };
+    }
+
+    fn set_user_dgr(&mut self, player_idx: u16, user_dgr: u8) {
+        let idx = player_idx as usize;
+        if idx < MAX_PLAYERS {
+            self.players[idx].user_dgr = user_dgr;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -263,12 +273,8 @@ impl SpatialMirror {
                         if pass_serial != 0 && meta.obj_serial == pass_serial {
                             continue;
                         }
-                        if observer_only != 0 && meta.obj_ptr != 0 {
-                            // Verified from CircleReport ASM: *(uint8_t*)(pObj + 0x754) != 0
-                            let dgr = *((meta.obj_ptr + 0x754) as *const u8);
-                            if dgr == 0 {
-                                continue;
-                            }
+                        if observer_only != 0 && meta.user_dgr == 0 {
+                            continue;
                         }
                         if count < max_out {
                             *out_indices.add(count as usize) = p_idx;
@@ -314,6 +320,14 @@ pub fn sector_enter(
     if let Ok(mut guard) = MIRROR.lock() {
         let mirror = guard.get_or_insert_with(SpatialMirror::new);
         mirror.enter(map_ptr, layer, sector, player_idx, obj_ptr, obj_serial);
+    }
+}
+
+#[allow(dead_code)]
+pub fn set_player_user_dgr(player_idx: u16, user_dgr: u8) {
+    if let Ok(mut guard) = MIRROR.lock() {
+        let mirror = guard.get_or_insert_with(SpatialMirror::new);
+        mirror.set_user_dgr(player_idx, user_dgr);
     }
 }
 
@@ -408,5 +422,13 @@ mod tests {
             m.query_rect(map, 0, 4, 1, 7, 3, 60, -1, 0, 0, out.as_mut_ptr(), 32)
         };
         assert_eq!(n3, 3);
+
+        // Test observer_only filtering via stored user_dgr (no raw obj_ptr deref)
+        m.set_user_dgr(11, 1);
+        let n4 = unsafe {
+            m.query_rect(map, 0, 4, 1, 7, 3, 60, -1, 0, 1, out.as_mut_ptr(), 32)
+        };
+        assert_eq!(n4, 1);
+        assert_eq!(out[0], 11);
     }
 }

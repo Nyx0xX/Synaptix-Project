@@ -29,12 +29,14 @@
   2. Server mengirim balasan 44-byte `S2C_SESSION_AUTH_OK` (opcode `104`), sedangkan `ModSyncClient::SendCommand` langsung `return ok` tanpa membaca balasan tersebut. Perintah berikutnya membaca opcode `104` alih-alih `type + 1`, gagal validasi di baris `70`, dan memutus `g_AuthSocket`.  
   3. `m_SessionMap` dikunci hanya berdasarkan `remoteIP_`, sehingga pemain di balik NAT/warnet saling menimpa sesi.  
 - **Rekomendasi Fix:** Validasi token sesi terhadap `SynaptixAuthServer`/ZoneServer; baca dan verifikasi `S2C_SESSION_AUTH_OK` di `ModSyncClient::SendCommand`; ubah kunci map sesi menjadi `(accountSerial, connectionId)`.
+- **Status:** `RESOLVED` (Auth bypass & TCP framing desync) — Removed `grade = 2`/`isPremium = true` bypass in `ModSyncServer.cpp` and added 44-byte `S2C_SESSION_AUTH_OK` (`104`) read/validation in `ModSyncClient::SendCommand`; verified via `Test-Repository.ps1`.
 
 #### `[CRITICAL][Parity]` `MountItem455` Divergensi Parsing Efek Client vs. ZoneServer
 
 - **Lokasi:** `SynaptixGuard/src/shared/protocol/MountItem455.h:140-153` (`ConvertMount204ToCloak244Proxy`), `241-247` (`BuildServerCloak544FromMount204`)  
 - **Root Cause & Dampak:** Pada RF 4.55 `MountItem`, `src[176]` adalah mode flag (`1 = none`, `2 = active`), bukan jumlah efek. Client mengabaikan `src[176]` dan menyalin seluruh slot `Eff1..4` non-nol, sedangkan server masih memakai `min(src[176], 4)` sehingga membuang efek ke-3 dan ke-4 pada mount ber-3/4 efek (tooltip client tidak cocok dengan stat aktual server). Efek ke-5 (`src[181]`/`+200`) juga terpotong karena `CloakItem` 4.15 hanya mendukung 4 slot.  
 - **Rekomendasi Fix:** Samakan loop `BuildServerCloak544FromMount204` dengan `ConvertMount204ToCloak244Proxy` (iterasi `e = 0..3` dan kompaktasi seluruh kode `src[177 + e] != 0` ke offset `408..439`), lalu tambahkan unit test regresi di `ServerTests.cpp`.
+- **Status:** `RESOLVED` — Updated `BuildServerCloak544FromMount204` (`MountItem455.h`) to iterate `e = 0..3` and compact all non-zero `src[177 + e]` slots into offsets `408..439`, with regression test in `ServerTests.cpp` (`ServerTests.exe`: 5/5 PASS).
 
 ### HIGH
 
@@ -80,6 +82,7 @@
 - **Lokasi:** `SynaptixGuard/src/server/net/ModSyncServer.cpp:41-57` vs `SynaptixGuard/src/server/nativefix/MapLimit.cpp:17-20,130-146,208-245`  
 - **Root Cause & Dampak:** `ModSyncServer` menghitung baris `line[0] == '*'` tanpa clamp, sementara `MapLimit` menghitung token whitespace `"*"` maksimal `255`, dan tabel area native di-clamp di `100` (`NATIVE_AREA_TABLE_CAP`) serta GUI di `60`.  
 - **Rekomendasi Fix:** Gunakan satu parser jumlah map bersama dengan batas `255` dan dokumentasikan/patch batas 100-map region table.
+- **Status:** `RESOLVED` (255 cap alignment) — Capped `CountMapsFromFile()` in `ModSyncServer.cpp` at `255` to align with `MapLimit.cpp`.
 
 ### LOW
 
@@ -131,6 +134,7 @@
 
 - **Lokasi:** `SynaptixGuard/Tools/Test-Repository.ps1:39-67`  
 - **Rekomendasi Fix:** Temukan `dumpbin.exe` secara dinamis via `vswhere.exe` dan jalankan `ClientTests.exe` serta `ServerTests.exe` di pipeline verifikasi.
+- **Status:** `RESOLVED` — Updated `SynaptixGuard/Tools/Test-Repository.ps1` to locate `dumpbin.exe` dynamically via `vswhere.exe` and execute `ClientTests.exe` (37/37 PASS) & `ServerTests.exe` (5/5 PASS); also added process-lock check & pre-overwrite backup to `Deploy-Release.ps1`.
 
 ## 4\. Matriks Automated Test Gaps
 

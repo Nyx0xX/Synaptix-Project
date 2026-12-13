@@ -6,6 +6,7 @@
 #include <string>
 #include <cstdio>
 #include <vector>
+#include <mutex>
 
 namespace Mods {
 namespace ClientStrings {
@@ -32,6 +33,7 @@ static tGetString Original_GetString = nullptr;
 
 // String override map: stringID → custom string
 static std::unordered_map<int, std::string> g_StringOverrides;
+static std::mutex g_StringOverridesMutex;
 
 // =============================================================
 // DETOUR
@@ -46,9 +48,12 @@ const char* __fastcall hkGetString(void* pThis, void* edx_unused, int stringID) 
     const char* originalText = Original_GetString(pThis, edx_unused, stringID);
 
     // Check override map (Server-driven)
-    auto it = g_StringOverrides.find(stringID);
-    if (it != g_StringOverrides.end()) {
-        return it->second.c_str();
+    {
+        std::lock_guard<std::mutex> lock(g_StringOverridesMutex);
+        auto it = g_StringOverrides.find(stringID);
+        if (it != g_StringOverrides.end()) {
+            return it->second.c_str();
+        }
     }
 
     // Call original
@@ -65,6 +70,7 @@ void ApplyServerStrings(const char* data, int size) {
     int count = *(int*)data;
     int offset = 4;
 
+    std::lock_guard<std::mutex> lock(g_StringOverridesMutex);
     for (int i = 0; i < count; ++i) {
         if (offset + 6 > size) break; // Need at least 4 (id) + 2 (len)
 

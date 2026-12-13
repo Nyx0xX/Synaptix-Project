@@ -1,4 +1,5 @@
 #include <Windows.h>
+#include <cstdio>
 
 // =============================================================
 // SYNAPTIX BOOT LOADER (ANTI-RE PROXY STUB)
@@ -68,8 +69,7 @@ static void Synaptix_LoadCore() {
 
   // Combine: exeDir + relPath
   char fullCorePath[MAX_PATH] = {0};
-  lstrcatA(fullCorePath, exeDir);
-  lstrcatA(fullCorePath, relPath);
+  snprintf(fullCorePath, sizeof(fullCorePath), "%s%s", exeDir, relPath);
 
   // Dynamic API resolution (hides imports from static analysis)
   char kernel32[32] = {0}, loadLib[32] = {0};
@@ -87,7 +87,7 @@ static void Synaptix_LoadCore() {
 
   if (!hCore) {
     char errMsg[512] = {0};
-    wsprintfA(errMsg,
+    snprintf(errMsg, sizeof(errMsg),
         "  Synaptix GameGuard has encountered a fatal error.\n\n"
         "  ERROR DETAILS (FAILED TO LOAD CORE):\n"
         "  Path Decrypted : %s\n"

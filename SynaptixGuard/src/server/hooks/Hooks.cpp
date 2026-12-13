@@ -74,6 +74,7 @@ void __fastcall Detour_ChatAll(void *pPlayer, char *msg) {
   }
 
   if (L_Main) {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
     lua_getglobal(L_Main, "OnChat");
     if (lua_isfunction(L_Main, -1)) {
       SynaptixPlayer *pLua =
@@ -312,11 +313,18 @@ void __fastcall Detour_ChatAllRequest(void *pThis, int nClientIndex,
   if (pPacketStruct) {
     Packet_ChatAll *pPacket = (Packet_ChatAll *)pPacketStruct;
     if (!IsBadReadPtr(pPacket, 2) && pPacket->bySize > 0) {
-      char *msg = pPacket->wszChatData;
-      if (msg && (msg[0] == '!' || msg[0] == '%')) {
-        if (Synaptix::LuaManager::OnCommand(
-                SynaptixPlayer::GetNative(nClientIndex), msg)) {
-          return;
+      size_t size = (size_t)pPacket->bySize;
+      if (size > 127)
+        size = 127;
+      if (!IsBadReadPtr(pPacket->wszChatData, size)) {
+        char cleanMsg[128];
+        memcpy(cleanMsg, pPacket->wszChatData, size);
+        cleanMsg[size] = '\0';
+        if (cleanMsg[0] == '!' || cleanMsg[0] == '%') {
+          if (Synaptix::LuaManager::OnCommand(
+                  SynaptixPlayer::GetNative(nClientIndex), cleanMsg)) {
+            return;
+          }
         }
       }
     }
@@ -333,11 +341,18 @@ void __fastcall Detour_ChatCircleRequest(void *pThis, int nClientIndex,
   if (pPacketStruct) {
     Packet_ChatAll *pPacket = (Packet_ChatAll *)pPacketStruct;
     if (!IsBadReadPtr(pPacket, 2) && pPacket->bySize > 0) {
-      char *msg = pPacket->wszChatData;
-      if (msg && (msg[0] == '!' || msg[0] == '%')) {
-        if (Synaptix::LuaManager::OnCommand(
-                SynaptixPlayer::GetNative(nClientIndex), msg)) {
-          return;
+      size_t size = (size_t)pPacket->bySize;
+      if (size > 127)
+        size = 127;
+      if (!IsBadReadPtr(pPacket->wszChatData, size)) {
+        char cleanMsg[128];
+        memcpy(cleanMsg, pPacket->wszChatData, size);
+        cleanMsg[size] = '\0';
+        if (cleanMsg[0] == '!' || cleanMsg[0] == '%') {
+          if (Synaptix::LuaManager::OnCommand(
+                  SynaptixPlayer::GetNative(nClientIndex), cleanMsg)) {
+            return;
+          }
         }
       }
     }
@@ -353,11 +368,18 @@ void __fastcall Detour_ChatMapRequest(void *pThis, int nClientIndex,
   if (pPacketStruct) {
     Packet_ChatAll *pPacket = (Packet_ChatAll *)pPacketStruct;
     if (!IsBadReadPtr(pPacket, 2) && pPacket->bySize > 0) {
-      char *msg = pPacket->wszChatData;
-      if (msg && (msg[0] == '!' || msg[0] == '%')) {
-        if (Synaptix::LuaManager::OnCommand(
-                SynaptixPlayer::GetNative(nClientIndex), msg)) {
-          return;
+      size_t size = (size_t)pPacket->bySize;
+      if (size > 127)
+        size = 127;
+      if (!IsBadReadPtr(pPacket->wszChatData, size)) {
+        char cleanMsg[128];
+        memcpy(cleanMsg, pPacket->wszChatData, size);
+        cleanMsg[size] = '\0';
+        if (cleanMsg[0] == '!' || cleanMsg[0] == '%') {
+          if (Synaptix::LuaManager::OnCommand(
+                  SynaptixPlayer::GetNative(nClientIndex), cleanMsg)) {
+            return;
+          }
         }
       }
     }
@@ -628,13 +650,6 @@ void __fastcall Detour_pc_SelectClassRequest(void *pThis,
 
     Originalpc_SelectClassRequest(pThis, wSelClassIndex, bySelectRewardItem);
 
-    // [FORCE MASTER] Set Grade (m_byUserDgr at 0x754) to 3 (Master)
-    // This ensures that the server recognizes the player as Grade 3 immediately
-    // and persists it.
-    *(BYTE *)((uintptr_t)pThis + 0x754) = 3;
-    SynaptixLog(
-        "[Nuclear] Character Grade forced to 3 (Master) after Job Evolution.");
-
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     SynaptixLog("[Nuclear] Exception caught in pc_SelectClassRequest hook!");
   }
@@ -710,6 +725,7 @@ __int64 __fastcall SynaptixHooks::NativeGMCommandBridge(void *pPlayer) {
   if (!L_Main || !pPlayer)
     return 1LL;
 
+  std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
   int top = lua_gettop(L_Main);
   lua_getglobal(L_Main, "Synaptix");
   if (lua_istable(L_Main, -1)) {
@@ -914,7 +930,7 @@ int SynaptixHooks::Lua_ExecuteNative(lua_State *L) {
   const char *cmd = luaL_checkstring(L, 2);
   const char *alias = lua_gettop(L) >= 3 ? lua_tostring(L, 3) : nullptr;
 
-  if (pLua && pLua->m_pPlayer && OriginalChatCheatRequest) {
+  if (pLua && pLua->m_pPlayer && OriginalChatCheatRequest && g_CurrentCheatMgr) {
     struct {
       unsigned char bySize;
       char msg[128];
@@ -924,10 +940,13 @@ int SynaptixHooks::Lua_ExecuteNative(lua_State *L) {
     // payload. It triggers `strchr(cmd, '%') -> FAIL(grammar or logic)`.
     const char *finalCmd = (cmd[0] == '%') ? &cmd[1] : cmd;
 
+    size_t cmdLen = strlen(finalCmd);
+    if (cmdLen >= sizeof(fakePacket.msg)) {
+      cmdLen = sizeof(fakePacket.msg) - 1;
+    }
     fakePacket.bySize =
-        (unsigned char)(strlen(finalCmd) +
-                        1); // +1 to safely transmit null terminator
-    strncpy_s(fakePacket.msg, finalCmd, 127);
+        (unsigned char)(cmdLen + 1); // +1 to safely transmit null terminator
+    strncpy_s(fakePacket.msg, finalCmd, cmdLen);
 
     // Use context from detour; fallback to player offset if invalid
     int nIndex = (g_CurrentClientIndex >= 0)

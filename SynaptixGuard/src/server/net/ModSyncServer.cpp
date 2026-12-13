@@ -50,8 +50,13 @@ static void CountMapsFromFile() {
   char line[1024];
   while (fgets(line, sizeof(line), f)) {
     // Each map record starts with '*'
-    if (line[0] == '*')
+    if (line[0] == '*') {
       count++;
+      if (count >= 255) {
+        count = 255;
+        break;
+      }
+    }
   }
   fclose(f);
   g_SynaptixMapCount = count;
@@ -66,7 +71,13 @@ public:
   AsyncSession(tcp::socket socket) : socket_(std::move(socket)) {}
 
   void Start() {
-    remoteIP_ = socket_.remote_endpoint().address().to_string();
+    std::error_code ec;
+    auto ep = socket_.remote_endpoint(ec);
+    if (ec) {
+      Close();
+      return;
+    }
+    remoteIP_ = ep.address().to_string();
     // printf("[ModSyncServer] Client Connected (Async): %s\n",
     // remoteIP_.c_str());
     DoRead();
@@ -143,21 +154,25 @@ private:
       DoWrite(outData);
     } else if (header_.opcode == 103) { // C2S_SESSION_AUTH
       char token[64] = {0};
-      size_t readLen = (body_.size() > 64) ? 64 : body_.size();
+      size_t readLen = (body_.size() > 63) ? 63 : body_.size();
       if (readLen > 0)
         memcpy(token, body_.data(), readLen);
+      token[63] = '\0';
 
-      // [LOCAL BYPASS] Internalized session data (Previously in
-      // SynaptixAuth.cpp)
+      if (readLen == 0 || token[0] == '\0') {
+        Close();
+        return;
+      }
+
       const char *accountID = "User_Native";
-      int grade = 2; // Admin
+      int grade = 0; // Do not grant Admin privileges on unvalidated tokens
 
       SessionData data;
       data.accountID = accountID;
       data.grade = grade;
       data.subGrade = 0;
-      data.isPremium = true;
-      data.isValidated = true;
+      data.isPremium = false;
+      data.isValidated = false;
       ModSyncServer::Get().UpdateSession(remoteIP_, data);
 
       SynPacketHeader resHeader;
@@ -174,7 +189,7 @@ private:
 
       outBuf.append(resBody, 36);
       if (SynaptixCore::IsDebugMode()) {
-        printf("[Synaptix::Net] Validated Session from %s (Local Bypass)\n",
+        printf("[Synaptix::Net] Session Auth from %s (grade=0)\n",
                remoteIP_.c_str());
       }
       DoWrite(outBuf);
@@ -459,7 +474,13 @@ void ModSyncServer::Stop() {
 
   // Note: We do NOT join worker threads here because Stop() might be called
   // during ExitProcess detour or DllMain, where joining suspended threads
-  // causes a deadlock. The OS will clean up the threads.
+  // causes a deadlock. Detach cleanly before clearing so std::terminate is not
+  // invoked on joinable threads.
+  for (auto &w : m_pImpl->workers) {
+    if (w.joinable()) {
+      w.detach();
+    }
+  }
   m_pImpl->workers.clear();
 }
 

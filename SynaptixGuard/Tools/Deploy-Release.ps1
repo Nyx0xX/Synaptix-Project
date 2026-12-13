@@ -26,6 +26,37 @@ Write-Host "Client Target : $ClientDir" -ForegroundColor DarkGray
 Write-Host "Server Target : $ServerDir" -ForegroundColor DarkGray
 Write-Host "Execution Mode: $(if ($Apply) { 'APPLY (LIVE)' } else { 'DRY RUN (Preview)' })`n" -ForegroundColor $(if ($Apply) { 'Yellow' } else { 'Cyan' })
 
+$backupRoot = $null
+if ($Apply) {
+    $running = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.ProcessName -in @("ZoneServer_Regular_1_0_x64", "RF_Online") -or
+        ($_.Path -and ($_.Path -like "*ZoneServer_Regular_1_0_x64.exe" -or $_.Path -like "*RF_Online.bin"))
+    }
+    if ($running) {
+        $names = ($running | ForEach-Object { "$($_.ProcessName) (PID $($_.Id))" }) -join ", "
+        Write-Host "[ERROR] Target process is running/locked: $names. Close ZoneServer_Regular_1_0_x64.exe and RF_Online.bin before running -Apply." -ForegroundColor Red
+        exit 1
+    }
+
+    $lockedTargets = @(
+        (Join-Path $ServerDir "ZoneServer_Regular_1_0_x64.exe"),
+        (Join-Path $ClientDir "RF_Online.bin")
+    )
+    foreach ($lt in $lockedTargets) {
+        if (Test-Path $lt) {
+            try {
+                $fs = [System.IO.File]::Open($lt, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+                $fs.Dispose()
+            } catch {
+                Write-Host "[ERROR] Target executable is locked: $lt. Close running instances before running -Apply." -ForegroundColor Red
+                exit 1
+            }
+        }
+    }
+
+    $backupRoot = Join-Path $repoRoot ("release\backup\" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+}
+
 Write-Host "[*] Assembling latest release package from build/bin..." -ForegroundColor DarkGray
 & (Join-Path $PSScriptRoot "New-ReleasePackage.ps1") -SkipBuild
 
@@ -49,7 +80,7 @@ if (Test-Path $manifestPath) {
     }
 }
 
-function Deploy-TargetTree([string]$sourceDir, [string]$targetDir, [string]$prefix, [hashtable]$manifest, [bool]$doApply) {
+function Deploy-TargetTree([string]$sourceDir, [string]$targetDir, [string]$prefix, [hashtable]$manifest, [bool]$doApply, [string]$backupDir) {
     $copied = 0
     $skipped = 0
     $files = Get-ChildItem -Path $sourceDir -Recurse -File
@@ -78,6 +109,13 @@ function Deploy-TargetTree([string]$sourceDir, [string]$targetDir, [string]$pref
         if ($doApply) {
             $destDir = Split-Path -Path $destFile -Parent
             if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+            if ((Test-Path $destFile) -and $backupDir) {
+                $backupFile = Join-Path (Join-Path $backupDir $prefix) $rel
+                $backupParent = Split-Path -Path $backupFile -Parent
+                if (-not (Test-Path $backupParent)) { New-Item -ItemType Directory -Path $backupParent -Force | Out-Null }
+                Copy-Item -Path $destFile -Destination $backupFile -Force
+                Write-Host "  [BACKUP] $prefix/$rel -> $backupFile" -ForegroundColor DarkYellow
+            }
             Copy-Item -Path $f.FullName -Destination $destFile -Force
             Write-Host "  [DEPLOY] $prefix/$rel" -ForegroundColor Gray
         } else {
@@ -104,12 +142,12 @@ function Remove-LegacyPdbs([string]$targetDir, [string[]]$relPaths, [string]$pre
 
 # Deploy Client
 Write-Host "[1/2] Processing Client deployment..." -ForegroundColor Green
-Deploy-TargetTree -sourceDir $releaseClient -targetDir $ClientDir -prefix "client" -manifest $manifestMap -doApply ([bool]$Apply)
+Deploy-TargetTree -sourceDir $releaseClient -targetDir $ClientDir -prefix "client" -manifest $manifestMap -doApply ([bool]$Apply) -backupDir $backupRoot
 Remove-LegacyPdbs -targetDir $ClientDir -relPaths @("Synaptix\Synaptix.pdb") -prefix "client" -doApply ([bool]$Apply)
 
 # Deploy Server
 Write-Host "`n[2/2] Processing Server deployment..." -ForegroundColor Green
-Deploy-TargetTree -sourceDir $releaseServer -targetDir $ServerDir -prefix "server" -manifest $manifestMap -doApply ([bool]$Apply)
+Deploy-TargetTree -sourceDir $releaseServer -targetDir $ServerDir -prefix "server" -manifest $manifestMap -doApply ([bool]$Apply) -backupDir $backupRoot
 Remove-LegacyPdbs -targetDir $ServerDir -relPaths @("SynaptixBoot.pdb", "Synaptix\Bin\Synaptix-core.pdb") -prefix "server" -doApply ([bool]$Apply)
 
 if ($Apply) {

@@ -47,6 +47,31 @@ int main(int argc,char**argv) {
       Check(std::string(reinterpret_cast<const char*>(cloak + 468)) == "tivevb01", "Server cloak tooltip code");
       std::cout << "PASS Server MountItem455: DecodeClCode and 544B _CloakItem_fld synthesis\n";
     }
+    {
+      using namespace Synaptix::Mount455;
+      uint8_t src[204] = {};
+      const uint32_t clcode = 0xC4150216u;
+      memcpy(src + 4, &clcode, 4);
+      src[176] = 2; // active flag, not effect count
+      const uint8_t codes[4] = {6, 7, 12, 19};
+      const float vals[4] = {0.25f, 1.5f, -3.0f, 42.0f};
+      for (size_t e = 0; e < 4; ++e) {
+        src[177 + e] = codes[e];
+        memcpy(src + 184 + e * 4, &vals[e], 4);
+      }
+
+      uint8_t cloak[544] = {};
+      BuildServerCloak544FromMount204(src, 2510u, "Quad Mount", cloak);
+      for (size_t e = 0; e < 4; ++e) {
+        int32_t outCode = 0;
+        float outVal = 0.0f;
+        memcpy(&outCode, cloak + 408 + e * 8, 4);
+        memcpy(&outVal, cloak + 412 + e * 8, 4);
+        Check(outCode == static_cast<int32_t>(codes[e]), "Server cloak preserves all 4 effect codes when src[176] == 2");
+        Check(outVal == vals[e], "Server cloak preserves all 4 effect values when src[176] == 2");
+      }
+      std::cout << "PASS Server MountItem455: all 4 effects preserved when src[176] == 2\n";
+    }
     Check(argc==3,"args fixtures repoRoot");CodecTests(argv[1]);
     lua_State* state=luaL_newstate();Check(state!=nullptr,"lua state");luaL_openlibs(state);
     const std::string config=std::string(argv[2])+"/content/server/Synaptix/Config/UIConfig.lua";
