@@ -43,14 +43,14 @@
 - **Lokasi:** `SynaptixAuthServer/crates/auth-api/src/lib.rs:91-108,990-1017,1041-1067`, `wave3_routes.rs:59-65,482-503`; `SynaptixWebsite/Reforged Faith Online/services/platform-api/src/game-integration/synaptixAuthClient.ts:236-251,272-288`; `SynaptixLauncher/crates/synaptix-core/src/network/synaptix_account.rs:28-38,155-176`, `synaptix_security.rs:48-52,88-91`  
 - **Root Cause & Dampak:** `auth-api` mewajibkan `totp_code` pada login, change-password, reset-pin, dan 2FA setup ketika TOTP aktif, tetapi `synaptixAuthClient.ts` (Website) dan `ChangePasswordReq`/`ResetPinReq`/`totp_setup` (Launcher) tidak mengirimkan field `totp_code`. Pemain yang mengaktifkan 2FA tidak dapat login website, reset PIN, atau ganti password lewat launcher.  
 - **Rekomendasi Fix:** Tambahkan field opsional `totp_code` di seluruh DTO/endpoint Website & Launcher beserta alur prompt `2FA_REQUIRED` di UI.
-- **Status:** `RESOLVED` (AuthServer & Launcher) — Added optional `totp_code` parity across `synaptix_account.rs`, `synaptix_security.rs`, `account_cmd.rs`, `security_cmd.rs`, and Svelte UI (`AccountSelfServiceModal.svelte`, `SecurityTotpPane.svelte`, `SecurityIdentityPane.svelte`); verified via `cargo test --manifest-path "SynaptixLauncher/Cargo.toml" --workspace` (181 passed, 1 ignored) and `npm --prefix "SynaptixLauncher" run check` (0 errors, 0 warnings), commit `<pending-commit>`. (Website `synaptixAuthClient.ts` out of scope for this commit.)
+- **Status:** `RESOLVED` (AuthServer, Launcher & Website) — Added optional `totp_code` parity across Launcher (`synaptix_account.rs`, `synaptix_security.rs`, `account_cmd.rs`, `security_cmd.rs`, Svelte UI) and Website (`synaptixAuthClient.ts`, `contracts.ts`, `authRoutes.ts`, `accountRoutes.ts`, `AuthContext.tsx`, `AuthModal.tsx`, `AccountOverviewTab.tsx`); Website verified via `npm run typecheck && npm run build && npm test` (63/63 passed), commit `4f31c03`.
 
 #### `[HIGH][Parity]` `discord-bot` Mengirim Webhook Ticket ke Route `platform-api` yang Tidak Ada (HTTP 404\)
 
 - **Lokasi:** `SynaptixAuthServer/discord-bot/bot.mjs:55,819,1335` (`WEB_CALLBACK_URL`), `SynaptixWebsite/Reforged Faith Online/services/platform-api/src/app.ts:183-239`  
 - **Root Cause & Dampak:** `bot.mjs` mengirim POST ke `/api/v1/internal/discord-tickets/events`, tetapi `platform-api` tidak mendaftarkan router `/api/v1/internal/*`. Semua event sinkronisasi real-time gagal `404` dan hanya tersinkron saat user membuka tiket secara manual (lazy polling).  
 - **Rekomendasi Fix:** Implementasikan dan daftarkan `POST /api/v1/internal/discord-tickets/events` di `platform-api` dengan autentikasi `DISCORD_BRIDGE_TOKEN`, atau hapus mekanisme push mati jika sengaja polling-only.
-- **Status:** `RESOLVED` (`discord-bot`) — Made `WEB_TICKET_CALLBACK_URL` opt-in in `SynaptixAuthServer/discord-bot/bot.mjs` (no hardcoded 404 default); verified via `node --check SynaptixAuthServer/discord-bot/bot.mjs`, commit `<pending-commit>`.
+- **Status:** `RESOLVED` (`discord-bot` & `platform-api`) — Made `WEB_TICKET_CALLBACK_URL` opt-in in `discord-bot/bot.mjs` and implemented `POST /api/v1/internal/discord-tickets/events` in `platform-api` (`internalDiscordTicketsRoutes.ts`, mounted in `app.ts`) with timing-safe `DISCORD_BRIDGE_TOKEN` auth and idempotent ticket closure/resolution updates; verified via `npm run typecheck && npm run build && npm test` (63/63 passed), commit `4f31c03`.
 
 #### `[HIGH][Parity]` `SynaptixLauncher` Mengirim Indeks Array Alih-Alih `World.code` & Frame Legacy `2.2.3.2` Tidak Didukung AuthServer
 
@@ -123,6 +123,7 @@
 - **Lokasi:** `SynaptixWebsite/Reforged Faith Online/documentation/security-and-operations.md:64`  
 - **Root Cause & Dampak:** `platform-api` membuat token recovery tetapi belum memiliki pengiriman email, padahal `SynaptixAuthServer` sudah memiliki alur `[smtp]` recovery.  
 - **Rekomendasi Fix:** Proksikan alur password recovery Website langsung ke `/api/v1/client/password-reset/request` dan `/confirm` milik `SynaptixAuthServer`.
+- **Status:** `RESOLVED` — Added `clientForgotPassword` (`/api/v1/client/forgot-password`) and `clientResetPassword` (`/api/v1/client/reset-password`) to `synaptixAuthClient.ts` and proxied live-mode `/auth/password-recovery/request` and `/confirm` in `authRoutes.ts` (keeping atomic SQLite token flow for sandbox/tests); verified via `npm run typecheck && npm run build && npm test` (63/63 passed), commit `4f31c03`.
 
 ### LOW
 
