@@ -5,10 +5,14 @@
 #include <d3d11_1.h>
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
 
 namespace Synaptix::Renderer {
 
@@ -714,6 +718,7 @@ bool D3D11FixedFunction::Init(ID3D11Device* device, std::string* outError,
 }
 
 void D3D11FixedFunction::Shutdown() {
+    FlushDiskCache();
     vsCache_.clear();
     psCache_.clear();
     uberPS_ = {};
@@ -767,6 +772,214 @@ void D3D11FixedFunction::Shutdown() {
     hasLastPs_ = false;
 }
 
+namespace {
+
+struct DiskShaderKey {
+    uint64_t hlslHash = 0;
+    uint64_t metaHash = 0;
+    uint32_t hlslLength = 0;
+    uint32_t compilerVersion = D3D_COMPILER_VERSION;
+
+    bool operator==(const DiskShaderKey& rhs) const noexcept {
+        return hlslHash == rhs.hlslHash && metaHash == rhs.metaHash &&
+               hlslLength == rhs.hlslLength && compilerVersion == rhs.compilerVersion;
+    }
+};
+
+struct DiskShaderKeyHash {
+    size_t operator()(const DiskShaderKey& k) const noexcept {
+        return static_cast<size_t>(k.hlslHash ^ (k.metaHash * 0x9E3779B97F4A7C15ull) ^ k.hlslLength);
+    }
+};
+
+uint64_t Fnv1a64(const void* data, size_t len, uint64_t seed = 14695981039346656037ull) {
+    uint64_t h = seed;
+    const uint8_t* p = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < len; ++i) {
+        h ^= p[i];
+        h *= 1099511628211ull;
+    }
+    return h ? h : 1ull;
+}
+
+uint32_t CrcFold32(const void* data, size_t len) {
+    const uint64_t h = Fnv1a64(data, len);
+    return static_cast<uint32_t>((h >> 32u) ^ (h & 0xFFFFFFFFull));
+}
+
+struct ShaderDiskCacheState {
+    std::mutex mutex;
+    std::wstring customPath;
+    bool loaded = false;
+    bool dirty = false;
+    std::unordered_map<DiskShaderKey, std::vector<uint8_t>, DiskShaderKeyHash> entries;
+    std::atomic<uint64_t> hits{0};
+    std::atomic<uint64_t> misses{0};
+};
+
+ShaderDiskCacheState& GetShaderDiskCache() {
+    static ShaderDiskCacheState s_cache;
+    return s_cache;
+}
+
+std::filesystem::path ResolveShaderCachePath(const ShaderDiskCacheState& state) {
+    if (!state.customPath.empty()) {
+        return std::filesystem::path(state.customPath);
+    }
+    wchar_t exe[MAX_PATH]{};
+    const DWORD len = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) {
+        return std::filesystem::path(L"Synaptix") / L"Cache" / L"ShaderCache_v1.bin";
+    }
+    return std::filesystem::path(exe).parent_path() / L"Synaptix" / L"Cache" / L"ShaderCache_v1.bin";
+}
+
+constexpr uint32_t kShaderCacheMagic = 0x43535853u; // 'SXSC'
+constexpr uint32_t kShaderCacheFormatVersion = 1u;
+
+struct DiskCacheFileHeader {
+    uint32_t magic = kShaderCacheMagic;
+    uint32_t version = kShaderCacheFormatVersion;
+    uint32_t compilerVersion = D3D_COMPILER_VERSION;
+    uint32_t entryCount = 0;
+};
+
+struct DiskCacheEntryHeader {
+    uint64_t hlslHash = 0;
+    uint64_t metaHash = 0;
+    uint32_t hlslLength = 0;
+    uint32_t dxbcSize = 0;
+    uint32_t dxbcChecksum = 0;
+    uint32_t reserved = 0;
+};
+
+bool LoadDiskCacheLocked(ShaderDiskCacheState& state) {
+    state.loaded = true;
+    const std::filesystem::path path = ResolveShaderCachePath(state);
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) return false;
+
+    DiskCacheFileHeader hdr{};
+    if (!in.read(reinterpret_cast<char*>(&hdr), sizeof(hdr))) return false;
+    if (hdr.magic != kShaderCacheMagic ||
+        hdr.version != kShaderCacheFormatVersion ||
+        hdr.compilerVersion != D3D_COMPILER_VERSION ||
+        hdr.entryCount > 16384u) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < hdr.entryCount; ++i) {
+        DiskCacheEntryHeader eh{};
+        if (!in.read(reinterpret_cast<char*>(&eh), sizeof(eh))) break;
+        if (eh.dxbcSize == 0 || eh.dxbcSize > 4u * 1024u * 1024u) break;
+        std::vector<uint8_t> dxbc(eh.dxbcSize);
+        if (!in.read(reinterpret_cast<char*>(dxbc.data()), eh.dxbcSize)) break;
+        if (CrcFold32(dxbc.data(), dxbc.size()) != eh.dxbcChecksum) continue;
+        DiskShaderKey key{eh.hlslHash, eh.metaHash, eh.hlslLength, hdr.compilerVersion};
+        state.entries.emplace(key, std::move(dxbc));
+    }
+    return true;
+}
+
+bool FlushDiskCacheLocked(ShaderDiskCacheState& state) {
+    if (!state.dirty) return true;
+    const std::filesystem::path path = ResolveShaderCachePath(state);
+    std::error_code ec;
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
+    const std::filesystem::path tmpPath = path.wstring() + L".tmp";
+    {
+        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) return false;
+
+        DiskCacheFileHeader hdr{};
+        hdr.entryCount = static_cast<uint32_t>((std::min<size_t>)(state.entries.size(), 16384u));
+        out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
+        uint32_t written = 0;
+        for (const auto& kv : state.entries) {
+            if (written >= hdr.entryCount) break;
+            if (kv.second.empty() || kv.second.size() > 4u * 1024u * 1024u) continue;
+            DiskCacheEntryHeader eh{};
+            eh.hlslHash = kv.first.hlslHash;
+            eh.metaHash = kv.first.metaHash;
+            eh.hlslLength = kv.first.hlslLength;
+            eh.dxbcSize = static_cast<uint32_t>(kv.second.size());
+            eh.dxbcChecksum = CrcFold32(kv.second.data(), kv.second.size());
+            out.write(reinterpret_cast<const char*>(&eh), sizeof(eh));
+            out.write(reinterpret_cast<const char*>(kv.second.data()), static_cast<std::streamsize>(kv.second.size()));
+            ++written;
+        }
+        out.flush();
+        if (!out.good()) return false;
+    }
+    if (!MoveFileExW(tmpPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::filesystem::remove(tmpPath, ec);
+        return false;
+    }
+    state.dirty = false;
+    return true;
+}
+
+DiskShaderKey MakeDiskShaderKey(const char* source, size_t length, const char* entryPoint, const char* target) {
+    uint64_t mh = Fnv1a64(entryPoint, std::strlen(entryPoint));
+    mh = Fnv1a64("|", 1, mh);
+    mh = Fnv1a64(target, std::strlen(target), mh);
+    return DiskShaderKey{
+        Fnv1a64(source, length),
+        mh,
+        static_cast<uint32_t>(length),
+        D3D_COMPILER_VERSION
+    };
+}
+
+} // namespace
+
+void D3D11FixedFunction::SetDiskCachePath(const wchar_t* filePath) {
+    auto& cache = GetShaderDiskCache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    cache.customPath = filePath ? filePath : L"";
+    cache.loaded = false;
+    cache.dirty = false;
+    cache.entries.clear();
+}
+
+bool D3D11FixedFunction::LoadDiskCache() {
+    auto& cache = GetShaderDiskCache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    return LoadDiskCacheLocked(cache);
+}
+
+bool D3D11FixedFunction::FlushDiskCache() {
+    auto& cache = GetShaderDiskCache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    return FlushDiskCacheLocked(cache);
+}
+
+void D3D11FixedFunction::ClearDiskCacheMemory() {
+    auto& cache = GetShaderDiskCache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    cache.entries.clear();
+    cache.loaded = false;
+    cache.dirty = false;
+    cache.hits.store(0, std::memory_order_relaxed);
+    cache.misses.store(0, std::memory_order_relaxed);
+}
+
+size_t D3D11FixedFunction::DiskCacheEntryCount() {
+    auto& cache = GetShaderDiskCache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    return cache.entries.size();
+}
+
+uint64_t D3D11FixedFunction::DiskCacheHits() {
+    return GetShaderDiskCache().hits.load(std::memory_order_relaxed);
+}
+
+uint64_t D3D11FixedFunction::DiskCacheMisses() {
+    return GetShaderDiskCache().misses.load(std::memory_order_relaxed);
+}
+
 bool D3D11FixedFunction::CompileHlsl(const char* source,
                                      size_t length,
                                      const char* sourceName,
@@ -776,6 +989,26 @@ bool D3D11FixedFunction::CompileHlsl(const char* source,
                                      std::string* outError) {
     if (!source || length == 0 || !entryPoint || !target || !outBytecode) return false;
     *outBytecode = nullptr;
+
+    const DiskShaderKey key = MakeDiskShaderKey(source, length, entryPoint, target);
+    {
+        auto& cache = GetShaderDiskCache();
+        std::lock_guard<std::mutex> lock(cache.mutex);
+        if (!cache.loaded) {
+            LoadDiskCacheLocked(cache);
+        }
+        auto it = cache.entries.find(key);
+        if (it != cache.entries.end() && !it->second.empty()) {
+            Microsoft::WRL::ComPtr<ID3DBlob> blob;
+            if (SUCCEEDED(D3DCreateBlob(it->second.size(), &blob)) && blob) {
+                std::memcpy(blob->GetBufferPointer(), it->second.data(), it->second.size());
+                *outBytecode = blob.Detach();
+                cache.hits.fetch_add(1, std::memory_order_relaxed);
+                return true;
+            }
+        }
+    }
+
     Microsoft::WRL::ComPtr<ID3DBlob> code;
     Microsoft::WRL::ComPtr<ID3DBlob> errs;
     const HRESULT hr = D3DCompile(
@@ -794,8 +1027,77 @@ bool D3D11FixedFunction::CompileHlsl(const char* source,
         if (outError) *outError = ExtractBlobMessage(errs.Get());
         return false;
     }
+
+    {
+        auto& cache = GetShaderDiskCache();
+        std::lock_guard<std::mutex> lock(cache.mutex);
+        cache.misses.fetch_add(1, std::memory_order_relaxed);
+        if (cache.entries.size() < 4096u) {
+            const uint8_t* ptr = static_cast<const uint8_t*>(code->GetBufferPointer());
+            std::vector<uint8_t> bytes(ptr, ptr + code->GetBufferSize());
+            cache.entries.emplace(key, std::move(bytes));
+            cache.dirty = true;
+            FlushDiskCacheLocked(cache);
+        }
+    }
+
     *outBytecode = code.Detach();
     return true;
+}
+
+void D3D11FixedFunction::PrewarmCommonPermutations() {
+    if (!device_) return;
+
+    // 1. Common 2D/UI & 3D character/world vertex layouts
+    VertexLayoutDesc uiLayout{};
+    uiLayout.count = 3;
+    uiLayout.elements[0] = {0, 0, VertexElementType::Float4, VertexUsage::PositionT, 0};
+    uiLayout.elements[1] = {0, 16, VertexElementType::ColorBgra8, VertexUsage::Color, 0};
+    uiLayout.elements[2] = {0, 20, VertexElementType::Float2, VertexUsage::TexCoord, 0};
+
+    VertexLayoutDesc worldLayout{};
+    worldLayout.count = 4;
+    worldLayout.elements[0] = {0, 0, VertexElementType::Float3, VertexUsage::Position, 0};
+    worldLayout.elements[1] = {0, 12, VertexElementType::Float3, VertexUsage::Normal, 0};
+    worldLayout.elements[2] = {0, 24, VertexElementType::ColorBgra8, VertexUsage::Color, 0};
+    worldLayout.elements[3] = {0, 28, VertexElementType::Float2, VertexUsage::TexCoord, 0};
+
+    FixedFunctionState ffUi{};
+    ffUi.lightingEnabled = false;
+    ffUi.fogEnabled = false;
+    ffUi.stages[0].colorOp = TextureOp::Modulate;
+    ffUi.stages[0].colorArg1 = 2;
+    ffUi.stages[0].colorArg2 = 0;
+    ffUi.stages[0].alphaOp = TextureOp::Modulate;
+    ffUi.stages[0].alphaArg1 = 2;
+    ffUi.stages[0].alphaArg2 = 0;
+
+    FixedFunctionState ffWorld{};
+    ffWorld.lightingEnabled = true;
+    ffWorld.fogEnabled = false;
+    ffWorld.stages[0] = ffUi.stages[0];
+
+    FixedFunctionState ffWorldFog = ffWorld;
+    ffWorldFog.fogEnabled = true;
+    ffWorldFog.fogVertexMode = FogMode::Linear;
+
+    GetOrCreateVS(uiLayout, ffUi, false, nullptr);
+    GetOrCreateVS(uiLayout, ffUi, true, nullptr);
+    GetOrCreateVS(worldLayout, ffWorld, false, nullptr);
+    GetOrCreateVS(worldLayout, ffWorld, true, nullptr);
+    GetOrCreateVS(worldLayout, ffWorldFog, false, nullptr);
+    GetOrCreateVS(worldLayout, ffWorldFog, true, nullptr);
+
+    // 2. Common pixel shader permutations (UI/World modulate, alpha-test, fog, diffuse-only)
+    GetOrCreatePS(ffUi, 1u);
+    GetOrCreatePS(ffUi, 0u);
+    FixedFunctionState ffAlphaTest = ffUi;
+    ffAlphaTest.alphaTestEnabled = true;
+    ffAlphaTest.alphaFunc = CompareFunc::GreaterEqual;
+    GetOrCreatePS(ffAlphaTest, 1u);
+    GetOrCreatePS(ffWorldFog, 1u);
+
+    FlushDiskCache();
 }
 
 bool D3D11FixedFunction::CompileUberPS(std::string* outError) {

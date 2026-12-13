@@ -16,7 +16,9 @@
 
 #include "core/Logger.h"
 #include "core/ModRegistry.h"
+#include "core/ThreadOptimizer.h"
 #include "net/ModSyncClient.h"
+#include <atomic>
 #include "mods/Adapters.h"
 #include "mods/CooldownTimer.h"
 #include "mods/ClientStrings.h"
@@ -101,6 +103,28 @@ LONG WINAPI SynaptixCrashHandler(PEXCEPTION_POINTERS pExceptionInfo) {
 typedef LPWSTR(WINAPI *tGetCommandLineW)();
 tGetCommandLineW OriginalGetCommandLineW = nullptr;
 
+typedef void(WINAPI *tExitProcess)(UINT);
+tExitProcess OriginalExitProcess = nullptr;
+static std::atomic<bool> s_shutdownStarted{false};
+
+static void RunCleanShutdown(bool waitForThreads) {
+  bool expected = false;
+  if (!s_shutdownStarted.compare_exchange_strong(expected, true,
+                                                 std::memory_order_acq_rel)) {
+    return;
+  }
+  NativeFix::WarRenderOptimizer::Shutdown();
+  Hooks::Winsock::Shutdown(waitForThreads);
+  ModRegistry::Get().ShutdownAll();
+  Core::ThreadOptimizer::Shutdown();
+}
+
+VOID WINAPI hkExitProcess(UINT uExitCode) {
+  RunCleanShutdown(true);
+  if (OriginalExitProcess)
+    OriginalExitProcess(uExitCode);
+}
+
 LPWSTR WINAPI hkGetCommandLineW() {
   LPWSTR cmd = OriginalGetCommandLineW();
   if (cmd && g_SessionToken[0] == 0) {
@@ -124,7 +148,10 @@ LPWSTR WINAPI hkGetCommandLineW() {
 // =========================================================
 DWORD WINAPI InitSynaptixClient(LPVOID lpParam) {
 
-  // 1. Console & Logger (only when diagnostic logging is enabled)
+  // 1. OS Runtime Tuning (DPI fallback, 1ms timer resolution, LFH)
+  Core::ThreadOptimizer::InitOsRuntime();
+
+  // 2. Console & Logger (only when diagnostic logging is enabled)
   if (g_bEnableLog) {
     AllocConsole();
     freopen("CONOUT$", "w", stdout);
@@ -154,9 +181,11 @@ DWORD WINAPI InitSynaptixClient(LPVOID lpParam) {
     return 0;
   }
 
-  // Hook Command Line & Direct3D9 Create Early (before engine initializes device)
+  // Hook Command Line & ExitProcess Early (before engine initializes device)
   MH_CreateHookApi(L"kernel32", "GetCommandLineW", &hkGetCommandLineW,
                    (LPVOID *)&OriginalGetCommandLineW);
+  MH_CreateHookApi(L"kernel32", "ExitProcess", &hkExitProcess,
+                   (LPVOID *)&OriginalExitProcess);
   MH_EnableHook(MH_ALL_HOOKS);
 
   Mods::NativeFont::InstallEarly(); // Before native font-cache creation; never patch a live font atlas.
@@ -249,12 +278,18 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call,
   switch (ul_reason_for_call) {
   case DLL_PROCESS_ATTACH:
     g_hModule = hModule;
+    // Earliest possible DPI awareness setup before any game HWND/D3D device exists.
+    Core::ThreadOptimizer::EnableDpiAwareness();
+    Core::ThreadOptimizer::CaptureMainThreadId(GetCurrentThreadId());
     DisableThreadLibraryCalls(hModule);
     CreateThread(nullptr, 0, InitSynaptixClient, nullptr, 0, nullptr);
     break;
   case DLL_PROCESS_DETACH:
-    // Minimal cleanup to avoid Loader Lock deadlocks.
-    // WindowWatchdog handles the process termination.
+    if (lpReserved == nullptr) {
+      RunCleanShutdown(false);
+    } else {
+      Core::ThreadOptimizer::Shutdown();
+    }
     break;
   }
   return TRUE;

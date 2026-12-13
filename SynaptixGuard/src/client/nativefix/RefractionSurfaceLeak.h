@@ -57,26 +57,50 @@ inline bool Matches(uintptr_t address, const std::array<uint8_t, N>& bytes) {
     return Readable(address, N) && std::memcmp(reinterpret_cast<const void*>(address), bytes.data(), N) == 0;
 }
 
+inline bool MatchesEntryOrDetour(uintptr_t address, const std::array<uint8_t, 16>& entry16) {
+    if (!Readable(address, entry16.size())) return false;
+    const auto* ptr = reinterpret_cast<const uint8_t*>(address);
+    if (std::memcmp(ptr, entry16.data(), entry16.size()) == 0) {
+        return true;
+    }
+    // Survive a 5-byte E9 JMP detour (e.g., MinHook prologue hook on sub_8B6600 in WarRenderOptimizer)
+    // by verifying the trailing 11 prologue bytes [5..15] alongside the StretchRect call sequence.
+    if (ptr[0] == 0xE9 && std::memcmp(ptr + 5, entry16.data() + 5, entry16.size() - 5) == 0) {
+        return true;
+    }
+    return false;
+}
+
 class Policy {
 public:
     bool Prepare(uintptr_t base) {
         image_ = 0;
+        siteArmed_.fill(false);
         if (!base) return false;
-        for (const auto& site : Sites) {
-            if (!Matches(base + site.fnRva, site.entry16) ||
-                !Matches(base + site.callSeqRva, StretchRectCallSeq)) {
-                return false;
+        size_t armed = 0;
+        for (size_t i = 0; i < Sites.size(); ++i) {
+            const auto& site = Sites[i];
+            if (MatchesEntryOrDetour(base + site.fnRva, site.entry16) &&
+                Matches(base + site.callSeqRva, StretchRectCallSeq)) {
+                siteArmed_[i] = true;
+                ++armed;
             }
+        }
+        if (armed == 0) {
+            return false;
         }
         image_ = base;
         return true;
     }
 
     bool IsPrepared() const { return image_ != 0; }
+    bool IsSiteArmed(size_t index) const { return index < siteArmed_.size() && siteArmed_[index]; }
 
     bool ReleaseIfLeaked(uintptr_t caller, IDirect3DSurface9* src, IDirect3DSurface9* dst) const {
         if (!image_ || !caller) return false;
-        for (const auto& site : Sites) {
+        for (size_t i = 0; i < Sites.size(); ++i) {
+            if (!siteArmed_[i]) continue;
+            const auto& site = Sites[i];
             if (caller == image_ + site.retRva) {
                 if (site.releaseDst && dst) dst->Release();
                 if (site.releaseSrc && src) src->Release();
@@ -88,6 +112,7 @@ public:
 
 private:
     uintptr_t image_ = 0;
+    std::array<bool, Sites.size()> siteArmed_{};
 };
 
 namespace Detail {

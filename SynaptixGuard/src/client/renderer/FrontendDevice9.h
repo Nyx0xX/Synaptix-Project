@@ -45,6 +45,21 @@ public:
     void SetSuppressBridgeTiming(bool suppress);
     void BeginSceneScale(float scale);
     void ResolveSceneScale();
+    float SceneScale() const;
+    bool BackBufferSize(uint32_t& outWidth, uint32_t& outHeight) const;
+    void SetForceAnisotropic16x(bool enabled);
+    void PrewarmShaders();
+    bool QueryD3D11Handles(ID3D11Device** outDevice, ID3D11DeviceContext** outContext, ID3D11RenderTargetView** outBackBufferRtv);
+    void BeginImGuiDX11Pass();
+    void EndImGuiDX11Pass();
+    void SetCommandRingEnabled(bool enabled);
+    bool IsCommandRingEnabled() const;
+    void DrainCommandRing();
+    uint32_t UploadCrowdBones(const D3DMATRIX* matrices, uint32_t matrixCount);
+    void ResetCrowdBones();
+    bool SubmitCrowdBatch(const struct BridgeCrowdMeshPacket& packet,
+                          const struct BridgeCrowdInstance* instances,
+                          uint32_t instanceCount);
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;

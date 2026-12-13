@@ -21,6 +21,11 @@
 
 #include "renderer/D3D9Bridge.h"
 #include "renderer/FrontendDevice9.h"
+#include "renderer/D3D11StateCache.h"
+#include "renderer/D3D11FixedFunction.h"
+#include "renderer/D3D11Resources.h"
+#include "renderer/D3D11CommandRing.h"
+#include "renderer/D3D11Renderer.h"
 #include "nativefix/RefractionSurfaceLeak.h"
 
 #pragma comment(lib, "d3d9.lib")
@@ -4419,6 +4424,829 @@ bool TestSceneRenderScaleUpscaleAndNativeUi(IDirect3D9 *d3d, HWND hwnd)
     return true;
 }
 
+bool TestFlatStateCachesAndAniso16x(IDirect3D9 *d3d, HWND hwnd)
+{
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferWidth = 256;
+    pp.BackBufferHeight = 256;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+
+    IDirect3DDevice9 *dev = nullptr;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)) || !dev)
+    {
+        std::printf("[FAIL] TestFlatStateCachesAndAniso16x: CreateDevice failed\n");
+        return false;
+    }
+
+    auto *fd = static_cast<Synaptix::Client::Renderer::FrontendDevice9 *>(dev);
+    auto *backend = fd->Backend();
+    if (!backend || !backend->Device() || !backend->Context())
+    {
+        dev->Release();
+        return false;
+    }
+
+    bool ok = true;
+    {
+        Synaptix::Renderer::D3D11StateCache cache;
+        Synaptix::Renderer::RendererPerfCounters counters{};
+        cache.Init(backend->Device(), &counters);
+
+        // Fill >64 distinct sampler, raster, depth, and blend entries to exercise 64-slot flat cache + LRU eviction.
+        for (uint32_t i = 0; i < 96u; ++i)
+        {
+            Synaptix::Renderer::RasterStateDesc rs{};
+            rs.fillMode = (i & 1u) ? Synaptix::Renderer::FillMode::Wireframe : Synaptix::Renderer::FillMode::Solid;
+            rs.cullMode = static_cast<Synaptix::Renderer::CullMode>(1u + (i % 3u));
+            rs.scissorEnable = (i & 2u) != 0;
+            rs.depthBias = static_cast<int32_t>(i);
+            cache.ApplyRasterState(backend->Context(), rs);
+
+            Synaptix::Renderer::DepthStencilStateDesc ds{};
+            ds.depthEnable = (i & 1u) != 0;
+            ds.depthWriteEnable = (i & 2u) != 0;
+            ds.stencilRef = static_cast<uint8_t>(i);
+            ds.depthFunc = static_cast<Synaptix::Renderer::CompareFunc>(1u + (i % 8u));
+            cache.ApplyDepthStencilState(backend->Context(), ds);
+
+            Synaptix::Renderer::BlendStateDesc bs{};
+            bs.blendEnable = (i & 1u) != 0;
+            bs.colorWriteMask = static_cast<uint8_t>(i & 0x0Fu);
+            bs.blendFactorArgb = 0xFF000000u | (i * 0x010101u);
+            bs.srcBlend = (i & 4u) ? Synaptix::Renderer::BlendFactor::SrcAlpha : Synaptix::Renderer::BlendFactor::One;
+            cache.ApplyBlendState(backend->Context(), bs);
+
+            Synaptix::Renderer::SamplerStateDesc ss{};
+            ss.minFilter = (i & 1u) ? Synaptix::Renderer::TextureFilter::Point : Synaptix::Renderer::TextureFilter::Linear;
+            ss.magFilter = ss.minFilter;
+            ss.mipLodBias = static_cast<float>(i) * 0.125f;
+            ss.maxAnisotropy = 1u + (i % 8u);
+            cache.ApplySamplerStates(backend->Context(), 0, 1, &ss, 0x1u);
+        }
+
+        const uint32_t cap = Synaptix::Renderer::D3D11StateCache::kFlatCacheCapacity;
+        if (cache.RasterCacheCount() > cap || cache.DepthCacheCount() > cap || cache.BlendCacheCount() > cap ||
+            cache.SamplerCacheCount() > cap)
+        {
+            std::printf("[FAIL] TestFlatStateCachesAndAniso16x: flat cache overflow r=%u d=%u b=%u s=%u (cap=%u)\n",
+                        cache.RasterCacheCount(), cache.DepthCacheCount(), cache.BlendCacheCount(),
+                        cache.SamplerCacheCount(), cap);
+            ok = false;
+        }
+
+        // Switching between recently used cached entries must hit cache without evicting/exceeding capacity.
+        const uint64_t beforeSamplerChanges = counters.samplerStateChanges;
+        Synaptix::Renderer::SamplerStateDesc repeatSs{};
+        repeatSs.minFilter = Synaptix::Renderer::TextureFilter::Point;
+        repeatSs.magFilter = Synaptix::Renderer::TextureFilter::Point;
+        repeatSs.mipLodBias = 94.0f * 0.125f;
+        repeatSs.maxAnisotropy = 1u + (94u % 8u);
+        cache.ApplySamplerStates(backend->Context(), 0, 1, &repeatSs, 0x1u);
+        repeatSs.mipLodBias = 95.0f * 0.125f;
+        repeatSs.minFilter = Synaptix::Renderer::TextureFilter::Linear;
+        repeatSs.magFilter = Synaptix::Renderer::TextureFilter::Linear;
+        repeatSs.maxAnisotropy = 1u + (95u % 8u);
+        cache.ApplySamplerStates(backend->Context(), 0, 1, &repeatSs, 0x1u);
+        if (counters.samplerStateChanges != beforeSamplerChanges + 2u)
+        {
+            std::printf("[FAIL] TestFlatStateCachesAndAniso16x: unexpected sampler count diff\n");
+            ok = false;
+        }
+
+        // Verify Force 16x Anisotropic toggle produces D3D11_FILTER_ANISOTROPIC with MaxAnisotropy == 16.
+        cache.SetForceAnisotropic16x(true);
+        if (!cache.ForceAnisotropic16x())
+        {
+            ok = false;
+        }
+        Synaptix::Renderer::SamplerStateDesc linearSs{};
+        linearSs.minFilter = Synaptix::Renderer::TextureFilter::Linear;
+        linearSs.magFilter = Synaptix::Renderer::TextureFilter::Linear;
+        linearSs.mipFilter = Synaptix::Renderer::TextureFilter::Linear;
+        linearSs.maxAnisotropy = 1;
+        cache.ApplySamplerStates(backend->Context(), 0, 1, &linearSs, 0x1u);
+
+        ID3D11SamplerState *boundSmp = nullptr;
+        backend->Context()->PSGetSamplers(0, 1, &boundSmp);
+        if (!boundSmp)
+        {
+            std::printf("[FAIL] TestFlatStateCachesAndAniso16x: bound sampler null\n");
+            ok = false;
+        }
+        else
+        {
+            D3D11_SAMPLER_DESC sdesc{};
+            boundSmp->GetDesc(&sdesc);
+            boundSmp->Release();
+            if (sdesc.Filter != D3D11_FILTER_ANISOTROPIC || sdesc.MaxAnisotropy != 16u)
+            {
+                std::printf("[FAIL] TestFlatStateCachesAndAniso16x: expected ANISOTROPIC 16x, got filter=%d aniso=%u\n",
+                            static_cast<int>(sdesc.Filter), sdesc.MaxAnisotropy);
+                ok = false;
+            }
+        }
+        cache.Shutdown();
+        backend->Context()->ClearState();
+    }
+
+    Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(dev, true);
+    Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(dev, false);
+
+    const bool okQueue = AssertInfoQueueClean(dev, "TestFlatStateCachesAndAniso16x");
+    const ULONG rem = dev->Release();
+    if (!ok || !okQueue || rem != 0)
+    {
+        std::printf("[FAIL] TestFlatStateCachesAndAniso16x (ok=%d okQueue=%d rem=%lu)\n", ok ? 1 : 0, okQueue ? 1 : 0, rem);
+        return false;
+    }
+    std::printf("[PASS] TestFlatStateCachesAndAniso16x (64-slot flat LRU + Force16xAniso)\n");
+    return true;
+}
+
+bool TestScratchTexturePoolLruAndCap(IDirect3D9 *d3d, HWND hwnd)
+{
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferWidth = 256;
+    pp.BackBufferHeight = 256;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+
+    IDirect3DDevice9 *dev = nullptr;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)) || !dev)
+    {
+        std::printf("[FAIL] TestScratchTexturePoolLruAndCap: CreateDevice failed\n");
+        return false;
+    }
+    auto *fd = static_cast<Synaptix::Client::Renderer::FrontendDevice9 *>(dev);
+    auto *backend = fd->Backend();
+    bool ok = true;
+    {
+        Synaptix::Renderer::D3D11ScratchTexturePool pool(
+            Synaptix::Renderer::D3D11ScratchTexturePool::kDefaultMaxPoolBytes, 120u);
+
+        ID3D11Texture2D *t1 = pool.AcquireStaging(backend->Device(), 512, 512, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                                  D3D11_CPU_ACCESS_READ, 10);
+        if (!t1 || pool.EntryCount() != 1u)
+        {
+            ok = false;
+        }
+        pool.ReleaseStaging(t1, 10);
+        ID3D11Texture2D *t2 = pool.AcquireStaging(backend->Device(), 512, 512, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                                  D3D11_CPU_ACCESS_READ, 15);
+        if (t2 != t1 || pool.EntryCount() != 1u)
+        {
+            std::printf("[FAIL] TestScratchTexturePoolLruAndCap: failed to reuse released staging texture\n");
+            ok = false;
+        }
+        pool.ReleaseStaging(t2, 15);
+
+        // 120-frame LRU eviction: frame 135 has delta == 120 (keep), frame 136 has delta == 121 (evict).
+        pool.EvictExpired(135);
+        if (pool.EntryCount() != 1u)
+        {
+            std::printf("[FAIL] TestScratchTexturePoolLruAndCap: evicted too early at frame 135\n");
+            ok = false;
+        }
+        pool.EvictExpired(136);
+        if (pool.EntryCount() != 0u || pool.TotalBytes() != 0ull)
+        {
+            std::printf("[FAIL] TestScratchTexturePoolLruAndCap: failed to evict after 120 idle frames\n");
+            ok = false;
+        }
+
+        // Test temp SRV pooling + source coalescing.
+        bool coalesced = false;
+        ID3D11Texture2D *srvTex = nullptr;
+        ID3D11ShaderResourceView *srv = nullptr;
+        if (!pool.AcquireTempSrv(backend->Device(), 256, 256, 1, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                 DXGI_FORMAT_B8G8R8A8_UNORM, 140, 77, 1, coalesced, srvTex, srv) ||
+            coalesced || !srvTex || !srv)
+        {
+            ok = false;
+        }
+        pool.UpdateTempSrvSource(srvTex, 77, 1);
+        if (!pool.AcquireTempSrv(backend->Device(), 256, 256, 1, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                 DXGI_FORMAT_B8G8R8A8_UNORM, 140, 77, 1, coalesced, srvTex, srv) ||
+            !coalesced)
+        {
+            std::printf("[FAIL] TestScratchTexturePoolLruAndCap: temp SRV did not coalesce matching epoch\n");
+            ok = false;
+        }
+        pool.Clear();
+
+        // Enforce <= 128 MB VRAM pool cap with 10x 16 MB textures (160 MB cumulative).
+        for (uint32_t i = 0; i < 10u; ++i)
+        {
+            ID3D11Texture2D *big = pool.AcquireStaging(backend->Device(), 2048u, 2048u - i, DXGI_FORMAT_B8G8R8A8_UNORM,
+                                                       D3D11_CPU_ACCESS_WRITE, 200u + i);
+            if (!big)
+            {
+                ok = false;
+                break;
+            }
+            pool.ReleaseStaging(big, 200u + i);
+        }
+        if (pool.TotalBytes() > Synaptix::Renderer::D3D11ScratchTexturePool::kDefaultMaxPoolBytes)
+        {
+            std::printf("[FAIL] TestScratchTexturePoolLruAndCap: exceeded 128MB cap (%llu bytes)\n",
+                        static_cast<unsigned long long>(pool.TotalBytes()));
+            ok = false;
+        }
+        pool.Clear();
+    }
+
+    const bool okQueue = AssertInfoQueueClean(dev, "TestScratchTexturePoolLruAndCap");
+    const ULONG rem = dev->Release();
+    if (!ok || !okQueue || rem != 0)
+    {
+        std::printf("[FAIL] TestScratchTexturePoolLruAndCap (ok=%d okQueue=%d rem=%lu)\n", ok ? 1 : 0, okQueue ? 1 : 0, rem);
+        return false;
+    }
+    std::printf("[PASS] TestScratchTexturePoolLruAndCap (Staging/TempSrv Reuse + 120f LRU + 128MB Cap)\n");
+    return true;
+}
+
+bool TestCpuShadowReleaseAndHookedRefraction4K(IDirect3D9 *d3d, HWND hwnd)
+{
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferWidth = 256;
+    pp.BackBufferHeight = 256;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+
+    IDirect3DDevice9 *dev = nullptr;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)) || !dev)
+    {
+        std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K: CreateDevice failed\n");
+        return false;
+    }
+
+    bool ok = true;
+    // 1. Static MANAGED / DEFAULT textures release cpuShadow on UnlockRect, SYSTEMMEM retains it.
+    IDirect3DTexture9 *managedTex = nullptr;
+    IDirect3DTexture9 *sysTex = nullptr;
+    if (FAILED(dev->CreateTexture(64, 64, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &managedTex, nullptr)) ||
+        FAILED(dev->CreateTexture(64, 64, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sysTex, nullptr)))
+    {
+        dev->Release();
+        return false;
+    }
+    D3DLOCKED_RECT lr{};
+    if (SUCCEEDED(managedTex->LockRect(0, &lr, nullptr, 0)))
+    {
+        std::memset(lr.pBits, 0x7F, static_cast<size_t>(lr.Pitch) * 64u);
+        managedTex->UnlockRect(0);
+    }
+    if (SUCCEEDED(sysTex->LockRect(0, &lr, nullptr, 0)))
+    {
+        std::memset(lr.pBits, 0x55, static_cast<size_t>(lr.Pitch) * 64u);
+        sysTex->UnlockRect(0);
+    }
+    auto *ftManaged = static_cast<Synaptix::Client::Renderer::FrontendTexture9 *>(managedTex);
+    auto *ftSys = static_cast<Synaptix::Client::Renderer::FrontendTexture9 *>(sysTex);
+    if (ftManaged->BackingRaw()->CpuShadowBytes() != 0 || ftSys->BackingRaw()->CpuShadowBytes() == 0)
+    {
+        std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K: tex shadow bytes managed=%zu sys=%zu\n",
+                    ftManaged->BackingRaw()->CpuShadowBytes(), ftSys->BackingRaw()->CpuShadowBytes());
+        ok = false;
+    }
+    managedTex->Release();
+    sysTex->Release();
+
+    // 2. Static DEFAULT VB/IB release cpuShadow after Unlock; SYSTEMMEM VB retains cpuShadow.
+    IDirect3DVertexBuffer9 *staticVb = nullptr;
+    IDirect3DVertexBuffer9 *sysVb = nullptr;
+    IDirect3DIndexBuffer9 *staticIb = nullptr;
+    if (FAILED(dev->CreateVertexBuffer(1024, 0, D3DFVF_XYZ, D3DPOOL_DEFAULT, &staticVb, nullptr)) ||
+        FAILED(dev->CreateVertexBuffer(1024, 0, D3DFVF_XYZ, D3DPOOL_SYSTEMMEM, &sysVb, nullptr)) ||
+        FAILED(dev->CreateIndexBuffer(512, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &staticIb, nullptr)))
+    {
+        ok = false;
+    }
+    else
+    {
+        void *ptr = nullptr;
+        if (SUCCEEDED(staticVb->Lock(0, 1024, &ptr, 0)))
+        {
+            std::memset(ptr, 0, 1024);
+            staticVb->Unlock();
+        }
+        if (SUCCEEDED(sysVb->Lock(0, 1024, &ptr, 0)))
+        {
+            std::memset(ptr, 0, 1024);
+            sysVb->Unlock();
+        }
+        if (SUCCEEDED(staticIb->Lock(0, 512, &ptr, 0)))
+        {
+            std::memset(ptr, 0, 512);
+            staticIb->Unlock();
+        }
+        auto *fvbStatic = static_cast<Synaptix::Client::Renderer::FrontendVertexBuffer9 *>(staticVb);
+        auto *fvbSys = static_cast<Synaptix::Client::Renderer::FrontendVertexBuffer9 *>(sysVb);
+        auto *fibStatic = static_cast<Synaptix::Client::Renderer::FrontendIndexBuffer9 *>(staticIb);
+        if (fvbStatic->BackingRaw()->CpuShadowBytes() != 0 || fibStatic->BackingRaw()->CpuShadowBytes() != 0 ||
+            fvbSys->BackingRaw()->CpuShadowBytes() == 0)
+        {
+            std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K: buf shadow vb=%zu ib=%zu sys=%zu\n",
+                        fvbStatic->BackingRaw()->CpuShadowBytes(), fibStatic->BackingRaw()->CpuShadowBytes(),
+                        fvbSys->BackingRaw()->CpuShadowBytes());
+            ok = false;
+        }
+        staticVb->Release();
+        sysVb->Release();
+        staticIb->Release();
+    }
+
+    // 3. Verify RefractionSurfaceLeak survives MinHook 5-byte E9 JMP prologue on sub_8B6600 (0x4B6600) + 4K RT StretchRect.
+    uint8_t *mockMem = static_cast<uint8_t *>(VirtualAlloc(nullptr, 0x500000u, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!mockMem)
+    {
+        ok = false;
+    }
+    else
+    {
+        const uintptr_t mockBase = reinterpret_cast<uintptr_t>(mockMem);
+        for (size_t i = 0; i < NativeFix::RefractionSurfaceLeak::Sites.size(); ++i)
+        {
+            const auto &site = NativeFix::RefractionSurfaceLeak::Sites[i];
+            std::memcpy(mockMem + site.fnRva, site.entry16.data(), site.entry16.size());
+            std::memcpy(mockMem + site.callSeqRva, NativeFix::RefractionSurfaceLeak::StretchRectCallSeq.data(),
+                        NativeFix::RefractionSurfaceLeak::StretchRectCallSeq.size());
+        }
+        // Overwrite sub_8B6600 bytes [0..4] with MinHook E9 <rel32> detour!
+        mockMem[NativeFix::RefractionSurfaceLeak::Sites[2].fnRva + 0] = 0xE9;
+        mockMem[NativeFix::RefractionSurfaceLeak::Sites[2].fnRva + 1] = 0x12;
+        mockMem[NativeFix::RefractionSurfaceLeak::Sites[2].fnRva + 2] = 0x34;
+        mockMem[NativeFix::RefractionSurfaceLeak::Sites[2].fnRva + 3] = 0x56;
+        mockMem[NativeFix::RefractionSurfaceLeak::Sites[2].fnRva + 4] = 0x00;
+
+        NativeFix::RefractionSurfaceLeak::Policy leakPolicy;
+        if (!leakPolicy.Prepare(mockBase) || !leakPolicy.IsSiteArmed(2))
+        {
+            std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K: Policy::Prepare rejected E9-hooked 0x4B6600\n");
+            ok = false;
+        }
+
+        IDirect3DTexture9 *rt4kSrc = nullptr;
+        IDirect3DTexture9 *rt4kDst = nullptr;
+        if (SUCCEEDED(dev->CreateTexture(3840, 2160, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+                                         &rt4kSrc, nullptr)) &&
+            SUCCEEDED(dev->CreateTexture(3840, 2160, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+                                         &rt4kDst, nullptr)))
+        {
+            IDirect3DSurface9 *sSrc = nullptr;
+            IDirect3DSurface9 *sDst = nullptr;
+            if (SUCCEEDED(rt4kSrc->GetSurfaceLevel(0, &sSrc)) && SUCCEEDED(rt4kDst->GetSurfaceLevel(0, &sDst)))
+            {
+                dev->SetRenderTarget(0, sSrc);
+                dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF102030u, 1.0f, 0);
+                if (FAILED(dev->StretchRect(sSrc, nullptr, sDst, nullptr, D3DTEXF_LINEAR)))
+                {
+                    ok = false;
+                }
+                // Simulate sub_8B6600 extra COM ref acquisitions and Policy cleanup.
+                sSrc->AddRef();
+                sDst->AddRef();
+                if (!leakPolicy.ReleaseIfLeaked(mockBase + NativeFix::RefractionSurfaceLeak::Sites[2].retRva, sSrc, sDst))
+                {
+                    ok = false;
+                }
+            }
+            if (sSrc)
+                sSrc->Release();
+            if (sDst)
+                sDst->Release();
+        }
+        else
+        {
+            ok = false;
+        }
+        if (rt4kSrc)
+            rt4kSrc->Release();
+        if (rt4kDst)
+            rt4kDst->Release();
+        VirtualFree(mockMem, 0, MEM_RELEASE);
+    }
+
+    if (FAILED(dev->Reset(&pp)))
+    {
+        std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K: Reset failed after 4K refraction test\n");
+        ok = false;
+    }
+
+    const bool okQueue = AssertInfoQueueClean(dev, "TestCpuShadowReleaseAndHookedRefraction4K");
+    const ULONG rem = dev->Release();
+    if (!ok || !okQueue || rem != 0)
+    {
+        std::printf("[FAIL] TestCpuShadowReleaseAndHookedRefraction4K (ok=%d okQueue=%d rem=%lu)\n", ok ? 1 : 0,
+                    okQueue ? 1 : 0, rem);
+        return false;
+    }
+    std::printf("[PASS] TestCpuShadowReleaseAndHookedRefraction4K (cpuShadow + Hooked0x4B6600 + 3840x2160 RT)\n");
+    return true;
+}
+
+bool TestShaderDiskCacheRoundTrip()
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path tempDir = fs::temp_directory_path(ec);
+    if (ec)
+        return false;
+    const fs::path cachePath = tempDir / L"SynaptixTest_ShaderCache_v1.bin";
+    fs::remove(cachePath, ec);
+
+    const char *kVsSrc =
+        "float4 main(float3 pos : POSITION) : SV_POSITION { return float4(pos, 1.0f); }\n";
+    const char *kPsSrc =
+        "float4 main() : SV_Target { return float4(0.25f, 0.5f, 0.75f, 1.0f); }\n";
+
+    Synaptix::Renderer::D3D11FixedFunction::SetDiskCachePath(cachePath.c_str());
+    Synaptix::Renderer::D3D11FixedFunction::ClearDiskCacheMemory();
+
+    bool ok = true;
+    {
+        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob, psBlob;
+        std::string err;
+        if (!Synaptix::Renderer::D3D11FixedFunction::CompileHlsl(kVsSrc, std::strlen(kVsSrc), "TestVS", "main", "vs_4_0",
+                                                                 &vsBlob, &err) ||
+            !Synaptix::Renderer::D3D11FixedFunction::CompileHlsl(kPsSrc, std::strlen(kPsSrc), "TestPS", "main", "ps_4_0",
+                                                                 &psBlob, &err))
+        {
+            std::printf("[FAIL] TestShaderDiskCacheRoundTrip: CompileHlsl failed (%s)\n", err.c_str());
+            ok = false;
+        }
+        if (Synaptix::Renderer::D3D11FixedFunction::DiskCacheMisses() < 2u ||
+            Synaptix::Renderer::D3D11FixedFunction::DiskCacheEntryCount() < 2u)
+        {
+            ok = false;
+        }
+        if (!Synaptix::Renderer::D3D11FixedFunction::FlushDiskCache() || !fs::exists(cachePath, ec))
+        {
+            std::printf("[FAIL] TestShaderDiskCacheRoundTrip: FlushDiskCache failed\n");
+            ok = false;
+        }
+    }
+
+    // Reload cold from disk and verify 100% cache hits with 0 new misses.
+    Synaptix::Renderer::D3D11FixedFunction::ClearDiskCacheMemory();
+    if (!Synaptix::Renderer::D3D11FixedFunction::LoadDiskCache() ||
+        Synaptix::Renderer::D3D11FixedFunction::DiskCacheEntryCount() < 2u)
+    {
+        std::printf("[FAIL] TestShaderDiskCacheRoundTrip: LoadDiskCache failed\n");
+        ok = false;
+    }
+    const uint64_t missesBefore = Synaptix::Renderer::D3D11FixedFunction::DiskCacheMisses();
+    const uint64_t hitsBefore = Synaptix::Renderer::D3D11FixedFunction::DiskCacheHits();
+    {
+        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob, psBlob;
+        std::string err;
+        if (!Synaptix::Renderer::D3D11FixedFunction::CompileHlsl(kVsSrc, std::strlen(kVsSrc), "TestVS", "main", "vs_4_0",
+                                                                 &vsBlob, &err) ||
+            !Synaptix::Renderer::D3D11FixedFunction::CompileHlsl(kPsSrc, std::strlen(kPsSrc), "TestPS", "main", "ps_4_0",
+                                                                 &psBlob, &err))
+        {
+            ok = false;
+        }
+    }
+    if (Synaptix::Renderer::D3D11FixedFunction::DiskCacheHits() != hitsBefore + 2u ||
+        Synaptix::Renderer::D3D11FixedFunction::DiskCacheMisses() != missesBefore)
+    {
+        std::printf("[FAIL] TestShaderDiskCacheRoundTrip: expected 2 hits / 0 misses on reload\n");
+        ok = false;
+    }
+
+    // Corrupt file tolerance check.
+    {
+        std::ofstream bad(cachePath, std::ios::binary | std::ios::trunc);
+        const char junk[8] = {'B', 'A', 'D', '!', 1, 2, 3, 4};
+        bad.write(junk, sizeof(junk));
+    }
+    Synaptix::Renderer::D3D11FixedFunction::ClearDiskCacheMemory();
+    if (Synaptix::Renderer::D3D11FixedFunction::LoadDiskCache())
+    {
+        std::printf("[FAIL] TestShaderDiskCacheRoundTrip: corrupt cache should fail gracefully\n");
+        ok = false;
+    }
+
+    Synaptix::Renderer::D3D11FixedFunction::SetDiskCachePath(nullptr);
+    Synaptix::Renderer::D3D11FixedFunction::ClearDiskCacheMemory();
+    fs::remove(cachePath, ec);
+    if (!ok)
+        return false;
+    std::printf("[PASS] TestShaderDiskCacheRoundTrip (Write + Reload + Hit + CorruptGuard)\n");
+    return true;
+}
+
+bool TestCommandRingImGuiAndCrowdBatch(IDirect3D9 *d3d, HWND hwnd)
+{
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferWidth = 256;
+    pp.BackBufferHeight = 256;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+
+    IDirect3DDevice9 *dev = nullptr;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)) || !dev)
+    {
+        std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: CreateDevice failed\n");
+        return false;
+    }
+
+    bool ok = true;
+    const Vertex2D quad[4] = {
+        {32.0f, 32.0f, 0.5f, 1.0f, 0xFF3399CCu, 0.0f, 0.0f},
+        {224.0f, 32.0f, 0.5f, 1.0f, 0xFF3399CCu, 1.0f, 0.0f},
+        {32.0f, 224.0f, 0.5f, 1.0f, 0xFF3399CCu, 0.0f, 1.0f},
+        {224.0f, 224.0f, 0.5f, 1.0f, 0xFF3399CCu, 1.0f, 1.0f},
+    };
+
+    auto renderSyncQuad = [&]() -> bool {
+        dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF101010u, 1.0f, 0);
+        dev->BeginScene();
+        dev->SetRenderState(D3DRS_LIGHTING, FALSE);
+        dev->SetRenderState(D3DRS_ZENABLE, FALSE);
+        dev->SetTexture(0, nullptr);
+        dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex2D));
+        dev->EndScene();
+        return true;
+    };
+
+    renderSyncQuad();
+    std::vector<uint8_t> syncPixels;
+    uint32_t w = 0, h = 0;
+    if (!ReadBackBridgeBackBuffer(dev, syncPixels, w, h))
+        ok = false;
+
+    // Enable double-buffered CommandRing + Render Thread and render identical pass + ImGui pass hooks.
+    Synaptix::Client::Renderer::SetBridgeCommandRingEnabled(dev, true);
+    if (!Synaptix::Client::Renderer::IsBridgeCommandRingEnabled(dev))
+    {
+        std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: SetBridgeCommandRingEnabled failed\n");
+        ok = false;
+    }
+
+    renderSyncQuad();
+    Synaptix::Client::Renderer::BeginBridgeImGuiDX11Pass(dev);
+    ID3D11Device *d11Dev = nullptr;
+    ID3D11DeviceContext *d11Ctx = nullptr;
+    ID3D11RenderTargetView *d11Rtv = nullptr;
+    if (!Synaptix::Client::Renderer::QueryBridgeD3D11Handles(dev, &d11Dev, &d11Ctx, &d11Rtv) || !d11Dev || !d11Ctx ||
+        !d11Rtv)
+    {
+        std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: QueryBridgeD3D11Handles failed\n");
+        ok = false;
+    }
+    Synaptix::Client::Renderer::EndBridgeImGuiDX11Pass(dev);
+    Synaptix::Client::Renderer::DrainBridgeCommandRing(dev);
+
+    std::vector<uint8_t> ringPixels;
+    uint32_t rw = 0, rh = 0;
+    if (!ReadBackBridgeBackBuffer(dev, ringPixels, rw, rh) || rw != w || rh != h)
+    {
+        ok = false;
+    }
+    else
+    {
+        int maxDiff = 0;
+        double meanDiff = 0.0;
+        uint32_t diffPx = 0;
+        CompareImages(syncPixels, ringPixels, w, h, maxDiff, meanDiff, diffPx);
+        if (maxDiff != 0)
+        {
+            std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: CommandRing pixel mismatch maxDiff=%d\n", maxDiff);
+            ok = false;
+        }
+    }
+    dev->Present(nullptr, nullptr, nullptr, nullptr);
+    Synaptix::Client::Renderer::DrainBridgeCommandRing(dev);
+
+    // Test P5 CrowdBatch hardware-instanced rendering inside CommandRing + sync drain.
+    struct CrowdVtx
+    {
+        float x, y, z;
+        D3DCOLOR diffuse;
+        float u, v;
+    };
+    IDirect3DVertexBuffer9 *crowdVb = nullptr;
+    IDirect3DIndexBuffer9 *crowdIb = nullptr;
+    if (FAILED(dev->CreateVertexBuffer(sizeof(CrowdVtx) * 4u, 0, D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1,
+                                         D3DPOOL_DEFAULT, &crowdVb, nullptr)) ||
+        FAILED(dev->CreateIndexBuffer(sizeof(uint16_t) * 6u, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &crowdIb, nullptr)))
+    {
+        ok = false;
+    }
+    else
+    {
+        CrowdVtx verts[4] = {
+            {-0.3f, -0.3f, 0.5f, 0xFF40FF60u, 0.0f, 0.0f},
+            { 0.3f, -0.3f, 0.5f, 0xFF40FF60u, 1.0f, 0.0f},
+            { 0.3f,  0.3f, 0.5f, 0xFF40FF60u, 1.0f, 1.0f},
+            {-0.3f,  0.3f, 0.5f, 0xFF40FF60u, 0.0f, 1.0f},
+        };
+        const uint16_t indices[6] = {0, 1, 2, 0, 2, 3};
+        void *mapped = nullptr;
+        if (SUCCEEDED(crowdVb->Lock(0, sizeof(verts), &mapped, 0)))
+        {
+            std::memcpy(mapped, verts, sizeof(verts));
+            crowdVb->Unlock();
+        }
+        if (SUCCEEDED(crowdIb->Lock(0, sizeof(indices), &mapped, 0)))
+        {
+            std::memcpy(mapped, indices, sizeof(indices));
+            crowdIb->Unlock();
+        }
+
+        Synaptix::Client::Renderer::ResetBridgeCrowdBones(dev);
+        D3DMATRIX boneMats[2] = {
+            Synaptix::Client::Renderer::MakeIdentityD3DMatrix(),
+            Synaptix::Client::Renderer::MakeIdentityD3DMatrix(),
+        };
+        const uint32_t boneBase = Synaptix::Client::Renderer::UploadBridgeCrowdBones(dev, boneMats, 2u);
+        if (boneBase == UINT32_MAX)
+        {
+            ok = false;
+        }
+
+        D3DMATRIX ident = Synaptix::Client::Renderer::MakeIdentityD3DMatrix();
+        dev->SetTransform(D3DTS_VIEW, &ident);
+        dev->SetTransform(D3DTS_PROJECTION, &ident);
+        dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000u, 1.0f, 0);
+        dev->BeginScene();
+
+        Synaptix::Client::Renderer::BridgeCrowdMeshPacket pkt{};
+        pkt.vertexBuffer = crowdVb;
+        pkt.indexBuffer = crowdIb;
+        pkt.vertexStride = sizeof(CrowdVtx);
+        pkt.primCount = 2u;
+        pkt.fvf = D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+
+        Synaptix::Client::Renderer::BridgeCrowdInstance inst[3]{};
+        for (uint32_t i = 0; i < 3u; ++i)
+        {
+            inst[i].world = ident;
+            inst[i].world._41 = (static_cast<float>(i) - 1.0f) * 0.5f;
+            inst[i].boneOffset = boneBase;
+            inst[i].boneCount = 2u;
+            inst[i].tintArgb = 0xFFFFFFFFu;
+        }
+        if (!Synaptix::Client::Renderer::SubmitBridgeCrowdBatch(dev, pkt, inst, 3u))
+        {
+            std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: SubmitBridgeCrowdBatch returned false\n");
+            ok = false;
+        }
+        dev->EndScene();
+        Synaptix::Client::Renderer::DrainBridgeCommandRing(dev);
+
+        Synaptix::Renderer::RendererPerfCounters counters{};
+        Synaptix::Client::Renderer::QueryBridgePerfCounters(dev, counters);
+        if (counters.instancedCrowdDraws < 1u || counters.instancedCrowdInstances < 3u)
+        {
+            std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: crowd counters draws=%llu inst=%llu\n",
+                        static_cast<unsigned long long>(counters.instancedCrowdDraws),
+                        static_cast<unsigned long long>(counters.instancedCrowdInstances));
+            ok = false;
+        }
+        crowdVb->Release();
+        crowdIb->Release();
+    }
+
+    // Drain + Reset + disable CommandRing transition must succeed with zero leaks.
+    if (FAILED(dev->Reset(&pp)))
+    {
+        std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch: Reset failed while CommandRing active\n");
+        ok = false;
+    }
+    Synaptix::Client::Renderer::SetBridgeCommandRingEnabled(dev, false);
+
+    const bool okQueue = AssertInfoQueueClean(dev, "TestCommandRingImGuiAndCrowdBatch");
+    const ULONG rem = dev->Release();
+    if (!ok || !okQueue || rem != 0)
+    {
+        std::printf("[FAIL] TestCommandRingImGuiAndCrowdBatch (ok=%d okQueue=%d rem=%lu)\n", ok ? 1 : 0, okQueue ? 1 : 0,
+                    rem);
+        return false;
+    }
+    std::printf("[PASS] TestCommandRingImGuiAndCrowdBatch (RingParity + ImGuiDX11 + CrowdInstancing + ResetDrain)\n");
+    return true;
+}
+
+bool Test4KSceneScaleAndDisplayModes(IDirect3D9 *d3d, HWND hwnd)
+{
+    bool has1440p = false;
+    bool has4k = false;
+    bool duplicateMode = false;
+    const UINT modeCount = d3d->GetAdapterModeCount(0, D3DFMT_X8R8G8B8);
+    std::vector<std::pair<UINT, UINT>> seen;
+    for (UINT i = 0; i < modeCount; ++i)
+    {
+        D3DDISPLAYMODE m{};
+        if (FAILED(d3d->EnumAdapterModes(0, D3DFMT_X8R8G8B8, i, &m)))
+            return false;
+        if (m.Width == 2560 && m.Height == 1440)
+            has1440p = true;
+        if (m.Width == 3840 && m.Height == 2160)
+            has4k = true;
+        for (const auto &s : seen)
+        {
+            if (s.first == m.Width && s.second == m.Height)
+                duplicateMode = true;
+        }
+        seen.emplace_back(m.Width, m.Height);
+    }
+    if (!has1440p || !has4k || duplicateMode)
+    {
+        std::printf("[FAIL] Test4KSceneScaleAndDisplayModes: has1440p=%d has4k=%d dup=%d\n", has1440p ? 1 : 0,
+                    has4k ? 1 : 0, duplicateMode ? 1 : 0);
+        return false;
+    }
+
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferWidth = 1920;
+    pp.BackBufferHeight = 1080;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+
+    IDirect3DDevice9 *dev = nullptr;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)) || !dev)
+    {
+        std::printf("[FAIL] Test4KSceneScaleAndDisplayModes: CreateDevice failed\n");
+        return false;
+    }
+
+    bool ok = true;
+    uint32_t bbW = 0, bbH = 0;
+    if (!Synaptix::Client::Renderer::GetBridgeBackBufferSize(dev, bbW, bbH) || bbW != 1920u || bbH != 1080u)
+    {
+        ok = false;
+    }
+
+    // Exercise 2.0x supersampling (1920x1080 * 2.0 == 3840x2160) + Resolve + Prewarm.
+    std::error_code ec;
+    const auto prewarmCachePath = std::filesystem::temp_directory_path(ec) / L"SynaptixTest_PrewarmCache_v1.bin";
+    Synaptix::Renderer::D3D11FixedFunction::SetDiskCachePath(prewarmCachePath.c_str());
+    Synaptix::Client::Renderer::PrewarmBridgeShaders(dev);
+    Synaptix::Renderer::D3D11FixedFunction::SetDiskCachePath(nullptr);
+    Synaptix::Renderer::D3D11FixedFunction::ClearDiskCacheMemory();
+    std::filesystem::remove(prewarmCachePath, ec);
+    Synaptix::Client::Renderer::BeginBridge3DSceneScale(dev, 2.0f);
+    if (std::abs(Synaptix::Client::Renderer::GetBridge3DSceneScale(dev) - 2.0f) > 0.01f)
+    {
+        ok = false;
+    }
+    dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF203040u, 1.0f, 0);
+    dev->BeginScene();
+    const Vertex2D tri[3] = {
+        {1920.0f, 200.0f, 0.5f, 1.0f, 0xFFFF8040u, 0.0f, 0.0f},
+        {2800.0f, 1800.0f, 0.5f, 1.0f, 0xFFFF8040u, 1.0f, 0.0f},
+        {1040.0f, 1800.0f, 0.5f, 1.0f, 0xFFFF8040u, 0.0f, 1.0f},
+    };
+    dev->SetRenderState(D3DRS_LIGHTING, FALSE);
+    dev->SetRenderState(D3DRS_ZENABLE, FALSE);
+    dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, tri, sizeof(Vertex2D));
+    Synaptix::Client::Renderer::ResolveBridge3DSceneScale(dev);
+    dev->EndScene();
+    dev->Present(nullptr, nullptr, nullptr, nullptr);
+
+    if (FAILED(dev->Reset(&pp)))
+    {
+        std::printf("[FAIL] Test4KSceneScaleAndDisplayModes: Reset failed after 2.0x 4K scale\n");
+        ok = false;
+    }
+
+    const bool okQueue = AssertInfoQueueClean(dev, "Test4KSceneScaleAndDisplayModes");
+    const ULONG rem = dev->Release();
+    if (!ok || !okQueue || rem != 0)
+    {
+        std::printf("[FAIL] Test4KSceneScaleAndDisplayModes (ok=%d okQueue=%d rem=%lu)\n", ok ? 1 : 0, okQueue ? 1 : 0,
+                    rem);
+        return false;
+    }
+    std::printf("[PASS] Test4KSceneScaleAndDisplayModes (2560x1440/3840x2160 Modes + 2.0x 4K SceneScale + Prewarm)\n");
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     g_diagLogs.clear();
@@ -4465,6 +5293,12 @@ int main(int argc, char **argv)
     ok = ok && TestFFWorldPassSplitAndSpecializedVS(d3d, wndBridge.hwnd);
     ok = ok && TestDynamicVBLockPaths(d3d, wndBridge.hwnd);
     ok = ok && TestSceneRenderScaleUpscaleAndNativeUi(d3d, wndBridge.hwnd);
+    ok = ok && TestFlatStateCachesAndAniso16x(d3d, wndBridge.hwnd);
+    ok = ok && TestScratchTexturePoolLruAndCap(d3d, wndBridge.hwnd);
+    ok = ok && TestCpuShadowReleaseAndHookedRefraction4K(d3d, wndBridge.hwnd);
+    ok = ok && TestShaderDiskCacheRoundTrip();
+    ok = ok && TestCommandRingImGuiAndCrowdBatch(d3d, wndBridge.hwnd);
+    ok = ok && Test4KSceneScaleAndDisplayModes(d3d, wndBridge.hwnd);
     ok = ok && BenchmarkState20Throughput(d3d, wndBridge.hwnd);
     ok = ok && RunReleaseMicrobenchmarks();
 

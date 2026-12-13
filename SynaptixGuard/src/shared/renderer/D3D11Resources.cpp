@@ -12,7 +12,272 @@ DXGI_FORMAT ResolveRenderTargetTextureFormat(DXGI_FORMAT baseFormat) {
     // Match swapchain B8G8R8A8_UNORM so same-size StretchRect captures hit CopySubresourceRegion instead of a full-screen shader blit.
     return (baseFormat == DXGI_FORMAT_B8G8R8X8_UNORM) ? DXGI_FORMAT_B8G8R8A8_UNORM : baseFormat;
 }
+
+uint32_t EstimateBitsPerPixelForDxgi(DXGI_FORMAT fmt) {
+    switch (fmt) {
+    case DXGI_FORMAT_BC1_UNORM:
+    case DXGI_FORMAT_BC1_UNORM_SRGB:
+    case DXGI_FORMAT_BC4_UNORM:
+    case DXGI_FORMAT_BC4_SNORM:
+        return 4u;
+    case DXGI_FORMAT_BC2_UNORM:
+    case DXGI_FORMAT_BC2_UNORM_SRGB:
+    case DXGI_FORMAT_BC3_UNORM:
+    case DXGI_FORMAT_BC3_UNORM_SRGB:
+    case DXGI_FORMAT_BC5_UNORM:
+    case DXGI_FORMAT_BC5_SNORM:
+    case DXGI_FORMAT_BC7_UNORM:
+    case DXGI_FORMAT_BC7_UNORM_SRGB:
+    case DXGI_FORMAT_R8_UNORM:
+    case DXGI_FORMAT_A8_UNORM:
+        return 8u;
+    case DXGI_FORMAT_B5G6R5_UNORM:
+    case DXGI_FORMAT_B5G5R5A1_UNORM:
+    case DXGI_FORMAT_B4G4R4A4_UNORM:
+    case DXGI_FORMAT_R8G8_UNORM:
+    case DXGI_FORMAT_R16_UNORM:
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_D16_UNORM:
+        return 16u;
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+    case DXGI_FORMAT_R32G32_FLOAT:
+        return 64u;
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+        return 128u;
+    default:
+        return 32u;
+    }
+}
 } // namespace
+
+uint64_t D3D11ScratchTexturePool::EstimateTextureBytes(uint32_t width, uint32_t height, uint32_t mipLevels, DXGI_FORMAT format) {
+    const uint32_t bpp = EstimateBitsPerPixelForDxgi(format);
+    const uint32_t levels = (std::max)(1u, mipLevels);
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < levels; ++i) {
+        const uint32_t mw = (std::max)(1u, width >> i);
+        const uint32_t mh = (std::max)(1u, height >> i);
+        total += (static_cast<uint64_t>(mw) * static_cast<uint64_t>(mh) * bpp + 7ull) / 8ull;
+    }
+    return (std::max<uint64_t>)(total, 64ull);
+}
+
+bool D3D11ScratchTexturePool::EvictOneLru(EvictSrvCallback onEvictSrv, void* userData) {
+    size_t victim = entries_.size();
+    uint64_t oldestFrame = UINT64_MAX;
+    for (size_t i = 0; i < entries_.size(); ++i) {
+        if (!entries_[i].inUse && entries_[i].lastUsedFrame <= oldestFrame) {
+            oldestFrame = entries_[i].lastUsedFrame;
+            victim = i;
+        }
+    }
+    if (victim >= entries_.size()) return false;
+    if (entries_[victim].srv && onEvictSrv) {
+        onEvictSrv(entries_[victim].srv.Get(), userData);
+    }
+    totalBytes_ -= (std::min)(totalBytes_, entries_[victim].byteSize);
+    entries_.erase(entries_.begin() + static_cast<ptrdiff_t>(victim));
+    return true;
+}
+
+ID3D11Texture2D* D3D11ScratchTexturePool::AcquireStaging(ID3D11Device* device,
+                                                         uint32_t width,
+                                                         uint32_t height,
+                                                         DXGI_FORMAT format,
+                                                         UINT cpuAccessFlags,
+                                                         uint64_t currentFrame,
+                                                         EvictSrvCallback onEvictSrv,
+                                                         void* userData) {
+    if (!device || width == 0 || height == 0 || format == DXGI_FORMAT_UNKNOWN) return nullptr;
+    for (auto& e : entries_) {
+        if (!e.inUse && e.kind == Kind::Staging &&
+            e.width == width && e.height == height && e.format == format &&
+            (e.cpuAccessFlags & cpuAccessFlags) == cpuAccessFlags && e.texture) {
+            e.inUse = true;
+            e.lastUsedFrame = currentFrame;
+            return e.texture.Get();
+        }
+    }
+
+    const uint64_t bytes = EstimateTextureBytes(width, height, 1u, format);
+    while (totalBytes_ + bytes > maxPoolBytes_ && EvictOneLru(onEvictSrv, userData)) {}
+
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = width;
+    td.Height = height;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = format;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = cpuAccessFlags;
+
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, &tex)) || !tex) return nullptr;
+
+    Entry entry{};
+    entry.kind = Kind::Staging;
+    entry.width = width;
+    entry.height = height;
+    entry.mipLevels = 1;
+    entry.format = format;
+    entry.cpuAccessFlags = cpuAccessFlags;
+    entry.byteSize = bytes;
+    entry.lastUsedFrame = currentFrame;
+    entry.inUse = true;
+    entry.texture = tex;
+    entries_.push_back(std::move(entry));
+    totalBytes_ += bytes;
+    return entries_.back().texture.Get();
+}
+
+void D3D11ScratchTexturePool::ReleaseStaging(ID3D11Texture2D* tex, uint64_t currentFrame) {
+    if (!tex) return;
+    for (auto& e : entries_) {
+        if (e.kind == Kind::Staging && e.texture.Get() == tex) {
+            e.inUse = false;
+            e.lastUsedFrame = currentFrame;
+            return;
+        }
+    }
+}
+
+bool D3D11ScratchTexturePool::AcquireTempSrv(ID3D11Device* device,
+                                             uint32_t width,
+                                             uint32_t height,
+                                             uint32_t mipLevels,
+                                             DXGI_FORMAT texFormat,
+                                             DXGI_FORMAT srvFormat,
+                                             uint64_t currentFrame,
+                                             uint64_t sourceId,
+                                             uint64_t sourceEpoch,
+                                             bool& outCoalesced,
+                                             ID3D11Texture2D*& outTex,
+                                             ID3D11ShaderResourceView*& outSrv,
+                                             EvictSrvCallback onEvictSrv,
+                                             void* userData) {
+    outCoalesced = false;
+    outTex = nullptr;
+    outSrv = nullptr;
+    if (!device || width == 0 || height == 0 || texFormat == DXGI_FORMAT_UNKNOWN) return false;
+    const uint32_t mips = (std::max)(1u, mipLevels);
+
+    // Prefer an entry already holding a valid snapshot of the requested (sourceId, sourceEpoch).
+    if (sourceId != 0) {
+        for (auto& e : entries_) {
+            if (e.kind == Kind::TempSrv && e.width == width && e.height == height &&
+                e.mipLevels == mips && e.format == texFormat && e.srvFormat == srvFormat &&
+                e.sourceId == sourceId && e.sourceEpoch == sourceEpoch &&
+                e.texture && e.srv) {
+                e.lastUsedFrame = currentFrame;
+                outCoalesced = true;
+                outTex = e.texture.Get();
+                outSrv = e.srv.Get();
+                return true;
+            }
+        }
+    }
+
+    // Reuse an existing pooled TempSrv of identical geometry & format.
+    for (auto& e : entries_) {
+        if (e.kind == Kind::TempSrv && e.width == width && e.height == height &&
+            e.mipLevels == mips && e.format == texFormat && e.srvFormat == srvFormat &&
+            e.texture && e.srv) {
+            e.lastUsedFrame = currentFrame;
+            outTex = e.texture.Get();
+            outSrv = e.srv.Get();
+            return true;
+        }
+    }
+
+    const uint64_t bytes = EstimateTextureBytes(width, height, mips, texFormat);
+    while (totalBytes_ + bytes > maxPoolBytes_ && EvictOneLru(onEvictSrv, userData)) {}
+
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = width;
+    td.Height = height;
+    td.MipLevels = mips;
+    td.ArraySize = 1;
+    td.Format = texFormat;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, &tex)) || !tex) return false;
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+    srvd.Format = srvFormat;
+    srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    srvd.Texture2D.MostDetailedMip = 0;
+    srvd.Texture2D.MipLevels = mips;
+
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+    if (FAILED(device->CreateShaderResourceView(tex.Get(), &srvd, &srv)) || !srv) return false;
+
+    Entry entry{};
+    entry.kind = Kind::TempSrv;
+    entry.width = width;
+    entry.height = height;
+    entry.mipLevels = mips;
+    entry.format = texFormat;
+    entry.srvFormat = srvFormat;
+    entry.byteSize = bytes;
+    entry.lastUsedFrame = currentFrame;
+    entry.texture = tex;
+    entry.srv = srv;
+    entries_.push_back(std::move(entry));
+    totalBytes_ += bytes;
+    outTex = entries_.back().texture.Get();
+    outSrv = entries_.back().srv.Get();
+    return true;
+}
+
+void D3D11ScratchTexturePool::UpdateTempSrvSource(ID3D11Texture2D* tex, uint64_t sourceId, uint64_t sourceEpoch) {
+    if (!tex) return;
+    for (auto& e : entries_) {
+        if (e.kind == Kind::TempSrv && e.texture.Get() == tex) {
+            e.sourceId = sourceId;
+            e.sourceEpoch = sourceEpoch;
+            return;
+        }
+    }
+}
+
+void D3D11ScratchTexturePool::InvalidateTempSrvSource(uint64_t sourceId) {
+    if (sourceId == 0) return;
+    for (auto& e : entries_) {
+        if (e.kind == Kind::TempSrv && e.sourceId == sourceId) {
+            e.sourceId = 0;
+            e.sourceEpoch = 0;
+        }
+    }
+}
+
+void D3D11ScratchTexturePool::EvictExpired(uint64_t currentFrame, EvictSrvCallback onEvictSrv, void* userData) {
+    for (size_t i = entries_.size(); i > 0; --i) {
+        const size_t idx = i - 1;
+        if (!entries_[idx].inUse && currentFrame >= entries_[idx].lastUsedFrame &&
+            (currentFrame - entries_[idx].lastUsedFrame) > maxIdleFrames_) {
+            if (entries_[idx].srv && onEvictSrv) {
+                onEvictSrv(entries_[idx].srv.Get(), userData);
+            }
+            totalBytes_ -= (std::min)(totalBytes_, entries_[idx].byteSize);
+            entries_.erase(entries_.begin() + static_cast<ptrdiff_t>(idx));
+        }
+    }
+}
+
+void D3D11ScratchTexturePool::Clear(EvictSrvCallback onEvictSrv, void* userData) {
+    if (onEvictSrv) {
+        for (const auto& e : entries_) {
+            if (e.srv) onEvictSrv(e.srv.Get(), userData);
+        }
+    }
+    entries_.clear();
+    totalBytes_ = 0;
+}
 
 void SurfaceSnapshotState::InitNewId() {
     surfaceId = g_nextSnapshotSurfaceId.fetch_add(1, std::memory_order_relaxed);
@@ -76,7 +341,8 @@ std::shared_ptr<GpuBuffer> GpuBuffer::Create(ID3D11Device* device,
                                              BufferBind bind,
                                              BufferUsage usage,
                                              uint32_t byteSize,
-                                             RendererPerfCounters* perfCounters) {
+                                             RendererPerfCounters* perfCounters,
+                                             bool keepCpuShadow) {
     if (!device || byteSize == 0) return nullptr;
 
     auto out = std::make_shared<GpuBuffer>();
@@ -84,6 +350,7 @@ std::shared_ptr<GpuBuffer> GpuBuffer::Create(ID3D11Device* device,
     out->usage_ = usage;
     out->byteSize_ = byteSize;
     out->perfCounters_ = perfCounters;
+    out->keepCpuShadow_ = keepCpuShadow;
     if (!out->CreateNativeBuffer(device)) return nullptr;
     return out;
 }
@@ -94,6 +361,28 @@ void GpuBuffer::ReleaseDeviceResources() {
     mappedDynamic_ = false;
     shadowLocked_ = false;
     shadowReadOnly_ = false;
+}
+
+bool GpuBuffer::SnapshotFromGpu(ID3D11Device* device, ID3D11DeviceContext* ctx) {
+    if (!device || !ctx || !buffer_ || byteSize_ == 0 || usage_ == BufferUsage::Dynamic) return false;
+    if (!cpuShadow_.empty() && shadowValid_) return true;
+
+    D3D11_BUFFER_DESC sd{};
+    sd.ByteWidth = (byteSize_ + 15u) & ~15u;
+    sd.Usage = D3D11_USAGE_STAGING;
+    sd.BindFlags = 0;
+    sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> staging;
+    if (FAILED(device->CreateBuffer(&sd, nullptr, &staging)) || !staging) return false;
+    ctx->CopyResource(staging.Get(), buffer_.Get());
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
+    cpuShadow_.resize(byteSize_);
+    std::memcpy(cpuShadow_.data(), mapped.pData, byteSize_);
+    ctx->Unmap(staging.Get(), 0);
+    shadowValid_ = true;
+    return true;
 }
 
 bool GpuBuffer::Recreate(ID3D11Device* newDevice, ID3D11DeviceContext* newCtx) {
@@ -204,6 +493,10 @@ void GpuBuffer::Unlock(ID3D11DeviceContext* ctx) {
             if (lockSize_ > 0) {
                 ctx->UpdateSubresource(buffer_.Get(), 0, &box, cpuShadow_.data() + lockOffset_, lockSize_, 0);
                 if (perfCounters_) perfCounters_->shadowBufferUnlockBytes += lockSize_;
+            }
+            if (!keepCpuShadow_) {
+                std::vector<uint8_t>().swap(cpuShadow_);
+                shadowValid_ = false;
             }
         }
     }
@@ -417,22 +710,40 @@ bool GpuSurface::Lock(ID3D11DeviceContext* ctx, const Rect* rect, bool readOnly,
 
     D3D11_TEXTURE2D_DESC td{};
     texture_->GetDesc(&td);
-    td.Usage = D3D11_USAGE_STAGING;
-    td.BindFlags = 0;
-    td.CPUAccessFlags = readOnly ? D3D11_CPU_ACCESS_READ : (D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE);
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.Width = width_;
-    td.Height = height_;
+    const UINT accessFlags = readOnly ? D3D11_CPU_ACCESS_READ : (D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE);
+    ID3D11Texture2D* activeStaging = nullptr;
+    if (auto pool = scratchPool_.lock()) {
+        const uint64_t frame = frameCounter_ ? *frameCounter_ : 0ull;
+        activeStaging = pool->AcquireStaging(device_.Get(), width_, height_, td.Format, accessFlags, frame);
+        pooledStagingTex_ = activeStaging;
+    } else {
+        td.Usage = D3D11_USAGE_STAGING;
+        td.BindFlags = 0;
+        td.CPUAccessFlags = accessFlags;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Width = width_;
+        td.Height = height_;
 
-    if (!stagingTex_) {
-        if (FAILED(device_->CreateTexture2D(&td, nullptr, &stagingTex_))) return false;
+        if (!stagingTex_) {
+            if (FAILED(device_->CreateTexture2D(&td, nullptr, &stagingTex_))) return false;
+        }
+        activeStaging = stagingTex_.Get();
     }
-    ctx->CopySubresourceRegion(stagingTex_.Get(), 0, 0, 0, 0, texture_.Get(), mipLevel_, nullptr);
+    if (!activeStaging) return false;
+    ctx->CopySubresourceRegion(activeStaging, 0, 0, 0, 0, texture_.Get(), mipLevel_, nullptr);
 
     D3D11_MAPPED_SUBRESOURCE mapped{};
     const D3D11_MAP mapMode = readOnly ? D3D11_MAP_READ : D3D11_MAP_READ_WRITE;
-    if (FAILED(ctx->Map(stagingTex_.Get(), 0, mapMode, 0, &mapped))) return false;
+    if (FAILED(ctx->Map(activeStaging, 0, mapMode, 0, &mapped))) {
+        if (pooledStagingTex_) {
+            if (auto pool = scratchPool_.lock()) {
+                pool->ReleaseStaging(pooledStagingTex_, frameCounter_ ? *frameCounter_ : 0ull);
+            }
+            pooledStagingTex_ = nullptr;
+        }
+        return false;
+    }
 
     uint32_t offset = 0;
     if (rect) {
@@ -462,11 +773,18 @@ void GpuSurface::Unlock(ID3D11DeviceContext* ctx) {
     if (mappedStaging_) {
         mappedStaging_ = false;
         const bool modified = !lockedReadOnly_;
-        if (ctx && stagingTex_) {
-            ctx->Unmap(stagingTex_.Get(), 0);
+        ID3D11Texture2D* activeStaging = pooledStagingTex_ ? pooledStagingTex_ : stagingTex_.Get();
+        if (ctx && activeStaging) {
+            ctx->Unmap(activeStaging, 0);
             if (!lockedReadOnly_ && texture_) {
-                ctx->CopySubresourceRegion(texture_.Get(), mipLevel_, 0, 0, 0, stagingTex_.Get(), 0, nullptr);
+                ctx->CopySubresourceRegion(texture_.Get(), mipLevel_, 0, 0, 0, activeStaging, 0, nullptr);
             }
+        }
+        if (pooledStagingTex_) {
+            if (auto pool = scratchPool_.lock()) {
+                pool->ReleaseStaging(pooledStagingTex_, frameCounter_ ? *frameCounter_ : 0ull);
+            }
+            pooledStagingTex_ = nullptr;
         }
         lockedReadOnly_ = false;
         if (modified) SnapshotState().NotifyModified();
@@ -474,6 +792,12 @@ void GpuSurface::Unlock(ID3D11DeviceContext* ctx) {
 }
 
 void GpuSurface::ReleaseDeviceResources() {
+    if (pooledStagingTex_) {
+        if (auto pool = scratchPool_.lock()) {
+            pool->ReleaseStaging(pooledStagingTex_, frameCounter_ ? *frameCounter_ : 0ull);
+        }
+        pooledStagingTex_ = nullptr;
+    }
     stagingTex_.Reset();
     srv_.Reset();
     rtv_.Reset();
@@ -612,6 +936,55 @@ void GpuTexture::ReleaseDeviceResources() {
     device_.Reset();
 }
 
+size_t GpuTexture::CpuShadowBytes() const {
+    size_t total = unpackScratch_.capacity();
+    for (const auto& m : mips_) {
+        total += m.cpuShadow.capacity();
+    }
+    return total;
+}
+
+bool GpuTexture::SnapshotFromGpu(ID3D11Device* device, ID3D11DeviceContext* ctx) {
+    if (!device || !ctx || !texture_ || HasUsage(desc_.usage, TextureUsage::RenderTarget) || layout_.unpackToBgra8) {
+        return false;
+    }
+    bool allAlreadyHaveShadow = true;
+    for (const auto& m : mips_) {
+        if (m.cpuShadow.empty()) {
+            allAlreadyHaveShadow = false;
+            break;
+        }
+    }
+    if (allAlreadyHaveShadow) return true;
+
+    D3D11_TEXTURE2D_DESC td{};
+    texture_->GetDesc(&td);
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    td.MiscFlags = 0;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, &staging)) || !staging) return false;
+    ctx->CopyResource(staging.Get(), texture_.Get());
+
+    const uint32_t levels = static_cast<uint32_t>(mips_.size());
+    for (uint32_t i = 0; i < levels; ++i) {
+        MipLevelData& m = mips_[i];
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(ctx->Map(staging.Get(), i, D3D11_MAP_READ, 0, &mapped))) return false;
+        const uint32_t sliceBytes = ComputeSourceSliceSize(desc_.format, m.width, m.height);
+        const uint32_t rowCount = layout_.blockCompressed ? (std::max)(1u, (m.height + 3u) / 4u) : m.height;
+        m.cpuShadow.resize(sliceBytes);
+        for (uint32_t r = 0; r < rowCount; ++r) {
+            const uint8_t* srcRow = static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(r) * mapped.RowPitch;
+            uint8_t* dstRow = m.cpuShadow.data() + static_cast<size_t>(r) * m.rowPitch;
+            std::memcpy(dstRow, srcRow, (std::min<uint32_t>)(m.rowPitch, mapped.RowPitch));
+        }
+        ctx->Unmap(staging.Get(), i);
+    }
+    return true;
+}
+
 bool GpuTexture::Recreate(ID3D11Device* newDevice, ID3D11DeviceContext* newCtx) {
     if (!newDevice || desc_.width == 0 || desc_.height == 0) return false;
     ReleaseDeviceResources();
@@ -708,10 +1081,18 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
     m.snapshotState.NotifyModified();
     if (level == 0) InspectAtlasGutter(m.cpuShadow.data(), m.rowPitch);
 
+    const bool releaseStaticShadow = !desc_.keepCpuShadow &&
+                                     !HasUsage(desc_.usage, TextureUsage::Staging) &&
+                                     !HasUsage(desc_.usage, TextureUsage::Dynamic);
+
     if (layout_.unpackToBgra8) {
         uint32_t unpackedPitch = 0;
         if (UnpackSourceRowsToBgra8(desc_.format, m.cpuShadow.data(), m.rowPitch, m.width, m.height, unpackScratch_, unpackedPitch)) {
             ctx->UpdateSubresource(texture_.Get(), level, nullptr, unpackScratch_.data(), unpackedPitch, 0);
+        }
+        if (releaseStaticShadow) {
+            std::vector<uint8_t>().swap(m.cpuShadow);
+            std::vector<uint8_t>().swap(unpackScratch_);
         }
         return;
     }
@@ -730,10 +1111,16 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
             const uint8_t* src = m.cpuShadow.data() + box.top * m.rowPitch + box.left * layout_.sourceBytesPerPixel;
             ctx->UpdateSubresource(texture_.Get(), level, &box, src, m.rowPitch, 0);
         }
+        if (releaseStaticShadow) {
+            std::vector<uint8_t>().swap(m.cpuShadow);
+        }
         return;
     }
 
     ctx->UpdateSubresource(texture_.Get(), level, nullptr, m.cpuShadow.data(), m.rowPitch, 0);
+    if (releaseStaticShadow) {
+        std::vector<uint8_t>().swap(m.cpuShadow);
+    }
 }
 
 std::shared_ptr<GpuSurface> GpuTexture::GetSurfaceLevel(uint32_t level) {

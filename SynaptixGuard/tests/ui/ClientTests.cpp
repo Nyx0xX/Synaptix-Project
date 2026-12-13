@@ -1,4 +1,9 @@
 #include "core/Globals.h"
+#include "core/FlatDwordMap.h"
+#include "hooks/DisplayConfigCodec.h"
+#include "nativefix/WarFrameGovernor.h"
+#include "nativefix/SynaptixThreadPool.h"
+#include "nativefix/RfsAsyncCache.h"
 #include "CodecTests.h"
 #include "mods/ItemFormat455Codec.h"
 #include "net/UIConfig.h"
@@ -2146,6 +2151,167 @@ int main(int argc,char**argv) {
 
       ImGui::EndFrame();
       std::cout<<"PASS ShopAndCombine: 20-slot Shop, pager, Total currency card, animated 5-socket Combine mandala, opaque 6-socket CombineResult, 6-socket Celestial Forge Upgrade, 3-tab CharInfo, Help popup, NpcSelect, NpcQuest, Briefing, and QuestReward\n";
+    }
+    {
+      // --- Modernization Unit Tests: ComputeDisplayScale, WarFrameGovernor, Frustum ---
+      const auto s1080 = NativeFix::ComputeDisplayScale(1920, 1080);
+      Check(std::fabs(s1080.uiScale - 1.0f) < 0.001f && std::fabs(s1080.fontScale - 1.0f) < 0.001f, "ComputeDisplayScale 1080p == 1.0");
+      const auto s1440 = NativeFix::ComputeDisplayScale(2560, 1440);
+      Check(s1440.uiScale > 1.3f && s1440.uiScale < 1.35f, "ComputeDisplayScale 1440p == ~1.33");
+      const auto s4k = NativeFix::ComputeDisplayScale(3840, 2160);
+      Check(std::fabs(s4k.uiScale - 2.0f) < 0.001f, "ComputeDisplayScale 4K == 2.0");
+      const auto s8k = NativeFix::ComputeDisplayScale(7680, 4320);
+      Check(std::fabs(s8k.uiScale - 2.0f) < 0.001f, "ComputeDisplayScale 8K clamped to 2.0");
+
+      // Frustum outward-facing 6 planes for box [-100, 100]^3
+      const float boxPlanes[6][4] = {
+          { 1, 0, 0, -100}, {-1, 0, 0, -100},
+          { 0, 1, 0, -100}, { 0,-1, 0, -100},
+          { 0, 0, 1, -100}, { 0, 0,-1, -100}
+      };
+      Check(NativeFix::IsSphereInFrustum(boxPlanes, 0, 0, 0, 10.0f), "Frustum center sphere inside");
+      Check(NativeFix::IsSphereInFrustum(boxPlanes, 105.0f, 0, 0, 10.0f), "Frustum overlapping sphere inside");
+      Check(!NativeFix::IsSphereInFrustum(boxPlanes, 150.0f, 0, 0, 10.0f), "Frustum far outside sphere culled");
+
+      NativeFix::WarFrameGovernor gov;
+      Check(gov.Tier() == NativeFix::WarVisualTier::Ultra, "Governor starts Ultra");
+      for (int i = 0; i < 20; ++i) gov.OnFrameEnd(35.0f);
+      Check(gov.Tier() == NativeFix::WarVisualTier::MassWar, "Governor transitions to MassWar under sustained 35ms");
+      Check(gov.ShouldRenderActorAtDistance(false, true, true, 340.0f * 340.0f, 500, 300),
+            "In-frustum <35m actor guaranteed visible even at high rendered count in MassWar");
+      Check(!gov.ShouldRenderActorAtDistance(false, false, true, 100.0f * 100.0f, 1, 300),
+            "Off-screen non-priority actor culled");
+      Check(!gov.ShouldRenderActorAtDistance(false, true, true, 800.0f * 800.0f, 1, 300),
+            "Far >75m actor shed in MassWar");
+      Check(gov.ShouldRenderPlayerFullDetail(240.0f * 240.0f), "<25m player stays full detail in MassWar");
+      Check(gov.ShouldSpawnSkillParticle(1000.0f * 1000.0f, true), "Self/target skill particle always allowed");
+      for (int i = 0; i < 40; ++i) gov.OnFrameEnd(6.0f);
+      Check(gov.Tier() == NativeFix::WarVisualTier::Ultra, "Governor recovers cleanly to Ultra on headroom");
+
+      // --- FlatDwordMap Open-Addressed Table Tests ---
+      Core::FlatDwordMap<uint32_t> flat(64);
+      for (uint32_t i = 0; i < 1500; ++i) {
+        flat.InsertOrAssign(0x10000000u + i * 32u, i + 100u);
+      }
+      flat.InsertOrAssign(0u, 9999u);
+      Check(flat.Size() == 1501, "FlatDwordMap insert count");
+      uint32_t val = 0;
+      Check(flat.TryGet(0u, val) && val == 9999u, "FlatDwordMap handles key 0");
+      for (uint32_t i = 1; i < 1500; i += 2) {
+        Check(flat.Erase(0x10000000u + i * 32u), "FlatDwordMap backward-shift erase odd key");
+      }
+      for (uint32_t i = 0; i < 1500; ++i) {
+        const uint32_t k = 0x10000000u + i * 32u;
+        const bool found = flat.TryGet(k, val);
+        if ((i & 1u) == 0u) {
+          Check(found && val == i + 100u, "FlatDwordMap preserves even key after backward-shift erase");
+        } else {
+          Check(!found, "FlatDwordMap erased odd key absent");
+        }
+      }
+      flat.EraseIf([](uint32_t k, uint32_t) { return k != 0u && ((k >> 5u) & 2u) != 0u; });
+      Check(flat.TryGet(0u, val) && val == 9999u, "FlatDwordMap EraseIf preserves non-matching entries");
+
+      // --- SRC1 / SRC2 Binary Display Config Codec Tests ---
+      std::vector<uint8_t> src1Blob;
+      src1Blob.insert(src1Blob.end(), {'S','R','C','1', 1});
+      uint32_t w1 = 2560, h1 = 1440;
+      src1Blob.insert(src1Blob.end(), reinterpret_cast<uint8_t*>(&w1), reinterpret_cast<uint8_t*>(&w1) + 4);
+      src1Blob.insert(src1Blob.end(), reinterpret_cast<uint8_t*>(&h1), reinterpret_cast<uint8_t*>(&h1) + 4);
+      const std::string tail1 = "{\"width\":2560,\"height\":1440}";
+      src1Blob.insert(src1Blob.end(), tail1.begin(), tail1.end());
+      Hooks::D3D::ProtectedDisplayConfig parsed1{};
+      Check(Hooks::D3D::ParseProtectedDisplayBlob(src1Blob.data(), src1Blob.size(), parsed1), "Parse SRC1 succeeds");
+      Check(parsed1.version == 1 && parsed1.width == 2560 && parsed1.height == 1440 &&
+            std::fabs(parsed1.renderScale - 1.0f) < 0.001f && std::fabs(parsed1.uiScale - 1.0f) < 0.001f,
+            "SRC1 defaults renderScale/uiScale to 1.0");
+
+      Hooks::D3D::ProtectedDisplayConfig src2In{};
+      src2In.version = 2;
+      src2In.mode = Hooks::D3D::CodecDisplayMode::Borderless;
+      src2In.width = 3840;
+      src2In.height = 2160;
+      src2In.renderScale = 1.5f;
+      src2In.uiScale = 1.25f;
+      src2In.jsonTail = Hooks::D3D::SyncOptionValuesIntoJson(
+          "{\"width\":3840,\"height\":2160,\"displayMode\":\"borderless\",\"detail\":{\"texture\":0,\"light\":0,\"glow\":0,\"shadow\":0,\"detailTexture\":false},\"vsync\":true}",
+          2, 1, 2, 2, true, 1.2f, true, false, 1.5f, 1.25f, 3840, 2160, Hooks::D3D::CodecDisplayMode::Borderless);
+      std::vector<uint8_t> src2Blob;
+      Hooks::D3D::EncodeSrc2Blob(src2In, src2Blob);
+      Hooks::D3D::ProtectedDisplayConfig parsed2{};
+      Check(Hooks::D3D::ParseProtectedDisplayBlob(src2Blob.data(), src2Blob.size(), parsed2), "Parse SRC2 succeeds");
+      Check(parsed2.version == 2 && parsed2.mode == Hooks::D3D::CodecDisplayMode::Borderless &&
+            parsed2.width == 3840 && parsed2.height == 2160 &&
+            std::fabs(parsed2.renderScale - 1.5f) < 0.001f && std::fabs(parsed2.uiScale - 1.25f) < 0.001f,
+            "SRC2 round-trip preserves 4K scales and mode");
+      Check(parsed2.jsonTail.find("\"vsync\":true") != std::string::npos &&
+            parsed2.jsonTail.find("\"glow\":2") != std::string::npos &&
+            parsed2.jsonTail.find("\"gammaStep\":12") != std::string::npos &&
+            parsed2.jsonTail.find("\"music\":false") != std::string::npos,
+            "SyncOptionValuesIntoJson preserves existing keys, clamps glow 0..2, and updates live INI values");
+      const std::string skelJson = Hooks::D3D::SyncOptionValuesIntoJson(
+          "", 3, 2, 2, 1, false, 1.0f, true, true, 1.0f, 1.0f,
+          2560, 1440, Hooks::D3D::CodecDisplayMode::Borderless, true, false);
+      Check(skelJson.find("\"detail\":{\"texture\":3,\"light\":2,\"glow\":2,\"shadow\":1,\"detailTexture\":false}") != std::string::npos &&
+            skelJson.find("\"width\":2560") != std::string::npos &&
+            skelJson.find("\"displayMode\":\"borderless\"") != std::string::npos &&
+            skelJson.find("\"adapter\":\"\"") != std::string::npos,
+            "SyncOptionValuesIntoJson builds complete R3Settings skeleton when detail/tail is absent");
+
+      // --- SynaptixThreadPool, FrameArena & RfsCache Tests ---
+      NativeFix::FrameArena arena;
+      void* p1 = arena.Alloc(64, 16);
+      void* p2 = arena.Alloc(128, 32);
+      Check(p1 != nullptr && p2 != nullptr && (reinterpret_cast<uintptr_t>(p2) & 31u) == 0u, "FrameArena aligned alloc");
+      arena.Flip(1);
+      Check(arena.CurrentUsed() == 0 && arena.ActiveBufferIndex() == 1, "FrameArena double-buffer flip resets offset");
+
+      auto& pool = NativeFix::SynaptixThreadPool::Get();
+      pool.Init(true, false);
+      std::vector<std::atomic<uint32_t>> hits(512);
+      for (auto& h : hits) h.store(0, std::memory_order_relaxed);
+      pool.ParallelForLambda(512u, 32u, [&](uint32_t s, uint32_t e) {
+        for (uint32_t idx = s; idx < e; ++idx) {
+          hits[idx].fetch_add(1u, std::memory_order_relaxed);
+        }
+      });
+      for (uint32_t i = 0; i < 512u; ++i) {
+        Check(hits[i].load(std::memory_order_relaxed) == 1u, "ParallelFor touched every index exactly once");
+      }
+      std::atomic<uint32_t> asyncDone{0};
+      Check(pool.EnqueueAssetTask([&]() { asyncDone.fetch_add(1u, std::memory_order_release); }), "EnqueueAssetTask accepted");
+      pool.DrainBarrier();
+      Check(asyncDone.load(std::memory_order_acquire) == 1u, "DrainBarrier waited for async task");
+      pool.Shutdown();
+
+      NativeFix::RfsCache::LruByteCache lru(1024);
+      const uint8_t payload[64] = {1, 2, 3, 4};
+      lru.Put("a", payload, 64);
+      lru.Put("b", payload, 64);
+      std::vector<uint8_t> outCopy;
+      Check(lru.Get("a", outCopy) && outCopy.size() == 64, "LruByteCache hit returns payload");
+      const uint8_t blob100[100] = {7};
+      for (int k = 0; k < 12; ++k) {
+        lru.Put("ev" + std::to_string(k), blob100, sizeof(blob100));
+      }
+      Check(!lru.Get("b", outCopy), "LruByteCache evicts oldest entry beyond byte budget");
+      Check(lru.CurrentBytes() <= 1024u, "LruByteCache stays within byte budget");
+
+      char lowerBuf[32]{};
+      size_t lowerLen = 0;
+      const uint32_t hA = NativeFix::RfsCache::Fnv1aLowerAscii("TeSt\\Mesh.R3M", lowerBuf, sizeof(lowerBuf), lowerLen);
+      const uint32_t hB = NativeFix::RfsCache::Fnv1aLowerAscii("test\\mesh.r3m", nullptr, 32, lowerLen);
+      Check(hA == hB && std::strcmp(lowerBuf, "test\\mesh.r3m") == 0, "Fnv1aLowerAscii case-folds deterministically");
+
+      uint8_t xorBuf[128]{};
+      uint32_t xorKey[32]{};
+      for (int i = 0; i < 128; ++i) xorBuf[i] = static_cast<uint8_t>(i);
+      for (int i = 0; i < 32; ++i) xorKey[i] = 0xA55A0123u + static_cast<uint32_t>(i);
+      NativeFix::RfsCache::Sse2Xor128Bytes(xorBuf, xorKey);
+      NativeFix::RfsCache::Sse2Xor128Bytes(xorBuf, xorKey);
+      Check(xorBuf[0] == 0 && xorBuf[127] == 127, "Sse2Xor128Bytes round-trip matches involution");
+
+      std::cout << "PASS ModernizationUnitTests: ComputeDisplayScale, WarFrameGovernor, Frustum, FlatDwordMap, SRC1/SRC2, SynaptixThreadPool, FrameArena, RfsCache\n";
     }
     ImGui::DestroyContext();WSACleanup();return 0;
  }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}

@@ -1,12 +1,40 @@
 #pragma once
-#include <stdint.h>
+#include "core/Core.h"
 #include <cstddef>
+#include <cstdint>
 #include <windows.h>
 
 struct lua_State;
 
 namespace Mods {
 namespace ItemLock {
+
+enum class AsyncOpKind : uint8_t {
+  SaveLock = 0,
+  RemoveLockByKey = 1,
+  RemoveExpiredUnlock = 2,
+};
+
+struct AsyncLockRecord {
+  uint8_t storageType = 0;
+  uint8_t slotIndex = 0;
+  uint64_t itemKey = 0;
+  uint16_t liveSerial = 0xFFFF;
+  uint8_t lockState = 0;
+  int64_t unlockEpoch = 0;
+};
+
+struct AsyncDbResult {
+  AsyncOpKind op = AsyncOpKind::SaveLock;
+  unsigned int clientIndex = 0;
+  uint32_t charSerial = 0;
+  bool dbOk = false;
+  bool isNewInsert = false;
+  AsyncLockRecord record{};
+  int64_t nowUtc = 0;
+};
+
+using AsyncResultQueue = Synaptix::BoundedMpscQueue<AsyncDbResult, 4096>;
 
 void Install();
 int Lua_ApplyItemLockPolicy(lua_State* L);

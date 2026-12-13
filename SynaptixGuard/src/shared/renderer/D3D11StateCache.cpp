@@ -123,13 +123,23 @@ void D3D11StateCache::Init(ID3D11Device* device, RendererPerfCounters* perfCount
 }
 
 void D3D11StateCache::Shutdown() {
-    rasterCache_.clear();
-    depthCache_.clear();
-    blendCache_.clear();
-    samplerCache_.clear();
+    rasterCache_.Clear();
+    depthCache_.Clear();
+    blendCache_.Clear();
+    samplerCache_.Clear();
     device_.Reset();
     perfCounters_ = nullptr;
     InvalidateBindings();
+}
+
+void D3D11StateCache::SetForceAnisotropic16x(bool enabled) {
+    if (forceAniso16x_ != enabled) {
+        forceAniso16x_ = enabled;
+        std::memset(lastSamplerDescs_, 0, sizeof(lastSamplerDescs_));
+        std::memset(lastSamplerHashes_, 0, sizeof(lastSamplerHashes_));
+        std::memset(boundSamplers_, 0, sizeof(boundSamplers_));
+        boundSamplerMask_ = 0;
+    }
 }
 
 void D3D11StateCache::InvalidateBindings() {
@@ -153,33 +163,24 @@ void D3D11StateCache::InvalidateBindings() {
 void D3D11StateCache::ApplyRasterState(ID3D11DeviceContext* ctx, const RasterStateDesc& desc) {
     if (!device_ || !ctx) return;
     if (hasBoundRaster_ && desc == lastRasterDesc_) return;
-    struct KeyData {
-        FillMode fillMode;
-        CullMode cullMode;
-        uint8_t scissorEnable;
-        uint8_t multisampleEnable;
-        uint8_t antialiasedLineEnable;
-        uint8_t pad0;
-        uint8_t pad1;
-        uint8_t pad2;
-        int32_t depthBias;
-        float slopeScaledDepthBias;
-    } key{
-        desc.fillMode, desc.cullMode,
-        desc.scissorEnable ? uint8_t{1} : uint8_t{0},
-        desc.multisampleEnable ? uint8_t{1} : uint8_t{0},
-        desc.antialiasedLineEnable ? uint8_t{1} : uint8_t{0},
-        0, 0, 0,
-        desc.depthBias, desc.slopeScaledDepthBias
-    };
+    RasterKeyData key{};
+    std::memset(&key, 0, sizeof(key));
+    key.fillMode = desc.fillMode;
+    key.cullMode = desc.cullMode;
+    key.scissorEnable = desc.scissorEnable ? uint8_t{1} : uint8_t{0};
+    key.multisampleEnable = desc.multisampleEnable ? uint8_t{1} : uint8_t{0};
+    key.antialiasedLineEnable = desc.antialiasedLineEnable ? uint8_t{1} : uint8_t{0};
+    key.depthBias = desc.depthBias;
+    key.slopeScaledDepthBias = desc.slopeScaledDepthBias;
+
     const uint64_t hash = HashBytes(&key, sizeof(key));
     if (hasBoundRaster_ && hash == lastRasterHash_ && desc == lastRasterDesc_) {
         lastRasterDesc_ = desc;
         return;
     }
 
-    auto it = rasterCache_.find(hash);
-    if (it == rasterCache_.end()) {
+    ID3D11RasterizerState* resolved = rasterCache_.Find(hash, key);
+    if (!resolved) {
         D3D11_RASTERIZER_DESC d{};
         d.FillMode = (desc.fillMode == FillMode::Wireframe) ? D3D11_FILL_WIREFRAME : D3D11_FILL_SOLID;
         switch (desc.cullMode) {
@@ -199,10 +200,11 @@ void D3D11StateCache::ApplyRasterState(ID3D11DeviceContext* ctx, const RasterSta
 
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> state;
         if (FAILED(device_->CreateRasterizerState(&d, &state))) return;
-        it = rasterCache_.emplace(hash, state).first;
+        resolved = rasterCache_.Insert(hash, key, std::move(state));
+        if (!resolved) return;
     }
 
-    ctx->RSSetState(it->second.Get());
+    ctx->RSSetState(resolved);
     if (perfCounters_) ++perfCounters_->rasterStateChanges;
     lastRasterDesc_ = desc;
     lastRasterHash_ = hash;
@@ -213,32 +215,23 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
     if (!device_ || !ctx) return;
     if (hasBoundDepth_ && desc == lastDepthDesc_ && desc.stencilRef == lastStencilRef_) return;
     // Exclude stencilRef from state object key; pass via OMSetDepthStencilState.
-    struct KeyData {
-        uint8_t depthEnable;
-        uint8_t depthWriteEnable;
-        CompareFunc depthFunc;
-        uint8_t stencilEnable;
-        uint8_t stencilReadMask;
-        uint8_t stencilWriteMask;
-        StencilOp stencilFail;
-        StencilOp stencilZFail;
-        StencilOp stencilPass;
-        CompareFunc stencilFunc;
-        uint8_t twoSidedStencil;
-        StencilOp ccwStencilFail;
-        StencilOp ccwStencilZFail;
-        StencilOp ccwStencilPass;
-        CompareFunc ccwStencilFunc;
-    } key{
-        desc.depthEnable ? uint8_t{1} : uint8_t{0},
-        desc.depthWriteEnable ? uint8_t{1} : uint8_t{0},
-        desc.depthFunc,
-        desc.stencilEnable ? uint8_t{1} : uint8_t{0},
-        desc.stencilReadMask, desc.stencilWriteMask,
-        desc.stencilFail, desc.stencilZFail, desc.stencilPass, desc.stencilFunc,
-        desc.twoSidedStencil ? uint8_t{1} : uint8_t{0},
-        desc.ccwStencilFail, desc.ccwStencilZFail, desc.ccwStencilPass, desc.ccwStencilFunc
-    };
+    DepthKeyData key{};
+    std::memset(&key, 0, sizeof(key));
+    key.depthEnable = desc.depthEnable ? uint8_t{1} : uint8_t{0};
+    key.depthWriteEnable = desc.depthWriteEnable ? uint8_t{1} : uint8_t{0};
+    key.depthFunc = desc.depthFunc;
+    key.stencilEnable = desc.stencilEnable ? uint8_t{1} : uint8_t{0};
+    key.stencilReadMask = desc.stencilReadMask;
+    key.stencilWriteMask = desc.stencilWriteMask;
+    key.stencilFail = desc.stencilFail;
+    key.stencilZFail = desc.stencilZFail;
+    key.stencilPass = desc.stencilPass;
+    key.stencilFunc = desc.stencilFunc;
+    key.twoSidedStencil = desc.twoSidedStencil ? uint8_t{1} : uint8_t{0};
+    key.ccwStencilFail = desc.ccwStencilFail;
+    key.ccwStencilZFail = desc.ccwStencilZFail;
+    key.ccwStencilPass = desc.ccwStencilPass;
+    key.ccwStencilFunc = desc.ccwStencilFunc;
 
     const uint64_t hash = HashBytes(&key, sizeof(key));
     if (hasBoundDepth_ && hash == lastDepthHash_ && desc.stencilRef == lastStencilRef_ && desc == lastDepthDesc_) {
@@ -246,8 +239,8 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
         return;
     }
 
-    auto it = depthCache_.find(hash);
-    if (it == depthCache_.end()) {
+    ID3D11DepthStencilState* resolved = depthCache_.Find(hash, key);
+    if (!resolved) {
         D3D11_DEPTH_STENCIL_DESC d{};
         d.DepthEnable = desc.depthEnable ? TRUE : FALSE;
         d.DepthWriteMask = desc.depthWriteEnable ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
@@ -272,10 +265,11 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
 
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> state;
         if (FAILED(device_->CreateDepthStencilState(&d, &state))) return;
-        it = depthCache_.emplace(hash, state).first;
+        resolved = depthCache_.Insert(hash, key, std::move(state));
+        if (!resolved) return;
     }
 
-    ctx->OMSetDepthStencilState(it->second.Get(), desc.stencilRef);
+    ctx->OMSetDepthStencilState(resolved, desc.stencilRef);
     if (perfCounters_) ++perfCounters_->depthStateChanges;
     lastDepthDesc_ = desc;
     lastDepthHash_ = hash;
@@ -286,23 +280,17 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
 void D3D11StateCache::ApplyBlendState(ID3D11DeviceContext* ctx, const BlendStateDesc& desc) {
     if (!device_ || !ctx) return;
     if (hasBoundBlend_ && desc == lastBlendDesc_ && desc.blendFactorArgb == lastBlendFactorArgb_) return;
-    struct KeyData {
-        uint8_t blendEnable;
-        BlendFactor srcBlend;
-        BlendFactor destBlend;
-        BlendOp blendOp;
-        uint8_t separateAlphaBlend;
-        BlendFactor srcBlendAlpha;
-        BlendFactor destBlendAlpha;
-        BlendOp blendOpAlpha;
-        uint8_t colorWriteMask;
-    } key{
-        desc.blendEnable ? uint8_t{1} : uint8_t{0},
-        desc.srcBlend, desc.destBlend, desc.blendOp,
-        desc.separateAlphaBlend ? uint8_t{1} : uint8_t{0},
-        desc.srcBlendAlpha, desc.destBlendAlpha,
-        desc.blendOpAlpha, desc.colorWriteMask
-    };
+    BlendKeyData key{};
+    std::memset(&key, 0, sizeof(key));
+    key.blendEnable = desc.blendEnable ? uint8_t{1} : uint8_t{0};
+    key.srcBlend = desc.srcBlend;
+    key.destBlend = desc.destBlend;
+    key.blendOp = desc.blendOp;
+    key.separateAlphaBlend = desc.separateAlphaBlend ? uint8_t{1} : uint8_t{0};
+    key.srcBlendAlpha = desc.srcBlendAlpha;
+    key.destBlendAlpha = desc.destBlendAlpha;
+    key.blendOpAlpha = desc.blendOpAlpha;
+    key.colorWriteMask = desc.colorWriteMask;
 
     const uint64_t hash = HashBytes(&key, sizeof(key));
     if (hasBoundBlend_ && hash == lastBlendHash_ && desc.blendFactorArgb == lastBlendFactorArgb_ && desc == lastBlendDesc_) {
@@ -310,8 +298,8 @@ void D3D11StateCache::ApplyBlendState(ID3D11DeviceContext* ctx, const BlendState
         return;
     }
 
-    auto it = blendCache_.find(hash);
-    if (it == blendCache_.end()) {
+    ID3D11BlendState* resolved = blendCache_.Find(hash, key);
+    if (!resolved) {
         D3D11_BLEND_DESC d{};
         d.AlphaToCoverageEnable = FALSE;
         d.IndependentBlendEnable = FALSE;
@@ -333,12 +321,13 @@ void D3D11StateCache::ApplyBlendState(ID3D11DeviceContext* ctx, const BlendState
 
         Microsoft::WRL::ComPtr<ID3D11BlendState> state;
         if (FAILED(device_->CreateBlendState(&d, &state))) return;
-        it = blendCache_.emplace(hash, state).first;
+        resolved = blendCache_.Insert(hash, key, std::move(state));
+        if (!resolved) return;
     }
 
     const Float4 f = UnpackArgbColor(desc.blendFactorArgb);
     const float blendFactor[4] = {f.x, f.y, f.z, f.w};
-    ctx->OMSetBlendState(it->second.Get(), blendFactor, 0xFFFFFFFFu);
+    ctx->OMSetBlendState(resolved, blendFactor, 0xFFFFFFFFu);
     if (perfCounters_) ++perfCounters_->blendStateChanges;
     lastBlendDesc_ = desc;
     lastBlendHash_ = hash;
@@ -370,40 +359,39 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             continue;
         }
 
-        struct KeyData {
-            TextureAddress addressU;
-            TextureAddress addressV;
-            TextureAddress addressW;
-            TextureFilter magFilter;
-            TextureFilter minFilter;
-            TextureFilter mipFilter;
-            uint8_t pad0;
-            uint8_t pad1;
-            float mipLodBias;
-            uint32_t maxMipLevel;
-            uint32_t maxAnisotropy;
-            uint32_t borderColorArgb;
-        } key{
-            s.addressU, s.addressV, s.addressW,
-            s.magFilter, s.minFilter, s.mipFilter,
-            0, 0,
-            s.mipLodBias, s.maxMipLevel, s.maxAnisotropy, s.borderColorArgb
-        };
+        const bool upgradeAniso = forceAniso16x_ &&
+            (s.minFilter == TextureFilter::Linear || s.magFilter == TextureFilter::Linear ||
+             s.minFilter == TextureFilter::Anisotropic || s.magFilter == TextureFilter::Anisotropic);
+
+        SamplerKeyData key{};
+        std::memset(&key, 0, sizeof(key));
+        key.addressU = s.addressU;
+        key.addressV = s.addressV;
+        key.addressW = s.addressW;
+        key.magFilter = s.magFilter;
+        key.minFilter = s.minFilter;
+        key.mipFilter = s.mipFilter;
+        key.forceAniso16x = upgradeAniso ? uint8_t{1} : uint8_t{0};
+        key.mipLodBias = s.mipLodBias;
+        key.maxMipLevel = s.maxMipLevel;
+        key.maxAnisotropy = upgradeAniso ? 16u : s.maxAnisotropy;
+        key.borderColorArgb = s.borderColorArgb;
+
         const uint64_t hash = HashBytes(&key, sizeof(key));
         if (slotBound && lastSamplerHashes_[slot] == hash && s == lastSamplerDescs_[slot]) {
             lastSamplerDescs_[slot] = s;
             continue;
         }
 
-        auto it = samplerCache_.find(hash);
-        if (it == samplerCache_.end()) {
+        ID3D11SamplerState* sampler = samplerCache_.Find(hash, key);
+        if (!sampler) {
             D3D11_SAMPLER_DESC d{};
-            d.Filter = ToD3DFilter(s.minFilter, s.magFilter, s.mipFilter);
+            d.Filter = upgradeAniso ? D3D11_FILTER_ANISOTROPIC : ToD3DFilter(s.minFilter, s.magFilter, s.mipFilter);
             d.AddressU = ToD3DAddress(s.addressU);
             d.AddressV = ToD3DAddress(s.addressV);
             d.AddressW = ToD3DAddress(s.addressW);
-            d.MipLODBias = s.mipLodBias;
-            d.MaxAnisotropy = (std::max)(1u, (std::min)(s.maxAnisotropy, 16u));
+            d.MipLODBias = upgradeAniso ? (std::max)(-0.5f, (std::min)(s.mipLodBias, 1.0f)) : s.mipLodBias;
+            d.MaxAnisotropy = upgradeAniso ? 16u : (std::max)(1u, (std::min)(s.maxAnisotropy, 16u));
             d.ComparisonFunc = D3D11_COMPARISON_NEVER;
             const Float4 bc = UnpackArgbColor(s.borderColorArgb);
             d.BorderColor[0] = bc.x;
@@ -411,14 +399,16 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             d.BorderColor[2] = bc.z;
             d.BorderColor[3] = bc.w;
             d.MinLOD = static_cast<float>(s.maxMipLevel);
-            d.MaxLOD = (s.mipFilter == TextureFilter::None) ? static_cast<float>(s.maxMipLevel) : D3D11_FLOAT32_MAX;
+            d.MaxLOD = (s.mipFilter == TextureFilter::None && !upgradeAniso)
+                           ? static_cast<float>(s.maxMipLevel)
+                           : D3D11_FLOAT32_MAX;
 
             Microsoft::WRL::ComPtr<ID3D11SamplerState> state;
             if (FAILED(device_->CreateSamplerState(&d, &state))) continue;
-            it = samplerCache_.emplace(hash, state).first;
+            sampler = samplerCache_.Insert(hash, key, std::move(state));
+            if (!sampler) continue;
         }
 
-        ID3D11SamplerState* sampler = it->second.Get();
         lastSamplerHashes_[slot] = hash;
         lastSamplerDescs_[slot] = s;
         if (!slotBound || boundSamplers_[slot] != sampler) {

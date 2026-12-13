@@ -60,6 +60,18 @@ struct SynaptixEngineStats {
     uint64_t bsp_cache_misses;
 };
 
+constexpr uint32_t SYNAPTIX_BITSET_WORDS = 40; // 40 * 64 = 2,560 bits (>= 2,532 players)
+
+#ifdef __cplusplus
+struct alignas(64) SynaptixPlayerBitset {
+    uint64_t words[SYNAPTIX_BITSET_WORDS];
+};
+#else
+typedef struct SynaptixPlayerBitset {
+    uint64_t words[40];
+} SynaptixPlayerBitset;
+#endif
+
 int32_t synaptix_engine_init(const SynaptixEngineInitConfig* cfg);
 void    synaptix_engine_shutdown(void);
 
@@ -80,6 +92,15 @@ int32_t synaptix_engine_broadcast_batch(
     uint32_t       recipient_count,
     uint16_t*      out_overflow_indices,
     uint32_t*      out_overflow_count
+);
+
+uint32_t synaptix_broadcast_encrypted(
+    void*           p_net_process,
+    const uint8_t*  p_type2,
+    const uint8_t*  p_payload,
+    uint16_t        payload_len,
+    const uint16_t* p_recipients,
+    uint32_t        recipient_count
 );
 
 int32_t synaptix_engine_load_send_msg(
@@ -116,6 +137,11 @@ void synaptix_engine_sector_move(
     uint32_t  obj_serial
 );
 
+void synaptix_engine_set_player_user_dgr(
+    uint16_t player_index,
+    uint8_t  user_dgr
+);
+
 uint32_t synaptix_engine_query_rect_players(
     uintptr_t map_ptr,
     uint16_t  layer,
@@ -129,6 +155,45 @@ uint32_t synaptix_engine_query_rect_players(
     uint8_t   observer_only,
     uint16_t* out_indices,
     uint32_t  max_out
+);
+
+uint32_t synaptix_engine_query_rect_bitset(
+    uintptr_t             map_ptr,
+    uint16_t              layer,
+    int32_t               start_x,
+    int32_t               start_y,
+    int32_t               end_x,
+    int32_t               end_y,
+    int32_t               sec_width,
+    int32_t               self_player_index,
+    uint32_t              pass_serial,
+    uint8_t               observer_only,
+    SynaptixPlayerBitset* out_bitset
+);
+
+void    synaptix_bitset_reset(SynaptixPlayerBitset* bs);
+void    synaptix_bitset_set(SynaptixPlayerBitset* bs, uint16_t player_index);
+void    synaptix_bitset_clear(SynaptixPlayerBitset* bs, uint16_t player_index);
+int32_t synaptix_bitset_test(const SynaptixPlayerBitset* bs, uint16_t player_index);
+
+uint32_t synaptix_bitset_diff_entered(
+    const SynaptixPlayerBitset* new_bs,
+    const SynaptixPlayerBitset* old_bs,
+    uint16_t*                   out_indices,
+    uint32_t                    max_out
+);
+
+uint32_t synaptix_bitset_diff_exited(
+    const SynaptixPlayerBitset* new_bs,
+    const SynaptixPlayerBitset* old_bs,
+    uint16_t*                   out_indices,
+    uint32_t                    max_out
+);
+
+uint32_t synaptix_bitset_collect_all(
+    const SynaptixPlayerBitset* bs,
+    uint16_t*                   out_indices,
+    uint32_t                    max_out
 );
 
 int32_t synaptix_engine_bsp_lookup(
@@ -145,6 +210,38 @@ void synaptix_engine_bsp_store(
     float     y,
     float     z,
     float     result_y
+);
+
+int32_t synaptix_bsp_ypos_lookup(
+    uint32_t map_id,
+    float    x,
+    float    z,
+    float*   out_y
+);
+
+void synaptix_bsp_ypos_insert(
+    uint32_t map_id,
+    float    x,
+    float    z,
+    float    y
+);
+
+int32_t synaptix_bsp_los_lookup(
+    uint32_t map_id,
+    float    sx,
+    float    sz,
+    float    dx,
+    float    dz,
+    uint8_t* out_can_go
+);
+
+void synaptix_bsp_los_insert(
+    uint32_t map_id,
+    float    sx,
+    float    sz,
+    float    dx,
+    float    dz,
+    uint8_t  can_go
 );
 
 void synaptix_engine_get_stats(SynaptixEngineStats* out_stats);

@@ -86,6 +86,7 @@ public:
 
     void ReplaceBacking(std::shared_ptr<GpuSurface> gpuSurface, D3DFORMAT d3dFormat);
     std::shared_ptr<GpuSurface> Backing() const { return surface_; }
+    GpuSurface* BackingRaw() const { return surface_.get(); }
     D3DPOOL Pool() const { return pool_; }
     ULONG CurrentRefCount() const { return refCount_.load(); }
 

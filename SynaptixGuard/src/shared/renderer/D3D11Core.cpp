@@ -3,6 +3,7 @@
 #include <dxgi1_5.h>
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <cassert>
 #include <cstdio>
 
 namespace Synaptix::Renderer {
@@ -173,7 +174,7 @@ InitStatus D3D11Core::Init(const D3D11InitOptions& options) {
             context_.GetAddressOf());
     };
 
-    const UINT baseFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    const UINT baseFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED;
     HRESULT hr = E_FAIL;
     if (!options.forceWarp) {
         if (options.debugLayer) {
@@ -236,16 +237,23 @@ InitStatus D3D11Core::Init(const D3D11InitOptions& options) {
     }
 
     SetViewport(0.0f, 0.0f, static_cast<float>(width_), static_cast<float>(height_));
+    contextOwnerTid_ = GetCurrentThreadId();
     ready_ = true;
     lastHr_ = S_OK;
     return InitStatus::Ok;
 }
 
+void D3D11Core::AssertContextThread() const noexcept {
+#ifdef _DEBUG
+    assert(contextOwnerTid_ == 0 || contextOwnerTid_ == GetCurrentThreadId());
+#endif
+}
+
 void D3D11Core::Release() noexcept {
     if (context_) {
         context_->ClearState();
-        context_->Flush();
     }
+    contextOwnerTid_ = 0;
 
     blendCache_.clear();
     samplerCache_.clear();
@@ -403,6 +411,7 @@ bool D3D11Core::CreateRenderAndDepthViews(uint32_t width, uint32_t height) {
 
 bool D3D11Core::Resize(uint32_t width, uint32_t height) {
     if (!ready_ || !swapChain_ || width == 0 || height == 0) return false;
+    AssertContextThread();
 
     if (context_) {
         context_->OMSetRenderTargets(0, nullptr, nullptr);
@@ -587,6 +596,7 @@ void D3D11Core::BindActiveRenderTargets() noexcept {
 
 void D3D11Core::BeginFrame(float clearR, float clearG, float clearB, float clearA) {
     if (!ready_ || !context_ || !rtv_) return;
+    AssertContextThread();
     BindActiveRenderTargets();
     const float clearColor[4] = { clearR, clearG, clearB, clearA };
     context_->ClearRenderTargetView(rtv_.Get(), clearColor);
@@ -614,6 +624,7 @@ bool D3D11Core::DrawScreenQuadStrip(
     const ScreenQuadState& state)
 {
     if (!ready_ || !context_ || !vertices || vertexCount < 4) return false;
+    AssertContextThread();
     if (vertexCount > vbCapacityVertices_) return false;
 
     D3D11_MAPPED_SUBRESOURCE mappedVb{};
@@ -680,6 +691,7 @@ bool D3D11Core::DrawScreenQuadStrip(
 
 HRESULT D3D11Core::PresentFrame(bool vsync) {
     if (!ready_ || !swapChain_) return E_FAIL;
+    AssertContextThread();
     const UINT interval = vsync ? 1u : 0u;
     const UINT flags = (!vsync && swapModel_ == SwapModel::FlipDiscard && tearingSupported_)
         ? DXGI_PRESENT_ALLOW_TEARING

@@ -1,5 +1,6 @@
 #include "hooks/Hooks.h"
 #include "MinHook.h"
+#include "mods/AutoLoot.h"
 #include "mods/ContEffect.h"
 #include "mods/ItemLock.h"
 #include "mods/MountSystem.h"
@@ -12,10 +13,14 @@
 #include "lua/LuaManager.h"     // [NEW] Required for OnCommand
 #include "net/Network.h"
 #include "lua/Player.h"
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <list>
 #include <mutex>
+#include <sql.h>
+#include <sqlext.h>
+#include <sstream>
 #include <vector>
 
 // Forward declarations for Lua cache vectors (defined in
@@ -53,6 +58,202 @@ struct NativeGMCommand {
 };
 std::vector<NativeGMCommand> g_QueuedGMCommands;
 std::list<std::string> g_PersistentGMStrings;
+
+namespace {
+enum class CachedRateKind : uint8_t { Exp = 0, Animus, Mastery, DieLoss };
+
+struct RateValuesSnapshot {
+  double exp = 1.0;
+  double animus = 1.0;
+  double mastery = 1.0;
+  double dieLoss = 1.0;
+};
+
+struct RateBracketSnapshot {
+  int maxLevel = 0;
+  RateValuesSnapshot normal{};
+  RateValuesSnapshot premium{};
+};
+
+constexpr size_t kMaxRateBrackets = 16;
+struct ServerRatesSnapshot {
+  size_t bracketCount = 0;
+  RateBracketSnapshot brackets[kMaxRateBrackets]{};
+  RateValuesSnapshot defaults{};
+};
+
+ServerRatesSnapshot g_RateSnapshots[2]{};
+std::atomic<int> g_ActiveRateSlot{-1};
+std::atomic<bool> g_UseDynamicLuaRates{false};
+
+void ReadRateValuesFromLua(lua_State *L, RateValuesSnapshot &out) {
+  auto readField = [&](const char *name, double fallback) -> double {
+    lua_getfield(L, -1, name);
+    double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : fallback;
+    lua_pop(L, 1);
+    return v;
+  };
+  out.exp = readField("Exp", 1.0);
+  out.animus = readField("Animus", 1.0);
+  out.mastery = readField("Mastery", 1.0);
+  out.dieLoss = readField("DieLoss", 1.0);
+}
+
+int SafeGetAnimusLevel(void *pAnimus, uintptr_t base) {
+  if (!pAnimus)
+    return 0;
+  typedef int(__fastcall *tGetAnimusLevel)(void *);
+  auto fn = reinterpret_cast<tGetAnimusLevel>(base + RVA::GetAnimusLevel);
+  if (!fn)
+    return 0;
+  __try {
+    return fn(pAnimus);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 0;
+  }
+}
+
+double EvaluateCachedRate(void *pPlayer, CachedRateKind kind,
+                          void *pAnimusOverride = nullptr) {
+  int slot = g_ActiveRateSlot.load(std::memory_order_acquire);
+  if (slot < 0 || slot > 1 || !pPlayer)
+    return 1.0;
+
+  const ServerRatesSnapshot &snap = g_RateSnapshots[slot];
+  uintptr_t base = SynaptixCore::GetExeBase();
+
+  int level = 1;
+  __try {
+    level = static_cast<int>(
+        *reinterpret_cast<const unsigned char *>(
+            reinterpret_cast<uintptr_t>(pPlayer) + 0x7B8));
+    if (kind == CachedRateKind::Animus) {
+      void *pAnimus = pAnimusOverride
+                          ? pAnimusOverride
+                          : *reinterpret_cast<void *const *>(
+                                reinterpret_cast<uintptr_t>(pPlayer) +
+                                Offset::AnimusPtr);
+      int animusLv = SafeGetAnimusLevel(pAnimus, base);
+      if (animusLv > 0)
+        level = animusLv;
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    level = 1;
+  }
+  if (level <= 0)
+    level = 1;
+
+  bool isPremium = false;
+  typedef bool(__fastcall *tIsPremium)(void *);
+  auto fnIsPremium = reinterpret_cast<tIsPremium>(base + RVA::IsPremium);
+  if (fnIsPremium) {
+    __try {
+      isPremium = fnIsPremium(pPlayer);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+      isPremium = false;
+    }
+  }
+
+  const RateValuesSnapshot *selected = &snap.defaults;
+  for (size_t i = 0; i < snap.bracketCount; ++i) {
+    if (level <= snap.brackets[i].maxLevel) {
+      selected = isPremium ? &snap.brackets[i].premium
+                           : &snap.brackets[i].normal;
+      break;
+    }
+  }
+
+  switch (kind) {
+  case CachedRateKind::Exp:
+    return selected->exp;
+  case CachedRateKind::Animus:
+    return selected->animus;
+  case CachedRateKind::Mastery:
+    return selected->mastery;
+  case CachedRateKind::DieLoss:
+    return selected->dieLoss;
+  }
+  return 1.0;
+}
+
+bool ContainsCaseInsensitive(const char *haystack, const char *needle) {
+  if (!haystack || !needle || !*needle)
+    return false;
+  size_t nlen = strlen(needle);
+  for (const char *p = haystack; *p; ++p) {
+    if (_strnicmp(p, needle, nlen) == 0)
+      return true;
+  }
+  return false;
+}
+} // namespace
+
+void SynaptixHooks::RefreshCachedRates() {
+  if (!L_Main)
+    return;
+  std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+  int top = lua_gettop(L_Main);
+
+  bool dynamicCallback = false;
+  lua_getglobal(L_Main, "GetServerRate");
+  if (lua_isfunction(L_Main, -1)) {
+    lua_Debug ar{};
+    lua_pushvalue(L_Main, -1);
+    if (lua_getinfo(L_Main, ">S", &ar) != 0) {
+      const char *src = ar.source ? ar.source : "";
+      if (!ContainsCaseInsensitive(src, "System_Logic_ServerRates.lua")) {
+        dynamicCallback = true;
+      }
+    }
+  }
+  lua_pop(L_Main, 1);
+  g_UseDynamicLuaRates.store(dynamicCallback, std::memory_order_release);
+
+  int cur = g_ActiveRateSlot.load(std::memory_order_relaxed);
+  int next = (cur == 0) ? 1 : 0;
+  ServerRatesSnapshot &dst = g_RateSnapshots[next];
+  dst = ServerRatesSnapshot{};
+
+  lua_getglobal(L_Main, "ServerRates");
+  if (lua_istable(L_Main, -1)) {
+    int n = static_cast<int>(lua_objlen(L_Main, -1));
+    if (n > static_cast<int>(kMaxRateBrackets))
+      n = static_cast<int>(kMaxRateBrackets);
+    for (int i = 1; i <= n; ++i) {
+      lua_rawgeti(L_Main, -1, i);
+      if (lua_istable(L_Main, -1)) {
+        RateBracketSnapshot b{};
+        lua_getfield(L_Main, -1, "MaxLevel");
+        if (lua_isnumber(L_Main, -1))
+          b.maxLevel = static_cast<int>(lua_tonumber(L_Main, -1));
+        lua_pop(L_Main, 1);
+
+        lua_getfield(L_Main, -1, "Normal");
+        if (lua_istable(L_Main, -1))
+          ReadRateValuesFromLua(L_Main, b.normal);
+        lua_pop(L_Main, 1);
+
+        lua_getfield(L_Main, -1, "Premium");
+        if (lua_istable(L_Main, -1))
+          ReadRateValuesFromLua(L_Main, b.premium);
+        else
+          b.premium = b.normal;
+        lua_pop(L_Main, 1);
+
+        dst.brackets[dst.bracketCount++] = b;
+      }
+      lua_pop(L_Main, 1);
+    }
+
+    lua_getfield(L_Main, -1, "Default");
+    if (lua_istable(L_Main, -1)) {
+      ReadRateValuesFromLua(L_Main, dst.defaults);
+    }
+    lua_pop(L_Main, 1);
+  }
+  lua_settop(L_Main, top);
+  g_ActiveRateSlot.store(next, std::memory_order_release);
+}
 
 // =========================================================
 // FUNCTION POINTERS & DETOURS
@@ -124,25 +325,29 @@ void __fastcall Detour_CalcExp(void *pPlayer, void *pMonster, int nDam,
   }
 
   double rate = 1.0;
-  if (L_Main && pTarget) {
-    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-    lua_getglobal(L_Main, "GetServerRate");
-    if (lua_isfunction(L_Main, -1)) {
-      SynaptixPlayer *pLua =
-          (SynaptixPlayer *)lua_newuserdata(L_Main, sizeof(SynaptixPlayer));
-      pLua->m_pPlayer = (CPlayer *)pTarget;
-      luaL_getmetatable(L_Main, SynaptixPlayer::className);
-      lua_setmetatable(L_Main, -2);
-      lua_pushstring(L_Main, "Exp");
-      if (lua_pcall(L_Main, 2, 1, 0) == 0) {
-        if (lua_isnumber(L_Main, -1))
-          rate = lua_tonumber(L_Main, -1);
-        lua_pop(L_Main, 1);
+  if (pTarget) {
+    if (!g_UseDynamicLuaRates.load(std::memory_order_acquire)) {
+      rate = EvaluateCachedRate(pTarget, CachedRateKind::Exp);
+    } else if (L_Main) {
+      std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+      lua_getglobal(L_Main, "GetServerRate");
+      if (lua_isfunction(L_Main, -1)) {
+        SynaptixPlayer *pLua =
+            (SynaptixPlayer *)lua_newuserdata(L_Main, sizeof(SynaptixPlayer));
+        pLua->m_pPlayer = (CPlayer *)pTarget;
+        luaL_getmetatable(L_Main, SynaptixPlayer::className);
+        lua_setmetatable(L_Main, -2);
+        lua_pushstring(L_Main, "Exp");
+        if (lua_pcall(L_Main, 2, 1, 0) == 0) {
+          if (lua_isnumber(L_Main, -1))
+            rate = lua_tonumber(L_Main, -1);
+          lua_pop(L_Main, 1);
+        } else {
+          lua_pop(L_Main, 1);
+        }
       } else {
         lua_pop(L_Main, 1);
       }
-    } else {
-      lua_pop(L_Main, 1);
     }
   }
 
@@ -163,7 +368,10 @@ void __fastcall Detour_AlterExp(void *pPlayer, double dAlterExp, int bReward,
     return;
 
   double multiplier = 1.0;
-  if (L_Main) {
+  if (!g_UseDynamicLuaRates.load(std::memory_order_acquire)) {
+    multiplier = EvaluateCachedRate(
+        pPlayer, (dAlterExp < 0) ? CachedRateKind::DieLoss : CachedRateKind::Exp);
+  } else if (L_Main) {
     std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
     lua_getglobal(L_Main, "GetServerRate");
     if (lua_isfunction(L_Main, -1)) {
@@ -215,25 +423,29 @@ void __fastcall Detour_AlterExp_Animus(void *pAnimus, __int64 nAddExp) {
     }
   }
 
-  if (L_Main && bValid) {
-    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-    lua_getglobal(L_Main, "GetServerRate");
-    if (lua_isfunction(L_Main, -1)) {
-      SynaptixPlayer *pLua =
-          (SynaptixPlayer *)lua_newuserdata(L_Main, sizeof(SynaptixPlayer));
-      pLua->m_pPlayer = (CPlayer *)pPlayer;
-      luaL_getmetatable(L_Main, SynaptixPlayer::className);
-      lua_setmetatable(L_Main, -2);
-      lua_pushstring(L_Main, "Animus");
-      if (lua_pcall(L_Main, 2, 1, 0) == 0) {
-        if (lua_isnumber(L_Main, -1))
-          rate = lua_tonumber(L_Main, -1);
-        lua_pop(L_Main, 1);
+  if (bValid) {
+    if (!g_UseDynamicLuaRates.load(std::memory_order_acquire)) {
+      rate = EvaluateCachedRate(pPlayer, CachedRateKind::Animus, pAnimus);
+    } else if (L_Main) {
+      std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+      lua_getglobal(L_Main, "GetServerRate");
+      if (lua_isfunction(L_Main, -1)) {
+        SynaptixPlayer *pLua =
+            (SynaptixPlayer *)lua_newuserdata(L_Main, sizeof(SynaptixPlayer));
+        pLua->m_pPlayer = (CPlayer *)pPlayer;
+        luaL_getmetatable(L_Main, SynaptixPlayer::className);
+        lua_setmetatable(L_Main, -2);
+        lua_pushstring(L_Main, "Animus");
+        if (lua_pcall(L_Main, 2, 1, 0) == 0) {
+          if (lua_isnumber(L_Main, -1))
+            rate = lua_tonumber(L_Main, -1);
+          lua_pop(L_Main, 1);
+        } else {
+          lua_pop(L_Main, 1);
+        }
       } else {
         lua_pop(L_Main, 1);
       }
-    } else {
-      lua_pop(L_Main, 1);
     }
   }
 
@@ -260,7 +472,9 @@ void __fastcall Detour_Emb_AlterStat(void *pPlayer,
   // Only apply rate to Mastery (Usually byMasteryClass < 6 for PTs)
   if (byMasteryClass < 6) {
     double rate = 1.0;
-    if (L_Main) {
+    if (!g_UseDynamicLuaRates.load(std::memory_order_acquire)) {
+      rate = EvaluateCachedRate(pPlayer, CachedRateKind::Mastery);
+    } else if (L_Main) {
       std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
       lua_getglobal(L_Main, "GetServerRate");
       if (lua_isfunction(L_Main, -1)) {
@@ -455,6 +669,7 @@ char __fastcall Detour_ChatCheatRequest(void *pThis, int nClientIndex,
             // Clear caches and hot-reload scripts via LuaManager
             printf("%-20s Lua Hot-Reload starting...\n", "[Synaptix::Core]");
             Synaptix::LuaManager::Reload();
+            SynaptixCore::ReapplyRates();
             printf("%-20s Lua Engine Reloaded Successfully.\n",
                    "[Synaptix::Core]");
           } else {
@@ -525,18 +740,6 @@ void __fastcall Detour_SetServerRate(void *pThis) {
 
 void __fastcall Detour_ReflectState(void *pOne, int nState, bool bSetOrUnset) {
   OriginalReflectState(pOne, nState, bSetOrUnset);
-}
-
-typedef DWORD(WINAPI *tGetTickCount)(void);
-tGetTickCount OriginalGetTickCount = NULL;
-
-DWORD WINAPI Detour_GetTickCount(void) {
-  static DWORD lastCheck = 0;
-  DWORD now = OriginalGetTickCount();
-  if (now - lastCheck > 100) {
-    lastCheck = now;
-  }
-  return OriginalGetTickCount();
 }
 
 // ---------------------------------------------------------
@@ -981,19 +1184,22 @@ struct _STORAGE_POS_INDIV {
 };
 #pragma pack(pop)
 
-#include <mutex>
-struct PlayerMountData {
-  bool hasMount = false;
-  bool isRiding = false;
-  void *pMountContSF = nullptr;
-  float appliedBoosterSpeed = 0.0f;
-  unsigned char tableCode = 0;
-  unsigned short itemIndex = 0;
-  unsigned short wSerial = 0;
-  char itemData[50] = {0};
-};
-static std::map<void*, PlayerMountData> g_PlayerMounts;
-static std::recursive_mutex g_PlayerMountsMutex;
+using Synaptix::PlayerMountData;
+constexpr uintptr_t kMountPlayerStride = 0xC6E0;
+static Synaptix::FlatMountTable<2532> g_MountTable;
+
+static bool TryGetMountSlot(const void *player, size_t &outSlot) {
+  uintptr_t base = SynaptixCore::GetExeBase();
+  return Synaptix::FlatMountTable<2532>::TryGetSlot(
+      player, base ? (base + RVA::g_Player) : 0, kMountPlayerStride, outSlot);
+}
+
+static PlayerMountData *FindMountData(void *player) {
+  size_t slot = 0;
+  if (!TryGetMountSlot(player, slot))
+    return nullptr;
+  return g_MountTable.FindActive(slot);
+}
 
 static uint32_t MountCharacterSerial(void* player) {
   // CPlayer::m_Param +0x7A0; CPlayerDB::m_dbChar.m_dwSerial +0x12.
@@ -1022,8 +1228,7 @@ static bool MountNativeSaveBusy(void* player) {
   return !user || *((unsigned char*)user+0x1361B) != 0;
 }
 
-static bool RequestMountSave(void* player, bool waitForCommit = false) {
-  DWORD started = GetTickCount();
+static bool RequestMountSave(void* player, bool /*waitForCommit*/ = false) {
   uint32_t serial = MountCharacterSerial(player);
   if (MountSystem::NeedsSave(serial)) {
     if (MountNativeSaveBusy(player)) return false;
@@ -1031,7 +1236,48 @@ static bool RequestMountSave(void* player, bool waitForCommit = false) {
     typedef char(__fastcall *Save)(void*, bool);
     if (!((Save)((uintptr_t)GetModuleHandle(nullptr)+0xCBE80))(user, true)) return false;
   }
-  return !waitForCommit || MountSystem::WaitForSave(serial);
+  return true;
+}
+
+static void HandleMountTransferCompletion(const MountSystem::TransferCompletion &c) {
+  uintptr_t B = SynaptixCore::GetExeBase();
+  if (!B || c.clientIndex >= 2532)
+    return;
+  void *pPlayer = reinterpret_cast<void *>(B + RVA::g_Player +
+                                          static_cast<uintptr_t>(c.clientIndex) * kMountPlayerStride);
+  if (*reinterpret_cast<const uint8_t *>(reinterpret_cast<const char *>(pPlayer) + 0x750) == 0)
+    return;
+  if (MountCharacterSerial(pPlayer) != c.serial)
+    return;
+
+  if (c.ok) {
+    if (c.isEquip) {
+      typedef void(__fastcall *tSendMsg_EquipPartResult)(void *, unsigned char);
+      ((tSendMsg_EquipPartResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 0);
+    } else {
+      typedef void(__fastcall *tSendMsg_OffPartResult)(void *, unsigned char);
+      ((tSendMsg_OffPartResult)(B + RVA::SendMsg_OffPartResult))(pPlayer, 0);
+      SynaptixLog("[Synaptix] Detour_pc_OffPart: Mount successfully unequipped from Slot 15.");
+    }
+    Mods::ItemLock::ReconcilePlayerLocks(pPlayer, true);
+    return;
+  }
+
+  // Roll back mount table state and fence session on DB save failure/timeout
+  if (c.isEquip && !c.hadOldMount) {
+    g_MountTable.ClearSlot(c.clientIndex);
+    MountSystem::SetEquippedItem(c.serial, nullptr);
+  } else if (c.hadOldMount) {
+    PlayerMountData &pData = g_MountTable.GetOrActivate(c.clientIndex);
+    pData = PlayerMountData{};
+    pData.hasMount = true;
+    pData.tableCode = static_cast<unsigned char>(c.oldMount[1]);
+    memcpy(&pData.itemIndex, c.oldMount.data() + 3, 2);
+    memcpy(&pData.wSerial, c.oldMount.data() + 17, 2);
+    memcpy(pData.itemData, c.oldMount.data(), 50);
+    MountSystem::SetEquippedItem(c.serial, c.oldMount.data());
+  }
+  AbortMountTransfer(pPlayer);
 }
 
 static void SendMountState(void* player, const PlayerMountData& data) {
@@ -1208,10 +1454,9 @@ unsigned char __fastcall Detour_EquipSF_IsEnableSkill(void *pAgent, void *pSkill
       if (!pMaster)
         return 22;
 
-      std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-      auto it = g_PlayerMounts.find(pMaster);
-      if (it == g_PlayerMounts.end() || !it->second.hasMount ||
-          !IsServerMountItem((uintptr_t)GetModuleHandle(NULL), it->second.tableCode, it->second.itemIndex)) {
+      PlayerMountData *pData = FindMountData(pMaster);
+      if (!pData || !pData->hasMount ||
+          !IsServerMountItem((uintptr_t)GetModuleHandle(NULL), pData->tableCode, pData->itemIndex)) {
         return 22; // Missing required Mount equipment in Slot 15
       }
 
@@ -1240,11 +1485,10 @@ void __fastcall Detour_EquipSF_StartContSF(void *pAgent, void *pSF_Cont) {
       void *pMaster = *(void**)pAgent;
       if (pMaster) {
         uintptr_t B = (uintptr_t)GetModuleHandle(NULL);
-        std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-        PlayerMountData &pData = g_PlayerMounts[pMaster];
-        if (pData.hasMount) {
-          pData.pMountContSF = pSF_Cont;
-          ApplyMountRidingEffects(B, pMaster, pData);
+        PlayerMountData *pData = FindMountData(pMaster);
+        if (pData && pData->hasMount) {
+          pData->pMountContSF = pSF_Cont;
+          ApplyMountRidingEffects(B, pMaster, *pData);
         }
       }
       return; // Do not run native Cloak Booster m_byMoveType = 2 logic
@@ -1265,12 +1509,11 @@ void __fastcall Detour_EquipSF_EndContSF(void *pAgent, void *pSF_Cont) {
     unsigned short wEffectIndex = *(unsigned short*)((char*)pSF_Cont + 2);
     void *pMaster = *(void**)pAgent;
     if (pMaster) {
-      std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-      auto it = g_PlayerMounts.find(pMaster);
-      if (it != g_PlayerMounts.end() &&
-          (it->second.pMountContSF == pSF_Cont || (byEffectCode == 0 && wEffectIndex == 48))) {
+      PlayerMountData *pData = FindMountData(pMaster);
+      if (pData &&
+          (pData->pMountContSF == pSF_Cont || (byEffectCode == 0 && wEffectIndex == 48))) {
         uintptr_t B = (uintptr_t)GetModuleHandle(NULL);
-        RemoveMountRidingEffects(B, pMaster, it->second, false);
+        RemoveMountRidingEffects(B, pMaster, *pData, false);
         return;
       }
     }
@@ -1290,10 +1533,9 @@ void __fastcall Detour_BreakCloakBooster(void *pPlayer) {
 
   if (pPlayer) {
     uintptr_t B = (uintptr_t)GetModuleHandle(NULL);
-    std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-    auto it = g_PlayerMounts.find(pPlayer);
-    if (it != g_PlayerMounts.end() && it->second.hasMount) {
-      RemoveMountRidingEffects(B, pPlayer, it->second, true);
+    PlayerMountData *pData = FindMountData(pPlayer);
+    if (pData && pData->hasMount) {
+      RemoveMountRidingEffects(B, pPlayer, *pData, true);
     }
   }
 }
@@ -1396,12 +1638,10 @@ static_assert(sizeof(LinkBoardDownloadPacket) == 0x9D, "LinkBoardDownloadPacket 
 
 static bool GetActiveMountSerial(void* player, uint16_t& outSerial) {
   outSerial = 0;
-  if (!player) return false;
-  std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-  auto it = g_PlayerMounts.find(player);
-  if (it == g_PlayerMounts.end() || !it->second.hasMount || it->second.wSerial == 0)
+  PlayerMountData *pData = FindMountData(player);
+  if (!pData || !pData->hasMount || pData->wSerial == 0)
     return false;
-  outSerial = it->second.wSerial;
+  outSerial = pData->wSerial;
   return true;
 }
 
@@ -1458,39 +1698,52 @@ static void ClearMountLinksOnExpire(uintptr_t B, void* player, uint16_t mountSer
 
 static void __fastcall Detour_MountPlayerLoop(void* player) {
   OriginalMountPlayerLoop(player);
-  bool mountExpired = false;
-  {
-    std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-    auto it = g_PlayerMounts.find(player);
-    if (it != g_PlayerMounts.end()) {
-      PlayerMountData& data = it->second;
-      uint32_t expires = 0;
-      memcpy(&expires, data.itemData+33, 4);
-      if (data.hasMount && data.itemData[32] && expires <= (uint32_t)time(nullptr)) {
-        uintptr_t B = (uintptr_t)GetModuleHandle(nullptr);
-        uint16_t expiredSerial = data.wSerial;
-        RemoveMountRidingEffects(B, player, data, true);
-        data = PlayerMountData{};
-        ClearMountLinksOnExpire(B, player, expiredSerial);
-        MountSystem::SetEquippedItem(MountCharacterSerial(player), nullptr);
-        SendMountState(player, data);
-        SynaptixLog("[MountSystem] Equipped timed mount expired.");
-        mountExpired = true;
-      }
-      RequestMountSave(player); // Retry once a pending native save has completed.
-    }
+  size_t slot = 0;
+  if (!TryGetMountSlot(player, slot) || !g_MountTable.HasActive(slot)) {
+    return;
   }
+
+  bool mountExpired = false;
+  PlayerMountData& data = g_MountTable.GetOrActivate(slot);
+  uint32_t serial = MountCharacterSerial(player);
+  uint32_t nowSec = SynaptixCore::GetTickUnixTime();
+  uint32_t expires = 0;
+  memcpy(&expires, data.itemData + 33, 4);
+  if (data.hasMount && data.itemData[32] && expires <= nowSec) {
+    uintptr_t B = SynaptixCore::GetExeBase();
+    uint16_t expiredSerial = data.wSerial;
+    RemoveMountRidingEffects(B, player, data, true);
+    data = PlayerMountData{};
+    ClearMountLinksOnExpire(B, player, expiredSerial);
+    MountSystem::SetEquippedItem(serial, nullptr);
+    SendMountState(player, data);
+    SynaptixLog("[MountSystem] Equipped timed mount expired.");
+    mountExpired = true;
+  }
+
+  if (!MountSystem::HasPendingTransfer(serial)) {
+    RequestMountSave(player, false); // Retry once a pending native save has completed.
+  }
+
+  if (!data.hasMount && !MountSystem::NeedsSave(serial)) {
+    g_MountTable.ClearSlot(slot);
+  }
+
   if (mountExpired && player) {
     Mods::ItemLock::ReconcilePlayerLocks(player, true);
   }
-  Mods::ItemLock::OnMainLoopTick();
 }
 
 static void __fastcall Detour_MountBaseDownload(void* player) {
   OriginalMountBaseDownload(player);
-  std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-  auto it = g_PlayerMounts.find(player);
-  if (it != g_PlayerMounts.end()) SendMountState(player, it->second);
+  if (PlayerMountData *pData = FindMountData(player)) {
+    SendMountState(player, *pData);
+  } else {
+    size_t slot = 0;
+    if (TryGetMountSlot(player, slot)) {
+      SendMountState(player, PlayerMountData{});
+    }
+  }
 }
 
 static bool MountUIDInNativeStorage(void* player, const char* item) {
@@ -1516,9 +1769,10 @@ static bool MountUIDInNativeStorage(void* player, const char* item) {
 }
 
 static char __fastcall Detour_MountPlayerLoad(void* player, void* user, bool first) {
-  {
-    std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-    g_PlayerMounts.erase(player); // A player array entry can belong to a new character.
+  size_t slot = 0;
+  bool validSlot = TryGetMountSlot(player, slot);
+  if (validSlot) {
+    g_MountTable.ClearSlot(slot); // A player array entry can belong to a new character.
   }
   char result = OriginalMountPlayerLoad(player, user, first);
   if (!result) return result;
@@ -1533,8 +1787,8 @@ static char __fastcall Detour_MountPlayerLoad(void* player, void* user, bool fir
     MountSystem::RejectSave(serial);
     return 0;
   }
-  std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-  PlayerMountData& data = g_PlayerMounts[player];
+  PlayerMountData localEmpty{};
+  PlayerMountData &data = (equipped && validSlot) ? g_MountTable.GetOrActivate(slot) : localEmpty;
   if (equipped) {
     typedef void(__fastcall *SetETSerial)(void*, uint32_t);
     uint32_t etSerial;
@@ -1602,72 +1856,81 @@ void __fastcall Detour_pc_EquipPart(void *pPlayer, _STORAGE_POS_INDIV *pItem) {
           return;
         }
 
-        bool mountEquipOk = false;
-        {
-          std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-          PlayerMountData& pData = g_PlayerMounts[pPlayer];
-          if (pData.hasMount && !Mods::ItemLock::CheckOffPartItemAllowed(pPlayer, 1, pData.wSerial)) {
-            typedef void (__fastcall* SendResult)(void*, unsigned char);
-            ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 10);
-            return;
-          }
-          if (pData.hasMount && pData.itemData[19]) {
-            typedef void (__fastcall* SendResult)(void*, unsigned char);
-            ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 2);
-            return;
-          }
-
-          typedef bool (__fastcall* tEmb_DelStorage)(void*, unsigned char, unsigned char, bool, bool, const char*);
-          tEmb_DelStorage fnEmb_DelStorage = (tEmb_DelStorage)(B + 0x2FBF0);
-          
-          typedef void* (__fastcall* tEmb_AddStorage)(void*, unsigned char, void*, bool, int);
-          tEmb_AddStorage fnEmb_AddStorage = (tEmb_AddStorage)(B + 0x2F410);
-
-          char newMount[50];
-          memcpy(newMount, pFixingItem, 50);
-
-          bool hadOldMount = pData.hasMount;
-          char oldMount[50] = {0};
-          if (hadOldMount) {
-            memcpy(oldMount, pData.itemData, 50);
-          }
-          
-          if (!fnEmb_DelStorage(pPlayer, 0, bagStorageIndex, false, false, "CPlayer::pc_EquipPart() Mount")) {
-            typedef void (__fastcall* SendResult)(void*, unsigned char);
-            ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 2);
-            return;
-          }
-          
-          if (hadOldMount) {
-            if (!fnEmb_AddStorage(pPlayer, 0, oldMount, false, 0)) {
-              AbortMountTransfer(pPlayer);
-              return;
-            }
-            RemoveMountRidingEffects(B, pPlayer, pData, true);
-          }
-          
-          *(unsigned char*)(newMount + 49) = 15;
-          pData.hasMount = true;
-          pData.isRiding = false;
-          pData.pMountContSF = nullptr;
-          pData.appliedBoosterSpeed = 0.0f;
-          pData.tableCode = tableCode;
-          pData.itemIndex = itemIndex;
-          pData.wSerial = *(unsigned short*)(newMount + 17);
-          memcpy(pData.itemData, newMount, 50);
-          MountSystem::SetEquippedItem(MountCharacterSerial(pPlayer), newMount);
-
-          typedef void (__fastcall* tEmb_EquipLink)(void*);
-          ((tEmb_EquipLink)(B + 0x31DC0))(pPlayer);
-          if (!RequestMountSave(pPlayer, true)) { AbortMountTransfer(pPlayer); return; }
-
-          typedef void (__fastcall* tSendMsg_EquipPartResult)(void*, unsigned char);
-          ((tSendMsg_EquipPartResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 0);
-          mountEquipOk = true;
+        size_t slot = 0;
+        if (!TryGetMountSlot(pPlayer, slot)) {
+          typedef void (__fastcall* SendResult)(void*, unsigned char);
+          ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 2);
+          return;
         }
 
-        if (mountEquipOk) {
-          Mods::ItemLock::ReconcilePlayerLocks(pPlayer, true);
+        PlayerMountData& pData = g_MountTable.GetOrActivate(slot);
+        if (pData.hasMount && !Mods::ItemLock::CheckOffPartItemAllowed(pPlayer, 1, pData.wSerial)) {
+          typedef void (__fastcall* SendResult)(void*, unsigned char);
+          ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 10);
+          return;
+        }
+        if (pData.hasMount && pData.itemData[19]) {
+          typedef void (__fastcall* SendResult)(void*, unsigned char);
+          ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 2);
+          return;
+        }
+
+        typedef bool (__fastcall* tEmb_DelStorage)(void*, unsigned char, unsigned char, bool, bool, const char*);
+        tEmb_DelStorage fnEmb_DelStorage = (tEmb_DelStorage)(B + 0x2FBF0);
+        
+        typedef void* (__fastcall* tEmb_AddStorage)(void*, unsigned char, void*, bool, int);
+        tEmb_AddStorage fnEmb_AddStorage = (tEmb_AddStorage)(B + 0x2F410);
+
+        char newMount[50];
+        memcpy(newMount, pFixingItem, 50);
+
+        bool hadOldMount = pData.hasMount;
+        char oldMount[50] = {0};
+        if (hadOldMount) {
+          memcpy(oldMount, pData.itemData, 50);
+        } else {
+          g_MountTable.ClearSlot(slot);
+        }
+        
+        if (!fnEmb_DelStorage(pPlayer, 0, bagStorageIndex, false, false, "CPlayer::pc_EquipPart() Mount")) {
+          typedef void (__fastcall* SendResult)(void*, unsigned char);
+          ((SendResult)(B + RVA::SendMsg_EquipPartResult))(pPlayer, 2);
+          return;
+        }
+        
+        if (hadOldMount) {
+          if (!fnEmb_AddStorage(pPlayer, 0, oldMount, false, 0)) {
+            AbortMountTransfer(pPlayer);
+            return;
+          }
+          RemoveMountRidingEffects(B, pPlayer, pData, true);
+        }
+        
+        *(unsigned char*)(newMount + 49) = 15;
+        PlayerMountData& activeData = g_MountTable.GetOrActivate(slot);
+        activeData.hasMount = true;
+        activeData.isRiding = false;
+        activeData.pMountContSF = nullptr;
+        activeData.appliedBoosterSpeed = 0.0f;
+        activeData.tableCode = tableCode;
+        activeData.itemIndex = itemIndex;
+        activeData.wSerial = *(unsigned short*)(newMount + 17);
+        memcpy(activeData.itemData, newMount, 50);
+
+        uint32_t charSerial = MountCharacterSerial(pPlayer);
+        MountSystem::SetEquippedItem(charSerial, newMount);
+
+        typedef void (__fastcall* tEmb_EquipLink)(void*);
+        ((tEmb_EquipLink)(B + 0x31DC0))(pPlayer);
+
+        uint16_t clientIndex = 0;
+        memcpy(&clientIndex, (char*)pPlayer + 0x12, 2);
+        if (!MountSystem::BeginAsyncTransfer(charSerial, clientIndex, true, hadOldMount,
+                                             hadOldMount ? oldMount : nullptr, newMount) ||
+            !RequestMountSave(pPlayer, false)) {
+          MountSystem::CancelAsyncTransfer(charSerial);
+          AbortMountTransfer(pPlayer);
+          return;
         }
         return;
     }
@@ -1702,69 +1965,66 @@ void __fastcall Detour_pc_OffPart(void *pPlayer, _STORAGE_POS_INDIV *pItem) {
       return;
     }
 
-    bool mountUnequipped = false;
-    {
-      std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-      auto it = g_PlayerMounts.find(pPlayer);
-      if (it != g_PlayerMounts.end() && it->second.hasMount) {
-        PlayerMountData& pData = it->second;
-        bool isMountUnequip =
-            (pItem->byStorageCode == 1 || pItem->byStorageCode == 2) &&
-            pItem->wItemSerial == pData.wSerial;
+    size_t slot = 0;
+    PlayerMountData *pDataPtr = TryGetMountSlot(pPlayer, slot) ? g_MountTable.FindActive(slot) : nullptr;
+    if (pDataPtr && pDataPtr->hasMount) {
+      PlayerMountData& pData = *pDataPtr;
+      bool isMountUnequip =
+          (pItem->byStorageCode == 1 || pItem->byStorageCode == 2) &&
+          pItem->wItemSerial == pData.wSerial;
 
-        if (isMountUnequip) {
-          if (!MountSystem::CanTransfer(MountCharacterSerial(pPlayer)) || MountNativeSaveBusy(pPlayer) || pData.itemData[19]) {
-            typedef void (__fastcall* SendResult)(void*, unsigned char);
-            ((SendResult)(B+RVA::SendMsg_OffPartResult))(pPlayer, 5);
-            return;
-          }
-          char oldMount[50];
-          memcpy(oldMount, pData.itemData, 50);
-          
-          void* pBagList = (void*)((char*)pPlayer + 0x80B);
-          typedef int (__fastcall* tGetIndexEmptyCon)(void*);
-          tGetIndexEmptyCon fnGetIndexEmptyCon = (tGetIndexEmptyCon)(B + 0xC7490);
-          int emptyIdx = fnGetIndexEmptyCon(pBagList);
-          if (emptyIdx == 255) {
-            typedef void (__fastcall* tSendMsg_OffPartResult)(void*, unsigned char);
-            ((tSendMsg_OffPartResult)(B + RVA::SendMsg_OffPartResult))(pPlayer, 5); // Bag full
-            return;
-          }
-          
-          RemoveMountRidingEffects(B, pPlayer, pData, true);
-
-          typedef void* (__fastcall* tEmb_AddStorage)(void*, unsigned char, void*, bool, int);
-          tEmb_AddStorage fnEmb_AddStorage = (tEmb_AddStorage)(B + 0x2F410);
-          if (!fnEmb_AddStorage(pPlayer, 0, oldMount, false, 0)) {
-            AbortMountTransfer(pPlayer);
-            return;
-          }
-
-          pData.hasMount = false;
-          pData.tableCode = 0;
-          pData.itemIndex = 0;
-          pData.wSerial = 0;
-          memset(pData.itemData, 0, 50);
-          MountSystem::SetEquippedItem(MountCharacterSerial(pPlayer), nullptr);
-          
-          typedef void (__fastcall* tCalcEquipSpeed)(void*);
-          ((tCalcEquipSpeed)(B + RVA::CalcEquipSpeed))(pPlayer);
-
-          typedef void (__fastcall* tEmb_EquipLink)(void*);
-          ((tEmb_EquipLink)(B + 0x31DC0))(pPlayer);
-          if (!RequestMountSave(pPlayer, true)) { AbortMountTransfer(pPlayer); return; }
-          
-          typedef void (__fastcall* tSendMsg_OffPartResult)(void*, unsigned char);
-          ((tSendMsg_OffPartResult)(B + RVA::SendMsg_OffPartResult))(pPlayer, 0);
-          mountUnequipped = true;
+      if (isMountUnequip) {
+        uint32_t charSerial = MountCharacterSerial(pPlayer);
+        if (!MountSystem::CanTransfer(charSerial) || MountNativeSaveBusy(pPlayer) || pData.itemData[19]) {
+          typedef void (__fastcall* SendResult)(void*, unsigned char);
+          ((SendResult)(B+RVA::SendMsg_OffPartResult))(pPlayer, 5);
+          return;
         }
-      }
-    }
+        char oldMount[50];
+        memcpy(oldMount, pData.itemData, 50);
+        
+        void* pBagList = (void*)((char*)pPlayer + 0x80B);
+        typedef int (__fastcall* tGetIndexEmptyCon)(void*);
+        tGetIndexEmptyCon fnGetIndexEmptyCon = (tGetIndexEmptyCon)(B + 0xC7490);
+        int emptyIdx = fnGetIndexEmptyCon(pBagList);
+        if (emptyIdx == 255) {
+          typedef void (__fastcall* tSendMsg_OffPartResult)(void*, unsigned char);
+          ((tSendMsg_OffPartResult)(B + RVA::SendMsg_OffPartResult))(pPlayer, 5); // Bag full
+          return;
+        }
+        
+        RemoveMountRidingEffects(B, pPlayer, pData, true);
 
-    if (mountUnequipped) {
-      Mods::ItemLock::ReconcilePlayerLocks(pPlayer, true);
-      SynaptixLog("[Synaptix] Detour_pc_OffPart: Mount successfully unequipped from Slot 15.");
-      return;
+        typedef void* (__fastcall* tEmb_AddStorage)(void*, unsigned char, void*, bool, int);
+        tEmb_AddStorage fnEmb_AddStorage = (tEmb_AddStorage)(B + 0x2F410);
+        if (!fnEmb_AddStorage(pPlayer, 0, oldMount, false, 0)) {
+          AbortMountTransfer(pPlayer);
+          return;
+        }
+
+        pData.hasMount = false;
+        pData.tableCode = 0;
+        pData.itemIndex = 0;
+        pData.wSerial = 0;
+        memset(pData.itemData, 0, 50);
+        MountSystem::SetEquippedItem(charSerial, nullptr);
+        
+        typedef void (__fastcall* tCalcEquipSpeed)(void*);
+        ((tCalcEquipSpeed)(B + RVA::CalcEquipSpeed))(pPlayer);
+
+        typedef void (__fastcall* tEmb_EquipLink)(void*);
+        ((tEmb_EquipLink)(B + 0x31DC0))(pPlayer);
+
+        uint16_t clientIndex = 0;
+        memcpy(&clientIndex, (char*)pPlayer + 0x12, 2);
+        if (!MountSystem::BeginAsyncTransfer(charSerial, clientIndex, false, true, oldMount, nullptr) ||
+            !RequestMountSave(pPlayer, false)) {
+          MountSystem::CancelAsyncTransfer(charSerial);
+          AbortMountTransfer(pPlayer);
+          return;
+        }
+        return;
+      }
     }
   }
   Originalpc_OffPart(pPlayer, pItem);
@@ -1942,12 +2202,11 @@ void __fastcall Detour_NetClose(void *pPlayer, bool bMoveOutLobby) {
   if (pPlayer) {
     Mods::ItemLock::OnPlayerNetClose(pPlayer);
     uintptr_t B = (uintptr_t)GetModuleHandle(NULL);
-    std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-    auto it = g_PlayerMounts.find(pPlayer);
-    if (it != g_PlayerMounts.end() && it->second.hasMount) {
+    PlayerMountData *pData = FindMountData(pPlayer);
+    if (pData && pData->hasMount) {
       // Remove riding stats/booster and AF1F2 buff before CCharacter::Destroy
       // calls InitEffParam(&m_EP) and zeroes m_SFCont inside NetClose.
-      RemoveMountRidingEffects(B, pPlayer, it->second, true);
+      RemoveMountRidingEffects(B, pPlayer, *pData, true);
     }
   }
   OriginalNetClose(pPlayer, bMoveOutLobby);
@@ -1955,16 +2214,258 @@ void __fastcall Detour_NetClose(void *pPlayer, bool bMoveOutLobby) {
 
 void __fastcall Detour_ExitUpdateDataToWorld(void *pPlayer) {
   if (pPlayer) {
-    std::lock_guard<std::recursive_mutex> lock(g_PlayerMountsMutex);
-    auto it = g_PlayerMounts.find(pPlayer);
-    if (it != g_PlayerMounts.end() && it->second.hasMount) {
-      PlayerMountData& pData = it->second;
-      MountSystem::SetEquippedItem(MountCharacterSerial(pPlayer), pData.itemData);
-      // NetClose already tore down riding effects before CCharacter::Destroy;
-      // the later native logout snapshot owns both inventory and this mount.
+    size_t slot = 0;
+    if (TryGetMountSlot(pPlayer, slot)) {
+      PlayerMountData *pData = g_MountTable.FindActive(slot);
+      if (pData && pData->hasMount) {
+        MountSystem::SetEquippedItem(MountCharacterSerial(pPlayer), pData->itemData);
+        // NetClose already tore down riding effects before CCharacter::Destroy;
+        // the later native logout snapshot owns both inventory and this mount.
+      }
+      g_MountTable.ClearSlot(slot);
     }
   }
   OriginalExitUpdateDataToWorld(pPlayer);
+}
+
+namespace {
+struct ContEffectLoadResult {
+  uint32_t serial = 0;
+  uint16_t clientIndex = 0;
+  bool hasRow = false;
+  uint32_t hcf[5]{};
+  uint32_t dcf[5]{};
+};
+
+Synaptix::BoundedMpscQueue<ContEffectLoadResult, 2048> g_ContEffectResults;
+
+bool CheckContEffectOdbcDiag(SQLHSTMT stmt) {
+  SQLCHAR state[8]{};
+  SQLCHAR msg[512]{};
+  SQLINTEGER native = 0;
+  SQLSMALLINT msgLen = 0;
+  bool connLost = false;
+  for (SQLSMALLINT i = 1;; ++i) {
+    SQLRETURN r = SQLGetDiagRecA(SQL_HANDLE_STMT, stmt, i, state, &native,
+                                 msg, sizeof(msg), &msgLen);
+    if (r == SQL_NO_DATA || !SQL_SUCCEEDED(r))
+      break;
+    if ((strcmp(reinterpret_cast<const char *>(state), "01000") == 0 &&
+         native == 0) ||
+        strcmp(reinterpret_cast<const char *>(state), "01003") == 0) {
+      continue;
+    }
+    if (strncmp(reinterpret_cast<const char *>(state), "08", 2) == 0) {
+      connLost = true;
+    }
+    char buf[640];
+    sprintf_s(buf, "[ContEffect::AsyncDB] SQLSTATE=%s native=%ld: %s",
+              reinterpret_cast<const char *>(state), (long)native,
+              reinterpret_cast<const char *>(msg));
+    SynaptixLog(buf);
+  }
+  return connLost;
+}
+} // namespace
+
+int SynaptixHooks::Lua_ContEffectAsyncLoad(lua_State *L) {
+  SynaptixPlayer *p = SynaptixPlayer::Check(L, 1);
+  if (!p || !p->m_pPlayer) {
+    lua_pushboolean(L, false);
+    return 1;
+  }
+
+  size_t slot = 0;
+  if (!TryGetMountSlot(p->m_pPlayer, slot)) {
+    lua_pushboolean(L, false);
+    return 1;
+  }
+
+  uint32_t serial = 0;
+  memcpy(&serial, reinterpret_cast<const char *>(p->m_pPlayer) + 0x14,
+         sizeof(serial));
+  if (serial == 0 || serial == 0xFFFFFFFF) {
+    lua_pushboolean(L, false);
+    return 1;
+  }
+
+  uint16_t clientIndex = static_cast<uint16_t>(slot);
+  bool queued = SynaptixCore::SubmitAsyncDbTask(
+      [serial, clientIndex](void *rawHdbc) {
+        ContEffectLoadResult res{};
+        res.serial = serial;
+        res.clientIndex = clientIndex;
+        if (!rawHdbc) {
+          g_ContEffectResults.TryPush(res);
+          return;
+        }
+        SQLHDBC hdbc = static_cast<SQLHDBC>(rawHdbc);
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, hdbc, &stmt))) {
+          g_ContEffectResults.TryPush(res);
+          return;
+        }
+        SQLSetStmtAttr(stmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)5, 0);
+
+        char sql[256];
+        sprintf_s(sql,
+                  "SELECT HCF8,HCF9,HCF10,HCF11,HCF12,DCF8,DCF9,DCF10,DCF11,"
+                  "DCF12 FROM dbo.tbl_Synaptix_DB_ModContEffect WITH (NOLOCK) "
+                  "WHERE Serial=%d",
+                  static_cast<int32_t>(serial));
+        SQLRETURN ret = SQLExecDirectA(
+            stmt, reinterpret_cast<SQLCHAR *>(sql), SQL_NTS);
+        bool resetConn = false;
+        if (!SQL_SUCCEEDED(ret) && ret != SQL_NO_DATA) {
+          resetConn = CheckContEffectOdbcDiag(stmt);
+        } else if (SQL_SUCCEEDED(ret) && SQL_SUCCEEDED(SQLFetch(stmt))) {
+          res.hasRow = true;
+          for (int i = 0; i < 5; ++i) {
+            SQLLEN ind = 0;
+            uint32_t val = 0;
+            if (SQL_SUCCEEDED(SQLGetData(stmt, (SQLUSMALLINT)(1 + i),
+                                         SQL_C_ULONG, &val, sizeof(val),
+                                         &ind)) &&
+                ind != SQL_NULL_DATA) {
+              res.hcf[i] = val;
+            }
+          }
+          for (int i = 0; i < 5; ++i) {
+            SQLLEN ind = 0;
+            uint32_t val = 0;
+            if (SQL_SUCCEEDED(SQLGetData(stmt, (SQLUSMALLINT)(6 + i),
+                                         SQL_C_ULONG, &val, sizeof(val),
+                                         &ind)) &&
+                ind != SQL_NULL_DATA) {
+              res.dcf[i] = val;
+            }
+          }
+        }
+        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        if (resetConn) {
+          SynaptixCore::ResetAsyncDbConnection();
+        }
+        g_ContEffectResults.TryPush(res);
+      });
+
+  lua_pushboolean(L, queued);
+  return 1;
+}
+
+int SynaptixHooks::Lua_ContEffectAsyncSave(lua_State *L) {
+  uint32_t serial = static_cast<uint32_t>(luaL_checkinteger(L, 1));
+  if (serial == 0 || serial == 0xFFFFFFFF) {
+    lua_pushboolean(L, false);
+    return 1;
+  }
+
+  uint32_t hcf[5]{};
+  uint32_t dcf[5]{};
+  for (int i = 0; i < 5; ++i) {
+    hcf[i] = static_cast<uint32_t>(luaL_optinteger(L, 2 + i, 0));
+    dcf[i] = static_cast<uint32_t>(luaL_optinteger(L, 7 + i, 0));
+  }
+
+  bool queued = SynaptixCore::SubmitAsyncDbTask(
+      [serial, hcf, dcf](void *rawHdbc) {
+        if (!rawHdbc) {
+          SynaptixLog("[ContEffect::AsyncDB] Save skipped: DB disconnected.");
+          return;
+        }
+        SQLHDBC hdbc = static_cast<SQLHDBC>(rawHdbc);
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, hdbc, &stmt))) {
+          return;
+        }
+        SQLSetStmtAttr(stmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)5, 0);
+
+        int32_t sSerial = static_cast<int32_t>(serial);
+        std::ostringstream sql;
+        sql << "IF EXISTS (SELECT 1 FROM dbo.tbl_Synaptix_DB_ModContEffect WHERE Serial="
+            << sSerial << ") "
+            << "UPDATE dbo.tbl_Synaptix_DB_ModContEffect SET "
+            << "HCF8=" << hcf[0] << ",HCF9=" << hcf[1] << ",HCF10=" << hcf[2]
+            << ",HCF11=" << hcf[3] << ",HCF12=" << hcf[4]
+            << ",DCF8=" << dcf[0] << ",DCF9=" << dcf[1] << ",DCF10=" << dcf[2]
+            << ",DCF11=" << dcf[3] << ",DCF12=" << dcf[4]
+            << ",UpdateDate=GETDATE() WHERE Serial=" << sSerial
+            << " ELSE INSERT INTO dbo.tbl_Synaptix_DB_ModContEffect "
+               "(Serial,HCF8,HCF9,HCF10,HCF11,HCF12,DCF8,DCF9,DCF10,DCF11,DCF12) "
+               "VALUES ("
+            << sSerial << "," << hcf[0] << "," << hcf[1] << "," << hcf[2] << ","
+            << hcf[3] << "," << hcf[4] << "," << dcf[0] << "," << dcf[1] << ","
+            << dcf[2] << "," << dcf[3] << "," << dcf[4] << ")";
+
+        std::string queryStr = sql.str();
+        SQLRETURN ret = SQLExecDirectA(
+            stmt, reinterpret_cast<SQLCHAR *>(const_cast<char *>(queryStr.c_str())),
+            SQL_NTS);
+        bool resetConn = false;
+        if (!SQL_SUCCEEDED(ret) && ret != SQL_NO_DATA) {
+          resetConn = CheckContEffectOdbcDiag(stmt);
+        }
+        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        if (resetConn) {
+          SynaptixCore::ResetAsyncDbConnection();
+        }
+      });
+
+  lua_pushboolean(L, queued);
+  return 1;
+}
+
+void SynaptixHooks::ProcessAsyncContEffects() {
+  if (g_ContEffectResults.Empty())
+    return;
+
+  std::vector<ContEffectLoadResult> results;
+  results.reserve(32);
+  g_ContEffectResults.Drain(results, 64);
+  if (results.empty() || !L_Main)
+    return;
+
+  uintptr_t base = SynaptixCore::GetExeBase();
+  if (!base)
+    return;
+
+  std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+  if (!L_Main)
+    return;
+
+  for (const auto &res : results) {
+    if (!res.hasRow || res.clientIndex >= 2532)
+      continue;
+    void *pPlayer = reinterpret_cast<void *>(
+        base + RVA::g_Player +
+        static_cast<uintptr_t>(res.clientIndex) * kMountPlayerStride);
+    if (*reinterpret_cast<const uint8_t *>(reinterpret_cast<const char *>(pPlayer) + 0x750) == 0)
+      continue;
+    uint32_t liveSerial = 0;
+    memcpy(&liveSerial, reinterpret_cast<const char *>(pPlayer) + 0x14,
+           sizeof(liveSerial));
+    if (liveSerial != res.serial)
+      continue;
+
+    int top = lua_gettop(L_Main);
+    lua_getglobal(L_Main, "Synaptix_ContEffect_ApplyLoaded");
+    if (lua_isfunction(L_Main, -1)) {
+      SynaptixPlayer *pLua = static_cast<SynaptixPlayer *>(
+          lua_newuserdata(L_Main, sizeof(SynaptixPlayer)));
+      pLua->m_pPlayer = static_cast<CPlayer *>(pPlayer);
+      luaL_getmetatable(L_Main, SynaptixPlayer::className);
+      lua_setmetatable(L_Main, -2);
+      for (int i = 0; i < 5; ++i)
+        lua_pushinteger(L_Main, static_cast<lua_Integer>(res.hcf[i]));
+      for (int i = 0; i < 5; ++i)
+        lua_pushinteger(L_Main, static_cast<lua_Integer>(res.dcf[i]));
+      if (lua_pcall(L_Main, 11, 0, 0) != 0) {
+        const char *err = lua_tostring(L_Main, -1);
+        printf("[Lua Error] Synaptix_ContEffect_ApplyLoaded: %s\n",
+               err ? err : "unknown");
+      }
+    }
+    lua_settop(L_Main, top);
+  }
 }
 
 void SynaptixHooks::Register(lua_State *L) {
@@ -1981,6 +2482,8 @@ void SynaptixHooks::Register(lua_State *L) {
       {"SetFontOverride", SynaptixHooks::Lua_SetFontOverride},
       {"AddNativeGMCommand", SynaptixHooks::Lua_AddNativeGMCommand},
       {"ExecuteNative", SynaptixHooks::Lua_ExecuteNative},
+      {"ContEffectAsyncLoad", SynaptixHooks::Lua_ContEffectAsyncLoad},
+      {"ContEffectAsyncSave", SynaptixHooks::Lua_ContEffectAsyncSave},
       {NULL, NULL}};
   luaL_register(L, NULL, hooks_funcs);
   lua_pop(L, 1);
@@ -2045,6 +2548,7 @@ void SynaptixHooks::Install() {
   CHECK_HOOK(SendMsg_LinkBoardDownloadResult, RVA::SendMsg_LinkBoardDownloadResult);
   CHECK_HOOK(NetClose, RVA::NetClose);
   CHECK_HOOK(ExitUpdateDataToWorld, RVA::ExitUpdateDataToWorld);
+  MountSystem::RegisterTransferCallback(&HandleMountTransferCompletion);
   if (MountSystem::InstallPersistence()) {
     struct MountBridge { uintptr_t rva; LPVOID detour; LPVOID* original; } bridges[] = {
       {0x1FD30, (LPVOID)&Detour_MountPlayerLoad, (LPVOID*)&OriginalMountPlayerLoad},
@@ -2076,13 +2580,6 @@ void SynaptixHooks::Install() {
 
   // Install ContEffect Mod Hooks (Moved to SynaptixExtension)
   // SynaptixContEffect::Install();
-
-  HMODULE hKernel = GetModuleHandleA("kernel32.dll");
-  if (hKernel) {
-    MH_CreateHook(GetProcAddress(hKernel, "GetTickCount"), &Detour_GetTickCount,
-                  (LPVOID *)&OriginalGetTickCount);
-    MH_EnableHook(GetProcAddress(hKernel, "GetTickCount"));
-  }
 
   HMODULE hGdi32 = GetModuleHandleA("gdi32.dll");
   if (hGdi32) {

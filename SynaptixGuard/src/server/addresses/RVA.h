@@ -218,23 +218,134 @@ constexpr uintptr_t OnDQSRun = 0x183330;
 constexpr uintptr_t PopNode_Front = 0x48440;
 constexpr uintptr_t AsyncLogger_LogInternal = 0x316240;
 constexpr uintptr_t CLogFile_Write = 0x49540;
+constexpr uintptr_t CLogFile_WriteFromArg_A = 0x239320; // CLogFile::WriteFromArg(const char*, va_list)
+constexpr uintptr_t CLogFile_WriteFromArg_W = 0x2901B0; // CLogFile::WriteFromArg(const wchar_t*, va_list)
 constexpr uintptr_t OnLoop = 0x3C98D0;
 constexpr uintptr_t DatabaseInit = 0x181B90;
 
 // ---------------------------------------------------------
-// ZoneEngine Native Acceleration RVAs (x64)
+// ZoneEngine Native Acceleration RVAs (x64, Verified vs .exe.asm / .exe.c)
 // ---------------------------------------------------------
-constexpr uintptr_t ContUserSaveJobCheck      = 0x18E6B0; // CMainThread::ContUserSaveJobCheck
-constexpr uintptr_t UpdateContUserSave        = 0x0CBE80; // CUserDB::UpdateContUserSave(bool bDirect)
-constexpr uintptr_t CMapData_UpdateSecterList = 0x128A00; // CMapData::UpdateSecterList
-constexpr uintptr_t CMapData_EnterMap         = 0x128B50; // CMapData::EnterMap
-constexpr uintptr_t CMapData_ExitMap          = 0x128CE0; // CMapData::ExitMap
+constexpr uintptr_t ContUserSaveJobCheck       = 0x18E6B0; // CMainThread::ContUserSaveJobCheck
+constexpr uintptr_t UpdateContUserSave         = 0x0CBE80; // CUserDB::UpdateContUserSave(bool bDirect)
+constexpr uintptr_t CUserDB_Lobby_Char_Request = 0x0CB5D0; // CUserDB::Lobby_Char_Request (74,944 B /RTCs)
+constexpr uintptr_t CUserDB_Exit_Account_Request = 0x0C9460; // CUserDB::Exit_Account_Request (74,944 B /RTCs)
+constexpr uintptr_t CUserDB_Exit_Account_Complete = 0x0C97A0; // CUserDB::Exit_Account_Complete
+
+constexpr uintptr_t CGameObject_OnLoop              = 0x11FD00; // CGameObject::OnLoop
+constexpr uintptr_t CGameObject_SendMsg_RealFixPos  = 0x120050; // CGameObject::SendMsg_RealFixPosition
+constexpr uintptr_t CGameObject_UpdateSecList       = 0x120430; // CGameObject::UpdateSecList
+constexpr uintptr_t CGameObject_CircleReport_4      = 0x120C50; // CGameObject::CircleReport(pbyType, szMsg, nMsgSize, bToOne)
+constexpr uintptr_t CGameObject_CircleReport_5      = 0x120F90; // CGameObject::CircleReport(pbyType, szMsg, nMsgSize, dwPassObjSerial, bToOne)
+constexpr uintptr_t CGameObject_CalcCirclePlayerNum = 0x1212E0; // CGameObject::CalcCirclePlayerNum(int nRange)
+constexpr uintptr_t CGameObject_ResetCirclePlayer   = 0x1218E0; // CGameObject::_ResetCirclePlayer
+constexpr uintptr_t CGameObject_GetUseSectorRange   = 0x050B30; // CGameObject::GetUseSectorRange
+constexpr uintptr_t GetLoopTime                     = 0x04CF00; // GetLoopTime()
+
+constexpr uintptr_t CMapData_OnLoop            = 0x125330; // CMapData::OnLoop
+constexpr uintptr_t CMapData_GetRectInRadius   = 0x128200; // CMapData::GetRectInRadius
+constexpr uintptr_t CMapData_UpdateSecterList  = 0x128A00; // CMapData::UpdateSecterList
+constexpr uintptr_t CMapData_EnterMap          = 0x128B50; // CMapData::EnterMap
+constexpr uintptr_t CMapData_ExitMap           = 0x128CE0; // CMapData::ExitMap
 constexpr uintptr_t CMapData_GetSectorListPlayer = 0x1286F0; // CMapData::GetSectorListPlayer
-constexpr uintptr_t SendThread                = 0x3CA8F0; // CNetProcess::SendThread
-constexpr uintptr_t SendLoop                  = 0x3CAA80; // CNetProcess::_SendLoop
+constexpr uintptr_t CMapOperation_OnLoop       = 0x137760; // CMapOperation::OnLoop
+
+constexpr uintptr_t CHolyKeeper_SearchAttackTarget = 0x0E6910; // CHolyKeeper::SearchAttackTarget (40,768 B /RTCs)
+constexpr uintptr_t CHolyKeeper_GetAttackPivot     = 0x0E67E0; // CHolyKeeper::GetAttackPivot
+constexpr uintptr_t AutominePersonal_IsInstalled   = 0x0975F0; // AutominePersonal::is_installed
+constexpr uintptr_t MiningTicket_GetLastCriTicket  = 0x094460; // MiningTicket::GetLastCriTicket
+constexpr uintptr_t CHolyStoneSystem_AuthTicket    = 0x1F6040; // CHolyStoneSystem::AuthMiningTicket
+constexpr uintptr_t CPlayerDB_GetRaceCode          = 0x00F650; // CPlayerDB::GetRaceCode
+constexpr uintptr_t CMainThread_IsReleaseMode      = 0x005E50; // CMainThread::IsReleaseServiceMode
+constexpr uintptr_t CCharacter_GetStealth          = 0x11BD30; // CCharacter::GetStealth
+constexpr uintptr_t CExtDummy_IsInBBox             = 0x423ED0; // CExtDummy::IsInBBox
+
+constexpr uintptr_t CPostSystemManager_Loop    = 0x28D570; // CPostSystemManager::Loop (6,832 B /RTCs)
+constexpr uintptr_t CMyTimer_CountingTimer     = 0x395680; // CMyTimer::CountingTimer
+constexpr uintptr_t OnLoop_GuildSystem         = 0x1D9030; // OnLoop_GuildSystem(bool bChangeDay)
+constexpr uintptr_t CGuild_IsFill              = 0x1D4910; // CGuild::IsFill
+constexpr uintptr_t CGuild_Loop                = 0x1D3910; // CGuild::Loop
+constexpr uintptr_t CPlayer_SendMsg_OtherShapeAll  = 0x098D70; // CPlayer::SendMsg_OtherShapeAll
+constexpr uintptr_t CPlayer_SendMsg_OtherShapePart = 0x098E50; // CPlayer::SendMsg_OtherShapePart
+
+constexpr uintptr_t CMainThread_RuleThread     = 0x183140; // CMainThread::RuleThread
+constexpr uintptr_t CMainThread_DQSThread      = 0x183220; // CMainThread::DQSThread
+constexpr uintptr_t CMainThread_OnDQSRun       = 0x183330; // CMainThread::OnDQSRun
+constexpr uintptr_t CMainThread_PushDQSData    = 0x189680; // CMainThread::PushDQSData
+constexpr uintptr_t CMainThread_PingToAccount  = 0x18CFE0; // CMainThread::PingToAccount
+
+constexpr uintptr_t CNetProcess_SetProcess     = 0x3C7DF0; // CNetProcess::SetProcess
+constexpr uintptr_t CNetProcess_NetEventThread = 0x3C9D20; // CNetProcess::NetEventThread
+constexpr uintptr_t CNetProcess_RecvThread     = 0x3C9F60; // CNetProcess::RecvThread
+constexpr uintptr_t CNetProcess_PopRecvMsg     = 0x3CA2A0; // CNetProcess::_PopRecvMsg
+constexpr uintptr_t SendThread                 = 0x3CA8F0; // CNetProcess::SendThread
+constexpr uintptr_t SendLoop                   = 0x3CAA80; // CNetProcess::_SendLoop
+constexpr uintptr_t CNetProcess_LoadSendMsg    = 0x3CACB0; // CNetProcess::LoadSendMsg
+constexpr uintptr_t CNetProcess_CheckSend      = 0x3CB6A0; // CNetProcess::_CheckSend
+constexpr uintptr_t CNetProcess_PushCloseNode  = 0x3CBBD0; // CNetProcess::PushCloseNode
+constexpr uintptr_t CNetProcess_Receipt        = 0x3CBD70; // CNetProcess::_Receipt
+constexpr uintptr_t CNetProcess_InternalPkt    = 0x3CC040; // CNetProcess::_InternalPacketProcess
+constexpr uintptr_t CNetProcess_CheckWaitKey   = 0x3CC370; // CNetProcess::_CheckWaitKey
+constexpr uintptr_t CNetProcess_ForceCloseLoop = 0x3CC490; // CNetProcess::_ForceCloseLoop
+constexpr uintptr_t CNetProcess_ResponSH       = 0x3CC5E0; // CNetProcess::_ResponSpeedHack
+constexpr uintptr_t CNetProcess_CheckSHDelay   = 0x3CC770; // CNetProcess::_CkeckSpeedHackDeley
+constexpr uintptr_t CNetProcess_CheckKeyDelay  = 0x3CC920; // CNetProcess::_CkeckKeyCertifyDeley
+constexpr uintptr_t CNetProcess_CheckRecvBreak = 0x3CCA60; // CNetProcess::_CkeckRecvBreak
+constexpr uintptr_t CNetProcess_CompleteAsync  = 0x3CB5E0; // CNetProcess::CompleteAnsyncConnect
+constexpr uintptr_t NET_BUFFER_AddPopPos       = 0x3CD9D0; // _NET_BUFFER::AddPopPos
+constexpr uintptr_t NET_BUFFER_GetPopPoint     = 0x3CDA80; // _NET_BUFFER::GetPopPoint
+constexpr uintptr_t NET_BUFFER_Init            = 0x3CD610; // _NET_BUFFER::Init
+constexpr uintptr_t CNetIndexList_Size         = 0x005E70; // CNetIndexList::size
+constexpr uintptr_t CNetIndexList_PushBack     = 0x04E350; // CNetIndexList::PushNode_Back
+constexpr uintptr_t CNetSocket_OnLoop          = 0x3CE690; // CNetSocket::OnLoop
+constexpr uintptr_t CNetSocket_Accept_Server   = 0x3CE790; // CNetSocket::Accept_Server
+constexpr uintptr_t CNetSocket_Accept_Client   = 0x3CEB30; // CNetSocket::Accept_Client
+constexpr uintptr_t CNetSocket_Send            = 0x3CEE50; // CNetSocket::Send
 constexpr uintptr_t NetFrameRate_CalcFrameRate = 0x3CDCE0; // CNetFrameRate::CalcFrameRate
-constexpr uintptr_t CLevel_GetNextYposForServer    = 0x425D70; // CLevel::GetNextYposForServer
+constexpr uintptr_t CNetCriticalSection_Ctor   = 0x047FC0; // CNetCriticalSection::CNetCriticalSection
+constexpr uintptr_t CMyCriticalSection_Ctor    = 0x3957D0; // CMyCriticalSection::CMyCriticalSection
+
+// --- Full 5-Function BSP / LOS / Pathfinding Suite RVAs ---
+constexpr uintptr_t CLevel_GetFirstYpos          = 0x425910; // CLevel::GetFirstYpos
+constexpr uintptr_t CLevel_GetNextYposForServer  = 0x425D70; // CLevel::GetNextYposForServer
 constexpr uintptr_t CLevel_GetNextYposForServerFar = 0x426920; // CLevel::GetNextYposForServerFar
+constexpr uintptr_t CBsp_GetFirstYpos            = 0x42A440; // CBsp::GetFirstYpos
+constexpr uintptr_t CBsp_CanYouGoThere           = 0x42C3A0; // CBsp::CanYouGoThere
+constexpr uintptr_t CBsp_GetPathFind             = 0x453030; // CBsp::GetPathFind
+
+// --- Verified Global Variables (from ZoneServer PE / ASM) ---
+constexpr uintptr_t g_Player_s_nLiveNum = 0x84C030;   // int CPlayer::s_nLiveNum
+constexpr uintptr_t g_Network           = 0xE3BD50;   // CNetworkEX g_Network
+constexpr uintptr_t g_UserDB            = 0xEA4108;   // CUserDB* g_UserDB
+constexpr uintptr_t g_Guild             = 0xEA4160;   // CGuild* g_Guild
+constexpr uintptr_t g_HolySys           = 0x41CDB870; // CHolyStoneSystem g_HolySys
+
+// --- Verified Struct Strides & Field Offsets ---
+constexpr size_t MAX_PLAYER_SLOTS              = 2532;     // 0x9E4
+constexpr size_t MAX_GUILD_SLOTS               = 500;      // 0x1F4
+constexpr size_t SIZEOF_CUSERDB                = 0x139D8;  // 80,344 bytes
+constexpr size_t SIZEOF_CPLAYER                = 0xC6E0;   // 50,912 bytes
+constexpr size_t SIZEOF_CGUILD                 = 0x1DD8;   // 7,640 bytes
+constexpr size_t OFF_CUSERDB_SERIAL            = 0x84;     // m_dwSerial (DWORD, -1 = inactive)
+constexpr size_t OFF_CUSERDB_BACTIVE           = 0x13618;  // m_bActive (bool)
+constexpr size_t OFF_CUSERDB_BFIELD            = 0x13619;  // m_bField (bool)
+constexpr size_t OFF_CUSERDB_DBWAIT            = 0x1361B;  // m_bDBWaitState (bool, verified in UpdateContUserSave)
+constexpr size_t OFF_CUSERDB_DATAUPDATE        = 0x13660;  // m_bDataUpdate
+constexpr size_t OFF_CUSERDB_TERMCONTSAVETIME  = 0x13664;  // m_dwTermContSaveTime
+constexpr size_t OFF_CUSERDB_LASTCONTSAVETIME  = 0x13668;  // m_dwLastContSaveTime
+constexpr size_t OFF_NET_TP_SEND_BUF_SIZE      = 0x1C;     // _NET_TYPE_PARAM::m_dwSendBufferSize
+constexpr size_t OFF_NET_TP_SEND_SAFE_SIZE     = 0x28;     // _NET_TYPE_PARAM::m_dwSendSafeSize
+constexpr size_t OFF_NET_TP_PROCESS_MSG_LOOP   = 0x60;     // _NET_TYPE_PARAM::m_dwProcessMsgNumPerLoop
+constexpr size_t OFF_CLOGFILE_FILENAME         = 0x00;     // CLogFile::m_szFileName[128]
+constexpr size_t OFF_CLOGFILE_LOGCOUNT         = 0x80;     // CLogFile::m_dwLogCount
+constexpr size_t OFF_CLOGFILE_WRITEABLE        = 0x84;     // CLogFile::m_bWriteAble
+constexpr size_t OFF_CLOGFILE_ADDCOUNT         = 0xB0;     // CLogFile::m_bAddCount
+constexpr size_t OFF_CLOGFILE_DATE             = 0xB1;     // CLogFile::m_bDate
+constexpr size_t OFF_CLOGFILE_TRACE            = 0xB2;     // CLogFile::m_bTrace
+constexpr size_t OFF_CLOGFILE_INIT             = 0xB3;     // CLogFile::m_bInit
+constexpr size_t OFF_CMAIN_PWORLDDB            = 0x8F6B0;  // CMainThread::m_pWorldDB
+constexpr size_t OFF_CMAIN_LISTDQSDATA         = 0x388EA590; // CMainThread::m_listDQSData
+constexpr size_t OFF_CMAIN_BDQSTHREAD          = 0x388EAD5D; // CMainThread::m_bDQSThread
 
 constexpr uintptr_t Patch_PassiveSpecialization = 0x639EB;
 constexpr uintptr_t Patch_SkillTierLimit = 0x6F310;

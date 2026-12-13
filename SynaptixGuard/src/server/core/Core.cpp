@@ -5,20 +5,28 @@
 #include "core/Context.h"
 #include "core/Globals.h"
 #include "hooks/Hooks.h"
+#include "mods/AutoLoot.h"
+#include "mods/ItemLock.h"
 #include "mods/MountItem455Bridge.h"
+#include "mods/MountSystem.h"
 #include "lua/LuaManager.h"
 #include "net/Network.h"
 #include "lua/Player.h"
+#include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
+#include <ctime>
 #include <map>
 #include <mutex>
 #include <odbcinst.h>
 #include <sql.h>
 #include <sqlext.h>
 #include <string>
+#include <thread>
 #include <vector>
 #include <windows.h>
+#pragma comment(lib, "odbc32.lib")
 // Function pointer for ODBC
 typedef BOOL(WINAPI *tSQLConfigDataSourceA)(HWND, WORD, LPCSTR, LPCSTR);
 
@@ -30,9 +38,210 @@ extern std::recursive_mutex g_LuaMutex;
 std::map<std::string, float *> g_RateGlobals;
 std::map<std::string, float> g_RateCache;
 std::vector<void *> SynaptixCore::g_PlayerList;
-std::string g_DbDSN = "Synaptix";
+std::string g_DbDSN = "RF_WORLD";
 std::string g_DbServer = "localhost";
+std::string g_DbUser;
+std::string g_DbPass;
+std::mutex g_DbCredMutex;
 bool g_bDebugMode = false;
+
+namespace {
+std::atomic<uint32_t> g_TickUnixTime{0};
+std::atomic<SynaptixCore::NetLoopOverrideFn> g_NetLoopOverride{nullptr};
+
+constexpr size_t kAsyncDbQueueCapacity = 4096;
+Synaptix::BoundedMpscQueue<SynaptixCore::AsyncDbTaskFn, kAsyncDbQueueCapacity> g_AsyncDbQueue;
+std::mutex g_AsyncDbWorkerMutex;
+std::mutex g_AsyncDbWakeMutex;
+std::condition_variable g_AsyncDbWakeCv;
+std::atomic<bool> g_AsyncDbRunning{false};
+std::thread g_AsyncDbThread;
+
+SQLHENV g_AsyncDbEnv = SQL_NULL_HENV;
+SQLHDBC g_AsyncDbDbc = SQL_NULL_HDBC;
+uint64_t g_AsyncDbNextReconnectTick = 0;
+uint32_t g_AsyncDbBackoffMs = 2000;
+
+bool CopyWorldDbFieldsSeh(uintptr_t mainWorldDbAddr, char (&dsn)[33],
+                            char (&user)[33], char (&pass)[33]) {
+  __try {
+    void *const *ppWorldDb =
+        reinterpret_cast<void *const *>(mainWorldDbAddr);
+    const char *pWorldDb =
+        ppWorldDb ? reinterpret_cast<const char *>(*ppWorldDb) : nullptr;
+    if (!pWorldDb)
+      return false;
+
+    size_t dsnLen = strnlen(pWorldDb + 0x311, 32);
+    size_t userLen = strnlen(pWorldDb + 0x331, 32);
+    size_t passLen = strnlen(pWorldDb + 0x351, 32);
+    memcpy(dsn, pWorldDb + 0x311, dsnLen);
+    dsn[dsnLen] = '\0';
+    memcpy(user, pWorldDb + 0x331, userLen);
+    user[userLen] = '\0';
+    memcpy(pass, pWorldDb + 0x351, passLen);
+    pass[passLen] = '\0';
+    return dsnLen > 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+bool ReadWorldDbCredentialsSafe(std::string &outDsn, std::string &outUser,
+                                std::string &outPass) {
+  outDsn.clear();
+  outUser.clear();
+  outPass.clear();
+  uintptr_t base = SynaptixCore::GetExeBase();
+  if (!base)
+    return false;
+
+  char dsn[33]{};
+  char user[33]{};
+  char pass[33]{};
+  if (!CopyWorldDbFieldsSeh(base + RVA::g_Main + 0x8F6B0, dsn, user, pass)) {
+    return false;
+  }
+  outDsn = dsn;
+  outUser = user;
+  outPass = pass;
+  return !outDsn.empty();
+}
+
+void DisconnectAsyncDbInternal() {
+  if (g_AsyncDbDbc != SQL_NULL_HDBC) {
+    SQLDisconnect(g_AsyncDbDbc);
+    SQLFreeHandle(SQL_HANDLE_DBC, g_AsyncDbDbc);
+    g_AsyncDbDbc = SQL_NULL_HDBC;
+  }
+}
+
+bool EnsureAsyncDbConnected() {
+  if (g_AsyncDbDbc != SQL_NULL_HDBC) {
+    SQLUINTEGER isDead = SQL_CD_FALSE;
+    SQLRETURN attrRet = SQLGetConnectAttrA(
+        g_AsyncDbDbc, SQL_ATTR_CONNECTION_DEAD, &isDead, 0, nullptr);
+    if (SQL_SUCCEEDED(attrRet) && isDead == SQL_CD_FALSE) {
+      return true;
+    }
+    SynaptixLog("[Synaptix::AsyncDB] Persistent ODBC connection stale; reconnecting...");
+    DisconnectAsyncDbInternal();
+  }
+
+  uint64_t nowMs = GetTickCount64();
+  if (g_AsyncDbNextReconnectTick != 0 && nowMs < g_AsyncDbNextReconnectTick) {
+    return false;
+  }
+
+  if (g_AsyncDbEnv == SQL_NULL_HENV) {
+    if (!SQL_SUCCEEDED(
+            SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &g_AsyncDbEnv))) {
+      g_AsyncDbNextReconnectTick = nowMs + g_AsyncDbBackoffMs;
+      g_AsyncDbBackoffMs = (std::min)(g_AsyncDbBackoffMs * 2u, 30000u);
+      return false;
+    }
+    SQLSetEnvAttr(g_AsyncDbEnv, SQL_ATTR_ODBC_VERSION,
+                  (SQLPOINTER)SQL_OV_ODBC3, 0);
+  }
+
+  if (!SQL_SUCCEEDED(
+          SQLAllocHandle(SQL_HANDLE_DBC, g_AsyncDbEnv, &g_AsyncDbDbc))) {
+    g_AsyncDbNextReconnectTick = nowMs + g_AsyncDbBackoffMs;
+    g_AsyncDbBackoffMs = (std::min)(g_AsyncDbBackoffMs * 2u, 30000u);
+    return false;
+  }
+
+  SQLSetConnectAttrA(g_AsyncDbDbc, SQL_ATTR_LOGIN_TIMEOUT, (SQLPOINTER)3, 0);
+
+  std::string dsn, user, pass;
+  if (!ReadWorldDbCredentialsSafe(dsn, user, pass)) {
+    std::lock_guard<std::mutex> lock(g_DbCredMutex);
+    dsn = g_DbDSN;
+    user = g_DbUser;
+    pass = g_DbPass;
+  }
+  if (dsn.empty()) {
+    dsn = "RF_WORLD";
+  }
+
+  SQLRETURN ret = SQL_ERROR;
+  if (!user.empty()) {
+    ret = SQLConnectA(
+        g_AsyncDbDbc,
+        reinterpret_cast<SQLCHAR *>(const_cast<char *>(dsn.c_str())), SQL_NTS,
+        reinterpret_cast<SQLCHAR *>(const_cast<char *>(user.c_str())), SQL_NTS,
+        reinterpret_cast<SQLCHAR *>(const_cast<char *>(pass.c_str())), SQL_NTS);
+  }
+  if (!SQL_SUCCEEDED(ret)) {
+    SQLCHAR outConn[512]{};
+    SQLSMALLINT outLen = 0;
+    std::string trustedConn = "DSN=" + dsn + ";Trusted_Connection=Yes;";
+    ret = SQLDriverConnectA(
+        g_AsyncDbDbc, nullptr,
+        reinterpret_cast<SQLCHAR *>(const_cast<char *>(trustedConn.c_str())),
+        SQL_NTS, outConn, sizeof(outConn), &outLen, SQL_DRIVER_NOPROMPT);
+    if (!SQL_SUCCEEDED(ret)) {
+      std::string bareConn = "DSN=" + dsn + ";";
+      ret = SQLDriverConnectA(
+          g_AsyncDbDbc, nullptr,
+          reinterpret_cast<SQLCHAR *>(const_cast<char *>(bareConn.c_str())),
+          SQL_NTS, outConn, sizeof(outConn), &outLen, SQL_DRIVER_NOPROMPT);
+    }
+  }
+
+  if (!SQL_SUCCEEDED(ret)) {
+    SQLFreeHandle(SQL_HANDLE_DBC, g_AsyncDbDbc);
+    g_AsyncDbDbc = SQL_NULL_HDBC;
+    g_AsyncDbNextReconnectTick = nowMs + g_AsyncDbBackoffMs;
+    g_AsyncDbBackoffMs = (std::min)(g_AsyncDbBackoffMs * 2u, 30000u);
+    return false;
+  }
+
+  g_AsyncDbNextReconnectTick = 0;
+  g_AsyncDbBackoffMs = 2000;
+  return true;
+}
+
+void AsyncDbWorkerLoop() {
+  std::vector<SynaptixCore::AsyncDbTaskFn> batch;
+  batch.reserve(64);
+  while (g_AsyncDbRunning.load(std::memory_order_acquire) ||
+         !g_AsyncDbQueue.Empty()) {
+    batch.clear();
+    g_AsyncDbQueue.Drain(batch, 64);
+    if (batch.empty()) {
+      std::unique_lock<std::mutex> wakeLock(g_AsyncDbWakeMutex);
+      g_AsyncDbWakeCv.wait_for(wakeLock, std::chrono::milliseconds(50), [] {
+        return !g_AsyncDbRunning.load(std::memory_order_acquire) ||
+               !g_AsyncDbQueue.Empty();
+      });
+      continue;
+    }
+
+    for (auto &task : batch) {
+      if (!task)
+        continue;
+      SQLHDBC hdbc = EnsureAsyncDbConnected() ? g_AsyncDbDbc : SQL_NULL_HDBC;
+      try {
+        task(static_cast<void *>(hdbc));
+      } catch (...) {
+        SynaptixLog("[Synaptix::AsyncDB] Exception caught in async DB task.");
+      }
+    }
+  }
+
+  DisconnectAsyncDbInternal();
+  if (g_AsyncDbEnv != SQL_NULL_HENV) {
+    SQLFreeHandle(SQL_HANDLE_ENV, g_AsyncDbEnv);
+    g_AsyncDbEnv = SQL_NULL_HENV;
+  }
+}
+
+struct AsyncDbLifecycleGuard {
+  ~AsyncDbLifecycleGuard() { SynaptixCore::ShutdownAsyncDbWorker(); }
+};
+AsyncDbLifecycleGuard g_AsyncDbLifecycleGuard;
+} // namespace
 
 // Native RVA helpers
 uintptr_t SynaptixCore::GetExeBase() {
@@ -199,6 +408,8 @@ void SynaptixCore::ReapplyRates() {
     g_CachedMinLevelMasterSkill.store(minMaster, std::memory_order_relaxed);
     g_MinLevelsCached.store(true, std::memory_order_release);
   }
+  SynaptixHooks::RefreshCachedRates();
+  Mods::AutoLoot::ReloadConfig();
 }
 
 // Player tracking
@@ -293,12 +504,91 @@ typedef void(__fastcall *tOnLoop)(void *pThis);
 tOnLoop OriginalOnLoop = NULL;
 
 void __fastcall hkOnLoop(void *pThis) {
-  // Empty loop hook - just used for legacy sync if needed
+  uintptr_t base = SynaptixCore::GetExeBase();
+  void *pPrimaryNet = base ? *reinterpret_cast<void **>(base + RVA::g_NetProcess)
+                           : nullptr;
+  if (!pPrimaryNet || pThis == pPrimaryNet) {
+    SynaptixCore::OnMainLoopTick();
+  }
+  auto overrideFn = g_NetLoopOverride.load(std::memory_order_acquire);
+  if (overrideFn) {
+    overrideFn(pThis, OriginalOnLoop);
+    return;
+  }
   OriginalOnLoop(pThis);
+}
+
+void SynaptixCore::StartAsyncDbWorker() {
+  std::lock_guard<std::mutex> lock(g_AsyncDbWorkerMutex);
+  if (g_AsyncDbRunning.load(std::memory_order_acquire)) {
+    return;
+  }
+  g_AsyncDbRunning.store(true, std::memory_order_release);
+  g_AsyncDbThread = std::thread(AsyncDbWorkerLoop);
+}
+
+void SynaptixCore::ShutdownAsyncDbWorker() {
+  std::lock_guard<std::mutex> lock(g_AsyncDbWorkerMutex);
+  if (!g_AsyncDbRunning.exchange(false, std::memory_order_acq_rel)) {
+    if (g_AsyncDbThread.joinable()) {
+      g_AsyncDbThread.join();
+    }
+    return;
+  }
+  g_AsyncDbWakeCv.notify_all();
+  if (g_AsyncDbThread.joinable()) {
+    g_AsyncDbThread.join();
+  }
+}
+
+bool SynaptixCore::SubmitAsyncDbTask(AsyncDbTaskFn task) {
+  if (!task)
+    return false;
+  if (!g_AsyncDbRunning.load(std::memory_order_acquire)) {
+    StartAsyncDbWorker();
+  }
+  bool wasEmpty = g_AsyncDbQueue.Empty();
+  if (!g_AsyncDbQueue.TryPush(std::move(task))) {
+    return false;
+  }
+  if (wasEmpty) {
+    g_AsyncDbWakeCv.notify_one();
+  }
+  return true;
+}
+
+uint64_t SynaptixCore::GetAsyncDbOverflowCount() {
+  return g_AsyncDbQueue.OverflowCount();
+}
+
+void SynaptixCore::ResetAsyncDbConnection() {
+  DisconnectAsyncDbInternal();
+}
+
+void SynaptixCore::OnMainLoopTick() {
+  SetTickUnixTime(static_cast<uint32_t>(time(nullptr)));
+  MountSystem::OnMainLoopTick();
+  Mods::ItemLock::OnMainLoopTick();
+  SynaptixHooks::ProcessAsyncContEffects();
+}
+
+uint32_t SynaptixCore::GetTickUnixTime() {
+  uint32_t t = g_TickUnixTime.load(std::memory_order_relaxed);
+  return t ? t : static_cast<uint32_t>(time(nullptr));
+}
+
+void SynaptixCore::SetTickUnixTime(uint32_t nowSec) {
+  g_TickUnixTime.store(nowSec, std::memory_order_relaxed);
+}
+
+void SynaptixCore::SetNetLoopOverride(NetLoopOverrideFn fn) {
+  g_NetLoopOverride.store(fn, std::memory_order_release);
 }
 
 void SynaptixCore::Start() {
   // Engine Setup (Rates and Hooks)
+  SynaptixCore::SetTickUnixTime(static_cast<uint32_t>(time(nullptr)));
+  SynaptixCore::StartAsyncDbWorker();
   SynaptixCore::ResolveRates();
   SynaptixHooks::Install();
   SynaptixNetwork::InstallHooks(); // [NETWORK ACCELERATION] TCP_NODELAY + 64KB Buffers
@@ -334,8 +624,22 @@ bool __fastcall hkDatabaseInit(void *pThis) {
           autoDeploy = lua_toboolean(L_Main, -1);
         lua_pop(L_Main, 1);
         lua_getfield(L_Main, -1, "DSN");
-        if (lua_isstring(L_Main, -1))
+        if (lua_isstring(L_Main, -1)) {
+          std::lock_guard<std::mutex> lock(g_DbCredMutex);
           g_DbDSN = lua_tostring(L_Main, -1);
+        }
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "User");
+        if (lua_isstring(L_Main, -1)) {
+          std::lock_guard<std::mutex> lock(g_DbCredMutex);
+          g_DbUser = lua_tostring(L_Main, -1);
+        }
+        lua_pop(L_Main, 1);
+        lua_getfield(L_Main, -1, "Pass");
+        if (lua_isstring(L_Main, -1)) {
+          std::lock_guard<std::mutex> lock(g_DbCredMutex);
+          g_DbPass = lua_tostring(L_Main, -1);
+        }
         lua_pop(L_Main, 1);
         lua_getfield(L_Main, -1, "Database");
         if (lua_isstring(L_Main, -1))

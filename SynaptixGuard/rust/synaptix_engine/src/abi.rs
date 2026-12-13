@@ -62,3 +62,19 @@ pub struct SynaptixEngineStats {
     pub bsp_cache_hits: u64,
     pub bsp_cache_misses: u64,
 }
+
+pub const SYNAPTIX_BITSET_WORDS: usize = 40;
+
+#[repr(C, align(64))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SynaptixPlayerBitset {
+    pub words: [u64; SYNAPTIX_BITSET_WORDS],
+}
+
+impl Default for SynaptixPlayerBitset {
+    fn default() -> Self {
+        Self {
+            words: [0u64; SYNAPTIX_BITSET_WORDS],
+        }
+    }
+}

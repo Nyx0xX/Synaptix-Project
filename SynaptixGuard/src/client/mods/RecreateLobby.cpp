@@ -242,6 +242,10 @@ int __fastcall HookInit(void* self,void*) {
     return result;
 }
 BOOL __fastcall HookTick(void* self,void*) {
+    // Skip lobby overlay state checks completely while in active gameplay (CMainApp+619436 == CGP_MainGame).
+    if(base && Read<uint8_t>(base+0x0249BA2Cu)==3u) {
+        return originalTick ? originalTick(self) : TRUE;
+    }
     if(IsLobby(self) && Owner()) {
         const int state=Read<int>(base+0xBEF950);
         static unsigned ticks=0; if(state==9 && ticks++<16) {

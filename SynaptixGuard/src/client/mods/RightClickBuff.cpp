@@ -1,6 +1,7 @@
 #include "core/Globals.h"
 #include "mods/RightClickBuff.h"
 #include "core/Logger.h"
+#include "core/SafeRead.h"
 #include "protocol/Protocol.h"
 #include <cstdio>
 
@@ -24,7 +25,7 @@ void ModRightClickBuff::Shutdown() {
 
 void ModRightClickBuff::SendCancel(uint8_t contType, uint16_t effectCode, uint32_t rawCode) {
     void* pNetMgr = *(void**)0x027BB994;
-    if (!pNetMgr || IsBadReadPtr(pNetMgr, 8)) {
+    if (!pNetMgr || SafeRead::IsBad(pNetMgr, 8)) {
         return;
     }
 
@@ -43,7 +44,7 @@ void ModRightClickBuff::SendCancel(uint8_t contType, uint16_t effectCode, uint32
 
 bool ModRightClickBuff::HitTestBuff(int mouseX, int mouseY, uint8_t& outCont, int& outRow, int& outCount, uint32_t& outRawCode, uint16_t& outEffectCode) {
     void* queue = *(void**)0x027BBA8C;
-    if (!queue || IsBadReadPtr(queue, 1024)) return false;
+    if (!queue || SafeRead::IsBad(queue, 1024)) return false;
 
     typedef void* (__thiscall *tGetChild)(void* pBoard, short index);
     tGetChild fnGetChild = (tGetChild)0x005E6560;
@@ -51,7 +52,7 @@ bool ModRightClickBuff::HitTestBuff(int mouseX, int mouseY, uint8_t& outCont, in
     // Iterate cont types: c = 1 (helpful buffs only; debuffs c = 0 are ignored)
     for (int c = 1; c < 2; ++c) {
         void* board = (void*)((char*)queue + 332 + 128 * c);
-        if (IsBadReadPtr(board, 128)) continue;
+        if (SafeRead::IsBad(board, 128)) continue;
 
         int x = (c == 0) ? *(int*)((char*)queue + 336) : *(int*)((char*)queue + 464);
         int y = (c == 0) ? *(int*)((char*)queue + 340) : *(int*)((char*)queue + 468);
@@ -71,21 +72,21 @@ bool ModRightClickBuff::HitTestBuff(int mouseX, int mouseY, uint8_t& outCont, in
             void* childCtrl = fnGetChild(board, (short)row);
             if (!childCtrl) {
                 void* head = *(void**)((char*)board + 92);
-                if (head && !IsBadReadPtr(head, 12)) {
+                if (head && !SafeRead::IsBad(head, 12)) {
                     void* node = *(void**)head;
-                    for (int r = 0; r < row && node != head && !IsBadReadPtr(node, 12); ++r) {
+                    for (int r = 0; r < row && node != head && !SafeRead::IsBad(node, 12); ++r) {
                         node = *(void**)node;
                     }
-                    if (node != head && !IsBadReadPtr(node, 12)) {
+                    if (node != head && !SafeRead::IsBad(node, 12)) {
                         childCtrl = *(void**)((char*)node + 8);
                     }
                 }
             }
 
-            if (!childCtrl || IsBadReadPtr(childCtrl, 100)) continue;
+            if (!childCtrl || SafeRead::IsBad(childCtrl, 100)) continue;
 
             char* unit = (char*)childCtrl - 4;
-            if (IsBadReadPtr(unit, 100)) continue;
+            if (SafeRead::IsBad(unit, 100)) continue;
 
             outCont = (uint8_t)c;
             outRow = row;

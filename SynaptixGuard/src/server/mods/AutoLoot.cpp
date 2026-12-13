@@ -75,22 +75,14 @@ static thread_local CItemBox *g_BoxQueue[MAX_BOXES];
 static thread_local int g_nBoxCount = 0;
 static thread_local CPlayer *g_ActiveOwner = nullptr;
 
-struct AutoLootConfig {
-  bool Enabled, RequireJade, NoParty, NeedFreeSlot;
-  float MaxDistance;
-  bool NoBoss, NoMAU, NoAnimus, NoSiegeMode, NoTowers, NoDead;
-};
-static AutoLootConfig g_Config = {};
+static SnapshotStore g_SnapshotStore;
 
 // ----------------------------------------------------------------------------
 // Channel No-Drop: suppress monster item drops on designated maps (_Ch2/_Ch3)
 // ----------------------------------------------------------------------------
-constexpr int MAX_CHANNEL_MAPS = 256;
-static std::string g_MapCodes[MAX_CHANNEL_MAPS];
+static std::string g_MapCodes[kMaxChannelMaps];
 static int g_MapCodeCount = 0;
 static bool g_MapCodesLoaded = false;
-static bool g_NoDropMap[MAX_CHANNEL_MAPS] = {};
-static bool g_NoDropEnabled = true;
 
 static void EnsureMapCodesLoaded() {
   if (g_MapCodesLoaded)
@@ -100,7 +92,7 @@ static void EnsureMapCodesLoaded() {
   if (!fp)
     return;
   char line[1024];
-  while (std::fgets(line, sizeof(line), fp) && g_MapCodeCount < MAX_CHANNEL_MAPS) {
+  while (std::fgets(line, sizeof(line), fp) && g_MapCodeCount < kMaxChannelMaps) {
     if (line[0] != '*')
       continue;
     char *p = line + 1;
@@ -122,7 +114,7 @@ static bool EndsWith(const std::string &s, const std::string &suf) {
   return s.compare(s.size() - suf.size(), suf.size(), suf) == 0;
 }
 
-static void LoadChannelNoDropConfig() {
+static void LoadChannelNoDropConfig(ConfigSnapshot &outSnap) {
   EnsureMapCodesLoaded();
   std::vector<std::string> suffixes = {"_Ch2", "_Ch3"};
   std::vector<std::string> explicitMaps;
@@ -168,9 +160,9 @@ static void LoadChannelNoDropConfig() {
     lua_pop(L_Main, 1);
   }
 
-  g_NoDropEnabled = enabled;
-  for (int i = 0; i < MAX_CHANNEL_MAPS; ++i)
-    g_NoDropMap[i] = false;
+  outSnap.noDropEnabled = enabled;
+  outSnap.mapCodeCount = g_MapCodeCount;
+  outSnap.noDropMap.fill(false);
   if (!enabled)
     return;
 
@@ -191,37 +183,35 @@ static void LoadChannelNoDropConfig() {
         }
       }
     }
-    g_NoDropMap[i] = hit;
+    outSnap.noDropMap[static_cast<size_t>(i)] = hit;
   }
 }
 
-static inline bool IsNoDropMap(CMonster *pMonster) {
-  if (!g_NoDropEnabled || !pMonster)
+static inline bool IsNoDropMap(CMonster *pMonster, const ConfigSnapshot &snap) {
+  if (!snap.noDropEnabled || !pMonster)
     return false;
   void *pCurMap = *(void **)((uintptr_t)pMonster + OFFSET_m_pCurMap);
   if (!pCurMap)
     return false;
   int mapIdx = *(int *)((uintptr_t)pCurMap + OFFSET_m_nMapIndex);
-  if (mapIdx < 0 || mapIdx >= g_MapCodeCount)
-    return false;
-  return g_NoDropMap[mapIdx];
+  return snap.IsNoDropMapIndex(mapIdx);
 }
 
-static void LoadConfigFromLua() {
+static void LoadConfigFromLua(AutoLootConfig &outCfg) {
+  outCfg.Enabled = true;
+  outCfg.RequireJade = true;
+  outCfg.MaxDistance = 300.0f;
+  outCfg.NoBoss = false;
+  outCfg.NoParty = false;
+  outCfg.NeedFreeSlot = true;
+  outCfg.NoMAU = false;
+  outCfg.NoAnimus = false;
+  outCfg.NoSiegeMode = false;
+  outCfg.NoTowers = false;
+  outCfg.NoDead = true;
   if (!L_Main)
     return;
-  std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-  g_Config.Enabled = true;
-  g_Config.RequireJade = true;
-  g_Config.MaxDistance = 300.0f;
-  g_Config.NoBoss = false;
-  g_Config.NoParty = false;
-  g_Config.NeedFreeSlot = true;
-  g_Config.NoMAU = false;
-  g_Config.NoAnimus = false;
-  g_Config.NoSiegeMode = false;
-  g_Config.NoTowers = false;
-  g_Config.NoDead = true;
+
   lua_getglobal(L_Main, "System_Mod_AutoLoot");
   if (!lua_istable(L_Main, -1)) {
     lua_pop(L_Main, 1);
@@ -244,17 +234,17 @@ static void LoadConfigFromLua() {
     lua_pop(L_Main, 1);
     return v;
   };
-  g_Config.Enabled = rb("Enabled", true);
-  g_Config.RequireJade = rb("RequireJade", true);
-  g_Config.MaxDistance = rn("MaxDistance", 300.0f);
-  g_Config.NoBoss = rb("NoBoss", false);
-  g_Config.NoParty = rb("NoParty", false);
-  g_Config.NeedFreeSlot = rb("NeedFreeSlot", true);
-  g_Config.NoMAU = rb("NoMAU", false);
-  g_Config.NoAnimus = rb("NoAnimus", false);
-  g_Config.NoSiegeMode = rb("NoSiegeMode", false);
-  g_Config.NoTowers = rb("NoTowers", false);
-  g_Config.NoDead = rb("NoDead", true);
+  outCfg.Enabled = rb("Enabled", true);
+  outCfg.RequireJade = rb("RequireJade", true);
+  outCfg.MaxDistance = rn("MaxDistance", 300.0f);
+  outCfg.NoBoss = rb("NoBoss", false);
+  outCfg.NoParty = rb("NoParty", false);
+  outCfg.NeedFreeSlot = rb("NeedFreeSlot", true);
+  outCfg.NoMAU = rb("NoMAU", false);
+  outCfg.NoAnimus = rb("NoAnimus", false);
+  outCfg.NoSiegeMode = rb("NoSiegeMode", false);
+  outCfg.NoTowers = rb("NoTowers", false);
+  outCfg.NoDead = rb("NoDead", true);
   lua_pop(L_Main, 2);
 }
 
@@ -349,38 +339,39 @@ static void FlushBoxQueue(CPlayer *pOwner) {
 }
 
 void __fastcall hkCheckLootItem(CMonster *pThis, CPlayer *pOwner) {
-  LoadConfigFromLua();
-  {
-    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-    LoadChannelNoDropConfig();
+  const ConfigSnapshot *snap = g_SnapshotStore.Current();
+  if (!snap) {
+    ReloadConfig();
+    snap = g_SnapshotStore.Current();
   }
-  if (IsNoDropMap(pThis)) {
+  if (snap && IsNoDropMap(pThis, *snap)) {
     return; // Channel No-Drop: EXP stays normal, monster drops suppressed
   }
   bool bDo = false;
-  if (g_Config.Enabled && pOwner) {
+  if (snap && snap->loot.Enabled && pOwner) {
+    const AutoLootConfig &cfg = snap->loot;
     bool pass = true;
-    if (pass && g_Config.RequireJade && !HasAutoLootJade(pOwner))
+    if (pass && cfg.RequireJade && !HasAutoLootJade(pOwner))
       pass = false;
-    if (pass && g_Config.NoDead && IsCorpse(pOwner))
+    if (pass && cfg.NoDead && IsCorpse(pOwner))
       pass = false;
-    if (pass && g_Config.NoMAU && oIsRidingUnit && oIsRidingUnit(pOwner))
+    if (pass && cfg.NoMAU && oIsRidingUnit && oIsRidingUnit(pOwner))
       pass = false;
-    if (pass && g_Config.NoSiegeMode && oIsSiegeMode && oIsSiegeMode(pOwner))
+    if (pass && cfg.NoSiegeMode && oIsSiegeMode && oIsSiegeMode(pOwner))
       pass = false;
-    if (pass && g_Config.NoParty && oIsPartyMode) {
+    if (pass && cfg.NoParty && oIsPartyMode) {
       void *pPM = *(void **)((uintptr_t)pOwner + OFFSET_m_pPartyMgr);
       if (pPM && oIsPartyMode(pPM))
         pass = false;
     }
-    if (pass && g_Config.NoAnimus) {
+    if (pass && cfg.NoAnimus) {
       void *pAC = *(void **)((uintptr_t)pOwner + OFFSET_m_pRecalledAnimusChar);
       if (pAC)
         pass = false;
     }
-    if (pass && g_Config.NoBoss && oIsBossMonster && oIsBossMonster(pThis))
+    if (pass && cfg.NoBoss && oIsBossMonster && oIsBossMonster(pThis))
       pass = false;
-    if (pass && g_Config.NoTowers) {
+    if (pass && cfg.NoTowers) {
       if (*(int *)((uintptr_t)pOwner + OFFSET_m_pmTwr) > 0)
         pass = false;
     }
@@ -413,7 +404,18 @@ char __fastcall hkItemBoxCreate(void *pBox, void *pParam, bool bHide) {
   return 1;
 }
 
+void ReloadConfig() {
+  ConfigSnapshot next{};
+  {
+    std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+    LoadConfigFromLua(next.loot);
+    LoadChannelNoDropConfig(next);
+  }
+  g_SnapshotStore.Publish(next);
+}
+
 void Install() {
+  ReloadConfig();
   uintptr_t b = (uintptr_t)GetModuleHandle(NULL);
   if (!b) {
     printf("[AutoLoot] ERROR: No module base.\n");

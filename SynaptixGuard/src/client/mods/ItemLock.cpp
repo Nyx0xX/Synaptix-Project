@@ -1,6 +1,8 @@
 #include "core/Globals.h"
+#include "core/FlatDwordMap.h"
 #include "core/SafeRead.h"
 #include "mods/ItemLock.h"
+#include "mods/GradeVisuals.h"
 #include "addresses/Global.h"
 #include "addresses/Logic.h"
 #include "addresses/UI.h"
@@ -147,9 +149,9 @@ static inline uint32_t GetCItemSerial(void* pItem) {
 }
 
 // ── Universal Visual -> Serial Tracker ────────────────────────────────────────
-static std::unordered_map<DWORD, uint32_t> s_visualToSerial;
-static std::unordered_map<DWORD, DWORD>    s_visualToItem;
-static std::unordered_map<DWORD, DWORD>    s_boardObjToVisual;
+static Core::FlatDwordMap<uint32_t> s_visualToSerial(1024);
+static Core::FlatDwordMap<DWORD>    s_visualToItem(1024);
+static Core::FlatDwordMap<DWORD>    s_boardObjToVisual(1024);
 
 // Track mouse right-click vs F1..F10 hotkey context so Ctrl+F1..F10 hotkeys never trigger Lock dialogs (IL-M10)
 static DWORD s_lastRClickTick = 0;
@@ -394,16 +396,16 @@ static bool TryResolveLinkWidgetLock(void* pBoardMgr, void* pWidget,
                 int col = offset / 1092;
                 void* pObj = GetLinkSlotObject(pLinkBoard, row, col);
                 if (!pObj) {
-                    s_visualToSerial.erase((DWORD)pWidget);
-                    s_visualToItem.erase((DWORD)pWidget);
+                    s_visualToSerial.Erase((DWORD)pWidget);
+                    s_visualToItem.Erase((DWORD)pWidget);
                     return true;
                 }
 
                 // Strictly require type-0 CItem (reject Skill/Force/Animus/Action/Macro, IL-C01)
                 void* pCItem = UnwrapBoardObjectToCItem(pObj);
                 if (!pCItem) {
-                    s_visualToSerial.erase((DWORD)pWidget);
-                    s_visualToItem.erase((DWORD)pWidget);
+                    s_visualToSerial.Erase((DWORD)pWidget);
+                    s_visualToItem.Erase((DWORD)pWidget);
                     return true;
                 }
 
@@ -412,11 +414,11 @@ static bool TryResolveLinkWidgetLock(void* pBoardMgr, void* pWidget,
                     itemSerial = GetCItemSerial(pCItem);
                 }
 
-                s_visualToItem[(DWORD)pWidget] = (DWORD)pCItem;
+                s_visualToItem.InsertOrAssign((DWORD)pWidget, (DWORD)pCItem);
                 if (ItemLockProtocol::IsValidItemSerial(itemSerial)) {
-                    s_visualToSerial[(DWORD)pWidget] = itemSerial;
+                    s_visualToSerial.InsertOrAssign((DWORD)pWidget, itemSerial);
                 } else {
-                    s_visualToSerial.erase((DWORD)pWidget);
+                    s_visualToSerial.Erase((DWORD)pWidget);
                 }
 
                 // Verify live ownership in Equip/Inventory so stale/orphaned links never badge
@@ -425,7 +427,7 @@ static bool TryResolveLinkWidgetLock(void* pBoardMgr, void* pWidget,
                 uint32_t liveSerial = ItemLockProtocol::InvalidSerial;
                 if (FindLiveOwnedItemLocation(pBoardMgr, pCItem, itemSerial, liveStorage, liveSlot, liveSerial)) {
                     if (ItemLockProtocol::IsValidItemSerial(liveSerial)) {
-                        s_visualToSerial[(DWORD)pWidget] = liveSerial;
+                        s_visualToSerial.InsertOrAssign((DWORD)pWidget, liveSerial);
                     }
                     ResolveSlotLockVisual(liveStorage, liveSlot, liveSerial, outIsUnlocking, outIsLocked, pOutRemainSec);
                     if (outIsUnlocking || outIsLocked) {
@@ -599,119 +601,9 @@ ModItemLock& ModItemLock::Get() {
     return s_instance;
 }
 
-// ── Rendering Hook (Padlock / Lock Visual Badge) ───────────────────────────────
-#define D3DFVF_CUSTOMVERTEX (D3DFVF_XYZRHW | D3DFVF_DIFFUSE)
-struct CUSTOMVERTEX_ITEMLOCK {
-    float x, y, z, rhw;
-    D3DCOLOR color;
-};
-
-static void DrawPadlockBadge(int x, int y, int w, int h, bool isUnlocking) {
-    IDirect3DDevice9* pDevice = Hooks::D3D::g_pd3dDevice;
-    if (!pDevice) return;
-
-    // Padlock positioned at top-right corner of the item slot
-    float px = (float)(x + w - 13);
-    float py = (float)(y + 2);
-    float pw = 10.0f;
-    float ph = 12.0f;
-
-    // Colors: Gold for locked, Amber/Orange for unlocking
-    D3DCOLOR bodyCol    = isUnlocking ? D3DCOLOR_ARGB(245, 255, 140, 0) : D3DCOLOR_ARGB(245, 255, 205, 10);
-    D3DCOLOR shackleCol = isUnlocking ? D3DCOLOR_ARGB(255, 255, 220, 160) : D3DCOLOR_ARGB(255, 240, 240, 245);
-    D3DCOLOR shadowCol  = D3DCOLOR_ARGB(180, 10, 10, 10);
-    D3DCOLOR keyholeCol = D3DCOLOR_ARGB(255, 20, 20, 20);
-
-    DWORD oldAlpha = 0, oldSrc = 0, oldDest = 0, oldZ = 0, oldCull = 0, oldLight = 0, oldFog = 0, oldStencil = 0, oldFVF = 0;
-    DWORD oldColorOp0 = 0, oldColorArg10 = 0, oldAlphaOp0 = 0, oldAlphaArg10 = 0, oldColorOp1 = 0;
-    IDirect3DBaseTexture9* oldTex = nullptr;
-    IDirect3DPixelShader9* oldPS = nullptr;
-    IDirect3DVertexShader9* oldVS = nullptr;
-
-    pDevice->GetRenderState(D3DRS_ALPHABLENDENABLE, &oldAlpha);
-    pDevice->GetRenderState(D3DRS_SRCBLEND, &oldSrc);
-    pDevice->GetRenderState(D3DRS_DESTBLEND, &oldDest);
-    pDevice->GetRenderState(D3DRS_ZENABLE, &oldZ);
-    pDevice->GetRenderState(D3DRS_CULLMODE, &oldCull);
-    pDevice->GetRenderState(D3DRS_LIGHTING, &oldLight);
-    pDevice->GetRenderState(D3DRS_FOGENABLE, &oldFog);
-    pDevice->GetRenderState(D3DRS_STENCILENABLE, &oldStencil);
-    pDevice->GetTextureStageState(0, D3DTSS_COLOROP, &oldColorOp0);
-    pDevice->GetTextureStageState(0, D3DTSS_COLORARG1, &oldColorArg10);
-    pDevice->GetTextureStageState(0, D3DTSS_ALPHAOP, &oldAlphaOp0);
-    pDevice->GetTextureStageState(0, D3DTSS_ALPHAARG1, &oldAlphaArg10);
-    pDevice->GetTextureStageState(1, D3DTSS_COLOROP, &oldColorOp1);
-    pDevice->GetFVF(&oldFVF);
-    pDevice->GetTexture(0, &oldTex);
-    pDevice->GetPixelShader(&oldPS);
-    pDevice->GetVertexShader(&oldVS);
-
-    pDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-    pDevice->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-    pDevice->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-    pDevice->SetRenderState(D3DRS_ZENABLE, FALSE);
-    pDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
-    pDevice->SetRenderState(D3DRS_LIGHTING, FALSE);
-    pDevice->SetRenderState(D3DRS_FOGENABLE, FALSE);
-    pDevice->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-    pDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
-    pDevice->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
-    pDevice->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
-    pDevice->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
-    pDevice->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
-    pDevice->SetTexture(0, nullptr);
-    pDevice->SetPixelShader(nullptr);
-    pDevice->SetVertexShader(nullptr);
-    pDevice->SetFVF(D3DFVF_CUSTOMVERTEX);
-
-    auto DrawFilledRect = [&](float rx, float ry, float rw, float rh, D3DCOLOR c) {
-        CUSTOMVERTEX_ITEMLOCK v[4] = {
-            { rx,      ry,      0.0f, 1.0f, c },
-            { rx + rw, ry,      0.0f, 1.0f, c },
-            { rx,      ry + rh, 0.0f, 1.0f, c },
-            { rx + rw, ry + rh, 0.0f, 1.0f, c }
-        };
-        pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(CUSTOMVERTEX_ITEMLOCK));
-    };
-
-    // 1. Drop shadow plate (12x14)
-    DrawFilledRect(px - 1.0f, py - 1.0f, pw + 2.0f, ph + 2.0f, shadowCol);
-
-    // 2. Metallic Shackle (top loop)
-    DrawFilledRect(px + 2.0f, py + 1.0f, 2.0f, 4.0f, shackleCol);         // Left leg
-    DrawFilledRect(px + pw - 4.0f, py + 1.0f, 2.0f, 4.0f, shackleCol);    // Right leg
-    DrawFilledRect(px + 2.0f, py + 0.5f, pw - 4.0f, 1.5f, shackleCol);    // Top arch
-    DrawFilledRect(px + 4.0f, py + 2.0f, pw - 8.0f, 2.0f, shadowCol);     // Hollow center
-
-    // 3. Lock Body (Solid colored padlock base)
-    DrawFilledRect(px, py + 4.5f, pw, ph - 4.5f, bodyCol);
-
-    // 4. Keyhole detail
-    DrawFilledRect(px + 4.0f, py + 6.5f, 2.0f, 2.0f, keyholeCol);         // Round keyhole
-    DrawFilledRect(px + 4.5f, py + 8.0f, 1.0f, 2.0f, keyholeCol);         // Keyhole slot
-
-    // Restore prior state
-    pDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, oldAlpha);
-    pDevice->SetRenderState(D3DRS_SRCBLEND, oldSrc);
-    pDevice->SetRenderState(D3DRS_DESTBLEND, oldDest);
-    pDevice->SetRenderState(D3DRS_ZENABLE, oldZ);
-    pDevice->SetRenderState(D3DRS_CULLMODE, oldCull);
-    pDevice->SetRenderState(D3DRS_LIGHTING, oldLight);
-    pDevice->SetRenderState(D3DRS_FOGENABLE, oldFog);
-    pDevice->SetRenderState(D3DRS_STENCILENABLE, oldStencil);
-    pDevice->SetTextureStageState(0, D3DTSS_COLOROP, oldColorOp0);
-    pDevice->SetTextureStageState(0, D3DTSS_COLORARG1, oldColorArg10);
-    pDevice->SetTextureStageState(0, D3DTSS_ALPHAOP, oldAlphaOp0);
-    pDevice->SetTextureStageState(0, D3DTSS_ALPHAARG1, oldAlphaArg10);
-    pDevice->SetTextureStageState(1, D3DTSS_COLOROP, oldColorOp1);
-    pDevice->SetFVF(oldFVF);
-    pDevice->SetTexture(0, oldTex);
-    pDevice->SetPixelShader(oldPS);
-    pDevice->SetVertexShader(oldVS);
-
-    if (oldTex) oldTex->Release();
-    if (oldPS) oldPS->Release();
-    if (oldVS) oldVS->Release();
+// ── Rendering Hook (Deferred Batched Padlock Badge) ────────────────────────────
+static inline void DrawPadlockBadge(int x, int y, int w, int h, bool isUnlocking) {
+    Mods::GradeVisuals::Get().QueuePadlockBadge(x, y, w, h, isUnlocking);
 }
 
 // ── Universal Visual -> Serial Tracker ────────────────────────────────────────
@@ -720,55 +612,54 @@ static void OnItemSetVisual(void* item, void* visual) {
     // Handle native detach sub_40A820(pBoardObj, 0): purge ONLY the detached board object's visual (IL-C01)
     if (!visual) {
         if (item) {
-            auto itOld = s_boardObjToVisual.find((DWORD)item);
-            if (itOld != s_boardObjToVisual.end()) {
-                DWORD oldVis = itOld->second;
-                s_visualToSerial.erase(oldVis);
-                s_visualToItem.erase(oldVis);
-                s_boardObjToVisual.erase(itOld);
+            DWORD oldVis = 0;
+            if (s_boardObjToVisual.TryGet((DWORD)item, oldVis)) {
+                s_visualToSerial.Erase(oldVis);
+                s_visualToItem.Erase(oldVis);
+                s_boardObjToVisual.Erase((DWORD)item);
             }
         }
         return;
     }
 
     if (!item) {
-        s_visualToSerial.erase((DWORD)visual);
-        s_visualToItem.erase((DWORD)visual);
+        s_visualToSerial.Erase((DWORD)visual);
+        s_visualToItem.Erase((DWORD)visual);
         return;
     }
 
     // If this board object previously bound a different visual that is now empty, drop the stale link
-    auto itPrev = s_boardObjToVisual.find((DWORD)item);
-    if (itPrev != s_boardObjToVisual.end() && itPrev->second != (DWORD)visual) {
-        if (!IsVisualSlotPopulated((void*)itPrev->second)) {
-            s_visualToSerial.erase(itPrev->second);
-            s_visualToItem.erase(itPrev->second);
+    DWORD prevVis = 0;
+    if (s_boardObjToVisual.TryGet((DWORD)item, prevVis) && prevVis != (DWORD)visual) {
+        if (!IsVisualSlotPopulated((void*)prevVis)) {
+            s_visualToSerial.Erase(prevVis);
+            s_visualToItem.Erase(prevVis);
         }
     }
 
     // Only track verified type-0 CItem objects; non-items (Skill/Force/Animus/Action) must clear stale cache
     void* pReal = UnwrapBoardObjectToCItem(item);
     if (!pReal) {
-        s_visualToSerial.erase((DWORD)visual);
-        s_visualToItem.erase((DWORD)visual);
-        s_boardObjToVisual.erase((DWORD)item);
+        s_visualToSerial.Erase((DWORD)visual);
+        s_visualToItem.Erase((DWORD)visual);
+        s_boardObjToVisual.Erase((DWORD)item);
         return;
     }
 
-    s_boardObjToVisual[(DWORD)item] = (DWORD)visual;
-    s_visualToItem[(DWORD)visual] = (DWORD)pReal;
+    s_boardObjToVisual.InsertOrAssign((DWORD)item, (DWORD)visual);
+    s_visualToItem.InsertOrAssign((DWORD)visual, (DWORD)pReal);
     uint32_t serial = GetCItemSerial(item);
     if (ItemLockProtocol::IsValidItemSerial(serial)) {
-        s_visualToSerial[(DWORD)visual] = serial;
+        s_visualToSerial.InsertOrAssign((DWORD)visual, serial);
     } else {
-        s_visualToSerial.erase((DWORD)visual);
+        s_visualToSerial.Erase((DWORD)visual);
     }
 }
 
 static void OnClearSlot(void* slot) {
     if (slot) {
-        s_visualToSerial.erase((DWORD)slot);
-        s_visualToItem.erase((DWORD)slot);
+        s_visualToSerial.Erase((DWORD)slot);
+        s_visualToItem.Erase((DWORD)slot);
     }
 }
 
@@ -782,29 +673,23 @@ static void OnMapChange(int, int) {
 
     // Inventory/Equip/Belt stay alive; prune dead/empty visual pointers
     // and preserve m_locks/m_serialLocks until authoritative S2C_StateNotify arrives.
-    for (auto it = s_visualToSerial.begin(); it != s_visualToSerial.end(); ) {
-        if (!IsVisualSlotPopulated((void*)it->first)) {
-            s_visualToItem.erase(it->first);
-            it = s_visualToSerial.erase(it);
-        } else {
-            ++it;
+    s_visualToSerial.EraseIf([](uint32_t visKey, uint32_t) {
+        if (!IsVisualSlotPopulated((void*)visKey)) {
+            s_visualToItem.Erase(visKey);
+            return true;
         }
-    }
-    for (auto it = s_visualToItem.begin(); it != s_visualToItem.end(); ) {
-        if (!IsVisualSlotPopulated((void*)it->first) || !IsNormalCItem((const void*)it->second)) {
-            s_visualToSerial.erase(it->first);
-            it = s_visualToItem.erase(it);
-        } else {
-            ++it;
+        return false;
+    });
+    s_visualToItem.EraseIf([](uint32_t visKey, DWORD itemPtr) {
+        if (!IsVisualSlotPopulated((void*)visKey) || !IsNormalCItem((const void*)itemPtr)) {
+            s_visualToSerial.Erase(visKey);
+            return true;
         }
-    }
-    for (auto it = s_boardObjToVisual.begin(); it != s_boardObjToVisual.end(); ) {
-        if (!IsVisualSlotPopulated((void*)it->second)) {
-            it = s_boardObjToVisual.erase(it);
-        } else {
-            ++it;
-        }
-    }
+        return false;
+    });
+    s_boardObjToVisual.EraseIf([](uint32_t, DWORD visPtr) {
+        return !IsVisualSlotPopulated((void*)visPtr);
+    });
     if (ModItemLock::Get().IsEnabled()) {
         ModItemLock::Get().QueryServerState();
     }
@@ -884,12 +769,12 @@ static void* LookupWidgetCItem(void* pWidget) {
         return pCItem;
     }
 
-    auto itItem = s_visualToItem.find((DWORD)pWidget);
-    if (itItem != s_visualToItem.end() && itItem->second) {
-        void* cand = reinterpret_cast<void*>(itItem->second);
+    DWORD itemVal = 0;
+    if (s_visualToItem.TryGet((DWORD)pWidget, itemVal) && itemVal) {
+        void* cand = reinterpret_cast<void*>(itemVal);
         if (IsNormalCItem(cand)) return cand;
-        s_visualToItem.erase(itItem);
-        s_visualToSerial.erase((DWORD)pWidget);
+        s_visualToItem.Erase((DWORD)pWidget);
+        s_visualToSerial.Erase((DWORD)pWidget);
     }
     return nullptr;
 }
@@ -908,16 +793,16 @@ static int __fastcall Detour_BeltSetSlot(void* pThis, void* edx, unsigned char r
             void* pWidget = (void*)((char*)pLinkWin + 924 + 11520 * row + 1092 * col);
             void* pCItem = pBoardObj ? UnwrapBoardObjectToCItem(pBoardObj) : nullptr;
             if (!pCItem) {
-                s_visualToSerial.erase((DWORD)pWidget);
-                s_visualToItem.erase((DWORD)pWidget);
+                s_visualToSerial.Erase((DWORD)pWidget);
+                s_visualToItem.Erase((DWORD)pWidget);
             } else {
-                s_visualToItem[(DWORD)pWidget] = (DWORD)pCItem;
+                s_visualToItem.InsertOrAssign((DWORD)pWidget, (DWORD)pCItem);
                 uint32_t serial = GetCItemSerial(pBoardObj);
                 if (!ItemLockProtocol::IsValidItemSerial(serial)) serial = GetCItemSerial(pCItem);
                 if (ItemLockProtocol::IsValidItemSerial(serial)) {
-                    s_visualToSerial[(DWORD)pWidget] = serial;
+                    s_visualToSerial.InsertOrAssign((DWORD)pWidget, serial);
                 } else {
-                    s_visualToSerial.erase((DWORD)pWidget);
+                    s_visualToSerial.Erase((DWORD)pWidget);
                 }
             }
         } __except (1) {}
@@ -928,17 +813,17 @@ static int __fastcall Detour_BeltSetSlot(void* pThis, void* edx, unsigned char r
 static void OnSetSlotItem(void* dest, void* src) {
     if (!dest) return;
     // Always purge previous dest bindings first so stale locked CItem* can NEVER persist (IL-C01)
-    s_visualToSerial.erase((DWORD)dest);
-    s_visualToItem.erase((DWORD)dest);
+    s_visualToSerial.Erase((DWORD)dest);
+    s_visualToItem.Erase((DWORD)dest);
 
     if (!src) return;
     void* pCItem = LookupWidgetCItem(src);
     if (!pCItem) return;
 
-    s_visualToItem[(DWORD)dest] = (DWORD)pCItem;
+    s_visualToItem.InsertOrAssign((DWORD)dest, (DWORD)pCItem);
     uint32_t s = GetCItemSerial(pCItem);
     if (ItemLockProtocol::IsValidItemSerial(s)) {
-        s_visualToSerial[(DWORD)dest] = s;
+        s_visualToSerial.InsertOrAssign((DWORD)dest, s);
     }
 }
 
@@ -972,16 +857,16 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
         void* pResolvedCItem = nullptr;
         if (TryResolveInventoryOrEquipWidget(pWidget, invOrEqStorage, invOrEqSlot, pResolvedCItem)) {
             if (!pResolvedCItem) {
-                s_visualToItem.erase((DWORD)pWidget);
-                s_visualToSerial.erase((DWORD)pWidget);
+                s_visualToItem.Erase((DWORD)pWidget);
+                s_visualToSerial.Erase((DWORD)pWidget);
                 return;
             }
             uint32_t itemSerial = GetCItemSerial(pResolvedCItem);
-            s_visualToItem[(DWORD)pWidget] = (DWORD)pResolvedCItem;
+            s_visualToItem.InsertOrAssign((DWORD)pWidget, (DWORD)pResolvedCItem);
             if (ItemLockProtocol::IsValidItemSerial(itemSerial)) {
-                s_visualToSerial[(DWORD)pWidget] = itemSerial;
+                s_visualToSerial.InsertOrAssign((DWORD)pWidget, itemSerial);
             } else {
-                s_visualToSerial.erase((DWORD)pWidget);
+                s_visualToSerial.Erase((DWORD)pWidget);
             }
             bool isUnlocking = false, isLocked = false;
             uint32_t remainSec = 0;
@@ -1010,9 +895,9 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
 
         // 3. Secondary player-owned visual preview (e.g. Tooltip preview copied from Inventory/Equip)
         // Strictly verifies live CItem* ownership + serial match so foreign boards can never render false badges.
-        auto itItem = s_visualToItem.find((DWORD)pWidget);
-        if (itItem != s_visualToItem.end() && itItem->second) {
-            if (ModItemLock::Get().ResolveOwnedCItemLock(reinterpret_cast<const void*>(itItem->second),
+        DWORD cachedItem = 0;
+        if (s_visualToItem.TryGet((DWORD)pWidget, cachedItem) && cachedItem) {
+            if (ModItemLock::Get().ResolveOwnedCItemLock(reinterpret_cast<const void*>(cachedItem),
                                                          isUnlocking, isLocked, &remainSec)) {
                 if (isUnlocking && remainSec == 0) {
                     ModItemLock::Get().RequestExpirySyncIfDue();
@@ -1169,9 +1054,9 @@ static int __fastcall Detour_TooltipSetData(void* pThis, void* edx, char plainCo
                                              &storage, &slot, &itemSerial)) {
             void* pCandidateItem = nullptr;
             if (*(DWORD*)pVisual == VT_GUI_ITEM) {
-                auto itItem = s_visualToItem.find((DWORD)pVisual);
-                if (itItem != s_visualToItem.end() && itItem->second) {
-                    pCandidateItem = reinterpret_cast<void*>(itItem->second);
+                DWORD cachedItem = 0;
+                if (s_visualToItem.TryGet((DWORD)pVisual, cachedItem) && cachedItem) {
+                    pCandidateItem = reinterpret_cast<void*>(cachedItem);
                 }
             } else {
                 pCandidateItem = UnwrapBoardObjectToCItem(pVisual);
@@ -1786,9 +1671,9 @@ void ModItemLock::RequestExpirySyncIfDue() {
 void ModItemLock::ClearAllLocks() {
     m_locks.clear();
     m_serialLocks.clear();
-    s_visualToSerial.clear();
-    s_visualToItem.clear();
-    s_boardObjToVisual.clear();
+    s_visualToSerial.Clear();
+    s_visualToItem.Clear();
+    s_boardObjToVisual.Clear();
     memset(s_loggedDrawn, 0, sizeof(s_loggedDrawn));
     ClearTooltipSealWindows();
     ResetTransientUiState();
@@ -1816,8 +1701,8 @@ void ModItemLock::SyncMountSlotLock() {
     // Seed Slot 15 widget caches immediately
     void* pSlot15Widget = GetSlot15Widget((char*)pEquipMgr + 36);
     if (pSlot15Widget) {
-        s_visualToSerial[(DWORD)pSlot15Widget] = mountSerial;
-        s_visualToItem[(DWORD)pSlot15Widget] = (DWORD)pMountItem;
+        s_visualToSerial.InsertOrAssign((DWORD)pSlot15Widget, mountSerial);
+        s_visualToItem.InsertOrAssign((DWORD)pSlot15Widget, (DWORD)pMountItem);
     }
 
     // Never overwrite a valid mismatched serial on Slot 15 (IL-H01).

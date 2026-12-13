@@ -1,3 +1,4 @@
 #include "resource.h"
 
 IDR_RENDER_ENGINE RCDATA "RenderEngine.dat"
+IDI_CLIENT_ICON   ICON   "client_icon.ico"

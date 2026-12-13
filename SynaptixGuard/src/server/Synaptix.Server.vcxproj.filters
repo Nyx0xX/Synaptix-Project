@@ -109,5 +109,6 @@
     <ClCompile Include="lua\UIConfig.cpp"><Filter>lua</Filter></ClCompile>
     <ClInclude Include="lua\UIConfig.h"><Filter>lua</Filter></ClInclude>
     <ClInclude Include="..\shared\protocol\UIConfigProtocol.h"><Filter>net</Filter></ClInclude>
+    <ResourceCompile Include="res\SynaptixServer.rc"><Filter>app</Filter></ResourceCompile>
   </ItemGroup>
 </Project>

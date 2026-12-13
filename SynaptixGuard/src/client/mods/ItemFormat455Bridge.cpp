@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cctype>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -96,6 +97,8 @@ std::unordered_map<void *, SwappedEdfBuffer> s_swappedBuffers;
 
 std::mutex s_registryMutex;
 Item455Codec::MountItemRegistryData s_registry;
+std::vector<std::unique_ptr<Item455Codec::MountItemRegistryData>> s_retiredSnapshots;
+std::atomic<Item455Codec::MountItemRegistryData *> s_registrySnapshot{nullptr};
 std::atomic<bool> s_has455Mounts{false};
 std::atomic<bool> s_itemWas455{false};
 std::atomic<uint8_t> s_ndLayout{0};
@@ -105,6 +108,13 @@ std::atomic<uint32_t> s_ndNameCounts[44]{};
 std::atomic<bool> s_loggedRuntimeOob[47]{};
 bool s_loggedNdShortages = false;
 bool s_installed = false;
+
+void PublishRegistrySnapshotLocked() {
+  auto snap = std::make_unique<Item455Codec::MountItemRegistryData>(s_registry);
+  Item455Codec::MountItemRegistryData *raw = snap.get();
+  s_retiredSnapshots.push_back(std::move(snap));
+  s_registrySnapshot.store(raw, std::memory_order_release);
+}
 
 void ResetOobLogFlags() {
   for (auto &flag : s_loggedRuntimeOob) {
@@ -205,9 +215,12 @@ struct MountTooltipMeta {
 
 thread_local MountTooltipMeta s_tlsMountTooltip{};
 
-bool LookupMountTooltipMetaLocked(const char *sourceName, uint32_t guiModel,
-                                  MountTooltipMeta &outMeta) {
-  for (const auto &entry : s_registry.mounts) {
+bool LookupMountTooltipMeta(const Item455Codec::MountItemRegistryData *snap,
+                          const char *sourceName, uint32_t guiModel,
+                          MountTooltipMeta &outMeta) {
+  if (!snap)
+    return false;
+  for (const auto &entry : snap->mounts) {
     const char *proxyName =
         reinterpret_cast<const char *>(entry.proxyCloakRow.data() + 8);
     const bool nameMatch =
@@ -480,8 +493,9 @@ bool HandleMountTooltipHook(void *guiItem, char *source, unsigned char a3,
   MountTooltipMeta fallback{};
   bool found = false;
   if (s_has455Mounts.load(std::memory_order_acquire)) {
-    std::lock_guard<std::mutex> lock(s_registryMutex);
-    found = LookupMountTooltipMetaLocked(source, guiModel, fallback);
+    found = LookupMountTooltipMeta(
+        s_registrySnapshot.load(std::memory_order_acquire), source, guiModel,
+        fallback);
   }
   if (found || IsMountModelDescriptor(guiModel)) {
     fallback.active = true;
@@ -584,6 +598,7 @@ int __fastcall hkEdfOpen(void *thisPtr, void *, const char *lpFileName) {
       s_loggedNdShortages = false;
       ResetOobLogFlags();
       SyncAtomicCountsLocked();
+      PublishRegistrySnapshotLocked();
       InstallSwappedBuffer(thisPtr, payloadPtr, payloadSize, std::move(bridged));
       LogNdItemShortagesLocked();
     }
@@ -596,6 +611,7 @@ int __fastcall hkEdfOpen(void *thisPtr, void *, const char *lpFileName) {
       s_loggedNdShortages = false;
       ResetOobLogFlags();
       SyncAtomicCountsLocked();
+      PublishRegistrySnapshotLocked();
       if (wasConverted) {
         InstallSwappedBuffer(thisPtr, payloadPtr, payloadSize,
                              std::move(bridged));
@@ -646,36 +662,32 @@ void *__fastcall hkEdfClear(void *thisPtr, void *) {
 void *__fastcall hkGetItemRecord(void *thisPtr, void *, uint32_t tblIdx,
                                  uint32_t itemIdx) {
   if (s_has455Mounts.load(std::memory_order_acquire)) {
-    const uint32_t nativeCloaks =
-        s_nativeCloakCount.load(std::memory_order_acquire);
-    if (tblIdx == Synaptix::Mount455::kClientCloakTableId &&
-        itemIdx >= nativeCloaks) {
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      const size_t offset =
-          static_cast<size_t>(itemIdx - s_registry.nativeCloakCount);
-      if (offset < s_registry.mounts.size()) {
-        return static_cast<void *>(
-            s_registry.mounts[offset].proxyCloakRow.data());
+    auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+    if (snap) {
+      const uint32_t nativeCloaks = snap->nativeCloakCount;
+      if (tblIdx == Synaptix::Mount455::kClientCloakTableId &&
+          itemIdx >= nativeCloaks) {
+        const size_t offset = static_cast<size_t>(itemIdx - nativeCloaks);
+        if (offset < snap->mounts.size()) {
+          return static_cast<void *>(snap->mounts[offset].proxyCloakRow.data());
+        }
+        if (!s_loggedRuntimeOob[46].exchange(true)) {
+          Core::Log("[ItemFormat455Bridge] WARNING: Mount cloak proxy OOB "
+                    "(itemIdx=%u, nativeCloaks=%u, mounts=%zu).",
+                    itemIdx, nativeCloaks, snap->mounts.size());
+        }
+        return nullptr;
+      } else if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
+        if (itemIdx < snap->mounts.size()) {
+          return static_cast<void *>(snap->mounts[itemIdx].proxyCloakRow.data());
+        }
+        if (!s_loggedRuntimeOob[46].exchange(true)) {
+          Core::Log("[ItemFormat455Bridge] WARNING: Mount table OOB "
+                    "(itemIdx=%u, mounts=%zu).",
+                    itemIdx, snap->mounts.size());
+        }
+        return nullptr;
       }
-      if (!s_loggedRuntimeOob[46].exchange(true)) {
-        Core::Log("[ItemFormat455Bridge] WARNING: Mount cloak proxy OOB "
-                  "(itemIdx=%u, nativeCloaks=%u, mounts=%zu).",
-                  itemIdx, s_registry.nativeCloakCount,
-                  s_registry.mounts.size());
-      }
-      return nullptr;
-    } else if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      if (itemIdx < s_registry.mounts.size()) {
-        return static_cast<void *>(
-            s_registry.mounts[itemIdx].proxyCloakRow.data());
-      }
-      if (!s_loggedRuntimeOob[46].exchange(true)) {
-        Core::Log("[ItemFormat455Bridge] WARNING: Mount table OOB "
-                  "(itemIdx=%u, mounts=%zu).",
-                  itemIdx, s_registry.mounts.size());
-      }
-      return nullptr;
     }
   }
 
@@ -709,18 +721,19 @@ void *__fastcall hkGetItemRecord(void *thisPtr, void *, uint32_t tblIdx,
 
 int __fastcall hkGetTableCount(void *thisPtr, void *, uint32_t tblIdx) {
   if (s_has455Mounts.load(std::memory_order_acquire)) {
-    if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      return static_cast<int>(s_registry.mounts.size());
-    }
-    if (tblIdx == Synaptix::Mount455::kClientCloakTableId) {
-      const int baseCount =
-          oGetTableCount ? oGetTableCount(thisPtr, tblIdx) : -1;
-      if (baseCount >= 0) {
-        std::lock_guard<std::mutex> lock(s_registryMutex);
-        return baseCount + static_cast<int>(s_registry.mounts.size());
+    const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+    if (snap) {
+      if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
+        return static_cast<int>(snap->mounts.size());
       }
-      return baseCount;
+      if (tblIdx == Synaptix::Mount455::kClientCloakTableId) {
+        const int baseCount =
+            oGetTableCount ? oGetTableCount(thisPtr, tblIdx) : -1;
+        if (baseCount >= 0) {
+          return baseCount + static_cast<int>(snap->mounts.size());
+        }
+        return baseCount;
+      }
     }
   }
   return oGetTableCount ? oGetTableCount(thisPtr, tblIdx) : -1;
@@ -733,10 +746,12 @@ const char *__fastcall hkGetItemDesc(void *thisPtr, void *, uint32_t tblIdx,
     const bool tagged = (rawId & Synaptix::Mount455::kMountDescTag) != 0;
     if (tagged || tblIdx == Synaptix::Mount455::kClientMountTableId) {
       const uint32_t key = rawId & ~Synaptix::Mount455::kMountDescTag;
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      auto it = s_registry.descByDescId.find(key);
-      if (it != s_registry.descByDescId.end() && !it->second.empty()) {
-        return it->second.c_str();
+      const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+      if (snap) {
+        auto it = snap->descByDescId.find(key);
+        if (it != snap->descByDescId.end() && !it->second.empty()) {
+          return it->second.c_str();
+        }
       }
       if (!s_loggedRuntimeOob[46].exchange(true)) {
         Core::Log("[ItemFormat455Bridge] WARNING: Missing Mount description "
@@ -749,17 +764,19 @@ const char *__fastcall hkGetItemDesc(void *thisPtr, void *, uint32_t tblIdx,
   return oGetItemDesc ? oGetItemDesc(thisPtr, tblIdx, descId) : nullptr;
 }
 
-const char *ResolveMountDescLocked(size_t mountIdx) {
-  const auto &entry = s_registry.mounts[mountIdx];
+const char *ResolveMountDesc(const Item455Codec::MountItemRegistryData *snap,
+                             size_t mountIdx) {
+  if (!snap || mountIdx >= snap->mounts.size())
+    return "Mount Item";
+  const auto &entry = snap->mounts[mountIdx];
   if (entry.origDescId != -1) {
-    auto it = s_registry.descByDescId.find(
-        static_cast<uint32_t>(entry.origDescId));
-    if (it != s_registry.descByDescId.end() && !it->second.empty()) {
+    auto it = snap->descByDescId.find(static_cast<uint32_t>(entry.origDescId));
+    if (it != snap->descByDescId.end() && !it->second.empty()) {
       return it->second.c_str();
     }
   }
-  auto itNative = s_registry.descByNativeIdx.find(entry.nativeIndex);
-  if (itNative != s_registry.descByNativeIdx.end() && !itNative->second.empty()) {
+  auto itNative = snap->descByNativeIdx.find(entry.nativeIndex);
+  if (itNative != snap->descByNativeIdx.end() && !itNative->second.empty()) {
     return itNative->second.c_str();
   }
   if (!entry.fallbackDesc.empty()) {
@@ -771,36 +788,34 @@ const char *ResolveMountDescLocked(size_t mountIdx) {
 const char *__fastcall hkGetItemDescByIdx(void *thisPtr, void *, uint32_t tblIdx,
                                           int itemIdx) {
   if (s_has455Mounts.load(std::memory_order_acquire) && itemIdx >= 0) {
-    const uint32_t nativeCloaks =
-        s_nativeCloakCount.load(std::memory_order_acquire);
-    if (tblIdx == Synaptix::Mount455::kClientCloakTableId &&
-        static_cast<uint32_t>(itemIdx) >= nativeCloaks) {
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      const size_t offset =
-          static_cast<size_t>(static_cast<uint32_t>(itemIdx) -
-                              s_registry.nativeCloakCount);
-      if (offset < s_registry.mounts.size()) {
-        return ResolveMountDescLocked(offset);
+    const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+    if (snap) {
+      const uint32_t nativeCloaks = snap->nativeCloakCount;
+      if (tblIdx == Synaptix::Mount455::kClientCloakTableId &&
+          static_cast<uint32_t>(itemIdx) >= nativeCloaks) {
+        const size_t offset =
+            static_cast<size_t>(static_cast<uint32_t>(itemIdx) - nativeCloaks);
+        if (offset < snap->mounts.size()) {
+          return ResolveMountDesc(snap, offset);
+        }
+        if (!s_loggedRuntimeOob[46].exchange(true)) {
+          Core::Log("[ItemFormat455Bridge] WARNING: GetItemDescByIdx Mount OOB "
+                    "(itemIdx=%d, nativeCloaks=%u, mounts=%zu).",
+                    itemIdx, nativeCloaks, snap->mounts.size());
+        }
+        return nullptr;
       }
-      if (!s_loggedRuntimeOob[46].exchange(true)) {
-        Core::Log("[ItemFormat455Bridge] WARNING: GetItemDescByIdx Mount OOB "
-                  "(itemIdx=%d, nativeCloaks=%u, mounts=%zu).",
-                  itemIdx, s_registry.nativeCloakCount,
-                  s_registry.mounts.size());
+      if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
+        if (static_cast<size_t>(itemIdx) < snap->mounts.size()) {
+          return ResolveMountDesc(snap, static_cast<size_t>(itemIdx));
+        }
+        if (!s_loggedRuntimeOob[46].exchange(true)) {
+          Core::Log("[ItemFormat455Bridge] WARNING: GetItemDescByIdx Mount table "
+                    "OOB (itemIdx=%d, mounts=%zu).",
+                    itemIdx, snap->mounts.size());
+        }
+        return nullptr;
       }
-      return nullptr;
-    }
-    if (tblIdx == Synaptix::Mount455::kClientMountTableId) {
-      std::lock_guard<std::mutex> lock(s_registryMutex);
-      if (static_cast<size_t>(itemIdx) < s_registry.mounts.size()) {
-        return ResolveMountDescLocked(static_cast<size_t>(itemIdx));
-      }
-      if (!s_loggedRuntimeOob[46].exchange(true)) {
-        Core::Log("[ItemFormat455Bridge] WARNING: GetItemDescByIdx Mount table "
-                  "OOB (itemIdx=%d, mounts=%zu).",
-                  itemIdx, s_registry.mounts.size());
-      }
-      return nullptr;
     }
   }
 
@@ -891,8 +906,10 @@ bool IsMountByCodeOrIndex(uint32_t clcode, uint32_t itemIdx) {
     return true;
   if (!s_has455Mounts.load(std::memory_order_acquire))
     return false;
-  std::lock_guard<std::mutex> lock(s_registryMutex);
-  for (const auto &entry : s_registry.mounts) {
+  const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+  if (!snap)
+    return false;
+  for (const auto &entry : snap->mounts) {
     if (entry.clcode == clcode || entry.assignedCloakIndex == itemIdx)
       return true;
   }
@@ -903,13 +920,13 @@ bool TryGetMountByAssignedCloakIndex(uint32_t cloakIdx,
                                      Item455Codec::MountItemEntry &outEntry) {
   if (!s_has455Mounts.load(std::memory_order_acquire))
     return false;
-  std::lock_guard<std::mutex> lock(s_registryMutex);
-  if (cloakIdx < s_registry.nativeCloakCount)
+  const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+  if (!snap || cloakIdx < snap->nativeCloakCount)
     return false;
-  const size_t idx = static_cast<size_t>(cloakIdx - s_registry.nativeCloakCount);
-  if (idx >= s_registry.mounts.size())
+  const size_t idx = static_cast<size_t>(cloakIdx - snap->nativeCloakCount);
+  if (idx >= snap->mounts.size())
     return false;
-  outEntry = s_registry.mounts[idx];
+  outEntry = snap->mounts[idx];
   return true;
 }
 
@@ -917,8 +934,10 @@ bool TryGetMountByClCode(uint32_t clcode,
                          Item455Codec::MountItemEntry &outEntry) {
   if (!s_has455Mounts.load(std::memory_order_acquire))
     return false;
-  std::lock_guard<std::mutex> lock(s_registryMutex);
-  for (const auto &entry : s_registry.mounts) {
+  const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+  if (!snap)
+    return false;
+  for (const auto &entry : snap->mounts) {
     if (entry.clcode == clcode) {
       outEntry = entry;
       return true;
@@ -930,8 +949,8 @@ bool TryGetMountByClCode(uint32_t clcode,
 std::vector<Item455Codec::MountItemEntry> CopyAllMounts() {
   if (!s_has455Mounts.load(std::memory_order_acquire))
     return {};
-  std::lock_guard<std::mutex> lock(s_registryMutex);
-  return s_registry.mounts;
+  const auto *snap = s_registrySnapshot.load(std::memory_order_acquire);
+  return snap ? snap->mounts : std::vector<Item455Codec::MountItemEntry>{};
 }
 
 } // namespace ItemFormat455Bridge

@@ -1,4 +1,5 @@
 #include "mods/BorderGradeIcon.h"
+#include "core/FlatDwordMap.h"
 #include "core/SafeRead.h"
 #include "mods/BorderGradeTooltip.h"
 #include "core/Globals.h"
@@ -9,7 +10,6 @@
 #include "hooks/UI.h"
 #include "mods/GradeVisuals.h"
 #include <windows.h>
-#include <unordered_map>
 
 namespace Mods {
 namespace BorderGradeIcon {
@@ -25,9 +25,9 @@ struct GradeEntry {
     DWORD icon;  // snapshot of visual+92
 };
 
-static std::unordered_map<DWORD, GradeEntry> g_visualGrade; // visual (CGUIItem*) -> GradeEntry
-static std::unordered_map<DWORD, DWORD>      g_visualItem;  // visual (CGUIItem*) -> item (CItem*)
-static std::unordered_map<DWORD, DWORD>      g_itemVisual;  // item (CItem*) -> visual
+static Core::FlatDwordMap<GradeEntry> g_visualGrade(1024); // visual (CGUIItem*) -> GradeEntry
+static Core::FlatDwordMap<DWORD>      g_visualItem(1024);  // visual (CGUIItem*) -> item (CItem*)
+static Core::FlatDwordMap<DWORD>      g_itemVisual(1024);  // item (CItem*) -> visual
 static constexpr size_t kMaxEntries    = 16384;
 static constexpr bool   kDrawGradeZero = true; // Equipment grade 0 (polos) gets blue-lavender border (0xFFC8D9FF)
 
@@ -155,20 +155,20 @@ static bool IsVisualSlotPopulated(void* vis) {
 }
 
 static void UnlinkVisualItem(DWORD visualKey) {
-    auto itItem = g_visualItem.find(visualKey);
-    if (itItem != g_visualItem.end()) {
-        auto itRev = g_itemVisual.find(itItem->second);
-        if (itRev != g_itemVisual.end() && itRev->second == visualKey) {
-            g_itemVisual.erase(itRev);
+    DWORD itemPtr = 0;
+    if (g_visualItem.TryGet(visualKey, itemPtr)) {
+        DWORD revVis = 0;
+        if (g_itemVisual.TryGet(itemPtr, revVis) && revVis == visualKey) {
+            g_itemVisual.Erase(itemPtr);
         }
-        g_visualItem.erase(itItem);
+        g_visualItem.Erase(visualKey);
     }
 }
 
 static void EraseVisual(void* visual) {
     if (visual) {
         DWORD v = (DWORD)visual;
-        g_visualGrade.erase(v);
+        g_visualGrade.Erase(v);
         // [Aether] Bugfix Visual Cache Pointer Reuse:
         // Also clear reverse item->visual entry when it still points to this slot.
         UnlinkVisualItem(v);
@@ -182,15 +182,15 @@ static void StoreEntry(void* visual, BYTE g) {
         EraseVisual(visual);
         return;
     }
-    if (g_visualGrade.size() >= kMaxEntries) {
+    if (g_visualGrade.Size() >= kMaxEntries) {
         // [Aether] Only reset snapshot cache on overflow; keep live g_visualItem/g_itemVisual intact.
-        g_visualGrade.clear();
+        g_visualGrade.Clear();
     }
     __try {
         if (!SafeRead::IsBad(visual, 112)) {
             DWORD m = *(DWORD*)((BYTE*)visual + 88);
             DWORD i = *(DWORD*)((BYTE*)visual + 92);
-            g_visualGrade[v] = GradeEntry{ g, m, i };
+            g_visualGrade.InsertOrAssign(v, GradeEntry{ g, m, i });
             // [Aether] Bugfix Reverse Mapping Overhead: remove native visual+108 memory mutation
         }
     } __except (1) {}
@@ -229,10 +229,10 @@ static bool ResolveGrade(void* w, BYTE& outGrade) {
         // Removes IsSkillOrForceWidget + 70 VirtualQuery reverse probes per icon per frame.
 
         // 1. Live CItem* inspection (Inventory, Equipment, Belt, Trade, Tooltip preview)
-        auto itItem = g_visualItem.find((DWORD)w);
-        if (itItem != g_visualItem.end() && itItem->second) {
+        DWORD liveItemPtr = 0;
+        if (g_visualItem.TryGet((DWORD)w, liveItemPtr) && liveItemPtr) {
             BYTE liveGrade = 0;
-            if (TryGetEquipmentGrade((void*)itItem->second, liveGrade)) {
+            if (TryGetEquipmentGrade((void*)liveItemPtr, liveGrade)) {
                 outGrade = liveGrade;
                 return true;
             }
@@ -241,14 +241,12 @@ static bool ResolveGrade(void* w, BYTE& outGrade) {
         }
 
         // 2. g_visualGrade lookup (Shop, Trunk, Mail, Skill/Force, Ore, Vending)
-        auto it = g_visualGrade.find((DWORD)w);
-        if (it != g_visualGrade.end()) {
-            const GradeEntry& e = it->second;
+        if (const GradeEntry* e = g_visualGrade.Find((DWORD)w)) {
             // [Aether] Bugfix Visual Cache Pointer Reuse:
             // Strict model + icon check ensures stale entries on recycled slot pointers cannot match.
-            if (e.model == model && e.icon == icon) {
-                if (e.grade >= 1 && e.grade <= 10) {
-                    outGrade = e.grade;
+            if (e->model == model && e->icon == icon) {
+                if (e->grade >= 1 && e->grade <= 10) {
+                    outGrade = e->grade;
                     return true;
                 }
             }
@@ -270,7 +268,8 @@ static bool ResolveGrade(void* w, BYTE& outGrade) {
 static void OnSetVisual(void* item, void* visual) {
     if (!item) return;
     DWORD itemPtr = (DWORD)item;
-    DWORD prevVisual = g_itemVisual.count(itemPtr) ? g_itemVisual[itemPtr] : 0;
+    DWORD prevVisual = 0;
+    g_itemVisual.TryGet(itemPtr, prevVisual);
 
     // [Aether] Bugfix Visual Cache Pointer Reuse + CLinkBoard compatibility:
     // Purge old visual slot binding only if the previous widget is now empty or unreadable.
@@ -280,17 +279,17 @@ static void OnSetVisual(void* item, void* visual) {
     }
 
     if (!visual) {
-        g_itemVisual.erase(itemPtr);
+        g_itemVisual.Erase(itemPtr);
     } else {
         if (IsSkillOrForceWidget(visual)) {
-            g_visualItem.erase((DWORD)visual);
-            g_itemVisual.erase(itemPtr);
+            g_visualItem.Erase((DWORD)visual);
+            g_itemVisual.Erase(itemPtr);
             StoreEntry(visual, 0);
             return;
         }
 
-        g_itemVisual[itemPtr] = (DWORD)visual;
-        g_visualItem[(DWORD)visual] = itemPtr;
+        g_itemVisual.InsertOrAssign(itemPtr, (DWORD)visual);
+        g_visualItem.InsertOrAssign((DWORD)visual, itemPtr);
 
         int g = GetEquipmentGrade(item);
         if (g >= 1 && g <= 10) {
@@ -305,7 +304,7 @@ static void OnSetVisual(void* item, void* visual) {
 // Shop (sub_66AFF0), Mail (sub_7230A0/sub_725010), Ore/Miner (sub_71AE60/sub_71B510)
 static void OnNativeSetGrade(void* visual, unsigned char grade) {
     if (IsSkillOrForceWidget(visual)) {
-        g_visualItem.erase((DWORD)visual);
+        g_visualItem.Erase((DWORD)visual);
         StoreEntry(visual, 0);
         return;
     }
@@ -340,7 +339,7 @@ static void OnTrunkSetSlot(void* board, unsigned char tab, unsigned char slot, u
             } else {
                 StoreEntry(visual, 0);
             }
-            g_visualItem[(DWORD)visual] = (DWORD)citem;
+            g_visualItem.InsertOrAssign((DWORD)visual, (DWORD)citem);
         } else {
             EraseVisual(visual);
         }
@@ -362,30 +361,27 @@ static void OnStoreUpdateSlot(void* visual, unsigned char grade) {
 static void OnSetData(void* dest, void* src) {
     if (!dest) return;
     if (IsSkillOrForceWidget(dest)) {
-        g_visualItem.erase((DWORD)dest);
+        g_visualItem.Erase((DWORD)dest);
         StoreEntry(dest, 0);
         return;
     }
     BYTE grade = 0;
     bool hasItem = false;
     if (src) {
-        auto itItem = g_visualItem.find((DWORD)src);
-        if (itItem != g_visualItem.end() && itItem->second) {
-            g_visualItem[(DWORD)dest] = itItem->second;
+        DWORD srcItem = 0;
+        if (g_visualItem.TryGet((DWORD)src, srcItem) && srcItem) {
+            g_visualItem.InsertOrAssign((DWORD)dest, srcItem);
             hasItem = true;
-            int g = GetEquipmentGrade((void*)itItem->second);
+            int g = GetEquipmentGrade((void*)srcItem);
             grade = (g >= 1 && g <= 10) ? (BYTE)g : 0;
-        } else {
-            auto it = g_visualGrade.find((DWORD)src);
-            if (it != g_visualGrade.end()) {
-                grade = it->second.grade;
-            }
+        } else if (const GradeEntry* ge = g_visualGrade.Find((DWORD)src)) {
+            grade = ge->grade;
         }
     }
     // [Aether] Bugfix Visual Cache Pointer Reuse:
     // Purge stale g_visualItem mapping on dest if overwritten by non-item src/null.
     if (!hasItem) {
-        g_visualItem.erase((DWORD)dest);
+        g_visualItem.Erase((DWORD)dest);
     }
     StoreEntry(dest, grade);
 }
@@ -400,28 +396,26 @@ static void OnClear(void* slot) {
 // recall, and portal, and only closes popup windows — Inventory/Equip/Belt stay alive.
 // Prune only dead/empty slots instead of wiping all live persistent bindings to Grade 0.
 static void OnMapChange(int, int) {
-    for (auto it = g_visualGrade.begin(); it != g_visualGrade.end(); ) {
-        if (!IsVisualSlotPopulated((void*)it->first)) {
-            UnlinkVisualItem(it->first);
-            it = g_visualGrade.erase(it);
-        } else {
-            ++it;
+    g_visualGrade.EraseIf([](uint32_t visKey, const GradeEntry&) {
+        if (!IsVisualSlotPopulated((void*)visKey)) {
+            UnlinkVisualItem(visKey);
+            return true;
         }
-    }
+        return false;
+    });
 
-    for (auto it = g_visualItem.begin(); it != g_visualItem.end(); ) {
+    g_visualItem.EraseIf([](uint32_t visKey, DWORD itemPtr) {
         BYTE dummyGrade = 0;
-        if (!IsVisualSlotPopulated((void*)it->first) ||
-            !TryGetEquipmentGrade((void*)it->second, dummyGrade)) {
-            auto itRev = g_itemVisual.find(it->second);
-            if (itRev != g_itemVisual.end() && itRev->second == it->first) {
-                g_itemVisual.erase(itRev);
+        if (!IsVisualSlotPopulated((void*)visKey) ||
+            !TryGetEquipmentGrade((void*)itemPtr, dummyGrade)) {
+            DWORD revVis = 0;
+            if (g_itemVisual.TryGet(itemPtr, revVis) && revVis == visKey) {
+                g_itemVisual.Erase(itemPtr);
             }
-            it = g_visualItem.erase(it);
-        } else {
-            ++it;
+            return true;
         }
-    }
+        return false;
+    });
 }
 
 // 7. Draw: IconBlit (0x005FF490 and 0x005FF630)
@@ -451,18 +445,14 @@ static void OnIconBlit(void* widget, const RECT* pClippedRect, bool isClipped) {
     BYTE g = 0;
     if (!ResolveGrade(widget, g)) return;
 
-    // INLINE RENDERING (4.55 Parity):
-    // Digambar langsung di siklus draw slot ini (tepat setelah ikon di-blit),
-    // bukan ditunda ke EndScene. Menjaga Z-order / layering sehingga
-    // border berada di layer yang sama dengan slot dan tidak menembus window lain.
-    D3DCOLOR col = Mods::GradeVisuals::Get().GetGradeColor(g);
-    Mods::GradeVisuals::Get().DrawGradientBorder(nullptr, x, y, w, h, col);
+    // Queue into single batched EndScene draw call (1 DrawPrimitiveUP per frame for all borders + padlocks).
+    Mods::GradeVisuals::Get().QueueBorder(x, y, w, h, g);
 }
 
 // ── Public Interface ──────────────────────────────────────────────────────
 
 void OnEndScene() {
-    // Rendering border kini dilakukan langsung inline di OnIconBlit sesuai Z-order slot.
+    Mods::GradeVisuals::Get().FlushBorders();
 }
 
 void Init() {

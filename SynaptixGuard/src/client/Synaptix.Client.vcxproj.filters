@@ -67,6 +67,7 @@
     <ClCompile Include="hooks\UI.cpp"><Filter>hooks</Filter></ClCompile>
     <ClCompile Include="hooks\Winsock.cpp"><Filter>hooks</Filter></ClCompile>
     <ClCompile Include="nativefix\HTTP.cpp"><Filter>nativefix</Filter></ClCompile>
+    <ClCompile Include="nativefix\SynaptixThreadPool.cpp"><Filter>nativefix</Filter></ClCompile>
     <ClCompile Include="nativefix\WarRenderOptimizer.cpp"><Filter>nativefix</Filter></ClCompile>
     <ClCompile Include="ui\Overlay.cpp"><Filter>ui</Filter></ClCompile>
     <ClCompile Include="..\..\third_party\imgui\imgui.cpp"><Filter>third_party</Filter></ClCompile>
@@ -75,10 +76,12 @@
     <ClCompile Include="..\..\third_party\imgui\imgui_tables.cpp"><Filter>third_party</Filter></ClCompile>
     <ClCompile Include="..\..\third_party\imgui\imgui_widgets.cpp"><Filter>third_party</Filter></ClCompile>
     <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx9.cpp"><Filter>third_party</Filter></ClCompile>
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx11.cpp"><Filter>third_party</Filter></ClCompile>
     <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_win32.cpp"><Filter>third_party</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="core\Globals.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\FlatDwordMap.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\IClientMod.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\Logger.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\ModRegistry.h"><Filter>core</Filter></ClInclude>
@@ -109,11 +112,15 @@
     <ClInclude Include="..\shared\protocol\StatUncapProtocol.h"><Filter>protocol</Filter></ClInclude>
     <ClInclude Include="..\shared\protocol\MountSystemProtocol.h"><Filter>protocol</Filter></ClInclude>
     <ClInclude Include="hooks\D3D.h"><Filter>hooks</Filter></ClInclude>
+    <ClInclude Include="hooks\DisplayConfigCodec.h"><Filter>hooks</Filter></ClInclude>
     <ClInclude Include="hooks\Grade.h"><Filter>hooks</Filter></ClInclude>
     <ClInclude Include="hooks\Input.h"><Filter>hooks</Filter></ClInclude>
     <ClInclude Include="hooks\UI.h"><Filter>hooks</Filter></ClInclude>
     <ClInclude Include="hooks\Winsock.h"><Filter>hooks</Filter></ClInclude>
     <ClInclude Include="nativefix\HTTP.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\RfsAsyncCache.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\SynaptixThreadPool.h"><Filter>nativefix</Filter></ClInclude>
+    <ClInclude Include="nativefix\WarFrameGovernor.h"><Filter>nativefix</Filter></ClInclude>
     <ClInclude Include="nativefix\WarRenderOptimizer.h"><Filter>nativefix</Filter></ClInclude>
     <ClInclude Include="addresses\FunctionMap.h"><Filter>addresses</Filter></ClInclude>
     <ClInclude Include="addresses\Engine.h"><Filter>addresses</Filter></ClInclude>
@@ -129,6 +136,7 @@
     <ClInclude Include="..\..\third_party\imgui\imstb_textedit.h"><Filter>third_party</Filter></ClInclude>
     <ClInclude Include="..\..\third_party\imgui\imstb_truetype.h"><Filter>third_party</Filter></ClInclude>
     <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx9.h"><Filter>third_party</Filter></ClInclude>
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx11.h"><Filter>third_party</Filter></ClInclude>
     <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_win32.h"><Filter>third_party</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>

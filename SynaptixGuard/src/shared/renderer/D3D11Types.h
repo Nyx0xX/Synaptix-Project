@@ -470,6 +470,7 @@ struct TextureDesc {
     uint32_t mipLevels = 1;
     PixelFormat format = PixelFormat::B8G8R8A8_UNORM;
     TextureUsage usage = TextureUsage::Default;
+    bool keepCpuShadow = false;
 };
 
 struct RendererInitParams {
@@ -481,6 +482,8 @@ struct RendererInitParams {
     bool autoDepthStencil = true;
     PixelFormat depthStencilFormat = PixelFormat::D24_UNORM_S8_UINT;
     bool enableDebugLayer = false;
+    bool singleThreadedDevice = true;
+    bool enableCommandRing = false;
 };
 
 struct RendererDiagnostics {
@@ -545,6 +548,10 @@ struct RendererPerfCounters {
     uint64_t progPsCbMaps = 0;
     uint64_t progVsCbBytes = 0;
     uint64_t progPsCbBytes = 0;
+    uint64_t progVsRingDiscards = 0;
+    uint64_t progVsRingMidFrameWraps = 0;
+    uint64_t instancedCrowdDraws = 0;
+    uint64_t instancedCrowdInstances = 0;
 
     // Buffers & scratch
     uint64_t dynamicVbDirectMaps = 0;
@@ -575,6 +582,33 @@ struct RendererPerfCounters {
     uint64_t cpuCyclesCopyClearRt = 0;
     uint64_t cpuCyclesPresent = 0;
     uint64_t cpuCyclesImGui = 0;
+};
+
+struct CrowdInstanceData {
+    Float4x4 world{};
+    uint32_t boneOffset = 0;
+    uint32_t boneCount = 0;
+    uint32_t tintArgb = 0xFFFFFFFFu;
+    uint32_t flags = 0;
+};
+
+struct CrowdBatchDesc {
+    PrimitiveType primType = PrimitiveType::TriangleList;
+    int32_t baseVertexIndex = 0;
+    uint32_t startIndex = 0;
+    uint32_t primCount = 0;
+    VertexLayoutDesc layout{};
+    uint32_t vertexStride = 0;
+    uint32_t vertexOffset = 0;
+    bool indexIs32Bit = false;
+    uint32_t boneWeightOffset = 0xFFFFFFFFu;
+    uint32_t boneIndexOffset = 0xFFFFFFFFu;
+    RasterStateDesc raster{};
+    DepthStencilStateDesc depthStencil{};
+    BlendStateDesc blend{};
+    FixedFunctionState ffState{};
+    ViewportDesc viewport{};
+    Rect scissor{};
 };
 
 } // namespace Synaptix::Renderer

@@ -2,6 +2,8 @@
 #include "mods/FPS.h"
 #include "core/Logger.h"
 #include "core/ModRegistry.h"
+#include "core/SafeRead.h"
+#include "hooks/Winsock.h"
 #include "imgui.h"
 #include <windows.h>
 #include <winsock2.h>
@@ -23,8 +25,8 @@ bool IsBadgeRendered() {
 const DWORD PING_INTERVAL = 2000; // 2 Seconds
 
 void SendPingRequest() {
-  if (g_GameSocket != INVALID_SOCKET && g_GameSocket != 0 &&
-      g_GameSocket != -1) {
+  const SOCKET sock = g_GameSocket.load(std::memory_order_acquire);
+  if (sock != INVALID_SOCKET && sock != 0 && sock != static_cast<SOCKET>(-1)) {
     // [Len:2][Op:2][Time:4] = 8 Bytes
     char pkt[8];
     *(unsigned short *)pkt = 8;
@@ -33,8 +35,7 @@ void SendPingRequest() {
     DWORD now = ::GetTickCount();
     *(DWORD *)(pkt + 4) = now;
 
-    int res = ::send(g_GameSocket, pkt, 8, 0);
-    if (res == 8) {
+    if (Hooks::Winsock::EnqueueGameSend(pkt, sizeof(pkt))) {
       g_WaitPong = true;
     }
   }
@@ -60,7 +61,7 @@ void Init() {
 
 void Update() {
   // Only run if socket valid
-  if (g_GameSocket == INVALID_SOCKET) {
+  if (g_GameSocket.load(std::memory_order_acquire) == INVALID_SOCKET) {
     g_CurrentPing = 0;
     return;
   }
@@ -77,7 +78,7 @@ void Render() {
 
   // Only verify Game State 20 (In-Game), hide during map loading
   int *pState = (int *)0x00FEF950;
-  if (!pState || *pState != 20 || g_bMapLoading)
+  if (!pState || SafeRead::IsBad(pState, sizeof(int)) || *pState != 20 || g_bMapLoading)
     return;
 
   // Check if FPS mod is active

@@ -204,12 +204,14 @@ private:
     ID3D11BlendState*   GetOrCreateBlendState(const ScreenQuadState& state);
     ID3D11SamplerState* GetOrCreateSamplerState(const ScreenQuadState& state);
     void                BindActiveRenderTargets() noexcept;
+    void                AssertContextThread() const noexcept;
 
     bool              ready_            = false;
     bool              debugLayerActive_ = false;
     bool              warpDevice_       = false;
     bool              tearingSupported_ = false;
     bool              defaultVsync_     = false;
+    DWORD             contextOwnerTid_  = 0;
     HWND              hwnd_             = nullptr;
     uint32_t          width_            = 0;
     uint32_t          height_           = 0;

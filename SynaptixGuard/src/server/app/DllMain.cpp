@@ -32,6 +32,7 @@
 #include "hooks/Hooks.h"
 #include "hooks/Patches.h"
 #include "lua/Player.h"
+#include "res/resource.h"
 
 // LuaJIT
 extern "C" {
@@ -123,6 +124,58 @@ void SetColor(int color) {
 
 void InitSynaptix();
 
+static void ApplyIconToWindow(HWND hwnd, HICON hBig, HICON hSmall) {
+  if (!IsWindow(hwnd))
+    return;
+  if (hBig) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hBig));
+    SetClassLongPtrW(hwnd, GCLP_HICON, reinterpret_cast<LONG_PTR>(hBig));
+  }
+  if (hSmall) {
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(hSmall));
+    SetClassLongPtrW(hwnd, GCLP_HICONSM, reinterpret_cast<LONG_PTR>(hSmall));
+  }
+}
+
+struct IconApplyContext {
+  DWORD pid;
+  HICON hBig;
+  HICON hSmall;
+};
+
+static BOOL CALLBACK ApplyIconEnumProc(HWND hwnd, LPARAM lParam) {
+  auto *ctx = reinterpret_cast<IconApplyContext *>(lParam);
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid == ctx->pid && (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) == 0) {
+    ApplyIconToWindow(hwnd, ctx->hBig, ctx->hSmall);
+  }
+  return TRUE;
+}
+
+static void ApplyZoneServerWindowIcon() {
+  static HICON s_iconBig = nullptr;
+  static HICON s_iconSmall = nullptr;
+  static bool s_loaded = false;
+  if (!s_loaded) {
+    s_loaded = true;
+    if (g_hModule) {
+      s_iconBig = static_cast<HICON>(LoadImageW(
+          g_hModule, MAKEINTRESOURCEW(IDI_ZONESERVER_ICON), IMAGE_ICON,
+          GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
+      s_iconSmall = static_cast<HICON>(LoadImageW(
+          g_hModule, MAKEINTRESOURCEW(IDI_ZONESERVER_ICON), IMAGE_ICON,
+          GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+    }
+  }
+  if (HWND consoleHwnd = GetConsoleWindow()) {
+    ApplyIconToWindow(consoleHwnd, s_iconBig, s_iconSmall);
+  }
+  IconApplyContext ctx{GetCurrentProcessId(), s_iconBig, s_iconSmall};
+  EnumWindows(ApplyIconEnumProc, reinterpret_cast<LPARAM>(&ctx));
+}
+
 // Helper: Check if the process has any visible non-console windows
 static BOOL CALLBACK EnumWindowsProc(HWND hwnd, LPARAM lParam) {
   DWORD pid = 0;
@@ -148,6 +201,7 @@ static void WindowWatchdog() {
     EnumWindows(EnumWindowsProc, (LPARAM)&hasWindow);
     if (hasWindow) {
       foundWindow = true;
+      ApplyZoneServerWindowIcon();
       break;
     }
     Sleep(100);
@@ -194,6 +248,7 @@ void CreateSynaptixConsole() {
   // 2. Pasang nama Konsol Dinamis berdasar Target
   std::wstring title = L"Synaptix GameGuard - " + exeName;
   SetConsoleTitleW(title.c_str());
+  ApplyZoneServerWindowIcon();
 
   // 3. Terapkan Layout Fixed Resolution (Lebar ~100 Col, lock Resizing)
   HWND hwnd = GetConsoleWindow();

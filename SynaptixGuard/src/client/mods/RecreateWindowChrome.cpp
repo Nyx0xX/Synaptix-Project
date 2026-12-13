@@ -2656,7 +2656,7 @@ bool ReadChrome(uintptr_t window, Ui::ChromeParams& p, Found& found, double now)
     const uintptr_t earlyKind=Read<uintptr_t>(window)-base;
     const bool isDialog = earlyKind == A::DialogInputVtableRva || earlyKind == A::DialogMessageVtableRva || earlyKind == A::DialogNumInputVtableRva;
     const bool compactHeight = isDialog || earlyKind == A::MobControlVtableRva;
-    if (ww < (earlyKind==A::RadarVtableRva?12:60) || wh < ((earlyKind==A::QuestProgressVtableRva || earlyKind==A::RadarVtableRva)?10:(compactHeight?40:60)) || ww > 2048 || wh > 2048) return false;
+    if (ww < (earlyKind==A::RadarVtableRva?12:60) || wh < ((earlyKind==A::QuestProgressVtableRva || earlyKind==A::RadarVtableRva)?10:(compactHeight?40:60)) || ww > 7680 || wh > 4320) return false;
     p = Ui::ChromeParams{};
     p.x = static_cast<float>(wx); p.y = static_cast<float>(wy); p.w = static_cast<float>(ww); p.h = static_cast<float>(wh);
     p.time = static_cast<float>(fmod(now * 1.0e-6, 3600.0));
@@ -3054,10 +3054,16 @@ bool Present(Pass pass, uintptr_t window, double now, const Target* target) {
     data.Valid = true;
     data.DisplayPos = ImVec2(0.0f, 0.0f);
     data.DisplaySize = io.DisplaySize;
-    data.FramebufferScale = ImVec2(1.0f, 1.0f);
+    {
+        const int vpW = Hooks::D3D::GetViewportWidth();
+        const int vpH = Hooks::D3D::GetViewportHeight();
+        data.FramebufferScale = (vpW > 0 && vpH > 0 && io.DisplaySize.x > 0.f && io.DisplaySize.y > 0.f)
+            ? ImVec2(static_cast<float>(vpW) / io.DisplaySize.x, static_cast<float>(vpH) / io.DisplaySize.y)
+            : ImVec2(1.0f, 1.0f);
+    }
     data.Textures = nullptr;  // the atlas upload stays with the end-of-scene render
     data.AddDrawList(list);
-    ImGui_ImplDX9_RenderDrawData(&data);
+    Hooks::D3D::RenderImGuiDrawData(&data);
     data.Clear();
     return true;
 }
@@ -3241,22 +3247,15 @@ IDirect3DTexture9* EnsureChatEmoteTexture() {
     if(SUCCEEDED(initialized))CoUninitialize();
     return chatEmoteTexture;
 }
-bool DrawChatEmoteQuad(int id,int x,int y,int size,uint8_t alpha) {
+struct EmoteVertex { float x,y,z,rhw; D3DCOLOR color; float u,v; };
+thread_local std::vector<EmoteVertex> queuedEmoteVerts;
+
+bool FlushChatEmoteQuads() {
+    if(queuedEmoteVerts.empty())return true;
     IDirect3DTexture9* tex=EnsureChatEmoteTexture();
     IDirect3DDevice9* dev=Hooks::D3D::g_pd3dDevice;
-    if(!tex || !dev || size<=0)return false;
-    float u0=0,v0=0,u1=1,v1=1;
-    UI::ChatEmotes::AtlasUv(id,chatEmoteAtlasW,chatEmoteAtlasH,u0,v0,u1,v1);
-    const D3DCOLOR col=(static_cast<D3DCOLOR>(alpha)<<24)|0x00ffffffu;
-    const float x0=static_cast<float>(x)-0.5f,y0=static_cast<float>(y)-0.5f;
-    const float x1=x0+static_cast<float>(size),y1=y0+static_cast<float>(size);
-    struct EmoteVertex { float x,y,z,rhw; D3DCOLOR color; float u,v; };
-    const EmoteVertex verts[4]={
-        {x0,y0,0.f,1.f,col,u0,v0},
-        {x1,y0,0.f,1.f,col,u1,v0},
-        {x0,y1,0.f,1.f,col,u0,v1},
-        {x1,y1,0.f,1.f,col,u1,v1},
-    };
+    if(!tex || !dev) { queuedEmoteVerts.clear(); return false; }
+
     IDirect3DBaseTexture9* prevTex=nullptr;
     IDirect3DVertexShader9* prevVs=nullptr;
     IDirect3DPixelShader9* prevPs=nullptr;
@@ -3325,7 +3324,9 @@ bool DrawChatEmoteQuad(int id,int x,int y,int size,uint8_t alpha) {
     dev->SetSamplerState(0,D3DSAMP_ADDRESSU,D3DTADDRESS_CLAMP);
     dev->SetSamplerState(0,D3DSAMP_ADDRESSV,D3DTADDRESS_CLAMP);
 
-    const HRESULT hr=dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP,2,verts,sizeof(EmoteVertex));
+    const UINT primCount=static_cast<UINT>(queuedEmoteVerts.size()/3);
+    const HRESULT hr=dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST,primCount,queuedEmoteVerts.data(),sizeof(EmoteVertex));
+    queuedEmoteVerts.clear();
 
     dev->SetSamplerState(0,D3DSAMP_ADDRESSV,addrV);
     dev->SetSamplerState(0,D3DSAMP_ADDRESSU,addrU);
@@ -3362,6 +3363,27 @@ bool DrawChatEmoteQuad(int id,int x,int y,int size,uint8_t alpha) {
     if(prevPs)prevPs->Release();
     return SUCCEEDED(hr);
 }
+bool DrawChatEmoteQuad(int id,int x,int y,int size,uint8_t alpha) {
+    IDirect3DTexture9* tex=EnsureChatEmoteTexture();
+    IDirect3DDevice9* dev=Hooks::D3D::g_pd3dDevice;
+    if(!tex || !dev || size<=0)return false;
+    float u0=0,v0=0,u1=1,v1=1;
+    UI::ChatEmotes::AtlasUv(id,chatEmoteAtlasW,chatEmoteAtlasH,u0,v0,u1,v1);
+    const D3DCOLOR col=(static_cast<D3DCOLOR>(alpha)<<24)|0x00ffffffu;
+    const float x0=static_cast<float>(x)-0.5f,y0=static_cast<float>(y)-0.5f;
+    const float x1=x0+static_cast<float>(size),y1=y0+static_cast<float>(size);
+    const EmoteVertex tl{x0,y0,0.f,1.f,col,u0,v0};
+    const EmoteVertex tr{x1,y0,0.f,1.f,col,u1,v0};
+    const EmoteVertex bl{x0,y1,0.f,1.f,col,u0,v1};
+    const EmoteVertex br{x1,y1,0.f,1.f,col,u1,v1};
+    queuedEmoteVerts.push_back(tl);
+    queuedEmoteVerts.push_back(tr);
+    queuedEmoteVerts.push_back(bl);
+    queuedEmoteVerts.push_back(tr);
+    queuedEmoteVerts.push_back(br);
+    queuedEmoteVerts.push_back(bl);
+    return true;
+}
 int __fastcall HookChatBoard(void* self,void*,int a2) {
     if(!requested.load() || native.load() || fault.load() || gameState.load()!=InGameState || ChatNativeOverride())
         return originalChatBoard(self,a2);
@@ -3382,7 +3404,10 @@ int __fastcall HookChatBoard(void* self,void*,int a2) {
             originalChatRow(self,static_cast<uint16_t>(layout.first+i),layout.xLeft,textY,0xff);
         }
     }
-    __finally { drawChatEmotes=previous; }
+    __finally {
+        drawChatEmotes=previous;
+        if(!previous) FlushChatEmoteQuads();
+    }
     return 1;
 }
 int __fastcall HookChatRow(void* self,void*,uint16_t row,int x,int y,uint8_t alpha) {
@@ -3396,7 +3421,10 @@ int __fastcall HookChatRow(void* self,void*,uint16_t row,int x,int y,uint8_t alp
     drawChatEmotes=true;
     int result=0;
     __try { result=originalChatRow(self,row,x,y,alpha); }
-    __finally { drawChatEmotes=previous; }
+    __finally {
+        drawChatEmotes=previous;
+        if(!previous) FlushChatEmoteQuads();
+    }
     return result;
 }
 void LogEmoteProbe(const char* kind,int id,const char* token,size_t tokenLen,size_t lineLen) {
@@ -3498,6 +3526,7 @@ int __cdecl HookCharacterChatText(float* position,char* source,int argb,int flag
     }
     if(!begin)return original(position,source,argb,flags,scale);
     drawSegment(begin,length);
+    FlushChatEmoteQuads();
     return 1;
 }
 bool InstallChatEmotes() {

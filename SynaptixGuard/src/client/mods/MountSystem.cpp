@@ -5,6 +5,7 @@
 #include "protocol/MountItem455.h"
 #include "protocol/MountSystemProtocol.h"
 #include "core/Logger.h"
+#include "core/SafeRead.h"
 #include "MinHook.h"
 #include "addresses/Logic.h"
 #include "addresses/UI.h"
@@ -313,18 +314,18 @@ static bool IsMountItem(void *pObj)
         return false;
     __try
     {
-        if (IsBadReadPtr(pObj, 4))
+        if (SafeRead::IsBad(pObj, 4))
             return false;
 
         void *pCItem = nullptr;
-        if (*(unsigned int *)pObj == 0x00A9D00C && !IsBadReadPtr(pObj, 588))
+        if (*(unsigned int *)pObj == 0x00A9D00C && !SafeRead::IsBad(pObj, 588))
         {
             pCItem = fn_sub_41EEF0(pObj);
         }
         if (!pCItem)
             pCItem = pObj;
 
-        if (IsBadReadPtr(pCItem, 100))
+        if (SafeRead::IsBad(pCItem, 100))
             return false;
 
         unsigned int embeddedDesc = *(unsigned int *)((char *)pCItem + 92);
@@ -333,7 +334,7 @@ static bool IsMountItem(void *pObj)
 
         unsigned char kind = fn_sub_40FE40(pCItem);
         uintptr_t row = fn_sub_404B70(pCItem);
-        if (row && !IsBadReadPtr((void *)row, 80))
+        if (row && !SafeRead::IsBad((void *)row, 80))
         {
             unsigned int idx = *(unsigned int *)(row + 0);
             unsigned int clcode = *(unsigned int *)(row + 4);
@@ -1241,7 +1242,7 @@ static bool IsMountSkillObject(void *sfObj)
     if (!sfObj)
         return false;
     const uint32_t *record = *(const uint32_t **)((char *)sfObj + 16);
-    return record && !IsBadReadPtr(record, 8) &&
+    return record && !SafeRead::IsBad(record, 8) &&
            IsMountSkillIndex(record[0]) && record[1] == 0xAF1F2;
 }
 
@@ -1327,7 +1328,7 @@ static int __cdecl hk_sub_48F650()
     if (tblMgr)
     {
         void *row = fn_sub_5DC080(tblMgr, 0x0Du, 48);
-        if (row && !IsBadWritePtr(row, 148))
+        if (row && !SafeRead::IsBadWrite(row, 148))
         {
             *(uint8_t *)((char *)row + 144) = 3;
         }
@@ -1352,7 +1353,7 @@ static char __fastcall hk_sub_4664B0(void *thisPtr, void *edx)
     if (thisPtr)
     {
         uintptr_t pRec = *(uintptr_t *)((char *)thisPtr + 16); // this[4] = CRecord_Skill*
-        if (pRec && !IsBadReadPtr((void *)pRec, 148))
+        if (pRec && !SafeRead::IsBad((void *)pRec, 148))
         {
             unsigned int skillIdx = *(unsigned int *)pRec;
             if (skillIdx == 48 || IsMountSkillIndex(skillIdx))
@@ -1739,7 +1740,7 @@ static void SpawnMountEquipObj(void *pCItem)
     // Mount items reside in EDF Table 8 (CloakItem_fld). fn_sub_40FE40 returns KindClt (6 = Shield), not EDF Table ID!
     unsigned char tableCode = 8;
     uintptr_t row = fn_sub_404B70(pCItem);
-    if (!row || IsBadReadPtr((void *)row, 80))
+    if (!row || SafeRead::IsBad((void *)row, 80))
     {
         DestroyMountEquipObj();
         return;
@@ -2093,11 +2094,11 @@ static int __fastcall hk_sub_46E260(void *thisPtr, void *edx, unsigned char a2, 
     // In sub_46E260 (line 191344), sub_46E4C0(thisPtr) is not set yet; it looks up the EDF row via sub_5DC080
     void *tblMgr = *(void **)0x027BB9D4;
     void *row = tblMgr ? fn_sub_5DC080(tblMgr, a2, a3 & 0xFFFFFFFu) : nullptr;
-    if (row && !IsBadReadPtr(row, 80))
+    if (row && !SafeRead::IsBad(row, 80))
     {
         unsigned int *pModel = (unsigned int *)((char *)row + 72);
         unsigned int origModel = *pModel;
-        if (IsMountDescriptor(origModel) && !IsBadWritePtr(pModel, 4))
+        if (IsMountDescriptor(origModel) && !SafeRead::IsBadWrite(pModel, 4))
         {
             unsigned int raceSex = (a3 & 0xF0000000u) >> 28;
             if (raceSex > 4)
@@ -2118,11 +2119,11 @@ static int __fastcall hk_sub_46E260(void *thisPtr, void *edx, unsigned char a2, 
 static int __fastcall hk_sub_46F9B0(void *thisPtr, void *edx, int a2)
 {
     void *row = fn_sub_46E4C0(thisPtr);
-    if (row && !IsBadReadPtr(row, 80))
+    if (row && !SafeRead::IsBad(row, 80))
     {
         unsigned int *pModel = (unsigned int *)((char *)row + 72);
         unsigned int origModel = *pModel;
-        if (IsMountDescriptor(origModel) && !IsBadWritePtr(pModel, 4))
+        if (IsMountDescriptor(origModel) && !SafeRead::IsBadWrite(pModel, 4))
         {
             unsigned int raceSex = *((unsigned char *)thisPtr + 592);
             if (raceSex > 4)
@@ -2143,11 +2144,11 @@ static int __fastcall hk_sub_46F9B0(void *thisPtr, void *edx, int a2)
 static void __fastcall hk_sub_46F690(void *thisPtr, void *edx, int a2)
 {
     void *row = fn_sub_46E4C0(thisPtr);
-    if (row && !IsBadReadPtr(row, 80))
+    if (row && !SafeRead::IsBad(row, 80))
     {
         unsigned int *pModel = (unsigned int *)((char *)row + 72);
         unsigned int origModel = *pModel;
-        if (IsMountDescriptor(origModel) && !IsBadWritePtr(pModel, 4))
+        if (IsMountDescriptor(origModel) && !SafeRead::IsBadWrite(pModel, 4))
         {
             unsigned int raceSex = *((unsigned char *)thisPtr + 592);
             if (raceSex > 4)

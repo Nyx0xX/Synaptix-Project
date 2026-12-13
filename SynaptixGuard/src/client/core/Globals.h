@@ -14,6 +14,7 @@
 
 // Windows SECOND
 #include <windows.h>
+#include <atomic>
 
 // Config (from server packet 0xFFFD)
 extern bool g_bConfigShowButton;
@@ -35,7 +36,7 @@ extern bool g_bEnableLog;
 extern char g_SessionToken[64];
 
 // Network State
-extern SOCKET g_GameSocket;
+extern std::atomic<SOCKET> g_GameSocket;
 extern bool g_bHookVerified;
 extern bool g_bInitialized;
 

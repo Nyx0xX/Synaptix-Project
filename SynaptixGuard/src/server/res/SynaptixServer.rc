@@ -1,0 +1,3 @@
+#include "resource.h"
+
+IDI_ZONESERVER_ICON ICON "zoneserver_icon.ico"

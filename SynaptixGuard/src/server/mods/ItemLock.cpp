@@ -537,6 +537,8 @@ static std::unordered_map<uint32_t, uint64_t> g_LastLoadRetryTick;
 static std::unordered_map<unsigned int, uint32_t> g_ClientToSerial;
 // Queued charSerial notifications from TimerWorker, drained strictly on CMainThread
 static std::vector<uint32_t> g_PendingNotifyChars;
+static std::unordered_set<uint32_t> g_PendingAsyncWriteChars;
+static AsyncResultQueue g_AsyncWriteResults;
 static std::recursive_mutex g_LockMutex;
 
 static std::atomic<bool> g_TimerRunning(false);
@@ -759,6 +761,148 @@ struct DbStatement {
         return SQL_SUCCEEDED(ret) && ind != SQL_NULL_DATA;
     }
 };
+
+struct WorkerStatement {
+    SQLHSTMT handle             = SQL_NULL_HSTMT;
+    bool     resetConnOnDestroy = false;
+
+    explicit WorkerStatement(SQLHDBC conn) {
+        if (conn != SQL_NULL_HDBC) {
+            if (SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, conn, &handle))) {
+                SQLSetStmtAttr(handle, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)5, 0);
+            } else {
+                LogOdbcError(SQL_HANDLE_DBC, conn, "AsyncAllocStmt");
+                handle = SQL_NULL_HSTMT;
+            }
+        }
+    }
+
+    ~WorkerStatement() {
+        if (handle != SQL_NULL_HSTMT) {
+            SQLFreeHandle(SQL_HANDLE_STMT, handle);
+            handle = SQL_NULL_HSTMT;
+        }
+        if (resetConnOnDestroy) {
+            SynaptixCore::ResetAsyncDbConnection();
+        }
+    }
+
+    bool HasDiagnosticError(const char* context) {
+        if (handle == SQL_NULL_HSTMT) return true;
+        SQLCHAR state[8] = {0};
+        SQLCHAR msg[512] = {0};
+        SQLINTEGER native = 0;
+        SQLSMALLINT msgLen = 0;
+        bool hasErr = false;
+        for (SQLSMALLINT i = 1; ; ++i) {
+            SQLRETURN r = SQLGetDiagRecA(SQL_HANDLE_STMT, handle, i, state, &native, msg, sizeof(msg), &msgLen);
+            if (r == SQL_NO_DATA) break;
+            if (!SQL_SUCCEEDED(r)) return true;
+            if ((strcmp(reinterpret_cast<const char*>(state), "01000") == 0 && native == 0) ||
+                strcmp(reinterpret_cast<const char*>(state), "01003") == 0) {
+                continue;
+            }
+            char buf[640];
+            sprintf_s(buf, "[ItemLock::Async] ODBC %s: SQLSTATE=%s native=%ld: %s", context,
+                      reinterpret_cast<const char*>(state), (long)native, reinterpret_cast<const char*>(msg));
+            SynaptixLog(buf);
+            if (strncmp(reinterpret_cast<const char*>(state), "08", 2) == 0) {
+                resetConnOnDestroy = true;
+            }
+            hasErr = true;
+        }
+        return hasErr;
+    }
+
+    bool ExecAll(const std::string& sql, bool allowNoData = true) {
+        if (handle == SQL_NULL_HSTMT) return false;
+        SQLRETURN ret = SQLExecDirectA(handle, reinterpret_cast<SQLCHAR*>(const_cast<char*>(sql.c_str())), SQL_NTS);
+        bool diagErr = (ret != SQL_SUCCESS) && HasDiagnosticError("Exec");
+        if (ret == SQL_NO_DATA) {
+            if (!allowNoData || diagErr) return false;
+        } else if (!SQL_SUCCEEDED(ret) || diagErr) {
+            return false;
+        }
+        for (;;) {
+            SQLRETURN more = SQLMoreResults(handle);
+            if (more == SQL_NO_DATA) return true;
+            bool moreErr = (more != SQL_SUCCESS) && HasDiagnosticError("MoreResults");
+            if (!SQL_SUCCEEDED(more) || moreErr) return false;
+        }
+    }
+};
+
+static bool DbSaveLockOnConn(SQLHDBC conn, uint32_t charSerial, const AsyncLockRecord& rec) {
+    WorkerStatement stmt(conn);
+    if (stmt.handle == SQL_NULL_HSTMT) return false;
+
+    const int32_t sChar = static_cast<int32_t>(charSerial);
+    const int64_t sKey  = static_cast<int64_t>(rec.itemKey);
+    std::ostringstream sql;
+    sql << "SET XACT_ABORT ON; BEGIN TRANSACTION; ";
+    if (rec.itemKey != 0) {
+        sql << "DELETE FROM dbo.tbl_Synaptix_DB_ModItemLock "
+               "WHERE CharSerial=" << sChar
+            << " AND ItemKey=" << sKey
+            << " AND NOT (StorageType=" << (int)rec.storageType
+            << " AND SlotIndex=" << (int)rec.slotIndex << "); ";
+    }
+    sql << "EXEC dbo.sp_Synaptix_DB_ModItemLock_Set "
+        << sChar << ","
+        << (int)rec.storageType << ","
+        << (int)rec.slotIndex << ","
+        << sKey << ","
+        << (int)rec.lockState << ","
+        << rec.unlockEpoch << "; COMMIT TRANSACTION;";
+
+    bool ok = stmt.ExecAll(sql.str(), true);
+    if (!ok) {
+        SynaptixLog("[ItemLock] Async DbSaveLock FAILED!");
+    } else {
+        LogOp("[ItemLock] Async DbSaveLock: charSerial=%u, storage=%u, slot=%u, uid=%llu, state=%u",
+              charSerial, (unsigned)rec.storageType, (unsigned)rec.slotIndex,
+              (unsigned long long)rec.itemKey, (unsigned)rec.lockState);
+    }
+    return ok;
+}
+
+static bool DbRemoveLockByKeyOnConn(SQLHDBC conn, uint32_t charSerial, uint64_t itemKey, uint8_t storageType, uint8_t slotIndex) {
+    WorkerStatement stmt(conn);
+    if (stmt.handle == SQL_NULL_HSTMT) return false;
+
+    std::ostringstream sql;
+    sql << "DELETE FROM dbo.tbl_Synaptix_DB_ModItemLock WHERE CharSerial="
+        << static_cast<int32_t>(charSerial) << " AND (";
+    if (itemKey != 0) {
+        sql << "ItemKey=" << static_cast<int64_t>(itemKey) << " OR ";
+    }
+    sql << "(StorageType=" << (int)storageType << " AND SlotIndex=" << (int)slotIndex << "));";
+
+    bool ok = stmt.ExecAll(sql.str(), true);
+    if (!ok) {
+        SynaptixLog("[ItemLock] Async DbRemoveLockByKey FAILED!");
+    } else {
+        LogOp("[ItemLock] Async DbRemoveLockByKey: charSerial=%u, uid=%llu, slot=(%u,%u)",
+              charSerial, (unsigned long long)itemKey, (unsigned)storageType, (unsigned)slotIndex);
+    }
+    return ok;
+}
+
+static bool DbRemoveExpiredUnlockOnConn(SQLHDBC conn, uint32_t charSerial, uint64_t itemKey, uint8_t storageType, uint8_t slotIndex, int64_t nowUtc) {
+    WorkerStatement stmt(conn);
+    if (stmt.handle == SQL_NULL_HSTMT) return false;
+
+    std::ostringstream sql;
+    sql << "DELETE FROM dbo.tbl_Synaptix_DB_ModItemLock WHERE CharSerial="
+        << static_cast<int32_t>(charSerial)
+        << " AND LockState=2 AND UnlockEpoch<=" << nowUtc << " AND (";
+    if (itemKey != 0) {
+        sql << "ItemKey=" << static_cast<int64_t>(itemKey) << " OR ";
+    }
+    sql << "(StorageType=" << (int)storageType << " AND SlotIndex=" << (int)slotIndex << "));";
+
+    return stmt.ExecAll(sql.str(), true);
+}
 
 // ── Database Operations (signed INT/BIGINT casts matching SQL schema) ─────────
 static bool DbLoadPlayerLocks(uint32_t charSerial, std::vector<LockRecord>& outRecords) {
@@ -2003,14 +2147,90 @@ void OnPlayerNetClose(void* pPlayer) {
     }
 }
 
-// Drain expired-unlock notifications strictly on CMainThread (IL-C04)
+// Drain async [85, 17] DB write completions & expired-unlock notifications strictly on CMainThread (IL-C04 / ZS.2)
 void OnMainLoopTick() {
+    if (!IsEnabled()) {
+        g_AsyncWriteResults.Clear();
+        return;
+    }
+
+    // 1. Drain completed async [85, 17] DB operations every tick (zero 200ms latency)
+    if (!g_AsyncWriteResults.Empty()) {
+        std::vector<AsyncDbResult> completed;
+        completed.reserve(32);
+        g_AsyncWriteResults.Drain(completed, 128);
+        for (const auto& res : completed) {
+            bool notifyClient = false;
+            {
+                std::lock_guard<std::recursive_mutex> lock(g_LockMutex);
+                g_PendingAsyncWriteChars.erase(res.charSerial);
+
+                auto itStatus = g_LoadStatus.find(res.charSerial);
+                auto itMap    = g_ClientToSerial.find(res.clientIndex);
+                bool stillMapped = (itStatus != g_LoadStatus.end() &&
+                                    itStatus->second == LoadStatus::Loaded &&
+                                    itMap != g_ClientToSerial.end() &&
+                                    itMap->second == res.charSerial);
+                if (stillMapped) {
+                    notifyClient = true;
+                    if (res.dbOk) {
+                        auto& records = g_PlayerLocks[res.charSerial];
+                        if (res.op == AsyncOpKind::SaveLock) {
+                            auto itRec = std::find_if(records.begin(), records.end(), [&](const LockRecord& r) {
+                                return (res.record.itemKey != 0 && r.itemKey == res.record.itemKey) ||
+                                       (r.storageType == res.record.storageType && r.slotIndex == res.record.slotIndex);
+                            });
+                            LockRecord applied{};
+                            applied.storageType = res.record.storageType;
+                            applied.slotIndex   = res.record.slotIndex;
+                            applied.itemKey     = res.record.itemKey;
+                            applied.liveSerial  = res.record.liveSerial;
+                            applied.lockState   = res.record.lockState;
+                            applied.unlockEpoch = res.record.unlockEpoch;
+                            if (itRec != records.end()) {
+                                *itRec = applied;
+                            } else if (res.isNewInsert) {
+                                records.push_back(applied);
+                            }
+                        } else if (res.op == AsyncOpKind::RemoveLockByKey) {
+                            records.erase(std::remove_if(records.begin(), records.end(), [&](const LockRecord& r) {
+                                if (res.record.itemKey != 0) {
+                                    return r.itemKey == res.record.itemKey ||
+                                           (r.storageType == res.record.storageType && r.slotIndex == res.record.slotIndex);
+                                }
+                                return r.storageType == res.record.storageType && r.slotIndex == res.record.slotIndex;
+                            }), records.end());
+                        } else if (res.op == AsyncOpKind::RemoveExpiredUnlock) {
+                            records.erase(std::remove_if(records.begin(), records.end(), [&](const LockRecord& r) {
+                                return r.lockState == (uint8_t)ItemLockProtocol::LockState::Unlocking &&
+                                       r.unlockEpoch <= res.nowUtc;
+                            }), records.end());
+                            uintptr_t pPlr = ResolvePlayerPtr(res.clientIndex);
+                            if (pPlr && *(const uint32_t*)(pPlr + kCPlayerObjSerialOffset) == res.charSerial) {
+                                ReconcileLocksLocked(pPlr, res.charSerial, records, false, true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (notifyClient) {
+                uintptr_t pPlayer = ResolvePlayerPtr(res.clientIndex);
+                if (pPlayer && *(const uint32_t*)(pPlayer + kCPlayerObjSerialOffset) == res.charSerial) {
+                    if (!res.dbOk) {
+                        SendErrorNotify(res.clientIndex, 4380);
+                    }
+                    SendStateNotify(res.clientIndex, res.charSerial);
+                }
+            }
+        }
+    }
+
+    // 2. Rate-limited drain for background TimerWorker expired-unlock notifications
     static uint64_t s_lastDrainMs = 0;
     uint64_t nowMs = GetTickCount64();
     if (nowMs - s_lastDrainMs < 200) return;
     s_lastDrainMs = nowMs;
-
-    if (!IsEnabled()) return;
 
     std::vector<uint32_t> pendingChars;
     {
@@ -2127,9 +2347,6 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
     if (!pMsgHeader) return false;
 
     try {
-        // Drain any expired unlock notifications on CMainThread
-        OnMainLoopTick();
-
         const auto* hdr = reinterpret_cast<const WireMsgHeader*>(pMsgHeader);
         if (hdr->m_wSize < sizeof(WireMsgHeader)) return false;
 
@@ -2258,6 +2475,9 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
 
             if (subOp == ItemLockProtocol::SubOpcode::C2S_QueryStateReq) {
                 bool cacheLoaded = false;
+                bool pendingWrite = false;
+                std::vector<AsyncLockRecord> expiredToDelete;
+                int64_t nowUtc = (int64_t)time(nullptr);
                 {
                     std::lock_guard<std::recursive_mutex> lock(g_LockMutex);
                     auto itStatus = g_LoadStatus.find(charSerial);
@@ -2265,22 +2485,59 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
                     if (itStatus != g_LoadStatus.end() && itStatus->second == LoadStatus::Loaded &&
                         itCache != g_PlayerLocks.end() && g_ClientToSerial[n] == charSerial) {
                         cacheLoaded = true;
-                        int64_t nowUtc = (int64_t)time(nullptr);
-                        auto& records = itCache->second;
-                        for (auto it = records.begin(); it != records.end(); ) {
-                            if (it->lockState == (uint8_t)ItemLockProtocol::LockState::Unlocking &&
-                                it->unlockEpoch <= nowUtc &&
-                                DbRemoveExpiredUnlock(charSerial, it->itemKey, it->storageType, it->slotIndex, nowUtc)) {
-                                it = records.erase(it);
+                        if (g_PendingAsyncWriteChars.count(charSerial) != 0) {
+                            pendingWrite = true;
+                        } else {
+                            auto& records = itCache->second;
+                            for (const auto& rec : records) {
+                                if (rec.lockState == (uint8_t)ItemLockProtocol::LockState::Unlocking &&
+                                    rec.unlockEpoch <= nowUtc) {
+                                    AsyncLockRecord ar{};
+                                    ar.storageType = rec.storageType;
+                                    ar.slotIndex   = rec.slotIndex;
+                                    ar.itemKey     = rec.itemKey;
+                                    ar.liveSerial  = rec.liveSerial;
+                                    ar.lockState   = rec.lockState;
+                                    ar.unlockEpoch = rec.unlockEpoch;
+                                    expiredToDelete.push_back(ar);
+                                }
+                            }
+                            if (expiredToDelete.empty()) {
+                                ReconcileLocksLocked(pPlayer, charSerial, records, false, true);
                             } else {
-                                ++it;
+                                g_PendingAsyncWriteChars.insert(charSerial);
                             }
                         }
-                        ReconcileLocksLocked(pPlayer, charSerial, records, false, true);
                     }
                 }
                 if (!cacheLoaded) {
                     OnPlayerEnterWorld(n, charSerial);
+                } else if (!expiredToDelete.empty() && !pendingWrite) {
+                    bool queued = SynaptixCore::SubmitAsyncDbTask(
+                        [n, charSerial, nowUtc, expired = std::move(expiredToDelete)](void* rawHdbc) {
+                            SQLHDBC conn = static_cast<SQLHDBC>(rawHdbc);
+                            bool allOk = (conn != SQL_NULL_HDBC);
+                            if (allOk) {
+                                for (const auto& ex : expired) {
+                                    if (!DbRemoveExpiredUnlockOnConn(conn, charSerial, ex.itemKey, ex.storageType, ex.slotIndex, nowUtc)) {
+                                        allOk = false;
+                                    }
+                                }
+                            }
+                            AsyncDbResult res{};
+                            res.op          = AsyncOpKind::RemoveExpiredUnlock;
+                            res.clientIndex = n;
+                            res.charSerial  = charSerial;
+                            res.dbOk        = allOk;
+                            res.nowUtc      = nowUtc;
+                            g_AsyncWriteResults.TryPush(res);
+                        });
+                    if (!queued) {
+                        std::lock_guard<std::recursive_mutex> lock(g_LockMutex);
+                        g_PendingAsyncWriteChars.erase(charSerial);
+                        SynaptixLog("[ItemLock] Async DB queue overflow on C2S_QueryStateReq.");
+                        SendStateNotify(n, charSerial);
+                    }
                 } else {
                     SendStateNotify(n, charSerial);
                 }
@@ -2319,6 +2576,11 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
             ResolveClientTargetSlot(pPlayer, charSerial, req, targetStorage, targetSlot, resolvedLive, hasResolvedLive);
 
             std::lock_guard<std::recursive_mutex> lock(g_LockMutex);
+            if (g_PendingAsyncWriteChars.count(charSerial) != 0) {
+                SendErrorNotify(n, 4380);
+                SendStateNotify(n, charSerial);
+                return true;
+            }
             auto& records = g_PlayerLocks[charSerial];
 
             if (subOp == ItemLockProtocol::SubOpcode::C2S_LockReq) {
@@ -2351,34 +2613,35 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
                     });
                 }
 
-                if (itExisting != records.end()) {
-                    LockRecord updated = *itExisting;
-                    updated.storageType = targetStorage;
-                    updated.slotIndex   = targetSlot;
-                    updated.itemKey     = resolvedLive.lnUID;
-                    updated.liveSerial  = resolvedLive.wSerial;
-                    updated.lockState   = (uint8_t)ItemLockProtocol::LockState::Locked;
-                    updated.unlockEpoch = 0;
-                    if (DbSaveLock(charSerial, updated)) {
-                        *itExisting = updated;
-                    } else {
-                        SendErrorNotify(n, 4380);
-                    }
-                } else {
-                    LockRecord rec{};
-                    rec.storageType = targetStorage;
-                    rec.slotIndex   = targetSlot;
-                    rec.itemKey     = resolvedLive.lnUID;
-                    rec.liveSerial  = resolvedLive.wSerial;
-                    rec.lockState   = (uint8_t)ItemLockProtocol::LockState::Locked;
-                    rec.unlockEpoch = 0;
-                    if (DbSaveLock(charSerial, rec)) {
-                        records.push_back(rec);
-                    } else {
-                        SendErrorNotify(n, 4380);
-                    }
+                AsyncLockRecord targetRec{};
+                targetRec.storageType = targetStorage;
+                targetRec.slotIndex   = targetSlot;
+                targetRec.itemKey     = resolvedLive.lnUID;
+                targetRec.liveSerial  = resolvedLive.wSerial;
+                targetRec.lockState   = (uint8_t)ItemLockProtocol::LockState::Locked;
+                targetRec.unlockEpoch = 0;
+                const bool isNewInsert = (itExisting == records.end());
+
+                g_PendingAsyncWriteChars.insert(charSerial);
+                bool queued = SynaptixCore::SubmitAsyncDbTask(
+                    [n, charSerial, isNewInsert, targetRec](void* rawHdbc) {
+                        SQLHDBC conn = static_cast<SQLHDBC>(rawHdbc);
+                        bool ok = (conn != SQL_NULL_HDBC) && DbSaveLockOnConn(conn, charSerial, targetRec);
+                        AsyncDbResult res{};
+                        res.op          = AsyncOpKind::SaveLock;
+                        res.clientIndex = n;
+                        res.charSerial  = charSerial;
+                        res.dbOk        = ok;
+                        res.isNewInsert = isNewInsert;
+                        res.record      = targetRec;
+                        g_AsyncWriteResults.TryPush(res);
+                    });
+                if (!queued) {
+                    g_PendingAsyncWriteChars.erase(charSerial);
+                    SynaptixLog("[ItemLock] Async DB queue overflow on C2S_LockReq.");
+                    SendErrorNotify(n, 4380);
+                    SendStateNotify(n, charSerial);
                 }
-                SendStateNotify(n, charSerial);
             }
             else if (subOp == ItemLockProtocol::SubOpcode::C2S_UnlockReq ||
                      subOp == ItemLockProtocol::SubOpcode::C2S_CancelUnlockReq) {
@@ -2405,25 +2668,61 @@ bool OnClientPacket(unsigned int n, const void* pMsgHeader, void* pMsg) {
                     return true;
                 }
 
+                AsyncLockRecord targetRec{};
+                targetRec.storageType = it->storageType;
+                targetRec.slotIndex   = it->slotIndex;
+                targetRec.itemKey     = it->itemKey;
+                targetRec.liveSerial  = it->liveSerial;
+
                 if (!isCancel && delaySec == 0) {
-                    if (DbRemoveLockByKey(charSerial, it->itemKey, it->storageType, it->slotIndex)) {
-                        records.erase(it);
-                    } else {
+                    g_PendingAsyncWriteChars.insert(charSerial);
+                    bool queued = SynaptixCore::SubmitAsyncDbTask(
+                        [n, charSerial, targetRec](void* rawHdbc) {
+                            SQLHDBC conn = static_cast<SQLHDBC>(rawHdbc);
+                            bool ok = (conn != SQL_NULL_HDBC) &&
+                                      DbRemoveLockByKeyOnConn(conn, charSerial, targetRec.itemKey,
+                                                              targetRec.storageType, targetRec.slotIndex);
+                            AsyncDbResult res{};
+                            res.op          = AsyncOpKind::RemoveLockByKey;
+                            res.clientIndex = n;
+                            res.charSerial  = charSerial;
+                            res.dbOk        = ok;
+                            res.record      = targetRec;
+                            g_AsyncWriteResults.TryPush(res);
+                        });
+                    if (!queued) {
+                        g_PendingAsyncWriteChars.erase(charSerial);
+                        SynaptixLog("[ItemLock] Async DB queue overflow on C2S_UnlockReq (immediate).");
                         SendErrorNotify(n, 4380);
+                        SendStateNotify(n, charSerial);
                     }
                 } else {
-                    LockRecord updated = *it;
-                    updated.lockState = isCancel
+                    targetRec.lockState = isCancel
                         ? (uint8_t)ItemLockProtocol::LockState::Locked
                         : (uint8_t)ItemLockProtocol::LockState::Unlocking;
-                    updated.unlockEpoch = isCancel ? 0 : (nowUtc + delaySec);
-                    if (DbSaveLock(charSerial, updated)) {
-                        *it = updated;
-                    } else {
+                    targetRec.unlockEpoch = isCancel ? 0 : (nowUtc + delaySec);
+
+                    g_PendingAsyncWriteChars.insert(charSerial);
+                    bool queued = SynaptixCore::SubmitAsyncDbTask(
+                        [n, charSerial, targetRec](void* rawHdbc) {
+                            SQLHDBC conn = static_cast<SQLHDBC>(rawHdbc);
+                            bool ok = (conn != SQL_NULL_HDBC) && DbSaveLockOnConn(conn, charSerial, targetRec);
+                            AsyncDbResult res{};
+                            res.op          = AsyncOpKind::SaveLock;
+                            res.clientIndex = n;
+                            res.charSerial  = charSerial;
+                            res.dbOk        = ok;
+                            res.isNewInsert = false;
+                            res.record      = targetRec;
+                            g_AsyncWriteResults.TryPush(res);
+                        });
+                    if (!queued) {
+                        g_PendingAsyncWriteChars.erase(charSerial);
+                        SynaptixLog("[ItemLock] Async DB queue overflow on C2S_UnlockReq/Cancel.");
                         SendErrorNotify(n, 4380);
+                        SendStateNotify(n, charSerial);
                     }
                 }
-                SendStateNotify(n, charSerial);
             }
 
             return true; // Handled

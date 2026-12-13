@@ -16,7 +16,7 @@ bool g_bEnableMapLimitPatch = true;
 bool g_bEnableLog = true;
 
 // Network
-SOCKET g_GameSocket = INVALID_SOCKET;
+std::atomic<SOCKET> g_GameSocket{ INVALID_SOCKET };
 bool g_bHookVerified = false;
 
 // System

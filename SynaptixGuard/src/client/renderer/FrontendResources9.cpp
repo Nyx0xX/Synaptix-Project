@@ -194,6 +194,7 @@ HRESULT STDMETHODCALLTYPE FrontendSurface9::LockRect(D3DLOCKED_RECT* pLockedRect
         pSub = &sub;
     }
     const bool readOnly = (Flags & D3DLOCK_READONLY) != 0;
+    tracker_->backend->DrainForResourceAccess();
     void* bits = nullptr;
     uint32_t pitch = 0;
     if (!surface_->Lock(tracker_->backend->Context(), pSub, readOnly, bits, pitch)) {
@@ -207,6 +208,7 @@ HRESULT STDMETHODCALLTYPE FrontendSurface9::LockRect(D3DLOCKED_RECT* pLockedRect
 HRESULT STDMETHODCALLTYPE FrontendSurface9::UnlockRect() {
     if (!surface_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     tracker_->backend->FlushPendingBatch();
     surface_->Unlock(tracker_->backend->Context());
     return D3D_OK;
@@ -340,6 +342,9 @@ HRESULT STDMETHODCALLTYPE FrontendTexture9::LockRect(UINT Level, D3DLOCKED_RECT*
     uint32_t pitch = 0;
     const bool discard = (Flags & D3DLOCK_DISCARD) != 0;
     const bool readOnly = (Flags & D3DLOCK_READONLY) != 0;
+    if (tracker_ && tracker_->backend) {
+        tracker_->backend->DrainForResourceAccess();
+    }
     if (!texture_->LockLevel(Level, pSub, discard, readOnly, bits, pitch)) {
         return D3DERR_INVALIDCALL;
     }
@@ -351,6 +356,7 @@ HRESULT STDMETHODCALLTYPE FrontendTexture9::LockRect(UINT Level, D3DLOCKED_RECT*
 HRESULT STDMETHODCALLTYPE FrontendTexture9::UnlockRect(UINT Level) {
     if (!texture_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     tracker_->backend->FlushPendingBatch();
     texture_->UnlockLevel(tracker_->backend->Context(), Level);
     return D3D_OK;
@@ -411,6 +417,7 @@ D3DRESOURCETYPE STDMETHODCALLTYPE FrontendVertexBuffer9::GetType() { return D3DR
 HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::Lock(UINT OffsetToLock, UINT SizeToLock, void** ppbData, DWORD Flags) {
     if (!ppbData || !buffer_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     BufferLockMode mode = BufferLockMode::ReadWrite;
     if (Flags & D3DLOCK_DISCARD) mode = BufferLockMode::WriteDiscard;
     else if (Flags & D3DLOCK_NOOVERWRITE) mode = BufferLockMode::WriteNoOverwrite;
@@ -423,6 +430,7 @@ HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::Lock(UINT OffsetToLock, UINT Si
 HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::Unlock() {
     if (!buffer_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     buffer_->Unlock(tracker_->backend->Context());
     return D3D_OK;
 }
@@ -491,6 +499,7 @@ D3DRESOURCETYPE STDMETHODCALLTYPE FrontendIndexBuffer9::GetType() { return D3DRT
 HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::Lock(UINT OffsetToLock, UINT SizeToLock, void** ppbData, DWORD Flags) {
     if (!ppbData || !buffer_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     BufferLockMode mode = BufferLockMode::ReadWrite;
     if (Flags & D3DLOCK_DISCARD) mode = BufferLockMode::WriteDiscard;
     else if (Flags & D3DLOCK_NOOVERWRITE) mode = BufferLockMode::WriteNoOverwrite;
@@ -503,6 +512,7 @@ HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::Lock(UINT OffsetToLock, UINT Siz
 HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::Unlock() {
     if (!buffer_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedResourceCycleTimer timer(tracker_, &D3D11Renderer::AddCpuCyclesLock);
+    tracker_->backend->DrainForResourceAccess();
     buffer_->Unlock(tracker_->backend->Context());
     return D3D_OK;
 }

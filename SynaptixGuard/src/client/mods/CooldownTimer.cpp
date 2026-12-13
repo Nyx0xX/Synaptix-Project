@@ -3,23 +3,11 @@
 #include "core/Logger.h"
 #include "hooks/D3D.h"
 #include "hooks/UI.h"
-#include "imgui.h"
+#include <algorithm>
 #include <cstdio>
-#include <d3d9.h>
-#include <unordered_map>
 
 namespace Mods {
 namespace CooldownTimer {
-
-// ── Slot data ──
-struct SlotStatus {
-  float fRemaining;
-  bool bActive;
-  DWORD dwLastUpdate;
-  float x, y, w, h;
-};
-
-static std::unordered_map<void *, SlotStatus> g_StatusMap;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // INIT — Subscribe ke UIHooks::SlotDraw
@@ -53,7 +41,12 @@ void Init() {
     int sh = *(int *)((char *)pThis + 16);
     if (sx < 1 || sy < 1 || sw < 1 || sh < 1)
       return;
-    if (sx > 3840 || sy > 2160)
+
+    const int vpW = Hooks::D3D::GetViewportWidth();
+    const int vpH = Hooks::D3D::GetViewportHeight();
+    const int maxW = (vpW > 0) ? (std::min)(7680, vpW) : 7680;
+    const int maxH = (vpH > 0) ? (std::min)(4320, vpH) : 4320;
+    if (sx > maxW || sy > maxH)
       return;
 
     // Format
@@ -92,29 +85,17 @@ void Init() {
     DrawText(cx, cy, buf, color, 0, 1.0f);
   });
 
-  // Clear cooldown data saat pindah map
+  // Reset map-loading flag cleanly on map transition
   Hooks::UI::MapChange::Subscribe([](int /*enterMap*/, int /*exitMap*/) {
-    g_StatusMap.clear();
     g_bMapLoading = true;
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// RENDERER — ImGui (safe, proven working)
-// ─────────────────────────────────────────────────────────────────────────────
 void OnEndScene() {
-  if (!g_bEnableCooldownTimer)
-    return;
-  auto *drawList = ImGui::GetBackgroundDrawList();
-  if (!drawList)
-    return;
-
-  DWORD now = GetTickCount();
-
-  // g_bMapLoading diset oleh MapChange hook (sub_4FA1A0)
-  // Auto-reset setelah 3 detik supaya Ping/FPS muncul kembali
+  // g_bMapLoading set by MapChange hook (sub_4FA1A0); auto-reset after 7s safety timeout
   static DWORD s_MapLoadTime = 0;
   if (g_bMapLoading) {
+    DWORD now = GetTickCount();
     if (s_MapLoadTime == 0)
       s_MapLoadTime = now;
     if (now - s_MapLoadTime > 7000) {
@@ -123,70 +104,6 @@ void OnEndScene() {
     }
   } else {
     s_MapLoadTime = 0;
-  }
-
-  // Clear semua data saat tidak in-game atau sedang loading
-  int *pState = (int *)0x00FEF950;
-  int curState = (pState && !SafeRead::IsBad(pState, 4)) ? *pState : 0;
-  if (curState != 20 || g_bMapLoading) {
-    if (!g_StatusMap.empty())
-      g_StatusMap.clear();
-    return;
-  }
-
-  for (auto it = g_StatusMap.begin(); it != g_StatusMap.end();) {
-    SlotStatus &st = it->second;
-
-    // Cleanup stale
-    if (now - st.dwLastUpdate > 2000) {
-      it = g_StatusMap.erase(it);
-      continue;
-    }
-
-    float v = st.fRemaining;
-    if (st.bActive && v > 0.05f) {
-
-      // Format
-      char buf[16];
-      if (v > 60.0f) {
-        sprintf_s(buf, "%dm", (int)(v / 60.0f) + 1); // "10m", "2m", "1m"
-      } else if (v > 5.0f) {
-        sprintf_s(buf, "%d", (int)v + 1); // "59", "18"
-      } else {
-        sprintf_s(buf, "%.1f", v); // "4.2", "0.8"
-      }
-
-      // Color: white > 10s | yellow 3-10s | red < 3s
-      ImU32 color;
-      if (v > 10.0f)
-        color = IM_COL32(255, 255, 255, 255);
-      else if (v > 3.0f)
-        color = IM_COL32(255, 220, 50, 255);
-      else
-        color = IM_COL32(255, 70, 70, 255);
-
-      // Font scale x1.1
-      ImFont *font = ImGui::GetFont();
-      float baseSize = ImGui::GetFontSize();
-      float scale = 1.1f;
-      float fontSize = baseSize * scale;
-
-      ImVec2 tsz = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, buf);
-      float tx = st.x + (st.w - tsz.x) * 0.5f;
-      float ty = st.y + (st.h - tsz.y) * 0.5f;
-
-      // Fake bold outline
-      drawList->AddText(font, fontSize, ImVec2(tx + 1, ty),
-                        IM_COL32(0, 0, 0, 200), buf);
-      drawList->AddText(font, fontSize, ImVec2(tx - 1, ty),
-                        IM_COL32(0, 0, 0, 200), buf);
-      drawList->AddText(font, fontSize, ImVec2(tx, ty + 1),
-                        IM_COL32(0, 0, 0, 200), buf);
-      drawList->AddText(font, fontSize, ImVec2(tx, ty - 1),
-                        IM_COL32(0, 0, 0, 200), buf);
-      drawList->AddText(font, fontSize, ImVec2(tx, ty), color, buf);
-    }
-    ++it;
   }
 }
 

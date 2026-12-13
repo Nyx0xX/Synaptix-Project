@@ -178,5 +178,6 @@
     <ClCompile Include="lua\UIConfig.cpp" />
     <ClInclude Include="lua\UIConfig.h" />
     <ClInclude Include="..\shared\protocol\UIConfigProtocol.h" />
+    <ResourceCompile Include="res\SynaptixServer.rc" />
   </ItemGroup>
 </Project>

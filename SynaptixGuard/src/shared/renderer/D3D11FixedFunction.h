@@ -68,6 +68,17 @@ public:
                             ID3DBlob** outBytecode,
                             std::string* outError = nullptr);
 
+    void PrewarmCommonPermutations();
+
+    // Persistent DXBC disk cache controls (Synaptix\Cache\ShaderCache_v1.bin by default)
+    static void SetDiskCachePath(const wchar_t* filePath);
+    static bool LoadDiskCache();
+    static bool FlushDiskCache();
+    static void ClearDiskCacheMemory();
+    static size_t DiskCacheEntryCount();
+    static uint64_t DiskCacheHits();
+    static uint64_t DiskCacheMisses();
+
     uint64_t ShaderCompileCount() const { return shaderCompileCount_; }
 
 private:

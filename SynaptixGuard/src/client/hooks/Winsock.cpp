@@ -2,13 +2,18 @@
 #include "hooks/Winsock.h"
 #include "core/Globals.h"
 #include "core/Logger.h"
+#include "core/SafeRead.h"
 #include "net/ModSyncClient.h"
 #include "mods/GameCredits.h"
 #include "mods/MountSystem.h"
 #include "MinHook.h"
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <cstdio>
+#include <deque>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 
@@ -68,10 +73,100 @@ struct SynaptixPacketHeader {
 void ProcessBuffer(SOCKET s, char *buf, int &len);
 
 // -------------------------------------------------------------
+// BDP TUNING & NON-BLOCKING GAME SEND QUEUE
+// -------------------------------------------------------------
+static std::mutex s_SendQueueMutex;
+static std::condition_variable s_SendQueueCv;
+static std::deque<std::vector<uint8_t>> s_SendQueue;
+static std::thread s_SendThread;
+static std::atomic<bool> s_SenderRunning{false};
+static std::atomic<bool> s_SenderStop{false};
+
+void ApplyClientSocketBdpTuning(SOCKET s) {
+  if (s == INVALID_SOCKET || s == 0 || s == static_cast<SOCKET>(-1))
+    return;
+  BOOL noDelay = TRUE;
+  ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY,
+               reinterpret_cast<const char *>(&noDelay), sizeof(noDelay));
+  int rcvBuf = 512 * 1024;
+  int sndBuf = 256 * 1024;
+  ::setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char *>(&rcvBuf),
+               sizeof(rcvBuf));
+  ::setsockopt(s, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char *>(&sndBuf),
+               sizeof(sndBuf));
+}
+
+static void GameSenderLoop() {
+  for (;;) {
+    std::vector<uint8_t> pkt;
+    {
+      std::unique_lock<std::mutex> lock(s_SendQueueMutex);
+      s_SendQueueCv.wait(lock, []() {
+        return s_SenderStop.load(std::memory_order_acquire) ||
+               !s_SendQueue.empty();
+      });
+      if (s_SenderStop.load(std::memory_order_acquire) && s_SendQueue.empty())
+        break;
+      pkt = std::move(s_SendQueue.front());
+      s_SendQueue.pop_front();
+    }
+    const SOCKET sock = g_GameSocket.load(std::memory_order_acquire);
+    if (sock != INVALID_SOCKET && sock != 0 &&
+        sock != static_cast<SOCKET>(-1) && !pkt.empty()) {
+      if (fpSend) {
+        fpSend(sock, reinterpret_cast<const char *>(pkt.data()),
+               static_cast<int>(pkt.size()), 0);
+      } else {
+        ::send(sock, reinterpret_cast<const char *>(pkt.data()),
+               static_cast<int>(pkt.size()), 0);
+      }
+    }
+  }
+}
+
+static void EnsureSenderThreadStarted() {
+  bool expected = false;
+  if (s_SenderRunning.compare_exchange_strong(expected, true,
+                                              std::memory_order_acq_rel)) {
+    s_SenderStop.store(false, std::memory_order_release);
+    s_SendThread = std::thread(GameSenderLoop);
+  }
+}
+
+bool EnqueueGameSend(const void *data, int len) {
+  if (!data || len <= 0 || len > 4096)
+    return false;
+  const SOCKET sock = g_GameSocket.load(std::memory_order_acquire);
+  if (sock == INVALID_SOCKET || sock == 0 || sock == static_cast<SOCKET>(-1))
+    return false;
+  EnsureSenderThreadStarted();
+  {
+    std::lock_guard<std::mutex> lock(s_SendQueueMutex);
+    if (s_SendQueue.size() >= 64)
+      s_SendQueue.pop_front();
+    const auto *bytes = static_cast<const uint8_t *>(data);
+    s_SendQueue.emplace_back(bytes, bytes + len);
+  }
+  s_SendQueueCv.notify_one();
+  return true;
+}
+
+void Shutdown(bool waitForThread) {
+  s_SenderStop.store(true, std::memory_order_release);
+  s_SendQueueCv.notify_all();
+  if (s_SendThread.joinable()) {
+    if (waitForThread)
+      s_SendThread.join();
+    else
+      s_SendThread.detach();
+  }
+  s_SenderRunning.store(false, std::memory_order_release);
+}
+
+// -------------------------------------------------------------
 // HELPERS
 // -------------------------------------------------------------
 
-// Helper to Process Buffer (Synaptix Tunnel Implementation)
 // Helper to Process Buffer (Synaptix Tunnel Implementation)
 void ProcessBuffer(SOCKET s, char *buf, int &len) {
   // SAFETY CHECK: Are we in Character Creation (State 16/17)?
@@ -79,7 +174,7 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
   // packets.
   bool bNativeMode = false;
   int *pGameState = (int *)0x00FEF950;
-  if (pGameState && !IsBadReadPtr(pGameState, 4)) {
+  if (pGameState && !SafeRead::IsBad(pGameState, 4)) {
     int state = *pGameState;
     if (state == 16 || state == 17) {
       bNativeMode = true;
@@ -97,6 +192,7 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
       bool bIsZone = (port >= 27000 && port <= 29000);
 
       if (bIsLogin || bIsZone) {
+        ApplyClientSocketBdpTuning(s);
         {
           std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
           if (std::find(g_AuthenticatedSockets.begin(),
@@ -107,13 +203,13 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
         }
 
         if (bIsZone)
-          g_GameSocket = s;
+          g_GameSocket.store(s, std::memory_order_release);
       }
     }
   }
 
   // Process Buffer (Valid Game Socket Only)
-  if (s != g_GameSocket)
+  if (s != g_GameSocket.load(std::memory_order_acquire))
     return;
 
   if (len < 8)
@@ -151,8 +247,9 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
         g_bHookVerified = true;
 
         // Update socket if matched (redundant with Smart Capture but safe)
-        if (g_GameSocket != s && g_GameSocket == INVALID_SOCKET)
-          g_GameSocket = s;
+        SOCKET expectedInvalid = INVALID_SOCKET;
+        g_GameSocket.compare_exchange_strong(expectedInvalid, s,
+                                             std::memory_order_acq_rel);
 
         // REMOVE IT
         int remaining = len - (i + 8);
@@ -183,18 +280,7 @@ int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
     // - Login Server: 10001
     // We STRICTLY exclude 80/443 (Web/CashShop) to avoid lag.
     if ((port >= 27000 && port <= 29000) || port == 10001) {
-
-      // Send Handshake Immediately (DISABLED)
-      /*
-      char pkt[8];
-      *(unsigned short *)pkt = 8;
-      *(unsigned short *)(pkt + 2) = 0xFFFE;
-      memcpy(pkt + 4, "NYX", 4);
-      if (fpSend)
-        fpSend(s, pkt, 8, 0); // Use original send
-      else
-        send(s, pkt, 8, 0);
-      */
+      ApplyClientSocketBdpTuning(s);
 
       {
         std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
@@ -208,7 +294,7 @@ int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
       // Only Capture "Zone" as the Main Game Socket (for Features like Credits)
       // Login Server (10001) is temporary and doesn't need features.
       if (port >= 27000 && port <= 29000) {
-        g_GameSocket = s;
+        g_GameSocket.store(s, std::memory_order_release);
         // Reset legacy flags if overwriting
         g_bHookVerified = false;
         g_bHandshakeSent = true;
@@ -220,32 +306,20 @@ int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
 }
 
 int WSAAPI HookedRecv(SOCKET s, char *buf, int len, int flags) {
-  // 1. Call Original Recv
-  int result = fpRecv(s, buf, len, flags);
+  constexpr int kMaxSwallowRetries = 16;
+  for (int attempt = 0; attempt < kMaxSwallowRetries; ++attempt) {
+    int result = fpRecv(s, buf, len, flags);
+    if (result <= 0)
+      return result;
 
-  // 2. If Error or Disconnect, return immediately
-  if (result <= 0)
-    return result;
-
-  // 3. Process Buffer & Swallow Custom Packets
-  int modifiedLen = result;
-
-  // ALWAYS call ProcessBuffer to allow Smart Capture to invoke
-  ProcessBuffer(s, buf, modifiedLen);
-
-  // 4. Return WSAEWOULDBLOCK if fully consumed
-  if (modifiedLen == 0) {
-    // RECURSIVE FETCH STRATEGY
-    // If we swallowed the packet, we must try to read AGAIN immediately.
-    // Why? Because if the OS signaled FD_READ, it expects us to read.
-    // If we return WOULDBLOCK without draining the real queue, we might
-    // stave off the next packet (e.g. Login Response) which is waiting.
-
-    // Core::Log("[NET] Packet Swallowed. Retrying Recv...");
-    return HookedRecv(s, buf, len, flags);
+    int modifiedLen = result;
+    ProcessBuffer(s, buf, modifiedLen);
+    if (modifiedLen > 0)
+      return modifiedLen;
   }
 
-  return modifiedLen;
+  WSASetLastError(WSAEWOULDBLOCK);
+  return SOCKET_ERROR;
 }
 
 int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
@@ -257,16 +331,7 @@ int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
     int port = ntohs(sin->sin_port);
 
     if ((port >= 27000 && port <= 29000) || port == 10001) {
-
-      // Send Handshake Immediately (DISABLED)
-      /*
-      char pkt[8];
-      *(unsigned short *)pkt = 8;
-      *(unsigned short *)(pkt + 2) = 0xFFFE;
-      memcpy(pkt + 4, "NYX", 4);
-      if (fpSend)
-        fpSend(s, pkt, 8, 0);
-      */
+      ApplyClientSocketBdpTuning(s);
 
       {
         std::lock_guard<std::mutex> lock(g_AuthSocketsMutex);
@@ -278,7 +343,7 @@ int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
       }
 
       if (port >= 27000 && port <= 29000) {
-        g_GameSocket = s;
+        g_GameSocket.store(s, std::memory_order_release);
       }
     }
   }
@@ -291,23 +356,23 @@ int WSAAPI HookedWSARecv(
     SOCKET s, LPWSABUF lpBuffers, DWORD dwBufferCount,
     LPDWORD lpNumberOfBytesRecvd, LPDWORD lpFlags, LPWSAOVERLAPPED lpOverlapped,
     LPWSAOVERLAPPED_COMPLETION_ROUTINE lpCompletionRoutine) {
+  constexpr int kMaxSwallowRetries = 16;
+  for (int attempt = 0; attempt < kMaxSwallowRetries; ++attempt) {
+    int result = fpWSARecv(s, lpBuffers, dwBufferCount, lpNumberOfBytesRecvd,
+                           lpFlags, lpOverlapped, lpCompletionRoutine);
+    if (result != 0 || !lpNumberOfBytesRecvd || *lpNumberOfBytesRecvd == 0)
+      return result;
 
-  // Call original
-  int result = fpWSARecv(s, lpBuffers, dwBufferCount, lpNumberOfBytesRecvd,
-                         lpFlags, lpOverlapped, lpCompletionRoutine);
-
-  // If completed synchronously
-  if (result == 0 && lpNumberOfBytesRecvd && *lpNumberOfBytesRecvd > 0) {
-    int totalBytes = *lpNumberOfBytesRecvd;
+    int totalBytes = static_cast<int>(*lpNumberOfBytesRecvd);
     int totalConsumed = 0;
 
-    for (DWORD i = 0; i < dwBufferCount; i++) {
+    for (DWORD i = 0; i < dwBufferCount; ++i) {
       if (totalBytes <= 0)
         break;
 
-      int bytesInThisBuf = (totalBytes < (int)lpBuffers[i].len)
+      int bytesInThisBuf = (totalBytes < static_cast<int>(lpBuffers[i].len))
                                ? totalBytes
-                               : (int)lpBuffers[i].len;
+                               : static_cast<int>(lpBuffers[i].len);
       if (bytesInThisBuf > 0) {
         int modifiedLen = bytesInThisBuf;
         ProcessBuffer(s, lpBuffers[i].buf, modifiedLen);
@@ -316,22 +381,22 @@ int WSAAPI HookedWSARecv(
       totalBytes -= bytesInThisBuf;
     }
 
-    if (totalConsumed > 0) {
-      *lpNumberOfBytesRecvd -= totalConsumed;
+    if (totalConsumed == 0)
+      return result;
 
-      // CRITICAL FIX: If we consumed everything, DO NOT return 0 (Closed
-      // Connection). We must retry the receive operation to get valid data for
-      // the game.
-      if (*lpNumberOfBytesRecvd == 0) {
-        // Recursive retry (swallows the packet completely from Game Engine
-        // perspective)
-        return HookedWSARecv(s, lpBuffers, dwBufferCount, lpNumberOfBytesRecvd,
-                             lpFlags, lpOverlapped, lpCompletionRoutine);
-      }
-    }
+    *lpNumberOfBytesRecvd -= static_cast<DWORD>(totalConsumed);
+    if (*lpNumberOfBytesRecvd > 0)
+      return result;
+
+    // Overlapped async completions cannot be retried synchronously in a loop.
+    if (lpOverlapped != nullptr)
+      return result;
   }
 
-  return result;
+  if (lpNumberOfBytesRecvd)
+    *lpNumberOfBytesRecvd = 0;
+  WSASetLastError(WSAEWOULDBLOCK);
+  return SOCKET_ERROR;
 }
 
 int WSAAPI HookedWSASend(
@@ -343,8 +408,8 @@ int WSAAPI HookedWSASend(
 }
 
 int WSAAPI HookedClosesocket(SOCKET s) {
-  if (s == g_GameSocket) {
-    g_GameSocket = INVALID_SOCKET;
+  if (s == g_GameSocket.load(std::memory_order_acquire)) {
+    g_GameSocket.store(INVALID_SOCKET, std::memory_order_release);
     g_bHookVerified = false;
   }
   // Remove from auth list

@@ -347,11 +347,17 @@ bool Submit(uintptr_t gauge, double now, int kind = 0) {
     data.Valid = true;
     data.DisplayPos = ImVec2(0.0f, 0.0f);
     data.DisplaySize = io.DisplaySize;
-    data.FramebufferScale = ImVec2(1.0f, 1.0f);
+    {
+        const int vpW = Hooks::D3D::GetViewportWidth();
+        const int vpH = Hooks::D3D::GetViewportHeight();
+        data.FramebufferScale = (vpW > 0 && vpH > 0 && io.DisplaySize.x > 0.f && io.DisplaySize.y > 0.f)
+            ? ImVec2(static_cast<float>(vpW) / io.DisplaySize.x, static_cast<float>(vpH) / io.DisplaySize.y)
+            : ImVec2(1.0f, 1.0f);
+    }
     data.Textures = nullptr;  // the atlas upload stays with the end-of-scene render
     data.AddDrawList(list);
     stats.vtx = static_cast<unsigned>(data.TotalVtxCount); stats.idx = static_cast<unsigned>(data.TotalIdxCount);
-    ImGui_ImplDX9_RenderDrawData(&data);
+    Hooks::D3D::RenderImGuiDrawData(&data);
     data.Clear();
     return true;
 }

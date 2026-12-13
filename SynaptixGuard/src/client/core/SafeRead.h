@@ -15,15 +15,16 @@
 // entirely. The host calls AdvanceFrame() from the EndScene hook, which also moves the generation clock.
 namespace SafeRead {
 
-constexpr ULONGLONG Lifetime = 2000;  // ms an answer is kept
-inline std::atomic<unsigned>& FrameEpoch() { static std::atomic<unsigned> value{1}; return value; }
+constexpr ULONGLONG Lifetime = 10000;  // ms an answer is kept (16 staggered slices of 625 ms)
+constexpr ULONGLONG EpochSliceMs = Lifetime / 16;
+inline std::atomic<unsigned>& FrameEpoch() { static std::atomic<unsigned> value{16}; return value; }
 inline std::atomic<uint64_t>& TotalQueries() { static std::atomic<uint64_t> value{0}; return value; }
 inline std::atomic<uint64_t>& TotalEvictions() { static std::atomic<uint64_t> value{0}; return value; }
 
 // Per-thread answers for the current frame. Unreadable regions are kept too: a probe of a stale pointer repeats every frame.
 struct Cache {
-    static constexpr size_t Slots = 4096;
-    static constexpr size_t PageBuckets = 16384;
+    static constexpr size_t Slots = 1024;
+    static constexpr size_t PageBuckets = 512;
     static constexpr size_t PageWays = 4;
     struct PageEntry {
         uintptr_t pageBase = 0;
@@ -48,7 +49,7 @@ inline Cache& ThreadCache() {
 inline void AdvanceFrame() {
     static std::atomic<ULONGLONG> generationStart{0};
     const ULONGLONG tick = GetTickCount64(), started = generationStart.load(std::memory_order_relaxed);
-    if (tick - started >= Lifetime) { generationStart.store(tick, std::memory_order_relaxed); FrameEpoch().fetch_add(1, std::memory_order_relaxed); }
+    if (tick - started >= EpochSliceMs) { generationStart.store(tick, std::memory_order_relaxed); FrameEpoch().fetch_add(1, std::memory_order_relaxed); }
     Cache& cache = ThreadCache();
     if (++cache.advances < 1800) return;
     // [Aether] Disabled noisy periodic [SafeRead] diagnostic log that spams ZoneServer console.
@@ -92,18 +93,21 @@ inline size_t Room(uintptr_t address) {
     const unsigned now = FrameEpoch().load(std::memory_order_relaxed);
     const uintptr_t page = address & ~uintptr_t(0xFFF);
     const size_t bucket = static_cast<size_t>(((address >> 12) * 2654435761u) & (Cache::PageBuckets - 1));
+    // Stagger bucket invalidation across 16 sub-epochs so only 1/16th of buckets expire per 625 ms slice.
+    const unsigned bucketEpoch = (now + (static_cast<unsigned>(bucket) & 15u)) >> 4;
     Cache::PageEntry* ways = cache.pages[bucket];
     for (size_t w = 0; w < Cache::PageWays; ++w) {
-        if (ways[w].epoch == now && ways[w].pageBase == page)
+        if (ways[w].epoch == bucketEpoch && ways[w].pageBase == page)
             return ways[w].readable ? (ways[w].regionEnd - address) : 0;
     }
-    if (cache.seen != now) { cache.seen = now; cache.used = 0; cache.next = 0; cache.last = 0; }
+    const unsigned majorEpoch = now >> 4;
+    if (cache.seen != majorEpoch) { cache.seen = majorEpoch; cache.used = 0; cache.next = 0; cache.last = 0; }
     auto storePage = [&](uintptr_t regionLow, size_t regionSize, bool ok) {
         const size_t w = cache.nextWay[bucket] & (Cache::PageWays - 1u);
         cache.nextWay[bucket] = static_cast<uint8_t>((w + 1u) & (Cache::PageWays - 1u));
         ways[w].pageBase = page;
         ways[w].regionEnd = regionLow + regionSize;
-        ways[w].epoch = now;
+        ways[w].epoch = bucketEpoch;
         ways[w].readable = ok;
     };
     if (cache.last < cache.used && address - cache.low[cache.last] < cache.size[cache.last]) {
@@ -139,7 +143,20 @@ inline size_t Room(uintptr_t address) {
 
 inline bool Readable(uintptr_t address, size_t count) { return count <= Room(address); }
 
-// Drop-in for IsBadReadPtr (true when the range is NOT readable) that goes through the per-frame region cache.
+// Drop-in pointer readability check (true when the range is NOT readable) via per-frame region cache.
 inline bool IsBad(const void* pointer, size_t count) { return !Readable(reinterpret_cast<uintptr_t>(pointer), count); }
+
+// Writeability check (true when range is NOT safely writable) using VirtualQuery.
+inline bool IsBadWrite(const void* pointer, size_t count) {
+    if (!pointer || count == 0) return true;
+    const uintptr_t addr = reinterpret_cast<uintptr_t>(pointer);
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!VirtualQuery(pointer, &mbi, sizeof(mbi))) return true;
+    if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return true;
+    constexpr DWORD kWriteMask = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    if ((mbi.Protect & kWriteMask) == 0) return true;
+    const uintptr_t low = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+    return (addr - low) + count > mbi.RegionSize;
+}
 
 }

@@ -6,14 +6,15 @@
 #include <sql.h>
 #include <sqlext.h>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <ctime>
-#include <condition_variable>
-#include <chrono>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <vector>
 #pragma comment(lib, "odbc32.lib")
 
 namespace MountSystem {
@@ -51,7 +52,8 @@ struct Snapshot {
     std::array<char, 50> item{};
 };
 std::recursive_mutex mutex;
-std::condition_variable_any saved;
+AsyncTransferCoordinator g_TransferCoordinator;
+std::atomic<TransferCompletionFn> g_TransferCallback{nullptr};
 std::map<uint32_t, State> states;
 std::map<const void*, Snapshot> snapshots;
 uint64_t nextSession = 0;
@@ -216,6 +218,7 @@ uint8_t __fastcall LoadGeneralHook(void* main, uint32_t serial, uint8_t race, vo
         Log("Database load failed; character login rejected", serial);
         return 24;
     }
+    g_TransferCoordinator.Cancel(serial);
     std::lock_guard<std::recursive_mutex> lock(mutex);
     loaded.session = ++nextSession;
     states[serial] = loaded;
@@ -267,10 +270,16 @@ uint8_t __fastcall UpdateHook(void* main, uint32_t serial, void* data, void* old
         if (it == snapshots.end()) {
             // All native db_Update_Avator callers are DQS cases5/6/12.
             // Saving inventory alone would discard the additional slot owner.
+            uint64_t sess = 0;
             auto state = states.find(serial);
-            if (state != states.end()) state->second.failed = true;
+            if (state != states.end()) {
+                state->second.failed = true;
+                sess = state->second.session;
+            }
             Log("Missing queued mount metadata; inventory-only save rejected", serial);
-            saved.notify_all();
+            if (sess) {
+                g_TransferCoordinator.NotifyOutcome(serial, sess, 0, false);
+            }
             return 24;
         }
         snapshot = it->second;
@@ -290,6 +299,8 @@ uint8_t __fastcall UpdateHook(void* main, uint32_t serial, void* data, void* old
     uint8_t result = originalUpdate(main, serial, data, old, check);
     saving = previous;
     savingState = previousState;
+    bool saveOk = false;
+    uint64_t compRev = 0;
     {
         std::lock_guard<std::recursive_mutex> lock(mutex);
         auto state = states.find(serial);
@@ -300,9 +311,11 @@ uint8_t __fastcall UpdateHook(void* main, uint32_t serial, void* data, void* old
             if (!result) {
                 state->second.completedRevision = snapshot.revision;
             }
+            saveOk = !state->second.failed && result == 0;
+            compRev = state->second.completedRevision;
         }
     }
-    saved.notify_all();
+    g_TransferCoordinator.NotifyOutcome(serial, snapshot.session, compRev, saveOk);
     return result;
 }
 
@@ -378,33 +391,62 @@ char __fastcall WorldHook(void* database, uint32_t serial, void* query) {
 bool CanTransfer(uint32_t serial) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     auto it = states.find(serial);
-    return it != states.end() && it->second.ready && !it->second.failed;
+    return it != states.end() && it->second.ready && !it->second.failed &&
+           !g_TransferCoordinator.HasPending(serial);
 }
 bool NeedsSave(uint32_t serial) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     auto it = states.find(serial);
     return it != states.end() && it->second.ready && !it->second.failed && it->second.dirty;
 }
-bool WaitForSave(uint32_t serial) {
-    std::unique_lock<std::recursive_mutex> lock(mutex);
-    auto it = states.find(serial);
-    if (it == states.end()) return false;
-    uint64_t session = it->second.session, revision = it->second.revision;
-    bool completed = saved.wait_for(lock, std::chrono::seconds(10), [=] {
-        auto state = states.find(serial);
-        return state == states.end() || state->second.session != session || state->second.failed
-            || state->second.completedRevision >= revision;
-    });
-    it = states.find(serial);
-    if (!completed) Log("Mount save acknowledgment timed out", serial);
-    return completed && it != states.end() && it->second.session == session && !it->second.failed
-        && it->second.completedRevision >= revision;
+bool HasPendingTransfer(uint32_t serial) {
+    return g_TransferCoordinator.HasPending(serial);
+}
+bool BeginAsyncTransfer(uint32_t serial, uint16_t clientIndex, bool isEquip,
+                        bool hadOldMount, const char *oldMount50,
+                        const char *newMount50) {
+    uint64_t session = 0;
+    uint64_t revision = 0;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        auto it = states.find(serial);
+        if (it == states.end() || !it->second.ready || it->second.failed) {
+            return false;
+        }
+        session = it->second.session;
+        revision = it->second.revision;
+    }
+    return g_TransferCoordinator.TryBegin(
+        serial, session, clientIndex, isEquip, revision, GetTickCount64(),
+        AsyncTransferCoordinator::kDefaultTimeoutMs, hadOldMount, oldMount50,
+        newMount50);
+}
+void CancelAsyncTransfer(uint32_t serial) {
+    g_TransferCoordinator.Cancel(serial);
+}
+void RegisterTransferCallback(TransferCompletionFn cb) {
+    g_TransferCallback.store(cb, std::memory_order_release);
+}
+void OnMainLoopTick() {
+    std::vector<TransferCompletion> completed;
+    g_TransferCoordinator.Poll(GetTickCount64(), completed);
+    if (completed.empty()) return;
+    TransferCompletionFn cb = g_TransferCallback.load(std::memory_order_acquire);
+    for (const auto &c : completed) {
+        if (c.timedOut) {
+            Log("Mount save acknowledgment timed out", c.serial);
+            RejectSave(c.serial);
+        }
+        if (cb) {
+            cb(c);
+        }
+    }
 }
 void RejectSave(uint32_t serial) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     auto it = states.find(serial);
     if (it != states.end()) it->second.failed = true;
-    saved.notify_all();
+    g_TransferCoordinator.Cancel(serial);
 }
 bool GetLoadedItem(uint32_t serial, char (&item)[50], bool& equipped) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
@@ -457,6 +499,7 @@ void UninstallPersistence() {
         MH_DisableHook((LPVOID)(base+rva));
         MH_RemoveHook((LPVOID)(base+rva));
     }
+    g_TransferCoordinator.Clear();
     std::lock_guard<std::recursive_mutex> lock(mutex);
     states.clear(); snapshots.clear();
 }

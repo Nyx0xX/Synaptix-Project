@@ -42,6 +42,7 @@ std::shared_ptr<GpuTexture> LoadMantaMap(D3D11Renderer& renderer, const wchar_t*
     std::vector<uint8_t> pixels(2048 * 8192);
     if (!file.read(reinterpret_cast<char*>(pixels.data()),pixels.size())) return {};
     uint32_t size = 2048;
+    renderer.DrainForResourceAccess();
     for (uint32_t level = 0; level < texture->Desc().mipLevels; ++level) {
         renderer.Context()->UpdateSubresource(texture->NativeTexture(),level,nullptr,pixels.data(),size*4,0);
         if (size == 1) break;
@@ -362,14 +363,200 @@ void FrontendDevice9::ResolveSceneScale() {
     tracker_->backend->Resolve3DSceneScale();
 }
 
+float FrontendDevice9::SceneScale() const {
+    if (!tracker_ || !tracker_->backend) return 1.0f;
+    return tracker_->backend->SceneRenderScale();
+}
+
+bool FrontendDevice9::BackBufferSize(uint32_t& outWidth, uint32_t& outHeight) const {
+    if (!tracker_ || !tracker_->backend) {
+        outWidth = 0;
+        outHeight = 0;
+        return false;
+    }
+    outWidth = tracker_->backend->Width();
+    outHeight = tracker_->backend->Height();
+    return outWidth > 0 && outHeight > 0;
+}
+
+void FrontendDevice9::SetForceAnisotropic16x(bool enabled) {
+    if (tracker_ && tracker_->backend) {
+        tracker_->backend->SetForceAnisotropic16x(enabled);
+    }
+}
+
+void FrontendDevice9::PrewarmShaders() {
+    if (tracker_ && tracker_->backend) {
+        tracker_->backend->PrewarmCommonShaders();
+    }
+}
+
+bool FrontendDevice9::QueryD3D11Handles(ID3D11Device** outDevice,
+                                         ID3D11DeviceContext** outContext,
+                                         ID3D11RenderTargetView** outBackBufferRtv) {
+    if (!tracker_ || !tracker_->backend) return false;
+    return tracker_->backend->QueryD3D11Handles(outDevice, outContext, outBackBufferRtv);
+}
+
+void FrontendDevice9::BeginImGuiDX11Pass() {
+    if (!tracker_ || !tracker_->backend) return;
+    FlushDirtyTargets();
+    tracker_->backend->BeginImGuiDX11Pass();
+}
+
+void FrontendDevice9::EndImGuiDX11Pass() {
+    if (!tracker_ || !tracker_->backend) return;
+    tracker_->backend->EndImGuiDX11Pass();
+    targetsDirty_ = true;
+    dirtyFlags_ |= kDirtyAll;
+    pendingSyncMask_ |= Synaptix::Renderer::kSyncAll;
+}
+
+void FrontendDevice9::SetCommandRingEnabled(bool enabled) {
+    if (!tracker_ || !tracker_->backend) return;
+    FlushDirtyTargets();
+    tracker_->backend->SetCommandRingEnabled(enabled);
+}
+
+bool FrontendDevice9::IsCommandRingEnabled() const {
+    return tracker_ && tracker_->backend && tracker_->backend->IsCommandRingEnabled();
+}
+
+void FrontendDevice9::DrainCommandRing() {
+    if (tracker_ && tracker_->backend) {
+        tracker_->backend->DrainCommandRing();
+    }
+}
+
+uint32_t FrontendDevice9::UploadCrowdBones(const D3DMATRIX* matrices, uint32_t matrixCount) {
+    if (!tracker_ || !tracker_->backend || !matrices || matrixCount == 0) return UINT32_MAX;
+    constexpr uint32_t kStackMax = 128u;
+    Float4x4 stackBuf[kStackMax]{};
+    std::vector<Float4x4> heapBuf;
+    Float4x4* converted = stackBuf;
+    if (matrixCount > kStackMax) {
+        heapBuf.resize(matrixCount);
+        converted = heapBuf.data();
+    }
+    for (uint32_t i = 0; i < matrixCount; ++i) {
+        converted[i] = FromD3DMatrix(matrices[i]);
+    }
+    return tracker_->backend->UploadCrowdBoneAtlas(converted, matrixCount);
+}
+
+void FrontendDevice9::ResetCrowdBones() {
+    if (tracker_ && tracker_->backend) {
+        tracker_->backend->ResetCrowdBoneAtlas();
+    }
+}
+
+bool FrontendDevice9::SubmitCrowdBatch(const BridgeCrowdMeshPacket& packet,
+                                       const BridgeCrowdInstance* instances,
+                                       uint32_t instanceCount) {
+    if (!tracker_ || !tracker_->backend || !packet.vertexBuffer || !packet.indexBuffer ||
+        !instances || instanceCount == 0 || packet.primCount == 0) {
+        return false;
+    }
+
+    FlushDirtyTargets();
+    EnsureDrawStateSynced();
+
+    CrowdBatchDesc desc{};
+    desc.primType = PrimitiveType::TriangleList;
+    desc.baseVertexIndex = packet.baseVertexIndex;
+    desc.startIndex = packet.startIndex;
+    desc.primCount = packet.primCount;
+    desc.vertexStride = packet.vertexStride;
+    desc.vertexOffset = packet.vertexOffset;
+    desc.indexIs32Bit = packet.indexIs32Bit;
+
+    if (packet.vertexDecl) {
+        desc.layout = static_cast<FrontendVertexDeclaration9*>(packet.vertexDecl)->Layout();
+    } else if (packet.fvf != 0) {
+        uint32_t fvfStride = 0;
+        if (!ConvertFvfToLayout(packet.fvf, desc.layout, fvfStride)) {
+            return false;
+        }
+        if (desc.vertexStride == 0) {
+            desc.vertexStride = fvfStride;
+        }
+    } else {
+        if (!EnsureLayoutResolved()) {
+            return false;
+        }
+        desc.layout = cachedLayout_;
+    }
+
+    if (desc.layout.count == 0 || desc.vertexStride == 0) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < desc.layout.count; ++i) {
+        const VertexElement& elem = desc.layout.elements[i];
+        if (elem.usage == VertexUsage::BlendWeight && desc.boneWeightOffset == 0xFFFFFFFFu) {
+            desc.boneWeightOffset = elem.offset;
+        } else if (elem.usage == VertexUsage::BlendIndices && desc.boneIndexOffset == 0xFFFFFFFFu) {
+            desc.boneIndexOffset = elem.offset;
+        }
+    }
+
+    desc.raster = cachedRaster_;
+    desc.depthStencil = cachedDepth_;
+    desc.blend = cachedBlend_;
+    desc.blend.blendEnable = packet.alphaBlend;
+    if (packet.alphaBlend && !cachedBlend_.blendEnable) {
+        desc.blend.srcBlend = BlendFactor::SrcAlpha;
+        desc.blend.destBlend = BlendFactor::InvSrcAlpha;
+        desc.blend.blendOp = BlendOp::Add;
+    }
+    desc.ffState = cachedFF_;
+    desc.ffState.alphaTestEnabled = packet.alphaTest;
+    if (packet.alphaTest) {
+        if (!cachedFF_.alphaTestEnabled) {
+            desc.ffState.alphaFunc = CompareFunc::GreaterEqual;
+        }
+        desc.ffState.alphaRef = packet.alphaRef;
+    }
+    desc.viewport = cachedViewport_;
+    desc.scissor = cachedScissor_;
+
+    GpuTexture* textures[4]{};
+    for (uint32_t s = 0; s < 4u; ++s) {
+        if (packet.textures[s] && packet.textures[s]->GetType() == D3DRTYPE_TEXTURE) {
+            textures[s] = static_cast<FrontendTexture9*>(packet.textures[s])->BackingRaw();
+        }
+    }
+
+    constexpr uint32_t kStackInstMax = 64u;
+    CrowdInstanceData stackInst[kStackInstMax]{};
+    std::vector<CrowdInstanceData> heapInst;
+    CrowdInstanceData* outInst = stackInst;
+    if (instanceCount > kStackInstMax) {
+        heapInst.resize(instanceCount);
+        outInst = heapInst.data();
+    }
+    for (uint32_t i = 0; i < instanceCount; ++i) {
+        outInst[i].world = FromD3DMatrix(instances[i].world);
+        outInst[i].boneOffset = instances[i].boneOffset;
+        outInst[i].boneCount = instances[i].boneCount;
+        outInst[i].tintArgb = instances[i].tintArgb;
+        outInst[i].flags = instances[i].flags;
+    }
+
+    auto* vb = static_cast<FrontendVertexBuffer9*>(packet.vertexBuffer)->BackingRaw();
+    auto* ib = static_cast<FrontendIndexBuffer9*>(packet.indexBuffer)->BackingRaw();
+    return tracker_->backend->DrawIndexedInstancedCrowd(
+        desc, vb, ib, textures, cachedSamplers_, 4u, outInst, instanceCount);
+}
+
 void FrontendDevice9::SyncTargetsToBackend() {
     if (!tracker_ || !tracker_->backend) return;
-    std::shared_ptr<GpuSurface> rts[4];
+    GpuSurface* rts[4]{};
     for (uint32_t i = 0; i < 4; ++i) {
-        if (activeRts_[i]) rts[i] = activeRts_[i]->Backing();
+        if (activeRts_[i]) rts[i] = activeRts_[i]->BackingRaw();
     }
-    std::shared_ptr<GpuSurface> dsv = activeDsv_ ? activeDsv_->Backing() : nullptr;
-    tracker_->backend->SetRenderTargets(4, rts, dsv);
+    GpuSurface* dsv = activeDsv_ ? activeDsv_->BackingRaw() : nullptr;
+    tracker_->backend->SetRenderTargetsRaw(4, rts, dsv);
 }
 
 void FrontendDevice9::FlushDirtyTargets() {
@@ -477,6 +664,7 @@ UINT STDMETHODCALLTYPE FrontendDevice9::GetNumberOfSwapChains() { return 1; }
 __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters) {
     if (!pPresentationParameters || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
 
+    tracker_->backend->DrainForResourceAccess();
     tracker_->backend->FlushPendingBatch();
     recordingStateBlock_ = false;
     recorded_.ReleaseAllInterfaces();
@@ -637,6 +825,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::CreateTexture(UINT Width,
     td.mipLevels = Levels;
     td.format = pf;
     td.usage = ToTextureUsage(Usage);
+    td.keepCpuShadow = (Pool == D3DPOOL_SYSTEMMEM) || ((Usage & D3DUSAGE_DYNAMIC) != 0);
 
     auto gpuTex = tracker_->backend->CreateTexture(td);
     if (!gpuTex) return D3DERR_OUTOFVIDEOMEMORY;
@@ -663,7 +852,8 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::CreateVertexBuffer(UINT Length,
                                                             HANDLE*) {
     if (!ppVertexBuffer || !tracker_ || !tracker_->backend || Length == 0) return D3DERR_INVALIDCALL;
     const BufferUsage bu = (Usage & D3DUSAGE_DYNAMIC) ? BufferUsage::Dynamic : BufferUsage::Default;
-    auto gpuBuf = tracker_->backend->CreateBuffer(BufferBind::Vertex, bu, Length);
+    const bool keepShadow = (Pool == D3DPOOL_SYSTEMMEM);
+    auto gpuBuf = tracker_->backend->CreateBuffer(BufferBind::Vertex, bu, Length, keepShadow);
     if (!gpuBuf) return D3DERR_OUTOFVIDEOMEMORY;
     *ppVertexBuffer = new FrontendVertexBuffer9(tracker_, std::move(gpuBuf), Usage, FVF, Pool);
     return D3D_OK;
@@ -678,7 +868,8 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::CreateIndexBuffer(UINT Length,
     if (!ppIndexBuffer || !tracker_ || !tracker_->backend || Length == 0) return D3DERR_INVALIDCALL;
     if (Format != D3DFMT_INDEX16 && Format != D3DFMT_INDEX32) return D3DERR_INVALIDCALL;
     const BufferUsage bu = (Usage & D3DUSAGE_DYNAMIC) ? BufferUsage::Dynamic : BufferUsage::Default;
-    auto gpuBuf = tracker_->backend->CreateBuffer(BufferBind::Index, bu, Length);
+    const bool keepShadow = (Pool == D3DPOOL_SYSTEMMEM);
+    auto gpuBuf = tracker_->backend->CreateBuffer(BufferBind::Index, bu, Length, keepShadow);
     if (!gpuBuf) return D3DERR_OUTOFVIDEOMEMORY;
     *ppIndexBuffer = new FrontendIndexBuffer9(tracker_, std::move(gpuBuf), Usage, Format, Pool);
     return D3D_OK;
@@ -749,7 +940,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::UpdateSurface(IDirect3DSurface9* pSou
     }
     const int32_t dx = pDestPoint ? pDestPoint->x : 0;
     const int32_t dy = pDestPoint ? pDestPoint->y : 0;
-    return tracker_->backend->UpdateSurface(src->Backing(), pSr, dst->Backing(), dx, dy) ? D3D_OK : D3DERR_INVALIDCALL;
+    return tracker_->backend->UpdateSurfaceRaw(src->BackingRaw(), pSr, dst->BackingRaw(), dx, dy) ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
 HRESULT STDMETHODCALLTYPE FrontendDevice9::UpdateTexture(IDirect3DBaseTexture9* pSourceTexture,
@@ -769,14 +960,14 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::GetRenderTargetData(IDirect3DSurface9
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesCopyClearRt);
     auto* src = static_cast<FrontendSurface9*>(pRenderTarget);
     auto* dst = static_cast<FrontendSurface9*>(pDestSurface);
-    return tracker_->backend->GetRenderTargetData(src->Backing(), dst->Backing()) ? D3D_OK : D3DERR_INVALIDCALL;
+    return tracker_->backend->GetRenderTargetDataRaw(src->BackingRaw(), dst->BackingRaw()) ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
 HRESULT STDMETHODCALLTYPE FrontendDevice9::GetFrontBufferData(UINT, IDirect3DSurface9* pDestSurface) {
     if (!pDestSurface || !backBufferCom_ || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesCopyClearRt);
     auto* dst = static_cast<FrontendSurface9*>(pDestSurface);
-    return tracker_->backend->GetRenderTargetData(backBufferCom_->Backing(), dst->Backing()) ? D3D_OK : D3DERR_INVALIDCALL;
+    return tracker_->backend->GetRenderTargetDataRaw(backBufferCom_->BackingRaw(), dst->BackingRaw()) ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
 __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::StretchRect(IDirect3DSurface9* pSourceSurface,
@@ -795,7 +986,7 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::StretchRect(IDir
     if (pSourceRect) { sR = {pSourceRect->left, pSourceRect->top, pSourceRect->right, pSourceRect->bottom}; psR = &sR; }
     if (pDestRect) { dR = {pDestRect->left, pDestRect->top, pDestRect->right, pDestRect->bottom}; pdR = &dR; }
     const bool linear = (Filter == D3DTEXF_LINEAR);
-    const bool ok = tracker_->backend->StretchRect(src->Backing(), psR, dst->Backing(), pdR, linear);
+    const bool ok = tracker_->backend->StretchRectRaw(src->BackingRaw(), psR, dst->BackingRaw(), pdR, linear);
     NativeFix::RefractionSurfaceLeak::ReleaseLeakedStretchRectArgs(_ReturnAddress(), pSourceSurface, pDestSurface);
     return ok ? D3D_OK : D3DERR_INVALIDCALL;
 }
@@ -806,7 +997,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::ColorFill(IDirect3DSurface9* pSurface
     auto* surf = static_cast<FrontendSurface9*>(pSurface);
     Rect r{};
     if (pRect) r = {pRect->left, pRect->top, pRect->right, pRect->bottom};
-    return tracker_->backend->Clear(surf->Backing(), nullptr, true, color, false, 1.0f, false, 0, pRect ? &r : nullptr, pRect ? 1u : 0u)
+    return tracker_->backend->ClearRaw(surf->BackingRaw(), nullptr, true, color, false, 1.0f, false, 0, pRect ? &r : nullptr, pRect ? 1u : 0u)
                ? D3D_OK
                : D3DERR_INVALIDCALL;
 }
@@ -878,7 +1069,8 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::EndScene() {
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_ ? tracker_->backend.get() : nullptr, &D3D11Renderer::AddCpuCyclesDraw);
     inScene_ = false;
     if (tracker_ && tracker_->backend) {
-        tracker_->backend->FlushPendingBatch();
+        tracker_->backend->DrainForResourceAccess();
+    tracker_->backend->FlushPendingBatch();
     }
     const uint32_t next = ++sceneEndCount_;
     return (next != 0u || (tracker_ && tracker_->backend)) ? D3D_OK : D3D_OK;
@@ -888,12 +1080,12 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::Clear(DWORD Count, const D3DRECT* pRe
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesCopyClearRt);
     FlushDirtyTargets();
-    Rect stackRects[8]{};
+    Rect stackRects[16]{};
     std::vector<Rect> heapRects;
     const Rect* rectPtr = nullptr;
     uint32_t rectCount = 0;
     if (Count > 0 && pRects) {
-        if (Count <= 8) {
+        if (Count <= 16) {
             for (DWORD i = 0; i < Count; ++i) {
                 stackRects[i] = {pRects[i].x1, pRects[i].y1, pRects[i].x2, pRects[i].y2};
             }
@@ -907,12 +1099,12 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::Clear(DWORD Count, const D3DRECT* pRe
         }
         rectCount = static_cast<uint32_t>(Count);
     }
-    const auto activeRt = activeRts_[0] ? activeRts_[0]->Backing() : nullptr;
-    const auto activeDsv = activeDsv_ ? activeDsv_->Backing() : nullptr;
+    GpuSurface* activeRt = activeRts_[0] ? activeRts_[0]->BackingRaw() : nullptr;
+    GpuSurface* activeDsv = activeDsv_ ? activeDsv_->BackingRaw() : nullptr;
     const bool clearColor = (Flags & D3DCLEAR_TARGET) != 0;
     const bool clearDepth = (Flags & D3DCLEAR_ZBUFFER) != 0 && activeDsv != nullptr;
     const bool clearStencil = (Flags & D3DCLEAR_STENCIL) != 0 && activeDsv != nullptr;
-    return tracker_->backend->Clear(
+    return tracker_->backend->ClearRaw(
                activeRt,
                activeDsv,
                clearColor,
@@ -2078,6 +2270,166 @@ void ResolveBridge3DSceneScale(IDirect3DDevice9* device) {
     auto* fd = static_cast<FrontendDevice9*>(iface);
     fd->ResolveSceneScale();
     fd->Release();
+}
+
+float GetBridge3DSceneScale(IDirect3DDevice9* device) {
+    if (!device) return 1.0f;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return 1.0f;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const float scale = fd->SceneScale();
+    fd->Release();
+    return scale;
+}
+
+bool GetBridgeBackBufferSize(IDirect3DDevice9* device, uint32_t& outWidth, uint32_t& outHeight) {
+    outWidth = 0;
+    outHeight = 0;
+    if (!device) return false;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return false;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const bool ok = fd->BackBufferSize(outWidth, outHeight);
+    fd->Release();
+    return ok;
+}
+
+void SetBridgeForceAnisotropic16x(IDirect3DDevice9* device, bool enabled) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->SetForceAnisotropic16x(enabled);
+    fd->Release();
+}
+
+void PrewarmBridgeShaders(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->PrewarmShaders();
+    fd->Release();
+}
+
+bool QueryBridgeD3D11Handles(IDirect3DDevice9* device,
+                              ID3D11Device** outDevice,
+                              ID3D11DeviceContext** outContext,
+                              ID3D11RenderTargetView** outBackBufferRtv) {
+    if (outDevice) *outDevice = nullptr;
+    if (outContext) *outContext = nullptr;
+    if (outBackBufferRtv) *outBackBufferRtv = nullptr;
+    if (!device) return false;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return false;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const bool ok = fd->QueryD3D11Handles(outDevice, outContext, outBackBufferRtv);
+    fd->Release();
+    return ok;
+}
+
+void BeginBridgeImGuiDX11Pass(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->BeginImGuiDX11Pass();
+    fd->Release();
+}
+
+void EndBridgeImGuiDX11Pass(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->EndImGuiDX11Pass();
+    fd->Release();
+}
+
+void SetBridgeCommandRingEnabled(IDirect3DDevice9* device, bool enabled) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->SetCommandRingEnabled(enabled);
+    fd->Release();
+}
+
+bool IsBridgeCommandRingEnabled(IDirect3DDevice9* device) {
+    if (!device) return false;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return false;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const bool enabled = fd->IsCommandRingEnabled();
+    fd->Release();
+    return enabled;
+}
+
+void DrainBridgeCommandRing(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->DrainCommandRing();
+    fd->Release();
+}
+
+uint32_t UploadBridgeCrowdBones(IDirect3DDevice9* device, const D3DMATRIX* matrices, uint32_t matrixCount) {
+    if (!device) return UINT32_MAX;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return UINT32_MAX;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const uint32_t baseIdx = fd->UploadCrowdBones(matrices, matrixCount);
+    fd->Release();
+    return baseIdx;
+}
+
+void ResetBridgeCrowdBones(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->ResetCrowdBones();
+    fd->Release();
+}
+
+bool SubmitBridgeCrowdBatch(IDirect3DDevice9* device,
+                            const BridgeCrowdMeshPacket& packet,
+                            const BridgeCrowdInstance* instances,
+                            uint32_t instanceCount) {
+    if (!device) return false;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return false;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    const bool ok = fd->SubmitCrowdBatch(packet, instances, instanceCount);
+    fd->Release();
+    return ok;
 }
 
 } // namespace Synaptix::Client::Renderer

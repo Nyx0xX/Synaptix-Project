@@ -1,13 +1,18 @@
 #include "core/Globals.h"
 #include "core/SafeRead.h"
+#include "core/ThreadOptimizer.h"
 #include "hooks/D3D.h"
+#include "hooks/DisplayConfigCodec.h"
+#include "hooks/Winsock.h"
 #include "diagnostics/EngineReferenceProbe.h"
 #include "diagnostics/ResetEvidence.h"
 #include "nativefix/FontStateBlock.h"
+#include "nativefix/WarFrameGovernor.h"
 #include "nativefix/WarRenderOptimizer.h"
 #include "renderer/D3D9Bridge.h"
 #include "core/Logger.h"
 #include <mutex>
+#include <string>
 #include <unordered_set>
 #include "core/ModRegistry.h"
 #include "mods/GameCredits.h"
@@ -24,15 +29,19 @@
 // #include "mods/OreWindow.h"
 // Mod_FPS, Mod_Ping, Mod_Watermark — now dispatched via ModRegistry
 #include "hooks/Input.h"
+#include "res/resource.h"
 
 #include "MinHook.h"
 #include "backends/imgui_impl_dx9.h"
+#include "backends/imgui_impl_dx11.h"
 #include "backends/imgui_impl_win32.h"
 #include "imgui.h"
 #include "core/MemoryModule.h"
 #include "res/resource.h"
 #include <intrin.h>
+#include <cmath>
 #include <cstdio>
+#include <cwchar>
 #include <wincrypt.h>
 #include <vector>
 #pragma comment(lib, "Crypt32.lib")
@@ -49,9 +58,30 @@ enum class DisplayMode : unsigned char { Windowed, Borderless, Fullscreen };
 static DisplayMode displayMode = DisplayMode::Windowed;
 static bool protectedDisplayConfig = false;
 static UINT configuredWidth = 0, configuredHeight = 0;
+static float configuredRenderScale = 1.0f;
+static float configuredUiScale = 1.0f;
+static std::string configuredJsonTail;
+static std::mutex g_configSyncMutex;
+static int g_viewportWidth = 0, g_viewportHeight = 0;
 bool d3d11BackendSelected = false;
+static bool d3d11ImGuiReady = false;
 static IDirect3DDevice9 *g_activeD3D11Device = nullptr;
 static thread_local bool g_inPresentImGuiPass = false;
+
+int GetViewportWidth() { return g_viewportWidth; }
+int GetViewportHeight() { return g_viewportHeight; }
+bool IsD3D11Active() { return d3d11BackendSelected && g_activeD3D11Device != nullptr; }
+
+void RenderImGuiDrawData(ImDrawData *drawData) {
+  if (!drawData) return;
+  if (d3d11BackendSelected && d3d11ImGuiReady && g_activeD3D11Device) {
+    Synaptix::Client::Renderer::BeginBridgeImGuiDX11Pass(g_activeD3D11Device);
+    ImGui_ImplDX11_RenderDrawData(drawData);
+    Synaptix::Client::Renderer::EndBridgeImGuiDX11Pass(g_activeD3D11Device);
+  } else {
+    ImGui_ImplDX9_RenderDrawData(drawData);
+  }
+}
 
 void OnBeforeUIFlipRender() {
   if (d3d11BackendSelected && g_activeD3D11Device) {
@@ -99,17 +129,94 @@ static bool ReadProtectedDisplayConfig() {
   if (!okRead) return false;
   DATA_BLOB in{static_cast<DWORD>(size), buffer.data()}, out{};
   if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return false;
-  bool ok = false;
-  if (out.pbData && out.cbData >= 14 && out.cbData <= 65536 && memcmp(out.pbData, "SRC1", 4) == 0 && out.pbData[4] <= 2) {
-    UINT w = 0, h = 0;
-    memcpy(&w, out.pbData + 5, 4); memcpy(&h, out.pbData + 9, 4);
-    if (w >= 640 && w <= 7680 && h >= 480 && h <= 4320) {
-      displayMode = static_cast<DisplayMode>(out.pbData[4]);
-      configuredWidth = w; configuredHeight = h; ok = true;
-    }
+  ProtectedDisplayConfig parsed{};
+  const bool ok = out.pbData && ParseProtectedDisplayBlob(out.pbData, out.cbData, parsed);
+  if (ok) {
+    std::lock_guard<std::mutex> lock(g_configSyncMutex);
+    displayMode = static_cast<DisplayMode>(parsed.mode);
+    configuredWidth = parsed.width;
+    configuredHeight = parsed.height;
+    configuredRenderScale = parsed.renderScale;
+    configuredUiScale = parsed.uiScale;
+    configuredJsonTail = std::move(parsed.jsonTail);
   }
   LocalFree(out.pbData);
   return ok;
+}
+
+using t_OptionsSave53AB20 = int(__thiscall*)(void*);
+static t_OptionsSave53AB20 oOptionsSave53AB20 = nullptr;
+
+static void SyncOptionsIniToRendererDat() {
+  wchar_t iniPath[MAX_PATH]{}, datPath[MAX_PATH]{}, tmpPath[MAX_PATH]{};
+  if (!Diagnostics::EngineReference::ResolveExecutableRelativePath(L"R3Engine.ini", iniPath)) return;
+  if (!Diagnostics::EngineReference::ResolveExecutableRelativePath(L"Synaptix\\Config\\Renderer.dat", datPath)) return;
+  swprintf_s(tmpPath, L"%s.tmp", datPath);
+
+  wchar_t buf[64]{};
+  auto readFloatIni = [&](const wchar_t* sec, const wchar_t* key, float defVal) {
+    GetPrivateProfileStringW(sec, key, L"", buf, 64, iniPath);
+    if (buf[0] == L'\0') return defVal;
+    wchar_t* end = nullptr;
+    const float v = std::wcstof(buf, &end);
+    return (end != buf && std::isfinite(v)) ? v : defVal;
+  };
+  const int textureDetail = GetPrivateProfileIntW(L"RenderState", L"TextureDetail", 0, iniPath);
+  const int dynLight = GetPrivateProfileIntW(L"RenderState", L"DynamicLight", 1, iniPath);
+  const int bboShasi = GetPrivateProfileIntW(L"RenderState", L"BBoShasi", 1, iniPath);
+  const int shadowDetail = GetPrivateProfileIntW(L"RenderState", L"ShadowDetail", 2, iniPath);
+  GetPrivateProfileStringW(L"RenderState", L"bDetailTexture", L"TRUE", buf, 64, iniPath);
+  const bool detailTex = (_wcsicmp(buf, L"TRUE") == 0);
+  const float gammaVal = readFloatIni(L"RenderState", L"Gamma", 1.0f);
+  GetPrivateProfileStringW(L"RenderState", L"bMouseAccelation", L"TRUE", buf, 64, iniPath);
+  const bool mouseAccel = (_wcsicmp(buf, L"TRUE") == 0);
+  GetPrivateProfileStringW(L"RenderState", L"VSync", L"FALSE", buf, 64, iniPath);
+  const bool vsyncOn = (_wcsicmp(buf, L"TRUE") == 0);
+  GetPrivateProfileStringW(L"Sound", L"Sound", L"TRUE", buf, 64, iniPath);
+  const bool soundOn = (_wcsicmp(buf, L"TRUE") == 0);
+  GetPrivateProfileStringW(L"Sound", L"music", L"TRUE", buf, 64, iniPath);
+  const bool musicOn = (_wcsicmp(buf, L"TRUE") == 0);
+
+  ProtectedDisplayConfig cfg{};
+  {
+    std::lock_guard<std::mutex> lock(g_configSyncMutex);
+    cfg.version = 2;
+    cfg.mode = static_cast<CodecDisplayMode>(displayMode);
+    cfg.width = configuredWidth ? configuredWidth : static_cast<uint32_t>(g_viewportWidth > 0 ? g_viewportWidth : 1920);
+    cfg.height = configuredHeight ? configuredHeight : static_cast<uint32_t>(g_viewportHeight > 0 ? g_viewportHeight : 1080);
+    cfg.renderScale = configuredRenderScale;
+    cfg.uiScale = configuredUiScale;
+    configuredJsonTail = SyncOptionValuesIntoJson(
+        configuredJsonTail, textureDetail, dynLight, bboShasi, shadowDetail, detailTex,
+        gammaVal, soundOn, musicOn, configuredRenderScale, configuredUiScale,
+        cfg.width, cfg.height, cfg.mode, mouseAccel, vsyncOn);
+    cfg.jsonTail = configuredJsonTail;
+  }
+
+  std::vector<uint8_t> plain;
+  EncodeSrc2Blob(cfg, plain);
+  DATA_BLOB in{static_cast<DWORD>(plain.size()), plain.data()}, out{};
+  if (!CryptProtectData(&in, L"SynaptixR3Config", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+    return;
+  }
+  FILE* file = nullptr;
+  if (_wfopen_s(&file, tmpPath, L"wb") == 0 && file) {
+    const size_t written = fwrite(out.pbData, 1, out.cbData, file);
+    fflush(file);
+    fclose(file);
+    if (written == out.cbData) {
+      MoveFileExW(tmpPath, datPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    } else {
+      DeleteFileW(tmpPath);
+    }
+  }
+  LocalFree(out.pbData);
+}
+
+static int __fastcall hkOptionsSave53AB20(void* self, void*) {
+  const int res = oOptionsSave53AB20 ? oOptionsSave53AB20(self) : 0;
+  SyncOptionsIniToRendererDat();
+  return res;
 }
 
 static void ApplyDisplayPresentation(HWND hwnd, D3DPRESENT_PARAMETERS* pp) {
@@ -190,6 +297,41 @@ typedef HWND(WINAPI *t_CreateWindowExA)(DWORD, LPCSTR, LPCSTR, DWORD, int, int,
                                         LPVOID);
 t_CreateWindowExA oCreateWindowExA = nullptr;
 
+static void ApplyClientWindowIcon(HWND hwnd) {
+  if (!IsWindow(hwnd) || (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) != 0)
+    return;
+  static HICON s_iconBig = nullptr;
+  static HICON s_iconSmall = nullptr;
+  static bool s_loaded = false;
+  if (!s_loaded) {
+    s_loaded = true;
+    HMODULE selfMod = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&ApplyClientWindowIcon),
+                           &selfMod) &&
+        selfMod) {
+      s_iconBig = static_cast<HICON>(LoadImageW(
+          selfMod, MAKEINTRESOURCEW(IDI_CLIENT_ICON), IMAGE_ICON,
+          GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
+      s_iconSmall = static_cast<HICON>(LoadImageW(
+          selfMod, MAKEINTRESOURCEW(IDI_CLIENT_ICON), IMAGE_ICON,
+          GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+    }
+  }
+  if (s_iconBig) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(s_iconBig));
+    SetClassLongPtrW(hwnd, GCLP_HICON, reinterpret_cast<LONG_PTR>(s_iconBig));
+  }
+  if (s_iconSmall) {
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(s_iconSmall));
+    SetClassLongPtrW(hwnd, GCLP_HICONSM,
+                     reinterpret_cast<LONG_PTR>(s_iconSmall));
+  }
+}
+
 static HWND WINAPI hkCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName,
                                      LPCSTR lpWindowName, DWORD dwStyle,
                                      int X, int Y, int nWidth, int nHeight,
@@ -233,6 +375,9 @@ static HWND WINAPI hkCreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName,
     SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND,
                      reinterpret_cast<LONG_PTR>(GetStockObject(BLACK_BRUSH)));
   }
+  if (hwnd) {
+    ApplyClientWindowIcon(hwnd);
+  }
   return hwnd;
 }
 
@@ -244,6 +389,11 @@ void Init() {
   MH_CreateHookApi(L"d3d9.dll", "Direct3DCreate9",
                    (LPVOID)hkDirect3DCreate9,
                    (LPVOID *)&oDirect3DCreate9);
+  if (const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) {
+    MH_CreateHook(reinterpret_cast<LPVOID>(base + 0x13AB20u),
+                  reinterpret_cast<LPVOID>(&hkOptionsSave53AB20),
+                  reinterpret_cast<LPVOID*>(&oOptionsSave53AB20));
+  }
   MH_EnableHook(MH_ALL_HOOKS);
 }
 
@@ -315,7 +465,11 @@ HRESULT APIENTRY hkReset(IDirect3DDevice9 *pDevice,
   }
   g_activeD3D11Device = nullptr;
   Diagnostics::EngineReference::InvalidateGpuTimerQueries();
-  ImGui_ImplDX9_InvalidateDeviceObjects();
+  if (d3d11BackendSelected && d3d11ImGuiReady) {
+    ImGui_ImplDX11_InvalidateDeviceObjects();
+  } else {
+    ImGui_ImplDX9_InvalidateDeviceObjects();
+  }
   Diagnostics::ResetEvidence::Observe("after-overlay-invalidate", pDevice);
 
   // 3. Call original Reset
@@ -329,10 +483,20 @@ HRESULT APIENTRY hkReset(IDirect3DDevice9 *pDevice,
 
   // 4. Recreate resources after reset
   if (SUCCEEDED(hr)) {
+    if (pPresentationParameters) {
+      g_viewportWidth = static_cast<int>(pPresentationParameters->BackBufferWidth);
+      g_viewportHeight = static_cast<int>(pPresentationParameters->BackBufferHeight);
+    }
     if (d3d11BackendSelected) {
       g_activeD3D11Device = pDevice;
+      Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(pDevice, true);
+      Synaptix::Client::Renderer::BeginBridge3DSceneScale(pDevice, configuredRenderScale);
     }
-    ImGui_ImplDX9_CreateDeviceObjects();
+    if (d3d11BackendSelected && d3d11ImGuiReady) {
+      ImGui_ImplDX11_CreateDeviceObjects();
+    } else {
+      ImGui_ImplDX9_CreateDeviceObjects();
+    }
     Features::CooldownTimer::OnDeviceReset();
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
@@ -347,11 +511,17 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
                            const RECT *pDestRect,
                            HWND hDestWindowOverride,
                            const RGNDATA *pDirtyRegion) {
+  Core::ThreadOptimizer::CaptureMainThreadId(GetCurrentThreadId());
   const bool captureActive = Diagnostics::EngineReference::IsCaptureActive();
   NativeFix::WarRenderOptimizer::SetProfileCaptureActive(captureActive);
   if (d3d11BackendSelected) {
     g_activeD3D11Device = pDevice;
     Synaptix::Client::Renderer::ResolveBridge3DSceneScale(pDevice);
+    uint32_t bbW = 0, bbH = 0;
+    if (Synaptix::Client::Renderer::GetBridgeBackBufferSize(pDevice, bbW, bbH) && bbW > 0 && bbH > 0) {
+      g_viewportWidth = static_cast<int>(bbW);
+      g_viewportHeight = static_cast<int>(bbH);
+    }
     static bool s_timingEnabled = false;
     static IDirect3DDevice9 *s_timingDevice = nullptr;
     if (s_timingEnabled != captureActive || s_timingDevice != pDevice) {
@@ -364,6 +534,10 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
   int *pGameState = (int *)0x00FEF950;
   const int currentState =
       (pGameState && !SafeRead::IsBad(pGameState, 4)) ? *pGameState : 0;
+  static const uintptr_t s_exeBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+  const bool inMainGame = s_exeBase != 0 &&
+                          SafeRead::Readable(s_exeBase + 0x0249BA2Cu, 1) &&
+                          (*reinterpret_cast<const uint8_t*>(s_exeBase + 0x0249BA2Cu) == 3u);
 
   // Render ImGui strictly once per Present on top of the completed native frame.
   const uint64_t imguiStartTsc = captureActive ? __rdtsc() : 0;
@@ -377,6 +551,10 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
   D3DSURFACE_DESC mainDesc{};
   if (SUCCEEDED(pDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBackBuffer)) && pBackBuffer) {
     pBackBuffer->GetDesc(&mainDesc);
+    if (mainDesc.Width > 0 && mainDesc.Height > 0 && g_viewportWidth == 0) {
+      g_viewportWidth = static_cast<int>(mainDesc.Width);
+      g_viewportHeight = static_cast<int>(mainDesc.Height);
+    }
     if (SUCCEEDED(pDevice->GetRenderTarget(0, &pSavedRT)) && pSavedRT) {
       if (pSavedRT != pBackBuffer) {
         pDevice->SetRenderTarget(0, pBackBuffer);
@@ -386,13 +564,17 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
   }
 
   if (SUCCEEDED(pDevice->BeginScene())) {
-    if (mainDesc.Width > 0 && mainDesc.Height > 0) {
+    if (!inMainGame && mainDesc.Width > 0 && mainDesc.Height > 0) {
       Mods::RecreateLobby::ObserveEndScene(mainDesc.Width, mainDesc.Height);
       Mods::RecreateCharacterSelection::ObserveEndScene(mainDesc.Width, mainDesc.Height);
       Mods::RecreateCharacterCreation::ObserveEndScene(mainDesc.Width, mainDesc.Height);
     }
 
-    ImGui_ImplDX9_NewFrame();
+    if (d3d11BackendSelected && d3d11ImGuiReady) {
+      ImGui_ImplDX11_NewFrame();
+    } else {
+      ImGui_ImplDX9_NewFrame();
+    }
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
 
@@ -402,15 +584,16 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
     Features::CooldownTimer::OnEndScene();
     Features::BorderGradeIcon::OnEndScene();
 
-    // F6: Check Stats (Opcode 0xFFF9)
+    // F6: Check Stats (Opcode 0xFFF9) via non-blocking async send queue
     if (GetAsyncKeyState(VK_F6) & 0x8000) {
       static DWORD lastF6 = 0;
       if (GetTickCount() - lastF6 > 1000) {
-        if (g_GameSocket != INVALID_SOCKET && g_GameSocket != 0) {
+        const SOCKET sock = g_GameSocket.load(std::memory_order_acquire);
+        if (sock != INVALID_SOCKET && sock != 0) {
           char pkt[4];
           *(unsigned short *)pkt = 4;
           *(unsigned short *)(pkt + 2) = 0xFFF9;
-          send(g_GameSocket, pkt, 4, 0);
+          Hooks::Winsock::EnqueueGameSend(pkt, sizeof(pkt));
         }
         lastF6 = GetTickCount();
       }
@@ -418,11 +601,15 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
 
     ImGui::EndFrame();
     ImGui::Render();
-    ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+    RenderImGuiDrawData(ImGui::GetDrawData());
 
-    Mods::RecreateLobby::FinishFrame();
-    Mods::RecreateCharacterSelection::FinishFrame();
-    Mods::RecreateCharacterCreation::FinishFrame();
+    if (!inMainGame) {
+      Mods::RecreateLobby::FinishFrame();
+      Mods::RecreateCharacterSelection::FinishFrame();
+      Mods::RecreateCharacterCreation::FinishFrame();
+    } else {
+      SafeRead::AdvanceFrame();
+    }
 
     g_inPresentImGuiPass = true;
     oEndScene(pDevice);
@@ -450,7 +637,9 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
       oPresent(pDevice, pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
   NativeFix::WarRenderOptimizer::OnPresent();
   if (d3d11BackendSelected && SUCCEEDED(result)) {
-    const float nextScale = NativeFix::WarRenderOptimizer::GetRecommendedSceneRenderScale();
+    const float nextScale = ClampFloatRange(
+        configuredRenderScale * NativeFix::WarRenderOptimizer::GetRecommendedSceneRenderScale(),
+        0.5f, 2.0f, 1.0f);
     Synaptix::Client::Renderer::BeginBridge3DSceneScale(pDevice, nextScale);
   }
   if (captureActive) {
@@ -478,6 +667,7 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     // popup show/activation transitions never paint a solid white client area.
     SetClassLongPtrW(targetWindow, GCLP_HBRBACKGROUND,
                      reinterpret_cast<LONG_PTR>(GetStockObject(BLACK_BRUSH)));
+    ApplyClientWindowIcon(targetWindow);
   }
   protectedDisplayConfig = ReadProtectedDisplayConfig();
   if (protectedDisplayConfig) {
@@ -496,6 +686,16 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     g_hGameWindow = hFocusWindow;
     createdWindowed = pPresentationParameters && pPresentationParameters->Windowed;
     manualResizeAttempted = false;
+    if (pPresentationParameters) {
+      g_viewportWidth = static_cast<int>(pPresentationParameters->BackBufferWidth);
+      g_viewportHeight = static_cast<int>(pPresentationParameters->BackBufferHeight);
+    }
+    if (d3d11BackendSelected) {
+      g_activeD3D11Device = pDevice;
+      Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(pDevice, true);
+      Synaptix::Client::Renderer::PrewarmBridgeShaders(pDevice);
+      Synaptix::Client::Renderer::BeginBridge3DSceneScale(pDevice, configuredRenderScale);
+    }
 
     // Init ImGui
     ImGui::CreateContext();
@@ -503,19 +703,22 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     io.IniFilename = nullptr; // Disable automatic imgui.ini file generation (zero disk footprint)
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    // Load modern gaming font (Bahnschrift DIN-standard), fallback to Consolas
-    // Fonts[0]: 14.0f (Standard HUD / Overlay font)
-    // Fonts[1]: 36.0f (High-resolution Display / Cinematic Credits font)
+    const auto displayScale = NativeFix::ComputeDisplayScale(
+        static_cast<uint32_t>(g_viewportWidth > 0 ? g_viewportWidth : 1920),
+        static_cast<uint32_t>(g_viewportHeight > 0 ? g_viewportHeight : 1080));
+    const float fontScale = (configuredUiScale > 1.01f) ? configuredUiScale : displayScale.fontScale;
+
+    // Load modern gaming font (Bahnschrift DIN-standard) scaled crisply for 1080p/1440p/4K
     ImFont *font = nullptr;
     if (GetFileAttributesA(".\\Synaptix\\Fonts\\bahnschrift.ttf") != INVALID_FILE_ATTRIBUTES) {
-      font = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\bahnschrift.ttf", 14.0f);
-      io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\bahnschrift.ttf", 36.0f);
+      font = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\bahnschrift.ttf", 14.0f * fontScale);
+      io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\bahnschrift.ttf", 36.0f * fontScale);
     } else if (GetFileAttributesA("C:\\Windows\\Fonts\\bahnschrift.ttf") != INVALID_FILE_ATTRIBUTES) {
-      font = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\bahnschrift.ttf", 14.0f);
-      io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\bahnschrift.ttf", 36.0f);
+      font = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\bahnschrift.ttf", 14.0f * fontScale);
+      io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\bahnschrift.ttf", 36.0f * fontScale);
     } else if (GetFileAttributesA(".\\Synaptix\\Fonts\\consola.ttf") != INVALID_FILE_ATTRIBUTES) {
-      font = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\consola.ttf", 14.0f);
-      io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\consola.ttf", 36.0f);
+      font = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\consola.ttf", 14.0f * fontScale);
+      io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\consola.ttf", 36.0f * fontScale);
     }
     if (!font)
       io.Fonts->AddFontDefault();
@@ -525,7 +728,7 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     ImFontConfig lobbyFontConfig;
     lobbyFontConfig.Flags |= ImFontFlags_NoLoadError;
     if (GetFileAttributesA(".\\Synaptix\\Fonts\\Cinzel.ttf") != INVALID_FILE_ATTRIBUTES)
-      lobbyTitle = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\Cinzel.ttf", 44.0f, &lobbyFontConfig);
+      lobbyTitle = io.Fonts->AddFontFromFileTTF(".\\Synaptix\\Fonts\\Cinzel.ttf", 44.0f * fontScale, &lobbyFontConfig);
     UI::RecreateLobby::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
     UI::RecreateCharacterSelection::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
     UI::RecreateCharacterCreation::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
@@ -534,7 +737,18 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     Mods::GameCredits::BindTitleFont(lobbyTitle);
 
     ImGui_ImplWin32_Init(hFocusWindow);
-    ImGui_ImplDX9_Init(pDevice); // Essential
+    d3d11ImGuiReady = false;
+    if (d3d11BackendSelected) {
+      ID3D11Device *d11Dev = nullptr;
+      ID3D11DeviceContext *d11Ctx = nullptr;
+      if (Synaptix::Client::Renderer::QueryBridgeD3D11Handles(pDevice, &d11Dev, &d11Ctx, nullptr) &&
+          d11Dev && d11Ctx && ImGui_ImplDX11_Init(d11Dev, d11Ctx)) {
+        d3d11ImGuiReady = true;
+      }
+    }
+    if (!d3d11ImGuiReady) {
+      ImGui_ImplDX9_Init(pDevice);
+    }
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
     Mods::RecreateCharacterCreation::DeviceReady(true);

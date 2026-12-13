@@ -87,6 +87,9 @@ void ModRegistry::RenderAll(int gameState) {
 }
 
 void ModRegistry::ShutdownAll() {
+    if (!m_bInitialized) return;
+    m_bInitialized = false;
+
     Core::Log("[ModRegistry] Shutting down %d mods...", (int)m_mods.size());
 
     // Shutdown in reverse order (LIFO)

@@ -3,14 +3,39 @@
 #include "renderer/D3D11Renderer.h"
 
 #include <dxgi.h>
+#include <dxgi1_6.h>
 #include <wrl/client.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
+// Export discrete-GPU preference symbols for NVIDIA Optimus and AMD PowerXpress laptops.
+extern "C" {
+__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 namespace Synaptix::Client::Renderer {
 
 namespace {
+
+void SelectHighPerformanceDxgiAdapter(Microsoft::WRL::ComPtr<IDXGIAdapter>& outAdapter) {
+    outAdapter.Reset();
+    Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
+    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory6), reinterpret_cast<void**>(factory6.GetAddressOf()))) && factory6) {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> prefAdapter;
+        if (SUCCEEDED(factory6->EnumAdapterByGpuPreference(
+                0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, __uuidof(IDXGIAdapter1),
+                reinterpret_cast<void**>(prefAdapter.GetAddressOf()))) && prefAdapter) {
+            outAdapter = prefAdapter;
+            return;
+        }
+    }
+    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+    if (SUCCEEDED(CreateDXGIFactory(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.GetAddressOf()))) && factory) {
+        factory->EnumAdapters(0, &outAdapter);
+    }
+}
 
 void FillDefaultHalCaps(D3DCAPS9& caps) {
     std::memset(&caps, 0, sizeof(caps));
@@ -144,18 +169,16 @@ FrontendDirect3D9::FrontendDirect3D9(UINT sdkVersion, const BridgeOptions& optio
     strncpy_s(adapterId_.Description, "Synaptix D3D11 Bridge", _TRUNCATE);
     strncpy_s(adapterId_.DeviceName, "\\\\.\\DISPLAY1", _TRUNCATE);
 
-    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
-    if (SUCCEEDED(CreateDXGIFactory(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.GetAddressOf()))) && factory) {
-        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
-        if (SUCCEEDED(factory->EnumAdapters(0, &adapter)) && adapter) {
-            DXGI_ADAPTER_DESC desc{};
-            if (SUCCEEDED(adapter->GetDesc(&desc))) {
-                WideCharToMultiByte(CP_ACP, 0, desc.Description, -1, adapterId_.Description, sizeof(adapterId_.Description), nullptr, nullptr);
-                adapterId_.VendorId = desc.VendorId;
-                adapterId_.DeviceId = desc.DeviceId;
-                adapterId_.SubSysId = desc.SubSysId;
-                adapterId_.Revision = desc.Revision;
-            }
+    Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+    SelectHighPerformanceDxgiAdapter(adapter);
+    if (adapter) {
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(adapter->GetDesc(&desc))) {
+            WideCharToMultiByte(CP_ACP, 0, desc.Description, -1, adapterId_.Description, sizeof(adapterId_.Description), nullptr, nullptr);
+            adapterId_.VendorId = desc.VendorId;
+            adapterId_.DeviceId = desc.DeviceId;
+            adapterId_.SubSysId = desc.SubSysId;
+            adapterId_.Revision = desc.Revision;
         }
     }
     BuildModeList();
@@ -165,12 +188,16 @@ void FrontendDirect3D9::BuildModeList() {
     modes_.clear();
     const auto addUnique = [&](UINT w, UINT h, UINT hz, D3DFORMAT fmt) {
         if (w < 640 || h < 400) return;
-        for (const auto& existing : modes_) {
+        const UINT normalizedHz = hz ? hz : 60u;
+        for (auto& existing : modes_) {
             if (existing.Width == w && existing.Height == h && existing.Format == fmt) {
+                if (normalizedHz > existing.RefreshRate) {
+                    existing.RefreshRate = normalizedHz;
+                }
                 return;
             }
         }
-        modes_.push_back({w, h, hz ? hz : 60u, fmt});
+        modes_.push_back({w, h, normalizedHz, fmt});
     };
 
     DEVMODEW dm{};
@@ -179,21 +206,31 @@ void FrontendDirect3D9::BuildModeList() {
         addUnique(dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency, D3DFMT_X8R8G8B8);
     }
 
-    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
-    if (SUCCEEDED(CreateDXGIFactory(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.GetAddressOf()))) && factory) {
-        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
-        Microsoft::WRL::ComPtr<IDXGIOutput> output;
-        if (SUCCEEDED(factory->EnumAdapters(0, &adapter)) && adapter &&
-            SUCCEEDED(adapter->EnumOutputs(0, &output)) && output) {
-            UINT count = 0;
-            output->GetDisplayModeList(DXGI_FORMAT_B8G8R8A8_UNORM, 0, &count, nullptr);
-            if (count > 0) {
-                std::vector<DXGI_MODE_DESC> list(count);
-                if (SUCCEEDED(output->GetDisplayModeList(DXGI_FORMAT_B8G8R8A8_UNORM, 0, &count, list.data()))) {
-                    for (const auto& m : list) {
-                        const UINT hz = m.RefreshRate.Denominator ? (m.RefreshRate.Numerator / m.RefreshRate.Denominator) : 60u;
-                        addUnique(m.Width, m.Height, hz, D3DFMT_X8R8G8B8);
-                    }
+    Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+    SelectHighPerformanceDxgiAdapter(adapter);
+    Microsoft::WRL::ComPtr<IDXGIOutput> output;
+    if (adapter && FAILED(adapter->EnumOutputs(0, &output))) {
+        output.Reset();
+        Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+        if (SUCCEEDED(CreateDXGIFactory(__uuidof(IDXGIFactory), reinterpret_cast<void**>(factory.GetAddressOf()))) && factory) {
+            for (UINT idx = 0;; ++idx) {
+                Microsoft::WRL::ComPtr<IDXGIAdapter> scanAdapter;
+                if (FAILED(factory->EnumAdapters(idx, &scanAdapter)) || !scanAdapter) break;
+                if (SUCCEEDED(scanAdapter->EnumOutputs(0, &output)) && output) {
+                    break;
+                }
+            }
+        }
+    }
+    if (output) {
+        UINT count = 0;
+        output->GetDisplayModeList(DXGI_FORMAT_B8G8R8A8_UNORM, 0, &count, nullptr);
+        if (count > 0) {
+            std::vector<DXGI_MODE_DESC> list(count);
+            if (SUCCEEDED(output->GetDisplayModeList(DXGI_FORMAT_B8G8R8A8_UNORM, 0, &count, list.data()))) {
+                for (const auto& m : list) {
+                    const UINT hz = m.RefreshRate.Denominator ? (m.RefreshRate.Numerator / m.RefreshRate.Denominator) : 60u;
+                    addUnique(m.Width, m.Height, hz, D3DFMT_X8R8G8B8);
                 }
             }
         }
@@ -201,7 +238,8 @@ void FrontendDirect3D9::BuildModeList() {
 
     static const UINT kFallback[][2] = {
         {640, 480}, {800, 600}, {1024, 768}, {1280, 720},
-        {1280, 1024}, {1366, 768}, {1600, 900}, {1920, 1080}
+        {1280, 1024}, {1366, 768}, {1600, 900}, {1920, 1080},
+        {2560, 1440}, {3840, 2160}
     };
     for (const auto& res : kFallback) {
         addUnique(res[0], res[1], 60u, D3DFMT_X8R8G8B8);

@@ -144,6 +144,7 @@
     <ClCompile Include="nativefix\CloakTooltipType.cpp" />
     <ClCompile Include="nativefix\HTTP.cpp" />
     <ClCompile Include="nativefix\PatternListUncap.cpp" />
+    <ClCompile Include="nativefix\SynaptixThreadPool.cpp" />
     <ClCompile Include="nativefix\WarRenderOptimizer.cpp" />
     
     <!-- UI -->
@@ -177,11 +178,13 @@
     <ClCompile Include="..\..\third_party\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\..\third_party\imgui\imgui_widgets.cpp" />
     <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx9.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx11.cpp" />
     <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_win32.cpp" />
   </ItemGroup>
   <ItemGroup>
     <!-- Core -->
     <ClInclude Include="core\Globals.h" />
+    <ClInclude Include="core\FlatDwordMap.h" />
     <ClInclude Include="core\IClientMod.h" />
     <ClInclude Include="core\Logger.h" />
     <ClInclude Include="core\ModRegistry.h" />
@@ -222,6 +225,7 @@
     
     <!-- Hooks -->
     <ClInclude Include="hooks\D3D.h" />
+    <ClInclude Include="hooks\DisplayConfigCodec.h" />
     <ClInclude Include="hooks\Grade.h" />
     <ClInclude Include="hooks\Input.h" />
     <ClInclude Include="hooks\UI.h" />
@@ -233,6 +237,9 @@
     <ClInclude Include="nativefix\PatternListUncap.h" />
     <ClInclude Include="nativefix\FontStateBlock.h" />
     <ClInclude Include="nativefix\RefractionSurfaceLeak.h" />
+    <ClInclude Include="nativefix\RfsAsyncCache.h" />
+    <ClInclude Include="nativefix\SynaptixThreadPool.h" />
+    <ClInclude Include="nativefix\WarFrameGovernor.h" />
     <ClInclude Include="nativefix\WarRenderOptimizer.h" />
     
     <!-- Addresses -->
@@ -269,6 +276,7 @@
     <ClInclude Include="..\..\third_party\imgui\imstb_textedit.h" />
     <ClInclude Include="..\..\third_party\imgui\imstb_truetype.h" />
     <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx9.h" />
+    <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_dx11.h" />
     <ClInclude Include="..\..\third_party\imgui\backends\imgui_impl_win32.h" />
   </ItemGroup>
   <ItemGroup>
