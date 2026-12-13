@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <cstdio>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <DirectXMath.h>
@@ -58,6 +60,169 @@ std::shared_ptr<GpuTexture> LoadMantaMap(D3D11Renderer& renderer, const wchar_t*
     }
     return texture;
 }
+
+
+// --- Zero-overhead F10 1-Frame Forensic 3D Draw Dumper (Synaptix_DrawDump.log) ---
+struct ForensicDrawDumper {
+    bool keyWasDown = false;
+    bool armed = false;
+    bool active = false;
+    uint32_t captureIndex = 0;
+    uint32_t drawIndex = 0;
+    uint32_t skipped2D = 0;
+    std::ofstream out;
+
+    static std::filesystem::path GetDumpPath() {
+        wchar_t exe[MAX_PATH]{};
+        const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        if (!length || length >= MAX_PATH) return L"Synaptix_DrawDump.log";
+        return std::filesystem::path(exe).parent_path() / L"Synaptix_DrawDump.log";
+    }
+
+    void OnPresent(const D3D9StateSnapshot& st) {
+        if (active) {
+            char footer[192]{};
+            std::snprintf(footer, sizeof(footer),
+                "=== END CAPTURE #%u (3dDraws=%u, skipped2D=%u) ===\n\n",
+                captureIndex, drawIndex, skipped2D);
+            out << footer;
+            out.flush();
+            out.close();
+            active = false;
+        }
+        const bool keyDown = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+        if (keyDown && !keyWasDown) {
+            armed = true;
+        }
+        keyWasDown = keyDown;
+
+        if (armed) {
+            armed = false;
+            ++captureIndex;
+            drawIndex = 0;
+            skipped2D = 0;
+            out.open(GetDumpPath(), std::ios::out | std::ios::app);
+            if (out.is_open()) {
+                active = true;
+                const auto& v = st.view;
+                char hdr[256]{};
+                std::snprintf(hdr, sizeof(hdr),
+                    "=== SYNAPTIX D3D11 FORENSIC DRAW CAPTURE #%u (viewT=(%.2f,%.2f,%.2f)) ===\n",
+                    captureIndex, v._41, v._42, v._43);
+                out << hdr;
+            }
+        }
+    }
+
+    void LogDraw(const char* kind,
+                 uint32_t primCount,
+                 int32_t baseVertex,
+                 uint32_t startIndex,
+                 const VertexLayoutDesc& layout,
+                 const D3D9StateSnapshot& st,
+                 const RasterStateDesc& raster,
+                 const DepthStencilStateDesc& depth,
+                 const BlendStateDesc& blend,
+                 const FixedFunctionState& ff,
+                 GpuTexture* const* textures,
+                 const SamplerStateDesc* samplers,
+                 const ProgrammableDrawDesc* prog) {
+        if (!active || !out.is_open()) return;
+        for (uint32_t i = 0; i < layout.count; ++i) {
+            if (layout.elements[i].usage == VertexUsage::PositionT) {
+                ++skipped2D;
+                return;
+            }
+        }
+        ++drawIndex;
+        if (drawIndex > 2500u) return;
+
+        uint64_t vsHash = 0;
+        uint64_t psHash = 0;
+        if (st.vertexShader) vsHash = static_cast<FrontendVertexShader9*>(st.vertexShader)->TokenHash();
+        if (st.pixelShader) psHash = static_cast<FrontendPixelShader9*>(st.pixelShader)->TokenHash();
+
+        float rawDepthBias = 0.0f;
+        float rawSlopeBias = 0.0f;
+        std::memcpy(&rawDepthBias, &st.renderStates[D3DRS_DEPTHBIAS], sizeof(float));
+        std::memcpy(&rawSlopeBias, &st.renderStates[D3DRS_SLOPESCALEDEPTHBIAS], sizeof(float));
+
+        char line[1024]{};
+        std::snprintf(line, sizeof(line),
+            "#%04u %s prim=%u bv=%d si=%u fvf=0x%lX vs=%s%llX ps=%s%llX "
+            "z=(%u,%u,%u) bias=(%.6g,%d,%.4g) cull=%u "
+            "bl=(%u,%u,%u,%u) at=(%u,%u,%u) "
+            "ff=(lit=%u,spec=%u,fog=%u,tf=0x%08lX,amb=0x%08lX,matD=(%.2f,%.2f,%.2f,%.2f),matE=(%.2f,%.2f,%.2f))",
+            drawIndex, kind, primCount, baseVertex, startIndex,
+            static_cast<unsigned long>(st.fvf),
+            (prog && prog->vertexShader) ? "0x" : "FF:",
+            static_cast<unsigned long long>(vsHash),
+            (prog && prog->pixelShader) ? "0x" : "FF:",
+            static_cast<unsigned long long>(psHash),
+            depth.depthEnable ? 1u : 0u,
+            depth.depthWriteEnable ? 1u : 0u,
+            static_cast<unsigned>(depth.depthFunc),
+            rawDepthBias, raster.depthBias, rawSlopeBias,
+            static_cast<unsigned>(raster.cullMode),
+            blend.blendEnable ? 1u : 0u,
+            static_cast<unsigned>(blend.srcBlend),
+            static_cast<unsigned>(blend.destBlend),
+            static_cast<unsigned>(blend.blendOp),
+            ff.alphaTestEnabled ? 1u : 0u,
+            static_cast<unsigned>(ff.alphaFunc),
+            static_cast<unsigned>(ff.alphaRef),
+            ff.lightingEnabled ? 1u : 0u,
+            ff.specularEnabled ? 1u : 0u,
+            ff.fogEnabled ? 1u : 0u,
+            static_cast<unsigned long>(st.renderStates[D3DRS_TEXTUREFACTOR]),
+            static_cast<unsigned long>(st.renderStates[D3DRS_AMBIENT]),
+            st.material.Diffuse.r, st.material.Diffuse.g, st.material.Diffuse.b, st.material.Diffuse.a,
+            st.material.Emissive.r, st.material.Emissive.g, st.material.Emissive.b);
+        out << line;
+
+        for (uint32_t s = 0; s < 4u; ++s) {
+            const DWORD cOp = st.tss[s][D3DTSS_COLOROP];
+            if (cOp == D3DTOP_DISABLE && !textures[s]) continue;
+            const auto* tex = textures[s];
+            char sbuf[320]{};
+            if (tex) {
+                const auto& td = tex->Desc();
+                std::snprintf(sbuf, sizeof(sbuf),
+                    " | S%u[tex=%p(%ux%u,m=%u,f=%u) c=%lu(%lu,%lu,%lu) a=%lu(%lu,%lu) tci=0x%lX ttf=0x%lX flt=(%u,%u,%u)]",
+                    s, static_cast<const void*>(tex), td.width, td.height, td.mipLevels, static_cast<unsigned>(td.format),
+                    static_cast<unsigned long>(cOp),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG1]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG2]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG0]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAOP]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAARG1]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAARG2]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_TEXCOORDINDEX]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_TEXTURETRANSFORMFLAGS]),
+                    static_cast<unsigned>(samplers[s].minFilter),
+                    static_cast<unsigned>(samplers[s].magFilter),
+                    static_cast<unsigned>(samplers[s].mipFilter));
+            } else {
+                std::snprintf(sbuf, sizeof(sbuf),
+                    " | S%u[tex=null c=%lu(%lu,%lu,%lu) a=%lu(%lu,%lu) tci=0x%lX ttf=0x%lX]",
+                    s,
+                    static_cast<unsigned long>(cOp),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG1]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG2]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_COLORARG0]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAOP]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAARG1]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_ALPHAARG2]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_TEXCOORDINDEX]),
+                    static_cast<unsigned long>(st.tss[s][D3DTSS_TEXTURETRANSFORMFLAGS]));
+            }
+            out << sbuf;
+        }
+        out << "\n";
+    }
+};
+
+ForensicDrawDumper g_forensicDumper;
 
 // {7E92A4C1-4B8F-48A1-9E32-6F1C8B2D4E91}
 static constexpr GUID IID_SynaptixFrontendDevice9 = {
@@ -139,6 +304,8 @@ const std::array<RenderStateDirtyRule, kMaxD3D9RenderStates>& GetRenderStateDirt
         set(D3DRS_CULLMODE, kRaster, false, false);
         set(D3DRS_SCISSORTESTENABLE, kRaster, false, false);
         set(D3DRS_MULTISAMPLEANTIALIAS, kRaster, false, false);
+        set(D3DRS_DEPTHBIAS, kRaster, false, false);
+        set(D3DRS_SLOPESCALEDEPTHBIAS, kRaster, false, false);
 
         set(D3DRS_ZENABLE, kDepth, false, false);
         set(D3DRS_ZWRITEENABLE, kDepth, false, false);
@@ -780,6 +947,7 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Present(const RE
         default: sync = 1u; break;
         }
     }
+    g_forensicDumper.OnPresent(state_);
     const long res = tracker_->backend->Present(sync);
     if (tracker_->backend->IsDeviceLost()) return D3DERR_DEVICELOST;
     return SUCCEEDED(res) ? D3D_OK : static_cast<HRESULT>(res);
@@ -1494,6 +1662,18 @@ void FrontendDevice9::EnsureDrawStateSynced() {
         cachedRaster_.cullMode = ToCullMode(rs[D3DRS_CULLMODE]);
         cachedRaster_.scissorEnable = rs[D3DRS_SCISSORTESTENABLE] != FALSE;
         cachedRaster_.multisampleEnable = rs[D3DRS_MULTISAMPLEANTIALIAS] != FALSE;
+        float rawDepthBias = 0.0f;
+        float rawSlopeBias = 0.0f;
+        std::memcpy(&rawDepthBias, &rs[D3DRS_DEPTHBIAS], sizeof(float));
+        std::memcpy(&rawSlopeBias, &rs[D3DRS_SLOPESCALEDEPTHBIAS], sizeof(float));
+        if (!std::isfinite(rawDepthBias)) rawDepthBias = 0.0f;
+        if (!std::isfinite(rawSlopeBias)) rawSlopeBias = 0.0f;
+        // D3D9 D3DRS_DEPTHBIAS is normalized [0..1]; D3D11 DepthBias is INT in UNORM24 units (1 / 16777215).
+        const double scaledBias = static_cast<double>(rawDepthBias) * 16777215.0;
+        if (scaledBias > 1000000.0) cachedRaster_.depthBias = 1000000;
+        else if (scaledBias < -1000000.0) cachedRaster_.depthBias = -1000000;
+        else cachedRaster_.depthBias = static_cast<int32_t>(scaledBias >= 0.0 ? (scaledBias + 0.5) : (scaledBias - 0.5));
+        cachedRaster_.slopeScaledDepthBias = rawSlopeBias;
     }
 
     if (flags & kDirtyDepth) {
@@ -1803,6 +1983,11 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawPrimitive(D3DPRIMITIVETYPE Primit
     const uint32_t maxTexSlots = ComputeSyncTextureSlotCount(syncMask);
     const uint32_t syncStreams = (std::max)(curMaxStream, prevMaxActiveStream_);
 
+    if (g_forensicDumper.active) {
+        g_forensicDumper.LogDraw("DP", PrimitiveCount, static_cast<int32_t>(StartVertex), 0,
+                                 cachedLayout_, state_, cachedRaster_, cachedDepth_, cachedBlend_,
+                                 cachedFF_, cachedTextures_, cachedSamplers_, pProg);
+    }
     const bool ok = tracker_->backend->DrawPrimitiveRaw(
         ToPrimitiveType(PrimitiveType), StartVertex, PrimitiveCount,
         cachedLayout_, streams, strides, offsets, kMaxD3D9Streams,
@@ -1854,6 +2039,11 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
     const uint32_t syncStreams = (std::max)(curMaxStream, prevMaxActiveStream_);
 
     auto* ib = static_cast<FrontendIndexBuffer9*>(state_.indexBuffer);
+    if (g_forensicDumper.active) {
+        g_forensicDumper.LogDraw("DIP", primCount, BaseVertexIndex, startIndex,
+                                 cachedLayout_, state_, cachedRaster_, cachedDepth_, cachedBlend_,
+                                 cachedFF_, cachedTextures_, cachedSamplers_, pProg);
+    }
     const bool ok = tracker_->backend->DrawIndexedPrimitiveRaw(
         ToPrimitiveType(PrimitiveType), BaseVertexIndex, startIndex, primCount,
         cachedLayout_, streams, strides, offsets, kMaxD3D9Streams,
@@ -1891,6 +2081,11 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawPrimitiveUP(D3DPRIMITIVETYPE Prim
     const uint32_t syncMask = pendingSyncMask_;
     const uint32_t maxTexSlots = ComputeSyncTextureSlotCount(syncMask);
 
+    if (g_forensicDumper.active) {
+        g_forensicDumper.LogDraw("DPUP", PrimitiveCount, 0, 0,
+                                 cachedLayout_, state_, cachedRaster_, cachedDepth_, cachedBlend_,
+                                 cachedFF_, cachedTextures_, cachedSamplers_, pProg);
+    }
     const bool ok = tracker_->backend->DrawPrimitiveUPRaw(
         ToPrimitiveType(PrimitiveType), PrimitiveCount,
         pVertexStreamZeroData, VertexStreamZeroStride,
@@ -1931,6 +2126,11 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitiveUP(D3DPRIMITIVETY
     const uint32_t syncMask = pendingSyncMask_;
     const uint32_t maxTexSlots = ComputeSyncTextureSlotCount(syncMask);
 
+    if (g_forensicDumper.active) {
+        g_forensicDumper.LogDraw("DIPUP", PrimitiveCount, static_cast<int32_t>(MinVertexIndex), 0,
+                                 cachedLayout_, state_, cachedRaster_, cachedDepth_, cachedBlend_,
+                                 cachedFF_, cachedTextures_, cachedSamplers_, pProg);
+    }
     const bool ok = tracker_->backend->DrawIndexedPrimitiveUPRaw(
         ToPrimitiveType(PrimitiveType), MinVertexIndex, NumVertices, PrimitiveCount,
         pIndexData, IndexDataFormat == D3DFMT_INDEX32,
