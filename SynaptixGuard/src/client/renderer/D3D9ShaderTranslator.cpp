@@ -187,6 +187,7 @@ InputFormatClass ClassifyElementFormat(VertexElementType t) {
 
 struct ParsedShader {
     bool isPs = false;
+    bool crowdInstanced = false;
     uint32_t major = 0;
     uint32_t minor = 0;
     std::vector<DefConst> defs;
@@ -403,8 +404,12 @@ std::string ConstIndexExpr(const ParsedShader& ps, const RegRef& r, uint32_t ext
             addr = (r.relType == D3DSPR_LOOP) ? "aL" : (std::string("a0.") + HlslCompChar(r.relComp));
         }
         const uint32_t maxIdx = ps.isPs ? 223u : 255u;
-        char buf[96]{};
-        std::snprintf(buf, sizeof(buf), "c[clamp(%s + %u, 0, %u)]", addr.c_str(), baseNum, maxIdx);
+        char buf[128]{};
+        if (ps.crowdInstanced && !ps.isPs) {
+            std::snprintf(buf, sizeof(buf), "FetchCrowdConst(clamp(%s + %u, 0, %u), _crowdOffs)", addr.c_str(), baseNum, maxIdx);
+        } else {
+            std::snprintf(buf, sizeof(buf), "c[clamp(%s + %u, 0, %u)]", addr.c_str(), baseNum, maxIdx);
+        }
         return buf;
     }
     auto it = ps.defMap.find(baseNum);
@@ -414,8 +419,17 @@ std::string ConstIndexExpr(const ParsedShader& ps, const RegRef& r, uint32_t ext
         return buf;
     }
     const uint32_t maxIdx = ps.isPs ? 223u : 255u;
-    char buf[32]{};
-    std::snprintf(buf, sizeof(buf), "c[%u]", (std::min)(baseNum, maxIdx));
+    const uint32_t clamped = (std::min)(baseNum, maxIdx);
+    char buf[96]{};
+    if (ps.crowdInstanced && !ps.isPs) {
+        if (clamped >= 100u) {
+            std::snprintf(buf, sizeof(buf), "gCrowdBoneRegs[_crowdOffs.y + %uu]", clamped - 100u);
+        } else {
+            std::snprintf(buf, sizeof(buf), "gCrowdBoneRegs[_crowdOffs.x + %uu]", clamped);
+        }
+    } else {
+        std::snprintf(buf, sizeof(buf), "c[%u]", clamped);
+    }
     return buf;
 }
 
@@ -1008,6 +1022,88 @@ uint32_t ScanMaxConstVecsInHlsl(const std::string& hlsl, size_t startOffset, uin
 }
 } // namespace
 
+static void BuildAndRemapCrowdBaseLayoutInHlsl(std::string& hlsl, size_t startPos, CrowdBaseLayout& outLayout) {
+    outLayout = {};
+    outLayout.count = 100u;
+    outLayout.isIdentity = 1u;
+    for (uint32_t i = 0; i < 100u; ++i) outLayout.regs[i] = static_cast<uint8_t>(i);
+    outLayout.regMaskLo = ~0ull;
+    outLayout.regMaskHi = 0xFFFFFFFFFull;
+
+    // If any relative FetchCrowdConst has baseNum < 100, keep full identity layout [0..99].
+    size_t pos = startPos;
+    const std::string relNeedle = "FetchCrowdConst(clamp(";
+    while ((pos = hlsl.find(relNeedle, pos)) != std::string::npos) {
+        const size_t plusPos = hlsl.find(" + ", pos + relNeedle.size());
+        const size_t commaPos = hlsl.find(',', pos + relNeedle.size());
+        if (plusPos != std::string::npos && commaPos != std::string::npos && plusPos < commaPos) {
+            const unsigned long baseNum = std::strtoul(hlsl.c_str() + plusPos + 3u, nullptr, 10);
+            if (baseNum < 100ul) return;
+        } else {
+            return;
+        }
+        pos += relNeedle.size();
+    }
+
+    bool used[100]{};
+    const std::string baseNeedle = "gCrowdBoneRegs[_crowdOffs.x + ";
+    pos = startPos;
+    while ((pos = hlsl.find(baseNeedle, pos)) != std::string::npos) {
+        const size_t numStart = pos + baseNeedle.size();
+        char* endPtr = nullptr;
+        const unsigned long idx = std::strtoul(hlsl.c_str() + numStart, &endPtr, 10);
+        if (!endPtr || *endPtr != ']' || idx >= 100ul) {
+            return; // Unexpected expression; keep safe identity layout
+        }
+        used[idx] = true;
+        pos = static_cast<size_t>(endPtr - hlsl.c_str()) + 1u;
+    }
+
+    uint8_t compactCount = 0u;
+    uint8_t origToCompact[100]{};
+    uint64_t maskLo = 0ull;
+    uint64_t maskHi = 0ull;
+    bool isIdent = true;
+    for (uint32_t r = 0; r < 100u; ++r) {
+        if (!used[r]) continue;
+        origToCompact[r] = compactCount;
+        outLayout.regs[compactCount] = static_cast<uint8_t>(r);
+        if (r != compactCount) isIdent = false;
+        if (r < 64u) maskLo |= (1ull << r);
+        else maskHi |= (1ull << (r - 64u));
+        ++compactCount;
+    }
+    if (compactCount == 0u) {
+        outLayout.count = 1u;
+        outLayout.isIdentity = 1u;
+        outLayout.regs[0] = 0u;
+        outLayout.regMaskLo = 1ull;
+        outLayout.regMaskHi = 0ull;
+        return;
+    }
+    outLayout.count = compactCount;
+    outLayout.isIdentity = isIdent ? 1u : 0u;
+    outLayout.regMaskLo = maskLo;
+    outLayout.regMaskHi = maskHi;
+    if (isIdent) return;
+
+    // Rewrite gCrowdBoneRegs[_crowdOffs.x + orig] -> gCrowdBoneRegs[_crowdOffs.x + compact]
+    std::string rewritten;
+    rewritten.reserve(hlsl.size());
+    rewritten.append(hlsl, 0u, startPos);
+    size_t cursor = startPos;
+    while ((pos = hlsl.find(baseNeedle, cursor)) != std::string::npos) {
+        const size_t numStart = pos + baseNeedle.size();
+        char* endPtr = nullptr;
+        const unsigned long idx = std::strtoul(hlsl.c_str() + numStart, &endPtr, 10);
+        rewritten.append(hlsl, cursor, numStart - cursor);
+        rewritten += std::to_string(static_cast<uint32_t>(origToCompact[idx]));
+        cursor = static_cast<size_t>(endPtr - hlsl.c_str());
+    }
+    rewritten.append(hlsl, cursor, hlsl.size() - cursor);
+    hlsl = std::move(rewritten);
+}
+
 bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
                                      size_t dwordCount,
                                      const VertexLayoutDesc& layout,
@@ -1015,18 +1111,29 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
                                      std::string& outHlsl,
                                      std::string* outError,
                                      uint32_t* outMaxConstVecs,
-                                     bool mantaMaterial) {
+                                     bool mantaMaterial,
+                                     bool crowdInstanced,
+                                     CrowdBaseLayout* outCrowdBaseLayout) {
     ParsedShader ps{};
     if ((tokens || !mantaMaterial) && !ParseBytecode(tokens, dwordCount, ps, outError)) return false;
     if (ps.isPs) {
         if (outError) *outError = "Expected vertex shader tokens, got pixel shader";
         return false;
     }
+    ps.crowdInstanced = crowdInstanced && !mantaMaterial;
 
     std::string hlsl;
     hlsl.reserve(4096);
-    hlsl += "cbuffer VSProgConstants : register(b0) { float4 c[256]; };\n";
-    hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";
+    if (ps.crowdInstanced) {
+        hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";
+        hlsl += "cbuffer VSCrowdInstConstants : register(b2) { uint gCrowdBaseInst; uint3 gCrowdPad; };\n";
+        hlsl += "StructuredBuffer<float4> gCrowdBoneRegs : register(t0);\n";
+        hlsl += "StructuredBuffer<uint2> gCrowdInstOffsets : register(t1);\n";
+        hlsl += "float4 FetchCrowdConst(int idx, uint2 offs) { return (idx >= 100) ? gCrowdBoneRegs[offs.y + (uint)(idx - 100)] : gCrowdBoneRegs[offs.x + (uint)clamp(idx, 0, 99)]; }\n";
+    } else {
+        hlsl += "cbuffer VSProgConstants : register(b0) { float4 c[256]; };\n";
+        hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";
+    }
     hlsl += kCommonShaderHelpers;
 
     struct InputBinding {
@@ -1092,6 +1199,9 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
         }
         if (position.empty() || uv.empty()) return false;
     }
+    if (ps.crowdInstanced) {
+        hlsl += "    uint instId : SV_InstanceID;\n";
+    }
     hlsl += "};\n\n";
 
     hlsl += "struct VSOutput {\n";
@@ -1129,6 +1239,9 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
     float4 vsOutTex7 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     float vsOutFog = 1.0f;
 )";
+    if (ps.crowdInstanced) {
+        hlsl += "    uint2 _crowdOffs = gCrowdInstOffsets[gCrowdBaseInst + input.instId];\n";
+    }
 
     for (const auto& b : inBindings) {
         char buf[128]{};
@@ -1175,8 +1288,19 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
     hlsl += "    return output;\n}\n";
 
     const size_t bodyPos = hlsl.find("VSOutput main");
+    const size_t scanStart = (bodyPos == std::string::npos) ? 0u : bodyPos;
     if (outMaxConstVecs) {
-        *outMaxConstVecs = ScanMaxConstVecsInHlsl(hlsl, bodyPos == std::string::npos ? 0u : bodyPos, 256u);
+        *outMaxConstVecs = ps.crowdInstanced
+                               ? 0u
+                               : ScanMaxConstVecsInHlsl(hlsl, scanStart, 256u);
+    }
+    if (outCrowdBaseLayout) {
+        if (ps.crowdInstanced) {
+            BuildAndRemapCrowdBaseLayoutInHlsl(hlsl, scanStart, *outCrowdBaseLayout);
+        } else {
+            *outCrowdBaseLayout = {};
+            outCrowdBaseLayout->count = 0u;
+        }
     }
     outHlsl = std::move(hlsl);
     return true;

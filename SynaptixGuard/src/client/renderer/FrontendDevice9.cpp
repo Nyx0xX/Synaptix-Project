@@ -300,6 +300,7 @@ const std::array<RenderStateDirtyRule, kMaxD3D9RenderStates>& GetRenderStateDirt
         const uint16_t kDepth = 1u << 1;
         const uint16_t kBlend = 1u << 2;
         const uint16_t kFfLight = 1u << 4;
+        const uint16_t kFfPs = 1u << 12;
 
         set(D3DRS_FILLMODE, kRaster, false, false);
         set(D3DRS_CULLMODE, kRaster, false, false);
@@ -351,14 +352,14 @@ const std::array<RenderStateDirtyRule, kMaxD3D9RenderStates>& GetRenderStateDirt
         set(D3DRS_FOGDENSITY, kFfLight, true, false);
         set(D3DRS_RANGEFOGENABLE, kFfLight, true, false);
 
-        set(D3DRS_SPECULARENABLE, kFfLight, true, true);
-        set(D3DRS_FOGENABLE, kFfLight, true, true);
+        set(D3DRS_SPECULARENABLE, kFfLight | kFfPs, true, true);
+        set(D3DRS_FOGENABLE, kFfLight | kFfPs, true, true);
 
-        set(D3DRS_TEXTUREFACTOR, kFfLight, false, true);
-        set(D3DRS_FOGCOLOR, kFfLight, false, true);
-        set(D3DRS_ALPHATESTENABLE, kFfLight, false, true);
-        set(D3DRS_ALPHAFUNC, kFfLight, false, true);
-        set(D3DRS_ALPHAREF, kFfLight, false, true);
+        set(D3DRS_TEXTUREFACTOR, kFfPs, false, true);
+        set(D3DRS_FOGCOLOR, kFfPs, false, true);
+        set(D3DRS_ALPHATESTENABLE, kFfPs, false, true);
+        set(D3DRS_ALPHAFUNC, kFfPs, false, true);
+        set(D3DRS_ALPHAREF, kFfPs, false, true);
         return r;
     }();
     return kRules;
@@ -378,7 +379,7 @@ struct ScopedDeviceCycleTimer {
     }
 };
 
-inline void UpdateShaderConstF(float* dst, const float* src, uint32_t floatCount, uint64_t& version) {
+inline bool UpdateShaderConstF(float* dst, const float* src, uint32_t floatCount, uint64_t& version) {
     auto* dstU = reinterpret_cast<uint32_t*>(dst);
     const auto* srcU = reinterpret_cast<const uint32_t*>(src);
     bool changed = false;
@@ -408,11 +409,46 @@ inline void UpdateShaderConstF(float* dst, const float* src, uint32_t floatCount
     if (changed) {
         ++version;
     }
+    return changed;
+}
+
+inline void WriteShaderConstFNoDiff(float* dst, const float* src, uint32_t floatCount, uint64_t& version) {
+    auto* dstU = reinterpret_cast<uint32_t*>(dst);
+    const auto* srcU = reinterpret_cast<const uint32_t*>(src);
+    uint32_t i = 0;
+    const __m128i expMask = _mm_set1_epi32(0x7F800000);
+    for (; i + 4u <= floatCount; i += 4u) {
+        const __m128i s = _mm_loadu_si128(reinterpret_cast<const __m128i*>(srcU + i));
+        const __m128i isBad = _mm_cmpeq_epi32(_mm_and_si128(s, expMask), expMask);
+        const __m128i clean = _mm_andnot_si128(isBad, s);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(dstU + i), clean);
+    }
+    for (; i < floatCount; ++i) {
+        const uint32_t bits = srcU[i];
+        dstU[i] = ((bits & 0x7F800000u) == 0x7F800000u) ? 0u : bits;
+    }
+    ++version;
+}
+
+inline uint64_t HashBytesFnv1a64(uint64_t h, const void* ptr, size_t bytes) {
+    const auto* qwords = reinterpret_cast<const uint64_t*>(ptr);
+    const size_t qcount = bytes / sizeof(uint64_t);
+    for (size_t i = 0; i < qcount; ++i) {
+        h ^= qwords[i];
+        h *= 1099511628211ull;
+    }
+    const auto* tail = reinterpret_cast<const uint8_t*>(ptr) + qcount * sizeof(uint64_t);
+    for (size_t i = qcount * sizeof(uint64_t); i < bytes; ++i) {
+        h ^= tail[i - qcount * sizeof(uint64_t)];
+        h *= 1099511628211ull;
+    }
+    return h;
 }
 
 } // namespace
 
 FrontendDevice9::FrontendDevice9() {
+    std::memset(crowdHashSlots_, 0xFF, sizeof(crowdHashSlots_));
     for (int i = 0; i < 256; ++i) {
         const WORD v = static_cast<WORD>(i * 257);
         gammaRamp_.red[i] = v;
@@ -422,6 +458,7 @@ FrontendDevice9::FrontendDevice9() {
 }
 
 FrontendDevice9::~FrontendDevice9() {
+    ReleaseCrowdBucketsWithoutDraw();
     if (tracker_) {
         tracker_->device = nullptr;
     }
@@ -754,18 +791,136 @@ void FrontendDevice9::CaptureStateBlock(D3D9StateSnapshot& target, const D3D9Sta
 }
 
 void FrontendDevice9::ApplyStateBlock(const D3D9StateSnapshot& source, const D3D9StateMask& mask) {
-    ApplyMaskedSnapshot(state_, source, mask);
-    dirtyFlags_ = kDirtyAll;
-    pendingSyncMask_ = kSyncAll;
-    samplerDirtyMask_ = 0xFFu;
-    prevMaxActiveTextureSlot_ = kMaxSamplerSlots;
-    ++ffWorldVersion_;
-    ++ffVsVersion_;
-    ++ffPsVersion_;
-    ++progVsConstVersion_;
-    ++progPsConstVersion_;
-    baseVsConstHighWater_ = 256u;
-    activeBoneEndReg_ = 256u;
+    if (tracker_ && tracker_->backend) tracker_->backend->RecordStateBlockApply();
+    const auto& rsRules = GetRenderStateDirtyRules();
+    bool bumpVs = false;
+    bool bumpPs = false;
+    bool bumpWorld = false;
+    uint32_t addedDirty = 0u;
+
+    const bool all = mask.isAll;
+    for (uint32_t i = 0; i < kMaxD3D9RenderStates; ++i) {
+        if ((all || mask.renderState[i]) && state_.renderStates[i] != source.renderStates[i]) {
+            state_.renderStates[i] = source.renderStates[i];
+            const RenderStateDirtyRule& rule = rsRules[i];
+            addedDirty |= rule.dirtyBits;
+            if (rule.bumpsVs) bumpVs = true;
+            if (rule.bumpsPs) bumpPs = true;
+        }
+    }
+    for (uint32_t s = 0; s < kMaxD3D9Stages; ++s) {
+        bool stageTssChanged = false;
+        for (uint32_t k = 0; k < kMaxD3D9Tss; ++k) {
+            if ((all || mask.tss[s][k]) && state_.tss[s][k] != source.tss[s][k]) {
+                state_.tss[s][k] = source.tss[s][k];
+                stageTssChanged = true;
+                if (k == D3DTSS_TEXCOORDINDEX || k == D3DTSS_TEXTURETRANSFORMFLAGS) bumpVs = true;
+                bumpPs = true;
+            }
+        }
+        if (stageTssChanged) {
+            addedDirty |= kDirtyFfStages;
+            if (s < 4u) dirtyStageMask_ |= static_cast<uint8_t>(1u << s);
+        }
+        bool stageSampChanged = false;
+        for (uint32_t k = 0; k < kMaxD3D9SamplerStates; ++k) {
+            if ((all || mask.sampler[s][k]) && state_.samplers[s][k] != source.samplers[s][k]) {
+                state_.samplers[s][k] = source.samplers[s][k];
+                stageSampChanged = true;
+            }
+        }
+        if (stageSampChanged) {
+            addedDirty |= kDirtySamplers;
+            samplerDirtyMask_ |= static_cast<uint8_t>(1u << s);
+        }
+        if ((all || mask.texture[s]) && state_.textures[s] != source.textures[s]) {
+            const bool hadTex = (state_.textures[s] != nullptr);
+            const bool hasTex = (source.textures[s] != nullptr);
+            AssignInterfaceSlot(state_.textures[s], source.textures[s]);
+            addedDirty |= kDirtyTextures;
+            dirtyTextureMask_ |= static_cast<uint8_t>(1u << s);
+            if (hadTex != hasTex) bumpPs = true;
+        }
+        if ((all || mask.texTransform[s]) && std::memcmp(&state_.texTransforms[s], &source.texTransforms[s], sizeof(D3DMATRIX)) != 0) {
+            state_.texTransforms[s] = source.texTransforms[s];
+            addedDirty |= kDirtyFfTransforms;
+            bumpVs = true;
+        }
+    }
+    if ((all || mask.world) && std::memcmp(&state_.world, &source.world, sizeof(D3DMATRIX)) != 0) {
+        state_.world = source.world;
+        addedDirty |= kDirtyFfWorld;
+        bumpWorld = true;
+    }
+    if ((all || mask.view) && std::memcmp(&state_.view, &source.view, sizeof(D3DMATRIX)) != 0) {
+        state_.view = source.view;
+        addedDirty |= kDirtyFfTransforms;
+        bumpVs = true;
+    }
+    if ((all || mask.projection) && std::memcmp(&state_.projection, &source.projection, sizeof(D3DMATRIX)) != 0) {
+        state_.projection = source.projection;
+        addedDirty |= kDirtyFfTransforms;
+        bumpVs = true;
+    }
+    if ((all || mask.material) && std::memcmp(&state_.material, &source.material, sizeof(D3DMATERIAL9)) != 0) {
+        state_.material = source.material;
+        addedDirty |= kDirtyFfLighting;
+        bumpVs = true;
+    }
+    for (uint32_t i = 0; i < kMaxD3D9Lights; ++i) {
+        if ((all || mask.lightData[i]) && std::memcmp(&state_.lights[i], &source.lights[i], sizeof(D3DLIGHT9)) != 0) {
+            state_.lights[i] = source.lights[i];
+            addedDirty |= kDirtyFfLighting;
+            bumpVs = true;
+        }
+        if ((all || mask.lightEnable[i]) && state_.lightEnabled[i] != source.lightEnabled[i]) {
+            state_.lightEnabled[i] = source.lightEnabled[i];
+            addedDirty |= kDirtyFfLighting;
+            bumpVs = true;
+        }
+    }
+    for (uint32_t i = 0; i < kMaxD3D9Streams; ++i) {
+        if (all || mask.stream[i]) {
+            AssignInterfaceSlot(state_.streams[i].vb, source.streams[i].vb);
+            state_.streams[i].offsetInBytes = source.streams[i].offsetInBytes;
+            state_.streams[i].stride = source.streams[i].stride;
+        }
+        if (all || mask.streamFreq[i]) {
+            state_.streams[i].freq = source.streams[i].freq;
+        }
+    }
+    if (all || mask.indexBuffer) AssignInterfaceSlot(state_.indexBuffer, source.indexBuffer);
+    if ((all || mask.fvf) && state_.fvf != source.fvf) {
+        state_.fvf = source.fvf;
+        cachedLayoutValid_ = false;
+    }
+    if ((all || mask.vertexDecl) && state_.vertexDecl != source.vertexDecl) {
+        AssignInterfaceSlot(state_.vertexDecl, source.vertexDecl);
+        cachedLayoutValid_ = false;
+    }
+    if ((all || mask.vertexShader) && state_.vertexShader != source.vertexShader) {
+        AssignInterfaceSlot(state_.vertexShader, source.vertexShader);
+        lastInstVsObj_ = nullptr;
+        lastInstGpuVs_ = nullptr;
+    }
+    if ((all || mask.pixelShader) && state_.pixelShader != source.pixelShader) {
+        AssignInterfaceSlot(state_.pixelShader, source.pixelShader);
+    }
+    if ((all || mask.viewport) && std::memcmp(&state_.viewport, &source.viewport, sizeof(D3DVIEWPORT9)) != 0) {
+        state_.viewport = source.viewport;
+        addedDirty |= kDirtyViewport;
+    }
+    if ((all || mask.scissorRect) && std::memcmp(&state_.scissorRect, &source.scissorRect, sizeof(RECT)) != 0) {
+        state_.scissorRect = source.scissorRect;
+        addedDirty |= kDirtyScissor;
+    }
+    dirtyFlags_ |= addedDirty;
+    if (bumpWorld) ++ffWorldVersion_;
+    if (bumpVs) ++ffVsVersion_;
+    if (bumpPs) ++ffPsVersion_;
+    if (addedDirty & (kDirtyRaster | kDirtyDepth | kDirtyBlend | kDirtySamplers | kDirtyViewport | kDirtyScissor)) {
+        crowdRenderStateDirty_ = true;
+    }
 }
 
 HRESULT STDMETHODCALLTYPE FrontendDevice9::QueryInterface(REFIID riid, void** ppvObj) {
@@ -780,9 +935,9 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::QueryInterface(REFIID riid, void** pp
     return E_NOINTERFACE;
 }
 
-ULONG STDMETHODCALLTYPE FrontendDevice9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendDevice9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendDevice9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -846,6 +1001,8 @@ UINT STDMETHODCALLTYPE FrontendDevice9::GetNumberOfSwapChains() { return 1; }
 
 __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters) {
     if (!pPresentationParameters || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    ReleaseCrowdBucketsWithoutDraw();
+    crowdPassActive_ = false;
 
     tracker_->backend->DrainForResourceAccess();
     tracker_->backend->FlushPendingBatch();
@@ -938,6 +1095,11 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Reset(D3DPRESENT
     ++progPsConstVersion_;
     baseVsConstHighWater_ = 0u;
     activeBoneEndReg_ = 0u;
+    dirtyTextureMask_ = 0xFFu;
+    dirtyStageMask_ = 0x0Fu;
+    crowdRenderStateDirty_ = true;
+    lastInstVsObj_ = nullptr;
+    lastInstGpuVs_ = nullptr;
     SyncTargetsToBackend();
     inScene_ = false;
     return D3D_OK;
@@ -945,6 +1107,7 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Reset(D3DPRESENT
 
 __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::Present(const RECT*, const RECT*, HWND, const RGNDATA*) {
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u) FlushCrowdPass();
     if (tracker_->backend->IsDeviceLost()) return D3DERR_DEVICELOST;
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesPresent);
     FlushDirtyTargets();
@@ -1160,6 +1323,7 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::StretchRect(IDir
                                                                             const RECT* pDestRect,
                                                                             D3DTEXTUREFILTERTYPE Filter) {
     if (!pSourceSurface || !pDestSurface || !tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u) FlushCrowdPass();
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesCopyClearRt);
     FlushDirtyTargets();
     auto* src = static_cast<FrontendSurface9*>(pSourceSurface);
@@ -1192,6 +1356,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetRenderTarget(DWORD RenderTargetInd
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_ ? tracker_->backend.get() : nullptr, &D3D11Renderer::AddCpuCyclesCopyClearRt);
     auto* next = static_cast<FrontendSurface9*>(pRenderTarget);
     if (activeRts_[RenderTargetIndex] != next) {
+        if (crowdBucketCount_ > 0u) FlushCrowdPass();
         if (next) next->AddRef();
         if (activeRts_[RenderTargetIndex]) activeRts_[RenderTargetIndex]->Release();
         activeRts_[RenderTargetIndex] = next;
@@ -1220,6 +1385,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetDepthStencilSurface(IDirect3DSurfa
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_ ? tracker_->backend.get() : nullptr, &D3D11Renderer::AddCpuCyclesCopyClearRt);
     auto* next = static_cast<FrontendSurface9*>(pNewZStencil);
     if (activeDsv_ != next) {
+        if (crowdBucketCount_ > 0u) FlushCrowdPass();
         const bool hadDsv = (activeDsv_ != nullptr);
         if (next) next->AddRef();
         if (activeDsv_) activeDsv_->Release();
@@ -1251,6 +1417,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::BeginScene() {
 
 __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::EndScene() {
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_ ? tracker_->backend.get() : nullptr, &D3D11Renderer::AddCpuCyclesDraw);
+    if (crowdBucketCount_ > 0u) FlushCrowdPass();
     inScene_ = false;
     if (tracker_ && tracker_->backend) {
         tracker_->backend->DrainForResourceAccess();
@@ -1262,6 +1429,7 @@ __declspec(noinline) HRESULT STDMETHODCALLTYPE FrontendDevice9::EndScene() {
 
 HRESULT STDMETHODCALLTYPE FrontendDevice9::Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil) {
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u) FlushCrowdPass();
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesCopyClearRt);
     FlushDirtyTargets();
     Rect stackRects[16]{};
@@ -1552,6 +1720,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetTexture(DWORD Stage, IDirect3DBase
     }
     AssignInterfaceSlot(state_.textures[Stage], pTexture);
     dirtyFlags_ |= kDirtyTextures;
+    dirtyTextureMask_ |= static_cast<uint8_t>(1u << Stage);
     return D3D_OK;
 }
 
@@ -1576,6 +1745,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetTextureStageState(DWORD Stage, D3D
     state_.tss[Stage][t] = Value;
     if (Stage < kMaxTextureStages) {
         dirtyFlags_ |= kDirtyFfStages;
+        dirtyStageMask_ |= static_cast<uint8_t>(1u << Stage);
         if (Type == D3DTSS_TEXCOORDINDEX || Type == D3DTSS_TEXTURETRANSFORMFLAGS) {
             ++ffVsVersion_;
         } else if (Type == D3DTSS_COLOROP) {
@@ -1674,46 +1844,56 @@ void FrontendDevice9::EnsureDrawStateSynced() {
     const auto* rs = state_.renderStates;
     if (flags & kDirtyRaster) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncRaster;
+        crowdRenderStateDirty_ = true;
         cachedRaster_.fillMode = ToFillMode(rs[D3DRS_FILLMODE]);
         cachedRaster_.cullMode = ToCullMode(rs[D3DRS_CULLMODE]);
         cachedRaster_.scissorEnable = rs[D3DRS_SCISSORTESTENABLE] != FALSE;
         cachedRaster_.multisampleEnable = rs[D3DRS_MULTISAMPLEANTIALIAS] != FALSE;
-        float rawDepthBias = 0.0f;
-        float rawSlopeBias = 0.0f;
-        std::memcpy(&rawDepthBias, &rs[D3DRS_DEPTHBIAS], sizeof(float));
-        std::memcpy(&rawSlopeBias, &rs[D3DRS_SLOPESCALEDEPTHBIAS], sizeof(float));
-        if (!std::isfinite(rawDepthBias)) rawDepthBias = 0.0f;
-        if (!std::isfinite(rawSlopeBias)) rawSlopeBias = 0.0f;
-        // D3D9 D3DRS_DEPTHBIAS is normalized [0..1]; D3D11 DepthBias is INT in UNORM24 units (1 / 16777215).
-        const double scaledBias = static_cast<double>(rawDepthBias) * 16777215.0;
-        if (scaledBias > 1000000.0) cachedRaster_.depthBias = 1000000;
-        else if (scaledBias < -1000000.0) cachedRaster_.depthBias = -1000000;
-        else cachedRaster_.depthBias = static_cast<int32_t>(scaledBias >= 0.0 ? (scaledBias + 0.5) : (scaledBias - 0.5));
-        cachedRaster_.slopeScaledDepthBias = rawSlopeBias;
+        if (rs[D3DRS_DEPTHBIAS] == 0u && rs[D3DRS_SLOPESCALEDEPTHBIAS] == 0u) {
+            cachedRaster_.depthBias = 0;
+            cachedRaster_.slopeScaledDepthBias = 0.0f;
+        } else {
+            float rawDepthBias = 0.0f;
+            float rawSlopeBias = 0.0f;
+            std::memcpy(&rawDepthBias, &rs[D3DRS_DEPTHBIAS], sizeof(float));
+            std::memcpy(&rawSlopeBias, &rs[D3DRS_SLOPESCALEDEPTHBIAS], sizeof(float));
+            if (!std::isfinite(rawDepthBias)) rawDepthBias = 0.0f;
+            if (!std::isfinite(rawSlopeBias)) rawSlopeBias = 0.0f;
+            const double scaledBias = static_cast<double>(rawDepthBias) * 16777215.0;
+            if (scaledBias > 1000000.0) cachedRaster_.depthBias = 1000000;
+            else if (scaledBias < -1000000.0) cachedRaster_.depthBias = -1000000;
+            else cachedRaster_.depthBias = static_cast<int32_t>(scaledBias >= 0.0 ? (scaledBias + 0.5) : (scaledBias - 0.5));
+            cachedRaster_.slopeScaledDepthBias = rawSlopeBias;
+        }
     }
 
     if (flags & kDirtyDepth) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncDepth;
+        crowdRenderStateDirty_ = true;
         cachedDepth_.depthEnable = (rs[D3DRS_ZENABLE] != D3DZB_FALSE) && (activeDsv_ != nullptr);
         cachedDepth_.depthWriteEnable = rs[D3DRS_ZWRITEENABLE] != FALSE;
         cachedDepth_.depthFunc = ToCompareFunc(rs[D3DRS_ZFUNC]);
-        cachedDepth_.stencilEnable = rs[D3DRS_STENCILENABLE] != FALSE;
-        cachedDepth_.stencilReadMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK] & 0xFFu);
-        cachedDepth_.stencilWriteMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK] & 0xFFu);
-        cachedDepth_.stencilRef = static_cast<uint8_t>(rs[D3DRS_STENCILREF] & 0xFFu);
-        cachedDepth_.stencilFail = ToStencilOp(rs[D3DRS_STENCILFAIL]);
-        cachedDepth_.stencilZFail = ToStencilOp(rs[D3DRS_STENCILZFAIL]);
-        cachedDepth_.stencilPass = ToStencilOp(rs[D3DRS_STENCILPASS]);
-        cachedDepth_.stencilFunc = ToCompareFunc(rs[D3DRS_STENCILFUNC]);
-        cachedDepth_.twoSidedStencil = rs[D3DRS_TWOSIDEDSTENCILMODE] != FALSE;
-        cachedDepth_.ccwStencilFail = ToStencilOp(rs[D3DRS_CCW_STENCILFAIL]);
-        cachedDepth_.ccwStencilZFail = ToStencilOp(rs[D3DRS_CCW_STENCILZFAIL]);
-        cachedDepth_.ccwStencilPass = ToStencilOp(rs[D3DRS_CCW_STENCILPASS]);
-        cachedDepth_.ccwStencilFunc = ToCompareFunc(rs[D3DRS_CCW_STENCILFUNC]);
+        const bool stencilOn = (rs[D3DRS_STENCILENABLE] != FALSE);
+        cachedDepth_.stencilEnable = stencilOn;
+        if (stencilOn) {
+            cachedDepth_.stencilReadMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK] & 0xFFu);
+            cachedDepth_.stencilWriteMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK] & 0xFFu);
+            cachedDepth_.stencilRef = static_cast<uint8_t>(rs[D3DRS_STENCILREF] & 0xFFu);
+            cachedDepth_.stencilFail = ToStencilOp(rs[D3DRS_STENCILFAIL]);
+            cachedDepth_.stencilZFail = ToStencilOp(rs[D3DRS_STENCILZFAIL]);
+            cachedDepth_.stencilPass = ToStencilOp(rs[D3DRS_STENCILPASS]);
+            cachedDepth_.stencilFunc = ToCompareFunc(rs[D3DRS_STENCILFUNC]);
+            cachedDepth_.twoSidedStencil = rs[D3DRS_TWOSIDEDSTENCILMODE] != FALSE;
+            cachedDepth_.ccwStencilFail = ToStencilOp(rs[D3DRS_CCW_STENCILFAIL]);
+            cachedDepth_.ccwStencilZFail = ToStencilOp(rs[D3DRS_CCW_STENCILZFAIL]);
+            cachedDepth_.ccwStencilPass = ToStencilOp(rs[D3DRS_CCW_STENCILPASS]);
+            cachedDepth_.ccwStencilFunc = ToCompareFunc(rs[D3DRS_CCW_STENCILFUNC]);
+        }
     }
 
     if (flags & kDirtyBlend) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncBlend;
+        crowdRenderStateDirty_ = true;
         cachedBlend_.blendEnable = rs[D3DRS_ALPHABLENDENABLE] != FALSE;
         if (rs[D3DRS_SRCBLEND] == D3DBLEND_BOTHSRCALPHA) {
             cachedBlend_.srcBlend = BlendFactor::SrcAlpha;
@@ -1746,40 +1926,49 @@ void FrontendDevice9::EnsureDrawStateSynced() {
         }
     }
 
-    if (flags & kDirtyFfLighting) {
+    if (flags & (kDirtyFfPsState | kDirtyFfLighting)) {
         cachedFF_.textureFactor = rs[D3DRS_TEXTUREFACTOR];
-        cachedFF_.lightingEnabled = rs[D3DRS_LIGHTING] != FALSE;
-        cachedFF_.colorVertexEnabled = rs[D3DRS_COLORVERTEX] != FALSE;
         cachedFF_.specularEnabled = rs[D3DRS_SPECULARENABLE] != FALSE;
-        cachedFF_.normalizeNormals = rs[D3DRS_NORMALIZENORMALS] != FALSE;
-        cachedFF_.ambientColor = rs[D3DRS_AMBIENT];
-        cachedFF_.diffuseSource = ToMaterialSource(rs[D3DRS_DIFFUSEMATERIALSOURCE]);
-        cachedFF_.specularSource = ToMaterialSource(rs[D3DRS_SPECULARMATERIALSOURCE]);
-        cachedFF_.ambientSource = ToMaterialSource(rs[D3DRS_AMBIENTMATERIALSOURCE]);
-        cachedFF_.emissiveSource = ToMaterialSource(rs[D3DRS_EMISSIVEMATERIALSOURCE]);
-        cachedFF_.material = FromD3DMaterial(state_.material);
-        for (uint32_t l = 0; l < kMaxLights; ++l) {
-            cachedFF_.lightEnabled[l] = state_.lightEnabled[l] != FALSE;
-            if (cachedFF_.lightEnabled[l]) {
-                cachedFF_.lights[l] = FromD3DLight(state_.lights[l]);
-            }
-        }
         cachedFF_.alphaTestEnabled = rs[D3DRS_ALPHATESTENABLE] != FALSE;
         cachedFF_.alphaFunc = ToCompareFunc(rs[D3DRS_ALPHAFUNC]);
         cachedFF_.alphaRef = static_cast<uint8_t>(rs[D3DRS_ALPHAREF] & 0xFFu);
-
         cachedFF_.fogEnabled = rs[D3DRS_FOGENABLE] != FALSE;
         cachedFF_.fogColor = rs[D3DRS_FOGCOLOR];
-        cachedFF_.fogVertexMode = ToFogMode(rs[D3DRS_FOGVERTEXMODE]);
-        cachedFF_.fogTableMode = ToFogMode(rs[D3DRS_FOGTABLEMODE]);
-        std::memcpy(&cachedFF_.fogStart, &rs[D3DRS_FOGSTART], sizeof(float));
-        std::memcpy(&cachedFF_.fogEnd, &rs[D3DRS_FOGEND], sizeof(float));
-        std::memcpy(&cachedFF_.fogDensity, &rs[D3DRS_FOGDENSITY], sizeof(float));
-        cachedFF_.rangeFogEnabled = rs[D3DRS_RANGEFOGENABLE] != FALSE;
+    }
+
+    uint32_t deferredDirtyFlags = 0u;
+    if (flags & kDirtyFfLighting) {
+        if (state_.vertexShader != nullptr) {
+            deferredDirtyFlags |= kDirtyFfLighting;
+        } else {
+            cachedFF_.lightingEnabled = rs[D3DRS_LIGHTING] != FALSE;
+            cachedFF_.colorVertexEnabled = rs[D3DRS_COLORVERTEX] != FALSE;
+            cachedFF_.normalizeNormals = rs[D3DRS_NORMALIZENORMALS] != FALSE;
+            cachedFF_.ambientColor = rs[D3DRS_AMBIENT];
+            cachedFF_.diffuseSource = ToMaterialSource(rs[D3DRS_DIFFUSEMATERIALSOURCE]);
+            cachedFF_.specularSource = ToMaterialSource(rs[D3DRS_SPECULARMATERIALSOURCE]);
+            cachedFF_.ambientSource = ToMaterialSource(rs[D3DRS_AMBIENTMATERIALSOURCE]);
+            cachedFF_.emissiveSource = ToMaterialSource(rs[D3DRS_EMISSIVEMATERIALSOURCE]);
+            cachedFF_.material = FromD3DMaterial(state_.material);
+            for (uint32_t l = 0; l < kMaxLights; ++l) {
+                cachedFF_.lightEnabled[l] = state_.lightEnabled[l] != FALSE;
+                if (cachedFF_.lightEnabled[l]) {
+                    cachedFF_.lights[l] = FromD3DLight(state_.lights[l]);
+                }
+            }
+            cachedFF_.fogVertexMode = ToFogMode(rs[D3DRS_FOGVERTEXMODE]);
+            cachedFF_.fogTableMode = ToFogMode(rs[D3DRS_FOGTABLEMODE]);
+            std::memcpy(&cachedFF_.fogStart, &rs[D3DRS_FOGSTART], sizeof(float));
+            std::memcpy(&cachedFF_.fogEnd, &rs[D3DRS_FOGEND], sizeof(float));
+            std::memcpy(&cachedFF_.fogDensity, &rs[D3DRS_FOGDENSITY], sizeof(float));
+            cachedFF_.rangeFogEnabled = rs[D3DRS_RANGEFOGENABLE] != FALSE;
+        }
     }
 
     if (flags & kDirtyFfStages) {
+        const uint8_t smask = dirtyStageMask_ ? dirtyStageMask_ : 0x0Fu;
         for (uint32_t s = 0; s < kMaxTextureStages; ++s) {
+            if ((smask & (1u << s)) == 0) continue;
             cachedFF_.stages[s].colorOp = ToTextureOp(state_.tss[s][D3DTSS_COLOROP]);
             cachedFF_.stages[s].colorArg1 = state_.tss[s][D3DTSS_COLORARG1];
             cachedFF_.stages[s].colorArg2 = state_.tss[s][D3DTSS_COLORARG2];
@@ -1792,21 +1981,28 @@ void FrontendDevice9::EnsureDrawStateSynced() {
             cachedFF_.stages[s].texTransformFlags = state_.tss[s][D3DTSS_TEXTURETRANSFORMFLAGS];
             cachedFF_.stages[s].resultArg = state_.tss[s][D3DTSS_RESULTARG];
         }
+        dirtyStageMask_ = 0u;
     }
 
     if (flags & kDirtyTextures) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncTextures;
         const uint32_t oldMask = cachedFF_.boundTextureMask;
-        uint32_t newMask = 0;
-        uint32_t maxSlot = 0;
+        uint32_t newMask = oldMask;
+        const uint8_t tmask = dirtyTextureMask_ ? dirtyTextureMask_ : 0xFFu;
         for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
+            if ((tmask & (1u << s)) == 0) continue;
             if (state_.textures[s] && state_.textures[s]->GetType() == D3DRTYPE_TEXTURE) {
                 cachedTextures_[s] = static_cast<FrontendTexture9*>(state_.textures[s])->BackingRaw();
                 if (s < kMaxTextureStages) newMask |= (1u << s);
-                maxSlot = s + 1u;
             } else {
                 cachedTextures_[s] = nullptr;
+                if (s < kMaxTextureStages) newMask &= ~(1u << s);
             }
+        }
+        dirtyTextureMask_ = 0u;
+        uint32_t maxSlot = 0;
+        for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
+            if (cachedTextures_[s]) maxSlot = s + 1u;
         }
         curMaxActiveTextureSlot_ = maxSlot;
         cachedFF_.boundTextureMask = newMask;
@@ -1817,6 +2013,7 @@ void FrontendDevice9::EnsureDrawStateSynced() {
 
     if (flags & kDirtySamplers) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncSamplers;
+        crowdRenderStateDirty_ = true;
         uint8_t mask = samplerDirtyMask_;
         for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
             if ((mask & (1u << s)) == 0) continue;
@@ -1837,6 +2034,7 @@ void FrontendDevice9::EnsureDrawStateSynced() {
 
     if (flags & kDirtyViewport) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncViewport;
+        crowdRenderStateDirty_ = true;
         cachedViewport_ = {
             state_.viewport.X, state_.viewport.Y, state_.viewport.Width, state_.viewport.Height,
             state_.viewport.MinZ, state_.viewport.MaxZ
@@ -1845,10 +2043,11 @@ void FrontendDevice9::EnsureDrawStateSynced() {
 
     if (flags & kDirtyScissor) {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncScissor;
+        crowdRenderStateDirty_ = true;
         cachedScissor_ = {state_.scissorRect.left, state_.scissorRect.top, state_.scissorRect.right, state_.scissorRect.bottom};
     }
 
-    dirtyFlags_ &= kDirtyLayout;
+    dirtyFlags_ = (dirtyFlags_ & kDirtyLayout) | deferredDirtyFlags;
 }
 
 bool FrontendDevice9::ResolveMantaMaterial(ProgrammableDrawDesc& draw) {
@@ -1973,6 +2172,7 @@ uint32_t FrontendDevice9::ComputeSyncTextureSlotCount(uint32_t syncMask) const {
 
 HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, UINT StartVertex, UINT PrimitiveCount) {
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u && state_.renderStates[D3DRS_ZWRITEENABLE] == 0) FlushCrowdPass();
     if (PrimitiveCount == 0) return D3D_OK;
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesDraw);
 
@@ -2035,6 +2235,247 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
     if (!EnsureLayoutResolved()) return D3DERR_INVALIDCALL;
     EnsureDrawStateSynced();
 
+    if (crowdPassActive_ && !g_forensicDumper.active) {
+        const bool eligible =
+            (PrimitiveType == D3DPT_TRIANGLELIST) &&
+            (state_.vertexShader != nullptr) &&
+            (state_.pixelShader == nullptr) &&
+            !mantaSlotsActive_ &&
+            cachedDepth_.depthWriteEnable &&
+            (activeBoneEndReg_ > 100u) &&
+            (state_.streams[0].vb != nullptr) &&
+            (state_.streams[1].vb == nullptr) &&
+            (state_.streams[2].vb == nullptr) &&
+            (state_.streams[3].vb == nullptr);
+        if (eligible) {
+            auto* vs9 = static_cast<FrontendVertexShader9*>(state_.vertexShader);
+            const uint64_t vsTokHash = vs9->TokenHash();
+            GpuVertexShader* instVs = nullptr;
+            const CrowdBaseLayout* baseLayoutPtr = nullptr;
+            if (lastInstVsObj_ == state_.vertexShader && lastInstVsTokenHash_ == vsTokHash &&
+                lastInstLayoutSig_ == cachedLayoutSig_ && lastInstGpuVs_) {
+                instVs = lastInstGpuVs_;
+                baseLayoutPtr = &lastInstBaseLayout_;
+            } else {
+                CrowdBaseLayout bl{};
+                instVs = vs9->GetOrCompileInstancedRaw(cachedLayout_, cachedLayoutSig_, nullptr, nullptr, &bl);
+                if (instVs) {
+                    lastInstVsObj_ = state_.vertexShader;
+                    lastInstVsTokenHash_ = vsTokHash;
+                    lastInstLayoutSig_ = cachedLayoutSig_;
+                    lastInstGpuVs_ = instVs;
+                    lastInstBaseLayout_ = bl;
+                    baseLayoutPtr = &lastInstBaseLayout_;
+                }
+            }
+            if (instVs && baseLayoutPtr) {
+                auto* vb9 = static_cast<FrontendVertexBuffer9*>(state_.streams[0].vb);
+                auto* ib9 = static_cast<FrontendIndexBuffer9*>(state_.indexBuffer);
+                GpuBuffer* vbRaw = vb9->BackingRaw();
+                GpuBuffer* ibRaw = ib9->BackingRaw();
+                if (vbRaw && ibRaw) {
+                    if (crowdBucketCount_ >= 1536u) {
+                        FlushCrowdPass();
+                    }
+                    const uint32_t baseVecCount = (baseLayoutPtr->count > 0u) ? (std::min)(static_cast<uint32_t>(baseLayoutPtr->count), 100u) : 1u;
+                    crowdLastBaseVecCount_ = baseVecCount;
+                    uint32_t baseOffset = 0u;
+                    if (lastCrowdBaseValid_ && lastCrowdBaseVer_ == baseVsConstVersion_ && lastCrowdBaseVs_ == instVs) {
+                        baseOffset = lastCrowdBaseOffset_;
+                    } else {
+                        float packedBuf[100 * 4];
+                        const float* srcBase = state_.vsConstF;
+                        if (!baseLayoutPtr->isIdentity) {
+                            for (uint32_t bi = 0; bi < baseVecCount; ++bi) {
+                                std::memcpy(&packedBuf[bi * 4u], &state_.vsConstF[static_cast<size_t>(baseLayoutPtr->regs[bi]) * 4u], 16u);
+                            }
+                            srcBase = packedBuf;
+                        }
+                        const size_t baseBytes = static_cast<size_t>(baseVecCount) * 16u;
+                        const uint64_t bh = HashBytesFnv1a64(14695981039346656037ull ^ static_cast<uint64_t>(baseVecCount), srcBase, baseBytes);
+                        uint32_t dSlot = static_cast<uint32_t>(bh ^ (bh >> 32)) & kCrowdBaseDedupMask;
+                        uint32_t emptyDSlot = UINT32_MAX;
+                        bool dedupHit = false;
+                        for (uint32_t probe = 0; probe < 8u; ++probe) {
+                            const CrowdBaseDedupEntry& e = crowdBaseDedup_[dSlot];
+                            if (e.gen != crowdBaseDedupGen_) {
+                                emptyDSlot = dSlot;
+                                break;
+                            }
+                            if (e.hash == bh && e.count == static_cast<uint8_t>(baseVecCount) &&
+                                std::memcmp(srcBase, crowdBoneRegsBuf_.get() + static_cast<size_t>(e.offset) * 4u, baseBytes) == 0) {
+                                baseOffset = e.offset;
+                                dedupHit = true;
+                                break;
+                            }
+                            dSlot = (dSlot + 1u) & kCrowdBaseDedupMask;
+                        }
+                        if (!dedupHit) {
+                            baseOffset = static_cast<uint32_t>(crowdBoneRegsCount_ / 4u);
+                            AppendCrowdBoneRegs(srcBase, static_cast<size_t>(baseVecCount) * 4u);
+                            crowdBaseBytesThisFlush_ += baseBytes;
+                            ++crowdBaseUploadsThisFlush_;
+                            if (emptyDSlot != UINT32_MAX) {
+                                crowdBaseDedup_[emptyDSlot] = {crowdBaseDedupGen_, baseOffset, bh, static_cast<uint8_t>(baseVecCount)};
+                            }
+                        }
+                        lastCrowdBaseValid_ = true;
+                        lastCrowdBaseVer_ = baseVsConstVersion_;
+                        lastCrowdBaseVs_ = instVs;
+                        lastCrowdBaseOffset_ = baseOffset;
+                    }
+
+                    uint32_t boneOffset = 0u;
+                    if (lastCrowdBoneValid_ && lastCrowdBoneVer_ == boneVsConstVersion_) {
+                        boneOffset = lastCrowdBoneOffset_;
+                    } else {
+                        boneOffset = static_cast<uint32_t>(crowdBoneRegsCount_ / 4u);
+                        const uint32_t boneVecCount = (std::min)(activeBoneEndReg_, 256u) - 100u;
+                        AppendCrowdBoneRegs(&state_.vsConstF[100u * 4u], static_cast<size_t>(boneVecCount) * 4u);
+                        crowdBoneBytesThisFlush_ += static_cast<uint64_t>(boneVecCount) * 16u;
+                        ++crowdBoneUploadsThisFlush_;
+                        lastCrowdBoneValid_ = true;
+                        lastCrowdBoneVer_ = boneVsConstVersion_;
+                        lastCrowdBoneOffset_ = boneOffset;
+                    }
+
+                    if (cachedCrowdFfPsVer_ != ffPsVersion_) {
+                        std::memset(&cachedCrowdFfPsKey_, 0, sizeof(cachedCrowdFfPsKey_));
+                        std::memcpy(cachedCrowdFfPsKey_.stages, cachedFF_.stages, sizeof(cachedCrowdFfPsKey_.stages));
+                        cachedCrowdFfPsKey_.boundTextureMask = cachedFF_.boundTextureMask;
+                        cachedCrowdFfPsKey_.textureFactor = cachedFF_.textureFactor;
+                        cachedCrowdFfPsKey_.fogColor = cachedFF_.fogColor;
+                        cachedCrowdFfPsKey_.alphaFunc = cachedFF_.alphaFunc;
+                        cachedCrowdFfPsKey_.alphaRef = cachedFF_.alphaRef;
+                        cachedCrowdFfPsKey_.alphaTestEnabled = cachedFF_.alphaTestEnabled ? 1u : 0u;
+                        cachedCrowdFfPsKey_.specularEnabled = cachedFF_.specularEnabled ? 1u : 0u;
+                        cachedCrowdFfPsKey_.fogEnabled = cachedFF_.fogEnabled ? 1u : 0u;
+                        cachedCrowdFfPsHash_ = HashBytesFnv1a64(14695981039346656037ull, &cachedCrowdFfPsKey_, sizeof(CrowdFfPsKey));
+                        cachedCrowdFfPsVer_ = ffPsVersion_;
+                    }
+                    if (crowdRenderStateDirty_) {
+                        uint64_t sh = 14695981039346656037ull;
+                        sh = HashBytesFnv1a64(sh, cachedSamplers_, sizeof(SamplerStateDesc) * 4u);
+                        sh = HashBytesFnv1a64(sh, &cachedRaster_, sizeof(RasterStateDesc));
+                        sh = HashBytesFnv1a64(sh, &cachedDepth_, sizeof(DepthStencilStateDesc));
+                        sh = HashBytesFnv1a64(sh, &cachedBlend_, sizeof(BlendStateDesc));
+                        sh = HashBytesFnv1a64(sh, &cachedViewport_, sizeof(ViewportDesc));
+                        sh = HashBytesFnv1a64(sh, &cachedScissor_, sizeof(Rect));
+                        cachedCrowdStateHash_ = sh;
+                        crowdRenderStateDirty_ = false;
+                    }
+                    const uint64_t ffHash = cachedCrowdFfPsHash_;
+                    const uint64_t stateHash = cachedCrowdStateHash_;
+
+                    uint64_t h = 14695981039346656037ull;
+                    auto mix = [&h](uint64_t v) { h ^= v; h *= 1099511628211ull; };
+                    mix(reinterpret_cast<uintptr_t>(instVs));
+                    mix(cachedLayoutSig_);
+                    mix(reinterpret_cast<uintptr_t>(vbRaw));
+                    mix(state_.streams[0].offsetInBytes);
+                    mix(state_.streams[0].stride);
+                    mix(reinterpret_cast<uintptr_t>(ibRaw));
+                    mix(static_cast<uint64_t>(BaseVertexIndex));
+                    mix(startIndex);
+                    mix(primCount);
+                    mix(ffHash);
+                    mix(stateHash);
+                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[0]));
+                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[1]));
+                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[2]));
+                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[3]));
+
+                    uint32_t matchedIdx = UINT32_MAX;
+                    uint32_t emptySlot = UINT32_MAX;
+                    uint32_t slot = static_cast<uint32_t>(h ^ (h >> 32)) & kCrowdHashMask;
+                    for (uint32_t probe = 0; probe < kCrowdHashCap; ++probe) {
+                        const uint32_t idx = crowdHashSlots_[slot];
+                        if (idx == UINT32_MAX) {
+                            emptySlot = slot;
+                            break;
+                        }
+                        if (crowdHashKeys_[slot] == h) {
+                            const CrowdInstBucket& b = crowdBuckets_[idx];
+                            if (b.instVs == instVs &&
+                                b.layoutSig == cachedLayoutSig_ &&
+                                b.vbRaw == vbRaw &&
+                                b.vbOffset == state_.streams[0].offsetInBytes &&
+                                b.vbStride == state_.streams[0].stride &&
+                                b.ibRaw == ibRaw &&
+                                b.indexIs32Bit == ib9->Is32Bit() &&
+                                b.baseVertexIndex == BaseVertexIndex &&
+                                b.startIndex == startIndex &&
+                                b.primCount == primCount &&
+                                b.ffPsHash == ffHash &&
+                                b.stateHash == stateHash &&
+                                b.textures[0] == cachedTextures_[0] &&
+                                b.textures[1] == cachedTextures_[1] &&
+                                b.textures[2] == cachedTextures_[2] &&
+                                b.textures[3] == cachedTextures_[3]) {
+                                matchedIdx = idx;
+                                break;
+                            }
+                        }
+                        slot = (slot + 1u) & kCrowdHashMask;
+                    }
+
+                    if (matchedIdx == UINT32_MAX) {
+                        matchedIdx = crowdBucketCount_++;
+                        if (crowdBuckets_.size() < crowdBucketCount_) {
+                            crowdBuckets_.resize(crowdBucketCount_);
+                            crowdBuckets_[matchedIdx].instOffsetPairs.reserve(64u);
+                        }
+                        CrowdInstBucket& b = crowdBuckets_[matchedIdx];
+                        b.instOffsetPairs.clear();
+                        b.instVs = instVs;
+                        b.vsRef = state_.vertexShader;
+                        if (b.vsRef) b.vsRef->AddRef();
+                        b.layout = cachedLayout_;
+                        b.layoutSig = cachedLayoutSig_;
+                        b.vbRef = state_.streams[0].vb;
+                        if (b.vbRef) b.vbRef->AddRef();
+                        b.vbRaw = vbRaw;
+                        b.vbOffset = state_.streams[0].offsetInBytes;
+                        b.vbStride = state_.streams[0].stride;
+                        b.ibRef = state_.indexBuffer;
+                        if (b.ibRef) b.ibRef->AddRef();
+                        b.ibRaw = ibRaw;
+                        b.indexIs32Bit = ib9->Is32Bit();
+                        b.baseVertexIndex = BaseVertexIndex;
+                        b.startIndex = startIndex;
+                        b.primCount = primCount;
+                        for (uint32_t ti = 0; ti < 4u; ++ti) {
+                            b.texRefs[ti] = state_.textures[ti];
+                            if (b.texRefs[ti]) b.texRefs[ti]->AddRef();
+                            b.textures[ti] = cachedTextures_[ti];
+                            b.samplers[ti] = cachedSamplers_[ti];
+                        }
+                        b.raster = cachedRaster_;
+                        b.depth = cachedDepth_;
+                        b.blend = cachedBlend_;
+                        b.viewport = cachedViewport_;
+                        b.scissor = cachedScissor_;
+                        b.ffPsKey = cachedCrowdFfPsKey_;
+                        b.ffPsHash = ffHash;
+                        b.stateHash = stateHash;
+                        b.ffVsVersion = ffVsVersion_;
+                        b.ffWorldVersion = ffWorldVersion_;
+                        if (emptySlot != UINT32_MAX) {
+                            crowdHashSlots_[emptySlot] = matchedIdx;
+                            crowdHashKeys_[emptySlot] = h;
+                        }
+                    }
+                    crowdBuckets_[matchedIdx].instOffsetPairs.push_back(baseOffset);
+                    crowdBuckets_[matchedIdx].instOffsetPairs.push_back(boneOffset);
+                    return D3D_OK;
+                }
+            }
+        }
+        if (crowdBucketCount_ > 0u && !cachedDepth_.depthWriteEnable) {
+            FlushCrowdPass();
+        }
+    }
+
     GpuBuffer* streams[kMaxD3D9Streams]{};
     uint32_t strides[kMaxD3D9Streams]{};
     uint32_t offsets[kMaxD3D9Streams]{};
@@ -2082,6 +2523,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawPrimitiveUP(D3DPRIMITIVETYPE Prim
                                                            const void* pVertexStreamZeroData,
                                                            UINT VertexStreamZeroStride) {
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u && state_.renderStates[D3DRS_ZWRITEENABLE] == 0) FlushCrowdPass();
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesDraw);
     AssignInterfaceSlot(state_.streams[0].vb, static_cast<IDirect3DVertexBuffer9*>(nullptr));
     state_.streams[0].offsetInBytes = 0;
@@ -2126,6 +2568,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitiveUP(D3DPRIMITIVETY
                                                                   const void* pVertexStreamZeroData,
                                                                   UINT VertexStreamZeroStride) {
     if (!tracker_ || !tracker_->backend) return D3DERR_INVALIDCALL;
+    if (crowdBucketCount_ > 0u && state_.renderStates[D3DRS_ZWRITEENABLE] == 0) FlushCrowdPass();
     ScopedDeviceCycleTimer timer(ShouldTimeBridge(), tracker_->backend.get(), &D3D11Renderer::AddCpuCyclesDraw);
     AssignInterfaceSlot(state_.streams[0].vb, static_cast<IDirect3DVertexBuffer9*>(nullptr));
     state_.streams[0].offsetInBytes = 0;
@@ -2252,12 +2695,30 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::GetVertexShader(IDirect3DVertexShader
 HRESULT STDMETHODCALLTYPE FrontendDevice9::SetVertexShaderConstantF(UINT StartRegister, const float* pConstantData, UINT Vector4fCount) {
     if (!pConstantData || StartRegister + Vector4fCount > 256) return D3DERR_INVALIDCALL;
     const uint32_t endReg = (std::min)(256u, static_cast<uint32_t>(StartRegister + Vector4fCount));
-    if (StartRegister >= 100u) {
+    if (StartRegister == 100u) {
         activeBoneEndReg_ = endReg;
+    } else if (StartRegister > 100u) {
+        activeBoneEndReg_ = (std::max)(activeBoneEndReg_, endReg);
     } else {
-        baseVsConstHighWater_ = (std::max)(baseVsConstHighWater_, endReg);
+        baseVsConstHighWater_ = (std::max)(baseVsConstHighWater_, (std::min)(endReg, 100u));
+        if (endReg > 100u) {
+            activeBoneEndReg_ = (std::max)(activeBoneEndReg_, endReg);
+        }
     }
-    UpdateShaderConstF(&state_.vsConstF[StartRegister * 4], pConstantData, Vector4fCount * 4u, progVsConstVersion_);
+    if (crowdPassActive_ && StartRegister >= 100u) {
+        WriteShaderConstFNoDiff(&state_.vsConstF[StartRegister * 4], pConstantData, Vector4fCount * 4u, progVsConstVersion_);
+        ++boneVsConstVersion_;
+    } else {
+        const bool changed = UpdateShaderConstF(&state_.vsConstF[StartRegister * 4], pConstantData, Vector4fCount * 4u, progVsConstVersion_);
+        if (changed) {
+            if (StartRegister < 100u) {
+                ++baseVsConstVersion_;
+            }
+            if (endReg > 100u) {
+                ++boneVsConstVersion_;
+            }
+        }
+    }
     return D3D_OK;
 }
 HRESULT STDMETHODCALLTYPE FrontendDevice9::GetVertexShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) {
@@ -2601,6 +3062,278 @@ bool IsBridgeCommandRingEnabled(IDirect3DDevice9* device) {
     const bool enabled = fd->IsCommandRingEnabled();
     fd->Release();
     return enabled;
+}
+
+void FrontendDevice9::EnsureCrowdBoneRegsCapacity(size_t neededFloats) {
+    if (neededFloats <= crowdBoneRegsCap_ && crowdBoneRegsBuf_) return;
+    size_t newCap = (crowdBoneRegsCap_ > 0u) ? (crowdBoneRegsCap_ * 2u) : (2u * 1024u * 1024u);
+    while (newCap < neededFloats) newCap *= 2u;
+    auto newBuf = std::make_unique<float[]>(newCap);
+    if (crowdBoneRegsBuf_ && crowdBoneRegsCount_ > 0u) {
+        std::memcpy(newBuf.get(), crowdBoneRegsBuf_.get(), crowdBoneRegsCount_ * sizeof(float));
+    }
+    crowdBoneRegsBuf_ = std::move(newBuf);
+    crowdBoneRegsCap_ = newCap;
+}
+
+void FrontendDevice9::AppendCrowdBoneRegs(const float* src, size_t floatCount) {
+    const size_t needed = crowdBoneRegsCount_ + floatCount;
+    if (needed > crowdBoneRegsCap_) {
+        EnsureCrowdBoneRegsCapacity(needed);
+    }
+    std::memcpy(crowdBoneRegsBuf_.get() + crowdBoneRegsCount_, src, floatCount * sizeof(float));
+    crowdBoneRegsCount_ = needed;
+}
+
+void FrontendDevice9::ReleaseCrowdBucketsWithoutDraw() {
+    for (uint32_t i = 0; i < crowdBucketCount_; ++i) {
+        CrowdInstBucket& b = crowdBuckets_[i];
+        if (b.vsRef) { b.vsRef->Release(); b.vsRef = nullptr; }
+        if (b.vbRef) { b.vbRef->Release(); b.vbRef = nullptr; }
+        if (b.ibRef) { b.ibRef->Release(); b.ibRef = nullptr; }
+        for (uint32_t ti = 0; ti < 4u; ++ti) {
+            if (b.texRefs[ti]) { b.texRefs[ti]->Release(); b.texRefs[ti] = nullptr; }
+        }
+        b.instOffsetPairs.clear();
+    }
+    crowdBucketCount_ = 0u;
+    std::memset(crowdHashSlots_, 0xFF, sizeof(crowdHashSlots_));
+    crowdBoneRegsCount_ = 0u;
+    crowdBaseBytesThisFlush_ = 0u;
+    crowdBoneBytesThisFlush_ = 0u;
+    crowdBaseUploadsThisFlush_ = 0u;
+    crowdBoneUploadsThisFlush_ = 0u;
+    crowdInstOffsetsStaging_.clear();
+    lastCrowdBaseValid_ = false;
+    lastCrowdBaseVs_ = nullptr;
+    lastCrowdBoneValid_ = false;
+    if (++crowdBaseDedupGen_ == 0u) {
+        std::memset(crowdBaseDedup_, 0, sizeof(crowdBaseDedup_));
+        crowdBaseDedupGen_ = 1u;
+    }
+}
+
+void FrontendDevice9::BeginCrowdPass() {
+    if (crowdBucketCount_ > 0u) {
+        FlushCrowdPass();
+    }
+    crowdPassActive_ = true;
+    baseVsConstHighWater_ = 0u;
+    lastCrowdBaseValid_ = false;
+    lastCrowdBaseVs_ = nullptr;
+    lastCrowdBoneValid_ = false;
+    if (++crowdBaseDedupGen_ == 0u) {
+        std::memset(crowdBaseDedup_, 0, sizeof(crowdBaseDedup_));
+        crowdBaseDedupGen_ = 1u;
+    }
+    EnsureCrowdBoneRegsCapacity(2u * 1024u * 1024u);
+    if (crowdInstOffsetsStaging_.capacity() < 32768u) {
+        crowdInstOffsetsStaging_.reserve(32768u);
+    }
+    crowdBoneRegsCount_ = 0u;
+    crowdBaseBytesThisFlush_ = 0u;
+    crowdBoneBytesThisFlush_ = 0u;
+    crowdBaseUploadsThisFlush_ = 0u;
+    crowdBoneUploadsThisFlush_ = 0u;
+    crowdInstOffsetsStaging_.clear();
+    crowdBucketCount_ = 0u;
+    std::memset(crowdHashSlots_, 0xFF, sizeof(crowdHashSlots_));
+}
+
+void FrontendDevice9::EndCrowdPass() {
+    if (crowdBucketCount_ > 0u) {
+        FlushCrowdPass();
+    }
+    crowdPassActive_ = false;
+    lastCrowdBaseValid_ = false;
+    lastCrowdBoneValid_ = false;
+}
+
+void FrontendDevice9::FlushCrowdPass() {
+    if (crowdBucketCount_ == 0u) return;
+    if (!tracker_ || !tracker_->backend) {
+        ReleaseCrowdBucketsWithoutDraw();
+        return;
+    }
+    const uint64_t flushT0 = __rdtsc();
+
+    // Pad bone register staging with 160 zero float4s so any clamped index stays safely in bounds.
+    const size_t padFloats = 160u * 4u;
+    EnsureCrowdBoneRegsCapacity(crowdBoneRegsCount_ + padFloats);
+    std::memset(crowdBoneRegsBuf_.get() + crowdBoneRegsCount_, 0, padFloats * sizeof(float));
+    crowdBoneRegsCount_ += padFloats;
+
+    // Sort bucket indices by pipeline state (VS -> FF PS -> Tex0 -> VB -> IB) to minimize D3D11 state thrashing.
+    uint16_t order[2048]{};
+    const uint32_t bCount = (std::min)(crowdBucketCount_, 2048u);
+    for (uint32_t i = 0; i < bCount; ++i) order[i] = static_cast<uint16_t>(i);
+    std::sort(order, order + bCount, [this](uint16_t aIdx, uint16_t bIdx) {
+        const CrowdInstBucket& a = crowdBuckets_[aIdx];
+        const CrowdInstBucket& b = crowdBuckets_[bIdx];
+        if (a.instVs != b.instVs) return a.instVs < b.instVs;
+        if (a.ffPsHash != b.ffPsHash) return a.ffPsHash < b.ffPsHash;
+        if (a.textures[0] != b.textures[0]) return a.textures[0] < b.textures[0];
+        if (a.vbRaw != b.vbRaw) return a.vbRaw < b.vbRaw;
+        return a.ibRaw < b.ibRaw;
+    });
+
+    uint32_t startInstances[2048]{};
+    uint32_t instCountTotal = 0u;
+    for (uint32_t si = 0; si < bCount; ++si) {
+        const CrowdInstBucket& b = crowdBuckets_[order[si]];
+        startInstances[si] = instCountTotal;
+        instCountTotal += static_cast<uint32_t>(b.instOffsetPairs.size() / 2u);
+    }
+
+    const uint32_t boneFloat4Count = static_cast<uint32_t>(crowdBoneRegsCount_ / 4u);
+    uint64_t drawCycles = 0u;
+    if (boneFloat4Count > 0u && instCountTotal > 0u) {
+        float* mappedBonePtr = nullptr;
+        uint32_t* mappedOffPtr = nullptr;
+        uint64_t mapStartTsc = 0u;
+        if (tracker_->backend->BeginCrowdUpload(boneFloat4Count, instCountTotal, mappedBonePtr, mappedOffPtr, mapStartTsc)) {
+            std::memcpy(mappedBonePtr, crowdBoneRegsBuf_.get(), static_cast<size_t>(boneFloat4Count) * 16u);
+            uint32_t* offDst = mappedOffPtr;
+            for (uint32_t si = 0; si < bCount; ++si) {
+                const CrowdInstBucket& b = crowdBuckets_[order[si]];
+                const size_t cnt = b.instOffsetPairs.size();
+                if (cnt > 0u) {
+                    std::memcpy(offDst, b.instOffsetPairs.data(), cnt * sizeof(uint32_t));
+                    offDst += cnt;
+                }
+            }
+            tracker_->backend->EndCrowdUpload(mapStartTsc);
+        } else {
+            crowdInstOffsetsStaging_.clear();
+            for (uint32_t si = 0; si < bCount; ++si) {
+                const CrowdInstBucket& b = crowdBuckets_[order[si]];
+                crowdInstOffsetsStaging_.insert(crowdInstOffsetsStaging_.end(), b.instOffsetPairs.begin(), b.instOffsetPairs.end());
+            }
+            tracker_->backend->UploadCrowdBoneRegsAndOffsets(
+                crowdBoneRegsBuf_.get(), boneFloat4Count,
+                crowdInstOffsetsStaging_.data(), instCountTotal);
+        }
+
+        const uint64_t drawT0 = __rdtsc();
+        tracker_->backend->BeginCrowdFlush(startInstances, bCount);
+
+        FixedFunctionState scratchFf{};
+        const CrowdInstBucket* prev = nullptr;
+        for (uint32_t si = 0; si < bCount; ++si) {
+            const CrowdInstBucket& b = crowdBuckets_[order[si]];
+            const uint32_t instCount = static_cast<uint32_t>(b.instOffsetPairs.size() / 2u);
+            if (instCount == 0u) continue;
+
+            uint32_t syncMask = Synaptix::Renderer::kSyncAll;
+            if (prev != nullptr) {
+                syncMask = 0u;
+                if (std::memcmp(b.textures, prev->textures, sizeof(b.textures)) != 0) {
+                    syncMask |= Synaptix::Renderer::kSyncTextures;
+                }
+                if (b.stateHash != prev->stateHash) {
+                    if (std::memcmp(b.samplers, prev->samplers, sizeof(b.samplers)) != 0) syncMask |= Synaptix::Renderer::kSyncSamplers;
+                    if (std::memcmp(&b.raster, &prev->raster, sizeof(RasterStateDesc)) != 0) syncMask |= Synaptix::Renderer::kSyncRaster;
+                    if (std::memcmp(&b.depth, &prev->depth, sizeof(DepthStencilStateDesc)) != 0) syncMask |= Synaptix::Renderer::kSyncDepth;
+                    if (std::memcmp(&b.blend, &prev->blend, sizeof(BlendStateDesc)) != 0) syncMask |= Synaptix::Renderer::kSyncBlend;
+                    if (std::memcmp(&b.viewport, &prev->viewport, sizeof(ViewportDesc)) != 0) syncMask |= Synaptix::Renderer::kSyncViewport;
+                    if (std::memcmp(&b.scissor, &prev->scissor, sizeof(Rect)) != 0) syncMask |= Synaptix::Renderer::kSyncScissor;
+                }
+            }
+            if (prev == nullptr || b.ffPsHash != prev->ffPsHash) {
+                std::memcpy(scratchFf.stages, b.ffPsKey.stages, sizeof(b.ffPsKey.stages));
+                scratchFf.boundTextureMask = b.ffPsKey.boundTextureMask;
+                scratchFf.textureFactor = b.ffPsKey.textureFactor;
+                scratchFf.fogColor = b.ffPsKey.fogColor;
+                scratchFf.alphaFunc = b.ffPsKey.alphaFunc;
+                scratchFf.alphaRef = b.ffPsKey.alphaRef;
+                scratchFf.alphaTestEnabled = b.ffPsKey.alphaTestEnabled != 0u;
+                scratchFf.specularEnabled = b.ffPsKey.specularEnabled != 0u;
+                scratchFf.fogEnabled = b.ffPsKey.fogEnabled != 0u;
+            }
+            prev = &b;
+
+            GpuBuffer* streams[kMaxD3D9Streams]{b.vbRaw, nullptr, nullptr, nullptr};
+            uint32_t strides[kMaxD3D9Streams]{b.vbStride, 0u, 0u, 0u};
+            uint32_t offsets[kMaxD3D9Streams]{b.vbOffset, 0u, 0u, 0u};
+            GpuTexture* textures[kMaxSamplerSlots]{b.textures[0], b.textures[1], b.textures[2], b.textures[3]};
+            SamplerStateDesc samplers[kMaxSamplerSlots]{b.samplers[0], b.samplers[1], b.samplers[2], b.samplers[3]};
+
+            ProgrammableDrawDesc prog{};
+            prog.rawVertexShader = b.instVs;
+            prog.vsConstants = nullptr;
+            prog.vsConstVecCount = 0u;
+            prog.vsConstVersion = 0u;
+
+            tracker_->backend->DrawIndexedPrimitiveRaw(
+                PrimitiveType::TriangleList,
+                b.baseVertexIndex,
+                b.startIndex,
+                b.primCount,
+                b.layout,
+                streams,
+                strides,
+                offsets,
+                1u,
+                b.ibRaw,
+                b.indexIs32Bit,
+                textures,
+                samplers,
+                4u,
+                b.raster,
+                b.depth,
+                b.blend,
+                scratchFf,
+                b.viewport,
+                b.scissor,
+                &prog,
+                b.ffVsVersion,
+                b.ffPsHash | (1ull << 62),
+                b.ffWorldVersion,
+                syncMask,
+                4u,
+                1u,
+                instCount,
+                startInstances[si],
+                si);
+        }
+        tracker_->backend->EndCrowdFlush();
+        drawCycles = __rdtsc() - drawT0;
+    }
+
+    const uint64_t flushCycles = __rdtsc() - flushT0;
+    tracker_->backend->AddCrowdFlushTelemetry(
+        flushCycles, drawCycles,
+        static_cast<uint64_t>(crowdBoneRegsCount_) * sizeof(float),
+        crowdBaseBytesThisFlush_, crowdBoneBytesThisFlush_,
+        crowdBaseUploadsThisFlush_, crowdBoneUploadsThisFlush_,
+        crowdLastBaseVecCount_);
+
+    ReleaseCrowdBucketsWithoutDraw();
+    pendingSyncMask_ = Synaptix::Renderer::kSyncAll;
+    prevMaxActiveTextureSlot_ = kMaxSamplerSlots;
+    prevMaxActiveStream_ = kMaxD3D9Streams;
+}
+
+void BeginBridgeCrowdPass(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->BeginCrowdPass();
+    fd->Release();
+}
+
+void EndBridgeCrowdPass(IDirect3DDevice9* device) {
+    if (!device) return;
+    void* iface = nullptr;
+    if (FAILED(device->QueryInterface(IID_SynaptixFrontendDevice9, &iface)) || !iface) {
+        return;
+    }
+    auto* fd = static_cast<FrontendDevice9*>(iface);
+    fd->EndCrowdPass();
+    fd->Release();
 }
 
 void DrainBridgeCommandRing(IDirect3DDevice9* device) {

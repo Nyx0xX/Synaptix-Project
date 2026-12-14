@@ -22,10 +22,10 @@ struct PoolJob {
   void *ctx = nullptr;
   uint32_t itemCount = 0;
   uint32_t chunkSize = 64;
-  std::atomic<uint32_t> nextIndex{0};
-  std::atomic<uint32_t> activeWorkers{0};
-  std::atomic<uint32_t> generation{0};
-  std::atomic<uint32_t> doneFlag{0};
+  alignas(64) std::atomic<uint32_t> nextIndex{0};
+  alignas(64) std::atomic<uint32_t> activeWorkers{0};
+  alignas(64) std::atomic<uint32_t> generation{0};
+  alignas(64) std::atomic<uint32_t> doneFlag{0};
 };
 
 PoolJob g_activeJob;

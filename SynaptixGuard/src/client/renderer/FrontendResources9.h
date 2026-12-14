@@ -2,6 +2,7 @@
 
 #include "renderer/D3D11Renderer.h"
 #include "renderer/D3D9Mapping.h"
+#include "renderer/D3D9ShaderTranslator.h"
 #include "renderer/D3D9StateSnapshot.h"
 
 #include <d3d9.h>
@@ -58,6 +59,7 @@ struct DevicePoolTracker {
     UnimplementedCallback unimplementedLog = nullptr;
     std::mutex shaderCacheMutex;
     std::unordered_map<CachedVsKey, std::shared_ptr<GpuVertexShader>, CachedVsKeyHash> vsCache;
+    std::unordered_map<CachedVsKey, CrowdBaseLayout, CachedVsKeyHash> vsCrowdBaseLayoutCache;
     std::unordered_map<CachedPsKey, std::shared_ptr<GpuPixelShader>, CachedPsKeyHash> psCache;
     std::vector<FrontendVertexShader9*> liveVs;
     std::vector<FrontendPixelShader9*> livePs;
@@ -88,7 +90,7 @@ public:
     std::shared_ptr<GpuSurface> Backing() const { return surface_; }
     GpuSurface* BackingRaw() const { return surface_.get(); }
     D3DPOOL Pool() const { return pool_; }
-    ULONG CurrentRefCount() const { return refCount_.load(); }
+    ULONG CurrentRefCount() const { return refCount_; }
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
@@ -114,7 +116,7 @@ public:
     HRESULT STDMETHODCALLTYPE ReleaseDC(HDC hdc) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuSurface> surface_;
     D3DPOOL pool_ = D3DPOOL_DEFAULT;
@@ -169,7 +171,7 @@ public:
     HRESULT STDMETHODCALLTYPE AddDirtyRect(const RECT* pDirtyRect) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuTexture> texture_;
     D3DPOOL pool_ = D3DPOOL_MANAGED;
@@ -213,7 +215,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDesc(D3DVERTEXBUFFER_DESC* pDesc) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuBuffer> buffer_;
     DWORD usage_ = 0;
@@ -254,7 +256,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDesc(D3DINDEXBUFFER_DESC* pDesc) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuBuffer> buffer_;
     DWORD usage_ = 0;
@@ -280,7 +282,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDeclaration(D3DVERTEXELEMENT9* pElement, UINT* pNumElements) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<D3DVERTEXELEMENT9> elements_;
     VertexLayoutDesc layout_{};
@@ -301,6 +303,11 @@ public:
                                      uint64_t layoutSig,
                                      FrontendPixelShader9* pixelShader,
                                      bool* outNewlyFailed = nullptr);
+    GpuVertexShader* GetOrCompileInstancedRaw(const VertexLayoutDesc& layout,
+                                              uint64_t layoutSig,
+                                              FrontendPixelShader9* pixelShader,
+                                              bool* outNewlyFailed = nullptr,
+                                              CrowdBaseLayout* outCrowdBaseLayout = nullptr);
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -311,18 +318,24 @@ public:
 private:
     struct CompiledEntry {
         std::shared_ptr<GpuVertexShader> shader;
+        CrowdBaseLayout crowdBaseLayout{};
         bool attempted = false;
         bool reportedFailure = false;
     };
 
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<DWORD> tokens_;
     uint64_t hash_ = 0;
     std::unordered_map<uint64_t, CompiledEntry> compiledByLayout_;
+    std::unordered_map<uint64_t, CompiledEntry> compiledInstByLayout_;
     uint64_t lastSig_ = 0;
     GpuVertexShader* lastRaw_ = nullptr;
     bool hasLast_ = false;
+    uint64_t lastInstSig_ = 0;
+    GpuVertexShader* lastInstRaw_ = nullptr;
+    CrowdBaseLayout lastInstBaseLayout_{};
+    bool hasLastInst_ = false;
     uint64_t compiledEpoch_ = 0;
 };
 
@@ -345,7 +358,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetFunction(void* pData, UINT* pSizeOfData) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<DWORD> tokens_;
     uint64_t hash_ = 0;
@@ -376,7 +389,7 @@ public:
     HRESULT STDMETHODCALLTYPE Apply() override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     FrontendDevice9* owner_ = nullptr;
     std::shared_ptr<DevicePoolTracker> tracker_;
     D3D9StateSnapshot snapshot_;
@@ -402,7 +415,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetData(void* pData, DWORD dwSize, DWORD dwGetDataFlags) override;
 
 private:
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuQuery> query_;
     D3DQUERYTYPE d3dType_ = D3DQUERYTYPE_EVENT;

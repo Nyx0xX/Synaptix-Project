@@ -159,13 +159,7 @@ enum class TextureOp : uint8_t {
     BlendDiffuseAlpha = 12,
     BlendTextureAlpha = 13,
     BlendFactorAlpha = 14,
-    BlendTextureAlphaPM = 15,
     BlendCurrentAlpha = 16,
-    PreModulate = 17,
-    ModulateAlphaAddColor = 18,
-    ModulateColorAddAlpha = 19,
-    ModulateInvAlphaAddColor = 20,
-    ModulateInvColorAddAlpha = 21,
     DotProduct3 = 24,
     MultiplyAdd = 25,
     Lerp = 26,
@@ -558,6 +552,19 @@ struct RendererPerfCounters {
     uint64_t progVsRingMidFrameWraps = 0;
     uint64_t instancedCrowdDraws = 0;
     uint64_t instancedCrowdInstances = 0;
+    uint64_t crowdFlushes = 0;
+    uint64_t crowdFlushCycles = 0;
+    uint64_t crowdMapCycles = 0;
+    uint64_t crowdDrawCycles = 0;
+    uint64_t crowdStageBytes = 0;
+    uint64_t crowdBaseBytes = 0;
+    uint64_t crowdBoneBytes = 0;
+    uint64_t crowdBaseUploads = 0;
+    uint64_t crowdBoneUploads = 0;
+    uint64_t crowdInstBaseCbMaps = 0;
+    uint32_t crowdLastBaseVecCount = 0;
+    uint64_t presentSwapCycles = 0;
+    uint64_t stateBlockApplies = 0;
 
     // Buffers & scratch
     uint64_t dynamicVbDirectMaps = 0;

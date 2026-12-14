@@ -666,30 +666,71 @@ using RadarMarkerFn=int(__thiscall*)(void*,void*);
 RadarMarkerFn originalRadarMarker=nullptr;bool radarMarkerInstalled=false;
 constexpr uintptr_t RadarMarkerRva=0x2E1170;
 int __fastcall HookRadarMarker(void* self,void*,void* item) {
-    // For square-only positions, avoid toggling the native circle state every frame.
+    // Stage E: Hoist all window-invariant radar checks/reads once per frame (saves ~3,000+ SafeRead/Find calls at 500 bots).
     const uintptr_t window=reinterpret_cast<uintptr_t>(self),marker=reinterpret_cast<uintptr_t>(item);
-    if(!requested.load() || native.load() || fault.load() || gameState.load()!=InGameState || !ownerThread || ownerThread!=GetCurrentThreadId() ||
-       radarLayout.owner!=window || !radarLayout.captured || !Readable(window,2896) || !Readable(marker,304) ||
-       Read<uintptr_t>(window)!=base+A::RadarVtableRva || Read<uintptr_t>(base+0x23BBA94)!=window)return originalRadarMarker(self,item);
-    Target* target=Find(window);if(!target || target->nativeFlag.load())return originalRadarMarker(self,item);
-    const uintptr_t board=window+324,dirParent=window+1480,dot=marker+20,arrow=marker+184;
-    if(Read<uintptr_t>(board)!=base+A::ContainerVtableRva || !Readable(board,128) || !Readable(dirParent,128) || !Readable(dot,60) || !Readable(arrow,60))return originalRadarMarker(self,item);
-    const int bx=Read<int>(board+A::X),by=Read<int>(board+A::Y),bw=Read<int>(board+A::W),bh=Read<int>(board+A::H);
+    if(!requested.load(std::memory_order_relaxed) || native.load(std::memory_order_relaxed) || fault.load(std::memory_order_relaxed) ||
+       gameState.load(std::memory_order_relaxed)!=InGameState || !ownerThread || ownerThread!=GetCurrentThreadId() ||
+       radarLayout.owner!=window || !radarLayout.captured)return originalRadarMarker(self,item);
+
+    struct RadarFrameCache {
+        unsigned advances = ~0u;
+        uintptr_t window = 0;
+        bool valid = false;
+        uintptr_t board = 0;
+        uintptr_t dirParent = 0;
+        uintptr_t addFn = 0;
+        uintptr_t removeFn = 0;
+        float cx = 0.f;
+        float cy = 0.f;
+        float avatarY = 0.f;
+        float heightLimit = 0.f;
+    };
+    static RadarFrameCache s_rfc{};
+    const unsigned curAdv = SafeRead::ThreadCache().advances;
+    if(s_rfc.advances != curAdv || s_rfc.window != window) {
+        s_rfc.advances = curAdv;
+        s_rfc.window = window;
+        s_rfc.valid = false;
+        if(Readable(window,2896) && Read<uintptr_t>(window)==base+A::RadarVtableRva && Read<uintptr_t>(base+0x23BBA94)==window) {
+            Target* target=Find(window);
+            if(target && !target->nativeFlag.load(std::memory_order_relaxed)) {
+                const uintptr_t board=window+324,dirParent=window+1480;
+                if(Read<uintptr_t>(board)==base+A::ContainerVtableRva && Readable(board,128) && Readable(dirParent,128)) {
+                    const int bx=Read<int>(board+A::X),by=Read<int>(board+A::Y),bw=Read<int>(board+A::W),bh=Read<int>(board+A::H);
+                    const float avatarY=Read<float>(window+696),heightLimit=Read<float>(window+720);
+                    if(bw>=50 && bw<=180 && bh>=50 && bh<=180 && std::isfinite(avatarY) && std::isfinite(heightLimit) && heightLimit>=0.f) {
+                        const uintptr_t boardVt=Read<uintptr_t>(board),dirVt=Read<uintptr_t>(dirParent);
+                        const uintptr_t add=Read<uintptr_t>(boardVt+124),remove=Read<uintptr_t>(dirVt+136);
+                        s_rfc.board = board;
+                        s_rfc.dirParent = dirParent;
+                        s_rfc.addFn = Readable(add,1) ? add : 0;
+                        s_rfc.removeFn = Readable(remove,1) ? remove : 0;
+                        s_rfc.cx = static_cast<float>(bx+bw/2);
+                        s_rfc.cy = static_cast<float>(by+bh/2);
+                        s_rfc.avatarY = avatarY;
+                        s_rfc.heightLimit = heightLimit;
+                        s_rfc.valid = true;
+                    }
+                }
+            }
+        }
+    }
+    if(!s_rfc.valid || !Readable(marker,304))return originalRadarMarker(self,item);
+    // Note: Readable(marker,304) already guarantees dot [marker+20..+80] and arrow [marker+184..+244] are readable.
+    const uintptr_t dot=marker+20,arrow=marker+184;
     const int x=Read<int>(dot+A::X),y=Read<int>(dot+A::Y),w=Read<int>(dot+A::W),h=Read<int>(dot+A::H);
-    if(bw<50 || bw>180 || bh<50 || bh>180 || w<1 || w>32 || h<1 || h>32)return originalRadarMarker(self,item);
-    const float cx=static_cast<float>(bx+bw/2),cy=static_cast<float>(by+bh/2),dx=x+w/2.f-cx,dy=y+h/2.f-cy;
+    if(w<1 || w>32 || h<1 || h>32)return originalRadarMarker(self,item);
+    const float dx=x+w*0.5f-s_rfc.cx,dy=y+h*0.5f-s_rfc.cy;
     const auto bounds=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,w*.5f+1,h*.5f+1);
-    const float avatarY=Read<float>(window+696),itemY=Read<float>(marker+12),heightLimit=Read<float>(window+720);
-    if(!bounds.valid || !std::isfinite(avatarY) || !std::isfinite(itemY) || !std::isfinite(heightLimit) || heightLimit<0)return originalRadarMarker(self,item);
-    const bool heightOk=std::fabs(avatarY-itemY)<=heightLimit;
+    const float itemY=Read<float>(marker+12);
+    if(!bounds.valid || !std::isfinite(itemY))return originalRadarMarker(self,item);
+    const bool heightOk=std::fabs(s_rfc.avatarY-itemY)<=s_rfc.heightLimit;
     const bool nativeInside=dx*dx+dy*dy<=2116.f;
     if(bounds.inside && heightOk && !nativeInside) {
-        const uintptr_t boardVt=Read<uintptr_t>(board),dirVt=Read<uintptr_t>(dirParent);
-        const uintptr_t add=Read<uintptr_t>(boardVt+124),remove=Read<uintptr_t>(dirVt+136);
-        if(!Readable(add,1)||!Readable(remove,1))return originalRadarMarker(self,item);
+        if(!s_rfc.addFn || !s_rfc.removeFn)return originalRadarMarker(self,item);
         using ChildFn=int(__thiscall*)(void*,void*);
-        reinterpret_cast<ChildFn>(add)(reinterpret_cast<void*>(board),reinterpret_cast<void*>(dot));
-        return reinterpret_cast<ChildFn>(remove)(reinterpret_cast<void*>(dirParent),reinterpret_cast<void*>(arrow));
+        reinterpret_cast<ChildFn>(s_rfc.addFn)(reinterpret_cast<void*>(s_rfc.board),reinterpret_cast<void*>(dot));
+        return reinterpret_cast<ChildFn>(s_rfc.removeFn)(reinterpret_cast<void*>(s_rfc.dirParent),reinterpret_cast<void*>(arrow));
     }
     const int result=originalRadarMarker(self,item);
     if((!bounds.inside || !heightOk) && Read<int>(marker+292) && (dx!=0 || dy!=0)) {
@@ -698,8 +739,8 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
         if(Read<int>(arrow+A::W)!=93 || Read<int>(arrow+A::H)!=93)return result;
         const auto edge=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,6,6);
         const float length=std::hypot(dx,dy);if(!edge.valid || !(length>0))return result;
-        const int nx=static_cast<int>(std::lround(cx+edge.edgeX-dx/length*43.f-46.5f));
-        const int ny=static_cast<int>(std::lround(cy+edge.edgeY-dy/length*43.f-46.5f));
+        const int nx=static_cast<int>(std::lround(s_rfc.cx+edge.edgeX-dx/length*43.f-46.5f));
+        const int ny=static_cast<int>(std::lround(s_rfc.cy+edge.edgeY-dy/length*43.f-46.5f));
         if(Read<int>(arrow+A::X)!=nx || Read<int>(arrow+A::Y)!=ny)MoveRadarObject(arrow,nx,ny);
     }
     return result;

@@ -179,6 +179,10 @@ public:
     uint32_t DepthCacheCount() const { return depthCache_.count; }
     uint32_t BlendCacheCount() const { return blendCache_.count; }
     uint32_t SamplerCacheCount() const { return samplerCache_.count; }
+    bool AreSamplersBound(uint32_t activeMask) const noexcept {
+        const uint8_t m = static_cast<uint8_t>(activeMask);
+        return (boundSamplerMask_ & m) == m;
+    }
 
     void ApplyRasterState(ID3D11DeviceContext* ctx, const RasterStateDesc& desc);
     void ApplyDepthStencilState(ID3D11DeviceContext* ctx, const DepthStencilStateDesc& desc);

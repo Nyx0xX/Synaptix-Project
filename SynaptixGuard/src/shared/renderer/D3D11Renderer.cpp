@@ -2,6 +2,7 @@
 #include "renderer/D3D11Formats.h"
 
 #include <dxgi1_6.h>
+#include <intrin.h>
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -291,7 +292,7 @@ bool D3D11Renderer::InitializeDeviceAndSwapChain(const RendererInitParams& param
 
     Microsoft::WRL::ComPtr<IDXGIDevice1> dxgiDevice1;
     if (SUCCEEDED(device_.As(&dxgiDevice1)) && dxgiDevice1) {
-        dxgiDevice1->SetMaximumFrameLatency(1);
+        dxgiDevice1->SetMaximumFrameLatency(3);
     }
 
     Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
@@ -323,8 +324,8 @@ bool D3D11Renderer::InitializeDeviceAndSwapChain(const RendererInitParams& param
         sd1.Height = height;
         sd1.Format = swapFormat;
         sd1.SampleDesc.Count = 1;
-        sd1.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
-        sd1.BufferCount = 2;
+        sd1.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        sd1.BufferCount = 3;
         sd1.Scaling = DXGI_SCALING_STRETCH;
         sd1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         sd1.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
@@ -545,6 +546,19 @@ void D3D11Renderer::ReleasePipelineAndSwapChain(bool preserveDefaultSurfaceWrapp
     crowdPsCB_.Reset();
     crowdPS_.Reset();
     crowdVsCache_.clear();
+    for (uint32_t s = 0; s < kCrowdRingSlots; ++s) {
+        crowdBoneRegBuffer_[s].Reset();
+        crowdBoneRegSrv_[s].Reset();
+        crowdBoneRegCapacity_[s] = 0;
+        crowdInstOffsetBuffer_[s].Reset();
+        crowdInstOffsetSrv_[s].Reset();
+        crowdInstOffsetCapacity_[s] = 0;
+        crowdInstBaseRingCB_[s].Reset();
+        crowdInstBaseRingCap_[s] = 0;
+    }
+    crowdRingSlot_ = 0u;
+    crowdFlushActive_ = false;
+    crowdInstBaseCB_.Reset();
     scratchVBBytes_ = 0;
     scratchVBOffset_ = 0;
     scratchVBHasData_ = false;
@@ -2233,7 +2247,8 @@ void D3D11Renderer::ApplyCommonDrawStateRaw(const VertexLayoutDesc& layout,
     const uint32_t checkSlots = (effMask == kSyncAll) ? slotCount : (std::min)(slotCount, maxActiveTextureSlot);
     uint32_t activeSamplerMask = 0;
 
-    const bool checkHazard = ((effMask & kSyncTextures) != 0) || !texturesHazardClean_;
+    const bool skipCrowdHazard = crowdFlushActive_ && IsTargetingDefaultBackBuffer();
+    const bool checkHazard = !skipCrowdHazard && (((effMask & kSyncTextures) != 0) || !texturesHazardClean_);
     const bool hasHazard = checkHazard ? HasRtvSrvHazard(textures, checkSlots) : false;
     if ((effMask & kSyncTextures) || hasHazard) {
         ID3D11ShaderResourceView* srvs[kMaxSamplerSlots]{};
@@ -2271,7 +2286,8 @@ void D3D11Renderer::ApplyCommonDrawStateRaw(const VertexLayoutDesc& layout,
         }
     }
 
-    if ((effMask & (kSyncSamplers | kSyncTextures)) && samplers && slotCount > 0) {
+    if (((effMask & kSyncSamplers) || ((effMask & kSyncTextures) && !stateCache_.AreSamplersBound(activeSamplerMask))) &&
+        samplers && slotCount > 0) {
         stateCache_.ApplySamplerStates(context_.Get(), 0, slotCount, samplers, activeSamplerMask);
     }
 
@@ -2297,18 +2313,19 @@ void D3D11Renderer::ApplyCommonDrawStateRaw(const VertexLayoutDesc& layout,
     if (!progVs && !progPs) ++perfCounters_.drawFF;
 
     if (progVs && progVs->Shader() && progVs->InputLayout()) {
-        const float vpW = static_cast<float>((std::max)(1u, viewport.width));
-        const float vpH = static_cast<float>((std::max)(1u, viewport.height));
-        const float clipOffset[4] = {1.0f / vpW, -1.0f / vpH, 0.0f, 0.0f};
         UINT cb0FirstConst = 0;
         UINT cb0NumConsts = 0;
-        ID3D11Buffer* vsCb0 = UploadProgVsSlice(
-            programmable->vsConstants,
-            programmable->vsConstVecCount,
-            programmable->vsConstVersion,
-            cb0FirstConst,
-            cb0NumConsts);
-        if (progClipCBuffer_) {
+        ID3D11Buffer* vsCb0 = (programmable->vsConstants && programmable->vsConstVecCount > 0u)
+                                  ? UploadProgVsSlice(programmable->vsConstants,
+                                                      programmable->vsConstVecCount,
+                                                      programmable->vsConstVersion,
+                                                      cb0FirstConst,
+                                                      cb0NumConsts)
+                                  : nullptr;
+        if (progClipCBuffer_ && (!hasLastProgClipOffset_ || (effMask & kSyncViewport))) {
+            const float vpW = static_cast<float>((std::max)(1u, viewport.width));
+            const float vpH = static_cast<float>((std::max)(1u, viewport.height));
+            const float clipOffset[4] = {1.0f / vpW, -1.0f / vpH, 0.0f, 0.0f};
             if (!hasLastProgClipOffset_ || std::memcmp(lastProgClipOffset_, clipOffset, sizeof(clipOffset)) != 0) {
                 D3D11_MAPPED_SUBRESOURCE mapped{};
                 if (SUCCEEDED(context_->Map(progClipCBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
@@ -2434,6 +2451,8 @@ struct CmdDrawCommonPayload {
     uint64_t psConstVersion;
     uint32_t vertexDataBytes;
     uint32_t indexDataBytes;
+    uint32_t instanceCount;
+    uint32_t startInstance;
 };
 
 struct CmdFfPsOnlyPayload {
@@ -2529,7 +2548,9 @@ void EnqueueDrawCommand(D3D11CommandRing& ring,
                         uint64_t ffWorldVersion,
                         uint32_t syncMask,
                         uint32_t maxActiveTextureSlot,
-                        uint32_t maxActiveStream) {
+                        uint32_t maxActiveStream,
+                        uint32_t instanceCount = 0u,
+                        uint32_t startInstance = 0u) {
     GpuVertexShader* progVs =
         programmable ? (programmable->rawVertexShader ? programmable->rawVertexShader : programmable->vertexShader.get())
                      : nullptr;
@@ -2624,6 +2645,8 @@ void EnqueueDrawCommand(D3D11CommandRing& ring,
     cmd->psConstVersion = programmable ? programmable->psConstVersion : 0u;
     cmd->vertexDataBytes = vertexDataBytes;
     cmd->indexDataBytes = indexDataBytes;
+    cmd->instanceCount = instanceCount;
+    cmd->startInstance = startInstance;
 
     uint8_t* tail = reinterpret_cast<uint8_t*>(cmd) + sizeof(CmdDrawCommonPayload);
     if (ffMode == 1u) {
@@ -2839,7 +2862,10 @@ bool D3D11Renderer::DrawIndexedPrimitiveRaw(PrimitiveType primType,
                                             uint64_t ffWorldVersion,
                                             uint32_t syncMask,
                                             uint32_t maxActiveTextureSlot,
-                                            uint32_t maxActiveStream) {
+                                            uint32_t maxActiveStream,
+                                            uint32_t instanceCount,
+                                            uint32_t startInstance,
+                                            uint32_t crowdBucketIdx) {
     if (!initialized_ || !context_ || deviceLost_) return false;
     if (primCount == 0) return true;
     if (!indexBuffer || !indexBuffer->NativeBuffer()) return false;
@@ -2849,14 +2875,16 @@ bool D3D11Renderer::DrawIndexedPrimitiveRaw(PrimitiveType primType,
                            nullptr, 0, 0, nullptr, 0,
                            textures, samplers, textureSlotCount, raster, depthStencil, blend,
                            ffState, viewport, scissor, programmable, ffVsVersion, ffPsVersion,
-                           ffWorldVersion, syncMask, maxActiveTextureSlot, maxActiveStream);
+                           ffWorldVersion, syncMask, maxActiveTextureSlot, maxActiveStream,
+                           instanceCount, startInstance);
         return true;
     }
     return DrawIndexedPrimitiveImmediate(primType, baseVertexIndex, startIndex, primCount, layout, streams,
                                          strides, offsets, streamCount, indexBuffer, indexIs32Bit, textures,
                                          samplers, textureSlotCount, raster, depthStencil, blend, ffState,
                                          viewport, scissor, programmable, ffVsVersion, ffPsVersion,
-                                         ffWorldVersion, syncMask, maxActiveTextureSlot, maxActiveStream);
+                                         ffWorldVersion, syncMask, maxActiveTextureSlot, maxActiveStream,
+                                         instanceCount, startInstance, crowdBucketIdx);
 }
 
 bool D3D11Renderer::DrawIndexedPrimitiveImmediate(PrimitiveType primType,
@@ -2885,7 +2913,10 @@ bool D3D11Renderer::DrawIndexedPrimitiveImmediate(PrimitiveType primType,
                                                   uint64_t ffWorldVersion,
                                                   uint32_t syncMask,
                                                   uint32_t maxActiveTextureSlot,
-                                                  uint32_t maxActiveStream) {
+                                                  uint32_t maxActiveStream,
+                                                  uint32_t instanceCount,
+                                                  uint32_t startInstance,
+                                                  uint32_t crowdBucketIdx) {
     if (!initialized_ || !context_ || deviceLost_) return false;
     if (primCount == 0) return true;
     if (!indexBuffer || !indexBuffer->NativeBuffer()) return false;
@@ -2911,9 +2942,54 @@ bool D3D11Renderer::DrawIndexedPrimitiveImmediate(PrimitiveType primType,
                     indexIs32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
                     0);
     BindPrimitiveTopology(ToD3DTopology(primType));
-    context_->DrawIndexed(IndexCountForPrimitives(primType, primCount), startIndex, baseVertexIndex);
+    const UINT idxCount = IndexCountForPrimitives(primType, primCount);
+    const uint32_t activeSlot = crowdRingSlot_;
+    if (instanceCount > 0u && crowdBoneRegSrv_[activeSlot] && crowdInstOffsetSrv_[activeSlot]) {
+        if (crowdFlushActive_ && supportsCbOffsetting_ && context1_ &&
+            crowdInstBaseRingCB_[activeSlot] && crowdBucketIdx < crowdInstBaseRingCap_[activeSlot]) {
+            ID3D11Buffer* cb2 = crowdInstBaseRingCB_[activeSlot].Get();
+            const UINT firstConst = crowdBucketIdx * 16u;
+            const UINT numConsts = 16u;
+            context1_->VSSetConstantBuffers1(2, 1, &cb2, &firstConst, &numConsts);
+        } else {
+            if (!crowdInstBaseCB_) {
+                D3D11_BUFFER_DESC cbd{};
+                cbd.ByteWidth = 16u;
+                cbd.Usage = D3D11_USAGE_DYNAMIC;
+                cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+                cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+                device_->CreateBuffer(&cbd, nullptr, &crowdInstBaseCB_);
+            }
+            if (crowdInstBaseCB_) {
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                if (SUCCEEDED(context_->Map(crowdInstBaseCB_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                    uint32_t vals[4] = {startInstance, 0u, 0u, 0u};
+                    std::memcpy(mapped.pData, vals, sizeof(vals));
+                    context_->Unmap(crowdInstBaseCB_.Get(), 0);
+                    ++perfCounters_.crowdInstBaseCbMaps;
+                }
+                ID3D11Buffer* cb2 = crowdInstBaseCB_.Get();
+                context_->VSSetConstantBuffers(2, 1, &cb2);
+            }
+        }
+        if (!crowdFlushActive_) {
+            ID3D11ShaderResourceView* vsSrvs[2] = {crowdBoneRegSrv_[activeSlot].Get(), crowdInstOffsetSrv_[activeSlot].Get()};
+            context_->VSSetShaderResources(0, 2, vsSrvs);
+        }
+        context_->DrawIndexedInstanced(idxCount, instanceCount, startIndex, baseVertexIndex, 0);
+        if (!crowdFlushActive_) {
+            ID3D11ShaderResourceView* nullSrvs[2] = {nullptr, nullptr};
+            context_->VSSetShaderResources(0, 2, nullSrvs);
+        }
+        ++perfCounters_.instancedCrowdDraws;
+        perfCounters_.instancedCrowdInstances += instanceCount;
+    } else {
+        context_->DrawIndexed(idxCount, startIndex, baseVertexIndex);
+    }
     ++perfCounters_.drawCalls;
-    NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    if (!crowdFlushActive_) {
+        NotifyRenderTargetsDrawn(textures, textureSlotCount, blend, programmable);
+    }
     return true;
 }
 
@@ -3032,7 +3108,7 @@ void D3D11Renderer::FlushUpBatchInternal() {
     uint32_t baseVertex = 0;
     void* vbPtr = nullptr;
     if (AllocateScratchVBAligned(vBytes, strideVal, baseVertex, &vbPtr)) {
-        std::memcpy(vbPtr, upBatch_.vertexData.data(), vBytes);
+        std::memcpy(vbPtr, upBatch_.vertexData.get(), vBytes);
         context_->Unmap(scratchVB_.Get(), 0);
 
         uint32_t ibOffset = 0;
@@ -3163,9 +3239,10 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
                                         upBatch_.prog.psConstVecCount == programmable->psConstVecCount)));
             }
             if (matches && (!progVs || !progPs)) {
-                matches = (upBatch_.ffVsVersion == ffVsVersion &&
-                           upBatch_.ffPsVersion == ffPsVersion &&
-                           upBatch_.ffState.boundTextureMask == ffState.boundTextureMask);
+                const bool rhwNoProg = layoutInfo.isTransformed && !hasProg;
+                matches = (upBatch_.ffPsVersion == ffPsVersion &&
+                           upBatch_.ffState.boundTextureMask == ffState.boundTextureMask &&
+                           (rhwNoProg || upBatch_.ffVsVersion == ffVsVersion));
                 if (matches && !layoutInfo.isTransformed) {
                     const bool sameWorld =
                         !upBatch_.ffWorldBaked &&
@@ -3176,7 +3253,7 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
                             (upBatch_.ffWorldBaked || CanBakeWorldForFF(upBatch_.ffState, layoutInfo))) {
                             if (!upBatch_.ffWorldBaked) {
                                 if (upBatch_.vertexCount > 0) {
-                                    TransformFloat3Positions(upBatch_.vertexData.data(),
+                                    TransformFloat3Positions(upBatch_.vertexData.get(),
                                                              upBatch_.vertexCount,
                                                              upBatch_.vertexStride,
                                                              layoutInfo.posFloat3Offset,
@@ -3237,7 +3314,7 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
         for (uint32_t i = 0; i < slotCount; ++i) {
             GpuTexture* t = textures ? textures[i] : nullptr;
             upBatch_.textures[i] = t;
-            if (t && !t->weak_from_this().expired()) {
+            if (commandRingEnabled_ && t && !t->weak_from_this().expired()) {
                 upBatch_.keptTextures[newKeptCount++] = t->shared_from_this();
             }
             if (samplers) {
@@ -3264,8 +3341,10 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
             upBatch_.prog = *programmable;
             upBatch_.prog.rawVertexShader = progVs;
             upBatch_.prog.rawPixelShader = progPs;
-            if (progVs && !progVs->weak_from_this().expired()) upBatch_.keptProgVs = progVs->shared_from_this();
-            if (progPs && !progPs->weak_from_this().expired()) upBatch_.keptProgPs = progPs->shared_from_this();
+            if (commandRingEnabled_) {
+                if (progVs && !progVs->weak_from_this().expired()) upBatch_.keptProgVs = progVs->shared_from_this();
+                if (progPs && !progPs->weak_from_this().expired()) upBatch_.keptProgPs = progPs->shared_from_this();
+            }
             if (progVs && programmable->vsConstants && programmable->vsConstVecCount > 0) {
                 const uint32_t vecs = (std::min)(programmable->vsConstVecCount, 256u);
                 upBatch_.progVsConsts.assign(programmable->vsConstants, programmable->vsConstants + vecs * 4u);
@@ -3297,7 +3376,6 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
         upBatch_.ffWorldVersion = ffWorldVersion;
         upBatch_.syncMask = syncMask;
         upBatch_.maxActiveTextureSlot = maxActiveTextureSlot;
-        upBatch_.vertexData.clear();
         upBatch_.indexData.clear();
     } else {
         upBatch_.syncMask |= syncMask;
@@ -3430,10 +3508,8 @@ bool D3D11Renderer::DrawPrimitiveUPImmediate(PrimitiveType primType,
 
         const size_t baseBytes = static_cast<size_t>(upBatch_.vertexCount) * vertexStride;
         const size_t addBytes = static_cast<size_t>(expandedVerts) * vertexStride;
-        if (upBatch_.vertexData.size() < baseBytes + addBytes) {
-            upBatch_.vertexData.resize(baseBytes + addBytes);
-        }
-        uint8_t* dst = upBatch_.vertexData.data() + baseBytes;
+        upBatch_.EnsureVertexCap(baseBytes + addBytes);
+        uint8_t* dst = upBatch_.vertexData.get() + baseBytes;
         const uint8_t* src = static_cast<const uint8_t*>(vertexData);
         if (primType == PrimitiveType::TriangleStrip) {
             for (uint32_t t = 0; t < primCount; ++t) {
@@ -3454,7 +3530,7 @@ bool D3D11Renderer::DrawPrimitiveUPImmediate(PrimitiveType primType,
             std::memcpy(dst, src, addBytes);
         }
         if (upBatch_.ffWorldBaked) {
-            TransformFloat3Positions(upBatch_.vertexData.data() + baseBytes,
+            TransformFloat3Positions(upBatch_.vertexData.get() + baseBytes,
                                      expandedVerts,
                                      vertexStride,
                                      upBatch_.posElementOffset,
@@ -3671,12 +3747,10 @@ bool D3D11Renderer::DrawIndexedPrimitiveUPImmediate(PrimitiveType primType,
         const uint32_t baseV = upBatch_.vertexCount;
         const size_t baseVBytes = static_cast<size_t>(baseV) * vertexStride;
         const size_t addVBytes = static_cast<size_t>(vCount) * vertexStride;
-        if (upBatch_.vertexData.size() < baseVBytes + addVBytes) {
-            upBatch_.vertexData.resize(baseVBytes + addVBytes);
-        }
-        std::memcpy(upBatch_.vertexData.data() + baseVBytes, vertexData, addVBytes);
+        upBatch_.EnsureVertexCap(baseVBytes + addVBytes);
+        std::memcpy(upBatch_.vertexData.get() + baseVBytes, vertexData, addVBytes);
         if (upBatch_.ffWorldBaked) {
-            TransformFloat3Positions(upBatch_.vertexData.data() + baseVBytes,
+            TransformFloat3Positions(upBatch_.vertexData.get() + baseVBytes,
                                      vCount,
                                      vertexStride,
                                      upBatch_.posElementOffset,
@@ -4433,11 +4507,11 @@ long D3D11Renderer::PresentImmediate(uint32_t syncInterval) {
     Apply4KPostProcessImmediate();
     UINT flags = 0;
     if (syncInterval == 0 && allowTearing_ && usingFlip_) {
-        BOOL fullscreen = FALSE;
-        swapChain_->GetFullscreenState(&fullscreen, nullptr);
-        if (!fullscreen) flags = DXGI_PRESENT_ALLOW_TEARING;
+        flags = DXGI_PRESENT_ALLOW_TEARING;
     }
+    const uint64_t tPres0 = __rdtsc();
     const HRESULT hr = swapChain_->Present(syncInterval, flags);
+    perfCounters_.presentSwapCycles += (__rdtsc() - tPres0);
     diag_.lastHresult = static_cast<long>(hr);
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
         deviceLost_ = true;
@@ -4640,7 +4714,8 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
                                               cmd->textureSlotCount, cmd->raster, cmd->depthStencil,
                                               cmd->blend, drawFfState, cmd->viewport, cmd->scissor, pProg,
                                               cmd->ffVsVersion, cmd->ffPsVersion, cmd->ffWorldVersion,
-                                              cmd->syncMask, cmd->maxActiveTextureSlot, cmd->maxActiveStream);
+                                              cmd->syncMask, cmd->maxActiveTextureSlot, cmd->maxActiveStream,
+                                              cmd->instanceCount, cmd->startInstance);
             } else if (hdr->op == RenderCmdOp::DrawPrimitiveUP) {
                 DrawPrimitiveUPImmediate(cmd->primType, cmd->primCount, vData, cmd->vertexStride,
                                          cmd->layout, cmd->textures, cmd->samplers, cmd->textureSlotCount,
@@ -4697,6 +4772,13 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
                 const auto* bc = reinterpret_cast<const BoneCmd*>(ptr);
                 const auto* mats = reinterpret_cast<const Float4x4*>(ptr + sizeof(BoneCmd));
                 UploadCrowdBonesImmediate(bc->baseIndex, mats, bc->matrixCount);
+            } else if (hdr->flags == 2u) {
+                struct CrowdRegCmd { RenderCmdHeader hdr; uint32_t boneFloat4Count; uint32_t instOffsetCount; };
+                const auto* rc = reinterpret_cast<const CrowdRegCmd*>(ptr);
+                const float* boneData = reinterpret_cast<const float*>(ptr + sizeof(CrowdRegCmd));
+                const uint32_t* offsetData = reinterpret_cast<const uint32_t*>(
+                    ptr + sizeof(CrowdRegCmd) + static_cast<size_t>(rc->boneFloat4Count) * 16u);
+                UploadCrowdBoneRegsAndOffsetsImmediate(boneData, rc->boneFloat4Count, offsetData, rc->instOffsetCount);
             } else {
                 struct CrowdCmd {
                     RenderCmdHeader hdr;
@@ -5006,6 +5088,215 @@ uint32_t D3D11Renderer::UploadCrowdBoneAtlas(const Float4x4* matrices, uint32_t 
 
     UploadCrowdBonesImmediate(baseIndex, matrices, matrixCount);
     return baseIndex;
+}
+
+bool D3D11Renderer::EnsureCrowdBoneRegCapacity(uint32_t slot, uint32_t requiredFloat4s) {
+    if (requiredFloat4s <= crowdBoneRegCapacity_[slot] && crowdBoneRegBuffer_[slot] && crowdBoneRegSrv_[slot]) return true;
+    // Grow by +25% (min 65536 float4s = 1 MB) instead of 2x doubling to avoid jumping straight to 32 MB on iGPU.
+    const uint32_t padded = requiredFloat4s + (requiredFloat4s >> 2u);
+    const uint32_t aligned = (padded + 16383u) & ~16383u;
+    const uint32_t newCap = (std::max)(aligned, 65536u);
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = newCap * 16u;
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+    bd.StructureByteStride = 16u;
+
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&bd, nullptr, &buf)) || !buf) return false;
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+    srvd.Format = DXGI_FORMAT_UNKNOWN;
+    srvd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+    srvd.Buffer.FirstElement = 0;
+    srvd.Buffer.NumElements = newCap;
+
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+    if (FAILED(device_->CreateShaderResourceView(buf.Get(), &srvd, &srv)) || !srv) return false;
+
+    crowdBoneRegBuffer_[slot] = buf;
+    crowdBoneRegSrv_[slot] = srv;
+    crowdBoneRegCapacity_[slot] = newCap;
+    return true;
+}
+
+bool D3D11Renderer::EnsureCrowdInstOffsetCapacity(uint32_t slot, uint32_t requiredOffsets) {
+    if (requiredOffsets <= crowdInstOffsetCapacity_[slot] && crowdInstOffsetBuffer_[slot] && crowdInstOffsetSrv_[slot]) return true;
+    const uint32_t newCap = (std::max)(requiredOffsets, (std::max)(crowdInstOffsetCapacity_[slot] * 2u, 8192u));
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = newCap * 8u;
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+    bd.StructureByteStride = 8u;
+
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&bd, nullptr, &buf)) || !buf) return false;
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
+    srvd.Format = DXGI_FORMAT_UNKNOWN;
+    srvd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+    srvd.Buffer.FirstElement = 0;
+    srvd.Buffer.NumElements = newCap;
+
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+    if (FAILED(device_->CreateShaderResourceView(buf.Get(), &srvd, &srv)) || !srv) return false;
+
+    crowdInstOffsetBuffer_[slot] = buf;
+    crowdInstOffsetSrv_[slot] = srv;
+    crowdInstOffsetCapacity_[slot] = newCap;
+    return true;
+}
+
+bool D3D11Renderer::EnsureCrowdInstBaseRingCapacity(uint32_t slot, uint32_t requiredBuckets) {
+    if (requiredBuckets <= crowdInstBaseRingCap_[slot] && crowdInstBaseRingCB_[slot]) return true;
+    const uint32_t newCap = (std::min)(4096u, (std::max)(requiredBuckets, (std::max)(crowdInstBaseRingCap_[slot] * 2u, 512u)));
+    if (requiredBuckets > newCap) return false;
+    D3D11_BUFFER_DESC cbd{};
+    cbd.ByteWidth = newCap * 256u;
+    cbd.Usage = D3D11_USAGE_DYNAMIC;
+    cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buf;
+    if (FAILED(device_->CreateBuffer(&cbd, nullptr, &buf)) || !buf) return false;
+    crowdInstBaseRingCB_[slot] = buf;
+    crowdInstBaseRingCap_[slot] = newCap;
+    return true;
+}
+
+void D3D11Renderer::BeginCrowdFlush(const uint32_t* startInstances, uint32_t bucketCount) {
+    if (!initialized_ || !device_ || !context_ || bucketCount == 0u) return;
+    if (commandRingEnabled_ && !commandRing_.IsOnWorkerThread()) return;
+    AssertContextThread();
+    const uint32_t slot = crowdRingSlot_;
+    if (supportsCbOffsetting_ && context1_ && startInstances && EnsureCrowdInstBaseRingCapacity(slot, bucketCount)) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(context_->Map(crowdInstBaseRingCB_[slot].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+            auto* dst = static_cast<uint8_t*>(mapped.pData);
+            for (uint32_t i = 0; i < bucketCount; ++i) {
+                *reinterpret_cast<uint32_t*>(dst + static_cast<size_t>(i) * 256u) = startInstances[i];
+            }
+            context_->Unmap(crowdInstBaseRingCB_[slot].Get(), 0);
+            ++perfCounters_.crowdInstBaseCbMaps;
+        }
+    }
+    if (crowdBoneRegSrv_[slot] && crowdInstOffsetSrv_[slot]) {
+        ID3D11ShaderResourceView* vsSrvs[2] = {crowdBoneRegSrv_[slot].Get(), crowdInstOffsetSrv_[slot].Get()};
+        context_->VSSetShaderResources(0, 2, vsSrvs);
+        crowdFlushActive_ = true;
+    }
+}
+
+void D3D11Renderer::EndCrowdFlush() {
+    if (!crowdFlushActive_) return;
+    crowdFlushActive_ = false;
+    if (context_) {
+        ID3D11ShaderResourceView* nullSrvs[2] = {nullptr, nullptr};
+        context_->VSSetShaderResources(0, 2, nullSrvs);
+    }
+    NotifyRenderTargetsDrawn(nullptr, 0u, BlendStateDesc{}, nullptr);
+}
+
+bool D3D11Renderer::BeginCrowdUpload(uint32_t boneFloat4Count, uint32_t instOffsetCount,
+                                     float*& outBonePtr, uint32_t*& outOffsetPtr, uint64_t& outStartTsc) {
+    outBonePtr = nullptr;
+    outOffsetPtr = nullptr;
+    outStartTsc = 0;
+    if (!initialized_ || !device_ || !context_ || boneFloat4Count == 0u || instOffsetCount == 0u) return false;
+    if (commandRingEnabled_ && !commandRing_.IsOnWorkerThread()) return false;
+    AssertContextThread();
+    outStartTsc = __rdtsc();
+    crowdRingSlot_ = (crowdRingSlot_ + 1u) % kCrowdRingSlots;
+    const uint32_t slot = crowdRingSlot_;
+    if (!EnsureCrowdBoneRegCapacity(slot, boneFloat4Count) || !EnsureCrowdInstOffsetCapacity(slot, instOffsetCount)) {
+        return false;
+    }
+    D3D11_MAPPED_SUBRESOURCE mappedBone{};
+    if (FAILED(context_->Map(crowdBoneRegBuffer_[slot].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedBone))) {
+        return false;
+    }
+    D3D11_MAPPED_SUBRESOURCE mappedOff{};
+    if (FAILED(context_->Map(crowdInstOffsetBuffer_[slot].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedOff))) {
+        context_->Unmap(crowdBoneRegBuffer_[slot].Get(), 0);
+        return false;
+    }
+    outBonePtr = static_cast<float*>(mappedBone.pData);
+    outOffsetPtr = static_cast<uint32_t*>(mappedOff.pData);
+    return true;
+}
+
+void D3D11Renderer::EndCrowdUpload(uint64_t startTsc) {
+    if (!context_) return;
+    const uint32_t slot = crowdRingSlot_;
+    context_->Unmap(crowdInstOffsetBuffer_[slot].Get(), 0);
+    context_->Unmap(crowdBoneRegBuffer_[slot].Get(), 0);
+    perfCounters_.crowdMapCycles += (__rdtsc() - startTsc);
+}
+
+void D3D11Renderer::AddCrowdFlushTelemetry(uint64_t flushCycles, uint64_t drawCycles,
+                                           uint64_t stageBytes, uint64_t baseBytes, uint64_t boneBytes,
+                                           uint64_t baseUploads, uint64_t boneUploads, uint32_t baseVecCount) {
+    ++perfCounters_.crowdFlushes;
+    perfCounters_.crowdFlushCycles += flushCycles;
+    perfCounters_.crowdDrawCycles += drawCycles;
+    perfCounters_.crowdStageBytes += stageBytes;
+    perfCounters_.crowdBaseBytes += baseBytes;
+    perfCounters_.crowdBoneBytes += boneBytes;
+    perfCounters_.crowdBaseUploads += baseUploads;
+    perfCounters_.crowdBoneUploads += boneUploads;
+    perfCounters_.crowdLastBaseVecCount = baseVecCount;
+}
+
+void D3D11Renderer::UploadCrowdBoneRegsAndOffsets(const float* boneFloat4Data,
+                                                  uint32_t boneFloat4Count,
+                                                  const uint32_t* instOffsets,
+                                                  uint32_t instOffsetCount) {
+    if (!initialized_ || !device_ || !context_ || !boneFloat4Data || boneFloat4Count == 0 || !instOffsets || instOffsetCount == 0) {
+        return;
+    }
+    if (commandRingEnabled_ && !commandRing_.IsOnWorkerThread()) {
+        struct CrowdRegCmd { RenderCmdHeader hdr; uint32_t boneFloat4Count; uint32_t instOffsetCount; };
+        const size_t boneBytes = static_cast<size_t>(boneFloat4Count) * 16u;
+        const size_t offsetBytes = static_cast<size_t>(instOffsetCount) * 8u;
+        const uint32_t totalBytes = static_cast<uint32_t>(sizeof(CrowdRegCmd) + boneBytes + offsetBytes);
+        auto* cmd = static_cast<CrowdRegCmd*>(commandRing_.AllocateCommand(totalBytes, RenderCmdOp::DrawInstancedCrowd, 2u));
+        cmd->boneFloat4Count = boneFloat4Count;
+        cmd->instOffsetCount = instOffsetCount;
+        uint8_t* tail = reinterpret_cast<uint8_t*>(cmd) + sizeof(CrowdRegCmd);
+        std::memcpy(tail, boneFloat4Data, boneBytes);
+        std::memcpy(tail + boneBytes, instOffsets, offsetBytes);
+        return;
+    }
+    UploadCrowdBoneRegsAndOffsetsImmediate(boneFloat4Data, boneFloat4Count, instOffsets, instOffsetCount);
+}
+
+void D3D11Renderer::UploadCrowdBoneRegsAndOffsetsImmediate(const float* boneFloat4Data,
+                                                           uint32_t boneFloat4Count,
+                                                           const uint32_t* instOffsets,
+                                                           uint32_t instOffsetCount) {
+    if (!initialized_ || !device_ || !context_ || !boneFloat4Data || boneFloat4Count == 0 || !instOffsets || instOffsetCount == 0) {
+        return;
+    }
+    AssertContextThread();
+    const uint64_t t0 = __rdtsc();
+    crowdRingSlot_ = (crowdRingSlot_ + 1u) % kCrowdRingSlots;
+    const uint32_t slot = crowdRingSlot_;
+    if (!EnsureCrowdBoneRegCapacity(slot, boneFloat4Count) || !EnsureCrowdInstOffsetCapacity(slot, instOffsetCount)) {
+        return;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(context_->Map(crowdBoneRegBuffer_[slot].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        std::memcpy(mapped.pData, boneFloat4Data, static_cast<size_t>(boneFloat4Count) * 16u);
+        context_->Unmap(crowdBoneRegBuffer_[slot].Get(), 0);
+    }
+    if (SUCCEEDED(context_->Map(crowdInstOffsetBuffer_[slot].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        std::memcpy(mapped.pData, instOffsets, static_cast<size_t>(instOffsetCount) * 8u);
+        context_->Unmap(crowdInstOffsetBuffer_[slot].Get(), 0);
+    }
+    perfCounters_.crowdMapCycles += (__rdtsc() - t0);
 }
 
 void D3D11Renderer::UploadCrowdBonesImmediate(uint32_t baseMatrixIndex, const Float4x4* matrices, uint32_t matrixCount) {

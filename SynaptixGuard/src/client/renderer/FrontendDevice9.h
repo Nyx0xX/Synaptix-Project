@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <memory>
 #include <map>
+#include <unordered_map>
+#include <vector>
 #include <string>
 
 namespace Synaptix::Client::Renderer {
@@ -55,6 +57,9 @@ public:
     void SetCommandRingEnabled(bool enabled);
     bool IsCommandRingEnabled() const;
     void DrainCommandRing();
+    void BeginCrowdPass();
+    void EndCrowdPass();
+    void FlushCrowdPass();
     uint32_t UploadCrowdBones(const D3DMATRIX* matrices, uint32_t matrixCount);
     void ResetCrowdBones();
     bool SubmitCrowdBatch(const struct BridgeCrowdMeshPacket& packet,
@@ -198,7 +203,8 @@ private:
         kDirtyScissor      = 1u << 9,
         kDirtyLayout       = 1u << 10,
         kDirtyFfWorld      = 1u << 11,
-        kDirtyAll          = 0xFFFu
+        kDirtyFfPsState    = 1u << 12,
+        kDirtyAll          = 0x1FFFu
     };
 
     bool ShouldTimeBridge() const {
@@ -211,7 +217,7 @@ private:
     void EnsureDrawStateSynced();
     const ProgrammableDrawDesc* ResolveProgrammableDraw(ProgrammableDrawDesc& outDesc);
 
-    std::atomic<ULONG> refCount_{1};
+    ULONG refCount_{1};
     IDirect3D9* parentDirect3D_ = nullptr;
     DeviceCreateConfig config_{};
     D3DPRESENT_PARAMETERS presentParams_{};
@@ -260,6 +266,15 @@ private:
     uint32_t dirtyFlags_ = kDirtyAll;
     uint32_t pendingSyncMask_ = Synaptix::Renderer::kSyncAll;
     uint8_t samplerDirtyMask_ = 0xFFu;
+    uint8_t dirtyTextureMask_ = 0xFFu;
+    uint8_t dirtyStageMask_ = 0x0Fu;
+    bool crowdRenderStateDirty_ = true;
+    uint64_t cachedCrowdStateHash_ = 0;
+    IDirect3DVertexShader9* lastInstVsObj_ = nullptr;
+    uint64_t lastInstVsTokenHash_ = 0;
+    uint64_t lastInstLayoutSig_ = 0;
+    GpuVertexShader* lastInstGpuVs_ = nullptr;
+    CrowdBaseLayout lastInstBaseLayout_{};
     uint32_t curMaxActiveTextureSlot_ = kMaxSamplerSlots;
     uint32_t prevMaxActiveTextureSlot_ = kMaxSamplerSlots;
     uint32_t prevMaxActiveStream_ = kMaxD3D9Streams;
@@ -269,8 +284,92 @@ private:
     uint64_t ffPsVersion_ = 1;
     uint64_t progVsConstVersion_ = 1;
     uint64_t progPsConstVersion_ = 1;
+    uint64_t baseVsConstVersion_ = 1;
+    uint64_t boneVsConstVersion_ = 1;
     uint32_t baseVsConstHighWater_ = 0;
     uint32_t activeBoneEndReg_ = 0;
+
+    // Stage B2: Transparent GPU Crowd Instancing state (full c[0..99] + c[100..255] instanced)
+    struct CrowdFfPsKey {
+        TextureStageStateDesc stages[4]{};
+        uint32_t boundTextureMask = 0;
+        uint32_t textureFactor = 0;
+        uint32_t fogColor = 0;
+        CompareFunc alphaFunc = CompareFunc::Always;
+        uint8_t alphaRef = 0;
+        uint8_t alphaTestEnabled = 0;
+        uint8_t specularEnabled = 0;
+        uint8_t fogEnabled = 0;
+    };
+    struct CrowdInstBucket {
+        GpuVertexShader* instVs = nullptr;
+        IDirect3DVertexShader9* vsRef = nullptr;
+        VertexLayoutDesc layout{};
+        uint64_t layoutSig = 0;
+        IDirect3DVertexBuffer9* vbRef = nullptr;
+        GpuBuffer* vbRaw = nullptr;
+        uint32_t vbOffset = 0;
+        uint32_t vbStride = 0;
+        IDirect3DIndexBuffer9* ibRef = nullptr;
+        GpuBuffer* ibRaw = nullptr;
+        bool indexIs32Bit = false;
+        int32_t baseVertexIndex = 0;
+        uint32_t startIndex = 0;
+        uint32_t primCount = 0;
+        IDirect3DBaseTexture9* texRefs[4]{};
+        GpuTexture* textures[4]{};
+        SamplerStateDesc samplers[4]{};
+        RasterStateDesc raster{};
+        DepthStencilStateDesc depth{};
+        BlendStateDesc blend{};
+        ViewportDesc viewport{};
+        Rect scissor{};
+        CrowdFfPsKey ffPsKey{};
+        uint64_t ffPsHash = 0;
+        uint64_t stateHash = 0;
+        uint64_t ffVsVersion = 0;
+        uint64_t ffWorldVersion = 0;
+        std::vector<uint32_t> instOffsetPairs; // 2 uint32_t per instance: (baseOffset, boneOffset)
+    };
+    bool crowdPassActive_ = false;
+    bool lastCrowdBaseValid_ = false;
+    uint64_t lastCrowdBaseVer_ = 0;
+    GpuVertexShader* lastCrowdBaseVs_ = nullptr;
+    uint32_t lastCrowdBaseOffset_ = 0;
+    struct CrowdBaseDedupEntry {
+        uint32_t gen = 0;
+        uint32_t offset = 0;
+        uint64_t hash = 0;
+        uint8_t count = 0;
+    };
+    static constexpr uint32_t kCrowdBaseDedupCap = 4096u;
+    static constexpr uint32_t kCrowdBaseDedupMask = kCrowdBaseDedupCap - 1u;
+    CrowdBaseDedupEntry crowdBaseDedup_[kCrowdBaseDedupCap]{};
+    uint32_t crowdBaseDedupGen_ = 1u;
+    bool lastCrowdBoneValid_ = false;
+    uint64_t lastCrowdBoneVer_ = 0;
+    uint32_t lastCrowdBoneOffset_ = 0;
+    static constexpr uint32_t kCrowdHashCap = 2048u;
+    static constexpr uint32_t kCrowdHashMask = kCrowdHashCap - 1u;
+    uint32_t crowdHashSlots_[kCrowdHashCap]{};
+    uint64_t crowdHashKeys_[kCrowdHashCap]{};
+    uint32_t crowdBucketCount_ = 0;
+    uint64_t cachedCrowdFfPsVer_ = 0;
+    uint64_t cachedCrowdFfPsHash_ = 0;
+    CrowdFfPsKey cachedCrowdFfPsKey_{};
+    std::unique_ptr<float[]> crowdBoneRegsBuf_;
+    size_t crowdBoneRegsCount_ = 0u;
+    size_t crowdBoneRegsCap_ = 0u;
+    uint64_t crowdBaseBytesThisFlush_ = 0u;
+    uint64_t crowdBoneBytesThisFlush_ = 0u;
+    uint64_t crowdBaseUploadsThisFlush_ = 0u;
+    uint64_t crowdBoneUploadsThisFlush_ = 0u;
+    uint32_t crowdLastBaseVecCount_ = 0u;
+    std::vector<uint32_t> crowdInstOffsetsStaging_;
+    std::vector<CrowdInstBucket> crowdBuckets_;
+    void EnsureCrowdBoneRegsCapacity(size_t neededFloats);
+    void AppendCrowdBoneRegs(const float* src, size_t floatCount);
+    void ReleaseCrowdBucketsWithoutDraw();
 };
 
 } // namespace Synaptix::Client::Renderer

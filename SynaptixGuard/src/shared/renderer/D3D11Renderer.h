@@ -132,7 +132,20 @@ public:
                                  const ProgrammableDrawDesc *programmable = nullptr, uint64_t ffVsVersion = 0,
                                  uint64_t ffPsVersion = 0, uint64_t ffWorldVersion = 0,
                                  uint32_t syncMask = kSyncAll, uint32_t maxActiveTextureSlot = kMaxSamplerSlots,
-                                 uint32_t maxActiveStream = 4u);
+                                 uint32_t maxActiveStream = 4u,
+                                 uint32_t instanceCount = 0u, uint32_t startInstance = 0u,
+                                 uint32_t crowdBucketIdx = UINT32_MAX);
+    void UploadCrowdBoneRegsAndOffsets(const float *boneFloat4Data, uint32_t boneFloat4Count,
+                                       const uint32_t *instOffsets, uint32_t instOffsetCount);
+    void BeginCrowdFlush(const uint32_t *startInstances, uint32_t bucketCount);
+    void EndCrowdFlush();
+    bool BeginCrowdUpload(uint32_t boneFloat4Count, uint32_t instOffsetCount,
+                          float*& outBonePtr, uint32_t*& outOffsetPtr, uint64_t& outStartTsc);
+    void EndCrowdUpload(uint64_t startTsc);
+    void RecordStateBlockApply() { ++perfCounters_.stateBlockApplies; }
+    void AddCrowdFlushTelemetry(uint64_t flushCycles, uint64_t drawCycles,
+                                uint64_t stageBytes, uint64_t baseBytes, uint64_t boneBytes,
+                                uint64_t baseUploads, uint64_t boneUploads, uint32_t baseVecCount);
 
     bool DrawPrimitiveUPRaw(PrimitiveType primType, uint32_t primCount, const void *vertexData,
                             uint32_t vertexStride, const VertexLayoutDesc &layout, GpuTexture *const *textures,
@@ -309,7 +322,14 @@ private:
                                        const ViewportDesc &viewport, const Rect &scissor,
                                        const ProgrammableDrawDesc *programmable, uint64_t ffVsVersion,
                                        uint64_t ffPsVersion, uint64_t ffWorldVersion,
-                                       uint32_t syncMask, uint32_t maxActiveTextureSlot, uint32_t maxActiveStream);
+                                       uint32_t syncMask, uint32_t maxActiveTextureSlot, uint32_t maxActiveStream,
+                                       uint32_t instanceCount = 0u, uint32_t startInstance = 0u,
+                                       uint32_t crowdBucketIdx = UINT32_MAX);
+    bool EnsureCrowdBoneRegCapacity(uint32_t slot, uint32_t requiredFloat4s);
+    bool EnsureCrowdInstOffsetCapacity(uint32_t slot, uint32_t requiredOffsets);
+    bool EnsureCrowdInstBaseRingCapacity(uint32_t slot, uint32_t requiredBuckets);
+    void UploadCrowdBoneRegsAndOffsetsImmediate(const float *boneFloat4Data, uint32_t boneFloat4Count,
+                                                const uint32_t *instOffsets, uint32_t instOffsetCount);
     bool DrawPrimitiveUPImmediate(PrimitiveType primType, uint32_t primCount, const void *vertexData,
                                   uint32_t vertexStride, const VertexLayoutDesc &layout, GpuTexture *const *textures,
                                   const SamplerStateDesc *samplers, uint32_t textureSlotCount,
@@ -480,8 +500,20 @@ private:
         uint64_t ffWorldVersion = 0;
         uint32_t syncMask = 0;
         uint32_t maxActiveTextureSlot = kMaxSamplerSlots;
-        std::vector<uint8_t> vertexData;
+        std::unique_ptr<uint8_t[]> vertexData;
+        size_t vertexDataCap = 0;
         std::vector<uint16_t> indexData;
+        void EnsureVertexCap(size_t needed) {
+            if (needed <= vertexDataCap) return;
+            size_t newCap = vertexDataCap ? vertexDataCap : (64u * 1024u);
+            while (newCap < needed) newCap *= 2u;
+            auto buf = std::make_unique<uint8_t[]>(newCap);
+            if (vertexData && vertexCount > 0 && vertexStride > 0) {
+                std::memcpy(buf.get(), vertexData.get(), static_cast<size_t>(vertexCount) * vertexStride);
+            }
+            vertexData = std::move(buf);
+            vertexDataCap = newCap;
+        }
     } upBatch_{};
     ID3D11Buffer *boundVbs_[4]{};
     UINT boundVbStrides_[4]{};
@@ -566,6 +598,20 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> crowdPsCB_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> crowdPS_;
     std::vector<CrowdVsEntry> crowdVsCache_;
+
+    // Stage E: 6-slot Ring-Buffered Transparent GPU Crowd Instancing (3+ full frames separation on 2-flush/frame iGPU)
+    static constexpr uint32_t kCrowdRingSlots = 6u;
+    uint32_t crowdRingSlot_ = 0u;
+    bool crowdFlushActive_ = false;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdBoneRegBuffer_[kCrowdRingSlots];
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crowdBoneRegSrv_[kCrowdRingSlots];
+    uint32_t crowdBoneRegCapacity_[kCrowdRingSlots]{};
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstOffsetBuffer_[kCrowdRingSlots];
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crowdInstOffsetSrv_[kCrowdRingSlots];
+    uint32_t crowdInstOffsetCapacity_[kCrowdRingSlots]{};
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstBaseRingCB_[kCrowdRingSlots];
+    uint32_t crowdInstBaseRingCap_[kCrowdRingSlots]{};
+    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstBaseCB_;
 
     // 4K Remaster Post-Processing (FidelityFX CAS + Subtle HDR Bloom + ACES Filmic)
     Microsoft::WRL::ComPtr<ID3D11VertexShader> postProcessVS_;

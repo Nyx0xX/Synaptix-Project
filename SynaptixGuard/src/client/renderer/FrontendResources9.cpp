@@ -138,12 +138,12 @@ HRESULT STDMETHODCALLTYPE FrontendSurface9::QueryInterface(REFIID riid, void** p
 
 ULONG STDMETHODCALLTYPE FrontendSurface9::AddRef() {
     if (parentTexture_) return parentTexture_->AddRef();
-    return refCount_.fetch_add(1) + 1;
+    return ++refCount_;
 }
 
 ULONG STDMETHODCALLTYPE FrontendSurface9::Release() {
     if (parentTexture_) return parentTexture_->Release();
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -272,9 +272,9 @@ HRESULT STDMETHODCALLTYPE FrontendTexture9::QueryInterface(REFIID riid, void** p
     return E_NOINTERFACE;
 }
 
-ULONG STDMETHODCALLTYPE FrontendTexture9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendTexture9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendTexture9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -393,9 +393,9 @@ FrontendVertexBuffer9::~FrontendVertexBuffer9() {
 HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryResourceOrTarget(this, riid, __uuidof(IDirect3DVertexBuffer9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -475,9 +475,9 @@ FrontendIndexBuffer9::~FrontendIndexBuffer9() {
 HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryResourceOrTarget(this, riid, __uuidof(IDirect3DIndexBuffer9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -544,9 +544,9 @@ FrontendVertexDeclaration9::FrontendVertexDeclaration9(std::shared_ptr<DevicePoo
 HRESULT STDMETHODCALLTYPE FrontendVertexDeclaration9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DVertexDeclaration9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -605,9 +605,13 @@ FrontendVertexShader9::~FrontendVertexShader9() {
 
 void FrontendVertexShader9::InvalidateCompiledLocked() {
     compiledByLayout_.clear();
+    compiledInstByLayout_.clear();
     lastSig_ = 0;
     lastRaw_ = nullptr;
     hasLast_ = false;
+    lastInstSig_ = 0;
+    lastInstRaw_ = nullptr;
+    hasLastInst_ = false;
     compiledEpoch_ = 0;
 }
 
@@ -670,6 +674,77 @@ GpuVertexShader* FrontendVertexShader9::GetOrCompileRaw(const VertexLayoutDesc& 
     return lastRaw_;
 }
 
+GpuVertexShader* FrontendVertexShader9::GetOrCompileInstancedRaw(const VertexLayoutDesc& layout,
+                                                                 uint64_t layoutSig,
+                                                                 FrontendPixelShader9* pixelShader,
+                                                                 bool* outNewlyFailed,
+                                                                 CrowdBaseLayout* outCrowdBaseLayout) {
+    if (outNewlyFailed) *outNewlyFailed = false;
+    if (!tracker_ || !tracker_->backend || tokens_.empty()) return nullptr;
+    const uint64_t epoch = tracker_->deviceEpoch.load();
+    if (compiledEpoch_ != epoch) {
+        InvalidateCompiledLocked();
+        compiledEpoch_ = epoch;
+    }
+    const uint64_t psSig = (pixelShader ? pixelShader->InputSemanticsHash() : DefaultFfPixelSemanticsHash()) ^ 0x494E535443524F57ull;
+    const uint64_t sig = CombineVsSignature(layoutSig, psSig);
+    if (hasLastInst_ && sig == lastInstSig_) {
+        if (outCrowdBaseLayout) *outCrowdBaseLayout = lastInstBaseLayout_;
+        return lastInstRaw_;
+    }
+
+    auto& entry = compiledInstByLayout_[sig];
+    if (!entry.attempted) {
+        entry.attempted = true;
+        DevicePoolTracker::CachedVsKey trackerKey{hash_, layoutSig, psSig, tokens_};
+        {
+            std::lock_guard<std::mutex> lock(tracker_->shaderCacheMutex);
+            auto it = tracker_->vsCache.find(trackerKey);
+            if (it != tracker_->vsCache.end()) {
+                entry.shader = it->second;
+                auto blIt = tracker_->vsCrowdBaseLayoutCache.find(trackerKey);
+                if (blIt != tracker_->vsCrowdBaseLayoutCache.end()) {
+                    entry.crowdBaseLayout = blIt->second;
+                }
+            }
+        }
+        if (!entry.shader) {
+            const std::vector<ShaderStageSemantic>& psInputs =
+                pixelShader ? pixelShader->InputSemantics() : DefaultFfPixelInputSemantics();
+            std::string hlsl;
+            std::string err;
+            uint32_t maxVsVecs = 0u;
+            CrowdBaseLayout crowdBaseLayout{};
+            if (TranslateD3D9VertexShaderToHlsl(tokens_.data(), tokens_.size(), layout, psInputs, hlsl, &err, &maxVsVecs, false, true, &crowdBaseLayout)) {
+                entry.shader = tracker_->backend->CreateVertexShaderFromHlsl(hlsl.c_str(), hlsl.size(), layout, &err);
+                if (entry.shader) {
+                    entry.shader->SetMaxConstVecs(maxVsVecs);
+                    entry.crowdBaseLayout = crowdBaseLayout;
+                }
+            }
+            if (entry.shader) {
+                std::lock_guard<std::mutex> lock(tracker_->shaderCacheMutex);
+                if (tracker_->vsCache.size() >= 1024u) {
+                    tracker_->vsCache.clear();
+                    tracker_->vsCrowdBaseLayoutCache.clear();
+                }
+                tracker_->vsCrowdBaseLayoutCache[trackerKey] = entry.crowdBaseLayout;
+                tracker_->vsCache.emplace(std::move(trackerKey), entry.shader);
+            }
+        }
+    }
+    if (!entry.shader && !entry.reportedFailure) {
+        entry.reportedFailure = true;
+        if (outNewlyFailed) *outNewlyFailed = true;
+    }
+    lastInstSig_ = sig;
+    lastInstRaw_ = entry.shader.get();
+    lastInstBaseLayout_ = entry.crowdBaseLayout;
+    hasLastInst_ = true;
+    if (outCrowdBaseLayout) *outCrowdBaseLayout = lastInstBaseLayout_;
+    return lastInstRaw_;
+}
+
 std::shared_ptr<GpuVertexShader> FrontendVertexShader9::GetOrCompile(const VertexLayoutDesc& layout,
                                                                      const FrontendPixelShader9* pixelShader,
                                                                      bool* outNewlyFailed) {
@@ -683,9 +758,9 @@ std::shared_ptr<GpuVertexShader> FrontendVertexShader9::GetOrCompile(const Verte
 HRESULT STDMETHODCALLTYPE FrontendVertexShader9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DVertexShader9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexShader9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendVertexShader9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendVertexShader9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -799,9 +874,9 @@ std::shared_ptr<GpuPixelShader> FrontendPixelShader9::GetOrCompile(bool* outNewl
 HRESULT STDMETHODCALLTYPE FrontendPixelShader9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DPixelShader9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendPixelShader9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendPixelShader9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendPixelShader9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -837,9 +912,9 @@ FrontendStateBlock9::FrontendStateBlock9(FrontendDevice9* owner,
 HRESULT STDMETHODCALLTYPE FrontendStateBlock9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DStateBlock9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendStateBlock9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendStateBlock9::AddRef() { return ++refCount_; }
 ULONG STDMETHODCALLTYPE FrontendStateBlock9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }
@@ -891,10 +966,10 @@ HRESULT STDMETHODCALLTYPE FrontendQuery9::QueryInterface(REFIID riid, void** ppv
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DQuery9), ppvObj);
 }
 
-ULONG STDMETHODCALLTYPE FrontendQuery9::AddRef() { return refCount_.fetch_add(1) + 1; }
+ULONG STDMETHODCALLTYPE FrontendQuery9::AddRef() { return ++refCount_; }
 
 ULONG STDMETHODCALLTYPE FrontendQuery9::Release() {
-    const ULONG c = refCount_.fetch_sub(1) - 1;
+    const ULONG c = --refCount_;
     if (c == 0) delete this;
     return c;
 }

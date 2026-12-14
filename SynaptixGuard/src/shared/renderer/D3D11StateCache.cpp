@@ -174,10 +174,6 @@ void D3D11StateCache::ApplyRasterState(ID3D11DeviceContext* ctx, const RasterSta
     key.slopeScaledDepthBias = desc.slopeScaledDepthBias;
 
     const uint64_t hash = HashBytes(&key, sizeof(key));
-    if (hasBoundRaster_ && hash == lastRasterHash_ && desc == lastRasterDesc_) {
-        lastRasterDesc_ = desc;
-        return;
-    }
 
     ID3D11RasterizerState* resolved = rasterCache_.Find(hash, key);
     if (!resolved) {
@@ -234,10 +230,6 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
     key.ccwStencilFunc = desc.ccwStencilFunc;
 
     const uint64_t hash = HashBytes(&key, sizeof(key));
-    if (hasBoundDepth_ && hash == lastDepthHash_ && desc.stencilRef == lastStencilRef_ && desc == lastDepthDesc_) {
-        lastDepthDesc_ = desc;
-        return;
-    }
 
     ID3D11DepthStencilState* resolved = depthCache_.Find(hash, key);
     if (!resolved) {
@@ -293,10 +285,6 @@ void D3D11StateCache::ApplyBlendState(ID3D11DeviceContext* ctx, const BlendState
     key.colorWriteMask = desc.colorWriteMask;
 
     const uint64_t hash = HashBytes(&key, sizeof(key));
-    if (hasBoundBlend_ && hash == lastBlendHash_ && desc.blendFactorArgb == lastBlendFactorArgb_ && desc == lastBlendDesc_) {
-        lastBlendDesc_ = desc;
-        return;
-    }
 
     ID3D11BlendState* resolved = blendCache_.Find(hash, key);
     if (!resolved) {
@@ -359,8 +347,7 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             continue;
         }
 
-        const bool mipEnabled = (s.mipFilter != TextureFilter::None);
-        const bool upgradeAniso = forceAniso16x_ && mipEnabled &&
+        const bool upgradeAniso = forceAniso16x_ &&
             (s.minFilter == TextureFilter::Linear || s.magFilter == TextureFilter::Linear ||
              s.minFilter == TextureFilter::Anisotropic || s.magFilter == TextureFilter::Anisotropic);
 
@@ -400,9 +387,9 @@ void D3D11StateCache::ApplySamplerStates(ID3D11DeviceContext* ctx,
             d.BorderColor[2] = bc.z;
             d.BorderColor[3] = bc.w;
             d.MinLOD = static_cast<float>(s.maxMipLevel);
-            d.MaxLOD = mipEnabled
-                           ? D3D11_FLOAT32_MAX
-                           : static_cast<float>(s.maxMipLevel);
+            d.MaxLOD = (s.mipFilter == TextureFilter::None && !upgradeAniso)
+                           ? static_cast<float>(s.maxMipLevel)
+                           : D3D11_FLOAT32_MAX;
 
             Microsoft::WRL::ComPtr<ID3D11SamplerState> state;
             if (FAILED(device_->CreateSamplerState(&d, &state))) continue;

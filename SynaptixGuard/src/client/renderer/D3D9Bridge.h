@@ -71,6 +71,8 @@ void EndBridgeImGuiDX11Pass(IDirect3DDevice9* device);
 void SetBridgeCommandRingEnabled(IDirect3DDevice9* device, bool enabled);
 bool IsBridgeCommandRingEnabled(IDirect3DDevice9* device);
 void DrainBridgeCommandRing(IDirect3DDevice9* device);
+void BeginBridgeCrowdPass(IDirect3DDevice9* device);
+void EndBridgeCrowdPass(IDirect3DDevice9* device);
 
 uint32_t UploadBridgeCrowdBones(IDirect3DDevice9* device, const D3DMATRIX* matrices, uint32_t matrixCount);
 void ResetBridgeCrowdBones(IDirect3DDevice9* device);
