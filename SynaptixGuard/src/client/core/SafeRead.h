@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <intrin.h>
 #include <memory>
 
 // Readability checks for native memory, shared by every mod that reads RF fields from the render thread.
@@ -12,7 +13,7 @@
 // process measured ~25 us each, and answering each region again every frame cost ~15% of the saturated main thread, so the answer per
 // region is kept per thread for Lifetime ms. A region that was readable is assumed to stay readable for that long (the item-slot callbacks
 // run under SEH, see hooks/UI.cpp, so a stale answer there costs one skipped icon at worst). Sections of the RF image skip the cache
-// entirely. The host calls AdvanceFrame() from the EndScene hook, which also moves the generation clock.
+// entirely. The host calls AdvanceFrame() from the Present hook, which also moves the generation clock.
 namespace SafeRead {
 
 constexpr ULONGLONG Lifetime = 10000;  // ms an answer is kept (16 staggered slices of 625 ms)
@@ -20,6 +21,21 @@ constexpr ULONGLONG EpochSliceMs = Lifetime / 16;
 inline std::atomic<unsigned>& FrameEpoch() { static std::atomic<unsigned> value{16}; return value; }
 inline std::atomic<uint64_t>& TotalQueries() { static std::atomic<uint64_t> value{0}; return value; }
 inline std::atomic<uint64_t>& TotalEvictions() { static std::atomic<uint64_t> value{0}; return value; }
+inline std::atomic<uint32_t> g_frameGen{1u};
+
+__forceinline uint32_t CurrentFrameGen() noexcept {
+    return g_frameGen.load(std::memory_order_relaxed);
+}
+
+__forceinline DWORD FastCurrentThreadId() noexcept {
+#if defined(_M_IX86)
+    return static_cast<DWORD>(__readfsdword(0x24));
+#elif defined(_M_X64)
+    return static_cast<DWORD>(__readgsdword(0x48));
+#else
+    return GetCurrentThreadId();
+#endif
+}
 
 // Per-thread answers for the current frame. Unreadable regions are kept too: a probe of a stale pointer repeats every frame.
 struct Cache {
@@ -38,15 +54,37 @@ struct Cache {
     uintptr_t low[Slots] = {}; size_t size[Slots] = {}; bool readable[Slots] = {};
     unsigned calls = 0, queries = 0, unreadable = 0, evictions = 0, advances = 0;
 };
-inline Cache& ThreadCache() {
+
+// Stage G: Zero-TLS render-thread fast path (trivially destructible .bss, DLL-unload safe).
+inline std::atomic<DWORD> g_renderThreadId{0u};
+inline Cache g_renderCache{};
+
+inline void ResetRenderThread() noexcept {
+    g_renderThreadId.store(0u, std::memory_order_release);
+}
+
+__declspec(noinline) inline Cache& SlowThreadCache() {
     thread_local std::unique_ptr<Cache> cache;
     if (!cache) cache = std::make_unique<Cache>();
     return *cache;
 }
 
-// Called at the end of every frame (more than once is harmless). Starts a new generation, which drops the caches, once Lifetime ms have
-// passed. Every 1800 calls (about 600 frames, the host calls it once per Recreate* mod) the counters of the calling thread go to the log.
+inline Cache& ThreadCache() {
+    const DWORD rtid = g_renderThreadId.load(std::memory_order_relaxed);
+    if (rtid != 0u && FastCurrentThreadId() == rtid) {
+        return g_renderCache;
+    }
+    return SlowThreadCache();
+}
+
+// Called once at the end of every frame. Registers the render thread fast-path, bumps CurrentFrameGen(),
+// and advances the staggered epoch clock every EpochSliceMs.
 inline void AdvanceFrame() {
+    if (g_renderThreadId.load(std::memory_order_relaxed) == 0u) {
+        DWORD expected = 0u;
+        g_renderThreadId.compare_exchange_strong(expected, FastCurrentThreadId(), std::memory_order_release, std::memory_order_relaxed);
+    }
+    g_frameGen.fetch_add(1u, std::memory_order_relaxed);
     static std::atomic<ULONGLONG> generationStart{0};
     const ULONGLONG tick = GetTickCount64(), started = generationStart.load(std::memory_order_relaxed);
     if (tick - started >= EpochSliceMs) { generationStart.store(tick, std::memory_order_relaxed); FrameEpoch().fetch_add(1, std::memory_order_relaxed); }

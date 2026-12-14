@@ -65,6 +65,12 @@ public:
     bool SubmitCrowdBatch(const struct BridgeCrowdMeshPacket& packet,
                           const struct BridgeCrowdInstance* instances,
                           uint32_t instanceCount);
+    float* AcquireDirectCrowdBonePtr(uint32_t vec4Count, uint32_t* outBoneOffset = nullptr);
+    void   CommitDirectCrowdBoneForD3D9(uint32_t boneOffset, uint32_t vec4Count);
+    void   SetCrowdCaptureSink(struct BridgeCrowdDirectDrawInfo* outDraws,
+                               uint32_t maxDraws, uint32_t* outCount, bool* outSawFallback);
+    bool   AppendCrowdDirectInstance(uint32_t bucketIdx, uint32_t baseOffset, uint32_t boneOffset);
+    uint32_t GetCrowdFlushEpoch() const noexcept { return crowdFlushEpoch_; }
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
@@ -308,23 +314,31 @@ private:
         uint8_t specularEnabled = 0;
         uint8_t fogEnabled = 0;
     };
-    struct CrowdInstBucket {
+    struct CrowdInstBucketHot {
         GpuVertexShader* instVs = nullptr;
-        IDirect3DVertexShader9* vsRef = nullptr;
-        VertexLayoutDesc layout{};
         uint64_t layoutSig = 0;
-        IDirect3DVertexBuffer9* vbRef = nullptr;
+        uint64_t ffPsHash = 0;
+        uint64_t stateHash = 0;
         GpuBuffer* vbRaw = nullptr;
         uint32_t vbOffset = 0;
         uint32_t vbStride = 0;
-        IDirect3DIndexBuffer9* ibRef = nullptr;
         GpuBuffer* ibRaw = nullptr;
-        bool indexIs32Bit = false;
         int32_t baseVertexIndex = 0;
         uint32_t startIndex = 0;
         uint32_t primCount = 0;
-        IDirect3DBaseTexture9* texRefs[4]{};
         GpuTexture* textures[4]{};
+        bool indexIs32Bit = false;
+        std::vector<uint32_t> instOffsetPairs; // 2 uint32_t per instance: (baseOffset, boneOffset)
+    };
+#if defined(_M_IX86) && (!defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL == 0)
+    static_assert(sizeof(CrowdInstBucketHot) <= 128u, "CrowdInstBucketHot must stay compact for L1 probing");
+#endif
+    struct CrowdInstBucketCold {
+        IDirect3DVertexShader9* vsRef = nullptr;
+        IDirect3DVertexBuffer9* vbRef = nullptr;
+        IDirect3DIndexBuffer9* ibRef = nullptr;
+        IDirect3DBaseTexture9* texRefs[4]{};
+        VertexLayoutDesc layout{};
         SamplerStateDesc samplers[4]{};
         RasterStateDesc raster{};
         DepthStencilStateDesc depth{};
@@ -332,17 +346,28 @@ private:
         ViewportDesc viewport{};
         Rect scissor{};
         CrowdFfPsKey ffPsKey{};
-        uint64_t ffPsHash = 0;
-        uint64_t stateHash = 0;
         uint64_t ffVsVersion = 0;
         uint64_t ffWorldVersion = 0;
-        std::vector<uint32_t> instOffsetPairs; // 2 uint32_t per instance: (baseOffset, boneOffset)
     };
+    struct CrowdVsBaseSlot {
+        GpuVertexShader* instVs = nullptr;
+        uint64_t lastBaseVer = 0;
+        uint64_t lastBaseHash = 0;
+        uint64_t dirtyMaskLo = ~0ull;
+        uint64_t dirtyMaskHi = 0xFFFFFFFFFull;
+        uint32_t lastBaseOffset = 0;
+        uint32_t gen = 0;
+    };
+    static constexpr uint32_t kCrowdVsBaseLruSize = 8u;
+    CrowdVsBaseSlot crowdVsBaseLru_[kCrowdVsBaseLruSize]{};
+    uint32_t crowdVsBaseLruGen_ = 1u;
+    uint32_t crowdVsBaseLruNext_ = 0u;
+    struct BridgeCrowdDirectDrawInfo* crowdCaptureDraws_ = nullptr;
+    uint32_t crowdCaptureMax_ = 0u;
+    uint32_t* crowdCaptureCount_ = nullptr;
+    bool* crowdCaptureSawFallback_ = nullptr;
     bool crowdPassActive_ = false;
-    bool lastCrowdBaseValid_ = false;
-    uint64_t lastCrowdBaseVer_ = 0;
-    GpuVertexShader* lastCrowdBaseVs_ = nullptr;
-    uint32_t lastCrowdBaseOffset_ = 0;
+    uint32_t crowdFlushEpoch_ = 1u;
     struct CrowdBaseDedupEntry {
         uint32_t gen = 0;
         uint32_t offset = 0;
@@ -373,7 +398,8 @@ private:
     uint64_t crowdBoneUploadsThisFlush_ = 0u;
     uint32_t crowdLastBaseVecCount_ = 0u;
     std::vector<uint32_t> crowdInstOffsetsStaging_;
-    std::vector<CrowdInstBucket> crowdBuckets_;
+    std::vector<CrowdInstBucketHot> crowdBucketsHot_;
+    std::vector<CrowdInstBucketCold> crowdBucketsCold_;
     void EnsureCrowdBoneRegsCapacity(size_t neededFloats);
     void AppendCrowdBoneRegs(const float* src, size_t floatCount);
     void ReleaseCrowdBucketsWithoutDraw();

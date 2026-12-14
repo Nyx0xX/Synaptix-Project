@@ -29,13 +29,16 @@ struct PoolJob {
 };
 
 PoolJob g_activeJob;
+std::mutex g_computeSpawnMutex;
 std::vector<std::thread> g_computeWorkers;
+std::atomic<bool> g_computeWorkersSpawned{false};
 
 std::mutex g_assetMutex;
 std::condition_variable g_assetCv;
 std::condition_variable g_assetDoneCv;
 std::deque<SynaptixThreadPool::AsyncJobFn> g_assetQueue;
 std::vector<std::thread> g_assetWorkers;
+std::atomic<bool> g_assetWorkersSpawned{false};
 std::atomic<uint32_t> g_assetActiveCount{0};
 std::atomic<bool> g_assetStop{false};
 
@@ -165,36 +168,24 @@ void SynaptixThreadPool::Init(bool forceEnable, bool useConfig) {
   const bool cfgOn = useConfig ? ReadConfigEnabled() : forceEnable;
   m_stop.store(false, std::memory_order_release);
   g_assetStop.store(false, std::memory_order_release);
+  g_computeWorkersSpawned.store(false, std::memory_order_release);
+  g_assetWorkersSpawned.store(false, std::memory_order_release);
 
   SYSTEM_INFO sysInfo{};
   GetSystemInfo(&sysInfo);
   const int logicalCores = static_cast<int>(sysInfo.dwNumberOfProcessors);
   const uint32_t workerCount = static_cast<uint32_t>((std::max)(2, (std::min)(logicalCores - 2, 6)));
 
+  // Stage G: Lazy worker spawning — record desired worker count here without creating
+  // OS threads or reserving 4-8 MB of x86 VA space until the first ParallelFor/EnqueueAssetTask.
   if (cfgOn) {
     m_workerCount = workerCount;
     m_enabled.store(true, std::memory_order_release);
-
     g_activeJob.generation.store(0, std::memory_order_release);
     g_activeJob.doneFlag.store(1, std::memory_order_release);
-
-    g_computeWorkers.reserve(m_workerCount);
-    for (uint32_t i = 0; i < m_workerCount; ++i) {
-      std::thread t(&SynaptixThreadPool::WorkerLoop, this, i);
-      ApplyWorkerThreadAffinity(static_cast<HANDLE>(t.native_handle()));
-      g_computeWorkers.push_back(std::move(t));
-    }
   } else {
     m_workerCount = 0;
     m_enabled.store(false, std::memory_order_release);
-  }
-
-  // Dedicated 2-thread async pre-streamer / DDS XOR unmasking pool
-  g_assetWorkers.reserve(2);
-  for (uint32_t i = 0; i < 2; ++i) {
-    std::thread t(&SynaptixThreadPool::AssetWorkerLoop, this);
-    ApplyWorkerThreadAffinity(static_cast<HANDLE>(t.native_handle()));
-    g_assetWorkers.push_back(std::move(t));
   }
 }
 
@@ -206,30 +197,37 @@ void SynaptixThreadPool::Shutdown() {
   g_activeJob.generation.fetch_add(1, std::memory_order_acq_rel);
   WakeByAddressAll(&g_activeJob.generation);
 
-  for (auto &t : g_computeWorkers) {
+  std::vector<std::thread> computeToJoin;
+  {
+    std::lock_guard<std::mutex> lock(g_computeSpawnMutex);
+    computeToJoin.swap(g_computeWorkers);
+    g_computeWorkersSpawned.store(false, std::memory_order_release);
+  }
+  for (auto &t : computeToJoin) {
     if (t.joinable())
       t.join();
   }
-  g_computeWorkers.clear();
 
+  std::vector<std::thread> assetToJoin;
   {
     std::lock_guard<std::mutex> lock(g_assetMutex);
     g_assetStop.store(true, std::memory_order_release);
     g_assetQueue.clear();
+    assetToJoin.swap(g_assetWorkers);
+    g_assetWorkersSpawned.store(false, std::memory_order_release);
   }
   g_assetCv.notify_all();
-  for (auto &t : g_assetWorkers) {
+  for (auto &t : assetToJoin) {
     if (t.joinable())
       t.join();
   }
-  g_assetWorkers.clear();
 
   m_workerCount = 0;
   m_enabled.store(false, std::memory_order_release);
 }
 
 void SynaptixThreadPool::WorkerLoop(uint32_t /*workerIdx*/) {
-  // Start at generation 0 (reset before workers spawn in Init()) so a worker that
+  // Start at generation 0 (reset before workers spawn) so a worker that
   // starts after the first ParallelFor increments generation cannot miss Job 1.
   uint32_t observedGen = 0u;
   for (;;) {
@@ -290,6 +288,24 @@ void SynaptixThreadPool::ParallelFor(uint32_t itemCount, uint32_t chunkSize, Tas
     return;
   }
 
+  // Lazy-spawn compute workers on first actual ParallelFor dispatch
+  if (!g_computeWorkersSpawned.load(std::memory_order_acquire)) {
+    std::lock_guard<std::mutex> lock(g_computeSpawnMutex);
+    if (!g_computeWorkersSpawned.load(std::memory_order_relaxed)) {
+      if (m_stop.load(std::memory_order_acquire) || m_workerCount == 0u) {
+        fn(ctx, 0u, itemCount);
+        return;
+      }
+      g_computeWorkers.reserve(m_workerCount);
+      for (uint32_t i = 0; i < m_workerCount; ++i) {
+        std::thread t(&SynaptixThreadPool::WorkerLoop, this, i);
+        ApplyWorkerThreadAffinity(static_cast<HANDLE>(t.native_handle()));
+        g_computeWorkers.push_back(std::move(t));
+      }
+      g_computeWorkersSpawned.store(true, std::memory_order_release);
+    }
+  }
+
   g_activeJob.fn = fn;
   g_activeJob.ctx = ctx;
   g_activeJob.itemCount = itemCount;
@@ -321,8 +337,18 @@ bool SynaptixThreadPool::EnqueueAssetTask(AsyncJobFn job) {
     return false;
   {
     std::lock_guard<std::mutex> lock(g_assetMutex);
-    if (g_assetQueue.size() >= 1024u)
+    if (g_assetStop.load(std::memory_order_acquire) || g_assetQueue.size() >= 1024u)
       return false;
+    // Lazy-spawn 2-thread async pre-streamer / DDS XOR unmasking pool on first task
+    if (!g_assetWorkersSpawned.load(std::memory_order_relaxed)) {
+      g_assetWorkers.reserve(2);
+      for (uint32_t i = 0; i < 2; ++i) {
+        std::thread t(&SynaptixThreadPool::AssetWorkerLoop, this);
+        ApplyWorkerThreadAffinity(static_cast<HANDLE>(t.native_handle()));
+        g_assetWorkers.push_back(std::move(t));
+      }
+      g_assetWorkersSpawned.store(true, std::memory_order_release);
+    }
     g_assetQueue.push_back(std::move(job));
   }
   g_assetCv.notify_one();
@@ -333,15 +359,19 @@ void SynaptixThreadPool::DrainBarrier(bool discardPending) {
   if (!m_initialized.load(std::memory_order_acquire))
     return;
 
-  // Ensure compute pool barrier has completed
-  for (;;) {
-    uint32_t done = g_activeJob.doneFlag.load(std::memory_order_acquire);
-    if (done != 0u || m_workerCount == 0u)
-      break;
-    WaitOnAddress(&g_activeJob.doneFlag, &done, sizeof(done), 100);
+  // Ensure compute pool barrier has completed (skip if compute workers were never spawned)
+  if (g_computeWorkersSpawned.load(std::memory_order_acquire)) {
+    for (;;) {
+      uint32_t done = g_activeJob.doneFlag.load(std::memory_order_acquire);
+      if (done != 0u || m_workerCount == 0u)
+        break;
+      WaitOnAddress(&g_activeJob.doneFlag, &done, sizeof(done), 100);
+    }
   }
 
   // Drain pending async asset pre-stream jobs before map teardown frees engine buffers
+  if (!g_assetWorkersSpawned.load(std::memory_order_acquire))
+    return;
   std::unique_lock<std::mutex> lock(g_assetMutex);
   if (discardPending) {
     g_assetQueue.clear();

@@ -272,12 +272,9 @@ HRESULT STDMETHODCALLTYPE FrontendTexture9::QueryInterface(REFIID riid, void** p
     return E_NOINTERFACE;
 }
 
-ULONG STDMETHODCALLTYPE FrontendTexture9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendTexture9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendTexture9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendTexture9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendTexture9::Release() { return ReleaseFast(); }
 
 HRESULT STDMETHODCALLTYPE FrontendTexture9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
@@ -393,12 +390,9 @@ FrontendVertexBuffer9::~FrontendVertexBuffer9() {
 HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryResourceOrTarget(this, riid, __uuidof(IDirect3DVertexBuffer9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendVertexBuffer9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendVertexBuffer9::Release() { return ReleaseFast(); }
 HRESULT STDMETHODCALLTYPE FrontendVertexBuffer9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
     if (!tracker_ || !tracker_->device) { *ppDevice = nullptr; return D3DERR_INVALIDCALL; }
@@ -475,12 +469,9 @@ FrontendIndexBuffer9::~FrontendIndexBuffer9() {
 HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryResourceOrTarget(this, riid, __uuidof(IDirect3DIndexBuffer9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendIndexBuffer9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendIndexBuffer9::Release() { return ReleaseFast(); }
 HRESULT STDMETHODCALLTYPE FrontendIndexBuffer9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
     if (!tracker_ || !tracker_->device) { *ppDevice = nullptr; return D3DERR_INVALIDCALL; }
@@ -545,12 +536,9 @@ FrontendVertexDeclaration9::FrontendVertexDeclaration9(std::shared_ptr<DevicePoo
 HRESULT STDMETHODCALLTYPE FrontendVertexDeclaration9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DVertexDeclaration9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendVertexDeclaration9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendVertexDeclaration9::Release() { return ReleaseFast(); }
 HRESULT STDMETHODCALLTYPE FrontendVertexDeclaration9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
     if (!tracker_ || !tracker_->device) { *ppDevice = nullptr; return D3DERR_INVALIDCALL; }
@@ -687,7 +675,7 @@ GpuVertexShader* FrontendVertexShader9::GetOrCompileInstancedRaw(const VertexLay
         InvalidateCompiledLocked();
         compiledEpoch_ = epoch;
     }
-    const uint64_t psSig = (pixelShader ? pixelShader->InputSemanticsHash() : DefaultFfPixelSemanticsHash()) ^ 0x494E535443524F57ull;
+    const uint64_t psSig = (pixelShader ? pixelShader->InputSemanticsHash() : DefaultFfPixelSemanticsHash()) ^ 0x494E535443524F58ull;
     const uint64_t sig = CombineVsSignature(layoutSig, psSig);
     if (hasLastInst_ && sig == lastInstSig_) {
         if (outCrowdBaseLayout) *outCrowdBaseLayout = lastInstBaseLayout_;
@@ -717,7 +705,7 @@ GpuVertexShader* FrontendVertexShader9::GetOrCompileInstancedRaw(const VertexLay
             uint32_t maxVsVecs = 0u;
             CrowdBaseLayout crowdBaseLayout{};
             if (TranslateD3D9VertexShaderToHlsl(tokens_.data(), tokens_.size(), layout, psInputs, hlsl, &err, &maxVsVecs, false, true, &crowdBaseLayout)) {
-                entry.shader = tracker_->backend->CreateVertexShaderFromHlsl(hlsl.c_str(), hlsl.size(), layout, &err);
+                entry.shader = tracker_->backend->CreateVertexShaderFromHlsl(hlsl.c_str(), hlsl.size(), layout, &err, true);
                 if (entry.shader) {
                     entry.shader->SetMaxConstVecs(maxVsVecs);
                     entry.crowdBaseLayout = crowdBaseLayout;
@@ -759,12 +747,9 @@ std::shared_ptr<GpuVertexShader> FrontendVertexShader9::GetOrCompile(const Verte
 HRESULT STDMETHODCALLTYPE FrontendVertexShader9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DVertexShader9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendVertexShader9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendVertexShader9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendVertexShader9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendVertexShader9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendVertexShader9::Release() { return ReleaseFast(); }
 HRESULT STDMETHODCALLTYPE FrontendVertexShader9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
     if (!tracker_ || !tracker_->device) { *ppDevice = nullptr; return D3DERR_INVALIDCALL; }
@@ -875,12 +860,9 @@ std::shared_ptr<GpuPixelShader> FrontendPixelShader9::GetOrCompile(bool* outNewl
 HRESULT STDMETHODCALLTYPE FrontendPixelShader9::QueryInterface(REFIID riid, void** ppvObj) {
     return QueryUnknownOrTarget(this, riid, __uuidof(IDirect3DPixelShader9), ppvObj);
 }
-ULONG STDMETHODCALLTYPE FrontendPixelShader9::AddRef() { return ++refCount_; }
-ULONG STDMETHODCALLTYPE FrontendPixelShader9::Release() {
-    const ULONG c = --refCount_;
-    if (c == 0) delete this;
-    return c;
-}
+__declspec(noinline) void FrontendPixelShader9::DestroySelf() noexcept { delete this; }
+ULONG STDMETHODCALLTYPE FrontendPixelShader9::AddRef() { return AddRefFast(); }
+ULONG STDMETHODCALLTYPE FrontendPixelShader9::Release() { return ReleaseFast(); }
 HRESULT STDMETHODCALLTYPE FrontendPixelShader9::GetDevice(IDirect3DDevice9** ppDevice) {
     if (!ppDevice) return D3DERR_INVALIDCALL;
     if (!tracker_ || !tracker_->device) { *ppDevice = nullptr; return D3DERR_INVALIDCALL; }

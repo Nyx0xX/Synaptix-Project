@@ -1,7 +1,9 @@
 #include "mods/ClientStrings.h"
 #include "core/Logger.h"
 #include "core/ModRegistry.h"
+#include "core/SafeRead.h"
 #include "MinHook.h"
+#include <atomic>
 #include <unordered_map>
 #include <string>
 #include <cstdio>
@@ -29,25 +31,41 @@ static const uintptr_t ADDR_GetString = 0x5DE430;
 typedef const char* (__fastcall *tGetString)(void* pThis, void* edx_unused, int stringID);
 static tGetString Original_GetString = nullptr;
 
-#include <intrin.h>
-
-// String override map: stringID → custom string
+// String override map: stringID -> custom string
 static std::unordered_map<int, std::string> g_StringOverrides;
 static std::mutex g_StringOverridesMutex;
+static std::atomic<size_t> g_overrideCount{0};
+static std::atomic<bool> g_enabled{true};
+static std::atomic<IClientMod*> g_selfMod{nullptr};
+static std::atomic<uint32_t> g_enabledFrameGen{0u};
+
+static bool IsModEnabledFast() {
+    const uint32_t gen = SafeRead::CurrentFrameGen();
+    if (g_enabledFrameGen.load(std::memory_order_relaxed) != gen) {
+        g_enabledFrameGen.store(gen, std::memory_order_relaxed);
+        IClientMod* mod = g_selfMod.load(std::memory_order_acquire);
+        if (!mod) {
+            mod = ModRegistry::Get().FindByName("ClientStrings");
+            if (mod) g_selfMod.store(mod, std::memory_order_release);
+        }
+        if (mod) g_enabled.store(mod->IsEnabled(), std::memory_order_relaxed);
+    }
+    return g_enabled.load(std::memory_order_relaxed);
+}
 
 // =============================================================
 // DETOUR
 // =============================================================
 const char* __fastcall hkGetString(void* pThis, void* edx_unused, int stringID) {
-    auto* mod = ModRegistry::Get().FindByName("ClientStrings");
-    if (mod && !mod->IsEnabled()) {
+    // Stage G fast-path: skip mutex and registry lookup when no server overrides are loaded
+    if (g_overrideCount.load(std::memory_order_relaxed) == 0) {
+        return Original_GetString(pThis, edx_unused, stringID);
+    }
+    if (!IsModEnabledFast()) {
         return Original_GetString(pThis, edx_unused, stringID);
     }
 
-    // Call original first to get the native text
-    const char* originalText = Original_GetString(pThis, edx_unused, stringID);
-
-    // Check override map (Server-driven)
+    // Check override map (Server-driven) before invoking native GetString
     {
         std::lock_guard<std::mutex> lock(g_StringOverridesMutex);
         auto it = g_StringOverrides.find(stringID);
@@ -56,7 +74,7 @@ const char* __fastcall hkGetString(void* pThis, void* edx_unused, int stringID) 
         }
     }
 
-    // Call original
+    // Miss: call original once
     return Original_GetString(pThis, edx_unused, stringID);
 }
 
@@ -87,6 +105,7 @@ void ApplyServerStrings(const char* data, int size) {
 
         g_StringOverrides[stringID] = text;
     }
+    g_overrideCount.store(g_StringOverrides.size(), std::memory_order_release);
 }
 
 // =============================================================
@@ -94,6 +113,11 @@ void ApplyServerStrings(const char* data, int size) {
 // =============================================================
 
 void Init() {
+    if (auto* mod = ModRegistry::Get().FindByName("ClientStrings")) {
+        g_selfMod.store(mod, std::memory_order_release);
+        g_enabled.store(mod->IsEnabled(), std::memory_order_relaxed);
+    }
+
     // Hook GetString (sub_5DE430)
     MH_STATUS status = MH_CreateHook(
         reinterpret_cast<LPVOID>(ADDR_GetString),

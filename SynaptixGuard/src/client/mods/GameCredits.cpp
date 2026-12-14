@@ -3,6 +3,7 @@
 #include "net/ModSyncClient.h"
 #include "core/Globals.h"
 #include "core/Logger.h"
+#include "core/SafeRead.h"
 #include "MinHook.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -1342,6 +1343,12 @@ static void RenderEther() {
 }
 
 void Render() {
+  int *pState = (int *)0x00FEF950;
+  const int currentState = (pState && !SafeRead::IsBad(pState, sizeof(int))) ? *pState : 0;
+  // Stage G: Early-out while in-game and credits window is closed (eliminates 1s GetFileAttributes poll and per-frame VK_INSERT check).
+  if (currentState == 20 && !showWindow && !wasOpen) {
+    return;
+  }
   if (LegacyRequested()) RenderLegacy(); else RenderEther();
 }
 

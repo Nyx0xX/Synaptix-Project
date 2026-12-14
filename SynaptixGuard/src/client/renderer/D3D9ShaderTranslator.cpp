@@ -1130,9 +1130,7 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
     hlsl.reserve(4096);
     if (ps.crowdInstanced) {
         hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";
-        hlsl += "cbuffer VSCrowdInstConstants : register(b2) { uint gCrowdBaseInst; uint3 gCrowdPad; };\n";
         hlsl += "StructuredBuffer<float4> gCrowdBoneRegs : register(t0);\n";
-        hlsl += "StructuredBuffer<uint2> gCrowdInstOffsets : register(t1);\n";
         hlsl += "float4 FetchCrowdConst(int idx, uint2 offs) { return (idx >= 100) ? gCrowdBoneRegs[offs.y + (uint)(idx - 100)] : gCrowdBoneRegs[offs.x + (uint)clamp(idx, 0, 99)]; }\n";
     } else {
         hlsl += "cbuffer VSProgConstants : register(b0) { float4 c[256]; };\n";
@@ -1204,7 +1202,7 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
         if (position.empty() || uv.empty()) return false;
     }
     if (ps.crowdInstanced) {
-        hlsl += "    uint instId : SV_InstanceID;\n";
+        hlsl += "    uint2 crowdOffs : CROWD_OFFS0;\n";
     }
     hlsl += "};\n\n";
 
@@ -1244,7 +1242,7 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
     float vsOutFog = 1.0f;
 )";
     if (ps.crowdInstanced) {
-        hlsl += "    uint2 _crowdOffs = gCrowdInstOffsets[gCrowdBaseInst + input.instId];\n";
+        hlsl += "    uint2 _crowdOffs = input.crowdOffs;\n";
     }
 
     for (const auto& b : inBindings) {

@@ -153,6 +153,7 @@ private:
     bool shadowReadOnly_ = false;
     bool shadowValid_ = false;
     bool keepCpuShadow_ = false;
+    uint32_t defaultLockCount_ = 0;
     uint32_t lockOffset_ = 0;
     uint32_t lockSize_ = 0;
     RendererPerfCounters* perfCounters_ = nullptr;
@@ -296,7 +297,8 @@ public:
                                                    const void* dxbc,
                                                    size_t dxbcBytes,
                                                    const VertexLayoutDesc& layout,
-                                                   std::string* outError = nullptr);
+                                                   std::string* outError = nullptr,
+                                                   bool appendCrowdInstanceStream = false);
 
     ID3D11VertexShader* Shader() const { return shader_.Get(); }
     ID3D11InputLayout* InputLayout() const { return inputLayout_.Get(); }

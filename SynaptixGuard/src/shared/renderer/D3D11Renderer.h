@@ -11,6 +11,7 @@
 #include <dxgi1_5.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,6 +31,31 @@ struct ProgrammableDrawDesc
     const float *psConstants = nullptr;
     uint32_t psConstVecCount = 0;
     uint64_t psConstVersion = 0;
+};
+
+struct CrowdFastDrawDesc
+{
+    GpuVertexShader *instVs = nullptr;
+    GpuBuffer *vb = nullptr;
+    uint32_t vbStride = 0;
+    uint32_t vbOffset = 0;
+    GpuBuffer *ib = nullptr;
+    bool indexIs32Bit = false;
+    int32_t baseVertexIndex = 0;
+    uint32_t startIndex = 0;
+    uint32_t primCount = 0;
+    uint32_t instanceCount = 0;
+    uint32_t startInstance = 0;
+    GpuTexture *const *textures = nullptr;
+    const SamplerStateDesc *samplers = nullptr;
+    const RasterStateDesc *raster = nullptr;
+    const DepthStencilStateDesc *depthStencil = nullptr;
+    const BlendStateDesc *blend = nullptr;
+    const FixedFunctionState *ffState = nullptr;
+    const ViewportDesc *viewport = nullptr;
+    const Rect *scissor = nullptr;
+    uint64_t ffPsHash = 0;
+    uint32_t syncMask = kSyncAll;
 };
 
 class D3D11Renderer
@@ -58,7 +84,8 @@ public:
     std::shared_ptr<GpuQuery> CreateQuery(QueryType type);
     std::shared_ptr<GpuVertexShader> CreateVertexShaderFromHlsl(const char *hlslSource, size_t hlslBytes,
                                                                 const VertexLayoutDesc &layout,
-                                                                std::string *outError = nullptr);
+                                                                std::string *outError = nullptr,
+                                                                bool appendCrowdInstanceStream = false);
     std::shared_ptr<GpuPixelShader> CreatePixelShaderFromHlsl(const char *hlslSource, size_t hlslBytes,
                                                               std::string *outError = nullptr);
 
@@ -137,8 +164,10 @@ public:
                                  uint32_t crowdBucketIdx = UINT32_MAX);
     void UploadCrowdBoneRegsAndOffsets(const float *boneFloat4Data, uint32_t boneFloat4Count,
                                        const uint32_t *instOffsets, uint32_t instOffsetCount);
-    void BeginCrowdFlush(const uint32_t *startInstances, uint32_t bucketCount);
+    void BeginCrowdFlush();
+    bool DrawCrowdBucketFast(const CrowdFastDrawDesc &d);
     void EndCrowdFlush();
+    bool IsCrowdFlushActive() const { return crowdFlushActive_; }
     bool BeginCrowdUpload(uint32_t boneFloat4Count, uint32_t instOffsetCount,
                           float*& outBonePtr, uint32_t*& outOffsetPtr, uint64_t& outStartTsc);
     void EndCrowdUpload(uint64_t startTsc);
@@ -327,7 +356,6 @@ private:
                                        uint32_t crowdBucketIdx = UINT32_MAX);
     bool EnsureCrowdBoneRegCapacity(uint32_t slot, uint32_t requiredFloat4s);
     bool EnsureCrowdInstOffsetCapacity(uint32_t slot, uint32_t requiredOffsets);
-    bool EnsureCrowdInstBaseRingCapacity(uint32_t slot, uint32_t requiredBuckets);
     void UploadCrowdBoneRegsAndOffsetsImmediate(const float *boneFloat4Data, uint32_t boneFloat4Count,
                                                 const uint32_t *instOffsets, uint32_t instOffsetCount);
     bool DrawPrimitiveUPImmediate(PrimitiveType primType, uint32_t primCount, const void *vertexData,
@@ -603,15 +631,14 @@ private:
     static constexpr uint32_t kCrowdRingSlots = 6u;
     uint32_t crowdRingSlot_ = 0u;
     bool crowdFlushActive_ = false;
+    uint64_t crowdPrevFfPsHash_ = 0u;
+    uint32_t crowdPrevEffectiveTexMask_ = 0xFFFFFFFFu;
+    GpuVertexShader *crowdPrevInstVs_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D11Buffer> crowdBoneRegBuffer_[kCrowdRingSlots];
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crowdBoneRegSrv_[kCrowdRingSlots];
     uint32_t crowdBoneRegCapacity_[kCrowdRingSlots]{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstOffsetBuffer_[kCrowdRingSlots];
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> crowdInstOffsetSrv_[kCrowdRingSlots];
     uint32_t crowdInstOffsetCapacity_[kCrowdRingSlots]{};
-    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstBaseRingCB_[kCrowdRingSlots];
-    uint32_t crowdInstBaseRingCap_[kCrowdRingSlots]{};
-    Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstBaseCB_;
 
     // 4K Remaster Post-Processing (FidelityFX CAS + Subtle HDR Bloom + ACES Filmic)
     Microsoft::WRL::ComPtr<ID3D11VertexShader> postProcessVS_;

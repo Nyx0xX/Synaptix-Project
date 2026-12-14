@@ -81,4 +81,19 @@ bool SubmitBridgeCrowdBatch(IDirect3DDevice9* device,
                             const BridgeCrowdInstance* instances,
                             uint32_t instanceCount);
 
+struct BridgeCrowdDirectDrawInfo {
+    uint32_t bucketIdx  = 0xFFFFFFFFu;
+    uint32_t baseOffset = 0u;
+    uint64_t baseHash   = 0ull;
+    bool     accepted   = false;
+};
+void*  ResolveBridgeDirectCrowdHandle(IDirect3DDevice9* device);
+float* AcquireBridgeDirectCrowdBonePtr(void* handle, uint32_t vec4Count, uint32_t* outBoneOffset = nullptr);
+void   CommitBridgeDirectCrowdBoneForD3D9(void* handle, uint32_t boneOffset, uint32_t vec4Count);
+void   SetBridgeCrowdCaptureSink(void* handle, BridgeCrowdDirectDrawInfo* outDraws,
+                                 uint32_t maxDraws, uint32_t* outCount, bool* outSawFallback);
+bool   AppendBridgeCrowdDirectInstance(void* handle, uint32_t bucketIdx,
+                                       uint32_t baseOffset, uint32_t boneOffset);
+uint32_t GetBridgeCrowdFlushEpoch(void* handle);
+
 } // namespace Synaptix::Client::Renderer

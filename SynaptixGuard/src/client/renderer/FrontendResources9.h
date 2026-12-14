@@ -139,6 +139,12 @@ public:
     std::shared_ptr<GpuTexture> Backing() const { return texture_; }
     GpuTexture* BackingRaw() const { return texture_.get(); }
     D3DPOOL Pool() const { return pool_; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
@@ -171,6 +177,7 @@ public:
     HRESULT STDMETHODCALLTYPE AddDirtyRect(const RECT* pDirtyRect) override;
 
 private:
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuTexture> texture_;
@@ -196,6 +203,12 @@ public:
     std::shared_ptr<GpuBuffer> Backing() const { return buffer_; }
     GpuBuffer* BackingRaw() const { return buffer_.get(); }
     DWORD FVF() const { return fvf_; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -215,6 +228,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDesc(D3DVERTEXBUFFER_DESC* pDesc) override;
 
 private:
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuBuffer> buffer_;
@@ -237,6 +251,12 @@ public:
     std::shared_ptr<GpuBuffer> Backing() const { return buffer_; }
     GpuBuffer* BackingRaw() const { return buffer_.get(); }
     bool Is32Bit() const { return format_ == D3DFMT_INDEX32; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -256,6 +276,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDesc(D3DINDEXBUFFER_DESC* pDesc) override;
 
 private:
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::shared_ptr<GpuBuffer> buffer_;
@@ -274,6 +295,12 @@ public:
 
     const VertexLayoutDesc& Layout() const noexcept { return layout_; }
     uint64_t LayoutSig() const noexcept { return layoutSig_; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -283,6 +310,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetDeclaration(D3DVERTEXELEMENT9* pElement, UINT* pNumElements) override;
 
 private:
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<D3DVERTEXELEMENT9> elements_;
@@ -298,6 +326,12 @@ public:
     void InvalidateCompiledLocked();
     uint64_t TokenHash() const { return hash_; }
     const std::vector<DWORD>& Tokens() const { return tokens_; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
     std::shared_ptr<GpuVertexShader> GetOrCompile(const VertexLayoutDesc& layout,
                                                   const FrontendPixelShader9* pixelShader,
                                                   bool* outNewlyFailed = nullptr);
@@ -325,6 +359,7 @@ private:
         bool reportedFailure = false;
     };
 
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<DWORD> tokens_;
@@ -348,6 +383,12 @@ public:
 
     void InvalidateCompiledLocked();
     uint64_t TokenHash() const { return hash_; }
+    __forceinline ULONG AddRefFast() noexcept { return ++refCount_; }
+    __forceinline ULONG ReleaseFast() noexcept {
+        const ULONG c = --refCount_;
+        if (c == 0) DestroySelf();
+        return c;
+    }
     std::shared_ptr<GpuPixelShader> GetOrCompile(bool* outNewlyFailed = nullptr);
     GpuPixelShader* GetOrCompileRaw(bool* outNewlyFailed = nullptr);
     const std::vector<ShaderStageSemantic>& InputSemantics();
@@ -360,6 +401,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetFunction(void* pData, UINT* pSizeOfData) override;
 
 private:
+    __declspec(noinline) void DestroySelf() noexcept;
     ULONG refCount_{1};
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<DWORD> tokens_;

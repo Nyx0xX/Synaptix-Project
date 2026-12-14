@@ -101,12 +101,27 @@ bool ReadValues(uintptr_t gauge, Ui::Params& p) {
 }
 
 // Cursor in game pixels, only while the game window is the foreground window and the cursor is inside its client area.
+// Stage G: Cached once per frame (keyed on SafeRead::CurrentFrameGen()) to avoid redundant USER32 syscalls.
 bool CursorInGame(float& cx, float& cy) {
-    if (!g_hGameWindow || GetForegroundWindow() != g_hGameWindow) return false;
-    POINT point{}; RECT client{};
-    if (!GetCursorPos(&point) || !ScreenToClient(g_hGameWindow, &point) || !GetClientRect(g_hGameWindow, &client)) return false;
-    if (point.x < 0 || point.y < 0 || point.x >= client.right || point.y >= client.bottom) return false;
-    cx = static_cast<float>(point.x); cy = static_cast<float>(point.y);
+    thread_local uint32_t s_cachedGen = 0u;
+    thread_local bool s_cachedInside = false;
+    thread_local float s_cachedX = 0.0f, s_cachedY = 0.0f;
+    const uint32_t gen = SafeRead::CurrentFrameGen();
+    if (s_cachedGen != gen) {
+        s_cachedGen = gen;
+        s_cachedInside = false;
+        if (g_hGameWindow && GetForegroundWindow() == g_hGameWindow) {
+            POINT point{}; RECT client{};
+            if (GetCursorPos(&point) && ScreenToClient(g_hGameWindow, &point) && GetClientRect(g_hGameWindow, &client) &&
+                point.x >= 0 && point.y >= 0 && point.x < client.right && point.y < client.bottom) {
+                s_cachedX = static_cast<float>(point.x);
+                s_cachedY = static_cast<float>(point.y);
+                s_cachedInside = true;
+            }
+        }
+    }
+    if (!s_cachedInside) return false;
+    cx = s_cachedX; cy = s_cachedY;
     return true;
 }
 // Value-mode chip: a click that starts on the chip flips the mode and stores it in the flag file. The native gauge sits under the chip
@@ -717,29 +732,25 @@ void RecreateHudGauges::Init() {
     base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     Probe("probe-build phase=S1-v11 (replace verified main.spr 1/1 number strip with Ether labels) base=0x%08lX log=%d", static_cast<unsigned long>(base), g_bEnableLog ? 1 : 0);
     percentMode.store(GetFileAttributesW(PercentFlagPath) != INVALID_FILE_ATTRIBUTES);
+    // Stage G: Read native override flags once at init instead of polling disk every 30 frames on the render thread.
+    barNative.store(GetFileAttributesW(BarFlagPath) != INVALID_FILE_ATTRIBUTES);
+    rowsNative.store(GetFileAttributesW(RowsFlagPath) != INVALID_FILE_ATTRIBUTES);
+    native.store(GetFileAttributesW(FlagPath) != INVALID_FILE_ATTRIBUTES);
     patched.store(PatchSlots());
     Probe("slot-patched %d pvp=%d pcbang=%d hotkey=%d link=%d", patched.load() ? 1 : 0, pvpPatched.load() ? 1 : 0, pcbangPatched.load() ? 1 : 0, hotkeyPatched.load() ? 1 : 0, linkPatched.load() ? 1 : 0);
 }
 void RecreateHudGauges::Render(int state) {
-    SafeRead::AdvanceFrame();
     static int observed = -1;
     static unsigned frame = 0;
     gameState.store(state);
     ++frameNo;
+    ++frame;
     static unsigned inGameFrames = 0;
     if (state == InGameState) { ++inGameFrames; if (inGameFrames == 300 || inGameFrames == 301 || inGameFrames == 900 || inGameFrames == 1800) DumpOrder(); }
     if (state == InGameState) UI::RecreateHudGauges::Prewarm();
     if (state != observed) {
         if (Budget(Topic::State)) Probe("game-state from=%d to=%d patched=%d native=%d fault=%d", observed, state, patched.load() ? 1 : 0, native.load() ? 1 : 0, fault.load() ? 1 : 0);
         observed = state;
-    }
-    if (++frame % 30 == 0) {  // flag file: native look without a rebuild
-        const bool barFlag = GetFileAttributesW(BarFlagPath) != INVALID_FILE_ATTRIBUTES;
-        if (barFlag != barNative.load()) { barNative.store(barFlag); if (Budget(Topic::Gate)) Probe("bar-native-flag %d", barFlag ? 1 : 0); }
-        const bool rowsFlag = GetFileAttributesW(RowsFlagPath) != INVALID_FILE_ATTRIBUTES;
-        if (rowsFlag != rowsNative.load()) { rowsNative.store(rowsFlag); if (Budget(Topic::Gate)) Probe("rows-native-flag %d", rowsFlag ? 1 : 0); }
-        const bool flag = GetFileAttributesW(FlagPath) != INVALID_FILE_ATTRIBUTES;
-        if (flag != native.load()) { native.store(flag); if (Budget(Topic::Gate)) Probe("native-flag %d", flag ? 1 : 0); }
     }
     if (fault.load() && Budget(Topic::Fault)) Probe("fault code=0x%08lX address=0x%08lX", faultCode, static_cast<unsigned long>(reinterpret_cast<uintptr_t>(faultAddress)));
     if (state == InGameState && frame % 600 == 0 && Budget(Topic::Stats)) {

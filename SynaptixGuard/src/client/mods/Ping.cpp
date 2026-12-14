@@ -16,6 +16,7 @@ int g_CurrentPing = 0;
 DWORD g_LastSendTime = 0;
 bool g_WaitPong = false;
 static bool s_bBadgeRendered = false;
+static IClientMod *s_pFPSMod = nullptr;
 
 bool IsBadgeRendered() {
   return s_bBadgeRendered;
@@ -57,6 +58,7 @@ void Init() {
   g_CurrentPing = 0;
   g_LastSendTime = GetTickCount();
   s_bBadgeRendered = false;
+  s_pFPSMod = ModRegistry::Get().FindByName("FPS");
 }
 
 void Update() {
@@ -81,9 +83,11 @@ void Render() {
   if (!pState || SafeRead::IsBad(pState, sizeof(int)) || *pState != 20 || g_bMapLoading)
     return;
 
-  // Check if FPS mod is active
-  IClientMod *pFPSMod = ModRegistry::Get().FindByName("FPS");
-  bool bIncludeFPS = (pFPSMod && pFPSMod->IsEnabled());
+  // Check if FPS mod is active (cached pointer — avoid per-frame ModRegistry linear scan)
+  if (!s_pFPSMod) {
+    s_pFPSMod = ModRegistry::Get().FindByName("FPS");
+  }
+  bool bIncludeFPS = (s_pFPSMod && s_pFPSMod->IsEnabled());
 
   // Ping Text & Status Color (No dot, text color only)
   char bufPing[32];

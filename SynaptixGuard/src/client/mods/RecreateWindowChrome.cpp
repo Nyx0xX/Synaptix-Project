@@ -129,19 +129,39 @@ bool Budget(Topic topic) {
 }
 using SafeRead::Readable;
 template<typename T> T Read(uintptr_t address) { T value{}; if (Readable(address, sizeof(T))) memcpy(&value, reinterpret_cast<void*>(address), sizeof(T)); return value; }
+// Stage G: Direct read ONLY for addresses mathematically dominated by an enclosing Readable(base, N) check.
+template<typename T> __forceinline T UnsafeRead(uintptr_t address) noexcept {
+    T value{};
+    memcpy(&value, reinterpret_cast<const void*>(address), sizeof(T));
+    return value;
+}
 bool Owner() {
-    const DWORD current = GetCurrentThreadId();
+    const DWORD current = SafeRead::FastCurrentThreadId();
     if (!ownerThread) ownerThread = current;
     if (ownerThread != current) { if (!threadFault) Probe("fallback-thread owner=%lu current=%lu", ownerThread, current); threadFault = true; return false; }
     return true;
 }
-// Cursor in game pixels, only while the game window is the foreground window and the cursor is inside its client area.
-bool CursorInGame(float& cx, float& cy) {
+// Uncached cursor query for exact click hit-testing in HandleWndProc.
+bool CursorInGameUncached(float& cx, float& cy) {
     if (!g_hGameWindow || GetForegroundWindow() != g_hGameWindow) return false;
     POINT point{}; RECT client{};
     if (!GetCursorPos(&point) || !ScreenToClient(g_hGameWindow, &point) || !GetClientRect(g_hGameWindow, &client)) return false;
     if (point.x < 0 || point.y < 0 || point.x >= client.right || point.y >= client.bottom) return false;
     cx = static_cast<float>(point.x); cy = static_cast<float>(point.y);
+    return true;
+}
+// Cursor in game pixels, cached once per frame (keyed on SafeRead::CurrentFrameGen()) to avoid 48-64 USER32 syscalls/frame.
+bool CursorInGame(float& cx, float& cy) {
+    thread_local uint32_t s_cachedGen = 0u;
+    thread_local bool s_cachedInside = false;
+    thread_local float s_cachedX = 0.0f, s_cachedY = 0.0f;
+    const uint32_t gen = SafeRead::CurrentFrameGen();
+    if (s_cachedGen != gen) {
+        s_cachedGen = gen;
+        s_cachedInside = CursorInGameUncached(s_cachedX, s_cachedY);
+    }
+    if (!s_cachedInside) return false;
+    cx = s_cachedX; cy = s_cachedY;
     return true;
 }
 
@@ -458,11 +478,14 @@ void ReadMacroGroups(uintptr_t window, Ui::ChromeParams& p) {
     });
 }
 
+bool UnsafeReadArtRect(uintptr_t object,Ui::ChromeParams::Well& r) noexcept {
+    r={static_cast<float>(UnsafeRead<int>(object+A::X)),static_cast<float>(UnsafeRead<int>(object+A::Y)),
+       static_cast<float>(UnsafeRead<int>(object+A::W)),static_cast<float>(UnsafeRead<int>(object+A::H))};
+    return r.w>0 && r.h>0 && r.w<=4096 && r.h<=4096 && r.x>-32768 && r.x<32768 && r.y>-32768 && r.y<32768;
+}
 bool ReadArtRect(uintptr_t object,Ui::ChromeParams::Well& r) {
     if(!Readable(object,60)) return false;
-    r={static_cast<float>(Read<int>(object+A::X)),static_cast<float>(Read<int>(object+A::Y)),
-       static_cast<float>(Read<int>(object+A::W)),static_cast<float>(Read<int>(object+A::H))};
-    return r.w>0 && r.h>0 && r.w<=4096 && r.h<=4096 && r.x>-32768 && r.x<32768 && r.y>-32768 && r.y<32768;
+    return UnsafeReadArtRect(object,r);
 }
 bool Intersects(const Ui::ChromeParams::Well& a,const Ui::ChromeParams::Well& b) {
     return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
@@ -571,8 +594,8 @@ bool LoadHighTerrain(unsigned map,const std::string& name,UI::RadarMapRegistry::
 }
 bool ReadRadarTerrain(uintptr_t window,Ui::ChromeParams& p) {
     const uintptr_t mini=Read<uintptr_t>(base+0x23BBA98);
-    if(!mini || !Readable(mini,2908) || Read<uintptr_t>(mini)!=base+0x6B7BA4)return false;
-    const unsigned map=Read<uint8_t>(mini+2788);if(map==255)return false;
+    if(!mini || !Readable(mini,2908) || UnsafeRead<uintptr_t>(mini)!=base+0x6B7BA4)return false;
+    const unsigned map=UnsafeRead<uint8_t>(mini+2788);if(map==255)return false;
     using MapPath=const char*(__cdecl*)(unsigned char);
     const char* path=reinterpret_cast<MapPath>(base+0x35D540)(static_cast<unsigned char>(map));
     if(!path)return false;
@@ -581,36 +604,37 @@ bool ReadRadarTerrain(uintptr_t window,Ui::ChromeParams& p) {
     if(n==0 || n+1==sizeof(safePath) || strstr(safePath,"..") || !strstr(safePath,".spr"))return false;
     // Use the exact current map path supplied by the native map table, while
     // keeping our own texture so opening the large map cannot replace it.
-    const float left=static_cast<float>(Read<int>(mini+2748)),top=static_cast<float>(Read<int>(mini+2752));
-    const float right=static_cast<float>(Read<int>(mini+2756)),bottom=static_cast<float>(Read<int>(mini+2760));
-    const float sx=Read<float>(window+564),sy=Read<float>(window+568),px=Read<float>(window+692),pz=Read<float>(window+700);
+    // Dominated by Readable(mini,2908) above and Readable(window,2896) in caller ReadRadar().
+    const float left=static_cast<float>(UnsafeRead<int>(mini+2748)),top=static_cast<float>(UnsafeRead<int>(mini+2752));
+    const float right=static_cast<float>(UnsafeRead<int>(mini+2756)),bottom=static_cast<float>(UnsafeRead<int>(mini+2760));
+    const float sx=UnsafeRead<float>(window+564),sy=UnsafeRead<float>(window+568),px=UnsafeRead<float>(window+692),pz=UnsafeRead<float>(window+700);
     if(!(right>left && bottom>top && sx>0 && sy>0) || !std::isfinite(px) || !std::isfinite(pz) || px<left || px>right || pz<top || pz>bottom)return false;
-    const float mx=Read<float>(mini+2780),my=Read<float>(mini+2784),vw=static_cast<float>(Read<int>(mini+2632)),vh=static_cast<float>(Read<int>(mini+2636));
+    const float mx=UnsafeRead<float>(mini+2780),my=UnsafeRead<float>(mini+2784),vw=static_cast<float>(UnsafeRead<int>(mini+2632)),vh=static_cast<float>(UnsafeRead<int>(mini+2636));
     if(!(mx>0 && my>0 && vw>0 && vh>0) || !std::isfinite(mx) || !std::isfinite(my))return false;
-    const float ox=static_cast<float>(Read<int>(mini+2772)),oy=static_cast<float>(Read<int>(mini+2776));
+    const float ox=static_cast<float>(UnsafeRead<int>(mini+2772)),oy=static_cast<float>(UnsafeRead<int>(mini+2776));
     if(!LoadTerrain(map,safePath,0,0))return false;
     struct Detail { bool valid=false; float x=0,y=0,scale=1; } details[2];
     const uintptr_t mapRecord=reinterpret_cast<uintptr_t>(path)-228;
     if(terrainMeta.map==map && Readable(mapRecord,460)) {
         unsigned detail=0;
-        for(unsigned i=0;i<2;++i){const uintptr_t entry=mapRecord+384+20*i;const float z=Read<float>(entry);if(z==0)continue;
+        for(unsigned i=0;i<2;++i){const uintptr_t entry=mapRecord+384+20*i;const float z=UnsafeRead<float>(entry);if(z==0)continue;
             if(!std::isfinite(z)||z<=0 || detail>=2)break;
-            const int ix=Read<int>(entry+4),iy=Read<int>(entry+8);if(ix < -1000000 || ix>1000000 || iy < -1000000 || iy>1000000)break;
+            const int ix=UnsafeRead<int>(entry+4),iy=UnsafeRead<int>(entry+8);if(ix < -1000000 || ix>1000000 || iy < -1000000 || iy>1000000)break;
             if(terrainMeta.w[detail] && terrainMeta.h[detail])details[detail]={true,static_cast<float>(ix),static_cast<float>(iy),z};
             ++detail;
         }
     }
-    if(Readable(mini,3856))for(unsigned i=0;i<(std::min)(2u,static_cast<unsigned>(Read<uint8_t>(mini+3316)));++i){
+    if(Readable(mini,3856))for(unsigned i=0;i<(std::min)(2u,static_cast<unsigned>(UnsafeRead<uint8_t>(mini+3316)));++i){
         if(details[i].valid)continue;
-        const uintptr_t sub=mini+268*i;const float z=Read<float>(sub+3584),x=static_cast<float>(Read<int>(sub+3576)),y=static_cast<float>(Read<int>(sub+3580));
-        const int w=Read<int>(sub+3500),h=Read<int>(sub+3504);
+        const uintptr_t sub=mini+268*i;const float z=UnsafeRead<float>(sub+3584),x=static_cast<float>(UnsafeRead<int>(sub+3576)),y=static_cast<float>(UnsafeRead<int>(sub+3580));
+        const int w=UnsafeRead<int>(sub+3500),h=UnsafeRead<int>(sub+3504);
         if(std::isfinite(z) && z>0 && w>0 && h>0)details[i]={true,x,y,z};
     }
     for(unsigned i=0;i<2;++i)if(details[i].valid && !LoadTerrain(map,safePath,1,i))details[i].valid=false;
     // The map loader (sub_75A510) uses the BSP filename at record+100;
     // this remains stable even when multiple map IDs share a terrain.
     std::string mapName;
-    if(Readable(mapRecord+100,128))for(unsigned i=0;i<128;++i){char ch=Read<char>(mapRecord+100+i);if(!ch)break;mapName.push_back(ch);}
+    if(Readable(mapRecord+100,128))for(unsigned i=0;i<128;++i){char ch=UnsafeRead<char>(mapRecord+100+i);if(!ch)break;mapName.push_back(ch);}
     const auto slash=mapName.find_last_of("/\\");if(slash!=std::string::npos)mapName.erase(0,slash+1);
     const auto dot=mapName.find_last_of('.');if(dot!=std::string::npos)mapName.erase(dot);
     if(!UI::RadarMapRegistry::SafeName(mapName))mapName.clear();
@@ -680,14 +704,14 @@ void InvalidateRadarMarkerMemo() {
 }
 constexpr uintptr_t RadarMarkerRva=0x2E1170;
 int __fastcall HookRadarMarker(void* self,void*,void* item) {
-    // Stage E: Hoist all window-invariant radar checks/reads once per frame (saves ~3,000+ SafeRead/Find calls at 500 bots).
+    // Stage E/G: Hoist all window-invariant radar checks/reads once per frame + UnsafeRead on proven Readable spans.
     const uintptr_t window=reinterpret_cast<uintptr_t>(self),marker=reinterpret_cast<uintptr_t>(item);
     if(!requested.load(std::memory_order_relaxed) || native.load(std::memory_order_relaxed) || fault.load(std::memory_order_relaxed) ||
-       gameState.load(std::memory_order_relaxed)!=InGameState || !ownerThread || ownerThread!=GetCurrentThreadId() ||
+       gameState.load(std::memory_order_relaxed)!=InGameState || !ownerThread || ownerThread!=SafeRead::FastCurrentThreadId() ||
        radarLayout.owner!=window || !radarLayout.captured)return originalRadarMarker(self,item);
 
     struct RadarFrameCache {
-        unsigned advances = ~0u;
+        uint32_t frameGen = 0u;
         uintptr_t window = 0;
         bool valid = false;
         uintptr_t board = 0;
@@ -700,20 +724,22 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
         float heightLimit = 0.f;
     };
     static RadarFrameCache s_rfc{};
-    const unsigned curAdv = SafeRead::ThreadCache().advances;
-    if(s_rfc.advances != curAdv || s_rfc.window != window) {
-        s_rfc.advances = curAdv;
+    const uint32_t curGen = SafeRead::CurrentFrameGen();
+    if(s_rfc.frameGen != curGen || s_rfc.window != window) {
+        s_rfc.frameGen = curGen;
         s_rfc.window = window;
         s_rfc.valid = false;
-        if(Readable(window,2896) && Read<uintptr_t>(window)==base+A::RadarVtableRva && Read<uintptr_t>(base+0x23BBA94)==window) {
+        if(Readable(window,2896) && UnsafeRead<uintptr_t>(window)==base+A::RadarVtableRva && Read<uintptr_t>(base+0x23BBA94)==window) {
             Target* target=Find(window);
             if(target && !target->nativeFlag.load(std::memory_order_relaxed)) {
+                // board [window+324..+452) and dirParent [window+1480..+1608) are strictly inside Readable(window,2896).
                 const uintptr_t board=window+324,dirParent=window+1480;
-                if(Read<uintptr_t>(board)==base+A::ContainerVtableRva && Readable(board,128) && Readable(dirParent,128)) {
-                    const int bx=Read<int>(board+A::X),by=Read<int>(board+A::Y),bw=Read<int>(board+A::W),bh=Read<int>(board+A::H);
-                    const float avatarY=Read<float>(window+696),heightLimit=Read<float>(window+720);
+                if(UnsafeRead<uintptr_t>(board)==base+A::ContainerVtableRva) {
+                    const int bx=UnsafeRead<int>(board+A::X),by=UnsafeRead<int>(board+A::Y),bw=UnsafeRead<int>(board+A::W),bh=UnsafeRead<int>(board+A::H);
+                    const float avatarY=UnsafeRead<float>(window+696),heightLimit=UnsafeRead<float>(window+720);
                     if(bw>=50 && bw<=180 && bh>=50 && bh<=180 && std::isfinite(avatarY) && std::isfinite(heightLimit) && heightLimit>=0.f) {
-                        const uintptr_t boardVt=Read<uintptr_t>(board),dirVt=Read<uintptr_t>(dirParent);
+                        const uintptr_t boardVt=UnsafeRead<uintptr_t>(board),dirVt=UnsafeRead<uintptr_t>(dirParent);
+                        // Separate vtable pointer derefs stay safe Read<uintptr_t>.
                         const uintptr_t add=Read<uintptr_t>(boardVt+124),remove=Read<uintptr_t>(dirVt+136);
                         s_rfc.board = board;
                         s_rfc.dirParent = dirParent;
@@ -736,11 +762,11 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
         if(!Readable(marker,304))return originalRadarMarker(self,item);
         memo={marker,g_radarMarkerMemoGen};
     }
-    // Note: Readable(marker,304) already guarantees dot [marker+20..+80] and arrow [marker+184..+244] are readable.
+    // Readable(marker,304) guarantees dot [marker+20..+80), marker+12, marker+292, and arrow [marker+184..+244) are readable.
     const uintptr_t dot=marker+20,arrow=marker+184;
-    const int x=Read<int>(dot+A::X),y=Read<int>(dot+A::Y),w=Read<int>(dot+A::W),h=Read<int>(dot+A::H);
+    const int x=UnsafeRead<int>(dot+A::X),y=UnsafeRead<int>(dot+A::Y),w=UnsafeRead<int>(dot+A::W),h=UnsafeRead<int>(dot+A::H);
     if(w<1 || w>32 || h<1 || h>32)return originalRadarMarker(self,item);
-    const float itemY=Read<float>(marker+12);
+    const float itemY=UnsafeRead<float>(marker+12);
     if(!std::isfinite(itemY))return originalRadarMarker(self,item);
     const float dx=x+w*0.5f-s_rfc.cx,dy=y+h*0.5f-s_rfc.cy;
     const bool heightOk=std::fabs(s_rfc.avatarY-itemY)<=s_rfc.heightLimit;
@@ -758,18 +784,19 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
         return reinterpret_cast<ChildFn>(s_rfc.removeFn)(reinterpret_cast<void*>(s_rfc.dirParent),reinterpret_cast<void*>(arrow));
     }
     const int result=originalRadarMarker(self,item);
-    if(Read<int>(marker+292) && (dx!=0 || dy!=0)) {
+    if(UnsafeRead<int>(marker+292) && (dx!=0 || dy!=0)) {
         // Each native direction sprite is a 93x93 transparent square with an
         // 11x7 arrow centred 43 pixels above its centre before rotation.
-        if(Read<int>(arrow+A::W)==93 && Read<int>(arrow+A::H)==93) {
+        if(UnsafeRead<int>(arrow+A::W)==93 && UnsafeRead<int>(arrow+A::H)==93) {
             const auto edge=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,6,6);
             const float length=std::hypot(dx,dy);
             if(edge.valid && length>0) {
                 const int nx=static_cast<int>(std::lround(s_rfc.cx+edge.edgeX-dx/length*43.f-46.5f));
                 const int ny=static_cast<int>(std::lround(s_rfc.cy+edge.edgeY-dy/length*43.f-46.5f));
-                if(Read<int>(arrow+A::X)!=nx || Read<int>(arrow+A::Y)!=ny) {
+                if(UnsafeRead<int>(arrow+A::X)!=nx || UnsafeRead<int>(arrow+A::Y)!=ny) {
                     if(!g_radarMoveArrowFn) {
-                        const uintptr_t fn=Read<uintptr_t>(Read<uintptr_t>(arrow)+4);
+                        const uintptr_t arrowVt=UnsafeRead<uintptr_t>(arrow);
+                        const uintptr_t fn=Read<uintptr_t>(arrowVt+4);
                         if(fn && Readable(fn,1)) g_radarMoveArrowFn=fn;
                     }
                     if(g_radarMoveArrowFn) {
@@ -855,42 +882,42 @@ bool ReadRadar(uintptr_t window,Ui::ChromeParams& p) {
     auto& r=p.radar;r.collapsed=collapsed;
     if(collapsed) {
         const uintptr_t button=window+1608;
-        if(Read<uintptr_t>(button)!=base+A::ObjectVtableRva || !Read<int>(button+A::Visible) || !ReadArtRect(button,r.button) ||
+        if(UnsafeRead<uintptr_t>(button)!=base+A::ObjectVtableRva || !UnsafeRead<int>(button+A::Visible) || !UnsafeReadArtRect(button,r.button) ||
            r.button.w<12 || r.button.w>64 || r.button.h<12 || r.button.h>64)return false;
         AddHidden(button+A::ColorAlphaByte,true);
     } else {
         const uintptr_t board=window+324,compass=window+452;
-        if(Read<uintptr_t>(board)!=base+A::ContainerVtableRva || !ReadArtRect(board,r.board) ||
+        if(UnsafeRead<uintptr_t>(board)!=base+A::ContainerVtableRva || !UnsafeReadArtRect(board,r.board) ||
            r.board.w<50 || r.board.w>180 || r.board.h<50 || r.board.h>180 ||
            r.board.x<p.x || r.board.y<p.y || r.board.x+r.board.w>p.x+p.w+2 || r.board.y+r.board.h>p.y+p.h+2 ||
-           Read<uintptr_t>(compass)!=base+A::ObjectExVtableRva || Read<uint8_t>(compass+48)!=4 ||
-           Read<uint16_t>(compass+A::TextureA)!=3 || Read<uint16_t>(compass+A::TextureB)!=1)return false;
-        const float angle=Read<float>(window+572);if(!std::isfinite(angle) || std::abs(angle)>100000)return false;
-        r.angle=angle;r.heading=Read<float>(window+688);if(!std::isfinite(r.heading))return false;
+           UnsafeRead<uintptr_t>(compass)!=base+A::ObjectExVtableRva || UnsafeRead<uint8_t>(compass+48)!=4 ||
+           UnsafeRead<uint16_t>(compass+A::TextureA)!=3 || UnsafeRead<uint16_t>(compass+A::TextureB)!=1)return false;
+        const float angle=UnsafeRead<float>(window+572);if(!std::isfinite(angle) || std::abs(angle)>100000)return false;
+        r.angle=angle;r.heading=UnsafeRead<float>(window+688);if(!std::isfinite(r.heading))return false;
         PositionRadarControls(window,static_cast<int>(p.x),static_cast<int>(p.y));
         // Keep the native board, cone and marker hitboxes at their original
         // center and scale. Expand only the visible field around that center.
-        Ui::ChromeParams::Well nativeBoard;if(!ReadArtRect(board,nativeBoard))return false;
+        Ui::ChromeParams::Well nativeBoard;if(!UnsafeReadArtRect(board,nativeBoard))return false;
         const float cx=nativeBoard.x+nativeBoard.w*.5f,cy=nativeBoard.y+nativeBoard.h*.5f;
         r.board={cx-68.5f,cy-58.5f,137,117};
         ReadRadarTerrain(window,p);
-        for(const uintptr_t off:{812u,920u,1040u,1172u})if(Readable(window+off,60))AddHidden(window+off+A::ColorAlphaByte,true);
+        for(const uintptr_t off:{812u,920u,1040u,1172u})AddHidden(window+off+A::ColorAlphaByte,true);
         AddHidden(window+584+A::ColorAlphaByte,true);
         const uintptr_t offsets[4]={1320,1808,2388,2548};
         for(int i=0;i<4;++i) {
             const uintptr_t control=window+offsets[i];Ui::ChromeParams::Well rect;
-            if(Read<uintptr_t>(control)!=base+A::ButtonVtableRva || !Read<int>(control+A::Visible) || !ReadArtRect(control,rect) ||
+            if(UnsafeRead<uintptr_t>(control)!=base+A::ButtonVtableRva || !UnsafeRead<int>(control+A::Visible) || !UnsafeReadArtRect(control,rect) ||
                rect.w<10 || rect.w>32 || rect.h<10 || rect.h>32 || rect.x<p.x || rect.y<p.y || rect.x+rect.w>p.x+p.w+2 || rect.y+rect.h>p.y+p.h+2)continue;
-            auto& out=r.controls[r.buttonCount];out.rect=rect;const auto flags=Read<uint16_t>(control+36);out.hover=(flags&1)!=0;out.pressed=(flags&2)!=0;
+            auto& out=r.controls[r.buttonCount];out.rect=rect;const auto flags=UnsafeRead<uint16_t>(control+36);out.hover=(flags&1)!=0;out.pressed=(flags&2)!=0;
             r.kinds[r.buttonCount++]=i;
         }
         const uintptr_t mail=window+2712;bool mailAttached=false;
         WalkList(window+1480+A::KidsList,[&](unsigned,uintptr_t child){if(child==mail)mailAttached=true;});
         Ui::ChromeParams::Well mailRect;
-        if(mailAttached && radarLayout.valid[12] && RadarLayoutIdentity(mail,12) && Read<int>(mail+A::Visible) && ReadArtRect(mail,mailRect) &&
+        if(mailAttached && radarLayout.valid[12] && RadarLayoutIdentity(mail,12) && UnsafeRead<int>(mail+A::Visible) && UnsafeReadArtRect(mail,mailRect) &&
            mailRect.w==16 && mailRect.h==16 && mailRect.x>=p.x && mailRect.y>=p.y && mailRect.x+mailRect.w<=p.x+p.w && mailRect.y+mailRect.h<=p.y+p.h) {
-            auto& out=r.controls[r.buttonCount];out.rect=mailRect;const auto flags=Read<uint16_t>(mail+36);out.hover=(flags&1)!=0;out.pressed=(flags&2)!=0;
-            r.kinds[r.buttonCount++]=4;r.mailUnread=Read<int>(mail+116)==0;
+            auto& out=r.controls[r.buttonCount];out.rect=mailRect;const auto flags=UnsafeRead<uint16_t>(mail+36);out.hover=(flags&1)!=0;out.pressed=(flags&2)!=0;
+            r.kinds[r.buttonCount++]=4;r.mailUnread=UnsafeRead<int>(mail+116)==0;
             AddHidden(mail+A::ColorAlphaByte,true);
         }
         AddHidden(window+A::ColorAlphaByte,true);
@@ -4203,6 +4230,16 @@ void RecreateWindowChrome::Init() {
             initFlag(mt);
         }
     }
+    // Stage G: Read .flag files once at Init() instead of polling ~35 files synchronously on the render thread.
+    native.store(GetFileAttributesW(FlagPath) != INVALID_FILE_ATTRIBUTES);
+    surveyOverlay.store(GetFileAttributesW(SurveyFlagPath) != INVALID_FILE_ATTRIBUTES);
+    for (Target& t : targets) {
+        t.nativeFlag.store(GetFileAttributesW(t.flagPath) != INVALID_FILE_ATTRIBUTES);
+    }
+    for (size_t i = 0; i < modTargetCount; ++i) {
+        Target& t = modTargets[i];
+        t.nativeFlag.store(GetFileAttributesW(t.flagPath) != INVALID_FILE_ATTRIBUTES);
+    }
     const bool ok = PatchSlots();
     LoadViewRangeDotsPref();
     LoadUpgradeSkipPref();
@@ -4275,21 +4312,7 @@ void RecreateWindowChrome::Render(int state) {
         if (Budget(Topic::State)) Probe("game-state from=%d to=%d native=%d fault=%d", observed, state, native.load() ? 1 : 0, fault.load() ? 1 : 0);
         observed = state;
     }
-    if (++frame % 180 == 0) {  // Stage F: throttle flag file polling from 30 -> 180 frames
-        const bool flag = GetFileAttributesW(FlagPath) != INVALID_FILE_ATTRIBUTES;
-        if (flag != native.load()) { native.store(flag); if (Budget(Topic::Gate)) Probe("native-flag %d", flag ? 1 : 0); }
-        const bool surveyFlag = GetFileAttributesW(SurveyFlagPath) != INVALID_FILE_ATTRIBUTES;
-        if (surveyFlag != surveyOverlay.load()) { surveyOverlay.store(surveyFlag); if (Budget(Topic::Gate)) Probe("survey-flag %d", surveyFlag ? 1 : 0); }
-        for (Target& t : targets) {
-            const bool windowFlag = GetFileAttributesW(t.flagPath) != INVALID_FILE_ATTRIBUTES;
-            if (windowFlag != t.nativeFlag.load()) { t.nativeFlag.store(windowFlag); if (Budget(Topic::Gate)) Probe("native-flag win=%s %d", t.name, windowFlag ? 1 : 0); }
-        }
-        for (size_t i = 0; i < modTargetCount; ++i) {
-            Target& t = modTargets[i];
-            const bool windowFlag = GetFileAttributesW(t.flagPath) != INVALID_FILE_ATTRIBUTES;
-            if (windowFlag != t.nativeFlag.load()) { t.nativeFlag.store(windowFlag); if (Budget(Topic::Gate)) Probe("native-flag win=%s %d", t.name, windowFlag ? 1 : 0); }
-        }
-    }
+    ++frame;
     if (fault.load() && Budget(Topic::Fault)) Probe("fault code=0x%08lX address=0x%08lX", faultCode, static_cast<unsigned long>(reinterpret_cast<uintptr_t>(faultAddress)));
     if (state == InGameState && frame % 600 == 0 && Budget(Topic::Stats)) {
         char line[300]; int n = 0;
@@ -4317,7 +4340,7 @@ bool RecreateWindowChrome::HandleWndProc(HWND hWnd,UINT message,WPARAM wParam,LP
     if(message==WM_LBUTTONUP && eventHubMouseCaptured.exchange(false))return true;
     if(message==WM_LBUTTONDOWN && eventHubReady.load() && GetForegroundWindow()==hWnd) {
         float x=0,y=0;
-        if(CursorInGame(x,y)) {
+        if(CursorInGameUncached(x,y)) {
             const int bx=eventHubX.load(), by=eventHubY.load();
             if(!eventHubOccluded.load() && x>=bx && x<bx+EventHubButtonSize && y>=by && y<by+EventHubButtonSize) {
                 eventHubOpen.store(!eventHubOpen.load());
@@ -4344,7 +4367,7 @@ bool RecreateWindowChrome::HandleWndProc(HWND hWnd,UINT message,WPARAM wParam,LP
     if(message==WM_LBUTTONDOWN && !NativeOverride(A::UpgradeVtableRva) && upgradeSkipReady.load() &&
        GetTickCount64()-upgradeSkipStampMs.load()<200) {
         float ux=0,uy=0;
-        if(CursorInGame(ux,uy)) {
+        if(CursorInGameUncached(ux,uy)) {
             const int sx=upgradeSkipX.load(),sy=upgradeSkipY.load(),sw=upgradeSkipW.load(),sh=upgradeSkipH.load();
             if(ux>=sx && ux<sx+sw && uy>=sy && uy<sy+sh) {
                 SaveUpgradeSkipPref(!upgradeSkipAnim.load());
@@ -4356,7 +4379,7 @@ bool RecreateWindowChrome::HandleWndProc(HWND hWnd,UINT message,WPARAM wParam,LP
     if(message==WM_LBUTTONDOWN && !NativeOverride(A::OptionVtableRva) && optionDotsReady.load() &&
        GetTickCount64()-optionDotsStampMs.load()<200) {
         float ox=0,oy=0;
-        if(CursorInGame(ox,oy)) {
+        if(CursorInGameUncached(ox,oy)) {
             const int dx=optionDotsX.load(),dy=optionDotsY.load(),dw=optionDotsW.load(),dh=optionDotsH.load();
             if(ox>=dx && ox<dx+dw && oy>=dy && oy<dy+dh) {
                 SetViewRangeDots(!EffectiveViewRangeDots());
@@ -4386,7 +4409,7 @@ bool RecreateWindowChrome::HandleWndProc(HWND hWnd,UINT message,WPARAM wParam,LP
     }
     if(message==WM_LBUTTONUP && chatMouseCaptured.exchange(false))return true;
     if(message==WM_LBUTTONDOWN) {
-        float x=0,y=0;if(!CursorInGame(x,y))return false;
+        float x=0,y=0;if(!CursorInGameUncached(x,y))return false;
         const bool hideHit=!chatHidden.load() && chatHideReady.load() &&
             x>=chatHideX.load() && x<chatHideX.load()+16 && y>=chatHideY.load() && y<chatHideY.load()+16;
         const bool restoreHit=chatHidden.load() && !chatEditReady.load() && !chatHideReady.load() &&
@@ -4421,7 +4444,7 @@ bool RecreateWindowChrome::HandleWndProc(HWND hWnd,UINT message,WPARAM wParam,LP
     if(message!=WM_KEYDOWN || (wParam!='C' && wParam!='c') || (lParam&(1L<<30)) ||
        !(GetAsyncKeyState(VK_CONTROL)&0x8000) ||
        !chatBoardReady.load() || chatInputFocused.load())return false;
-    float x=0,y=0;if(!CursorInGame(x,y))return false;
+    float x=0,y=0;if(!CursorInGameUncached(x,y))return false;
     const int bx=chatBoardX.load(),by=chatBoardY.load(),bw=chatBoardW.load(),bh=chatBoardH.load();
     if(x<bx || x>=bx+bw || y<by || y>=by+bh)return false;
     chatCopyX.store(static_cast<int>(x));chatCopyY.store(static_cast<int>(y));chatCopyPending.store(true);

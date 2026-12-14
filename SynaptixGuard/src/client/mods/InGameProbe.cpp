@@ -21,6 +21,7 @@ constexpr size_t GaugeWords = A::GaugeSize / 4;
 uintptr_t base = 0;
 DWORD ownerThread = 0;
 bool threadFault = false;
+bool probeEnabled = false;
 
 // Probe build: every record is bounded, per topic and in total, so a long session cannot grow the log.
 enum class Topic : size_t { State, Program, Table, Child, Change, Tip, Mouse, Gauge, Layout, Cost, Count };
@@ -357,15 +358,15 @@ InGameProbe& InGameProbe::Get() { static InGameProbe module; return module; }
 const char* InGameProbe::Name() const { return ModNames::InGameProbe; }
 void InGameProbe::Init() {
     base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    probeEnabled = g_bEnableLog || (GetFileAttributesW(L"Synaptix\\ingame_probe.flag") != INVALID_FILE_ATTRIBUTES);
     Probe("probe-build phase=S0c base=0x%08lX log=%d members=%u", static_cast<unsigned long>(base), g_bEnableLog ? 1 : 0, static_cast<unsigned>(MemberCount));
 }
 void InGameProbe::Update(int /*state*/) {}
 void InGameProbe::Render(int state) {
-    if (!base || !Owner()) return;
+    if (!probeEnabled || !base || !Owner()) return;
     LARGE_INTEGER start, stop, frequency;
     QueryPerformanceCounter(&start);
     Frame(state);
-    SafeRead::AdvanceFrame();
     QueryPerformanceCounter(&stop);
     QueryPerformanceFrequency(&frequency);
     if (state != 20) return;
