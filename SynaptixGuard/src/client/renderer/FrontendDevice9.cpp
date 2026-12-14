@@ -892,10 +892,12 @@ void FrontendDevice9::ApplyStateBlock(const D3D9StateSnapshot& source, const D3D
     if (all || mask.indexBuffer) AssignInterfaceSlot(state_.indexBuffer, source.indexBuffer);
     if ((all || mask.fvf) && state_.fvf != source.fvf) {
         state_.fvf = source.fvf;
+        addedDirty |= kDirtyLayout;
         cachedLayoutValid_ = false;
     }
     if ((all || mask.vertexDecl) && state_.vertexDecl != source.vertexDecl) {
         AssignInterfaceSlot(state_.vertexDecl, source.vertexDecl);
+        addedDirty |= kDirtyLayout;
         cachedLayoutValid_ = false;
     }
     if ((all || mask.vertexShader) && state_.vertexShader != source.vertexShader) {
