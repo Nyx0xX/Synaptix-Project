@@ -1034,7 +1034,42 @@ bool GpuTexture::LockLevel(uint32_t level, const Rect* rect, bool discard, bool 
 
     const uint32_t sliceBytes = ComputeSourceSliceSize(desc_.format, m.width, m.height);
     if (m.cpuShadow.size() != sliceBytes) {
-        m.cpuShadow.assign(sliceBytes, 0);
+        bool restoredFromGpu = false;
+        // CRITICAL: If this mip was already uploaded to the GPU and its cpuShadow was released
+        // (e.g. D3DXFilterTexture calling LockRect(0, D3DLOCK_READONLY) to build DXT5 mipchains),
+        // read back the real GPU subresource instead of handing back an all-zero buffer.
+        if (m.snapshotState.sceneWriteEpoch > 1 && !(discard && !rect) &&
+            !layout_.unpackToBgra8 && device_ && texture_) {
+            Microsoft::WRL::ComPtr<ID3D11DeviceContext> immCtx;
+            device_->GetImmediateContext(&immCtx);
+            if (immCtx) {
+                D3D11_TEXTURE2D_DESC td{};
+                texture_->GetDesc(&td);
+                td.Usage = D3D11_USAGE_STAGING;
+                td.BindFlags = 0;
+                td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                td.MiscFlags = 0;
+                Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+                if (SUCCEEDED(device_->CreateTexture2D(&td, nullptr, &staging)) && staging) {
+                    immCtx->CopySubresourceRegion(staging.Get(), level, 0, 0, 0, texture_.Get(), level, nullptr);
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    if (SUCCEEDED(immCtx->Map(staging.Get(), level, D3D11_MAP_READ, 0, &mapped)) && mapped.pData) {
+                        const uint32_t rowCount = layout_.blockCompressed ? (std::max)(1u, (m.height + 3u) / 4u) : m.height;
+                        m.cpuShadow.resize(sliceBytes);
+                        for (uint32_t r = 0; r < rowCount; ++r) {
+                            const uint8_t* srcRow = static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(r) * mapped.RowPitch;
+                            uint8_t* dstRow = m.cpuShadow.data() + static_cast<size_t>(r) * m.rowPitch;
+                            std::memcpy(dstRow, srcRow, (std::min<uint32_t>)(m.rowPitch, mapped.RowPitch));
+                        }
+                        immCtx->Unmap(staging.Get(), level);
+                        restoredFromGpu = true;
+                    }
+                }
+            }
+        }
+        if (!restoredFromGpu) {
+            m.cpuShadow.assign(sliceBytes, 0);
+        }
     } else if (discard && !rect) {
         std::memset(m.cpuShadow.data(), 0, sliceBytes);
     }
@@ -1134,7 +1169,21 @@ void GpuTexture::UnlockLevel(ID3D11DeviceContext* ctx, uint32_t level) {
     } else {
         ctx->UpdateSubresource(texture_.Get(), level, nullptr, m.cpuShadow.data(), m.rowPitch, 0);
         if (releaseStaticShadow) {
-            std::vector<uint8_t>().swap(m.cpuShadow);
+            // CRITICAL: D3DXCreateTextureFromFileInMemoryEx uploads Mip 0 of DXT1/DXT3/DXT5
+            // textures and then immediately runs D3DXFilterTexture, which locks Mip 0..N-2
+            // with D3DLOCK_READONLY to downsample Mip 1..N-1. Freeing Mip 0's cpuShadow
+            // prematurely caused D3DXFilterTexture to read all-zeros and upload all-zero
+            // RGBA=(0,0,0,0) Mip 1..N-1 blocks, turning zoomed-out armor/wings into solid
+            // metallic envmap color. Defer releasing cpuShadow until the final mip is unlocked.
+            if (mips_.size() <= 1u) {
+                std::vector<uint8_t>().swap(m.cpuShadow);
+            } else if (level + 1u >= mips_.size()) {
+                for (auto& mip : mips_) {
+                    if (!mip.locked) {
+                        std::vector<uint8_t>().swap(mip.cpuShadow);
+                    }
+                }
+            }
         }
     }
 
@@ -1179,6 +1228,19 @@ const SurfaceSnapshotState* GpuTexture::MipSnapshotState(uint32_t level) const {
 void GpuTexture::NotifyAllMipsModified() {
     for (auto& m : mips_) {
         m.snapshotState.NotifyModified();
+    }
+    if (mips_.size() > 1 && srv_ && texture_ && device_) {
+        D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        srv_->GetDesc(&srvDesc);
+        const uint32_t fullMips = static_cast<uint32_t>(mips_.size());
+        if (srvDesc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
+            srvDesc.Texture2D.MipLevels < fullMips) {
+            srvDesc.Texture2D.MipLevels = fullMips;
+            Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> expandedSrv;
+            if (SUCCEEDED(device_->CreateShaderResourceView(texture_.Get(), &srvDesc, &expandedSrv)) && expandedSrv) {
+                srv_ = expandedSrv;
+            }
+        }
     }
 }
 
