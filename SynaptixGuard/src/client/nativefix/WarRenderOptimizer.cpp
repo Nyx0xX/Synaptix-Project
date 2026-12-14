@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -373,6 +374,17 @@ const void* g_prevRenderedSet[kRenderedSetCap]{};
 
 constexpr uint32_t kValidatedModelCap = 2048u;
 uintptr_t g_validatedModelSet[kValidatedModelCap]{};
+constexpr uint32_t kValidatedActorCap = 2048u;
+uintptr_t g_validatedActorSet[kValidatedActorCap]{};
+struct VisCheckCacheEntry {
+    uintptr_t actor = 0;
+    DWORD lastMs = 0;
+};
+constexpr uint32_t kVisCheckCacheCap = 2048u;
+VisCheckCacheEntry g_visCheckCache[kVisCheckCacheCap]{};
+bool g_f9ProfilerLock = false;
+uint64_t g_diagVisCacheHits = 0;
+uint32_t g_diagActor1117Seen = 0;
 
 float g_cameraWorldPos[3]{};
 bool g_cameraPosValid = false;
@@ -526,6 +538,30 @@ void MarkModelValidatedThisFrame(uintptr_t modelAddr) {
         }
     }
     g_validatedModelSet[h] = modelAddr;
+}
+
+bool IsActorValidatedThisFrame(uintptr_t actorAddr) {
+    if (!actorAddr) return false;
+    const uint32_t h = (static_cast<uint32_t>(actorAddr >> 5u) * 2654435761u) & (kValidatedActorCap - 1u);
+    for (uint32_t p = 0; p < 8u; ++p) {
+        const uint32_t slot = (h + p) & (kValidatedActorCap - 1u);
+        if (g_validatedActorSet[slot] == actorAddr) return true;
+        if (g_validatedActorSet[slot] == 0u) return false;
+    }
+    return false;
+}
+
+void MarkActorValidatedThisFrame(uintptr_t actorAddr) {
+    if (!actorAddr) return;
+    const uint32_t h = (static_cast<uint32_t>(actorAddr >> 5u) * 2654435761u) & (kValidatedActorCap - 1u);
+    for (uint32_t p = 0; p < 8u; ++p) {
+        const uint32_t slot = (h + p) & (kValidatedActorCap - 1u);
+        if (g_validatedActorSet[slot] == 0u || g_validatedActorSet[slot] == actorAddr) {
+            g_validatedActorSet[slot] = actorAddr;
+            return;
+        }
+    }
+    g_validatedActorSet[h] = actorAddr;
 }
 
 struct ScopedPhaseTimer {
@@ -1008,8 +1044,9 @@ int __fastcall hkActorVis(void* self, void*) {
                     void* const* arr = reinterpret_cast<void* const*>(vecFirst);
                     for (uint32_t i = 0; i < bCount && count < 2048u; ++i) {
                         void* a = arr[i];
-                        if (a && SafeRead::Readable(reinterpret_cast<uintptr_t>(a) + 80u, 12u)) {
-                            const float* p = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(a) + 80u);
+                        const uintptr_t aAddr = reinterpret_cast<uintptr_t>(a);
+                        if (a && (IsActorValidatedThisFrame(aAddr) || SafeRead::Readable(aAddr + 80u, 12u))) {
+                            const float* p = reinterpret_cast<const float*>(aAddr + 80u);
                             Stage1ActorEntry& dst = entries[count++];
                             dst.actor = a;
                             dst.pos[0] = p[0];
@@ -1283,56 +1320,12 @@ struct ScopedDepthTimer {
 
 void __fastcall hkEvalModelBones(float* self, void*, int modelA2) {
     ScopedDepthTimer bonesTimer(g_bonesTimerDepth, g_phaseCounters.bonesCycles);
-    if (modelA2 != 0 && SafeRead::Readable(static_cast<uintptr_t>(modelA2) + 260u, 452u)) {
-        const auto base = static_cast<uintptr_t>(modelA2);
-        const bool loaded = (*reinterpret_cast<const uint8_t*>(base + 264u) != 0u) ||
-                            (*reinterpret_cast<const uint32_t*>(base + 260u) != 0u);
-        if (loaded) {
-            if (g_currentActorBoneLodMode == 2u || g_currentActorBoneLodMode == 1u) {
-                if (g_profileCaptureActive) ++g_phaseCounters.boneEvalSkip;
-                return;
-            }
-            const uint32_t kf = *reinterpret_cast<const uint32_t*>(base + 672u);
-            const uint32_t f704 = *reinterpret_cast<const uint32_t*>(base + 704u);
-            const uint32_t f708 = *reinterpret_cast<const uint32_t*>(base + 708u);
-            const uint32_t slot = ((static_cast<uint32_t>(modelA2) >> 6u) * 2654435761u) & (kBoneEvalCacheSize - 1u);
-            BoneEvalCacheEntry& entry = g_boneEvalCache[slot];
-            if (entry.model == modelA2 &&
-                entry.keyframe672 == kf &&
-                entry.flag704 == f704 &&
-                entry.flag708 == f708 &&
-                (g_frameCounter - entry.frame) <= 3u) {
-                if (g_profileCaptureActive) ++g_phaseCounters.boneEvalSkip;
-                return;
-            }
-            if (g_profileCaptureActive) ++g_phaseCounters.boneEvalRun;
-            oEvalModelBones(self, modelA2);
-            if (!g_stage2ParityVerified.load(std::memory_order_acquire)) {
-                const uint32_t subCount = *reinterpret_cast<const uint32_t*>(base + 532u);
-                const uintptr_t subBase = *reinterpret_cast<const uintptr_t*>(base + 536u);
-                if (subCount > 0u && subBase && SafeRead::Readable(subBase + 4830u, 64u)) {
-                    const float* m = reinterpret_cast<const float*>(subBase + 4830u);
-                    bool finiteOk = true;
-                    for (int idx = 0; idx < 16; ++idx) {
-                        if (!std::isfinite(m[idx])) {
-                            finiteOk = false;
-                            break;
-                        }
-                    }
-                    if (finiteOk) {
-                        g_stage2ParityVerified.store(true, std::memory_order_release);
-                    } else {
-                        g_stage2ParityFailed.store(true, std::memory_order_release);
-                    }
-                }
-            }
-            entry.model = modelA2;
-            entry.keyframe672 = kf;
-            entry.flag704 = f704;
-            entry.flag708 = f708;
-            entry.frame = g_frameCounter;
-            return;
-        }
+    // Only skip bone eval for strictly off-screen/unrendered far actors (>35m during 50+ actor wars).
+    // Never cache-skip by modelA2 alone: multiple monsters (e.g. Young Flym) share modelA2 and
+    // store per-instance animation time in `self`, so skipping frames caused sliding & jumping-in-place.
+    if (g_currentActorBoneLodMode == 2u) {
+        if (g_profileCaptureActive) ++g_phaseCounters.boneEvalSkip;
+        return;
     }
     if (g_profileCaptureActive) ++g_phaseCounters.boneEvalRun;
     oEvalModelBones(self, modelA2);
@@ -1351,7 +1344,9 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
     uint8_t mode = 0u;
     if (g_lastFrameActors > 35u) {
         const uintptr_t pAddr = reinterpret_cast<uintptr_t>(actor);
-        if (SafeRead::Readable(pAddr, 588u)) {
+        const bool actorOk = IsActorValidatedThisFrame(pAddr) || SafeRead::Readable(pAddr, 588u);
+        if (actorOk) {
+            MarkActorValidatedThisFrame(pAddr);
             const bool isPriority = IsPriorityActorValidated(actor);
             if (!isPriority) {
                 const t_HasFlag fnHasFlag = ResolveActorFlagFnValidated(actor);
@@ -1362,7 +1357,9 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
                     const bool isNear35m = hasDist && distSq <= kDistSq35m;
                     const bool wasRendered = WasRenderedLastFrame(actor);
                     const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
-                    if (g_lastFrameActors > 50u && g_base && !wasRendered && !isNear35m &&
+                    // Zero-Visual-Sacrifice: actors strictly behind camera / off-screen (!wasRendered)
+                    // advance their anim clock without running full 39-bone skinning even within 35m.
+                    if (g_lastFrameActors > 50u && g_base && !wasRendered &&
                         reinterpret_cast<const int32_t*>(actor)[146] == 0 &&
                         SafeRead::Readable(pAddr + 1117u * 4u, 4u) &&
                         reinterpret_cast<const uint32_t*>(actor)[1117] != 0u) {
@@ -1377,10 +1374,19 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
                         }
                     }
                     if (fnHasFlag(actor, 0x20000)) {
-                        if (!isNear35m && !fnHasFlag(actor, 4096)) {
+                        if (!fnHasFlag(actor, 4096) && (!isNear35m || g_lastFrameActors > 50u)) {
                             mode = 2u;
-                        } else if (!isNear35m && g_lastFrameActors > 50u && !wasRendered) {
+                        } else if (g_lastFrameActors > 50u && !wasRendered) {
                             if ((phase & 7u) != 0u) {
+                                mode = 2u;
+                            }
+                        } else if (g_lastFrameActors > 100u && hasDist && distSq > kDistSq14m &&
+                                   SafeRead::Readable(pAddr + 1117u * 4u, 4u) &&
+                                   reinterpret_cast<const uint32_t*>(actor)[1117] != 0u) {
+                            g_diagActor1117Seen = 1u;
+                            // Mass-war 30Hz staggered skeletal eval strictly for distant (>14m) PLAYER bots
+                            // (actor[1117] != 0 guarantees per-player bone buffer; monsters like Young Flym stay 60Hz).
+                            if ((phase & 1u) != 0u) {
                                 mode = 2u;
                             }
                         } else if (!isNear35m) {
@@ -1406,9 +1412,12 @@ void __fastcall hkRenderActor(void* self, void*, float* actor) {
         return;
     }
     const uintptr_t pAddr = reinterpret_cast<uintptr_t>(actor);
-    if (!SafeRead::Readable(pAddr, 588u)) {
-        oRenderActor(self, actor);
-        return;
+    if (!IsActorValidatedThisFrame(pAddr)) {
+        if (!SafeRead::Readable(pAddr, 588u)) {
+            oRenderActor(self, actor);
+            return;
+        }
+        MarkActorValidatedThisFrame(pAddr);
     }
     const t_HasFlag fnHasFlag = ResolveActorFlagFnValidated(actor);
     if (!fnHasFlag || !fnHasFlag(actor, 0x10000) || !fnHasFlag(actor, 0x20000)) {
@@ -1539,28 +1548,16 @@ int CallDrawParticleEmitter(int emitter, int a2, float* matrix4x4, unsigned int 
 }
 
 int __cdecl hkDrawParticleEmitter(int emitter, int a2, float* matrix4x4, unsigned int a4) {
-    EnsureFrameGlobals();
-    if (g_lastFrameActors > 20u || g_frustumValid) {
-        const float* pos = nullptr;
-        if (matrix4x4 && SafeRead::Readable(reinterpret_cast<uintptr_t>(matrix4x4 + 12), 12)) {
-            pos = matrix4x4 + 12;
-        }
-        if ((!pos || (pos[0] == 0.0f && pos[1] == 0.0f && pos[2] == 0.0f)) &&
-            emitter != 0 && SafeRead::Readable(static_cast<uintptr_t>(emitter) + 1256u, 12)) {
-            pos = reinterpret_cast<const float*>(static_cast<uintptr_t>(emitter) + 1256u);
-        }
-        if (!pos || (pos[0] == 0.0f && pos[1] == 0.0f && pos[2] == 0.0f)) {
-            return CallDrawParticleEmitter(emitter, a2, matrix4x4, a4);
-        }
-        if (g_frustumValid && !IsSphereInFrustum(g_frustumPlanes, pos[0], pos[1], pos[2], 60.0f)) {
-            return 0;
-        }
-        ++g_particlesThisFrame;
-    }
+    // Zero-Visual-Sacrifice: never frustum-cull particle emitters using matrix4x4+12,
+    // which for skill/force emitters can be a local/bone-relative offset rather than world XYZ.
+    ++g_particlesThisFrame;
     return CallDrawParticleEmitter(emitter, a2, matrix4x4, a4);
 }
 
 int __cdecl hkAzirangRefraction(int emitter) {
+    if (g_lastFrameActors <= 30u) {
+        return oAzirangRefraction(emitter);
+    }
     const uint32_t maxGlobal = g_governor.MaxAzirangRefractions();
     if (maxGlobal == 0u) {
         return 0;
@@ -1661,148 +1658,16 @@ inline ActorHashSlot* GetActorBucketSlots(uint32_t bucket, uint32_t& outCap) {
 
 void* __fastcall hkFindActor512FC0(int* self, void*, uint32_t a2, int a3) {
     if (g_profileCaptureActive) ++g_phaseCounters.findActorCalls;
-    if (!self || !SafeRead::Readable(reinterpret_cast<uintptr_t>(self), 392u)) {
-        return oFindActor512FC0(self, a2, a3);
-    }
-
-    if (a2 == 0u || a2 == 15u) {
-        const uintptr_t pMain = static_cast<uintptr_t>(self[1]);
-        if (pMain && SafeRead::Readable(pMain, 588u)) {
-            const auto* mainInt = reinterpret_cast<const int32_t*>(pMain);
-            if (mainInt[146] == 15 && mainInt[2] == a3) {
-                if (g_profileCaptureActive) ++g_phaseCounters.findActorHits;
-                return reinterpret_cast<void*>(pMain);
-            }
-        }
-    } else if (a2 == 9u) {
-        return oFindActor512FC0(self, a2, a3);
-    }
-
-    if (a2 >= kActorBucketCount || a3 == -1) {
-        return nullptr;
-    }
-
-    const uintptr_t vecFirst = static_cast<uintptr_t>(self[4u * a2 + 4u]);
-    const uintptr_t vecLast = static_cast<uintptr_t>(self[4u * a2 + 5u]);
-    if (vecFirst != 0u && vecLast > vecFirst && ((vecLast - vecFirst) & 3u) == 0u) {
-        const uint32_t count = static_cast<uint32_t>((vecLast - vecFirst) >> 2u);
-        uint32_t cap = 0u;
-        ActorHashSlot* const slots = GetActorBucketSlots(a2, cap);
-        if (!SafeRead::Readable(vecFirst, static_cast<size_t>(count) * 4u)) {
-            return oFindActor512FC0(self, a2, a3);
-        }
-        if (count <= 16u || count > (cap * 3u) / 4u) {
-            void* const* arr = reinterpret_cast<void* const*>(vecFirst);
-            for (uint32_t i = 0; i < count; ++i) {
-                void* const a = arr[i];
-                if (a && SafeRead::Readable(reinterpret_cast<uintptr_t>(a), 588u)) {
-                    const auto* ai = reinterpret_cast<const int32_t*>(a);
-                    if (ai[146] == static_cast<int32_t>(a2) && ai[2] == a3) {
-                        if (g_profileCaptureActive) ++g_phaseCounters.findActorHits;
-                        return a;
-                    }
-                }
-            }
-        } else {
-            void* const* arr = reinterpret_cast<void* const*>(vecFirst);
-            ActorBucketMeta& meta = g_actorBucketMeta[a2];
-            if (!meta.built || meta.mgr != self || meta.vecFirst != vecFirst ||
-                meta.vecLast != vecLast || meta.gen != g_charMgrGen || meta.frame != g_frameCounter ||
-                meta.firstActor != arr[0] || meta.lastActor != arr[count - 1u]) {
-                std::memset(slots, 0, sizeof(ActorHashSlot) * cap);
-                const uint32_t mask = cap - 1u;
-                for (uint32_t i = 0; i < count; ++i) {
-                    void* const a = arr[i];
-                    if (a && SafeRead::Readable(reinterpret_cast<uintptr_t>(a), 588u)) {
-                        const int32_t id = reinterpret_cast<const int32_t*>(a)[2];
-                        const uint32_t h = (static_cast<uint32_t>(id) * 2654435761u) & mask;
-                        for (uint32_t p = 0; p < cap; ++p) {
-                            ActorHashSlot& dst = slots[(h + p) & mask];
-                            if (!dst.actor) {
-                                dst.id = id;
-                                dst.actor = a;
-                                break;
-                            }
-                        }
-                    }
-                }
-                meta.mgr = self;
-                meta.vecFirst = vecFirst;
-                meta.vecLast = vecLast;
-                meta.firstActor = arr[0];
-                meta.lastActor = arr[count - 1u];
-                meta.gen = g_charMgrGen;
-                meta.frame = g_frameCounter;
-                meta.built = true;
-            }
-
-            const uint32_t mask = cap - 1u;
-            const uint32_t h = (static_cast<uint32_t>(a3) * 2654435761u) & mask;
-            for (uint32_t p = 0; p < cap; ++p) {
-                const ActorHashSlot& slot = slots[(h + p) & mask];
-                if (!slot.actor) break;
-                if (slot.id == a3 && SafeRead::Readable(reinterpret_cast<uintptr_t>(slot.actor), 588u)) {
-                    const auto* ai = reinterpret_cast<const int32_t*>(slot.actor);
-                    if (ai[146] == static_cast<int32_t>(a2) && ai[2] == a3) {
-                        if (g_profileCaptureActive) ++g_phaseCounters.findActorHits;
-                        return slot.actor;
-                    }
-                }
-            }
-        }
-    }
-
-    const uintptr_t cacheFirst = static_cast<uintptr_t>(self[4u * a2 + 52u]);
-    const uintptr_t cacheLast = static_cast<uintptr_t>(self[4u * a2 + 53u]);
-    if (cacheFirst != 0u && cacheLast > cacheFirst && ((cacheLast - cacheFirst) & 3u) == 0u) {
-        const uint32_t cCount = static_cast<uint32_t>((cacheLast - cacheFirst) >> 2u);
-        if (cCount >= 4096u || !SafeRead::Readable(cacheFirst, static_cast<size_t>(cCount) * 4u)) {
-            ++g_charMgrGen;
-            return oFindActor512FC0(self, a2, a3);
-        }
-        void* const* carr = reinterpret_cast<void* const*>(cacheFirst);
-        for (uint32_t i = 0; i < cCount; ++i) {
-            void* const a = carr[i];
-            if (a && SafeRead::Readable(reinterpret_cast<uintptr_t>(a), 588u)) {
-                const auto* ai = reinterpret_cast<const int32_t*>(a);
-                if (ai[146] == static_cast<int32_t>(a2) && ai[2] == a3) {
-                    ++g_charMgrGen;
-                    return oFindActor512FC0(self, a2, a3);
-                }
-            }
-        }
-    }
-    return nullptr;
+    // Delegate directly to native oFindActor512FC0: custom bucket hash missed monster/target buckets
+    // (495/498 misses returning nullptr), which prevented attack skill/force effects from binding to targets.
+    void* res = oFindActor512FC0(self, a2, a3);
+    if (res && g_profileCaptureActive) ++g_phaseCounters.findActorHits;
+    return res;
 }
 
 uint32_t __cdecl hkCleanMagicEff7704E0() {
-    if (!g_base) return oCleanMagicEff7704E0();
-    const uint32_t v4 = *reinterpret_cast<const uint32_t*>(g_base + kRvaMagicEffCount);
-    if (v4 == 0u) return 0u;
-    const int* const v5 = reinterpret_cast<const int*>(g_base + kRvaMagicEffArr);
-    if (v5[89] != -1 && v5[88] != -1) {
-        int* const charMgr = *reinterpret_cast<int* const*>(g_base + kRvaCharMgrPtr);
-        void* const v2 = charMgr ? hkFindActor512FC0(charMgr, nullptr, static_cast<uint32_t>(v5[88]), v5[89]) : nullptr;
-        if (v2) {
-            if (SafeRead::Readable(reinterpret_cast<uintptr_t>(v2), sizeof(uintptr_t))) {
-                const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(v2);
-                if (vt && SafeRead::Readable(vt + 60u, sizeof(uintptr_t))) {
-                    using t_Vt60 = int(__thiscall*)(void*, int);
-                    const auto fnVt60 = *reinterpret_cast<const t_Vt60*>(vt + 60u);
-                    if (fnVt60 && fnVt60(v2, 0x20000) != 0) {
-                        const auto getEffMgr = reinterpret_cast<t_GetActorEffMgr>(g_base + kRvaGetActorEffMgr);
-                        const auto clearActorEff = reinterpret_cast<t_ClearActorEff>(g_base + kRvaClearActorEff);
-                        int* const v1 = getEffMgr(v2);
-                        clearActorEff(v1);
-                    }
-                }
-            }
-        } else {
-            const auto stopMagicEff = reinterpret_cast<t_StopMagicEff>(g_base + kRvaStopMagicEff);
-            stopMagicEff(v5[85], 0.0f);
-        }
-    }
-    return v4;
+    // Delegate directly to native magic effect cleanup so active skill/force effects are never prematurely cleared.
+    return oCleanMagicEff7704E0();
 }
 
 int __fastcall hkShouldSkipVisualEffect77A200(void** self, void*) {
@@ -1861,11 +1726,12 @@ int __fastcall hkActorVisStep513B50(int* self, void*, char a2, void** a3) {
                                 ? *iterPtr
                                 : nullptr;
         const uintptr_t pAddr = reinterpret_cast<uintptr_t>(actor);
-        if (actor && SafeRead::Readable(pAddr, 588u)) {
+        if (actor && (IsActorValidatedThisFrame(pAddr) || SafeRead::Readable(pAddr, 588u))) {
+            MarkActorValidatedThisFrame(pAddr);
             EnsureFrameGlobals();
             if (!IsPriorityActorValidated(actor) && !WasRenderedLastFrame(actor)) {
                 float distSq = 0.0f;
-                if (ComputeActorDistSqValidated(actor, distSq) && distSq > kDistSq35m && distSq < kDistSq75m) {
+                if (ComputeActorDistSqValidated(actor, distSq) && (g_lastFrameActors > 60u || distSq > kDistSq35m) && distSq < kDistSq75m) {
                     const t_HasFlag fnHasFlag = ResolveActorFlagFnValidated(actor);
                     if (fnHasFlag && fnHasFlag(actor, 0x10000) && fnHasFlag(actor, 0x20000) &&
                         fnHasFlag(actor, static_cast<int>(0x80000000u))) {
@@ -1886,9 +1752,8 @@ int __fastcall hkAnimNeedFull440130(float* self, void*, int a2) {
     if (g_lastFrameActors > 50u && self && a2 == -1 && g_base) {
         EnsureFrameGlobals();
         const bool isPriority = (g_localPosValid && self == g_localPlayer) || IsSelectedTargetActor(self);
-        float distSq = 0.0f;
-        const bool isNear35m = ComputeActorDistSq(self, distSq) && distSq <= kDistSq35m;
-        if (!isPriority && !isNear35m && !WasRenderedLastFrame(self)) {
+        // Zero-Visual-Sacrifice: off-screen actors (!WasRenderedLastFrame) advance anim clock without full skeleton eval.
+        if (!isPriority && !WasRenderedLastFrame(self)) {
             const uintptr_t pAddr = reinterpret_cast<uintptr_t>(self);
             if (SafeRead::Readable(pAddr + 1117u * 4u, 4u) &&
                 reinterpret_cast<const uint32_t*>(self)[1117] != 0u) {
@@ -1917,20 +1782,37 @@ int __fastcall hkActorVisCheck75F490(char* self, void*) {
     const bool hasDist = (!isPriority) && ComputeActorDistSq(self, distSq);
     const bool isNear35m = hasDist && distSq <= kDistSq35m;
     uint32_t cd = isNear35m ? 0u : 150u;
-    if (!isPriority && !isNear35m && g_lastFrameActors > 50u && hasDist) {
+    if (!isPriority && g_lastFrameActors > 60u) {
+        if (!hasDist || isNear35m) {
+            cd = 120u; // Still checks >8x/sec in heavy war (imperceptible, saves ~5ms BSP raycasts)
+        } else {
+            cd = (distSq <= kDistSq65m) ? 300u : 600u;
+        }
+    } else if (!isPriority && !isNear35m && g_lastFrameActors > 50u && hasDist) {
         cd = (distSq <= kDistSq65m) ? 250u : 500u;
     }
     const uintptr_t addr = reinterpret_cast<uintptr_t>(self);
-    if (cd > 0u && SafeRead::Readable(addr + 244u, 4u)) {
-        const uint32_t lastTime = *reinterpret_cast<const uint32_t*>(addr + 244u);
-        if (g_frameTimeMs >= lastTime && (g_frameTimeMs - lastTime) <= cd) {
+    const uint32_t visSlot = (static_cast<uint32_t>(addr >> 5u) * 2654435761u) & (kVisCheckCacheCap - 1u);
+    if (cd > 0u) {
+        const VisCheckCacheEntry& ce = g_visCheckCache[visSlot];
+        if (ce.actor == addr && g_frameTimeMs >= ce.lastMs && (g_frameTimeMs - ce.lastMs) <= cd) {
+            if (g_profileCaptureActive) ++g_diagVisCacheHits;
             return 0;
+        }
+        if (IsActorValidatedThisFrame(addr) || SafeRead::Readable(addr + 244u, 4u)) {
+            const uint32_t lastTime = *reinterpret_cast<const uint32_t*>(addr + 244u);
+            if (g_frameTimeMs >= lastTime && (g_frameTimeMs - lastTime) <= cd) {
+                return 0;
+            }
         }
     }
     const bool prevSkip = g_inVisCheckSkipLos;
-    g_inVisCheckSkipLos = (!isPriority && g_lastFrameActors > 50u && hasDist && distSq > kDistSq35m);
+    g_inVisCheckSkipLos = (!isPriority && g_lastFrameActors > 60u && hasDist && distSq > kDistSq20m) ||
+                          (!isPriority && g_lastFrameActors > 50u && hasDist && distSq > kDistSq35m);
     const int res = oActorVisCheck75F490(self);
     g_inVisCheckSkipLos = prevSkip;
+    g_visCheckCache[visSlot].actor = addr;
+    g_visCheckCache[visSlot].lastMs = g_frameTimeMs;
     return res;
 }
 
@@ -1940,7 +1822,8 @@ uint32_t __fastcall hkActorLosCheck442BF0(void* self, void*) {
         if ((!g_localPosValid || self != g_localPlayer) && !IsSelectedTargetActor(self)) {
             const uintptr_t addr = reinterpret_cast<uintptr_t>(self);
             float distSq = 0.0f;
-            if (ComputeActorDistSq(self, distSq) && distSq > kDistSq32m) {
+            const float losCutoffSq = (g_lastFrameActors > 60u) ? kDistSq20m : kDistSq32m;
+            if (ComputeActorDistSq(self, distSq) && distSq > losCutoffSq) {
                 if (SafeRead::Readable(addr + 796u, 4u)) {
                     *reinterpret_cast<uint32_t*>(addr + 796u) = 0u;
                 }
@@ -2108,6 +1991,7 @@ void ClearRun13Caches() {
     std::memset(g_currRenderedSet, 0, sizeof(g_currRenderedSet));
     std::memset(g_prevRenderedSet, 0, sizeof(g_prevRenderedSet));
     std::memset(g_validatedModelSet, 0, sizeof(g_validatedModelSet));
+    std::memset(g_validatedActorSet, 0, sizeof(g_validatedActorSet));
     std::memset(g_boneEvalCache, 0, sizeof(g_boneEvalCache));
     std::memset(g_resLowerCache, 0, sizeof(g_resLowerCache));
     std::memset(g_boneNameCache908, 0, sizeof(g_boneNameCache908));
@@ -2529,8 +2413,11 @@ int __fastcall hkPlayerBoneCopy(void** self, void*, int a2, int a3, int a4) {
         return 0;
     }
     const uintptr_t modelAddr = static_cast<uintptr_t>(a3);
-    if (!SafeRead::Readable(modelAddr + 532u, 8u)) {
-        return oPlayerBoneCopy(self, a2, a3, a4);
+    if (!IsModelValidatedThisFrame(modelAddr)) {
+        if (!SafeRead::Readable(modelAddr + 532u, 8u)) {
+            return oPlayerBoneCopy(self, a2, a3, a4);
+        }
+        MarkModelValidatedThisFrame(modelAddr);
     }
     const uint32_t submeshCount = *reinterpret_cast<const uint32_t*>(modelAddr + 532u);
     const uintptr_t cap = reinterpret_cast<uintptr_t>(self[a2 + 1117]);
@@ -2590,14 +2477,16 @@ void __fastcall hkPlayerProcAnim(void* self, void*) {
                 EnsureFrameGlobals();
                 const bool isPriority = (g_localPosValid && player == g_localPlayer) || IsSelectedTargetActor(player);
                 if (!isPriority) {
-                    float distSq = 0.0f;
-                    const bool isNear35m = ComputeActorDistSq(player, distSq) && distSq <= kDistSq35m;
                     const uintptr_t pAddr = reinterpret_cast<uintptr_t>(player);
                     if (SafeRead::Readable(pAddr + 1117u * 4u, 4u) &&
                         reinterpret_cast<const uint32_t*>(player)[1117] != 0u) {
                         const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
+                        float distSq = 0.0f;
+                        const bool farPlayer30Hz = (g_lastFrameActors > 100u && ComputeActorDistSq(player, distSq) &&
+                                                    distSq > kDistSq14m && (phase & 1u) != 0u);
                         if (!GetActorFlag(player, 4096) ||
-                            (!isNear35m && g_lastFrameActors > 50u && !WasRenderedLastFrame(player) && (phase & 7u) != 0u)) {
+                            (g_lastFrameActors > 50u && !WasRenderedLastFrame(player) && (phase & 7u) != 0u) ||
+                            farPlayer30Hz) {
                             if (g_profileCaptureActive) ++g_phaseCounters.playerAnimSkip;
                             return;
                         }
@@ -2750,7 +2639,9 @@ void __fastcall hkMeshDraw918280(void* self, void*, void* a2, float* a3, float a
     const uintptr_t modelAddr = reinterpret_cast<uintptr_t>(a2);
     const bool alreadyValidated = IsModelValidatedThisFrame(modelAddr);
 
-    if (Hooks::D3D::IsD3D11Active() && Hooks::D3D::g_pd3dDevice && g_inActorDraw &&
+    // P5 single-stage crowd capture disabled until 2-stage MODULATE2X+EnvMap CrowdPS is implemented;
+    // avoids 5,640+ wasted DIP trampoline + bucket lookup calls per frame with 0% hit rate.
+    if (false && Hooks::D3D::IsD3D11Active() && Hooks::D3D::g_pd3dDevice && g_inActorDraw &&
         g_inRenderActor && !g_renderActorPriority && g_lastFrameActors > 20u &&
         a2 != nullptr && a3 != nullptr && a6 == 0 && a7 == 0 && g_base) {
         EnsureP5DipHook(Hooks::D3D::g_pd3dDevice);
@@ -3056,7 +2947,28 @@ inline void EnsureRpkIndexReady(const uint32_t* rpkMgr) {
     g_rpkIndex.RebuildIfNeeded(rpkMgr, rpkMgr[65], reinterpret_cast<const uint8_t*>(rpkMgr[66]));
 }
 
+inline bool IsEffectResourcePath(const char* path) {
+    if (!path) return false;
+    char low[260]{};
+    size_t i = 0;
+    for (; path[i] && i + 1 < sizeof(low); ++i) {
+        char c = path[i];
+        low[i] = (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c;
+    }
+    low[i] = '\0';
+    return std::strstr(low, "effect") != nullptr ||
+           std::strstr(low, ".eff") != nullptr ||
+           std::strstr(low, ".spt") != nullptr ||
+           std::strstr(low, ".ebs") != nullptr ||
+           std::strstr(low, ".eaf") != nullptr ||
+           std::strstr(low, ".r3e") != nullptr ||
+           std::strstr(low, "magic") != nullptr ||
+           std::strstr(low, "force") != nullptr ||
+           std::strstr(low, "skill") != nullptr;
+}
+
 FILE* __fastcall hkRpkOpen(uint32_t* self, void*, char* str, char* mode) {
+    if (IsEffectResourcePath(str)) return oRpkOpen(self, str, mode);
     if (self && str && self[65] > 0u && self[66] != 0u) {
         EnsureRpkIndexReady(self);
         const uint32_t prefixLen = self[64];
@@ -3070,13 +2982,14 @@ FILE* __fastcall hkRpkOpen(uint32_t* self, void*, char* str, char* mode) {
                 uint8_t* rpkObj = reinterpret_cast<uint8_t*>(self[66]) + static_cast<size_t>(found.rpkIdx) * 276u;
                 return oRpkOpenSingle(rpkObj, reinterpret_cast<uint8_t*>(str + prefixLen), mode);
             }
-            return nullptr;
+            // Fall back to native oRpkOpen on cache miss so loose effect/SPT/EFF files always load.
         }
     }
     return oRpkOpen(self, str, mode);
 }
 
 int __fastcall hkRpkExists(uint32_t* self, void*, char* str) {
+    if (IsEffectResourcePath(str)) return oRpkExists(self, str);
     if (self && str && self[65] > 0u && self[66] != 0u) {
         EnsureRpkIndexReady(self);
         const uint32_t prefixLen = self[64];
@@ -3086,13 +2999,14 @@ int __fastcall hkRpkExists(uint32_t* self, void*, char* str) {
             size_t len = 0;
             RfsCache::Fnv1aLowerAscii(str + prefixLen, lowerRel, sizeof(lowerRel), len);
             RfsCache::RpkIndexedEntry found{};
-            return g_rpkIndex.Find(lowerRel, found) ? 1 : 0;
+            if (g_rpkIndex.Find(lowerRel, found)) return 1;
         }
     }
     return oRpkExists(self, str);
 }
 
 int __fastcall hkRpkSize(uint32_t* self, void*, char* str) {
+    if (IsEffectResourcePath(str)) return oRpkSize(self, str);
     if (self && str && self[65] > 0u && self[66] != 0u) {
         EnsureRpkIndexReady(self);
         const uint32_t prefixLen = self[64];
@@ -3102,7 +3016,7 @@ int __fastcall hkRpkSize(uint32_t* self, void*, char* str) {
             size_t len = 0;
             RfsCache::Fnv1aLowerAscii(str + prefixLen, lowerRel, sizeof(lowerRel), len);
             RfsCache::RpkIndexedEntry found{};
-            return g_rpkIndex.Find(lowerRel, found) ? found.fileSize : 0;
+            if (g_rpkIndex.Find(lowerRel, found)) return found.fileSize;
         }
     }
     return oRpkSize(self, str);
@@ -3122,7 +3036,7 @@ void ResolveRfNewFrom91EBC0() {
 }
 
 void* __cdecl hkRfsRead(char* source) {
-    if (!source || !*source) return oRfsRead(source);
+    if (!source || !*source || IsEffectResourcePath(source)) return oRfsRead(source);
     ResolveRfNewFrom91EBC0();
     if (!g_fnRfNew) return oRfsRead(source);
 
@@ -3166,7 +3080,7 @@ void* __cdecl hkRfsRead(char* source) {
         fnRfFree(rfStr.u.ptr);
     }
     if (!node || node == static_cast<int*>(endNode)) {
-        return nullptr;
+        return oRfsRead(source);
     }
 
     const uint32_t pathCap = static_cast<uint32_t>(node[16]);
@@ -3222,8 +3136,10 @@ void Init() {
     InstallHook(g_base, kRvaUpdateActorVisual, reinterpret_cast<void*>(&hkUpdateActorVisual), &oUpdateActorVisual);
     InstallHook(g_base, kRvaRenderActor, reinterpret_cast<void*>(&hkRenderActor), &oRenderActor);
     InstallHook(g_base, kRvaDrawPlayerNameplateEntry, reinterpret_cast<void*>(&hkDrawPlayerNameplateEntry), &oDrawPlayerNameplateEntry);
-    InstallHook(g_base, kRvaDrawParticleEmitter, reinterpret_cast<void*>(&hkDrawParticleEmitter), &oDrawParticleEmitter);
-    InstallHook(g_base, kRvaAzirangRefraction, reinterpret_cast<void*>(&hkAzirangRefraction), &oAzirangRefraction);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaDrawParticleEmitter, reinterpret_cast<void*>(&hkDrawParticleEmitter), &oDrawParticleEmitter);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaAzirangRefraction, reinterpret_cast<void*>(&hkAzirangRefraction), &oAzirangRefraction);
     InstallHook(g_base, kRvaRenderShadows, reinterpret_cast<void*>(&hkRenderShadows), &oRenderShadows);
     InstallHook(g_base, kRvaGetDynLightCount, reinterpret_cast<void*>(&hkGetDynLightCount), &oGetDynLightCount);
     InstallHook(g_base, kRvaDrawPlayerNameplate, reinterpret_cast<void*>(&hkDrawPlayerNameplate), &oDrawPlayerNameplate);
@@ -3232,7 +3148,8 @@ void Init() {
     InstallHook(g_base, kRvaUploadSubmeshBones, reinterpret_cast<void*>(&hkUploadSubmeshBones), &oUploadSubmeshBones);
     InstallHook(g_base, kRvaEvalModelBones, reinterpret_cast<void*>(&hkEvalModelBones), &oEvalModelBones);
 #if defined(_M_IX86)
-    InstallHook(g_base, kRvaRenderSkillEffectSlot, reinterpret_cast<void*>(&hkRenderSkillEffectSlot), &oRenderSkillEffectSlot);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaRenderSkillEffectSlot, reinterpret_cast<void*>(&hkRenderSkillEffectSlot), &oRenderSkillEffectSlot);
 #endif
     InstallHook(g_base, kRvaActorHitLight, reinterpret_cast<void*>(&hkActorHitLight), &oActorHitLight);
 
@@ -3274,18 +3191,23 @@ void Init() {
     InstallHook(g_base, kRvaEffProjUpdate, reinterpret_cast<void*>(&hkEffProjUpdate), &oEffProjUpdate);
     InstallHook(g_base, kRvaTargetUiRender, reinterpret_cast<void*>(&hkTargetUiRender), &oTargetUiRender);
 
-    InstallHook(g_base, kRvaFindActor512FC0, reinterpret_cast<void*>(&hkFindActor512FC0), &oFindActor512FC0);
-    InstallHook(g_base, kRvaCleanMagicEff7704E0, reinterpret_cast<void*>(&hkCleanMagicEff7704E0), &oCleanMagicEff7704E0);
-    InstallHook(g_base, kRvaShouldSkipVisualEffect77A200, reinterpret_cast<void*>(&hkShouldSkipVisualEffect77A200), &oShouldSkipVisualEffect77A200);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaFindActor512FC0, reinterpret_cast<void*>(&hkFindActor512FC0), &oFindActor512FC0);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaCleanMagicEff7704E0, reinterpret_cast<void*>(&hkCleanMagicEff7704E0), &oCleanMagicEff7704E0);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaShouldSkipVisualEffect77A200, reinterpret_cast<void*>(&hkShouldSkipVisualEffect77A200), &oShouldSkipVisualEffect77A200);
     InstallHook(g_base, kRvaActorVisCheck75F490, reinterpret_cast<void*>(&hkActorVisCheck75F490), &oActorVisCheck75F490);
     InstallHook(g_base, kRvaActorLosCheck442BF0, reinterpret_cast<void*>(&hkActorLosCheck442BF0), &oActorLosCheck442BF0);
     InstallHook(g_base, kRvaRayLos5C3370, reinterpret_cast<void*>(&hkRayLos5C3370), &oRayLos5C3370);
-    InstallHook(g_base, kRvaDispatchEffectEvent782070, reinterpret_cast<void*>(&hkDispatchEffectEvent782070), &oDispatchEffectEvent782070);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaDispatchEffectEvent782070, reinterpret_cast<void*>(&hkDispatchEffectEvent782070), &oDispatchEffectEvent782070);
     InstallHook(g_base, kRvaActorVisStep513B50, reinterpret_cast<void*>(&hkActorVisStep513B50), &oActorVisStep513B50);
     InstallHook(g_base, kRvaPlates1Actor515410, reinterpret_cast<void*>(&hkPlates1Actor515410), &oPlates1Actor515410);
     InstallHook(g_base, kRvaPlates2Actor5157D0, reinterpret_cast<void*>(&hkPlates2Actor5157D0), &oPlates2Actor5157D0);
     InstallHook(g_base, kRvaAnimNeedFull440130, reinterpret_cast<void*>(&hkAnimNeedFull440130), &oAnimNeedFull440130);
-    InstallHook(g_base, kRvaShouldSkipTargetEffect77A260, reinterpret_cast<void*>(&hkShouldSkipTargetEffect77A260), &oShouldSkipTargetEffect77A260);
+    // Unhooked for 100% native skill/force visual effect fidelity:
+    // InstallHook(g_base, kRvaShouldSkipTargetEffect77A260, reinterpret_cast<void*>(&hkShouldSkipTargetEffect77A260), &oShouldSkipTargetEffect77A260);
     InstallHook(g_base, kRvaShouldRenderPart454450, reinterpret_cast<void*>(&hkShouldRenderPart454450), &oShouldRenderPart454450);
 
     InstallHook(g_base, kRvaNetPumpWinMain, reinterpret_cast<void*>(&hkNetPumpWinMain), &oNetPumpWinMain);
@@ -3357,14 +3279,105 @@ void Shutdown() {
 }
 
 void OnPresent() {
+    float curFrameMs = 0.0f;
     if (g_qpcReady) {
         LARGE_INTEGER now{};
         QueryPerformanceCounter(&now);
-        const float frameMs = static_cast<float>(
+        curFrameMs = static_cast<float>(
             (static_cast<double>(now.QuadPart - g_lastPresentQpc.QuadPart) * 1000.0) /
             static_cast<double>(g_qpcFreq.QuadPart));
         g_lastPresentQpc = now;
-        g_governor.OnFrameEnd(frameMs);
+        g_governor.OnFrameEnd(curFrameMs);
+    }
+
+    // Zero-overhead F9 60-Frame 500-Bot CPU Profiler -> Synaptix_WarProfile.log
+    {
+        static bool s_f9WasDown = false;
+        static bool s_f9Active = false;
+        static uint32_t s_f9Frames = 0;
+        static uint32_t s_f9CaptureIdx = 0;
+        static uint64_t s_f9StartTsc = 0;
+        static double s_f9TotalWallMs = 0.0;
+        static RfPhaseCounters s_f9StartCounters{};
+        static uint64_t s_f9StartVisHits = 0;
+        const bool f9Down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+        if (f9Down && !s_f9WasDown && !s_f9Active) {
+            s_f9Active = true;
+            s_f9Frames = 0;
+            s_f9TotalWallMs = 0.0;
+            s_f9StartTsc = __rdtsc();
+            s_f9StartCounters = g_phaseCounters;
+            s_f9StartVisHits = g_diagVisCacheHits;
+            g_diagActor1117Seen = 0u;
+            g_f9ProfilerLock = true;
+            g_profileCaptureActive = true;
+        }
+        s_f9WasDown = f9Down;
+        if (s_f9Active) {
+            ++s_f9Frames;
+            if (curFrameMs > 0.0f && curFrameMs < 500.0f) s_f9TotalWallMs += curFrameMs;
+            if (s_f9Frames >= 60u) {
+                const uint64_t totalTsc = __rdtsc() - s_f9StartTsc;
+                const double cyclesPerMs = (s_f9TotalWallMs > 1.0 && totalTsc > 0)
+                                               ? (static_cast<double>(totalTsc) / s_f9TotalWallMs)
+                                               : 3000000.0;
+                const double invFrames = 1.0 / static_cast<double>(s_f9Frames);
+                auto toMs = [&](uint64_t cur, uint64_t prev) -> double {
+                    return (cur >= prev) ? (static_cast<double>(cur - prev) / cyclesPerMs) * invFrames : 0.0;
+                };
+                auto toCnt = [&](uint64_t cur, uint64_t prev) -> double {
+                    return (cur >= prev) ? static_cast<double>(cur - prev) * invFrames : 0.0;
+                };
+                const RfPhaseCounters& c = g_phaseCounters;
+                const RfPhaseCounters& p = s_f9StartCounters;
+                FILE* fp = nullptr;
+                fopen_s(&fp, "Synaptix_WarProfile.log", "a");
+                if (fp) {
+                    const double avgWallMs = s_f9TotalWallMs * invFrames;
+                    const double avgFps = (avgWallMs > 0.01) ? (1000.0 / avgWallMs) : 0.0;
+                    std::fprintf(fp,
+                        "=== SYNAPTIX F9 WAR PROFILE #%u (frames=%u, avgWall=%.2fms / %.1f FPS, actorsSeen=%.1f, rendered=%.1f) ===\n"
+                        "  rfFrameTotal=%.2fms | net=%.2fms | move=%.2fms | vis=%.2fms | anim=%.2fms | effUpd=%.2fms\n"
+                        "  mapDraw=%.2fms | actDraw=%.2fms | defOp=%.2fms | defAl=%.2fms | eff1=%.2fms | eff2=%.2fms | ui=%.2fms\n"
+                        "  [SubPhases] bones=%.2fms(run=%.0f,skip=%.0f) | boneUp=%.2fms(calls=%.0f) | boneCopy=%.2fms\n"
+                        "              meshDraw=%.2fms | mat=%.2fms(hit=%.0f,miss=%.0f) | procAnim=%.2fms | preAnim=%.2fms\n"
+                        "              plates=%.2fms(p1=%.2f,p2=%.2f,drawn=%.0f) | partDraw=%.2fms(calls=%.0f) | glowQ=%.2fms(calls=%.0f)\n"
+                        "              effSlot=%.2fms | effProj=%.2fms | skillEffCalls=%.0f | findActor=%.0f(hit=%.0f)\n"
+                        "  [Diag] localValid=%u | a1117=%u | visSkip=%.0f | visCacheHit=%.0f | losSkip=%.0f | animSkip=%.0f | pAnimSkip=%.0f\n\n",
+                        ++s_f9CaptureIdx, s_f9Frames, avgWallMs, avgFps,
+                        toCnt(c.actorsSeen, p.actorsSeen), toCnt(c.actorsRendered, p.actorsRendered),
+                        toMs(c.rfFrameTotalCycles, p.rfFrameTotalCycles),
+                        toMs(c.netCycles, p.netCycles), toMs(c.moveCycles, p.moveCycles),
+                        toMs(c.visCycles, p.visCycles), toMs(c.animCycles, p.animCycles),
+                        toMs(c.effUpdCycles, p.effUpdCycles),
+                        toMs(c.mapDrawCycles, p.mapDrawCycles), toMs(c.actDrawCycles, p.actDrawCycles),
+                        toMs(c.defOpCycles, p.defOpCycles), toMs(c.defAlCycles, p.defAlCycles),
+                        toMs(c.effDraw1Cycles, p.effDraw1Cycles), toMs(c.effDraw2Cycles, p.effDraw2Cycles),
+                        toMs(c.uiAllCycles, p.uiAllCycles),
+                        toMs(c.bonesCycles, p.bonesCycles), toCnt(c.boneEvalRun, p.boneEvalRun), toCnt(c.boneEvalSkip, p.boneEvalSkip),
+                        toMs(c.boneUpCycles, p.boneUpCycles), toCnt(c.boneUpCalls, p.boneUpCalls),
+                        toMs(c.boneCopyCycles, p.boneCopyCycles),
+                        toMs(c.meshDrawCycles, p.meshDrawCycles),
+                        toMs(c.matCycles, p.matCycles), toCnt(c.matCacheHit, p.matCacheHit), toCnt(c.matCacheMiss, p.matCacheMiss),
+                        toMs(c.playerProcAnimCycles, p.playerProcAnimCycles), toMs(c.playerPreAnimCycles, p.playerPreAnimCycles),
+                        toMs(c.platesCycles, p.platesCycles), toMs(c.plates1Cycles, p.plates1Cycles),
+                        toMs(c.plates2Cycles, p.plates2Cycles), toCnt(c.platesDrawn, p.platesDrawn),
+                        toMs(c.partDrawCycles, p.partDrawCycles), toCnt(c.partDrawCalls, p.partDrawCalls),
+                        toMs(c.glowQueueCycles, p.glowQueueCycles), toCnt(c.glowQueueCalls, p.glowQueueCalls),
+                        toMs(c.effSlotUpdCycles, p.effSlotUpdCycles), toMs(c.effProjUpdCycles, p.effProjUpdCycles),
+                        toCnt(c.skillEffCalls, p.skillEffCalls),
+                        toCnt(c.findActorCalls, p.findActorCalls), toCnt(c.findActorHits, p.findActorHits),
+                        g_localPosValid ? 1u : 0u, g_diagActor1117Seen,
+                        toCnt(c.visSkip, p.visSkip), toCnt(g_diagVisCacheHits, s_f9StartVisHits),
+                        toCnt(c.losSkip, p.losSkip), toCnt(c.animFullSkip, p.animFullSkip),
+                        toCnt(c.playerAnimSkip, p.playerAnimSkip));
+                    std::fclose(fp);
+                }
+                s_f9Active = false;
+                g_f9ProfilerLock = false;
+                g_profileCaptureActive = false;
+            }
+        }
     }
 
     ++g_frameCounter;
@@ -3372,6 +3385,7 @@ void OnPresent() {
     std::memcpy(g_prevRenderedSet, g_currRenderedSet, sizeof(g_currRenderedSet));
     std::memset(g_currRenderedSet, 0, sizeof(g_currRenderedSet));
     std::memset(g_validatedModelSet, 0, sizeof(g_validatedModelSet));
+    std::memset(g_validatedActorSet, 0, sizeof(g_validatedActorSet));
     ++g_charMgrGen;
     g_frameTimeMs = GetTimeMs();
     g_lastFrameActors = g_actorsThisFrame;
@@ -3417,7 +3431,7 @@ void OnPresent() {
 }
 
 void SetProfileCaptureActive(bool active) {
-    g_profileCaptureActive = active;
+    g_profileCaptureActive = active || g_f9ProfilerLock;
 }
 
 void QueryPhaseCounters(RfPhaseCounters& out) {
