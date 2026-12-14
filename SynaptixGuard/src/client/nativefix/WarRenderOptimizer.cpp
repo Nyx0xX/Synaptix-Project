@@ -17,6 +17,8 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -373,9 +375,25 @@ const void* g_currRenderedSet[kRenderedSetCap]{};
 const void* g_prevRenderedSet[kRenderedSetCap]{};
 
 constexpr uint32_t kValidatedModelCap = 2048u;
-uintptr_t g_validatedModelSet[kValidatedModelCap]{};
+struct ValidatedPtrEntry {
+    uintptr_t ptr = 0u;
+    uint32_t gen = 0u;
+};
+ValidatedPtrEntry g_validatedModelSet[kValidatedModelCap]{};
 constexpr uint32_t kValidatedActorCap = 2048u;
-uintptr_t g_validatedActorSet[kValidatedActorCap]{};
+ValidatedPtrEntry g_validatedActorSet[kValidatedActorCap]{};
+uint32_t g_validatedFrameGen = 1u;
+
+struct InFrustumEntry {
+    const void* actor = nullptr;
+    uint32_t gen = 0u;
+};
+InFrustumEntry g_inFrustumSetA[kRenderedSetCap]{};
+InFrustumEntry g_inFrustumSetB[kRenderedSetCap]{};
+InFrustumEntry* g_currInFrustumSet = g_inFrustumSetA;
+InFrustumEntry* g_prevInFrustumSet = g_inFrustumSetB;
+uint32_t g_inFrustumCurrGen = 2u;
+uint32_t g_inFrustumPrevGen = 1u;
 struct VisCheckCacheEntry {
     uintptr_t actor = 0;
     DWORD lastMs = 0;
@@ -408,6 +426,85 @@ struct ActiveBoneOverride {
 ActiveBoneOverride g_activeBoneOverrides[8]{};
 uint32_t g_activeBoneOverrideCount = 0u;
 
+// Stage F Contiguous AoS Shadow Bone Pool: eliminates 20-30 disjoint heap page chases
+// per skinned submesh in both hkPlayerBoneCopy (save) and hkUploadSubmeshBones (upload).
+constexpr uint32_t kAosBoneCacheCap = 8192u;
+constexpr uint32_t kAosBoneMaxPerEntry = 30u;
+struct AosBoneCacheMeta {
+    uintptr_t slotArrAddr = 0u;
+    uint32_t subIdx = 0u;
+    uint32_t boneCount = 0u;
+    uint32_t gen = 0u;
+    uint32_t lastFrame = 0u;
+};
+AosBoneCacheMeta g_aosBoneMeta[kAosBoneCacheCap]{};
+std::unique_ptr<float[]> g_aosBonePool;
+uint32_t g_aosBoneGen = 1u;
+
+inline float* EnsureAosBonePool() {
+    if (!g_aosBonePool) {
+        g_aosBonePool.reset(new (std::nothrow) float[static_cast<size_t>(kAosBoneCacheCap) * kAosBoneMaxPerEntry * 16u]);
+    }
+    return g_aosBonePool.get();
+}
+
+inline uint32_t HashAosBoneKey(uintptr_t slotArrAddr, uint32_t subIdx) {
+    uint32_t h = static_cast<uint32_t>(slotArrAddr >> 4u) ^ (subIdx * 0x9E3779B1u);
+    h ^= h >> 16u;
+    h *= 0x85EBCA6Bu;
+    return h & (kAosBoneCacheCap - 1u);
+}
+
+inline float* LookupAosBoneCache(uintptr_t slotArrAddr, uint32_t subIdx, uint32_t boneCount, uint32_t curFrame) {
+    float* pool = g_aosBonePool.get();
+    if (!pool || !slotArrAddr || boneCount == 0u || boneCount > kAosBoneMaxPerEntry) return nullptr;
+    const uint32_t gen = g_aosBoneGen;
+    const uint32_t base = HashAosBoneKey(slotArrAddr, subIdx);
+    for (uint32_t p = 0u; p < 8u; ++p) {
+        const uint32_t idx = (base + p) & (kAosBoneCacheCap - 1u);
+        AosBoneCacheMeta& m = g_aosBoneMeta[idx];
+        if (m.gen != gen) return nullptr;
+        if (m.slotArrAddr == slotArrAddr && m.subIdx == subIdx && m.boneCount == boneCount) {
+            m.lastFrame = curFrame;
+            return pool + static_cast<size_t>(idx) * (kAosBoneMaxPerEntry * 16u);
+        }
+    }
+    return nullptr;
+}
+
+inline float* StoreAosBoneCache(uintptr_t slotArrAddr, uint32_t subIdx, uint32_t boneCount, uint32_t curFrame) {
+    float* pool = EnsureAosBonePool();
+    if (!pool || !slotArrAddr || boneCount == 0u || boneCount > kAosBoneMaxPerEntry) return nullptr;
+    const uint32_t gen = g_aosBoneGen;
+    const uint32_t base = HashAosBoneKey(slotArrAddr, subIdx);
+    uint32_t staleIdx = UINT32_MAX;
+    for (uint32_t p = 0u; p < 8u; ++p) {
+        const uint32_t idx = (base + p) & (kAosBoneCacheCap - 1u);
+        AosBoneCacheMeta& m = g_aosBoneMeta[idx];
+        if (m.gen != gen || (m.slotArrAddr == slotArrAddr && m.subIdx == subIdx)) {
+            m.slotArrAddr = slotArrAddr;
+            m.subIdx = subIdx;
+            m.boneCount = boneCount;
+            m.gen = gen;
+            m.lastFrame = curFrame;
+            return pool + static_cast<size_t>(idx) * (kAosBoneMaxPerEntry * 16u);
+        }
+        if (staleIdx == UINT32_MAX && (curFrame - m.lastFrame) > 600u) {
+            staleIdx = idx;
+        }
+    }
+    if (staleIdx != UINT32_MAX) {
+        AosBoneCacheMeta& m = g_aosBoneMeta[staleIdx];
+        m.slotArrAddr = slotArrAddr;
+        m.subIdx = subIdx;
+        m.boneCount = boneCount;
+        m.gen = gen;
+        m.lastFrame = curFrame;
+        return pool + static_cast<size_t>(staleIdx) * (kAosBoneMaxPerEntry * 16u);
+    }
+    return nullptr;
+}
+
 float g_cameraWorldPos[3]{};
 bool g_cameraPosValid = false;
 float g_frustumPlanes[6][4]{};
@@ -434,6 +531,9 @@ constexpr uint8_t kStage1FlagPlayerBone = 1u << 1;
 constexpr uint8_t kStage1FlagHasDist = 1u << 2;
 constexpr uint8_t kStage1FlagWasRendered = 1u << 3;
 constexpr uint8_t kStage1FlagPriority = 1u << 4;
+constexpr uint8_t kStage1FlagPrevInFrustum = 1u << 5;
+constexpr uint8_t kStage1FlagAnimSkip = 1u << 6;
+constexpr uint8_t kStage1FlagRoom4472 = 1u << 7;
 struct Stage1ActorEntry {
     const void* actor = nullptr;
     float distSq = 0.0f;
@@ -544,52 +644,85 @@ bool WasRenderedLastFrame(const void* actor) {
     return false;
 }
 
+inline bool WasInFrustumLastFrame(const void* actor) {
+    if (!actor) return false;
+    const uint32_t gen = g_inFrustumPrevGen;
+    const uint32_t h = (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(actor) >> 5u) * 2654435761u) & (kRenderedSetCap - 1u);
+    for (uint32_t p = 0u; p < 12u; ++p) {
+        const InFrustumEntry& e = g_prevInFrustumSet[(h + p) & (kRenderedSetCap - 1u)];
+        if (e.gen != gen) return false;
+        if (e.actor == actor) return true;
+    }
+    return false;
+}
+
+inline void MarkInFrustumThisFrame(const void* actor) {
+    if (!actor) return;
+    const uint32_t gen = g_inFrustumCurrGen;
+    const uint32_t h = (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(actor) >> 5u) * 2654435761u) & (kRenderedSetCap - 1u);
+    for (uint32_t p = 0u; p < 12u; ++p) {
+        InFrustumEntry& e = g_currInFrustumSet[(h + p) & (kRenderedSetCap - 1u)];
+        if (e.gen != gen || e.actor == actor) {
+            e.actor = actor;
+            e.gen = gen;
+            return;
+        }
+    }
+    g_currInFrustumSet[h] = {actor, gen};
+}
+
 bool IsModelValidatedThisFrame(uintptr_t modelAddr) {
     if (!modelAddr) return false;
+    const uint32_t gen = g_validatedFrameGen;
     const uint32_t h = (static_cast<uint32_t>(modelAddr >> 5u) * 2654435761u) & (kValidatedModelCap - 1u);
     for (uint32_t p = 0; p < 8u; ++p) {
-        const uint32_t slot = (h + p) & (kValidatedModelCap - 1u);
-        if (g_validatedModelSet[slot] == modelAddr) return true;
-        if (g_validatedModelSet[slot] == 0u) return false;
+        const ValidatedPtrEntry& e = g_validatedModelSet[(h + p) & (kValidatedModelCap - 1u)];
+        if (e.gen != gen) return false;
+        if (e.ptr == modelAddr) return true;
     }
     return false;
 }
 
 void MarkModelValidatedThisFrame(uintptr_t modelAddr) {
     if (!modelAddr) return;
+    const uint32_t gen = g_validatedFrameGen;
     const uint32_t h = (static_cast<uint32_t>(modelAddr >> 5u) * 2654435761u) & (kValidatedModelCap - 1u);
     for (uint32_t p = 0; p < 8u; ++p) {
-        const uint32_t slot = (h + p) & (kValidatedModelCap - 1u);
-        if (g_validatedModelSet[slot] == 0u || g_validatedModelSet[slot] == modelAddr) {
-            g_validatedModelSet[slot] = modelAddr;
+        ValidatedPtrEntry& e = g_validatedModelSet[(h + p) & (kValidatedModelCap - 1u)];
+        if (e.gen != gen || e.ptr == modelAddr) {
+            e.ptr = modelAddr;
+            e.gen = gen;
             return;
         }
     }
-    g_validatedModelSet[h] = modelAddr;
+    g_validatedModelSet[h] = {modelAddr, gen};
 }
 
 bool IsActorValidatedThisFrame(uintptr_t actorAddr) {
     if (!actorAddr) return false;
+    const uint32_t gen = g_validatedFrameGen;
     const uint32_t h = (static_cast<uint32_t>(actorAddr >> 5u) * 2654435761u) & (kValidatedActorCap - 1u);
     for (uint32_t p = 0; p < 8u; ++p) {
-        const uint32_t slot = (h + p) & (kValidatedActorCap - 1u);
-        if (g_validatedActorSet[slot] == actorAddr) return true;
-        if (g_validatedActorSet[slot] == 0u) return false;
+        const ValidatedPtrEntry& e = g_validatedActorSet[(h + p) & (kValidatedActorCap - 1u)];
+        if (e.gen != gen) return false;
+        if (e.ptr == actorAddr) return true;
     }
     return false;
 }
 
 void MarkActorValidatedThisFrame(uintptr_t actorAddr) {
     if (!actorAddr) return;
+    const uint32_t gen = g_validatedFrameGen;
     const uint32_t h = (static_cast<uint32_t>(actorAddr >> 5u) * 2654435761u) & (kValidatedActorCap - 1u);
     for (uint32_t p = 0; p < 8u; ++p) {
-        const uint32_t slot = (h + p) & (kValidatedActorCap - 1u);
-        if (g_validatedActorSet[slot] == 0u || g_validatedActorSet[slot] == actorAddr) {
-            g_validatedActorSet[slot] = actorAddr;
+        ValidatedPtrEntry& e = g_validatedActorSet[(h + p) & (kValidatedActorCap - 1u)];
+        if (e.gen != gen || e.ptr == actorAddr) {
+            e.ptr = actorAddr;
+            e.gen = gen;
             return;
         }
     }
-    g_validatedActorSet[h] = actorAddr;
+    g_validatedActorSet[h] = {actorAddr, gen};
 }
 
 struct ScopedPhaseTimer {
@@ -725,14 +858,14 @@ inline bool LookupStage1ActorEx(const void* actor, float& outDistSq, bool& outIn
     return false;
 }
 
+inline bool LookupStage1ActorEx(const void* actor, float& outDistSq, uint8_t& outFlags) {
+    bool dummyFrustum = true;
+    return LookupStage1ActorEx(actor, outDistSq, dummyFrustum, outFlags);
+}
+
 inline bool LookupStage1Actor(const void* actor, float& outDistSq, bool& outInFrustum) {
     uint8_t dummyFlags = 0u;
     return LookupStage1ActorEx(actor, outDistSq, outInFrustum, dummyFlags);
-}
-
-inline bool LookupStage1ActorEx(const void* actor, float& outDistSq, uint8_t& outFlags) {
-    bool dummyInFrustum = false;
-    return LookupStage1ActorEx(actor, outDistSq, dummyInFrustum, outFlags);
 }
 
 inline bool IsActorInFrustumValidated(const void* actor, float radius = 25.0f) {
@@ -902,6 +1035,20 @@ inline void MulMat4SSE2(float* out, const float* a, const float* b) {
     _mm_storeu_ps(out + 12, r3);
 }
 
+__forceinline void MulMat4HoistedSSE2(float* __restrict out, const float* __restrict a,
+                                      const __m128& b0, const __m128& b1,
+                                      const __m128& b2, const __m128& b3) {
+    auto mulRow = [&](const float* ar) -> __m128 {
+        return _mm_add_ps(
+            _mm_add_ps(_mm_mul_ps(_mm_set1_ps(ar[0]), b0), _mm_mul_ps(_mm_set1_ps(ar[1]), b1)),
+            _mm_add_ps(_mm_mul_ps(_mm_set1_ps(ar[2]), b2), _mm_mul_ps(_mm_set1_ps(ar[3]), b3)));
+    };
+    _mm_storeu_ps(out + 0, mulRow(a + 0));
+    _mm_storeu_ps(out + 4, mulRow(a + 4));
+    _mm_storeu_ps(out + 8, mulRow(a + 8));
+    _mm_storeu_ps(out + 12, mulRow(a + 12));
+}
+
 inline void OverrideRow3WithA5SSE2(float* out, const float* a, const float* a5) {
     const __m128 b0 = _mm_loadu_ps(a5 + 0);
     const __m128 b1 = _mm_loadu_ps(a5 + 4);
@@ -1031,11 +1178,13 @@ void __fastcall hkProfMark(void* self, void*, const char* label) {
                 g_phaseCounters.effDraw2Cycles += (now - g_markEff2StartTsc);
                 g_markEff2StartTsc = 0;
             }
-            g_markUiStartTsc = now;
         }
     }
     if (isUiFlip) {
         Hooks::D3D::OnBeforeUIFlipRender();
+        if (g_profileCaptureActive) {
+            g_markUiStartTsc = __rdtsc();
+        }
     }
     oProfMark(self, label);
 }
@@ -1124,19 +1273,56 @@ int __fastcall hkActorVis(void* self, void*) {
                         distSq = dx * dx + dy * dy + dz * dz;
                         flags |= kStage1FlagHasDist;
                     }
-                    if (!frustumValid || IsSphereInFrustum(g_frustumPlanes, px, py + 10.0f, pz, 35.0f)) {
+                    const bool inFrustumNow = !frustumValid || IsSphereInFrustum(g_frustumPlanes, px, py + 10.0f, pz, 25.0f);
+                    const bool prevInFrustum = WasInFrustumLastFrame(a);
+                    if (inFrustumNow) {
                         flags |= kStage1FlagInFrustum;
+                        MarkInFrustumThisFrame(a);
                     }
-                    if (reinterpret_cast<const int32_t*>(a)[146] == 0 &&
+                    if (prevInFrustum) {
+                        flags |= kStage1FlagPrevInFrustum;
+                    }
+                    if (room >= 4472u) {
+                        flags |= kStage1FlagRoom4472;
+                    }
+                    const bool isPlayerBone =
+                        reinterpret_cast<const int32_t*>(a)[146] == 0 &&
                         (room >= 4472u || SafeRead::Readable(aAddr + 1117u * 4u, 4u)) &&
-                        reinterpret_cast<const uint32_t*>(a)[1117] != 0u) {
+                        reinterpret_cast<const uint32_t*>(a)[1117] != 0u;
+                    if (isPlayerBone) {
                         flags |= kStage1FlagPlayerBone;
                     }
-                    if (WasRenderedLastFrame(a)) {
+                    const bool wasRendered = WasRenderedLastFrame(a);
+                    if (wasRendered) {
                         flags |= kStage1FlagWasRendered;
                     }
-                    if (IsPriorityActorValidated(a)) {
+                    const bool isPriority = IsPriorityActorValidated(a);
+                    if (isPriority) {
                         flags |= kStage1FlagPriority;
+                    }
+                    if (g_lastFrameActors > 50u && !isPriority && isPlayerBone) {
+                        const bool trueFrustumEntry = !wasRendered && inFrustumNow && !prevInFrustum;
+                        if (!trueFrustumEntry) {
+                            const uint32_t phase = static_cast<uint32_t>(aAddr >> 5u) + g_frameCounter;
+                            bool animSkip = false;
+                            if (!wasRendered) {
+                                // Off-screen OR persistently unrendered >14m (governor-culled / occluded): 3.75Hz; <=14m stays 60Hz
+                                if (!inFrustumNow || !localValid || distSq > kDistSq14m) {
+                                    animSkip = ((phase & 15u) != 0u);
+                                }
+                            } else if (g_lastFrameActors > 100u && localValid && distSq > kDistSq14m) {
+                                if (distSq > kDistSq35m) {
+                                    animSkip = ((phase & 3u) != 0u);   // 15Hz >35m
+                                } else if (distSq > kDistSq22m) {
+                                    animSkip = ((phase % 3u) != 0u);   // 20Hz 22-35m
+                                } else {
+                                    animSkip = ((phase & 1u) != 0u);   // 30Hz 14-22m
+                                }
+                            }
+                            if (animSkip) {
+                                flags |= kStage1FlagAnimSkip;
+                            }
+                        }
                     }
                     const uint32_t h = (static_cast<uint32_t>(aAddr >> 5u) * 2654435761u) & (kStage1VisCap - 1u);
                     for (uint32_t pr = 0; pr < 16u; ++pr) {
@@ -1316,10 +1502,15 @@ int __fastcall hkUploadSubmeshBones(uint32_t* self, void*, int a2, int a3, int a
     const auto* matA5 = a5 ? reinterpret_cast<const float*>(static_cast<uintptr_t>(a5)) : nullptr;
     if (matA5 && g_profileCaptureActive) ++g_diagMatA5Hits;
 
+    const __m128 b0 = _mm_loadu_ps(matA4 + 0);
+    const __m128 b1 = _mm_loadu_ps(matA4 + 4);
+    const __m128 b2 = _mm_loadu_ps(matA4 + 8);
+    const __m128 b3 = _mm_loadu_ps(matA4 + 12);
+
     if (boneCount > 0u) {
         void** overrideSlotArr = nullptr;
-        if (g_activeBoneOverrideCount > 0u && boneCount <= 30u) {
-            const uint32_t subIdx = static_cast<uint32_t>(a3);
+        const uint32_t subIdx = static_cast<uint32_t>(a3);
+        if (g_activeBoneOverrideCount > 0u && boneCount <= kAosBoneMaxPerEntry) {
             for (uint32_t oi = g_activeBoneOverrideCount; oi > 0u; --oi) {
                 const ActiveBoneOverride& ov = g_activeBoneOverrides[oi - 1u];
                 if (ov.modelAddr == modelAddr && subIdx < ov.cap) {
@@ -1328,39 +1519,59 @@ int __fastcall hkUploadSubmeshBones(uint32_t* self, void*, int a2, int a3, int a
                 }
             }
         }
+        const float* contiguousBones = nullptr;
         if (overrideSlotArr) {
-            MarkModelValidatedThisFrame(modelAddr);
-            const size_t subOff = static_cast<size_t>(static_cast<uint32_t>(a3)) * 64u;
-            for (uint32_t j = 0; j < boneCount; ++j) {
-                const auto* srcBone = reinterpret_cast<const float*>(static_cast<const uint8_t*>(overrideSlotArr[j]) + subOff);
-                MulMat4SSE2(batch + static_cast<size_t>(j) * 16u, srcBone, matA4);
-                if (matA5) {
-                    OverrideRow3WithA5SSE2(batch + static_cast<size_t>(j) * 16u, srcBone, matA5);
+            contiguousBones = LookupAosBoneCache(reinterpret_cast<uintptr_t>(overrideSlotArr), subIdx, boneCount, g_frameCounter);
+            if (!contiguousBones) {
+                if (!alreadyValidated) MarkModelValidatedThisFrame(modelAddr);
+                const size_t subOff = static_cast<size_t>(subIdx) * 64u;
+                if (!matA5) {
+                    for (uint32_t j = 0; j < boneCount; ++j) {
+                        const auto* srcBone = reinterpret_cast<const float*>(static_cast<const uint8_t*>(overrideSlotArr[j]) + subOff);
+                        MulMat4HoistedSSE2(batch + static_cast<size_t>(j) * 16u, srcBone, b0, b1, b2, b3);
+                    }
+                } else {
+                    for (uint32_t j = 0; j < boneCount; ++j) {
+                        const auto* srcBone = reinterpret_cast<const float*>(static_cast<const uint8_t*>(overrideSlotArr[j]) + subOff);
+                        float* dstBone = batch + static_cast<size_t>(j) * 16u;
+                        MulMat4HoistedSSE2(dstBone, srcBone, b0, b1, b2, b3);
+                        OverrideRow3WithA5SSE2(dstBone, srcBone, matA5);
+                    }
                 }
+                setVsConstF(dev, 100, batch, static_cast<int>(boneCount * 4u));
+                return static_cast<int>(v8);
             }
-            setVsConstF(dev, 100, batch, static_cast<int>(boneCount * 4u));
-            return static_cast<int>(v8);
+        } else {
+            if (!alreadyValidated && !SafeRead::Readable(v8 + 646u, static_cast<size_t>(boneCount) * 64u)) {
+                return oUploadSubmeshBones(self, a2, a3, a4, a5);
+            }
+            contiguousBones = reinterpret_cast<const float*>(v8 + 646u);
         }
-        if (!alreadyValidated && !SafeRead::Readable(v8 + 646u, static_cast<size_t>(boneCount) * 64u)) {
-            return oUploadSubmeshBones(self, a2, a3, a4, a5);
-        }
-        MarkModelValidatedThisFrame(modelAddr);
-        for (uint32_t j = 0; j < boneCount; ++j) {
-            const auto* srcBone = reinterpret_cast<const float*>(v8 + 646u + static_cast<uintptr_t>(j) * 64u);
-            MulMat4SSE2(batch + static_cast<size_t>(j) * 16u, srcBone, matA4);
-            if (matA5) {
-                OverrideRow3WithA5SSE2(batch + static_cast<size_t>(j) * 16u, srcBone, matA5);
+        if (!alreadyValidated) MarkModelValidatedThisFrame(modelAddr);
+        if (!matA5) {
+            for (uint32_t j = 0; j < boneCount; ++j) {
+                MulMat4HoistedSSE2(batch + static_cast<size_t>(j) * 16u,
+                                   contiguousBones + static_cast<size_t>(j) * 16u,
+                                   b0, b1, b2, b3);
+            }
+        } else {
+            for (uint32_t j = 0; j < boneCount; ++j) {
+                const float* srcBone = contiguousBones + static_cast<size_t>(j) * 16u;
+                float* dstBone = batch + static_cast<size_t>(j) * 16u;
+                MulMat4HoistedSSE2(dstBone, srcBone, b0, b1, b2, b3);
+                OverrideRow3WithA5SSE2(dstBone, srcBone, matA5);
             }
         }
         setVsConstF(dev, 100, batch, static_cast<int>(boneCount * 4u));
         return static_cast<int>(v8);
     }
 
-    if (!SafeRead::Readable(v8 + 4830u, 64u)) {
+    if (!alreadyValidated && !SafeRead::Readable(v8 + 4830u, 64u)) {
         return oUploadSubmeshBones(self, a2, a3, a4, a5);
     }
+    if (!alreadyValidated) MarkModelValidatedThisFrame(modelAddr);
     const auto* singleBone = reinterpret_cast<const float*>(v8 + 4830u);
-    MulMat4SSE2(batch, singleBone, matA4);
+    MulMat4HoistedSSE2(batch, singleBone, b0, b1, b2, b3);
     if (matA5) {
         OverrideRow3WithA5SSE2(batch, singleBone, matA5);
     }
@@ -1449,20 +1660,22 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
                     const bool wasRendered = s1Hit ? ((s1Flags & kStage1FlagWasRendered) != 0u) : WasRenderedLastFrame(actor);
                     const bool inFrustum = s1Hit ? ((s1Flags & kStage1FlagInFrustum) != 0u) : true;
                     const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
-                    // Stage E Zero-Visual-Sacrifice: strictly player-only (actor[146]==0 && actor[1117]!=0).
-                    // Monsters (Young Flym), priority/selected/local actors, <=14m players, and frustum-entry
-                    // (!wasRendered && inFrustum) players run 100% 60Hz for zero pose pop-in.
+                    // Stage F Zero-Visual-Sacrifice: consumes unified kStage1FlagAnimSkip.
+                    // Monsters (Young Flym), priority/selected/local actors, <=14m players, and true frustum-entry
+                    // (!wasRendered && inFrustum && !prevInFrustum) players run 100% 60Hz for zero pose pop-in.
                     if (g_base && isPlayerWithBoneBuf) {
                         bool earlySkip = false;
-                        if (g_lastFrameActors > 50u && !wasRendered && !inFrustum) {
-                            earlySkip = ((phase & 15u) != 0u); // 3.75Hz strictly off-screen
+                        if (s1Hit) {
+                            earlySkip = (s1Flags & kStage1FlagAnimSkip) != 0u;
+                        } else if (g_lastFrameActors > 50u && !wasRendered && !inFrustum) {
+                            earlySkip = ((phase & 15u) != 0u);
                         } else if (g_lastFrameActors > 100u && wasRendered && hasDist && distSq > kDistSq14m) {
                             if (distSq > kDistSq35m) {
-                                earlySkip = ((phase & 3u) != 0u);   // 15Hz >35m
+                                earlySkip = ((phase & 3u) != 0u);
                             } else if (distSq > kDistSq22m) {
-                                earlySkip = ((phase % 3u) != 0u);   // 20Hz 22-35m
+                                earlySkip = ((phase % 3u) != 0u);
                             } else {
-                                earlySkip = ((phase & 1u) != 0u);   // 30Hz 14-22m
+                                earlySkip = ((phase & 1u) != 0u);
                             }
                         }
                         if (earlySkip) {
@@ -1525,17 +1738,20 @@ void __fastcall hkRenderActor(void* self, void*, float* actor) {
         oRenderActor(self, actor);
         return;
     }
-    EnsureFrameGlobals();
-    const bool isPriority = IsPriorityActorValidated(actor);
     float distSq = 0.0f;
     bool inFrustum = true;
+    uint8_t s1Flags = 0u;
+    bool isPriority = false;
     bool hasDist = false;
-    if (!isPriority) {
-        if (!LookupStage1Actor(actor, distSq, inFrustum)) {
+    if (LookupStage1ActorEx(actor, distSq, inFrustum, s1Flags)) {
+        isPriority = (s1Flags & kStage1FlagPriority) != 0u;
+        hasDist = (s1Flags & kStage1FlagHasDist) != 0u;
+    } else {
+        EnsureFrameGlobals();
+        isPriority = IsPriorityActorValidated(actor);
+        if (!isPriority) {
             hasDist = ComputeActorDistSqValidated(actor, distSq);
             inFrustum = IsActorInFrustumValidated(actor, 25.0f);
-        } else {
-            hasDist = g_localPosValid;
         }
     }
     if (!ShouldKeepVisibleActorValidated(isPriority, inFrustum, hasDist, distSq)) {
@@ -1876,14 +2092,18 @@ int __fastcall hkActorVisStep513B50(int* self, void*, char a2, void** a3) {
                 const bool wasRendered = s1Hit ? ((s1Flags & kStage1FlagWasRendered) != 0u) : WasRenderedLastFrame(actor);
                 const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
                 if (!wasRendered) {
-                    // Never skip !wasRendered && stage1Frustum -> instant Frame-0 visibility on camera turn!
-                    if (!stage1Frustum && hasDist && (g_lastFrameActors > 60u || distSq > kDistSq35m)) {
+                    const bool prevInFrustum = s1Hit && ((s1Flags & kStage1FlagPrevInFrustum) != 0u);
+                    // True frustum entry (!wasRendered && stage1Frustum && !prevInFrustum) stays 100% Frame-0 60Hz!
+                    if ((!stage1Frustum || (g_lastFrameActors > 100u && prevInFrustum && distSq > kDistSq14m)) &&
+                        hasDist && (g_lastFrameActors > 60u || distSq > kDistSq35m)) {
                         const t_HasFlag fnHasFlag = ResolveActorFlagFnValidated(actor);
                         if (fnHasFlag && fnHasFlag(actor, 0x10000) && fnHasFlag(actor, 0x20000) &&
                             fnHasFlag(actor, static_cast<int>(0x80000000u))) {
-                            const uint32_t visMask = (g_lastFrameActors > 100u)
-                                                         ? ((distSq > kDistSq20m) ? 31u : 15u)
-                                                         : 7u;
+                            const uint32_t visMask = stage1Frustum
+                                                         ? 3u  // 15Hz for persistently unrendered in-frustum
+                                                         : ((g_lastFrameActors > 100u)
+                                                                ? ((distSq > kDistSq20m) ? 31u : 15u)
+                                                                : 7u);
                             if ((phase & visMask) != 0u) {
                                 if (g_profileCaptureActive) ++g_phaseCounters.visSkip;
                                 return 1;
@@ -1936,25 +2156,23 @@ int __fastcall hkActorVisCheck75F490(char* self, void*) {
     if (!self) {
         return 0;
     }
-    EnsureFrameGlobals();
-    const bool isPriority = (g_localPosValid && self == g_localPlayer) || IsSelectedTargetActor(self);
     float distSq = 0.0f;
     bool inFrustum = true;
-    bool hasDist = false;
-    if (!isPriority) {
-        if (LookupStage1Actor(self, distSq, inFrustum)) {
-            hasDist = g_localPosValid;
-        } else {
-            hasDist = ComputeActorDistSq(self, distSq);
-        }
-    }
+    uint8_t s1Flags = 0u;
+    const bool s1Hit = LookupStage1ActorEx(self, distSq, inFrustum, s1Flags);
+    if (!s1Hit) EnsureFrameGlobals();
+    const bool isPriority = s1Hit ? ((s1Flags & kStage1FlagPriority) != 0u)
+                                  : ((g_localPosValid && self == g_localPlayer) || IsSelectedTargetActor(self));
+    const bool hasDist = s1Hit ? ((s1Flags & kStage1FlagHasDist) != 0u)
+                               : (!isPriority && ComputeActorDistSq(self, distSq));
+    const bool wasRendered = s1Hit ? ((s1Flags & kStage1FlagWasRendered) != 0u) : WasRenderedLastFrame(self);
     const bool isNear35m = hasDist && distSq <= kDistSq35m;
     uint32_t cd = isNear35m ? 0u : 150u;
     if (!isPriority && g_lastFrameActors > 100u) {
         if (!inFrustum) {
             cd = 450u;
         } else if (!hasDist || isNear35m) {
-            cd = (hasDist && distSq > kDistSq6m && WasRenderedLastFrame(self)) ? 500u : 250u;
+            cd = (hasDist && distSq > kDistSq6m && wasRendered) ? 500u : 250u;
         } else {
             cd = (distSq <= kDistSq65m) ? 500u : 800u;
         }
@@ -2009,22 +2227,27 @@ int __fastcall hkActorVisCheck75F490(char* self, void*) {
 
 uint32_t __fastcall hkActorLosCheck442BF0(void* self, void*) {
     if (self && g_lastFrameActors > 50u) {
-        EnsureFrameGlobals();
-        if ((!g_localPosValid || self != g_localPlayer) && !IsSelectedTargetActor(self)) {
+        float distSq = 0.0f;
+        bool inFrustum = true;
+        uint8_t s1Flags = 0u;
+        const bool s1Hit = LookupStage1ActorEx(self, distSq, inFrustum, s1Flags);
+        if (!s1Hit) EnsureFrameGlobals();
+        const bool isPriority = s1Hit ? ((s1Flags & kStage1FlagPriority) != 0u)
+                                      : ((g_localPosValid && self == g_localPlayer) || IsSelectedTargetActor(self));
+        if (!isPriority) {
             const uintptr_t addr = reinterpret_cast<uintptr_t>(self);
-            float distSq = 0.0f;
-            bool inFrustum = true;
-            const bool hasDist = LookupStage1Actor(self, distSq, inFrustum) ? g_localPosValid : ComputeActorDistSq(self, distSq);
+            const bool hasDist = s1Hit ? ((s1Flags & kStage1FlagHasDist) != 0u) : ComputeActorDistSq(self, distSq);
+            const bool roomOk = s1Hit && ((s1Flags & kStage1FlagRoom4472) != 0u);
             const float losCutoffSq = (g_lastFrameActors > 100u) ? kDistSq12m : ((g_lastFrameActors > 60u) ? kDistSq20m : kDistSq32m);
             if ((g_lastFrameActors > 100u && !inFrustum) || (hasDist && distSq > losCutoffSq)) {
-                if (SafeRead::Readable(addr + 796u, 4u)) {
+                if (roomOk || SafeRead::Readable(addr + 796u, 4u)) {
                     *reinterpret_cast<uint32_t*>(addr + 796u) = 0u;
                 }
                 if (g_profileCaptureActive) ++g_phaseCounters.losSkip;
                 return 0u;
             }
             const bool visFlag = GetActorFlag(self, 4096);
-            if ((visFlag || g_lastFrameActors > 100u) && SafeRead::Readable(addr + 800u, 4u)) {
+            if ((visFlag || g_lastFrameActors > 100u) && (roomOk || SafeRead::Readable(addr + 800u, 4u))) {
                 const uint32_t lastTime = *reinterpret_cast<const uint32_t*>(addr + 800u);
                 const uint32_t losCd = visFlag ? 1000u : 250u;
                 if (g_frameTimeMs >= lastTime && (g_frameTimeMs - lastTime) < losCd) {
@@ -2188,6 +2411,13 @@ void ClearRun13Caches() {
     std::memset(g_prevRenderedSet, 0, sizeof(g_prevRenderedSet));
     std::memset(g_validatedModelSet, 0, sizeof(g_validatedModelSet));
     std::memset(g_validatedActorSet, 0, sizeof(g_validatedActorSet));
+    g_validatedFrameGen = 1u;
+    std::memset(g_inFrustumSetA, 0, sizeof(g_inFrustumSetA));
+    std::memset(g_inFrustumSetB, 0, sizeof(g_inFrustumSetB));
+    g_inFrustumPrevGen = 1u;
+    g_inFrustumCurrGen = 2u;
+    std::memset(g_aosBoneMeta, 0, sizeof(g_aosBoneMeta));
+    g_aosBoneGen = 1u;
     std::memset(g_boneEvalCache, 0, sizeof(g_boneEvalCache));
     std::memset(g_resLowerCache, 0, sizeof(g_resLowerCache));
     std::memset(g_boneNameCache908, 0, sizeof(g_boneNameCache908));
@@ -2716,14 +2946,22 @@ int __fastcall hkPlayerBoneCopy(void** self, void*, int a2, int a3, int a4) {
                 return oPlayerBoneCopy(self, a2, a3, a4);
             }
             if (a4 != 0) {
-                for (uint32_t k = 0; k < boneCount; ++k) {
-                    Copy64SSE2(static_cast<uint8_t*>(slotArr[k]) + 64u * j,
-                               reinterpret_cast<const void*>(v9 + 646u + (k << 6)));
+                if (float* aosDst = StoreAosBoneCache(reinterpret_cast<uintptr_t>(slotArr), j, boneCount, g_frameCounter)) {
+                    std::memcpy(aosDst, reinterpret_cast<const void*>(v9 + 646u), static_cast<size_t>(boneCount) * 64u);
+                } else {
+                    for (uint32_t k = 0; k < boneCount; ++k) {
+                        Copy64SSE2(static_cast<uint8_t*>(slotArr[k]) + 64u * j,
+                                   reinterpret_cast<const void*>(v9 + 646u + (k << 6)));
+                    }
                 }
             } else {
-                for (uint32_t k = 0; k < boneCount; ++k) {
-                    Copy64SSE2(reinterpret_cast<void*>(v9 + 646u + (k << 6)),
-                               static_cast<const uint8_t*>(slotArr[k]) + 64u * j);
+                if (const float* aosSrc = LookupAosBoneCache(reinterpret_cast<uintptr_t>(slotArr), j, boneCount, g_frameCounter)) {
+                    std::memcpy(reinterpret_cast<void*>(v9 + 646u), aosSrc, static_cast<size_t>(boneCount) * 64u);
+                } else {
+                    for (uint32_t k = 0; k < boneCount; ++k) {
+                        Copy64SSE2(reinterpret_cast<void*>(v9 + 646u + (k << 6)),
+                                   static_cast<const uint8_t*>(slotArr[k]) + 64u * j);
+                    }
                 }
             }
         } else if (a4 != 0) {
@@ -2761,7 +2999,8 @@ void __fastcall hkPlayerProcAnim(void* self, void*) {
                         const bool wasRendered = s1Hit ? ((s1Flags & kStage1FlagWasRendered) != 0u) : WasRenderedLastFrame(player);
                         const bool inFrustum = s1Hit ? ((s1Flags & kStage1FlagInFrustum) != 0u) : true;
                         const bool hasDist = s1Hit ? ((s1Flags & kStage1FlagHasDist) != 0u) : false;
-                        if ((g_lastFrameActors > 50u && !wasRendered && !inFrustum && (phase & 7u) != 0u) ||
+                        if ((s1Hit && (s1Flags & kStage1FlagAnimSkip) != 0u) ||
+                            (!s1Hit && g_lastFrameActors > 50u && !wasRendered && !inFrustum && (phase & 7u) != 0u) ||
                             (g_lastFrameActors > 100u && wasRendered && hasDist &&
                              (distSq > kDistSq28m || (distSq > kDistSq22m && (phase & 1u) != 0u)))) {
                             if (g_profileCaptureActive) ++g_phaseCounters.playerAnimSkip;
@@ -2803,18 +3042,12 @@ float* __stdcall hkD3DXVec3TransThunk(float* out4, const float* v3, const float*
 
 float* __fastcall hkPlayerPreAnim(void* self, void*) {
     ScopedPhaseTimer timer(g_phaseCounters.playerPreAnimCycles);
-    if (self && g_lastFrameActors > 100u) {
+    if (self && g_lastFrameActors > 50u) {
         float distSq = 0.0f;
         uint8_t s1Flags = 0u;
         if (LookupStage1ActorEx(self, distSq, s1Flags) &&
-            (s1Flags & kStage1FlagPriority) == 0u &&
-            (s1Flags & kStage1FlagPlayerBone) != 0u &&
-            (s1Flags & kStage1FlagWasRendered) == 0u &&
-            (s1Flags & kStage1FlagInFrustum) == 0u) {
-            const uint32_t phase = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(self) >> 5u) + g_frameCounter;
-            if ((phase & 7u) != 0u) {
-                return reinterpret_cast<float*>(self);
-            }
+            (s1Flags & kStage1FlagAnimSkip) != 0u) {
+            return reinterpret_cast<float*>(self);
         }
     }
     return oPlayerPreAnim(self);
@@ -3499,7 +3732,8 @@ void Init() {
     InstallHook(g_base, kRvaAnimNeedFull440130, reinterpret_cast<void*>(&hkAnimNeedFull440130), &oAnimNeedFull440130);
     // Unhooked for 100% native skill/force visual effect fidelity:
     // InstallHook(g_base, kRvaShouldSkipTargetEffect77A260, reinterpret_cast<void*>(&hkShouldSkipTargetEffect77A260), &oShouldSkipTargetEffect77A260);
-    InstallHook(g_base, kRvaShouldRenderPart454450, reinterpret_cast<void*>(&hkShouldRenderPart454450), &oShouldRenderPart454450);
+    // Stage F: unhooked pass-through (~1,800 trampoline calls/frame eliminated).
+    // InstallHook(g_base, kRvaShouldRenderPart454450, reinterpret_cast<void*>(&hkShouldRenderPart454450), &oShouldRenderPart454450);
 
     InstallHook(g_base, kRvaNetPumpWinMain, reinterpret_cast<void*>(&hkNetPumpWinMain), &oNetPumpWinMain);
     InstallHook(g_base, kRvaPlaySound, reinterpret_cast<void*>(&hkPlaySound), &oPlaySound);
@@ -3600,7 +3834,7 @@ void OnPresent() {
         static uint64_t s_f9StartSpineCycles = 0;
         static uint64_t s_f9StartAdvClkCycles = 0;
         static Synaptix::Renderer::RendererPerfCounters s_f9StartGpu{};
-        const bool f9Down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+        const bool f9Down = (!s_f9Active && (g_frameCounter & 3u) == 0u) ? ((GetAsyncKeyState(VK_F9) & 0x8000) != 0) : false;
         if (f9Down && !s_f9WasDown && !s_f9Active) {
             s_f9Active = true;
             s_f9Frames = 0;
@@ -3738,8 +3972,19 @@ void OnPresent() {
     SynaptixThreadPool::Get().Arena().Flip(g_frameCounter);
     std::memcpy(g_prevRenderedSet, g_currRenderedSet, sizeof(g_currRenderedSet));
     std::memset(g_currRenderedSet, 0, sizeof(g_currRenderedSet));
-    std::memset(g_validatedModelSet, 0, sizeof(g_validatedModelSet));
-    std::memset(g_validatedActorSet, 0, sizeof(g_validatedActorSet));
+    if (++g_validatedFrameGen == 0u) {
+        std::memset(g_validatedModelSet, 0, sizeof(g_validatedModelSet));
+        std::memset(g_validatedActorSet, 0, sizeof(g_validatedActorSet));
+        g_validatedFrameGen = 1u;
+    }
+    std::swap(g_currInFrustumSet, g_prevInFrustumSet);
+    g_inFrustumPrevGen = g_inFrustumCurrGen;
+    if (++g_inFrustumCurrGen == 0u) {
+        std::memset(g_inFrustumSetA, 0, sizeof(g_inFrustumSetA));
+        std::memset(g_inFrustumSetB, 0, sizeof(g_inFrustumSetB));
+        g_inFrustumPrevGen = 1u;
+        g_inFrustumCurrGen = 2u;
+    }
     ++g_charMgrGen;
     g_frameTimeMs = GetTimeMs();
     g_lastFrameActors = g_actorsThisFrame;

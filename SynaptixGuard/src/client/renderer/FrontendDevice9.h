@@ -208,8 +208,9 @@ private:
     };
 
     bool ShouldTimeBridge() const {
-        return timingEnabled_ && tracker_ && !tracker_->suppressBridgeTiming && tracker_->backend;
+        return !crowdPassActive_ && timingEnabled_ && tracker_ && !tracker_->suppressBridgeTiming && tracker_->backend;
     }
+    void MaterializeDirectBonesToState();
     uint32_t ComputeSyncTextureSlotCount(uint32_t syncMask) const;
     void SyncTargetsToBackend();
     void FlushDirtyTargets();
@@ -270,6 +271,12 @@ private:
     uint8_t dirtyStageMask_ = 0x0Fu;
     bool crowdRenderStateDirty_ = true;
     uint64_t cachedCrowdStateHash_ = 0;
+    uint64_t dirtyBaseMaskLo_ = ~0ull;
+    uint64_t dirtyBaseMaskHi_ = 0xFFFFFFFFFull;
+    bool crowdDirectBoneValid_ = false;
+    bool crowdDirectBoneConsumed_ = false;
+    uint32_t crowdDirectBoneOffset_ = 0;
+    uint32_t crowdDirectBoneVecCount_ = 0;
     IDirect3DVertexShader9* lastInstVsObj_ = nullptr;
     uint64_t lastInstVsTokenHash_ = 0;
     uint64_t lastInstLayoutSig_ = 0;

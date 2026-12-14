@@ -1052,11 +1052,15 @@ static void BuildAndRemapCrowdBaseLayoutInHlsl(std::string& hlsl, size_t startPo
         const size_t numStart = pos + baseNeedle.size();
         char* endPtr = nullptr;
         const unsigned long idx = std::strtoul(hlsl.c_str() + numStart, &endPtr, 10);
-        if (!endPtr || *endPtr != ']' || idx >= 100ul) {
+        if (!endPtr || idx >= 100ul) {
+            return; // Unexpected expression; keep safe identity layout
+        }
+        const char* closePtr = (*endPtr == 'u' || *endPtr == 'U') ? (endPtr + 1) : endPtr;
+        if (*closePtr != ']') {
             return; // Unexpected expression; keep safe identity layout
         }
         used[idx] = true;
-        pos = static_cast<size_t>(endPtr - hlsl.c_str()) + 1u;
+        pos = static_cast<size_t>(closePtr - hlsl.c_str()) + 1u;
     }
 
     uint8_t compactCount = 0u;

@@ -87,9 +87,7 @@ inline size_t Room(uintptr_t address) {
     if (!address) return 0;
     Cache& cache = ThreadCache();
     ++cache.calls;
-    const MainImage& image = Image();
-    for (size_t i = 0; i < image.count; ++i)
-        if (address - image.range[i].low < image.range[i].size) return image.range[i].size - (address - image.range[i].low);
+    // Stage F: Probe 4-way page hash cache FIRST (99%+ hot-path pointers are heap, skipping PE section scan).
     const unsigned now = FrameEpoch().load(std::memory_order_relaxed);
     const uintptr_t page = address & ~uintptr_t(0xFFF);
     const size_t bucket = static_cast<size_t>(((address >> 12) * 2654435761u) & (Cache::PageBuckets - 1));
@@ -99,6 +97,18 @@ inline size_t Room(uintptr_t address) {
     for (size_t w = 0; w < Cache::PageWays; ++w) {
         if (ways[w].epoch == bucketEpoch && ways[w].pageBase == page)
             return ways[w].readable ? (ways[w].regionEnd - address) : 0;
+    }
+    const MainImage& image = Image();
+    for (size_t i = 0; i < image.count; ++i) {
+        if (address - image.range[i].low < image.range[i].size) {
+            const size_t w = cache.nextWay[bucket] & (Cache::PageWays - 1u);
+            cache.nextWay[bucket] = static_cast<uint8_t>((w + 1u) & (Cache::PageWays - 1u));
+            ways[w].pageBase = page;
+            ways[w].regionEnd = image.range[i].low + image.range[i].size;
+            ways[w].epoch = bucketEpoch;
+            ways[w].readable = true;
+            return image.range[i].size - (address - image.range[i].low);
+        }
     }
     const unsigned majorEpoch = now >> 4;
     if (cache.seen != majorEpoch) { cache.seen = majorEpoch; cache.used = 0; cache.next = 0; cache.last = 0; }

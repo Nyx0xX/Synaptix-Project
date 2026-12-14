@@ -538,6 +538,7 @@ FrontendVertexDeclaration9::FrontendVertexDeclaration9(std::shared_ptr<DevicePoo
     if (elements && count > 0) {
         elements_.assign(elements, elements + count);
         ConvertDeclToLayout(elements_.data(), elements_.size(), layout_);
+        layoutSig_ = (layout_.count > 0) ? ComputeShaderLayoutSignature(layout_) : 0u;
     }
 }
 

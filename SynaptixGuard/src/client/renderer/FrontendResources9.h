@@ -272,7 +272,8 @@ public:
                                const D3DVERTEXELEMENT9* elements,
                                size_t count);
 
-    const VertexLayoutDesc& Layout() const { return layout_; }
+    const VertexLayoutDesc& Layout() const noexcept { return layout_; }
+    uint64_t LayoutSig() const noexcept { return layoutSig_; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -286,6 +287,7 @@ private:
     std::shared_ptr<DevicePoolTracker> tracker_;
     std::vector<D3DVERTEXELEMENT9> elements_;
     VertexLayoutDesc layout_{};
+    uint64_t layoutSig_ = 0;
 };
 
 class FrontendVertexShader9 final : public IDirect3DVertexShader9 {

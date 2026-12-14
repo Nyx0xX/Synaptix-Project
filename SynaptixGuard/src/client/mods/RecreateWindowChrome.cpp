@@ -664,6 +664,20 @@ void MoveRadarObject(uintptr_t object,int x,int y) {
 // retaining the native marker objects, height limit, rotation and object lifecycle.
 using RadarMarkerFn=int(__thiscall*)(void*,void*);
 RadarMarkerFn originalRadarMarker=nullptr;bool radarMarkerInstalled=false;
+// Stage F (zero-risk): cache validated marker readability per generation + vtable fn + nativeInside fast-path.
+struct RadarMarkerValidEntry {
+    uintptr_t marker = 0;
+    unsigned gen = 0;
+};
+RadarMarkerValidEntry g_radarMarkerMemo[1024]{};
+unsigned g_radarMarkerMemoGen = 1u;
+uintptr_t g_radarMoveArrowFn = 0;
+void InvalidateRadarMarkerMemo() {
+    if (++g_radarMarkerMemoGen == 0u) {
+        std::memset(g_radarMarkerMemo, 0, sizeof(g_radarMarkerMemo));
+        g_radarMarkerMemoGen = 1u;
+    }
+}
 constexpr uintptr_t RadarMarkerRva=0x2E1170;
 int __fastcall HookRadarMarker(void* self,void*,void* item) {
     // Stage E: Hoist all window-invariant radar checks/reads once per frame (saves ~3,000+ SafeRead/Find calls at 500 bots).
@@ -715,33 +729,57 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
             }
         }
     }
-    if(!s_rfc.valid || !Readable(marker,304))return originalRadarMarker(self,item);
+    if(!s_rfc.valid)return originalRadarMarker(self,item);
+    const uint32_t mSlot=(static_cast<uint32_t>(marker>>4u)*2654435761u)&1023u;
+    RadarMarkerValidEntry& memo=g_radarMarkerMemo[mSlot];
+    if(!(memo.gen==g_radarMarkerMemoGen && memo.marker==marker)) {
+        if(!Readable(marker,304))return originalRadarMarker(self,item);
+        memo={marker,g_radarMarkerMemoGen};
+    }
     // Note: Readable(marker,304) already guarantees dot [marker+20..+80] and arrow [marker+184..+244] are readable.
     const uintptr_t dot=marker+20,arrow=marker+184;
     const int x=Read<int>(dot+A::X),y=Read<int>(dot+A::Y),w=Read<int>(dot+A::W),h=Read<int>(dot+A::H);
     if(w<1 || w>32 || h<1 || h>32)return originalRadarMarker(self,item);
-    const float dx=x+w*0.5f-s_rfc.cx,dy=y+h*0.5f-s_rfc.cy;
-    const auto bounds=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,w*.5f+1,h*.5f+1);
     const float itemY=Read<float>(marker+12);
-    if(!bounds.valid || !std::isfinite(itemY))return originalRadarMarker(self,item);
+    if(!std::isfinite(itemY))return originalRadarMarker(self,item);
+    const float dx=x+w*0.5f-s_rfc.cx,dy=y+h*0.5f-s_rfc.cy;
     const bool heightOk=std::fabs(s_rfc.avatarY-itemY)<=s_rfc.heightLimit;
     const bool nativeInside=dx*dx+dy*dy<=2116.f;
-    if(bounds.inside && heightOk && !nativeInside) {
+    // Stage F fast-path: skip RadarMarkerGeometry::Classify() when already inside native circle.
+    if(nativeInside && heightOk) {
+        return originalRadarMarker(self,item);
+    }
+    const auto bounds=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,w*.5f+1,h*.5f+1);
+    if(!bounds.valid)return originalRadarMarker(self,item);
+    if(bounds.inside && heightOk) {
         if(!s_rfc.addFn || !s_rfc.removeFn)return originalRadarMarker(self,item);
         using ChildFn=int(__thiscall*)(void*,void*);
         reinterpret_cast<ChildFn>(s_rfc.addFn)(reinterpret_cast<void*>(s_rfc.board),reinterpret_cast<void*>(dot));
         return reinterpret_cast<ChildFn>(s_rfc.removeFn)(reinterpret_cast<void*>(s_rfc.dirParent),reinterpret_cast<void*>(arrow));
     }
     const int result=originalRadarMarker(self,item);
-    if((!bounds.inside || !heightOk) && Read<int>(marker+292) && (dx!=0 || dy!=0)) {
+    if(Read<int>(marker+292) && (dx!=0 || dy!=0)) {
         // Each native direction sprite is a 93x93 transparent square with an
         // 11x7 arrow centred 43 pixels above its centre before rotation.
-        if(Read<int>(arrow+A::W)!=93 || Read<int>(arrow+A::H)!=93)return result;
-        const auto edge=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,6,6);
-        const float length=std::hypot(dx,dy);if(!edge.valid || !(length>0))return result;
-        const int nx=static_cast<int>(std::lround(s_rfc.cx+edge.edgeX-dx/length*43.f-46.5f));
-        const int ny=static_cast<int>(std::lround(s_rfc.cy+edge.edgeY-dy/length*43.f-46.5f));
-        if(Read<int>(arrow+A::X)!=nx || Read<int>(arrow+A::Y)!=ny)MoveRadarObject(arrow,nx,ny);
+        if(Read<int>(arrow+A::W)==93 && Read<int>(arrow+A::H)==93) {
+            const auto edge=UI::RadarMarkerGeometry::Classify(dx,dy,137,117,6,6);
+            const float length=std::hypot(dx,dy);
+            if(edge.valid && length>0) {
+                const int nx=static_cast<int>(std::lround(s_rfc.cx+edge.edgeX-dx/length*43.f-46.5f));
+                const int ny=static_cast<int>(std::lround(s_rfc.cy+edge.edgeY-dy/length*43.f-46.5f));
+                if(Read<int>(arrow+A::X)!=nx || Read<int>(arrow+A::Y)!=ny) {
+                    if(!g_radarMoveArrowFn) {
+                        const uintptr_t fn=Read<uintptr_t>(Read<uintptr_t>(arrow)+4);
+                        if(fn && Readable(fn,1)) g_radarMoveArrowFn=fn;
+                    }
+                    if(g_radarMoveArrowFn) {
+                        reinterpret_cast<void(__thiscall*)(void*,int,int)>(g_radarMoveArrowFn)(reinterpret_cast<void*>(arrow),nx,ny);
+                    } else {
+                        MoveRadarObject(arrow,nx,ny);
+                    }
+                }
+            }
+        }
     }
     return result;
 }
@@ -757,6 +795,7 @@ void RemoveRadarMarkerHook() {
     MH_DisableHook(fn);MH_RemoveHook(fn);radarMarkerInstalled=false;originalRadarMarker=nullptr;
 }
 void RestoreNativeRadarMarkers(uintptr_t window) {
+    InvalidateRadarMarkerMemo();
     if(!originalRadarMarker || !window || !Readable(window,740) || Read<uintptr_t>(window)!=base+A::RadarVtableRva)return;
     const uintptr_t board=window+324;const int bx=Read<int>(board+A::X),by=Read<int>(board+A::Y),bw=Read<int>(board+A::W),bh=Read<int>(board+A::H);
     if(bw<50 || bw>180 || bh<50 || bh>180)return;
@@ -4236,7 +4275,7 @@ void RecreateWindowChrome::Render(int state) {
         if (Budget(Topic::State)) Probe("game-state from=%d to=%d native=%d fault=%d", observed, state, native.load() ? 1 : 0, fault.load() ? 1 : 0);
         observed = state;
     }
-    if (++frame % 30 == 0) {  // flag files: native look or survey overlay without a rebuild
+    if (++frame % 180 == 0) {  // Stage F: throttle flag file polling from 30 -> 180 frames
         const bool flag = GetFileAttributesW(FlagPath) != INVALID_FILE_ATTRIBUTES;
         if (flag != native.load()) { native.store(flag); if (Budget(Topic::Gate)) Probe("native-flag %d", flag ? 1 : 0); }
         const bool surveyFlag = GetFileAttributesW(SurveyFlagPath) != INVALID_FILE_ATTRIBUTES;

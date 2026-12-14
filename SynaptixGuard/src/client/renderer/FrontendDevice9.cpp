@@ -392,8 +392,10 @@ inline bool UpdateShaderConstF(float* dst, const float* src, uint32_t floatCount
         const __m128i clean = _mm_andnot_si128(isBad, s);
         const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dstU + i));
         const __m128i neq = _mm_xor_si128(d, clean);
-        diffAccum = _mm_or_si128(diffAccum, neq);
-        _mm_storeu_si128(reinterpret_cast<__m128i*>(dstU + i), clean);
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(neq, _mm_setzero_si128())) != 0xFFFF) {
+            diffAccum = _mm_or_si128(diffAccum, neq);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dstU + i), clean);
+        }
     }
     if (_mm_movemask_epi8(_mm_cmpeq_epi32(diffAccum, _mm_setzero_si128())) != 0xFFFF) {
         changed = true;
@@ -431,15 +433,26 @@ inline void WriteShaderConstFNoDiff(float* dst, const float* src, uint32_t float
 }
 
 inline uint64_t HashBytesFnv1a64(uint64_t h, const void* ptr, size_t bytes) {
+    // Stage F: 2-lane unrolled 64-bit hash to break serial imul dependency chain.
     const auto* qwords = reinterpret_cast<const uint64_t*>(ptr);
     const size_t qcount = bytes / sizeof(uint64_t);
-    for (size_t i = 0; i < qcount; ++i) {
-        h ^= qwords[i];
-        h *= 1099511628211ull;
+    uint64_t h0 = h;
+    uint64_t h1 = h ^ 0x9E3779B97F4A7C15ull;
+    size_t i = 0;
+    for (; i + 1u < qcount; i += 2u) {
+        h0 ^= qwords[i];
+        h0 *= 1099511628211ull;
+        h1 ^= qwords[i + 1u];
+        h1 *= 1099511628211ull;
     }
+    if (i < qcount) {
+        h0 ^= qwords[i];
+        h0 *= 1099511628211ull;
+    }
+    h = h0 ^ (h1 * 0x9E3779B97F4A7C15ull);
     const auto* tail = reinterpret_cast<const uint8_t*>(ptr) + qcount * sizeof(uint64_t);
-    for (size_t i = qcount * sizeof(uint64_t); i < bytes; ++i) {
-        h ^= tail[i - qcount * sizeof(uint64_t)];
+    for (size_t t = qcount * sizeof(uint64_t); t < bytes; ++t) {
+        h ^= tail[t - qcount * sizeof(uint64_t)];
         h *= 1099511628211ull;
     }
     return h;
@@ -1824,16 +1837,21 @@ float STDMETHODCALLTYPE FrontendDevice9::GetNPatchMode() { return 0.0f; }
 
 bool FrontendDevice9::EnsureLayoutResolved() {
     if (dirtyFlags_ & kDirtyLayout) {
-        cachedLayout_ = {};
-        cachedLayoutValid_ = false;
         if (state_.vertexDecl) {
-            cachedLayout_ = static_cast<FrontendVertexDeclaration9*>(state_.vertexDecl)->Layout();
+            const auto* decl = static_cast<FrontendVertexDeclaration9*>(state_.vertexDecl);
+            cachedLayout_ = decl->Layout();
             cachedLayoutValid_ = cachedLayout_.count > 0;
+            cachedLayoutSig_ = decl->LayoutSig();
         } else if (state_.fvf != 0) {
+            cachedLayout_ = {};
             uint32_t unusedStride = 0;
             cachedLayoutValid_ = ConvertFvfToLayout(state_.fvf, cachedLayout_, unusedStride);
+            cachedLayoutSig_ = cachedLayoutValid_ ? ComputeShaderLayoutSignature(cachedLayout_) : 0;
+        } else {
+            cachedLayout_ = {};
+            cachedLayoutValid_ = false;
+            cachedLayoutSig_ = 0;
         }
-        cachedLayoutSig_ = cachedLayoutValid_ ? ComputeShaderLayoutSignature(cachedLayout_) : 0;
         dirtyFlags_ &= ~kDirtyLayout;
     }
     return cachedLayoutValid_;
@@ -1990,26 +2008,34 @@ void FrontendDevice9::EnsureDrawStateSynced() {
         pendingSyncMask_ |= Synaptix::Renderer::kSyncTextures;
         const uint32_t oldMask = cachedFF_.boundTextureMask;
         uint32_t newMask = oldMask;
-        const uint8_t tmask = dirtyTextureMask_ ? dirtyTextureMask_ : 0xFFu;
-        for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
-            if ((tmask & (1u << s)) == 0) continue;
-            if (state_.textures[s] && state_.textures[s]->GetType() == D3DRTYPE_TEXTURE) {
-                cachedTextures_[s] = static_cast<FrontendTexture9*>(state_.textures[s])->BackingRaw();
-                if (s < kMaxTextureStages) newMask |= (1u << s);
+        unsigned long tmask = dirtyTextureMask_ ? dirtyTextureMask_ : 0xFFu;
+        unsigned long sIdx = 0;
+        while (_BitScanForward(&sIdx, tmask)) {
+            tmask &= (tmask - 1u);
+            if (state_.textures[sIdx]) {
+                // Stage F: FrontendTexture9 is the sole IDirect3DBaseTexture9 implementation (skip virtual GetType()).
+                cachedTextures_[sIdx] = static_cast<FrontendTexture9*>(state_.textures[sIdx])->BackingRaw();
+                if (sIdx < kMaxTextureStages) newMask |= (1u << sIdx);
             } else {
-                cachedTextures_[s] = nullptr;
-                if (s < kMaxTextureStages) newMask &= ~(1u << s);
+                cachedTextures_[sIdx] = nullptr;
+                if (sIdx < kMaxTextureStages) newMask &= ~(1u << sIdx);
             }
         }
         dirtyTextureMask_ = 0u;
         uint32_t maxSlot = 0;
-        for (uint32_t s = 0; s < kMaxSamplerSlots; ++s) {
+        if (newMask != 0u) {
+            unsigned long hiBit = 0;
+            _BitScanReverse(&hiBit, newMask);
+            maxSlot = static_cast<uint32_t>(hiBit) + 1u;
+        }
+        for (uint32_t s = kMaxTextureStages; s < kMaxSamplerSlots; ++s) {
             if (cachedTextures_[s]) maxSlot = s + 1u;
         }
         curMaxActiveTextureSlot_ = maxSlot;
         cachedFF_.boundTextureMask = newMask;
         if (newMask != oldMask) {
             ++ffPsVersion_;
+            crowdRenderStateDirty_ = true;
         }
     }
 
@@ -2116,7 +2142,20 @@ bool FrontendDevice9::ResolveMantaMaterial(ProgrammableDrawDesc& draw) {
     return true;
 }
 
+void FrontendDevice9::MaterializeDirectBonesToState() {
+    if (!crowdDirectBoneValid_) return;
+    if (crowdDirectBoneVecCount_ > 0u && crowdBoneRegsBuf_) {
+        const uint32_t vecs = (std::min)(crowdDirectBoneVecCount_, 156u);
+        std::memcpy(&state_.vsConstF[100u * 4u],
+                    crowdBoneRegsBuf_.get() + static_cast<size_t>(crowdDirectBoneOffset_) * 4u,
+                    static_cast<size_t>(vecs) * 16u);
+    }
+    crowdDirectBoneValid_ = false;
+    crowdDirectBoneConsumed_ = false;
+}
+
 const ProgrammableDrawDesc* FrontendDevice9::ResolveProgrammableDraw(ProgrammableDrawDesc& outDesc) {
+    if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
     const bool useManta = ResolveMantaMaterial(outDesc);
     if (useManta != mantaSlotsActive_) {
         pendingSyncMask_ |= kSyncTextures;
@@ -2282,14 +2321,20 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
                     const uint32_t baseVecCount = (baseLayoutPtr->count > 0u) ? (std::min)(static_cast<uint32_t>(baseLayoutPtr->count), 100u) : 1u;
                     crowdLastBaseVecCount_ = baseVecCount;
                     uint32_t baseOffset = 0u;
-                    if (lastCrowdBaseValid_ && lastCrowdBaseVer_ == baseVsConstVersion_ && lastCrowdBaseVs_ == instVs) {
+                    const bool baseUntouched =
+                        lastCrowdBaseValid_ && lastCrowdBaseVs_ == instVs &&
+                        (lastCrowdBaseVer_ == baseVsConstVersion_ ||
+                         (((dirtyBaseMaskLo_ & baseLayoutPtr->regMaskLo) == 0ull) &&
+                          ((dirtyBaseMaskHi_ & baseLayoutPtr->regMaskHi) == 0ull)));
+                    if (baseUntouched) {
                         baseOffset = lastCrowdBaseOffset_;
                     } else {
                         float packedBuf[100 * 4];
                         const float* srcBase = state_.vsConstF;
                         if (!baseLayoutPtr->isIdentity) {
                             for (uint32_t bi = 0; bi < baseVecCount; ++bi) {
-                                std::memcpy(&packedBuf[bi * 4u], &state_.vsConstF[static_cast<size_t>(baseLayoutPtr->regs[bi]) * 4u], 16u);
+                                _mm_storeu_ps(&packedBuf[bi * 4u],
+                                              _mm_loadu_ps(&state_.vsConstF[static_cast<size_t>(baseLayoutPtr->regs[bi]) * 4u]));
                             }
                             srcBase = packedBuf;
                         }
@@ -2321,6 +2366,8 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
                                 crowdBaseDedup_[emptyDSlot] = {crowdBaseDedupGen_, baseOffset, bh, static_cast<uint8_t>(baseVecCount)};
                             }
                         }
+                        dirtyBaseMaskLo_ = 0ull;
+                        dirtyBaseMaskHi_ = 0ull;
                         lastCrowdBaseValid_ = true;
                         lastCrowdBaseVer_ = baseVsConstVersion_;
                         lastCrowdBaseVs_ = instVs;
@@ -2328,7 +2375,18 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
                     }
 
                     uint32_t boneOffset = 0u;
-                    if (lastCrowdBoneValid_ && lastCrowdBoneVer_ == boneVsConstVersion_) {
+                    if (crowdDirectBoneValid_) {
+                        // Stage F: Direct-to-staging zero-copy bone upload already resides at crowdDirectBoneOffset_.
+                        boneOffset = crowdDirectBoneOffset_;
+                        if (!crowdDirectBoneConsumed_) {
+                            crowdDirectBoneConsumed_ = true;
+                            crowdBoneBytesThisFlush_ += static_cast<uint64_t>(crowdDirectBoneVecCount_) * 16u;
+                            ++crowdBoneUploadsThisFlush_;
+                        }
+                        lastCrowdBoneValid_ = true;
+                        lastCrowdBoneVer_ = boneVsConstVersion_;
+                        lastCrowdBoneOffset_ = boneOffset;
+                    } else if (lastCrowdBoneValid_ && lastCrowdBoneVer_ == boneVsConstVersion_) {
                         boneOffset = lastCrowdBoneOffset_;
                     } else {
                         boneOffset = static_cast<uint32_t>(crowdBoneRegsCount_ / 4u);
@@ -2343,49 +2401,79 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::DrawIndexedPrimitive(D3DPRIMITIVETYPE
 
                     if (cachedCrowdFfPsVer_ != ffPsVersion_) {
                         std::memset(&cachedCrowdFfPsKey_, 0, sizeof(cachedCrowdFfPsKey_));
-                        std::memcpy(cachedCrowdFfPsKey_.stages, cachedFF_.stages, sizeof(cachedCrowdFfPsKey_.stages));
+                        for (uint32_t s = 0; s < kMaxTextureStages; ++s) {
+                            if (cachedFF_.stages[s].colorOp == TextureOp::Disable) {
+                                cachedCrowdFfPsKey_.stages[s].colorOp = TextureOp::Disable;
+                                break;
+                            }
+                            cachedCrowdFfPsKey_.stages[s] = cachedFF_.stages[s];
+                        }
                         cachedCrowdFfPsKey_.boundTextureMask = cachedFF_.boundTextureMask;
                         cachedCrowdFfPsKey_.textureFactor = cachedFF_.textureFactor;
-                        cachedCrowdFfPsKey_.fogColor = cachedFF_.fogColor;
-                        cachedCrowdFfPsKey_.alphaFunc = cachedFF_.alphaFunc;
-                        cachedCrowdFfPsKey_.alphaRef = cachedFF_.alphaRef;
-                        cachedCrowdFfPsKey_.alphaTestEnabled = cachedFF_.alphaTestEnabled ? 1u : 0u;
-                        cachedCrowdFfPsKey_.specularEnabled = cachedFF_.specularEnabled ? 1u : 0u;
                         cachedCrowdFfPsKey_.fogEnabled = cachedFF_.fogEnabled ? 1u : 0u;
+                        cachedCrowdFfPsKey_.fogColor = cachedFF_.fogEnabled ? cachedFF_.fogColor : 0u;
+                        cachedCrowdFfPsKey_.alphaTestEnabled = cachedFF_.alphaTestEnabled ? 1u : 0u;
+                        cachedCrowdFfPsKey_.alphaFunc = cachedFF_.alphaTestEnabled ? cachedFF_.alphaFunc : CompareFunc::Always;
+                        cachedCrowdFfPsKey_.alphaRef = cachedFF_.alphaTestEnabled ? cachedFF_.alphaRef : 0u;
+                        cachedCrowdFfPsKey_.specularEnabled = cachedFF_.specularEnabled ? 1u : 0u;
                         cachedCrowdFfPsHash_ = HashBytesFnv1a64(14695981039346656037ull, &cachedCrowdFfPsKey_, sizeof(CrowdFfPsKey));
                         cachedCrowdFfPsVer_ = ffPsVersion_;
                     }
                     if (crowdRenderStateDirty_) {
                         uint64_t sh = 14695981039346656037ull;
-                        sh = HashBytesFnv1a64(sh, cachedSamplers_, sizeof(SamplerStateDesc) * 4u);
+                        for (uint32_t ti = 0; ti < 4u; ++ti) {
+                            if (cachedTextures_[ti]) {
+                                sh = HashBytesFnv1a64(sh, &cachedSamplers_[ti], sizeof(SamplerStateDesc));
+                            }
+                        }
                         sh = HashBytesFnv1a64(sh, &cachedRaster_, sizeof(RasterStateDesc));
-                        sh = HashBytesFnv1a64(sh, &cachedDepth_, sizeof(DepthStencilStateDesc));
-                        sh = HashBytesFnv1a64(sh, &cachedBlend_, sizeof(BlendStateDesc));
+                        DepthStencilStateDesc dKey = cachedDepth_;
+                        if (!dKey.stencilEnable) {
+                            dKey.stencilReadMask = 0; dKey.stencilWriteMask = 0; dKey.stencilRef = 0;
+                            dKey.stencilFail = StencilOp::Keep; dKey.stencilZFail = StencilOp::Keep;
+                            dKey.stencilPass = StencilOp::Keep; dKey.stencilFunc = CompareFunc::Always;
+                            dKey.twoSidedStencil = false;
+                            dKey.ccwStencilFail = StencilOp::Keep; dKey.ccwStencilZFail = StencilOp::Keep;
+                            dKey.ccwStencilPass = StencilOp::Keep; dKey.ccwStencilFunc = CompareFunc::Always;
+                        }
+                        sh = HashBytesFnv1a64(sh, &dKey, sizeof(DepthStencilStateDesc));
+                        BlendStateDesc bKey = cachedBlend_;
+                        if (!bKey.blendEnable) {
+                            bKey.srcBlend = BlendFactor::One; bKey.destBlend = BlendFactor::Zero;
+                            bKey.blendOp = BlendOp::Add; bKey.separateAlphaBlend = false;
+                            bKey.srcBlendAlpha = BlendFactor::One; bKey.destBlendAlpha = BlendFactor::Zero;
+                            bKey.blendOpAlpha = BlendOp::Add; bKey.blendFactorArgb = 0u;
+                        }
+                        sh = HashBytesFnv1a64(sh, &bKey, sizeof(BlendStateDesc));
                         sh = HashBytesFnv1a64(sh, &cachedViewport_, sizeof(ViewportDesc));
-                        sh = HashBytesFnv1a64(sh, &cachedScissor_, sizeof(Rect));
+                        if (cachedRaster_.scissorEnable) {
+                            sh = HashBytesFnv1a64(sh, &cachedScissor_, sizeof(Rect));
+                        }
                         cachedCrowdStateHash_ = sh;
                         crowdRenderStateDirty_ = false;
                     }
                     const uint64_t ffHash = cachedCrowdFfPsHash_;
                     const uint64_t stateHash = cachedCrowdStateHash_;
 
-                    uint64_t h = 14695981039346656037ull;
-                    auto mix = [&h](uint64_t v) { h ^= v; h *= 1099511628211ull; };
-                    mix(reinterpret_cast<uintptr_t>(instVs));
-                    mix(cachedLayoutSig_);
-                    mix(reinterpret_cast<uintptr_t>(vbRaw));
-                    mix(state_.streams[0].offsetInBytes);
-                    mix(state_.streams[0].stride);
-                    mix(reinterpret_cast<uintptr_t>(ibRaw));
-                    mix(static_cast<uint64_t>(BaseVertexIndex));
-                    mix(startIndex);
-                    mix(primCount);
-                    mix(ffHash);
-                    mix(stateHash);
-                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[0]));
-                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[1]));
-                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[2]));
-                    mix(reinterpret_cast<uintptr_t>(cachedTextures_[3]));
+                    // Stage F: 2-lane bucket key hash to break 15-step serial imul chain.
+                    uint64_t h0 = 14695981039346656037ull;
+                    uint64_t h1 = 0x9E3779B97F4A7C15ull;
+                    auto mix0 = [&h0](uint64_t v) { h0 ^= v; h0 *= 1099511628211ull; };
+                    auto mix1 = [&h1](uint64_t v) { h1 ^= v; h1 *= 1099511628211ull; };
+                    mix0(reinterpret_cast<uintptr_t>(instVs));
+                    mix1(cachedLayoutSig_);
+                    mix0(reinterpret_cast<uintptr_t>(vbRaw));
+                    mix1((static_cast<uint64_t>(state_.streams[0].offsetInBytes) << 32) | state_.streams[0].stride);
+                    mix0(reinterpret_cast<uintptr_t>(ibRaw));
+                    mix1((static_cast<uint64_t>(static_cast<uint32_t>(BaseVertexIndex)) << 32) | startIndex);
+                    mix0(primCount);
+                    mix1(ffHash);
+                    mix0(stateHash);
+                    mix1(reinterpret_cast<uintptr_t>(cachedTextures_[0]));
+                    mix0(reinterpret_cast<uintptr_t>(cachedTextures_[1]));
+                    mix1(reinterpret_cast<uintptr_t>(cachedTextures_[2]));
+                    mix0(reinterpret_cast<uintptr_t>(cachedTextures_[3]));
+                    const uint64_t h = h0 ^ (h1 * 0x9E3779B97F4A7C15ull);
 
                     uint32_t matchedIdx = UINT32_MAX;
                     uint32_t emptySlot = UINT32_MAX;
@@ -2707,14 +2795,40 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetVertexShaderConstantF(UINT StartRe
             activeBoneEndReg_ = (std::max)(activeBoneEndReg_, endReg);
         }
     }
-    if (crowdPassActive_ && StartRegister >= 100u) {
+    if (crowdPassActive_ && StartRegister == 100u && Vector4fCount > 0u) {
+        // Stage F: Write bone constants directly into crowdBoneRegsBuf_ (eliminates 1,048 KB/frame double-copy).
+        if (crowdDirectBoneValid_ && !crowdDirectBoneConsumed_) {
+            crowdBoneRegsCount_ = static_cast<size_t>(crowdDirectBoneOffset_) * 4u;
+        }
+        const size_t floatCount = static_cast<size_t>(Vector4fCount) * 4u;
+        EnsureCrowdBoneRegsCapacity(crowdBoneRegsCount_ + floatCount);
+        crowdDirectBoneOffset_ = static_cast<uint32_t>(crowdBoneRegsCount_ / 4u);
+        crowdDirectBoneVecCount_ = Vector4fCount;
+        WriteShaderConstFNoDiff(crowdBoneRegsBuf_.get() + crowdBoneRegsCount_, pConstantData, static_cast<uint32_t>(floatCount), progVsConstVersion_);
+        crowdBoneRegsCount_ += floatCount;
+        crowdDirectBoneValid_ = true;
+        crowdDirectBoneConsumed_ = false;
+        ++boneVsConstVersion_;
+    } else if (crowdPassActive_ && StartRegister > 100u) {
+        if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
         WriteShaderConstFNoDiff(&state_.vsConstF[StartRegister * 4], pConstantData, Vector4fCount * 4u, progVsConstVersion_);
         ++boneVsConstVersion_;
     } else {
+        if (crowdDirectBoneValid_ && endReg > 100u) MaterializeDirectBonesToState();
         const bool changed = UpdateShaderConstF(&state_.vsConstF[StartRegister * 4], pConstantData, Vector4fCount * 4u, progVsConstVersion_);
         if (changed) {
             if (StartRegister < 100u) {
                 ++baseVsConstVersion_;
+                const uint32_t loEnd = (std::min)(endReg, 100u);
+                if (StartRegister < 64u) {
+                    const uint32_t cLo = (std::min)(loEnd, 64u) - StartRegister;
+                    dirtyBaseMaskLo_ |= ((cLo >= 64u) ? ~0ull : ((1ull << cLo) - 1ull)) << StartRegister;
+                }
+                if (loEnd > 64u) {
+                    const uint32_t sHi = (StartRegister > 64u) ? (StartRegister - 64u) : 0u;
+                    const uint32_t cHi = (loEnd - 64u) - sHi;
+                    dirtyBaseMaskHi_ |= ((cHi >= 64u) ? ~0ull : ((1ull << cHi) - 1ull)) << sHi;
+                }
             }
             if (endReg > 100u) {
                 ++boneVsConstVersion_;
@@ -2725,6 +2839,7 @@ HRESULT STDMETHODCALLTYPE FrontendDevice9::SetVertexShaderConstantF(UINT StartRe
 }
 HRESULT STDMETHODCALLTYPE FrontendDevice9::GetVertexShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) {
     if (!pConstantData || StartRegister + Vector4fCount > 256) return D3DERR_INVALIDCALL;
+    if (crowdDirectBoneValid_ && StartRegister + Vector4fCount > 100u) MaterializeDirectBonesToState();
     std::memcpy(pConstantData, &state_.vsConstF[StartRegister * 4], Vector4fCount * 4 * sizeof(float));
     return D3D_OK;
 }
@@ -3116,6 +3231,7 @@ void FrontendDevice9::ReleaseCrowdBucketsWithoutDraw() {
 }
 
 void FrontendDevice9::BeginCrowdPass() {
+    if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
     if (crowdBucketCount_ > 0u) {
         FlushCrowdPass();
     }
@@ -3124,6 +3240,10 @@ void FrontendDevice9::BeginCrowdPass() {
     lastCrowdBaseValid_ = false;
     lastCrowdBaseVs_ = nullptr;
     lastCrowdBoneValid_ = false;
+    dirtyBaseMaskLo_ = ~0ull;
+    dirtyBaseMaskHi_ = 0xFFFFFFFFFull;
+    crowdDirectBoneValid_ = false;
+    crowdDirectBoneConsumed_ = false;
     if (++crowdBaseDedupGen_ == 0u) {
         std::memset(crowdBaseDedup_, 0, sizeof(crowdBaseDedup_));
         crowdBaseDedupGen_ = 1u;
@@ -3143,6 +3263,7 @@ void FrontendDevice9::BeginCrowdPass() {
 }
 
 void FrontendDevice9::EndCrowdPass() {
+    if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
     if (crowdBucketCount_ > 0u) {
         FlushCrowdPass();
     }
@@ -3152,6 +3273,7 @@ void FrontendDevice9::EndCrowdPass() {
 }
 
 void FrontendDevice9::FlushCrowdPass() {
+    if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
     if (crowdBucketCount_ == 0u) return;
     if (!tracker_ || !tracker_->backend) {
         ReleaseCrowdBucketsWithoutDraw();

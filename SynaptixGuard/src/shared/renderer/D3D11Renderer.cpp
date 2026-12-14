@@ -2190,6 +2190,10 @@ ID3D11Buffer* D3D11Renderer::UploadProgVsPooled(const float* data, uint32_t vecC
 
 bool D3D11Renderer::HasRtvSrvHazard(GpuTexture* const* textures, uint32_t slotCount) const {
     if (!textures || slotCount == 0 || currentRtCount_ == 0) return false;
+    // Stage F: Flip-model defaultBackBuffer_ has no DXGI_USAGE_SHADER_INPUT and can never be bound as an SRV.
+    if (currentRtCount_ == 1u && currentRts_[0] == defaultBackBuffer_ && !sceneScaleActive_) {
+        return false;
+    }
     const uint32_t n = (std::min)(slotCount, kMaxSamplerSlots);
     for (uint32_t i = 0; i < n; ++i) {
         GpuTexture* t = textures[i];
@@ -5196,6 +5200,7 @@ void D3D11Renderer::EndCrowdFlush() {
     if (context_) {
         ID3D11ShaderResourceView* nullSrvs[2] = {nullptr, nullptr};
         context_->VSSetShaderResources(0, 2, nullSrvs);
+        context_->Flush(); // Stage F: Kick crowd pass to iGPU before eff2/UI CPU work (CPU-GPU overlap)
     }
     NotifyRenderTargetsDrawn(nullptr, 0u, BlendStateDesc{}, nullptr);
 }
