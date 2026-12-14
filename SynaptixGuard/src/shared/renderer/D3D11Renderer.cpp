@@ -438,8 +438,18 @@ bool D3D11Renderer::InitializeDeviceAndSwapChain(const RendererInitParams& param
     }
     activeProgVsCB_ = progVsCbPool_[0].buffer.Get();
     progVsCbUseSeq_ = 0;
-    if (supportsCbOffsetting_ && !createDynamicCb(kProgVsRingBytes, progVsRingCB_)) {
-        progVsRingCB_.Reset();
+    progVsRingBytes_ = 0;
+    if (supportsCbOffsetting_) {
+        static constexpr uint32_t kRingSizes[] = { kProgVsRingBytes, 8u * 1024u * 1024u, 4u * 1024u * 1024u };
+        for (uint32_t tryBytes : kRingSizes) {
+            if (createDynamicCb(tryBytes, progVsRingCB_)) {
+                progVsRingBytes_ = tryBytes;
+                break;
+            }
+        }
+        if (progVsRingBytes_ == 0) {
+            progVsRingCB_.Reset();
+        }
     }
     if (!createDynamicCb(16u, progClipCBuffer_) ||
         !createDynamicCb(224u * 16u, progPsCBuffer_)) {
@@ -638,6 +648,10 @@ void D3D11Renderer::PrewarmCommonShaders() {
     fixedFunction_.PrewarmCommonPermutations();
 }
 
+namespace {
+void ResetCmdRingEnqueueCaches();
+}
+
 bool D3D11Renderer::SetCommandRingEnabled(bool enabled) {
     if (commandRingEnabled_ == enabled) return true;
     if (enabled) {
@@ -646,10 +660,12 @@ bool D3D11Renderer::SetCommandRingEnabled(bool enabled) {
             return false;
         }
         commandRingEnabled_ = true;
+        ResetCmdRingEnqueueCaches();
         return true;
     } else {
         commandRing_.Stop();
         commandRingEnabled_ = false;
+        ResetCmdRingEnqueueCaches();
         contextOwnerTid_ = GetCurrentThreadId();
         return true;
     }
@@ -658,6 +674,7 @@ bool D3D11Renderer::SetCommandRingEnabled(bool enabled) {
 void D3D11Renderer::DrainCommandRing() {
     if (!commandRingEnabled_) return;
     commandRing_.Drain();
+    ResetCmdRingEnqueueCaches();
     contextOwnerTid_ = GetCurrentThreadId();
 }
 
@@ -2058,7 +2075,8 @@ ID3D11Buffer* D3D11Renderer::UploadProgVsSlice(const float* data, uint32_t vecCo
 
     const uint32_t alignedBytes = (copyBytes + 255u) & ~255u;
     D3D11_MAP mapType = D3D11_MAP_WRITE_NO_OVERWRITE;
-    if (progVsRingOffset_ + alignedBytes > kProgVsRingBytes) {
+    const uint32_t ringCap = progVsRingBytes_ > 0u ? progVsRingBytes_ : kProgVsRingBytes;
+    if (progVsRingOffset_ + alignedBytes > ringCap) {
         mapType = D3D11_MAP_WRITE_DISCARD;
         progVsRingOffset_ = 0;
         for (auto& e : progVsRingCache_) e = {};
@@ -2379,7 +2397,9 @@ struct CmdDrawCommonPayload {
     PrimitiveType primType;
     uint8_t indexIs32Bit;
     uint8_t hasProg;
-    uint8_t pad0;
+    uint8_t hasFfState; // 0=reuse, 1=full FixedFunctionState, 2=compact PS-only
+    uint8_t hasVsConst;
+    uint8_t reservedPad;
     int32_t baseVertexIndex;
     uint32_t startVertexOrIndex;
     uint32_t minVertexIndex;
@@ -2404,7 +2424,6 @@ struct CmdDrawCommonPayload {
     RasterStateDesc raster;
     DepthStencilStateDesc depthStencil;
     BlendStateDesc blend;
-    FixedFunctionState ffState;
     ViewportDesc viewport;
     Rect scissor;
     GpuVertexShader* progVs;
@@ -2417,9 +2436,60 @@ struct CmdDrawCommonPayload {
     uint32_t indexDataBytes;
 };
 
+struct CmdFfPsOnlyPayload {
+    TextureStageStateDesc stages[kMaxTextureStages];
+    uint32_t boundTextureMask;
+    uint32_t textureFactor;
+    uint32_t fogColor;
+    CompareFunc alphaFunc;
+    uint8_t alphaRef;
+    uint8_t alphaTestEnabled;
+    uint8_t specularEnabled;
+    uint8_t fogEnabled;
+};
+
+constexpr uint32_t kKeptRefSetCap = 4096u;
+const void* g_keptRefSet[kKeptRefSetCap]{};
+bool g_enqHasLastFfFull = false;
+bool g_enqHasLastFfPs = false;
+uint64_t g_enqLastFfVsVer = 0;
+uint64_t g_enqLastFfPsVer = 0;
+uint64_t g_enqLastFfWorldVer = 0;
+bool g_enqHasLastProgVs = false;
+uint64_t g_enqLastProgVsVer = 0;
+uint32_t g_enqLastProgVsVecs = 0;
+
+void ResetCmdRingEnqueueCaches() {
+    std::memset(g_keptRefSet, 0, sizeof(g_keptRefSet));
+    g_enqHasLastFfFull = false;
+    g_enqHasLastFfPs = false;
+    g_enqLastFfVsVer = 0;
+    g_enqLastFfPsVer = 0;
+    g_enqLastFfWorldVer = 0;
+    g_enqHasLastProgVs = false;
+    g_enqLastProgVsVer = 0;
+    g_enqLastProgVsVecs = 0;
+}
+
+inline bool TryMarkKeptRef(const void* ptr) {
+    const uintptr_t p = reinterpret_cast<uintptr_t>(ptr);
+    const uint32_t h = (static_cast<uint32_t>(p >> 4u) * 2654435761u) & (kKeptRefSetCap - 1u);
+    for (uint32_t i = 0; i < 8u; ++i) {
+        const uint32_t slot = (h + i) & (kKeptRefSetCap - 1u);
+        if (g_keptRefSet[slot] == ptr) return false; // Already kept in this frame buffer
+        if (g_keptRefSet[slot] == nullptr) {
+            g_keptRefSet[slot] = ptr;
+            return true;
+        }
+    }
+    return true;
+}
+
 template <typename T>
 void KeepRawPtrRef(D3D11CommandRing& ring, T* ptr) {
-    if (ptr && !ptr->weak_from_this().expired()) {
+    if (!ptr) return;
+    if (!TryMarkKeptRef(ptr)) return;
+    if (!ptr->weak_from_this().expired()) {
         ring.KeepRef(ptr->shared_from_this());
     }
 }
@@ -2473,16 +2543,36 @@ void EnqueueDrawCommand(D3D11CommandRing& ring,
     const uint32_t psVecs = (hasProg && progPs && programmable->psConstants)
                                 ? (std::min)(programmable->psConstVecCount, 224u)
                                 : 0u;
-    const uint32_t vsConstBytes = vsVecs * 16u;
+    uint8_t ffMode = 0u;
+    if (!progVs) {
+        const bool needFull = !g_enqHasLastFfFull ||
+                              ffVsVersion == 0 || ffPsVersion == 0 || ffWorldVersion == 0 ||
+                              ffVsVersion != g_enqLastFfVsVer ||
+                              ffPsVersion != g_enqLastFfPsVer ||
+                              ffWorldVersion != g_enqLastFfWorldVer;
+        ffMode = needFull ? 1u : 0u;
+    } else if (!progPs) {
+        const bool needPsOnly = !g_enqHasLastFfPs || ffPsVersion == 0 || ffPsVersion != g_enqLastFfPsVer;
+        ffMode = needPsOnly ? 2u : 0u;
+    }
+    const uint32_t ffStateBytes = (ffMode == 1u)
+                                      ? static_cast<uint32_t>(sizeof(FixedFunctionState))
+                                      : ((ffMode == 2u) ? static_cast<uint32_t>(sizeof(CmdFfPsOnlyPayload)) : 0u);
+    const uint64_t progVsVer = programmable ? programmable->vsConstVersion : 0u;
+    const bool needVsConst = (vsVecs > 0u) && (!g_enqHasLastProgVs || progVsVer == 0u ||
+                             progVsVer != g_enqLastProgVsVer || vsVecs > g_enqLastProgVsVecs);
+    const uint32_t vsConstBytes = needVsConst ? (vsVecs * 16u) : 0u;
     const uint32_t psConstBytes = psVecs * 16u;
     const uint32_t totalBytes = static_cast<uint32_t>(
-        sizeof(CmdDrawCommonPayload) + vsConstBytes + psConstBytes + vertexDataBytes + indexDataBytes);
+        sizeof(CmdDrawCommonPayload) + ffStateBytes + vsConstBytes + psConstBytes + vertexDataBytes + indexDataBytes);
 
     auto* cmd = static_cast<CmdDrawCommonPayload*>(ring.AllocateCommand(totalBytes, op));
     cmd->primType = primType;
     cmd->indexIs32Bit = indexIs32Bit ? 1u : 0u;
     cmd->hasProg = hasProg ? 1u : 0u;
-    cmd->pad0 = 0;
+    cmd->hasFfState = ffMode;
+    cmd->hasVsConst = needVsConst ? 1u : 0u;
+    cmd->reservedPad = 0u;
     cmd->baseVertexIndex = baseVertexIndex;
     cmd->startVertexOrIndex = startVertexOrIndex;
     cmd->minVertexIndex = minVertexIndex;
@@ -2510,15 +2600,18 @@ void EnqueueDrawCommand(D3D11CommandRing& ring,
     }
     cmd->indexBuffer = indexBuffer;
     KeepRawPtrRef(ring, indexBuffer);
-    for (uint32_t i = 0; i < kMaxSamplerSlots; ++i) {
-        cmd->textures[i] = (i < clampedTex && textures) ? textures[i] : nullptr;
-        cmd->samplers[i] = (i < clampedTex && samplers) ? samplers[i] : SamplerStateDesc{};
+    const uint32_t copyTexSlots = (syncMask == kSyncAll) ? clampedTex : (std::min)(clampedTex, maxActiveTextureSlot);
+    for (uint32_t i = 0; i < copyTexSlots; ++i) {
+        cmd->textures[i] = textures ? textures[i] : nullptr;
+        cmd->samplers[i] = samplers ? samplers[i] : SamplerStateDesc{};
         KeepRawPtrRef(ring, cmd->textures[i]);
+    }
+    for (uint32_t i = copyTexSlots; i < kMaxSamplerSlots; ++i) {
+        cmd->textures[i] = nullptr;
     }
     cmd->raster = raster;
     cmd->depthStencil = depthStencil;
     cmd->blend = blend;
-    cmd->ffState = ffState;
     cmd->viewport = viewport;
     cmd->scissor = scissor;
     cmd->progVs = progVs;
@@ -2533,9 +2626,36 @@ void EnqueueDrawCommand(D3D11CommandRing& ring,
     cmd->indexDataBytes = indexDataBytes;
 
     uint8_t* tail = reinterpret_cast<uint8_t*>(cmd) + sizeof(CmdDrawCommonPayload);
+    if (ffMode == 1u) {
+        std::memcpy(tail, &ffState, sizeof(FixedFunctionState));
+        tail += sizeof(FixedFunctionState);
+        g_enqHasLastFfFull = true;
+        g_enqHasLastFfPs = true;
+        g_enqLastFfVsVer = ffVsVersion;
+        g_enqLastFfPsVer = ffPsVersion;
+        g_enqLastFfWorldVer = ffWorldVersion;
+    } else if (ffMode == 2u) {
+        CmdFfPsOnlyPayload psOnly{};
+        std::memcpy(psOnly.stages, ffState.stages, sizeof(psOnly.stages));
+        psOnly.boundTextureMask = ffState.boundTextureMask;
+        psOnly.textureFactor = ffState.textureFactor;
+        psOnly.fogColor = ffState.fogColor;
+        psOnly.alphaFunc = ffState.alphaFunc;
+        psOnly.alphaRef = ffState.alphaRef;
+        psOnly.alphaTestEnabled = ffState.alphaTestEnabled ? 1u : 0u;
+        psOnly.specularEnabled = ffState.specularEnabled ? 1u : 0u;
+        psOnly.fogEnabled = ffState.fogEnabled ? 1u : 0u;
+        std::memcpy(tail, &psOnly, sizeof(CmdFfPsOnlyPayload));
+        tail += sizeof(CmdFfPsOnlyPayload);
+        g_enqHasLastFfPs = true;
+        g_enqLastFfPsVer = ffPsVersion;
+    }
     if (vsConstBytes > 0) {
         std::memcpy(tail, programmable->vsConstants, vsConstBytes);
         tail += vsConstBytes;
+        g_enqHasLastProgVs = true;
+        g_enqLastProgVsVer = progVsVer;
+        g_enqLastProgVsVecs = vsVecs;
     }
     if (psConstBytes > 0) {
         std::memcpy(tail, programmable->psConstants, psConstBytes);
@@ -4071,6 +4191,7 @@ long D3D11Renderer::Present(uint32_t syncInterval) {
         auto* cmd = static_cast<Cmd*>(commandRing_.AllocateCommand(sizeof(Cmd), RenderCmdOp::Present));
         cmd->syncInterval = syncInterval;
         commandRing_.SubmitAndFlip();
+        ResetCmdRingEnqueueCaches();
         crowdBoneLogicalCursor_ = 0;
         return deviceLost_ ? static_cast<long>(DXGI_ERROR_DEVICE_REMOVED) : diag_.lastHresult;
     }
@@ -4409,6 +4530,9 @@ void D3D11Renderer::ExecuteCommandRingBuffer(void* userCtx, const D3D11CommandRi
 
 void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& buf) {
     contextOwnerTid_ = GetCurrentThreadId();
+    FixedFunctionState lastCmdFfState{};
+    alignas(16) float lastCmdVsConst[256u * 4u]{};
+    bool hasLastCmdVsConst = false;
     const uint8_t* ptr = buf.stream.data();
     const uint8_t* end = ptr + buf.stream.size();
     while (ptr + sizeof(RenderCmdHeader) <= end) {
@@ -4452,10 +4576,35 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
         case RenderCmdOp::DrawIndexedPrimitiveUP: {
             const auto* cmd = reinterpret_cast<const CmdDrawCommonPayload*>(ptr);
             const uint8_t* tail = ptr + sizeof(CmdDrawCommonPayload);
-            const uint32_t vsConstBytes = cmd->vsConstVecCount * 16u;
+            if (cmd->hasFfState == 1u) {
+                std::memcpy(&lastCmdFfState, tail, sizeof(FixedFunctionState));
+                tail += sizeof(FixedFunctionState);
+            } else if (cmd->hasFfState == 2u) {
+                CmdFfPsOnlyPayload psOnly{};
+                std::memcpy(&psOnly, tail, sizeof(CmdFfPsOnlyPayload));
+                tail += sizeof(CmdFfPsOnlyPayload);
+                std::memcpy(lastCmdFfState.stages, psOnly.stages, sizeof(lastCmdFfState.stages));
+                lastCmdFfState.boundTextureMask = psOnly.boundTextureMask;
+                lastCmdFfState.textureFactor = psOnly.textureFactor;
+                lastCmdFfState.fogColor = psOnly.fogColor;
+                lastCmdFfState.alphaFunc = psOnly.alphaFunc;
+                lastCmdFfState.alphaRef = psOnly.alphaRef;
+                lastCmdFfState.alphaTestEnabled = (psOnly.alphaTestEnabled != 0u);
+                lastCmdFfState.specularEnabled = (psOnly.specularEnabled != 0u);
+                lastCmdFfState.fogEnabled = (psOnly.fogEnabled != 0u);
+            }
+            const FixedFunctionState& drawFfState = lastCmdFfState;
+            const uint32_t vsConstBytes = cmd->hasVsConst ? (cmd->vsConstVecCount * 16u) : 0u;
             const uint32_t psConstBytes = cmd->psConstVecCount * 16u;
-            const float* vsConsts = vsConstBytes > 0 ? reinterpret_cast<const float*>(tail) : nullptr;
-            tail += vsConstBytes;
+            const float* vsConsts = nullptr;
+            if (vsConstBytes > 0u) {
+                vsConsts = reinterpret_cast<const float*>(tail);
+                std::memcpy(lastCmdVsConst, tail, vsConstBytes);
+                hasLastCmdVsConst = true;
+                tail += vsConstBytes;
+            } else if (cmd->vsConstVecCount > 0u && hasLastCmdVsConst) {
+                vsConsts = lastCmdVsConst;
+            }
             const float* psConsts = psConstBytes > 0 ? reinterpret_cast<const float*>(tail) : nullptr;
             tail += psConstBytes;
             const void* vData = cmd->vertexDataBytes > 0 ? tail : nullptr;
@@ -4479,7 +4628,7 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
                 DrawPrimitiveImmediate(cmd->primType, cmd->startVertexOrIndex, cmd->primCount, cmd->layout,
                                        cmd->streams, cmd->strides, cmd->offsets, cmd->streamCount,
                                        cmd->textures, cmd->samplers, cmd->textureSlotCount,
-                                       cmd->raster, cmd->depthStencil, cmd->blend, cmd->ffState,
+                                       cmd->raster, cmd->depthStencil, cmd->blend, drawFfState,
                                        cmd->viewport, cmd->scissor, pProg,
                                        cmd->ffVsVersion, cmd->ffPsVersion, cmd->ffWorldVersion,
                                        cmd->syncMask, cmd->maxActiveTextureSlot, cmd->maxActiveStream);
@@ -4489,13 +4638,13 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
                                               cmd->offsets, cmd->streamCount, cmd->indexBuffer,
                                               cmd->indexIs32Bit != 0, cmd->textures, cmd->samplers,
                                               cmd->textureSlotCount, cmd->raster, cmd->depthStencil,
-                                              cmd->blend, cmd->ffState, cmd->viewport, cmd->scissor, pProg,
+                                              cmd->blend, drawFfState, cmd->viewport, cmd->scissor, pProg,
                                               cmd->ffVsVersion, cmd->ffPsVersion, cmd->ffWorldVersion,
                                               cmd->syncMask, cmd->maxActiveTextureSlot, cmd->maxActiveStream);
             } else if (hdr->op == RenderCmdOp::DrawPrimitiveUP) {
                 DrawPrimitiveUPImmediate(cmd->primType, cmd->primCount, vData, cmd->vertexStride,
                                          cmd->layout, cmd->textures, cmd->samplers, cmd->textureSlotCount,
-                                         cmd->raster, cmd->depthStencil, cmd->blend, cmd->ffState,
+                                         cmd->raster, cmd->depthStencil, cmd->blend, drawFfState,
                                          cmd->viewport, cmd->scissor, pProg,
                                          cmd->ffVsVersion, cmd->ffPsVersion, cmd->ffWorldVersion,
                                          cmd->syncMask, cmd->maxActiveTextureSlot);
@@ -4504,7 +4653,7 @@ void D3D11Renderer::ExecuteCommandBuffer(const D3D11CommandRing::FrameBuffer& bu
                                                 cmd->primCount, iData, cmd->indexIs32Bit != 0, vData,
                                                 cmd->vertexStride, cmd->layout, cmd->textures, cmd->samplers,
                                                 cmd->textureSlotCount, cmd->raster, cmd->depthStencil,
-                                                cmd->blend, cmd->ffState, cmd->viewport, cmd->scissor, pProg,
+                                                cmd->blend, drawFfState, cmd->viewport, cmd->scissor, pProg,
                                                 cmd->ffVsVersion, cmd->ffPsVersion, cmd->ffWorldVersion,
                                                 cmd->syncMask, cmd->maxActiveTextureSlot);
             }

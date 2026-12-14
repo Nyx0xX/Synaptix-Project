@@ -765,6 +765,8 @@ void D3D11FixedFunction::Shutdown() {
     hasLastPsLookup_ = false;
     lastPsLookupVersion_ = 0;
     lastPsLookupTexMask_ = 0;
+    for (auto& slot : psLookupCache_) slot = {};
+    psLookupCacheNext_ = 0;
     lastPsUsedUber_ = false;
     lastPsTexFactorArgb_ = 0;
     lastPsFogColorArgb_ = 0;
@@ -1456,6 +1458,9 @@ const D3D11FixedFunction::CompiledPS* D3D11FixedFunction::GetOrCreatePS(const Fi
 
     auto& targetBucket = psCache_[hash];
     targetBucket.push_back(std::move(entry));
+    // Vector reallocation can move existing CompiledPS elements; clear fast-lookup pointers safely.
+    for (auto& slot : psLookupCache_) slot = {};
+    psLookupCacheNext_ = 0;
     lastPsKey_ = key;
     lastPsLookupPtr_ = &targetBucket.back();
     hasLastPsLookup_ = true;
@@ -1860,12 +1865,23 @@ bool D3D11FixedFunction::PreparePixelOnly(ID3D11DeviceContext* ctx,
                                           uint64_t psVersion) {
     if (!ctx || !uberPS_.shader || !psCBuffer_) return false;
     const CompiledPS* ps = nullptr;
-    if (hasLastPsLookup_ && lastPsLookupPtr_ && psVersion != 0 &&
-        psVersion == lastPsLookupVersion_ && boundTextureMask == lastPsLookupTexMask_) {
-        ps = lastPsLookupPtr_;
-    } else {
+    if (psVersion != 0) {
+        for (uint32_t i = 0; i < kPsLookupCacheSize; ++i) {
+            const PsLookupCacheSlot& s = psLookupCache_[i];
+            if (s.ptr && s.version == psVersion && s.texMask == boundTextureMask) {
+                ps = s.ptr;
+                break;
+            }
+        }
+    }
+    if (!ps) {
         ps = GetOrCreatePS(state, boundTextureMask);
-        if (ps && !ps->isUber) {
+        if (ps && !ps->isUber && psVersion != 0) {
+            PsLookupCacheSlot& dst = psLookupCache_[psLookupCacheNext_ & (kPsLookupCacheSize - 1u)];
+            dst.version = psVersion;
+            dst.texMask = boundTextureMask;
+            dst.ptr = ps;
+            ++psLookupCacheNext_;
             lastPsLookupVersion_ = psVersion;
             lastPsLookupTexMask_ = boundTextureMask;
         } else {

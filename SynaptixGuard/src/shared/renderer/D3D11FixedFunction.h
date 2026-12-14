@@ -256,6 +256,14 @@ private:
     bool hasLastPsLookup_ = false;
     uint64_t lastPsLookupVersion_ = 0;
     uint32_t lastPsLookupTexMask_ = 0;
+    struct PsLookupCacheSlot {
+        uint64_t version = 0;
+        uint32_t texMask = 0;
+        const CompiledPS* ptr = nullptr;
+    };
+    static constexpr uint32_t kPsLookupCacheSize = 4u;
+    PsLookupCacheSlot psLookupCache_[kPsLookupCacheSize]{};
+    uint32_t psLookupCacheNext_ = 0;
     bool lastPsUsedUber_ = false;
     uint32_t lastPsTexFactorArgb_ = 0;
     uint32_t lastPsFogColorArgb_ = 0;

@@ -385,6 +385,9 @@ VisCheckCacheEntry g_visCheckCache[kVisCheckCacheCap]{};
 bool g_f9ProfilerLock = false;
 uint64_t g_diagVisCacheHits = 0;
 uint32_t g_diagActor1117Seen = 0;
+uint32_t g_diagActor146Mask = 0;
+uint64_t g_diagMatA5Hits = 0;
+constexpr float kDistSq12m = 120.0f * 120.0f;
 
 float g_cameraWorldPos[3]{};
 bool g_cameraPosValid = false;
@@ -1263,6 +1266,7 @@ int __fastcall hkUploadSubmeshBones(uint32_t* self, void*, int a2, int a3, int a
     alignas(16) float batch[39u * 16u];
     const auto* matA4 = reinterpret_cast<const float*>(static_cast<uintptr_t>(a4));
     const auto* matA5 = a5 ? reinterpret_cast<const float*>(static_cast<uintptr_t>(a5)) : nullptr;
+    if (matA5 && g_profileCaptureActive) ++g_diagMatA5Hits;
 
     if (boneCount > 0u) {
         if (!alreadyValidated && !SafeRead::Readable(v8 + 646u, static_cast<size_t>(boneCount) * 64u)) {
@@ -1353,7 +1357,14 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
                 const bool has10000 = fnHasFlag && (fnHasFlag(actor, 0x10000) != 0);
                 if (has10000) {
                     float distSq = 0.0f;
-                    const bool hasDist = ComputeActorDistSqValidated(actor, distSq);
+                    bool stage1Frustum = true;
+                    const bool hasDist = LookupStage1Actor(actor, distSq, stage1Frustum)
+                                             ? g_localPosValid
+                                             : ComputeActorDistSqValidated(actor, distSq);
+                    if (g_profileCaptureActive) {
+                        const uint32_t t146 = static_cast<uint32_t>(reinterpret_cast<const int32_t*>(actor)[146]);
+                        g_diagActor146Mask |= (t146 < 31u) ? (1u << t146) : (1u << 31u);
+                    }
                     const bool isNear35m = hasDist && distSq <= kDistSq35m;
                     const bool wasRendered = WasRenderedLastFrame(actor);
                     const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
@@ -1384,9 +1395,12 @@ int __fastcall hkUpdateActorVisual(void* self, void*, char* actor) {
                                    SafeRead::Readable(pAddr + 1117u * 4u, 4u) &&
                                    reinterpret_cast<const uint32_t*>(actor)[1117] != 0u) {
                             g_diagActor1117Seen = 1u;
-                            // Mass-war 30Hz staggered skeletal eval strictly for distant (>14m) PLAYER bots
-                            // (actor[1117] != 0 guarantees per-player bone buffer; monsters like Young Flym stay 60Hz).
-                            if ((phase & 1u) != 0u) {
+                            // Mass-war tiered skeletal eval strictly for distant PLAYER bots
+                            // (actor[1117] != 0 guarantees per-player bone buffer; monsters like Young Flym stay 60Hz):
+                            // >28m: 20Hz (phase % 3 != 0), 14-28m: 30Hz (phase & 1 != 0).
+                            if (distSq > kDistSq28m) {
+                                if ((phase % 3u) != 0u) mode = 2u;
+                            } else if ((phase & 1u) != 0u) {
                                 mode = 2u;
                             }
                         } else if (!isNear35m) {
@@ -1736,7 +1750,8 @@ int __fastcall hkActorVisStep513B50(int* self, void*, char a2, void** a3) {
                     if (fnHasFlag && fnHasFlag(actor, 0x10000) && fnHasFlag(actor, 0x20000) &&
                         fnHasFlag(actor, static_cast<int>(0x80000000u))) {
                         const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
-                        if ((phase & 7u) != 0u) {
+                        const uint32_t visMask = (g_lastFrameActors > 100u) ? 15u : 7u;
+                        if ((phase & visMask) != 0u) {
                             if (g_profileCaptureActive) ++g_phaseCounters.visSkip;
                             return 1;
                         }
@@ -1779,12 +1794,28 @@ int __fastcall hkActorVisCheck75F490(char* self, void*) {
     EnsureFrameGlobals();
     const bool isPriority = (g_localPosValid && self == g_localPlayer) || IsSelectedTargetActor(self);
     float distSq = 0.0f;
-    const bool hasDist = (!isPriority) && ComputeActorDistSq(self, distSq);
+    bool inFrustum = true;
+    bool hasDist = false;
+    if (!isPriority) {
+        if (LookupStage1Actor(self, distSq, inFrustum)) {
+            hasDist = g_localPosValid;
+        } else {
+            hasDist = ComputeActorDistSq(self, distSq);
+        }
+    }
     const bool isNear35m = hasDist && distSq <= kDistSq35m;
     uint32_t cd = isNear35m ? 0u : 150u;
-    if (!isPriority && g_lastFrameActors > 60u) {
+    if (!isPriority && g_lastFrameActors > 100u) {
+        if (!inFrustum) {
+            cd = 300u;
+        } else if (!hasDist || isNear35m) {
+            cd = 250u; // 4Hz LOS re-check in 100+ mass-war; frustum culling remains 60Hz
+        } else {
+            cd = (distSq <= kDistSq65m) ? 400u : 700u;
+        }
+    } else if (!isPriority && g_lastFrameActors > 60u) {
         if (!hasDist || isNear35m) {
-            cd = 120u; // Still checks >8x/sec in heavy war (imperceptible, saves ~5ms BSP raycasts)
+            cd = 120u;
         } else {
             cd = (distSq <= kDistSq65m) ? 300u : 600u;
         }
@@ -1807,7 +1838,8 @@ int __fastcall hkActorVisCheck75F490(char* self, void*) {
         }
     }
     const bool prevSkip = g_inVisCheckSkipLos;
-    g_inVisCheckSkipLos = (!isPriority && g_lastFrameActors > 60u && hasDist && distSq > kDistSq20m) ||
+    g_inVisCheckSkipLos = (!isPriority && g_lastFrameActors > 100u && (!inFrustum || (hasDist && distSq > kDistSq12m))) ||
+                          (!isPriority && g_lastFrameActors > 60u && hasDist && distSq > kDistSq20m) ||
                           (!isPriority && g_lastFrameActors > 50u && hasDist && distSq > kDistSq35m);
     const int res = oActorVisCheck75F490(self);
     g_inVisCheckSkipLos = prevSkip;
@@ -1822,8 +1854,10 @@ uint32_t __fastcall hkActorLosCheck442BF0(void* self, void*) {
         if ((!g_localPosValid || self != g_localPlayer) && !IsSelectedTargetActor(self)) {
             const uintptr_t addr = reinterpret_cast<uintptr_t>(self);
             float distSq = 0.0f;
-            const float losCutoffSq = (g_lastFrameActors > 60u) ? kDistSq20m : kDistSq32m;
-            if (ComputeActorDistSq(self, distSq) && distSq > losCutoffSq) {
+            bool inFrustum = true;
+            const bool hasDist = LookupStage1Actor(self, distSq, inFrustum) ? g_localPosValid : ComputeActorDistSq(self, distSq);
+            const float losCutoffSq = (g_lastFrameActors > 100u) ? kDistSq12m : ((g_lastFrameActors > 60u) ? kDistSq20m : kDistSq32m);
+            if ((g_lastFrameActors > 100u && !inFrustum) || (hasDist && distSq > losCutoffSq)) {
                 if (SafeRead::Readable(addr + 796u, 4u)) {
                     *reinterpret_cast<uint32_t*>(addr + 796u) = 0u;
                 }
@@ -2482,11 +2516,17 @@ void __fastcall hkPlayerProcAnim(void* self, void*) {
                         reinterpret_cast<const uint32_t*>(player)[1117] != 0u) {
                         const uint32_t phase = static_cast<uint32_t>(pAddr >> 5u) + g_frameCounter;
                         float distSq = 0.0f;
-                        const bool farPlayer30Hz = (g_lastFrameActors > 100u && ComputeActorDistSq(player, distSq) &&
-                                                    distSq > kDistSq14m && (phase & 1u) != 0u);
+                        bool stage1Frustum = true;
+                        const bool hasDist = LookupStage1Actor(player, distSq, stage1Frustum)
+                                                 ? g_localPosValid
+                                                 : ComputeActorDistSq(player, distSq);
+                        bool farPlayerSkip = false;
+                        if (g_lastFrameActors > 100u && hasDist && distSq > kDistSq14m) {
+                            farPlayerSkip = (distSq > kDistSq28m) ? ((phase % 3u) != 0u) : ((phase & 1u) != 0u);
+                        }
                         if (!GetActorFlag(player, 4096) ||
                             (g_lastFrameActors > 50u && !WasRenderedLastFrame(player) && (phase & 7u) != 0u) ||
-                            farPlayer30Hz) {
+                            farPlayerSkip) {
                             if (g_profileCaptureActive) ++g_phaseCounters.playerAnimSkip;
                             return;
                         }
@@ -3300,6 +3340,8 @@ void OnPresent() {
         static double s_f9TotalWallMs = 0.0;
         static RfPhaseCounters s_f9StartCounters{};
         static uint64_t s_f9StartVisHits = 0;
+        static uint64_t s_f9StartMatA5Hits = 0;
+        static Synaptix::Renderer::RendererPerfCounters s_f9StartGpu{};
         const bool f9Down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
         if (f9Down && !s_f9WasDown && !s_f9Active) {
             s_f9Active = true;
@@ -3308,7 +3350,13 @@ void OnPresent() {
             s_f9StartTsc = __rdtsc();
             s_f9StartCounters = g_phaseCounters;
             s_f9StartVisHits = g_diagVisCacheHits;
+            s_f9StartMatA5Hits = g_diagMatA5Hits;
             g_diagActor1117Seen = 0u;
+            g_diagActor146Mask = 0u;
+            s_f9StartGpu = {};
+            if (Hooks::D3D::g_pd3dDevice) {
+                Synaptix::Client::Renderer::QueryBridgePerfCounters(Hooks::D3D::g_pd3dDevice, s_f9StartGpu);
+            }
             g_f9ProfilerLock = true;
             g_profileCaptureActive = true;
         }
@@ -3330,6 +3378,10 @@ void OnPresent() {
                 };
                 const RfPhaseCounters& c = g_phaseCounters;
                 const RfPhaseCounters& p = s_f9StartCounters;
+                Synaptix::Renderer::RendererPerfCounters endGpu{};
+                if (Hooks::D3D::g_pd3dDevice) {
+                    Synaptix::Client::Renderer::QueryBridgePerfCounters(Hooks::D3D::g_pd3dDevice, endGpu);
+                }
                 FILE* fp = nullptr;
                 fopen_s(&fp, "Synaptix_WarProfile.log", "a");
                 if (fp) {
@@ -3343,7 +3395,8 @@ void OnPresent() {
                         "              meshDraw=%.2fms | mat=%.2fms(hit=%.0f,miss=%.0f) | procAnim=%.2fms | preAnim=%.2fms\n"
                         "              plates=%.2fms(p1=%.2f,p2=%.2f,drawn=%.0f) | partDraw=%.2fms(calls=%.0f) | glowQ=%.2fms(calls=%.0f)\n"
                         "              effSlot=%.2fms | effProj=%.2fms | skillEffCalls=%.0f | findActor=%.0f(hit=%.0f)\n"
-                        "  [Diag] localValid=%u | a1117=%u | visSkip=%.0f | visCacheHit=%.0f | losSkip=%.0f | animSkip=%.0f | pAnimSkip=%.0f\n\n",
+                        "  [Diag] localValid=%u | a1117=%u | a146Mask=0x%X | matA5=%.0f | visSkip=%.0f | visCacheHit=%.0f | losSkip=%.0f | animSkip=%.0f | pAnimSkip=%.0f\n"
+                        "  [GPU]  draws=%.0f | progVs=%.0f | vsCbMaps=%.0f | vsRingWraps=%.0f | ffPsCbMaps=%.0f\n\n",
                         ++s_f9CaptureIdx, s_f9Frames, avgWallMs, avgFps,
                         toCnt(c.actorsSeen, p.actorsSeen), toCnt(c.actorsRendered, p.actorsRendered),
                         toMs(c.rfFrameTotalCycles, p.rfFrameTotalCycles),
@@ -3367,10 +3420,16 @@ void OnPresent() {
                         toMs(c.effSlotUpdCycles, p.effSlotUpdCycles), toMs(c.effProjUpdCycles, p.effProjUpdCycles),
                         toCnt(c.skillEffCalls, p.skillEffCalls),
                         toCnt(c.findActorCalls, p.findActorCalls), toCnt(c.findActorHits, p.findActorHits),
-                        g_localPosValid ? 1u : 0u, g_diagActor1117Seen,
+                        g_localPosValid ? 1u : 0u, g_diagActor1117Seen, g_diagActor146Mask,
+                        toCnt(g_diagMatA5Hits, s_f9StartMatA5Hits),
                         toCnt(c.visSkip, p.visSkip), toCnt(g_diagVisCacheHits, s_f9StartVisHits),
                         toCnt(c.losSkip, p.losSkip), toCnt(c.animFullSkip, p.animFullSkip),
-                        toCnt(c.playerAnimSkip, p.playerAnimSkip));
+                        toCnt(c.playerAnimSkip, p.playerAnimSkip),
+                        toCnt(endGpu.drawCalls, s_f9StartGpu.drawCalls),
+                        toCnt(endGpu.drawProgVs, s_f9StartGpu.drawProgVs),
+                        toCnt(endGpu.progVsCbMaps, s_f9StartGpu.progVsCbMaps),
+                        toCnt(endGpu.progVsRingMidFrameWraps, s_f9StartGpu.progVsRingMidFrameWraps),
+                        toCnt(endGpu.ffPsCbMaps, s_f9StartGpu.ffPsCbMaps));
                     std::fclose(fp);
                 }
                 s_f9Active = false;

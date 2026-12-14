@@ -383,7 +383,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> scratchVB_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> scratchIB_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> fanIB_;
-    static constexpr uint32_t kProgVsCbPoolSize = 4u;
+    static constexpr uint32_t kProgVsCbPoolSize = 16u;
     struct ProgCbSlot {
         Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
         float data[256 * 4]{};
@@ -396,7 +396,7 @@ private:
     ProgCbSlot progVsCbPool_[kProgVsCbPoolSize]{};
     ID3D11Buffer *activeProgVsCB_ = nullptr;
     uint64_t progVsCbUseSeq_ = 0;
-    static constexpr uint32_t kProgVsRingBytes = 4u * 1024u * 1024u;
+    static constexpr uint32_t kProgVsRingBytes = 16u * 1024u * 1024u;
     struct RingCbVersionEntry {
         uint64_t version = 0;
         UINT firstConst = 0;
@@ -405,6 +405,7 @@ private:
         uint64_t lastUsedSeq = 0;
     };
     Microsoft::WRL::ComPtr<ID3D11Buffer> progVsRingCB_;
+    uint32_t progVsRingBytes_ = 0;
     uint32_t progVsRingOffset_ = 0;
     RingCbVersionEntry progVsRingCache_[kProgVsCbPoolSize]{};
     uint64_t progVsRingUseSeq_ = 0;

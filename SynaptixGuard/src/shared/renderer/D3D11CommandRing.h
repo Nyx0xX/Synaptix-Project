@@ -87,8 +87,8 @@ public:
         for (auto& b : buffers_) {
             b.ResetPayload();
             b.inFlight = false;
-            if (b.stream.capacity() < 256u * 1024u) {
-                b.stream.reserve(256u * 1024u);
+            if (b.stream.capacity() < 8u * 1024u * 1024u) {
+                b.stream.reserve(8u * 1024u * 1024u);
             }
         }
         running_ = true;

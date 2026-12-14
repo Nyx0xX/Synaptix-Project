@@ -5,6 +5,7 @@
 #include "nativefix/RefractionSurfaceLeak.h"
 
 #include <intrin.h>
+#include <emmintrin.h>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -381,7 +382,22 @@ inline void UpdateShaderConstF(float* dst, const float* src, uint32_t floatCount
     auto* dstU = reinterpret_cast<uint32_t*>(dst);
     const auto* srcU = reinterpret_cast<const uint32_t*>(src);
     bool changed = false;
-    for (uint32_t i = 0; i < floatCount; ++i) {
+    uint32_t i = 0;
+    const __m128i expMask = _mm_set1_epi32(0x7F800000);
+    __m128i diffAccum = _mm_setzero_si128();
+    for (; i + 4u <= floatCount; i += 4u) {
+        const __m128i s = _mm_loadu_si128(reinterpret_cast<const __m128i*>(srcU + i));
+        const __m128i isBad = _mm_cmpeq_epi32(_mm_and_si128(s, expMask), expMask);
+        const __m128i clean = _mm_andnot_si128(isBad, s);
+        const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(dstU + i));
+        const __m128i neq = _mm_xor_si128(d, clean);
+        diffAccum = _mm_or_si128(diffAccum, neq);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(dstU + i), clean);
+    }
+    if (_mm_movemask_epi8(_mm_cmpeq_epi32(diffAccum, _mm_setzero_si128())) != 0xFFFF) {
+        changed = true;
+    }
+    for (; i < floatCount; ++i) {
         const uint32_t bits = srcU[i];
         const uint32_t cleanBits = ((bits & 0x7F800000u) == 0x7F800000u) ? 0u : bits;
         if (dstU[i] != cleanBits) {
