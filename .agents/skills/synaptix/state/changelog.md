@@ -1,0 +1,58 @@
+---
+owner: synaptix-master
+status: verified
+last_verified_commit: 032aa5b
+last_verified_date: 2026-12-16
+source_paths: []
+---
+
+# Skill Changelog
+
+## `2026-12-16` — Merge `DELTA-005` (`Client Rebuild`, `032aa5b`) — 100% Initial Review Complete
+
+- Merged Track 5 review across `domains/client-rebuild/` and promoted the final 6 draft leaves to `status: verified` (**100% `verified`**, `0` `draft-needs-dev-review`, `0` `unresolved_TBD`): `domains/client-rebuild/{bridge-to-canonical-skill,cross-team-interfaces}.md`, `contracts/guard-rebuild/{vendor-sync,control-plane-wire}.md`, `contracts/guard-launcher/launch-and-injection.md`, and `contracts/icons-branding/unified-icon-assets.md`.
+- Recorded Track 5 writable `05. Dev_Tracks/` paths & `Reforged Faith Online.bin` drop-in target; documented `SynaptixClientLib.vcxproj:51` `renderer\*.cpp` `/WX` wildcard hazard; resolved `CTR-002`; opened `CTR-011` and `CTR-012`.
+- Upgraded `scripts/probe_workspace_state.py`: added `Reforged Faith Online.bin` hash, structured `rebuild_gap_probe.py --json --fail-on-regression`, opt-in `--with-skill-refs`, and informational untracked upstream `src/shared/` listing.
+- Whitelisted `.agents/rules/` and `.agents/skills/synaptix/` in root `.gitignore` for GitHub tracking (keeping `.agents/skills/synaptix-client-rebuild/` local-only alongside `/Synaptix_Client_Server_Rebuild_AoP_4.15/`).
+
+## `2026-12-16` — Licensing v1 Contract Freeze & Track 6 Onboarding (`032aa5b`)
+
+- Froze `SynaptixLicense v1` contract (`contracts/licensing/{INDEX,schema-and-crypto,product-integration-matrix}.md`) per owner-approved plan (100% GitHub Pages `Nyx0xX/synaptix-licenses`, Ed25519 + salted SHA-256, 72h/24h offline grace cache, Phase 1→2 rollout).
+- Registered Track 6 (`SynaptixLicense/`) in `governance/ownership-matrix.md`, `governance/gitignore-and-secrets.md`, `domains/INDEX.md`, `domains/licensing/*`, `scripts/verify_skill.py` (`VALID_OWNERS`), and queued `DELTA-006`.
+- Applied Antigravity `/docs/skills/` polish to `SKILL.md`: added negative trigger for `synaptix-client-rebuild` and `--help` note for utility scripts.
+- Added flat workspace rules under `.agents/rules/` (`synaptix-guardrails.md` `always_on` + 6 per-track `glob` rules) to separate core invariants into the dedicated 20k rules budget and enforce automatic per-track skill routing with zero cross-track token bloat.
+
+## `2026-12-16` — Merge `DELTA-002` (`AuthServer & Launcher`, `032aa5b`)
+
+- Merged Track 2 review across `domains/auth-launcher/` (split `security-and-nogos.md` into `authserver-security.md` + `launcher-security.md`; all 7 Auth/Launcher leaves now `status: verified` with 0 TBDs).
+- Split `contracts/auth-launcher/auth-and-remote-config.md` (adding `patch-and-self-update.md`) and promoted **8 cross-team contract leaves** to `status: verified`: `contracts/auth-launcher/*` (3), `contracts/auth-website/*` (2), `contracts/guard-launcher/{packaging,runtime-handoff}.md` (2), and `contracts/wire-protocols/ports-and-framing.md` (1).
+- Updated `contracts/guard-launcher/launch-and-injection.md` (documented 93B `DefaultSet.tmp`, `requireAdministrator`, x86 injection, and already-implemented x64 `NextGenX64` direct spawn; pending Track 5 confirmation) and `contracts/icons-branding/unified-icon-assets.md`.
+- Logged Track 2 repo drift in `governance/audit-and-drift-workflow.md`, updated `governance/gitignore-and-secrets.md` (`guild_state.json` tracked nuance) & `playbooks/dispatch-dev-task.md`, and opened `CTR-010` (`New-PatchManifest.ps1` + dev loopback `endpoints.json`).
+
+## `2026-12-16` — Merge `DELTA-001` (`SynaptixGuard`, `032aa5b`)
+
+- Merged Track 1 review across `domains/synaptix-guard/` (folded 3 thin `client/*/INDEX.md` wrappers into `client/INDEX.md`; applied 4 leaf splits; all 16 Guard leaves now `status: verified` with 0 TBDs).
+- Added `contracts/guard-launcher/runtime-handoff.md`; promoted `contracts/studio-datatables/edf-415-455-parity.md` to `status: verified` (confirmed by Tracks 1, 3 & 4); updated `contracts/guard-rebuild/*`, `contracts/guard-launcher/packaging.md`, `contracts/wire-protocols/ports-and-framing.md`, and `contracts/icons-branding/unified-icon-assets.md`.
+- Updated `governance/{ownership-matrix,release-and-deploy-guardrails,audit-and-drift-workflow}.md` with `Deploy-Release.ps1` `DataTable\*` & dry-run backup-wipe hazards; updated `CTR-004`, opened `CTR-008` and `CTR-009`.
+- Extended `scripts/verify_skill.py` (allows parent `INDEX.md` to link leaves directly inside flattened subdirs) and `scripts/probe_workspace_state.py` (added deployed `Synaptix-core.dll` & `SynaptixBoot.dll` hashes).
+
+## `2026-12-16` — Merge `DELTA-004` (`Synaptix Studio`, `032aa5b`)
+
+- Merged Track 4 review across `domains/studio/` (split `schemas-and-sprites.md` into `parser-schemas.md` + `sprite-codec.md`; all 5 Studio leaves now `status: verified` with 0 TBDs).
+- Updated `contracts/studio-datatables/edf-415-455-parity.md` (exact 10 resized `Item.edf` tables, `0xF130 -> 0xF12F` 368B cap, `e = 0..=3`, `item_sheets` `manifest.json` contract) and `contracts/icons-branding/unified-icon-assets.md` (`icon.ico` compiled vs `icon.png` reference).
+- Opened `CTR-007` (`export_item_spr_sheets.rs` stale spaced output path), logged Studio repo drift (`backup.bat` missing `docs/`, stale test/example paths) in `governance/audit-and-drift-workflow.md`, and tightened `maintenance/skill-delta-protocol.md` (no secrets/HWIDs in deltas; read-only vs code-change verb split).
+
+## `2026-12-16` — Merge `DELTA-003` (`Synaptix Website`, `032aa5b`)
+
+- Merged Track 3 review across `domains/website/` (all 6 leaves now `status: verified`), relocated `commands-and-runtime.md` under `domains/website/reforged-faith-online/`, and split out `environment-and-security.md`.
+- Updated `contracts/auth-website/*`, `contracts/studio-datatables/edf-415-455-parity.md`, `contracts/wire-protocols/ports-and-framing.md`, and `contracts/icons-branding/unified-icon-assets.md` with verified paths, ports (`4150`/`5173`), error-code mappings, and Discord bridge endpoints (kept shared contracts `draft-needs-dev-review` pending partner track reviews).
+- Resolved `CTR-003`; opened `CTR-005` (4.15-only catalog parser vs. 4.55 test mode) and `CTR-006` (Auth ↔ Website live-writes/2FA/Discord parity); logged Website repo-doc drift in `governance/audit-and-drift-workflow.md`.
+- Updated `maintenance/{skill-delta-protocol,single-writer-merge-loop}.md` for status promotion, repo-doc boundaries, and `:line` evidence; added `INDEX.md` `Approx.` line-drift checking to `scripts/verify_skill.py`.
+
+## `2026-12-16` — Initial Scaffold (`032aa5b`)
+
+- Created `.agents/skills/synaptix/` progressive-disclosure master skill suite (`SKILL.md`, `governance/`, `maintenance/`, `contracts/`, `domains/` for all 5 dev tracks, `playbooks/`, `templates/`, `state/`, `scripts/`).
+- Linked `.agents/skills/synaptix-client-rebuild/SKILL.md` as a thin bridge without modifying or duplicating it.
+- Added `scripts/verify_skill.py` (structure, links, budgets, metadata, orphans, headings, script syntax, `[TBD]`-vs-`verified` guard, `--check-staleness`) and `scripts/probe_workspace_state.py`.
+- Tagged leaves requiring dev confirmation as `draft-needs-dev-review` with explicit `[TBD — confirm with <Dev Track>]` markers; queued `DELTA-001`..`DELTA-005` and `CTR-001`..`CTR-004`.
+- Recorded owner decisions (`2026-12-16`): keep `/.agents/` local-only until `DELTA-001`..`DELTA-005` are merged and verified; retain `GITHUB_MONOREPO_PLAN.md` as an ignored historical reference; defer `CTR-001` vendor re-sync to Track 5 (`Synaptix Client Rebuild`).

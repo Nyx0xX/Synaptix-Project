@@ -28,7 +28,11 @@ Docs/Synaptix_Database_Credentials.md
 /.aether/
 /Tools/
 /backup/
-/.agents/
+/.agents/*
+!/.agents/rules/
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/synaptix/
 /GITHUB_MONOREPO_PLAN.md
 /Synaptix_Studio_Backup.zip
 /Synaptix_Client_Server_Rebuild_AoP_4.15/

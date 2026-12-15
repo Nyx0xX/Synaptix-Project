@@ -1,0 +1,12 @@
+# Domains Index (6 Dev Tracks)
+
+> **LOAD ONLY:** Open **only** the domain assigned to your task. Never bulk-read sibling domains.
+
+| Path | Dev Track | Owned Root(s) | Approx. |
+|---|---|---|---|
+| [synaptix-guard/INDEX.md](./synaptix-guard/INDEX.md) | 1. SynaptixGuard | `SynaptixGuard/` | ~11 lines |
+| [auth-launcher/INDEX.md](./auth-launcher/INDEX.md) | 2. AuthServer & Launcher | `SynaptixAuthServer/`, `SynaptixLauncher/` | ~11 lines |
+| [website/INDEX.md](./website/INDEX.md) | 3. Synaptix Website | `SynaptixWebsite/` | ~8 lines |
+| [studio/INDEX.md](./studio/INDEX.md) | 4. Synaptix Studio | `SynaptixStudio/` | ~11 lines |
+| [client-rebuild/INDEX.md](./client-rebuild/INDEX.md) | 5. Client Rebuild (bridge) | `Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/` | ~9 lines |
+| [licensing/INDEX.md](./licensing/INDEX.md) | 6. Synaptix Licensing | `SynaptixLicense/` | ~8 lines |

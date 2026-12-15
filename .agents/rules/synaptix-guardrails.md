@@ -1,0 +1,16 @@
+---
+trigger: always_on
+description: "Core workspace guardrails, language split, shell/Git rules, and skill routing for Synaptix Project."
+---
+
+# Synaptix Core Guardrails
+
+- **Language:** Reply to the owner (Nyx) in Bahasa Indonesia (English identifiers). Write all code, comments, docs, commits, skills, and dev briefs in International Game-Development English.
+- **Shell & Python:** Windows PowerShell 5.1 (never `&&` or `||`; use `;` and check `$LASTEXITCODE`). Always run Python as `python -B`.
+- **Git identity:** Sole author/committer `Nyx0xX <nyx0xx.ops@gmail.com>`; never add co-author trailers. Never commit or echo secrets (`.env`, `*.key`, `authserver.toml`, `discord*_bot.env`, `Docs/Synaptix_Database_Credentials.md`, `Configs_Templates/`).
+- **Protected boundaries:** Never overwrite `RFO_AoP_415/Client/DataTable/*`, never start/stop live servers, and never edit `.agents/skills/synaptix-client-rebuild/` without explicit owner approval.
+- **Skill selection & `LOAD ONLY`:**
+  - Use `.agents/skills/synaptix-client-rebuild/SKILL.md` for Track 5 (`03. Rebuild/`) C++20/D3D11 work.
+  - Use `.agents/skills/synaptix/SKILL.md` for Master coordination, contracts, and Tracks 1–4 & 6.
+  - Read **only** the exact `INDEX.md` and leaf file(s) required for the current task; never bulk-read sibling domains.
+  - End dispatched dev reports with a `SKILL DELTA` section (`NONE` if unchanged).
