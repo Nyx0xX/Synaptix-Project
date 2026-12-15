@@ -2333,6 +2333,15 @@ using ShadowFraming = int(__cdecl *)(const float *, float *, float *);
 static PlayerShadow originalPlayerShadow = nullptr;
 static ShadowFraming originalShadowFraming = nullptr;
 
+// Stage G Rev4: Single fast-path check for 500x/frame per-actor hooks when local mount system is idle.
+static __forceinline bool IsMountRuntimeIdle() noexcept
+{
+    return !g_isMountRiding &&
+           g_mountRiderPhase == MountRiderPhase::None &&
+           !g_mountMovementResetOwner &&
+           !g_isMountSummoning;
+}
+
 static bool HasMountShadow(const void *avatar)
 {
     return avatar && g_mountEquipObj && (g_isMountRiding || g_mountRiderPhase == MountRiderPhase::MountOff)
@@ -2367,7 +2376,7 @@ static int __cdecl MountShadowFraming(const float *bounds, float *scale, float *
 static int __fastcall DrawMountedPlayerShadow(char *avatar, void *)
 {
     const int result = originalPlayerShadow(avatar);
-    if (!HasMountShadow(avatar))
+    if (IsMountRuntimeIdle() || !HasMountShadow(avatar))
         return result;
     void *renderer = *reinterpret_cast<void **>(0x027BB9B0);
     if (!renderer)
@@ -2415,6 +2424,11 @@ static int AdvanceMountVisual(char *object)
 
 static void __fastcall hk_sub_454110(void *thisPtr, void *edx)
 {
+    if (IsMountRuntimeIdle() && !g_mountRelogProbeArmed)
+    {
+        orig_sub_454110(thisPtr);
+        return;
+    }
     ProcessMountRiderTransition(thisPtr);
     ProcessMountMovementReset(thisPtr);
     orig_sub_454110(thisPtr);
@@ -2520,6 +2534,8 @@ static void __fastcall hk_sub_454110(void *thisPtr, void *edx)
 static void __fastcall hk_sub_454350(void *thisPtr, void *edx, int a2)
 {
     orig_sub_454350(thisPtr, a2);
+    if (IsMountRuntimeIdle())
+        return;
     void *pAvatar = *(void **)0x027BB9A0;
     if (pAvatar && thisPtr && *((void **)thisPtr + 1) == pAvatar
         && (g_isMountRiding || g_mountRiderPhase == MountRiderPhase::MountOff) && g_mountEquipObj && a2)
@@ -2554,6 +2570,8 @@ static t_sub_4429F0 orig_sub_4429F0 = nullptr;
 
 static float *__fastcall hk_sub_4429F0(float *thisPtr, void *edx, float a2, int a3)
 {
+    if (IsMountRuntimeIdle())
+        return orig_sub_4429F0(thisPtr, a2, a3);
     void *pAvatar = *(void **)0x027BB9A0;
     if (thisPtr && pAvatar && (void *)thisPtr == pAvatar && g_isMountRiding && !g_isMountSummoning)
     {
@@ -2605,6 +2623,11 @@ static thread_local bool g_muteRiderFootsteps = false;
 
 static void __cdecl hk_sub_7893A0(void *avatar)
 {
+    if (IsMountRuntimeIdle())
+    {
+        orig_sub_7893A0(avatar);
+        return;
+    }
     const bool previous = g_muteRiderFootsteps;
     g_muteRiderFootsteps = g_isMountRiding && !g_isMountSummoning &&
         avatar && avatar == *reinterpret_cast<void **>(0x027BB9A0);
@@ -2614,6 +2637,11 @@ static void __cdecl hk_sub_7893A0(void *avatar)
 
 static void __cdecl hk_sub_76D2E0(void *sound, float *position, int flags)
 {
+    if (IsMountRuntimeIdle())
+    {
+        orig_sub_76D2E0(sound, position, flags);
+        return;
+    }
     if (g_muteRiderFootsteps)
     {
         // All eight walk, run and splash footstep calls in sub_7893A0.

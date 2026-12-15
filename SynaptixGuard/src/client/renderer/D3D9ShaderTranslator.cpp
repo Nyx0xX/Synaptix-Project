@@ -420,10 +420,17 @@ std::string ConstIndexExpr(const ParsedShader& ps, const RegRef& r, uint32_t ext
     }
     const uint32_t maxIdx = ps.isPs ? 223u : 255u;
     const uint32_t clamped = (std::min)(baseNum, maxIdx);
-    char buf[96]{};
+    char buf[256]{};
     if (ps.crowdInstanced && !ps.isPs) {
         if (clamped >= 100u) {
-            std::snprintf(buf, sizeof(buf), "gCrowdBoneRegs[_crowdOffs.y + %uu]", clamped - 100u);
+            const uint32_t bi = clamped - 100u;
+            const uint32_t base = (bi >> 2u) * 3u;
+            const uint32_t row = bi & 3u;
+            if (row < 3u) {
+                std::snprintf(buf, sizeof(buf), "float4(gCrowdBoneRegs[_crowdOffs.y + %uu].xyz, 0.0f)", base + row);
+            } else {
+                std::snprintf(buf, sizeof(buf), "float4(gCrowdBoneRegs[_crowdOffs.y + %uu].w, gCrowdBoneRegs[_crowdOffs.y + %uu].w, gCrowdBoneRegs[_crowdOffs.y + %uu].w, 1.0f)", base, base + 1u, base + 2u);
+            }
         } else {
             std::snprintf(buf, sizeof(buf), "gCrowdBoneRegs[_crowdOffs.x + %uu]", clamped);
         }
@@ -1131,7 +1138,7 @@ bool TranslateD3D9VertexShaderToHlsl(const DWORD* tokens,
     if (ps.crowdInstanced) {
         hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";
         hlsl += "StructuredBuffer<float4> gCrowdBoneRegs : register(t0);\n";
-        hlsl += "float4 FetchCrowdConst(int idx, uint2 offs) { return (idx >= 100) ? gCrowdBoneRegs[offs.y + (uint)(idx - 100)] : gCrowdBoneRegs[offs.x + (uint)clamp(idx, 0, 99)]; }\n";
+        hlsl += "float4 FetchCrowdConst(int idx, uint2 offs) { if (idx >= 100) { uint bi = (uint)(idx - 100); uint base = offs.y + (bi >> 2) * 3u; uint row = bi & 3u; if (row < 3u) return float4(gCrowdBoneRegs[base + row].xyz, 0.0f); return float4(gCrowdBoneRegs[base].w, gCrowdBoneRegs[base + 1u].w, gCrowdBoneRegs[base + 2u].w, 1.0f); } return gCrowdBoneRegs[offs.x + (uint)clamp(idx, 0, 99)]; }\n";
     } else {
         hlsl += "cbuffer VSProgConstants : register(b0) { float4 c[256]; };\n";
         hlsl += "cbuffer VSClipConstants : register(b1) { float4 uClipOffset; };\n";

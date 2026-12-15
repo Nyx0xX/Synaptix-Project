@@ -3,9 +3,11 @@
 #include "core/ModRegistry.h"
 #include "core/SafeRead.h"
 #include "MinHook.h"
+#include <algorithm>
 #include <atomic>
-#include <vector>
+#include <memory>
 #include <mutex>
+#include <vector>
 
 namespace Mods {
 namespace AnimusRank {
@@ -16,9 +18,14 @@ struct AnimusRankThreshold {
     unsigned char level;
 };
 
+struct AnimusRankSnapshot {
+    std::vector<AnimusRankThreshold> thresholds; // sorted ascending by level
+};
+
 std::vector<AnimusRankThreshold> g_RankThresholds;
+static std::vector<std::unique_ptr<AnimusRankSnapshot>> g_retiredSnapshots;
 std::mutex g_RankMutex;
-static std::atomic<size_t> g_rankCount{0};
+static std::atomic<const AnimusRankSnapshot*> g_rankSnapshot{nullptr};
 static std::atomic<bool> g_enabled{true};
 static std::atomic<IClientMod*> g_selfMod{nullptr};
 static std::atomic<uint32_t> g_enabledFrameGen{0u};
@@ -51,41 +58,31 @@ char __fastcall Detour_GetGrade(void* pThis, void* edx) {
     if (!IsModEnabledFast()) {
         return oGetGrade(pThis);
     }
-    unsigned char level = GetLevel(pThis);
+    const unsigned char level = GetLevel(pThis);
 
-    // Stage G fast-path: avoid mutex lock when server has not synced custom thresholds
-    if (g_rankCount.load(std::memory_order_acquire) == 0) {
+    // Stage G Rev4: Lock-free immutable snapshot lookup (zero mutex on hot path).
+    const AnimusRankSnapshot* snap = g_rankSnapshot.load(std::memory_order_acquire);
+    if (!snap || snap->thresholds.empty()) {
         if (level <= 20) return 0;
         if (level <= 40) return 1;
         if (level < 50)  return 2;
         return 3;
     }
 
-    std::lock_guard<std::mutex> lock(g_RankMutex);
-
-    // Fallback logic if server sync failed or empty
-    if (g_RankThresholds.empty()) {
-        if (level <= 20) return 0;
-        if (level <= 40) return 1;
-        if (level < 50)  return 2;
-        return 3;
+    // Dynamic Server-Driven Logic via binary search on sorted thresholds
+    const auto& entries = snap->thresholds;
+    const auto it = std::lower_bound(
+        entries.begin(), entries.end(), level,
+        [](const AnimusRankThreshold& entry, unsigned char lvl) { return entry.level < lvl; });
+    if (it != entries.end()) {
+        return static_cast<char>(it->rankID);
     }
-
-    // Dynamic Server-Driven Logic
-    char lastRank = 0;
-    for (const auto& entry : g_RankThresholds) {
-        if (level <= entry.level) {
-            return entry.rankID;
-        }
-        lastRank = entry.rankID;
-    }
-
-    return lastRank;
+    return static_cast<char>(entries.back().rankID);
 }
 
 // --- SYNC API ---
 void ApplyServerRankings(const char* data, int size) {
-    if (size < 4) return;
+    if (!data || size < 4) return;
 
     std::lock_guard<std::mutex> lock(g_RankMutex);
     g_RankThresholds.clear();
@@ -99,7 +96,16 @@ void ApplyServerRankings(const char* data, int size) {
         unsigned char lvl = (unsigned char)*ptr++;
         g_RankThresholds.push_back({ rID, lvl });
     }
-    g_rankCount.store(g_RankThresholds.size(), std::memory_order_release);
+
+    auto next = std::make_unique<AnimusRankSnapshot>();
+    next->thresholds = g_RankThresholds;
+    std::stable_sort(next->thresholds.begin(), next->thresholds.end(),
+                     [](const AnimusRankThreshold& a, const AnimusRankThreshold& b) {
+                         return a.level < b.level;
+                     });
+    const AnimusRankSnapshot* published = next.get();
+    g_retiredSnapshots.push_back(std::move(next));
+    g_rankSnapshot.store(published, std::memory_order_release);
 }
 
 // Export for NetworkClient to find without header bloat

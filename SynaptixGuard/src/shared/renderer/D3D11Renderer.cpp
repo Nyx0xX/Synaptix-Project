@@ -558,6 +558,17 @@ void D3D11Renderer::ReleasePipelineAndSwapChain(bool preserveDefaultSurfaceWrapp
     crowdPrevFfPsHash_ = 0u;
     crowdPrevEffectiveTexMask_ = 0xFFFFFFFFu;
     crowdPrevInstVs_ = nullptr;
+    imguiFastVS_.Reset();
+    imguiFastPS_.Reset();
+    imguiFastIL_.Reset();
+    imguiFastCB_.Reset();
+    imguiFastBlend_.Reset();
+    imguiFastRaster_.Reset();
+    imguiFastDepth_.Reset();
+    imguiFastSampler_.Reset();
+    imguiFastWhiteSrv_.Reset();
+    imguiFastWhiteTex_.Reset();
+    for (auto& e : upLayoutCache_) e = {};
     scratchVBBytes_ = 0;
     scratchVBOffset_ = 0;
     scratchVBHasData_ = false;
@@ -728,6 +739,333 @@ void D3D11Renderer::EndImGuiDX11Pass() {
     boundDsv_ = savedDsv;
     boundRtCount_ = savedRtCount;
     hasBoundTargets_ = (savedRtCount > 0u);
+}
+
+bool D3D11Renderer::EnsureImGuiFastPipeline() {
+    if (imguiFastVS_ && imguiFastPS_ && imguiFastIL_ && imguiFastCB_ &&
+        imguiFastBlend_ && imguiFastRaster_ && imguiFastDepth_ &&
+        imguiFastSampler_ && imguiFastWhiteSrv_) {
+        return true;
+    }
+    if (!device_) return false;
+
+    static const char* kImGuiFastVsHlsl =
+        "cbuffer ImGuiOrthoCB : register(b0) { float4x4 uProj; };\n"
+        "struct VSIn { float2 pos : POSITION; float2 uv : TEXCOORD0; float4 col : COLOR0; };\n"
+        "struct PSIn { float4 pos : SV_POSITION; float4 col : COLOR0; float2 uv : TEXCOORD0; };\n"
+        "PSIn main(VSIn i) {\n"
+        "    PSIn o;\n"
+        "    o.pos = mul(uProj, float4(i.pos.xy, 0.0f, 1.0f));\n"
+        "    o.col = i.col;\n"
+        "    o.uv = i.uv;\n"
+        "    return o;\n"
+        "}\n";
+
+    static const char* kImGuiFastPsHlsl =
+        "Texture2D gTex : register(t0);\n"
+        "SamplerState gSamp : register(s0);\n"
+        "struct PSIn { float4 pos : SV_POSITION; float4 col : COLOR0; float2 uv : TEXCOORD0; };\n"
+        "float4 main(PSIn i) : SV_TARGET {\n"
+        "    return i.col * gTex.Sample(gSamp, i.uv);\n"
+        "}\n";
+
+    Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
+    Microsoft::WRL::ComPtr<ID3DBlob> psBlob;
+    if (!D3D11FixedFunction::CompileHlsl(kImGuiFastVsHlsl, std::strlen(kImGuiFastVsHlsl),
+                                         "ImGuiFastVS", "main", "vs_4_0", &vsBlob, nullptr) || !vsBlob) {
+        return false;
+    }
+    if (!D3D11FixedFunction::CompileHlsl(kImGuiFastPsHlsl, std::strlen(kImGuiFastPsHlsl),
+                                         "ImGuiFastPS", "main", "ps_4_0", &psBlob, nullptr) || !psBlob) {
+        return false;
+    }
+
+    if (FAILED(device_->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &imguiFastVS_))) {
+        return false;
+    }
+    if (FAILED(device_->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &imguiFastPS_))) {
+        return false;
+    }
+
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT,   0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,   0,  8, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",    0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+    if (FAILED(device_->CreateInputLayout(layout, 3, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &imguiFastIL_))) {
+        return false;
+    }
+
+    D3D11_BUFFER_DESC cbd{};
+    cbd.ByteWidth = 64u;
+    cbd.Usage = D3D11_USAGE_DYNAMIC;
+    cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(device_->CreateBuffer(&cbd, nullptr, &imguiFastCB_))) {
+        return false;
+    }
+
+    D3D11_BLEND_DESC bd{};
+    bd.AlphaToCoverageEnable = FALSE;
+    bd.IndependentBlendEnable = FALSE;
+    bd.RenderTarget[0].BlendEnable = TRUE;
+    bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (FAILED(device_->CreateBlendState(&bd, &imguiFastBlend_))) {
+        return false;
+    }
+
+    D3D11_RASTERIZER_DESC rd{};
+    rd.FillMode = D3D11_FILL_SOLID;
+    rd.CullMode = D3D11_CULL_NONE;
+    rd.ScissorEnable = TRUE;
+    rd.DepthClipEnable = TRUE;
+    if (FAILED(device_->CreateRasterizerState(&rd, &imguiFastRaster_))) {
+        return false;
+    }
+
+    D3D11_DEPTH_STENCIL_DESC dd{};
+    dd.DepthEnable = FALSE;
+    dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    dd.DepthFunc = D3D11_COMPARISON_ALWAYS;
+    dd.StencilEnable = FALSE;
+    if (FAILED(device_->CreateDepthStencilState(&dd, &imguiFastDepth_))) {
+        return false;
+    }
+
+    D3D11_SAMPLER_DESC sd{};
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+    sd.MinLOD = 0.0f;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    if (FAILED(device_->CreateSamplerState(&sd, &imguiFastSampler_))) {
+        return false;
+    }
+
+    const uint32_t whitePixel = 0xFFFFFFFFu;
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = 1u;
+    td.Height = 1u;
+    td.MipLevels = 1u;
+    td.ArraySize = 1u;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1u;
+    td.Usage = D3D11_USAGE_IMMUTABLE;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA initData{};
+    initData.pSysMem = &whitePixel;
+    initData.SysMemPitch = 4u;
+    if (FAILED(device_->CreateTexture2D(&td, &initData, &imguiFastWhiteTex_))) {
+        return false;
+    }
+    if (FAILED(device_->CreateShaderResourceView(imguiFastWhiteTex_.Get(), nullptr, &imguiFastWhiteSrv_))) {
+        return false;
+    }
+    return true;
+}
+
+bool D3D11Renderer::RenderImGuiDrawDataFast(const ImGuiFastDrawData& data) {
+    if (!initialized_ || !device_ || !context_ || deviceLost_) return false;
+    if (data.displaySizeX <= 0.0f || data.displaySizeY <= 0.0f) return true;
+    if (data.listCount == 0u || !data.lists) return true;
+
+    FlushPendingBatch();
+    if (commandRingEnabled_) DrainCommandRing();
+    AssertContextThread();
+
+    if (!EnsureImGuiFastPipeline()) return false;
+
+    uint32_t totalVtx = 0u;
+    uint32_t totalIdx = 0u;
+    for (uint32_t li = 0u; li < data.listCount; ++li) {
+        const ImGuiFastDrawList& lst = data.lists[li];
+        if (lst.vtxCount > 0u && !lst.vtxData) return false;
+        if (lst.idxCount > 0u && !lst.idxData) return false;
+        if (lst.cmdCount > 0u && !lst.cmds) return false;
+        totalVtx += lst.vtxCount;
+        totalIdx += lst.idxCount;
+    }
+    if (totalVtx == 0u || totalIdx == 0u) return true;
+
+    constexpr uint32_t kImGuiVertexStride = 20u;
+    const uint32_t vtxBytes = totalVtx * kImGuiVertexStride;
+    const uint32_t idxBytes = totalIdx * static_cast<uint32_t>(sizeof(uint16_t));
+
+    uint32_t baseVertex = 0u;
+    void* vbMapped = nullptr;
+    if (!AllocateScratchVBAligned(vtxBytes, kImGuiVertexStride, baseVertex, &vbMapped)) {
+        return false;
+    }
+    uint8_t* vbDst = static_cast<uint8_t*>(vbMapped);
+    for (uint32_t li = 0u; li < data.listCount; ++li) {
+        const ImGuiFastDrawList& lst = data.lists[li];
+        if (lst.vtxCount > 0u) {
+            const size_t bytes = static_cast<size_t>(lst.vtxCount) * kImGuiVertexStride;
+            std::memcpy(vbDst, lst.vtxData, bytes);
+            vbDst += bytes;
+        }
+    }
+    context_->Unmap(scratchVB_.Get(), 0);
+
+    uint32_t ibByteOffset = 0u;
+    void* ibMapped = nullptr;
+    if (!AllocateScratchIB(idxBytes, ibByteOffset, &ibMapped)) {
+        return false;
+    }
+    uint16_t* ibDst = static_cast<uint16_t*>(ibMapped);
+    for (uint32_t li = 0u; li < data.listCount; ++li) {
+        const ImGuiFastDrawList& lst = data.lists[li];
+        if (lst.idxCount > 0u) {
+            std::memcpy(ibDst, lst.idxData, static_cast<size_t>(lst.idxCount) * sizeof(uint16_t));
+            ibDst += lst.idxCount;
+        }
+    }
+    context_->Unmap(scratchIB_.Get(), 0);
+
+    {
+        const float L = data.displayPosX;
+        const float R = data.displayPosX + data.displaySizeX;
+        const float T = data.displayPosY;
+        const float B = data.displayPosY + data.displaySizeY;
+        const float mvp[4][4] = {
+            { 2.0f / (R - L),    0.0f,              0.0f, 0.0f },
+            { 0.0f,              2.0f / (T - B),    0.0f, 0.0f },
+            { 0.0f,              0.0f,              0.5f, 0.0f },
+            { (R + L) / (L - R), (T + B) / (B - T), 0.5f, 1.0f },
+        };
+        D3D11_MAPPED_SUBRESOURCE cbMap{};
+        if (FAILED(context_->Map(imguiFastCB_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &cbMap))) {
+            return false;
+        }
+        std::memcpy(cbMap.pData, mvp, sizeof(mvp));
+        context_->Unmap(imguiFastCB_.Get(), 0);
+    }
+
+    ID3D11RenderTargetView* savedRts[4]{boundRts_[0], boundRts_[1], boundRts_[2], boundRts_[3]};
+    ID3D11DepthStencilView* savedDsv = boundDsv_;
+    const uint32_t savedRtCount = boundRtCount_;
+    const bool hadSavedTargets = hasBoundTargets_;
+
+    ID3D11RenderTargetView* targetRtv = nullptr;
+    if (currentRtCount_ > 0u && currentRts_[0]) {
+        targetRtv = currentRts_[0]->RTV();
+    }
+    if (!targetRtv) {
+        targetRtv = defaultBackBuffer_ ? defaultBackBuffer_->RTV() : backBufferRTV_.Get();
+    }
+    const bool changedTargets = (targetRtv != nullptr) &&
+        (!hadSavedTargets || savedRtCount != 1u || savedRts[0] != targetRtv || savedDsv != nullptr);
+    if (changedTargets) {
+        context_->OMSetRenderTargets(1u, &targetRtv, nullptr);
+    }
+
+    const D3D11_VIEWPORT vp{
+        0.0f, 0.0f,
+        data.displaySizeX, data.displaySizeY,
+        0.0f, 1.0f
+    };
+    context_->RSSetViewports(1u, &vp);
+
+    const UINT stride = kImGuiVertexStride;
+    const UINT vbZeroOffset = 0u;
+    ID3D11Buffer* vb = scratchVB_.Get();
+    context_->IASetInputLayout(imguiFastIL_.Get());
+    context_->IASetVertexBuffers(0u, 1u, &vb, &stride, &vbZeroOffset);
+    context_->IASetIndexBuffer(scratchIB_.Get(), DXGI_FORMAT_R16_UINT, ibByteOffset);
+    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+    ID3D11Buffer* vsCb = imguiFastCB_.Get();
+    context_->VSSetShader(imguiFastVS_.Get(), nullptr, 0u);
+    context_->VSSetConstantBuffers(0u, 1u, &vsCb);
+
+    ID3D11SamplerState* smp = imguiFastSampler_.Get();
+    context_->PSSetShader(imguiFastPS_.Get(), nullptr, 0u);
+    context_->PSSetSamplers(0u, 1u, &smp);
+
+    const float blendFactor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    context_->OMSetBlendState(imguiFastBlend_.Get(), blendFactor, 0xFFFFFFFFu);
+    context_->OMSetDepthStencilState(imguiFastDepth_.Get(), 0u);
+    context_->RSSetState(imguiFastRaster_.Get());
+
+    ID3D11ShaderResourceView* curSrv = nullptr;
+    bool hasCurScissor = false;
+    D3D11_RECT curScissor{};
+
+    uint32_t listVtxOffset = 0u;
+    uint32_t listIdxOffset = 0u;
+    for (uint32_t li = 0u; li < data.listCount; ++li) {
+        const ImGuiFastDrawList& lst = data.lists[li];
+        for (uint32_t ci = 0u; ci < lst.cmdCount; ++ci) {
+            const ImGuiFastDrawCmd& cmd = lst.cmds[ci];
+            if (cmd.elemCount == 0u) continue;
+            const float cMinX = cmd.clipRect[0] - data.displayPosX;
+            const float cMinY = cmd.clipRect[1] - data.displayPosY;
+            const float cMaxX = cmd.clipRect[2] - data.displayPosX;
+            const float cMaxY = cmd.clipRect[3] - data.displayPosY;
+            if (cMaxX <= cMinX || cMaxY <= cMinY) continue;
+
+            const LONG left = static_cast<LONG>((std::max)(0.0f, cMinX));
+            const LONG top = static_cast<LONG>((std::max)(0.0f, cMinY));
+            const LONG right = static_cast<LONG>((std::max)(static_cast<float>(left), cMaxX));
+            const LONG bottom = static_cast<LONG>((std::max)(static_cast<float>(top), cMaxY));
+            if (right <= left || bottom <= top) continue;
+
+            if (!hasCurScissor || curScissor.left != left || curScissor.top != top ||
+                curScissor.right != right || curScissor.bottom != bottom) {
+                curScissor = { left, top, right, bottom };
+                context_->RSSetScissorRects(1u, &curScissor);
+                hasCurScissor = true;
+            }
+
+            ID3D11ShaderResourceView* srv = cmd.tex ? cmd.tex->SRV() : imguiFastWhiteSrv_.Get();
+            if (!srv) srv = imguiFastWhiteSrv_.Get();
+            if (srv != curSrv) {
+                context_->PSSetShaderResources(0u, 1u, &srv);
+                curSrv = srv;
+                ++perfCounters_.srvBindChanges;
+            }
+
+            context_->DrawIndexed(cmd.elemCount,
+                                  listIdxOffset + cmd.idxOffset,
+                                  static_cast<INT>(baseVertex + listVtxOffset) + cmd.vtxOffset);
+            ++perfCounters_.drawCalls;
+        }
+        listVtxOffset += lst.vtxCount;
+        listIdxOffset += lst.idxCount;
+    }
+
+    if (changedTargets && hadSavedTargets) {
+        context_->OMSetRenderTargets(savedRtCount, savedRts, savedDsv);
+    }
+
+    // Invalidate ONLY the D3D11 immediate-context cache fields touched by this fast pass.
+    stateCache_.InvalidateBindings();
+    boundVS_ = nullptr;
+    boundPS_ = nullptr;
+    boundInputLayout_ = nullptr;
+    boundVsCB_ = nullptr;
+    boundVsCB0FirstConst_ = 0u;
+    boundVsCB0NumConsts_ = 0u;
+    boundVbs_[0] = nullptr;
+    boundVbStrides_[0] = 0u;
+    boundVbOffsets_[0] = 0u;
+    boundIb_ = nullptr;
+    boundIbFormat_ = DXGI_FORMAT_UNKNOWN;
+    boundIbOffset_ = 0u;
+    boundTopology_ = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    std::memset(boundSrvs_, 0, sizeof(boundSrvs_));
+    hasCachedViewport_ = false;
+    hasCachedScissor_ = false;
+    pendingDirtySyncMask_ |= kSyncRaster | kSyncDepth | kSyncBlend | kSyncSamplers | kSyncTextures | kSyncViewport | kSyncScissor;
+    return true;
 }
 
 bool D3D11Renderer::QueryD3D11Handles(ID3D11Device** outDevice,
@@ -3196,7 +3534,36 @@ bool D3D11Renderer::PrepareUpBatchForDraw(bool isIndexed,
                                           uint32_t syncMask,
                                           uint32_t maxActiveTextureSlot) {
     const bool hasProg = (progVs != nullptr || progPs != nullptr);
-    const UpLayoutInfo layoutInfo = InspectUpLayout(layout);
+    uint64_t layoutHash = 14695981039346656037ull ^ static_cast<uint64_t>(layout.count);
+    for (uint32_t li = 0u; li < layout.count; ++li) {
+        const VertexElement& e = layout.elements[li];
+        const uint64_t packed =
+            static_cast<uint64_t>(e.stream) |
+            (static_cast<uint64_t>(e.offset) << 16) |
+            (static_cast<uint64_t>(e.type) << 32) |
+            (static_cast<uint64_t>(e.usage) << 40) |
+            (static_cast<uint64_t>(e.usageIndex) << 48);
+        layoutHash ^= packed;
+        layoutHash *= 1099511628211ull;
+    }
+    if (layoutHash == 0ull) layoutHash = 1ull;
+    const uint32_t lcSlot = static_cast<uint32_t>(layoutHash ^ (layoutHash >> 32)) & (kUpLayoutCacheSize - 1u);
+    UpLayoutCacheEntry& lc = upLayoutCache_[lcSlot];
+    UpLayoutInfo layoutInfo{};
+    if (lc.hash == layoutHash && lc.layout == layout) {
+        layoutInfo.isTransformed = lc.isTransformed;
+        layoutInfo.hasNormal = lc.hasNormal;
+        layoutInfo.hasSkinning = lc.hasSkinning;
+        layoutInfo.posFloat3Offset = lc.posFloat3Offset;
+    } else {
+        layoutInfo = InspectUpLayout(layout);
+        lc.hash = layoutHash;
+        lc.layout = layout;
+        lc.isTransformed = layoutInfo.isTransformed;
+        lc.hasNormal = layoutInfo.hasNormal;
+        lc.hasSkinning = layoutInfo.hasSkinning;
+        lc.posFloat3Offset = layoutInfo.posFloat3Offset;
+    }
     if (upBatch_.active) {
         bool matches =
             upBatch_.isIndexed == isIndexed &&
@@ -3491,7 +3858,7 @@ bool D3D11Renderer::DrawPrimitiveUPImmediate(PrimitiveType primType,
         versionsReady &&
         expandedVerts > 0u &&
         expandedVerts <= 2048u &&
-        !HasRtvSrvHazard(textures, (std::min)(slotCount, maxActiveTextureSlot));
+        (IsTargetingDefaultBackBuffer() || !HasRtvSrvHazard(textures, (std::min)(slotCount, maxActiveTextureSlot)));
 
     if (canBatch) {
         PrepareUpBatchForDraw(false, targetBatchType, expandedVerts, 0u, vertexStride, layout,
@@ -5238,7 +5605,9 @@ bool D3D11Renderer::DrawCrowdBucketFast(const CrowdFastDrawDesc& d) {
         uint32_t firstDiff = 4u;
         uint32_t lastDiff = 0u;
         for (uint32_t i = 0u; i < 4u; ++i) {
-            ID3D11ShaderResourceView* srv = (d.textures && d.textures[i]) ? ResolveTextureSrv(d.textures[i]) : nullptr;
+            ID3D11ShaderResourceView* srv = (d.textures && d.textures[i])
+                ? (skipCrowdHazard ? d.textures[i]->SRV() : ResolveTextureSrv(d.textures[i]))
+                : nullptr;
             srvs[i] = srv;
             if (srv) {
                 activeSamplerMask |= (1u << i);

@@ -33,6 +33,35 @@ struct ProgrammableDrawDesc
     uint64_t psConstVersion = 0;
 };
 
+struct ImGuiFastDrawCmd
+{
+    float clipRect[4]{};
+    GpuTexture *tex = nullptr;
+    uint32_t elemCount = 0;
+    uint32_t idxOffset = 0;
+    int32_t vtxOffset = 0;
+};
+
+struct ImGuiFastDrawList
+{
+    const void *vtxData = nullptr;
+    uint32_t vtxCount = 0;
+    const uint16_t *idxData = nullptr;
+    uint32_t idxCount = 0;
+    const ImGuiFastDrawCmd *cmds = nullptr;
+    uint32_t cmdCount = 0;
+};
+
+struct ImGuiFastDrawData
+{
+    float displayPosX = 0.0f;
+    float displayPosY = 0.0f;
+    float displaySizeX = 0.0f;
+    float displaySizeY = 0.0f;
+    const ImGuiFastDrawList *lists = nullptr;
+    uint32_t listCount = 0;
+};
+
 struct CrowdFastDrawDesc
 {
     GpuVertexShader *instVs = nullptr;
@@ -217,6 +246,7 @@ public:
 
     void BeginImGuiDX11Pass();
     void EndImGuiDX11Pass();
+    bool RenderImGuiDrawDataFast(const ImGuiFastDrawData &data);
     bool QueryD3D11Handles(ID3D11Device **outDevice,
                            ID3D11DeviceContext **outContext,
                            ID3D11RenderTargetView **outBackBufferRtv);
@@ -639,6 +669,31 @@ private:
     uint32_t crowdBoneRegCapacity_[kCrowdRingSlots]{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> crowdInstOffsetBuffer_[kCrowdRingSlots];
     uint32_t crowdInstOffsetCapacity_[kCrowdRingSlots]{};
+
+    // Stage G Rev4: Cached InspectUpLayout by layoutHash
+    struct UpLayoutCacheEntry {
+        uint64_t hash = 0;
+        VertexLayoutDesc layout{};
+        bool isTransformed = false;
+        bool hasNormal = false;
+        bool hasSkinning = false;
+        uint32_t posFloat3Offset = 0xFFFFFFFFu;
+    };
+    static constexpr uint32_t kUpLayoutCacheSize = 16u;
+    UpLayoutCacheEntry upLayoutCache_[kUpLayoutCacheSize]{};
+
+    // Stage G Rev4: Native D3D11 ImGui Fast Path pipeline
+    bool EnsureImGuiFastPipeline();
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> imguiFastVS_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> imguiFastPS_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> imguiFastIL_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> imguiFastCB_;
+    Microsoft::WRL::ComPtr<ID3D11BlendState> imguiFastBlend_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> imguiFastRaster_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> imguiFastDepth_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> imguiFastSampler_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> imguiFastWhiteTex_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> imguiFastWhiteSrv_;
 
     // 4K Remaster Post-Processing (FidelityFX CAS + Subtle HDR Bloom + ACES Filmic)
     Microsoft::WRL::ComPtr<ID3D11VertexShader> postProcessVS_;

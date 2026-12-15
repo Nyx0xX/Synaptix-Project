@@ -81,19 +81,36 @@ bool SubmitBridgeCrowdBatch(IDirect3DDevice9* device,
                             const BridgeCrowdInstance* instances,
                             uint32_t instanceCount);
 
-struct BridgeCrowdDirectDrawInfo {
-    uint32_t bucketIdx  = 0xFFFFFFFFu;
-    uint32_t baseOffset = 0u;
-    uint64_t baseHash   = 0ull;
-    bool     accepted   = false;
-};
 void*  ResolveBridgeDirectCrowdHandle(IDirect3DDevice9* device);
 float* AcquireBridgeDirectCrowdBonePtr(void* handle, uint32_t vec4Count, uint32_t* outBoneOffset = nullptr);
 void   CommitBridgeDirectCrowdBoneForD3D9(void* handle, uint32_t boneOffset, uint32_t vec4Count);
-void   SetBridgeCrowdCaptureSink(void* handle, BridgeCrowdDirectDrawInfo* outDraws,
-                                 uint32_t maxDraws, uint32_t* outCount, bool* outSawFallback);
-bool   AppendBridgeCrowdDirectInstance(void* handle, uint32_t bucketIdx,
-                                       uint32_t baseOffset, uint32_t boneOffset);
-uint32_t GetBridgeCrowdFlushEpoch(void* handle);
+
+struct BridgeImGuiDrawCmd {
+    float clipRect[4];
+    IDirect3DTexture9* tex9;
+    uint32_t elemCount;
+    uint32_t idxOffset;
+    int32_t vtxOffset;
+};
+
+struct BridgeImGuiDrawList {
+    const void* vtxData;
+    uint32_t vtxCount;
+    const uint16_t* idxData;
+    uint32_t idxCount;
+    const BridgeImGuiDrawCmd* cmds;
+    uint32_t cmdCount;
+};
+
+struct BridgeImGuiDrawData {
+    float displayPosX;
+    float displayPosY;
+    float displaySizeX;
+    float displaySizeY;
+    const BridgeImGuiDrawList* lists;
+    uint32_t listCount;
+};
+
+bool RenderBridgeImGuiDrawDataFast(IDirect3DDevice9* device, const BridgeImGuiDrawData* data);
 
 } // namespace Synaptix::Client::Renderer

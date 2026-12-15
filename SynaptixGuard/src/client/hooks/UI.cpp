@@ -37,8 +37,8 @@ static int __fastcall hkSlotDraw(void* pThis, void* edx, int a2) {
     g_InSlotDraw = false;
     if (!pThis) return result;
 
-    for (auto& cb : g_Callbacks) {
-        __try { cb(pThis, a2); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](pThis, a2); } __except(1) {}
     }
     return result;
 }
@@ -74,8 +74,8 @@ static int* __fastcall hkSetVisual(void* item, void* edx, void* visual) {
 
     int* ret = oSetVisual ? oSetVisual(item, visual) : nullptr;
 
-    for (auto& cb : g_Callbacks) {
-        __try { cb(item, visual); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](item, visual); } __except(1) {}
     }
 
     s_inSetVisual = false;
@@ -109,8 +109,8 @@ static tSetGrade oSetGrade = nullptr;
 static int __fastcall hkSetGrade(void* pThis, void* edx, char grade) {
     int ret = oSetGrade ? oSetGrade(pThis, grade) : 0;
     if (pThis) {
-        for (auto& cb : g_Callbacks) {
-            __try { cb(pThis, (unsigned char)grade); } __except(1) {}
+        for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+            __try { g_Callbacks[i](pThis, (unsigned char)grade); } __except(1) {}
         }
     }
     return ret;
@@ -143,8 +143,8 @@ static tTrunkSetSlot oTrunkSetSlot = nullptr;
 static unsigned int __fastcall hkTrunkSetSlot(void* pThis, void* edx, unsigned char tab, unsigned char slot, int model, int icon, unsigned char count, int flag) {
     unsigned int ret = oTrunkSetSlot ? oTrunkSetSlot(pThis, tab, slot, model, icon, count, flag) : 0;
     if (pThis) {
-        for (auto& cb : g_Callbacks) {
-            __try { cb(pThis, tab, slot, (unsigned int)model, (unsigned int)icon, count, flag); } __except(1) {}
+        for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+            __try { g_Callbacks[i](pThis, tab, slot, (unsigned int)model, (unsigned int)icon, count, flag); } __except(1) {}
         }
     }
     return ret;
@@ -181,8 +181,8 @@ static int __fastcall hkStoreUpdateSlot(void* pThis, void* edx, unsigned char sl
             if (!SafeRead::IsBad(pItemInfo, 100)) {
                 void* visual = (void*)((BYTE*)pThis + 10156 * slot + 11528);
                 unsigned char grade = *(unsigned char*)((BYTE*)pItemInfo + 96);
-                for (auto& cb : g_Callbacks) {
-                    __try { cb(visual, grade); } __except(1) {}
+                for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+                    g_Callbacks[i](visual, grade);
                 }
             }
         } __except(1) {}
@@ -216,22 +216,35 @@ static tIconBlit oIconBlit = nullptr;
 typedef int(__thiscall* tIconBlitClipped)(void* pThis, int* rect, int a3);
 static tIconBlitClipped oIconBlitClipped = nullptr;
 
+static void DispatchIconBlitGuarded(void* pThis, const RECT* rect, bool isClipped) {
+    const size_t count = g_Callbacks.size();
+    size_t startIdx = 0;
+    while (startIdx < count) {
+        volatile size_t currentIdx = startIdx;
+        __try {
+            for (size_t i = startIdx; i < count; ++i) {
+                currentIdx = i;
+                g_Callbacks[i](pThis, rect, isClipped);
+            }
+            return;
+        } __except(1) {
+            startIdx = currentIdx + 1;
+        }
+    }
+}
+
 static int __fastcall hkIconBlitUnclipped(void* pThis, void* edx, int a2) {
     int ret = oIconBlit ? oIconBlit(pThis, a2) : 0;
-    if (ret != 0 && pThis) {
-        for (auto& cb : g_Callbacks) {
-            __try { cb(pThis, nullptr, false); } __except(1) {}
-        }
+    if (ret != 0 && pThis && !g_Callbacks.empty()) {
+        DispatchIconBlitGuarded(pThis, nullptr, false);
     }
     return ret;
 }
 
 static int __fastcall hkIconBlitClipped(void* pThis, void* edx, int* rect, int a3) {
     int ret = oIconBlitClipped ? oIconBlitClipped(pThis, rect, a3) : 0;
-    if (ret != 0 && pThis && rect) {
-        for (auto& cb : g_Callbacks) {
-            __try { cb(pThis, (const RECT*)rect, true); } __except(1) {}
-        }
+    if (ret != 0 && pThis && rect && !g_Callbacks.empty()) {
+        DispatchIconBlitGuarded(pThis, (const RECT*)rect, true);
     }
     return ret;
 }
@@ -270,8 +283,8 @@ static void __fastcall hkSetSlotItem(void* pThis, void* edx, int a2) {
     if (oSetSlotItem) oSetSlotItem(pThis, a2);
 
     if (!pThis) return;
-    for (auto& cb : g_Callbacks) {
-        __try { cb(pThis, (void*)a2); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](pThis, (void*)a2); } __except(1) {}
     }
 }
 
@@ -304,8 +317,8 @@ static tGetVisual oGetVisual = nullptr;
 static int __fastcall hkGetVisual(void* pThis, void* edx) {
     int ret = oGetVisual ? oGetVisual(pThis) : 0;
     if (pThis) {
-        for (auto& cb : g_Callbacks) {
-            __try { cb(pThis, (void*)ret); } __except(1) {}
+        for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+            __try { g_Callbacks[i](pThis, (void*)ret); } __except(1) {}
         }
     }
     return ret;
@@ -337,8 +350,8 @@ typedef int(__thiscall* tMapChangeTrigger)(void* _this);
 static tMapChangeTrigger oMapChangeTrigger = nullptr;
 
 static int __fastcall hkMapChangeTrigger(void* _this, void* edx) {
-    for (auto& cb : g_Callbacks) {
-        __try { cb(0, 0); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](0, 0); } __except(1) {}
     }
     return oMapChangeTrigger ? oMapChangeTrigger(_this) : 0;
 }
@@ -369,8 +382,8 @@ typedef int*(__thiscall* tClearSlot)(void* pThis);
 static tClearSlot oClearSlot = nullptr;
 
 static int* __fastcall hkClearSlot(void* pThis, void* edx) {
-    for (auto& cb : g_Callbacks) {
-        __try { cb(pThis); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](pThis); } __except(1) {}
     }
     return oClearSlot ? oClearSlot(pThis) : nullptr;
 }
@@ -399,8 +412,8 @@ typedef void(__thiscall* tDestroySlot)(void* pThis);
 static tDestroySlot oDestroySlot = nullptr;
 
 static void __fastcall hkDestroySlot(void* pThis, void* edx) {
-    for (auto& cb : g_Callbacks) {
-        __try { cb(pThis); } __except(1) {}
+    for (size_t i = 0; i < g_Callbacks.size(); ++i) {
+        __try { g_Callbacks[i](pThis); } __except(1) {}
     }
     if (oDestroySlot) {
         oDestroySlot(pThis);

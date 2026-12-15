@@ -43,6 +43,7 @@ enum class Topic : size_t { Init, State, Gate, Submit, Stats, Fault, Count };
 constexpr unsigned limits[static_cast<size_t>(Topic::Count)] = {16, 40, 24, 12, 10, 8};
 unsigned spent[static_cast<size_t>(Topic::Count)] = {};
 std::mutex probeMutex;
+constexpr bool kProbeEnabled = false;
 unsigned records = 0;
 void Probe(const char* format, ...) {
     (void)format;
@@ -83,6 +84,17 @@ double QpcMicros() {
     static const double scale = [] { LARGE_INTEGER f{}; QueryPerformanceFrequency(&f); return 1.0e6 / static_cast<double>(f.QuadPart); }();
     LARGE_INTEGER t{}; QueryPerformanceCounter(&t);
     return static_cast<double>(t.QuadPart) * scale;
+}
+// Stage G Rev4: Cache animation timestamp once per frame so multiple HUD submits share a single QPC call.
+double FrameTimeMicros() {
+    static uint32_t s_gen = 0u;
+    static double s_now = 0.0;
+    const uint32_t gen = SafeRead::CurrentFrameGen();
+    if (s_gen != gen) {
+        s_gen = gen;
+        s_now = QpcMicros();
+    }
+    return s_now;
 }
 struct Stats { unsigned submits = 0; double total = 0, worst = 0; unsigned vtx = 0, idx = 0; } stats;
 // Calls of the window since the last stats record: per slot and why a plain call was not turned into the panel.
@@ -130,7 +142,13 @@ bool UpdateChip(float x, float y) {
     static bool previousDown = false;
     float cx = 0, cy = 0;
     const bool inside = CursorInGame(cx, cy), hover = inside && Ui::ChipContains(x, y, cx, cy);
-    const bool down = inside && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    // Stage G Rev4: Poll VK_LBUTTON every frame while hovering (crisp clicks), throttle to every 4th frame otherwise.
+    bool down = previousDown;
+    if (!inside) {
+        down = false;
+    } else if (hover || (SafeRead::CurrentFrameGen() & 3u) == 0u) {
+        down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    }
     if (hover && down && !previousDown) {
         const bool next = !percentMode.load();
         percentMode.store(next);
@@ -420,11 +438,13 @@ int __fastcall HookPlain(void* self, void*, int argument) {
     const uintptr_t gauge = reinterpret_cast<uintptr_t>(self);
     if (Read<uintptr_t>(gauge) != base + A::GaugeVtableRva) { ++calls.identity; return originalPlain(self, argument); }
     if (!Read<int>(gauge + A::Visible)) { ++calls.hidden; return originalPlain(self, argument); }
-    const double start = QpcMicros();
+    const double start = kProbeEnabled ? QpcMicros() : FrameTimeMicros();
     if (!SubmitGuarded(gauge, start)) { ++calls.rejected; return originalPlain(self, argument); }
-    const double micros = QpcMicros() - start;
-    if (stats.submits == 0 || stats.submits == 120) LogFirstSubmit(gauge, micros);
-    ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros);
+    if constexpr (kProbeEnabled) {
+        const double micros = QpcMicros() - start;
+        if (stats.submits == 0 || stats.submits == 120) LogFirstSubmit(gauge, micros);
+        ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros);
+    }
     return 1;  // native gauge hidden for this frame, the panel is already in the pass
 }
 // The PVP counters window: same slot, same fallbacks; it is a separate class with its own vtable.
@@ -433,7 +453,7 @@ int __fastcall HookPvp(void* self, void*, int argument) {
     if (!requested.load() || native.load() || fault.load() || gameState.load() != InGameState || !Owner()) return originalPlain(self, argument);
     const uintptr_t window = reinterpret_cast<uintptr_t>(self);
     if (Read<uintptr_t>(window) != base + A::PvpVtableRva || !Read<int>(window + A::Visible)) return originalPlain(self, argument);
-    if (!SubmitGuarded(window, QpcMicros(), 1)) { ++calls.rejected; return originalPlain(self, argument); }
+    if (!SubmitGuarded(window, FrameTimeMicros(), 1)) { ++calls.rejected; return originalPlain(self, argument); }
     ++calls.pvpSubmits;
     return 1;
 }
@@ -442,7 +462,7 @@ int __fastcall HookPcBang(void* self, void*, int argument) {
     if (!requested.load() || native.load() || fault.load() || gameState.load() != InGameState || !Owner()) return originalPlain(self, argument);
     const uintptr_t window = reinterpret_cast<uintptr_t>(self);
     if (Read<uintptr_t>(window) != base + A::PcBangVtableRva || !Read<int>(window + A::Visible)) return originalPlain(self, argument);
-    if (!SubmitGuarded(window, QpcMicros(), 2)) { ++calls.rejected; return originalPlain(self, argument); }
+    if (!SubmitGuarded(window, FrameTimeMicros(), 2)) { ++calls.rejected; return originalPlain(self, argument); }
     static unsigned logged = 0; static bool lastExpanded = false;
     const bool expanded = Read<int>(window + A::PcBangExpanded) == 1;
     if ((logged == 0 || expanded != lastExpanded) && logged < 6) {
@@ -487,7 +507,7 @@ int __fastcall HookLink(void* self, void*, int argument) {
     customNumberRows = 0;
     const uintptr_t linkWindow = reinterpret_cast<uintptr_t>(self);
     if (requested.load() && !native.load() && !rowsNative.load() && !fault.load() && gameState.load() == InGameState && Owner() &&
-        Read<uintptr_t>(linkWindow) == base + A::LinkVtableRva && Read<int>(linkWindow + A::Visible) && SubmitGuarded(linkWindow, QpcMicros(), 5)) {
+        Read<uintptr_t>(linkWindow) == base + A::LinkVtableRva && Read<int>(linkWindow + A::Visible) && SubmitGuarded(linkWindow, FrameTimeMicros(), 5)) {
         for (int i = 0; i < rowsState.count; ++i) {
             const uintptr_t at = linkWindow + A::LinkRows + A::LinkRowStride * static_cast<uintptr_t>(rowsState.rows[i].index) + A::RowAlphaByte;
             if (!Readable(at, 1)) continue;
@@ -535,11 +555,13 @@ int __fastcall HookLink(void* self, void*, int argument) {
     }
     bool controlsDrawn = false;
     if (fadedCount && !fault.load()) {
-        const double start = QpcMicros();
+        const double start = kProbeEnabled ? QpcMicros() : 0.0;
         const bool drawn = SubmitGuarded(linkWindow, start, 6);
         controlsDrawn = drawn;
-        const double micros = QpcMicros() - start;
-        ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros);
+        if constexpr (kProbeEnabled) {
+            const double micros = QpcMicros() - start;
+            ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros);
+        }
         static unsigned lastMask = ~0u, numberLogs = 0;
         if (drawn && customNumberRows != lastMask && numberLogs < 12) {
             lastMask = customNumberRows; ++numberLogs;
@@ -570,7 +592,7 @@ int __fastcall HookHotKey(void* self, void*, int argument) {
     uintptr_t hidden[BarArtCount] = {}; int saved[BarArtCount] = {}; size_t hiddenCount = 0;
     const uintptr_t barWindow = reinterpret_cast<uintptr_t>(self);
     if (requested.load() && !native.load() && !barNative.load() && !fault.load() && gameState.load() == InGameState && Owner() &&
-        Read<uintptr_t>(barWindow) == base + A::HotKeyVtableRva && Read<int>(barWindow + A::Visible) && SubmitGuarded(barWindow, QpcMicros(), 4)) {
+        Read<uintptr_t>(barWindow) == base + A::HotKeyVtableRva && Read<int>(barWindow + A::Visible) && SubmitGuarded(barWindow, FrameTimeMicros(), 4)) {
         for (size_t i = 0; i < BarArtCount; ++i) {
             const uintptr_t at = barWindow + BarArtOffset(i) + A::Visible;
             if (!Readable(at, sizeof(int))) continue;
@@ -589,7 +611,7 @@ int __fastcall HookHotKey(void* self, void*, int argument) {
     if (!requested.load() || native.load() || fault.load() || gameState.load() != InGameState || !Owner()) return result;
     const uintptr_t window = reinterpret_cast<uintptr_t>(self);
     if (Read<uintptr_t>(window) != base + A::HotKeyVtableRva || !Read<int>(window + A::Visible)) return result;
-    if (!SubmitGuarded(window, QpcMicros(), 3)) { ++calls.rejected; return result; }
+    if (!SubmitGuarded(window, FrameTimeMicros(), 3)) { ++calls.rejected; return result; }
     static bool logged = false;
     if (!logged) {
         logged = true;

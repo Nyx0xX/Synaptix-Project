@@ -67,10 +67,7 @@ public:
                           uint32_t instanceCount);
     float* AcquireDirectCrowdBonePtr(uint32_t vec4Count, uint32_t* outBoneOffset = nullptr);
     void   CommitDirectCrowdBoneForD3D9(uint32_t boneOffset, uint32_t vec4Count);
-    void   SetCrowdCaptureSink(struct BridgeCrowdDirectDrawInfo* outDraws,
-                               uint32_t maxDraws, uint32_t* outCount, bool* outSawFallback);
-    bool   AppendCrowdDirectInstance(uint32_t bucketIdx, uint32_t baseOffset, uint32_t boneOffset);
-    uint32_t GetCrowdFlushEpoch() const noexcept { return crowdFlushEpoch_; }
+    bool   RenderImGuiDrawDataFast(const struct BridgeImGuiDrawData* data);
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObj) override;
@@ -362,12 +359,8 @@ private:
     CrowdVsBaseSlot crowdVsBaseLru_[kCrowdVsBaseLruSize]{};
     uint32_t crowdVsBaseLruGen_ = 1u;
     uint32_t crowdVsBaseLruNext_ = 0u;
-    struct BridgeCrowdDirectDrawInfo* crowdCaptureDraws_ = nullptr;
-    uint32_t crowdCaptureMax_ = 0u;
-    uint32_t* crowdCaptureCount_ = nullptr;
-    bool* crowdCaptureSawFallback_ = nullptr;
+    uint32_t crowdVsBaseLruActiveCount_ = 0u;
     bool crowdPassActive_ = false;
-    uint32_t crowdFlushEpoch_ = 1u;
     struct CrowdBaseDedupEntry {
         uint32_t gen = 0;
         uint32_t offset = 0;
@@ -386,10 +379,13 @@ private:
     uint32_t crowdHashSlots_[kCrowdHashCap]{};
     uint64_t crowdHashKeys_[kCrowdHashCap]{};
     uint32_t crowdBucketCount_ = 0;
+    uint64_t crowdLastBucketHash_ = 0ull;
+    uint32_t crowdLastBucketIdx_ = UINT32_MAX;
     uint64_t cachedCrowdFfPsVer_ = 0;
     uint64_t cachedCrowdFfPsHash_ = 0;
+    uint32_t cachedCrowdActiveStageCount_ = 4u;
     CrowdFfPsKey cachedCrowdFfPsKey_{};
-    std::unique_ptr<float[]> crowdBoneRegsBuf_;
+    float* crowdBoneRegsBuf_ = nullptr;
     size_t crowdBoneRegsCount_ = 0u;
     size_t crowdBoneRegsCap_ = 0u;
     uint64_t crowdBaseBytesThisFlush_ = 0u;
@@ -400,6 +396,8 @@ private:
     std::vector<uint32_t> crowdInstOffsetsStaging_;
     std::vector<CrowdInstBucketHot> crowdBucketsHot_;
     std::vector<CrowdInstBucketCold> crowdBucketsCold_;
+    std::vector<Synaptix::Renderer::ImGuiFastDrawCmd> imguiFastCmds_;
+    std::vector<Synaptix::Renderer::ImGuiFastDrawList> imguiFastLists_;
     void EnsureCrowdBoneRegsCapacity(size_t neededFloats);
     void AppendCrowdBoneRegs(const float* src, size_t floatCount);
     void ReleaseCrowdBucketsWithoutDraw();

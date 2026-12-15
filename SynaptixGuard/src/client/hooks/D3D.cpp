@@ -40,6 +40,8 @@
 #include "res/resource.h"
 #include <intrin.h>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cwchar>
 #include <wincrypt.h>
@@ -74,6 +76,105 @@ bool IsD3D11Active() { return d3d11BackendSelected && g_activeD3D11Device != nul
 
 void RenderImGuiDrawData(ImDrawData *drawData) {
   if (!drawData) return;
+  static_assert(sizeof(ImDrawVert) == 20 && offsetof(ImDrawVert, pos) == 0 &&
+                offsetof(ImDrawVert, uv) == 8 && offsetof(ImDrawVert, col) == 16 &&
+                sizeof(ImDrawIdx) == 2,
+                "ImDrawVert/ImDrawIdx layout mismatch");
+
+  if (d3d11BackendSelected && !d3d11ImGuiReady && g_activeD3D11Device &&
+      drawData->CmdListsCount > 0 && drawData->DisplaySize.x > 0.0f &&
+      drawData->DisplaySize.y > 0.0f) {
+    bool canUseFastPath = true;
+    if (drawData->Textures != nullptr) {
+      for (ImTextureData *tex : *drawData->Textures) {
+        if (tex && tex->Status != ImTextureStatus_OK) {
+          canUseFastPath = false;
+          break;
+        }
+      }
+    }
+
+    size_t totalCmds = 0;
+    if (canUseFastPath) {
+      for (int n = 0; n < drawData->CmdListsCount; ++n) {
+        const ImDrawList *cmdList = drawData->CmdLists[n];
+        if (!cmdList || cmdList->CmdBuffer.Size <= 0 ||
+            cmdList->VtxBuffer.Size <= 0 || cmdList->IdxBuffer.Size <= 0) {
+          continue;
+        }
+        for (int cmdIdx = 0; cmdIdx < cmdList->CmdBuffer.Size; ++cmdIdx) {
+          const ImDrawCmd *pcmd = &cmdList->CmdBuffer[cmdIdx];
+          if (pcmd->UserCallback != nullptr) {
+            canUseFastPath = false;
+            break;
+          }
+          if (pcmd->ElemCount > 0) {
+            ++totalCmds;
+          }
+        }
+        if (!canUseFastPath) break;
+      }
+    }
+
+    if (canUseFastPath) {
+      if (totalCmds == 0) return;
+      static std::vector<Synaptix::Client::Renderer::BridgeImGuiDrawCmd> s_cmds;
+      static std::vector<Synaptix::Client::Renderer::BridgeImGuiDrawList> s_lists;
+      s_cmds.clear();
+      if (s_cmds.capacity() < totalCmds) s_cmds.reserve(totalCmds);
+      s_lists.clear();
+      const size_t listCap = static_cast<size_t>(drawData->CmdListsCount);
+      if (s_lists.capacity() < listCap) s_lists.reserve(listCap);
+
+      for (int n = 0; n < drawData->CmdListsCount; ++n) {
+        const ImDrawList *cmdList = drawData->CmdLists[n];
+        if (!cmdList || cmdList->CmdBuffer.Size <= 0 ||
+            cmdList->VtxBuffer.Size <= 0 || cmdList->IdxBuffer.Size <= 0) {
+          continue;
+        }
+        const size_t cmdStart = s_cmds.size();
+        for (int cmdIdx = 0; cmdIdx < cmdList->CmdBuffer.Size; ++cmdIdx) {
+          const ImDrawCmd *pcmd = &cmdList->CmdBuffer[cmdIdx];
+          if (pcmd->ElemCount == 0) continue;
+          Synaptix::Client::Renderer::BridgeImGuiDrawCmd cmd{};
+          cmd.clipRect[0] = pcmd->ClipRect.x;
+          cmd.clipRect[1] = pcmd->ClipRect.y;
+          cmd.clipRect[2] = pcmd->ClipRect.z;
+          cmd.clipRect[3] = pcmd->ClipRect.w;
+          cmd.tex9 = reinterpret_cast<IDirect3DTexture9 *>(
+              static_cast<uintptr_t>(pcmd->GetTexID()));
+          cmd.elemCount = static_cast<uint32_t>(pcmd->ElemCount);
+          cmd.idxOffset = static_cast<uint32_t>(pcmd->IdxOffset);
+          cmd.vtxOffset = static_cast<int32_t>(pcmd->VtxOffset);
+          s_cmds.push_back(cmd);
+        }
+        const uint32_t cmdCount = static_cast<uint32_t>(s_cmds.size() - cmdStart);
+        if (cmdCount == 0) continue;
+        Synaptix::Client::Renderer::BridgeImGuiDrawList list{};
+        list.vtxData = cmdList->VtxBuffer.Data;
+        list.vtxCount = static_cast<uint32_t>(cmdList->VtxBuffer.Size);
+        list.idxData = reinterpret_cast<const uint16_t *>(cmdList->IdxBuffer.Data);
+        list.idxCount = static_cast<uint32_t>(cmdList->IdxBuffer.Size);
+        list.cmds = s_cmds.data() + cmdStart;
+        list.cmdCount = cmdCount;
+        s_lists.push_back(list);
+      }
+
+      if (s_lists.empty()) return;
+      Synaptix::Client::Renderer::BridgeImGuiDrawData bridgeData{};
+      bridgeData.displayPosX = drawData->DisplayPos.x;
+      bridgeData.displayPosY = drawData->DisplayPos.y;
+      bridgeData.displaySizeX = drawData->DisplaySize.x;
+      bridgeData.displaySizeY = drawData->DisplaySize.y;
+      bridgeData.lists = s_lists.data();
+      bridgeData.listCount = static_cast<uint32_t>(s_lists.size());
+      if (Synaptix::Client::Renderer::RenderBridgeImGuiDrawDataFast(
+              g_activeD3D11Device, &bridgeData)) {
+        return;
+      }
+    }
+  }
+
   if (d3d11BackendSelected && d3d11ImGuiReady && g_activeD3D11Device) {
     Synaptix::Client::Renderer::BeginBridgeImGuiDX11Pass(g_activeD3D11Device);
     ImGui_ImplDX11_RenderDrawData(drawData);
@@ -511,7 +612,11 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
                            const RECT *pDestRect,
                            HWND hDestWindowOverride,
                            const RGNDATA *pDirtyRegion) {
-  Core::ThreadOptimizer::CaptureMainThreadId(GetCurrentThreadId());
+  static bool s_mainTidCaptured = false;
+  if (!s_mainTidCaptured) {
+    Core::ThreadOptimizer::CaptureMainThreadId(GetCurrentThreadId());
+    s_mainTidCaptured = true;
+  }
   const bool captureActive = Diagnostics::EngineReference::IsCaptureActive();
   NativeFix::WarRenderOptimizer::SetProfileCaptureActive(captureActive);
   if (d3d11BackendSelected) {
@@ -584,8 +689,10 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
     Features::CooldownTimer::OnEndScene();
     Features::BorderGradeIcon::OnEndScene();
 
-    // F6: Check Stats (Opcode 0xFFF9) via non-blocking async send queue
-    if (GetAsyncKeyState(VK_F6) & 0x8000) {
+    // F6: Check Stats (Opcode 0xFFF9) via non-blocking async send queue (polled every 4th frame)
+    static uint32_t s_presentFrame = 0u;
+    ++s_presentFrame;
+    if ((s_presentFrame & 3u) == 0u && (GetAsyncKeyState(VK_F6) & 0x8000)) {
       static DWORD lastF6 = 0;
       if (GetTickCount() - lastF6 > 1000) {
         const SOCKET sock = g_GameSocket.load(std::memory_order_acquire);
@@ -607,9 +714,9 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
       Mods::RecreateLobby::FinishFrame();
       Mods::RecreateCharacterSelection::FinishFrame();
       Mods::RecreateCharacterCreation::FinishFrame();
-    } else {
-      SafeRead::AdvanceFrame();
     }
+    // CRITICAL: Keep SafeRead::AdvanceFrame() unconditional across all game states.
+    SafeRead::AdvanceFrame();
 
     g_inPresentImGuiPass = true;
     oEndScene(pDevice);

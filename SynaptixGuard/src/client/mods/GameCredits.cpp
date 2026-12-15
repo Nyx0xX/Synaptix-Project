@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <mutex>
 #include <string>
@@ -1345,9 +1346,13 @@ static void RenderEther() {
 void Render() {
   int *pState = (int *)0x00FEF950;
   const int currentState = (pState && !SafeRead::IsBad(pState, sizeof(int))) ? *pState : 0;
-  // Stage G: Early-out while in-game and credits window is closed (eliminates 1s GetFileAttributes poll and per-frame VK_INSERT check).
-  if (currentState == 20 && !showWindow && !wasOpen && !(GetAsyncKeyState(VK_INSERT) & 0x8001)) {
-    return;
+  // Stage G Rev4: Early-out while in-game and credits window is closed; throttle VK_INSERT poll to every 4th frame.
+  static uint32_t s_creditsFrame = 0u;
+  ++s_creditsFrame;
+  if (currentState == 20 && !showWindow && !wasOpen) {
+    if ((s_creditsFrame & 3u) != 0u || !(GetAsyncKeyState(VK_INSERT) & 0x8000)) {
+      return;
+    }
   }
   if (LegacyRequested()) RenderLegacy(); else RenderEther();
 }

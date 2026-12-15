@@ -13,46 +13,16 @@ public:
     static constexpr uint32_t kFlatCacheCapacity = 64u;
 
     struct RasterKeyData {
-        FillMode fillMode;
-        CullMode cullMode;
-        uint8_t scissorEnable;
-        uint8_t multisampleEnable;
-        uint8_t antialiasedLineEnable;
-        uint8_t pad0;
-        uint8_t pad1;
-        uint8_t pad2;
-        int32_t depthBias;
-        float slopeScaledDepthBias;
+        uint64_t lo;
+        uint64_t hi;
     };
 
     struct DepthKeyData {
-        uint8_t depthEnable;
-        uint8_t depthWriteEnable;
-        CompareFunc depthFunc;
-        uint8_t stencilEnable;
-        uint8_t stencilReadMask;
-        uint8_t stencilWriteMask;
-        StencilOp stencilFail;
-        StencilOp stencilZFail;
-        StencilOp stencilPass;
-        CompareFunc stencilFunc;
-        uint8_t twoSidedStencil;
-        StencilOp ccwStencilFail;
-        StencilOp ccwStencilZFail;
-        StencilOp ccwStencilPass;
-        CompareFunc ccwStencilFunc;
+        uint64_t bits;
     };
 
     struct BlendKeyData {
-        uint8_t blendEnable;
-        BlendFactor srcBlend;
-        BlendFactor destBlend;
-        BlendOp blendOp;
-        uint8_t separateAlphaBlend;
-        BlendFactor srcBlendAlpha;
-        BlendFactor destBlendAlpha;
-        BlendOp blendOpAlpha;
-        uint8_t colorWriteMask;
+        uint64_t bits;
     };
 
     struct SamplerKeyData {

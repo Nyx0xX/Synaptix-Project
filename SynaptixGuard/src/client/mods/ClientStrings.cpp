@@ -3,12 +3,14 @@
 #include "core/ModRegistry.h"
 #include "core/SafeRead.h"
 #include "MinHook.h"
+#include <algorithm>
 #include <atomic>
-#include <unordered_map>
-#include <string>
 #include <cstdio>
-#include <vector>
+#include <memory>
 #include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace Mods {
 namespace ClientStrings {
@@ -31,10 +33,22 @@ static const uintptr_t ADDR_GetString = 0x5DE430;
 typedef const char* (__fastcall *tGetString)(void* pThis, void* edx_unused, int stringID);
 static tGetString Original_GetString = nullptr;
 
-// String override map: stringID -> custom string
+// Stage G Rev4: Lock-free immutable snapshot for hot-path hkGetString reads.
+// Old snapshots are retained in g_retiredSnapshots so concurrent readers and callers holding
+// returned c_str() pointers never observe use-after-free (server updates occur rarely).
+struct StringEntry {
+    int id;
+    std::string text;
+};
+
+struct StringSnapshot {
+    std::vector<StringEntry> entries; // sorted ascending by id
+};
+
 static std::unordered_map<int, std::string> g_StringOverrides;
+static std::vector<std::unique_ptr<StringSnapshot>> g_retiredSnapshots;
 static std::mutex g_StringOverridesMutex;
-static std::atomic<size_t> g_overrideCount{0};
+static std::atomic<const StringSnapshot*> g_snapshot{nullptr};
 static std::atomic<bool> g_enabled{true};
 static std::atomic<IClientMod*> g_selfMod{nullptr};
 static std::atomic<uint32_t> g_enabledFrameGen{0u};
@@ -57,21 +71,21 @@ static bool IsModEnabledFast() {
 // DETOUR
 // =============================================================
 const char* __fastcall hkGetString(void* pThis, void* edx_unused, int stringID) {
-    // Stage G fast-path: skip mutex and registry lookup when no server overrides are loaded
-    if (g_overrideCount.load(std::memory_order_relaxed) == 0) {
+    // Stage G Rev4: Lock-free immutable snapshot lookup (zero mutex on hot path).
+    const StringSnapshot* snap = g_snapshot.load(std::memory_order_acquire);
+    if (!snap || snap->entries.empty()) {
         return Original_GetString(pThis, edx_unused, stringID);
     }
     if (!IsModEnabledFast()) {
         return Original_GetString(pThis, edx_unused, stringID);
     }
 
-    // Check override map (Server-driven) before invoking native GetString
-    {
-        std::lock_guard<std::mutex> lock(g_StringOverridesMutex);
-        auto it = g_StringOverrides.find(stringID);
-        if (it != g_StringOverrides.end()) {
-            return it->second.c_str();
-        }
+    const auto& entries = snap->entries;
+    const auto it = std::lower_bound(
+        entries.begin(), entries.end(), stringID,
+        [](const StringEntry& entry, int id) { return entry.id < id; });
+    if (it != entries.end() && it->id == stringID) {
+        return it->text.c_str();
     }
 
     // Miss: call original once
@@ -103,9 +117,19 @@ void ApplyServerStrings(const char* data, int size) {
         std::string text(data + offset, textLen);
         offset += textLen;
 
-        g_StringOverrides[stringID] = text;
+        g_StringOverrides[stringID] = std::move(text);
     }
-    g_overrideCount.store(g_StringOverrides.size(), std::memory_order_release);
+
+    auto next = std::make_unique<StringSnapshot>();
+    next->entries.reserve(g_StringOverrides.size());
+    for (const auto& kv : g_StringOverrides) {
+        next->entries.push_back(StringEntry{kv.first, kv.second});
+    }
+    std::sort(next->entries.begin(), next->entries.end(),
+              [](const StringEntry& a, const StringEntry& b) { return a.id < b.id; });
+    const StringSnapshot* published = next.get();
+    g_retiredSnapshots.push_back(std::move(next));
+    g_snapshot.store(published, std::memory_order_release);
 }
 
 // =============================================================

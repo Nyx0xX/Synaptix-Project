@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>

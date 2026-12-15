@@ -101,6 +101,7 @@ enum class Topic : size_t { Init, State, Gate, Open, Survey, Stats, Fault, Chrom
 constexpr unsigned limits[static_cast<size_t>(Topic::Count)] = {24, 40, 40, 40, 700, 8, 8, 60};
 unsigned spent[static_cast<size_t>(Topic::Count)] = {};
 std::mutex probeMutex;
+constexpr bool kProbeEnabled = false;
 unsigned records = 0;
 void Probe(const char* format, ...) {
     (void)format;
@@ -693,7 +694,7 @@ struct RadarMarkerValidEntry {
     uintptr_t marker = 0;
     unsigned gen = 0;
 };
-RadarMarkerValidEntry g_radarMarkerMemo[1024]{};
+RadarMarkerValidEntry g_radarMarkerMemo[4096]{};
 unsigned g_radarMarkerMemoGen = 1u;
 uintptr_t g_radarMoveArrowFn = 0;
 void InvalidateRadarMarkerMemo() {
@@ -756,7 +757,7 @@ int __fastcall HookRadarMarker(void* self,void*,void* item) {
         }
     }
     if(!s_rfc.valid)return originalRadarMarker(self,item);
-    const uint32_t mSlot=(static_cast<uint32_t>(marker>>4u)*2654435761u)&1023u;
+    const uint32_t mSlot=(static_cast<uint32_t>(marker>>4u)*2654435761u)&4095u;
     RadarMarkerValidEntry& memo=g_radarMarkerMemo[mSlot];
     if(!(memo.gen==g_radarMarkerMemoGen && memo.marker==marker)) {
         if(!Readable(marker,304))return originalRadarMarker(self,item);
@@ -3967,6 +3968,16 @@ double QpcMicros() {
     LARGE_INTEGER t{}; QueryPerformanceCounter(&t);
     return static_cast<double>(t.QuadPart) * scale;
 }
+double FrameTimeMicros() {
+    static uint32_t s_gen = 0u;
+    static double s_now = 0.0;
+    const uint32_t gen = SafeRead::CurrentFrameGen();
+    if (s_gen != gen) {
+        s_gen = gen;
+        s_now = QpcMicros();
+    }
+    return s_now;
+}
 struct Stats { unsigned submits = 0, rejected = 0; double total = 0, worst = 0; } stats;
 
 // One detour for every class: the window's own table tells which original to call. Anything not clearly safe draws the native window.
@@ -4007,7 +4018,7 @@ int __fastcall HookChrome(void* self, void*, int argument) {
     }
     ++t->visibleFrames;
     if (t->surveys < 2 && (t->visibleFrames == 1 || t->visibleFrames == 90)) { ++t->surveys; LogSurvey(window, *t); }
-    const double start = QpcMicros();
+    const double start = kProbeEnabled ? QpcMicros() : FrameTimeMicros();
     bool chromed = false;
     if (!t->nativeFlag.load()) {
         if (PresentGuarded(Pass::Backdrop, window, start, t)) {
@@ -4067,8 +4078,10 @@ int __fastcall HookChrome(void* self, void*, int argument) {
             eventHubOccluded.store(true);
     }
     if (surveyOverlay.load()) PresentGuarded(Pass::Survey, window, start, t);
-    const double micros = QpcMicros() - start;
-    if (chromed) { ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros); } else ++stats.rejected;
+    if constexpr (kProbeEnabled) {
+        const double micros = QpcMicros() - start;
+        if (chromed) { ++stats.submits; stats.total += micros; stats.worst = (std::max)(stats.worst, micros); } else ++stats.rejected;
+    }
     return result;
 }
 
@@ -4293,11 +4306,15 @@ void RecreateWindowChrome::Render(int state) {
             if(hover)Ui::DrawShortcutTooltip(d,"Chat",mx,my,size.x,size.y);
         }
         float chatX=0,chatY=0;
-        if(chatBoardReady.load() && !chatInputFocused.load() && (GetAsyncKeyState(VK_CONTROL)&0x8000) &&
+        if(chatBoardReady.load() && !chatInputFocused.load() &&
            CursorInGame(chatX,chatY) && chatX>=chatBoardX.load() && chatY>=chatBoardY.load() &&
            chatX<chatBoardX.load()+chatBoardW.load() && chatY<chatBoardY.load()+chatBoardH.load()) {
-            const ImVec2 display=ImGui::GetIO().DisplaySize;
-            Ui::DrawShortcutTooltip(ImGui::GetForegroundDrawList(),"Ctrl+C: copy line",chatX,chatY,display.x,display.y);
+            static bool s_ctrlDown = false;
+            if ((frame & 3u) == 0u) s_ctrlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            if (s_ctrlDown) {
+                const ImVec2 display=ImGui::GetIO().DisplaySize;
+                Ui::DrawShortcutTooltip(ImGui::GetForegroundDrawList(),"Ctrl+C: copy line",chatX,chatY,display.x,display.y);
+            }
         }
         char label[16]={};float x=0,y=0,w=0,h=0,cx=0,cy=0;
         if(OreWindow::Tooltip(label,x,y,w,h)) {

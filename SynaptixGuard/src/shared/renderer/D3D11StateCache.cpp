@@ -7,6 +7,15 @@ namespace Synaptix::Renderer {
 
 namespace {
 
+inline uint64_t Fmix64(uint64_t k) noexcept {
+    k ^= k >> 33;
+    k *= 0xFF51AFD7ED558CCDull;
+    k ^= k >> 33;
+    k *= 0xC4CEB9FE1A85EC53ull;
+    k ^= k >> 33;
+    return k ? k : 1ull;
+}
+
 inline uint64_t HashBytes(const void* data, size_t size) {
     const uint8_t* bytes = static_cast<const uint8_t*>(data);
     uint64_t hash = 14695981039346656037ull;
@@ -163,17 +172,20 @@ void D3D11StateCache::InvalidateBindings() {
 void D3D11StateCache::ApplyRasterState(ID3D11DeviceContext* ctx, const RasterStateDesc& desc) {
     if (!device_ || !ctx) return;
     if (hasBoundRaster_ && desc == lastRasterDesc_) return;
-    RasterKeyData key{};
-    std::memset(&key, 0, sizeof(key));
-    key.fillMode = desc.fillMode;
-    key.cullMode = desc.cullMode;
-    key.scissorEnable = desc.scissorEnable ? uint8_t{1} : uint8_t{0};
-    key.multisampleEnable = desc.multisampleEnable ? uint8_t{1} : uint8_t{0};
-    key.antialiasedLineEnable = desc.antialiasedLineEnable ? uint8_t{1} : uint8_t{0};
-    key.depthBias = desc.depthBias;
-    key.slopeScaledDepthBias = desc.slopeScaledDepthBias;
+    uint32_t slopeBits = 0u;
+    std::memcpy(&slopeBits, &desc.slopeScaledDepthBias, sizeof(slopeBits));
+    const uint64_t flags =
+        (static_cast<uint64_t>(desc.fillMode) & 0x3ull) |
+        ((static_cast<uint64_t>(desc.cullMode) & 0x3ull) << 2) |
+        ((desc.scissorEnable ? 1ull : 0ull) << 4) |
+        ((desc.multisampleEnable ? 1ull : 0ull) << 5) |
+        ((desc.antialiasedLineEnable ? 1ull : 0ull) << 6);
+    const RasterKeyData key{
+        flags | (static_cast<uint64_t>(static_cast<uint32_t>(desc.depthBias)) << 8),
+        static_cast<uint64_t>(slopeBits)
+    };
 
-    const uint64_t hash = HashBytes(&key, sizeof(key));
+    const uint64_t hash = Fmix64(key.lo ^ Fmix64(key.hi + 0x9E3779B97F4A7C15ull));
 
     ID3D11RasterizerState* resolved = rasterCache_.Find(hash, key);
     if (!resolved) {
@@ -211,25 +223,25 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
     if (!device_ || !ctx) return;
     if (hasBoundDepth_ && desc == lastDepthDesc_ && desc.stencilRef == lastStencilRef_) return;
     // Exclude stencilRef from state object key; pass via OMSetDepthStencilState.
-    DepthKeyData key{};
-    std::memset(&key, 0, sizeof(key));
-    key.depthEnable = desc.depthEnable ? uint8_t{1} : uint8_t{0};
-    key.depthWriteEnable = desc.depthWriteEnable ? uint8_t{1} : uint8_t{0};
-    key.depthFunc = desc.depthFunc;
-    key.stencilEnable = desc.stencilEnable ? uint8_t{1} : uint8_t{0};
-    key.stencilReadMask = desc.stencilReadMask;
-    key.stencilWriteMask = desc.stencilWriteMask;
-    key.stencilFail = desc.stencilFail;
-    key.stencilZFail = desc.stencilZFail;
-    key.stencilPass = desc.stencilPass;
-    key.stencilFunc = desc.stencilFunc;
-    key.twoSidedStencil = desc.twoSidedStencil ? uint8_t{1} : uint8_t{0};
-    key.ccwStencilFail = desc.ccwStencilFail;
-    key.ccwStencilZFail = desc.ccwStencilZFail;
-    key.ccwStencilPass = desc.ccwStencilPass;
-    key.ccwStencilFunc = desc.ccwStencilFunc;
+    const uint64_t bits =
+        (desc.depthEnable ? 1ull : 0ull) |
+        ((desc.depthWriteEnable ? 1ull : 0ull) << 1) |
+        ((static_cast<uint64_t>(desc.depthFunc) & 0xFull) << 2) |
+        ((desc.stencilEnable ? 1ull : 0ull) << 6) |
+        (static_cast<uint64_t>(desc.stencilReadMask) << 7) |
+        (static_cast<uint64_t>(desc.stencilWriteMask) << 15) |
+        ((static_cast<uint64_t>(desc.stencilFail) & 0xFull) << 23) |
+        ((static_cast<uint64_t>(desc.stencilZFail) & 0xFull) << 27) |
+        ((static_cast<uint64_t>(desc.stencilPass) & 0xFull) << 31) |
+        ((static_cast<uint64_t>(desc.stencilFunc) & 0xFull) << 35) |
+        ((desc.twoSidedStencil ? 1ull : 0ull) << 39) |
+        ((static_cast<uint64_t>(desc.ccwStencilFail) & 0xFull) << 40) |
+        ((static_cast<uint64_t>(desc.ccwStencilZFail) & 0xFull) << 44) |
+        ((static_cast<uint64_t>(desc.ccwStencilPass) & 0xFull) << 48) |
+        ((static_cast<uint64_t>(desc.ccwStencilFunc) & 0xFull) << 52);
+    const DepthKeyData key{bits};
 
-    const uint64_t hash = HashBytes(&key, sizeof(key));
+    const uint64_t hash = Fmix64(bits);
 
     ID3D11DepthStencilState* resolved = depthCache_.Find(hash, key);
     if (!resolved) {
@@ -272,19 +284,19 @@ void D3D11StateCache::ApplyDepthStencilState(ID3D11DeviceContext* ctx, const Dep
 void D3D11StateCache::ApplyBlendState(ID3D11DeviceContext* ctx, const BlendStateDesc& desc) {
     if (!device_ || !ctx) return;
     if (hasBoundBlend_ && desc == lastBlendDesc_ && desc.blendFactorArgb == lastBlendFactorArgb_) return;
-    BlendKeyData key{};
-    std::memset(&key, 0, sizeof(key));
-    key.blendEnable = desc.blendEnable ? uint8_t{1} : uint8_t{0};
-    key.srcBlend = desc.srcBlend;
-    key.destBlend = desc.destBlend;
-    key.blendOp = desc.blendOp;
-    key.separateAlphaBlend = desc.separateAlphaBlend ? uint8_t{1} : uint8_t{0};
-    key.srcBlendAlpha = desc.srcBlendAlpha;
-    key.destBlendAlpha = desc.destBlendAlpha;
-    key.blendOpAlpha = desc.blendOpAlpha;
-    key.colorWriteMask = desc.colorWriteMask;
+    const uint64_t bits =
+        (desc.blendEnable ? 1ull : 0ull) |
+        ((static_cast<uint64_t>(desc.srcBlend) & 0xFull) << 1) |
+        ((static_cast<uint64_t>(desc.destBlend) & 0xFull) << 5) |
+        ((static_cast<uint64_t>(desc.blendOp) & 0x7ull) << 9) |
+        ((desc.separateAlphaBlend ? 1ull : 0ull) << 12) |
+        ((static_cast<uint64_t>(desc.srcBlendAlpha) & 0xFull) << 13) |
+        ((static_cast<uint64_t>(desc.destBlendAlpha) & 0xFull) << 17) |
+        ((static_cast<uint64_t>(desc.blendOpAlpha) & 0x7ull) << 21) |
+        ((static_cast<uint64_t>(desc.colorWriteMask) & 0xFull) << 24);
+    const BlendKeyData key{bits};
 
-    const uint64_t hash = HashBytes(&key, sizeof(key));
+    const uint64_t hash = Fmix64(bits);
 
     ID3D11BlendState* resolved = blendCache_.Find(hash, key);
     if (!resolved) {

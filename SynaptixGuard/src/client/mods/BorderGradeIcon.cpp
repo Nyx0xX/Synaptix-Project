@@ -40,62 +40,59 @@ static constexpr bool   kDrawGradeZero = true; // Equipment grade 0 (polos) gets
 // [Aether] Distinguish a destroyed/dangling CItem (returns false) from a valid
 // live item with Grade 0 (returns true, outGrade = 0). Prevents temporary stack
 // CBoardObjects (e.g. Auction/Search 0x0040A820) from shadowing g_visualGrade.
+// Caller callbacks in hooks/UI.cpp already wrap execution in SEH; avoid redundant inner __try/__except.
 static bool TryGetEquipmentGrade(void* item, BYTE& outGrade) {
     outGrade = 0;
     if (!item) return false;
-    __try {
-        if (SafeRead::IsBad(item, 20)) return false;
+    if (SafeRead::IsBad(item, 20)) return false;
 
-        DWORD vt = *(DWORD*)item;
-        // Destroyed CResObject (0x00A99FBC set by sub_75EB10 during ~CItemObject)
-        if (vt == 0x00A99FBC) return false;
+    DWORD vt = *(DWORD*)item;
+    // Destroyed CResObject (0x00A99FBC set by sub_75EB10 during ~CItemObject)
+    if (vt == 0x00A99FBC) return false;
 
-        // If the object itself is CSFItem (Skill/Force item, 0x00A9A034), it has no equipment grade!
-        if (vt == VT_CSFITEM) return true;
+    // If the object itself is CSFItem (Skill/Force item, 0x00A9A034), it has no equipment grade!
+    if (vt == VT_CSFITEM) return true;
 
-        void* pCItem = item;
+    void* pCItem = item;
 
-        // CBoardObject wrapper (vtable 0x00A9D00C / 0x00A9A1CC). Its real CItem* is at +584.
-        if (!SafeRead::IsBad(item, 588)) {
-            if (vt == VT_BOARD_OBJECT || vt == 0x00A9A1CC) {
-                pCItem = *(void**)((BYTE*)item + 584);
-                // Destroyed CItemObject zeroes +584 in sub_46D530
-                if (!pCItem) return false;
-            }
+    // CBoardObject wrapper (vtable 0x00A9D00C / 0x00A9A1CC). Its real CItem* is at +584.
+    if (!SafeRead::IsBad(item, 588)) {
+        if (vt == VT_BOARD_OBJECT || vt == 0x00A9A1CC) {
+            pCItem = *(void**)((BYTE*)item + 584);
+            // Destroyed CItemObject zeroes +584 in sub_46D530
+            if (!pCItem) return false;
         }
-
-        // Fallback: If pCItem + 16 is not a valid CRecord, but item + 584 points to a valid CItem
-        if (!pCItem || SafeRead::IsBad(pCItem, 20)) return false;
-        if (*(DWORD*)pCItem == VT_CSFITEM) return true;
-
-        void* pRecord = *(void**)((BYTE*)pCItem + 16);
-        if ((!pRecord || SafeRead::IsBad(pRecord, 153)) && !SafeRead::IsBad(item, 588)) {
-            void* inner = *(void**)((BYTE*)item + 584);
-            if (inner && !SafeRead::IsBad(inner, 20)) {
-                pCItem = inner;
-                if (*(DWORD*)pCItem == VT_CSFITEM) return true;
-                pRecord = *(void**)((BYTE*)pCItem + 16);
-            }
-        }
-
-        if (!pRecord || SafeRead::IsBad(pRecord, 153)) return false;
-
-        // Native 4.15 Equipment Check (IDA sub_4632C0):
-        // In Item.edf, only tables 1..10 are equipment:
-        // 1..5: Armor, 6: Weapon, 7: Shield, 8: Cloak, 9: Ring, 10: Amulet.
-        // Non-equipment items (11: Bullet, 13: Potion, 16: Ore, etc.) never have equipment grades and must return 0.
-        BYTE tableCode = *(BYTE*)((BYTE*)pRecord + 88);
-        if (tableCode < 1 || tableCode > 10) {
-            return true;
-        }
-
-        // Native 4.15 Grade getter: sub_4205D0 -> pRecord[152]
-        BYTE g = *(BYTE*)((BYTE*)pRecord + 152);
-        outGrade = (g >= 1 && g <= 10) ? g : 0;
-        return true;
-    } __except (1) {
-        return false;
     }
+
+    // Fallback: If pCItem + 16 is not a valid CRecord, but item + 584 points to a valid CItem
+    if (!pCItem || SafeRead::IsBad(pCItem, 20)) return false;
+    if (*(DWORD*)pCItem == VT_CSFITEM) return true;
+
+    void* pRecord = *(void**)((BYTE*)pCItem + 16);
+    if ((!pRecord || SafeRead::IsBad(pRecord, 153)) && !SafeRead::IsBad(item, 588)) {
+        void* inner = *(void**)((BYTE*)item + 584);
+        if (inner && !SafeRead::IsBad(inner, 20)) {
+            pCItem = inner;
+            if (*(DWORD*)pCItem == VT_CSFITEM) return true;
+            pRecord = *(void**)((BYTE*)pCItem + 16);
+        }
+    }
+
+    if (!pRecord || SafeRead::IsBad(pRecord, 153)) return false;
+
+    // Native 4.15 Equipment Check (IDA sub_4632C0):
+    // In Item.edf, only tables 1..10 are equipment:
+    // 1..5: Armor, 6: Weapon, 7: Shield, 8: Cloak, 9: Ring, 10: Amulet.
+    // Non-equipment items (11: Bullet, 13: Potion, 16: Ore, etc.) never have equipment grades and must return 0.
+    BYTE tableCode = *(BYTE*)((BYTE*)pRecord + 88);
+    if (tableCode < 1 || tableCode > 10) {
+        return true;
+    }
+
+    // Native 4.15 Grade getter: sub_4205D0 -> pRecord[152]
+    BYTE g = *(BYTE*)((BYTE*)pRecord + 152);
+    outGrade = (g >= 1 && g <= 10) ? g : 0;
+    return true;
 }
 
 static int GetEquipmentGrade(void* item) {
@@ -186,79 +183,69 @@ static void StoreEntry(void* visual, BYTE g) {
         // [Aether] Only reset snapshot cache on overflow; keep live g_visualItem/g_itemVisual intact.
         g_visualGrade.Clear();
     }
-    __try {
-        if (!SafeRead::IsBad(visual, 112)) {
-            DWORD m = *(DWORD*)((BYTE*)visual + 88);
-            DWORD i = *(DWORD*)((BYTE*)visual + 92);
-            g_visualGrade.InsertOrAssign(v, GradeEntry{ g, m, i });
-            // [Aether] Bugfix Reverse Mapping Overhead: remove native visual+108 memory mutation
-        }
-    } __except (1) {}
+    if (!SafeRead::IsBad(visual, 112)) {
+        DWORD m = *(DWORD*)((BYTE*)visual + 88);
+        DWORD i = *(DWORD*)((BYTE*)visual + 92);
+        g_visualGrade.InsertOrAssign(v, GradeEntry{ g, m, i });
+        // [Aether] Bugfix Reverse Mapping Overhead: remove native visual+108 memory mutation
+    }
 }
 
 // ── Draw-Time Validation (design §9.3) ─────────────────────────────────────
+// Invoked from Hooks::UI::IconBlit which already wraps callbacks in SEH.
 static bool ResolveGrade(void* w, BYTE& outGrade) {
     if (!w) return false;
-    __try {
-        if (SafeRead::IsBad(w, 112)) return false;
-        if (*(DWORD*)w != VT_GUI_ITEM) return false; // 0x00AAD774: must be CGUIItem
+    if (SafeRead::IsBad(w, 112)) return false;
+    if (*(DWORD*)w != VT_GUI_ITEM) return false; // 0x00AAD774: must be CGUIItem
 
-        // [Aether] Bugfix Empty Slot Detection:
-        // Engine CGUIItem::IsEmpty (sub_504A20) checks only +92 (icon == -1).
-        // Shops (sub_66AFF0) leave +88 (model) as -1, and valid skills/first items can have icon == 0.
-        DWORD model = *(DWORD*)((BYTE*)w + 88);
-        DWORD icon  = *(DWORD*)((BYTE*)w + 92);
-        if (icon == 0xFFFFFFFF) return false;
+    // [Aether] Bugfix Empty Slot Detection:
+    // Engine CGUIItem::IsEmpty (sub_504A20) checks only +92 (icon == -1).
+    // Shops (sub_66AFF0) leave +88 (model) as -1, and valid skills/first items can have icon == 0.
+    DWORD model = *(DWORD*)((BYTE*)w + 88);
+    DWORD icon  = *(DWORD*)((BYTE*)w + 92);
+    if (icon == 0xFFFFFFFF) return false;
 
-        // 0. Tooltip Internal Icon Check
-        // Menjamin preview icon di dalam tooltip window 0 (hover) maupun 1 (comparison)
-        // terwarnai sinkron dengan grade tooltip window tersebut, kecuali 7 slot talic kecil.
-        if (Mods::BorderGradeTooltip::g_InTooltipScope) {
-            if (Mods::BorderGradeTooltip::IsTooltipTalicSlotWidget(w))
-                return false;
-            unsigned char tipGrade = Mods::BorderGradeTooltip::GetActiveTooltipGrade();
-            if (tipGrade <= 10) {
-                outGrade = tipGrade;
-                return true;
-            }
+    // 0. Tooltip Internal Icon Check
+    // Menjamin preview icon di dalam tooltip window 0 (hover) maupun 1 (comparison)
+    // terwarnai sinkron dengan grade tooltip window tersebut, kecuali 7 slot talic kecil.
+    if (Mods::BorderGradeTooltip::g_InTooltipScope) {
+        if (Mods::BorderGradeTooltip::IsTooltipTalicSlotWidget(w))
+            return false;
+        unsigned char tipGrade = Mods::BorderGradeTooltip::GetActiveTooltipGrade();
+        if (tipGrade <= 10) {
+            outGrade = tipGrade;
+            return true;
         }
-
-        // [Aether] Bugfix Reverse Mapping Overhead:
-        // Inventory (CGUIInventoryBoard), Belt (CGUILinkWindow), and Skill/Force slots are
-        // seeded directly at mutation time (CItem::SetVisual, CGUIItem::SetData, CGUIItem::SetGrade).
-        // Removes IsSkillOrForceWidget + 70 VirtualQuery reverse probes per icon per frame.
-
-        // 1. Live CItem* inspection (Inventory, Equipment, Belt, Trade, Tooltip preview)
-        DWORD liveItemPtr = 0;
-        if (g_visualItem.TryGet((DWORD)w, liveItemPtr) && liveItemPtr) {
-            BYTE liveGrade = 0;
-            if (TryGetEquipmentGrade((void*)liveItemPtr, liveGrade)) {
-                outGrade = liveGrade;
-                return true;
-            }
-            // [Aether] Drop dead/destroyed CItem* (e.g. temporary stack CBoardObject) so Step 2 can serve g_visualGrade.
-            UnlinkVisualItem((DWORD)w);
-        }
-
-        // 2. g_visualGrade lookup (Shop, Trunk, Mail, Skill/Force, Ore, Vending)
-        if (const GradeEntry* e = g_visualGrade.Find((DWORD)w)) {
-            // [Aether] Bugfix Visual Cache Pointer Reuse:
-            // Strict model + icon check ensures stale entries on recycled slot pointers cannot match.
-            if (e->model == model && e->icon == icon) {
-                if (e->grade >= 1 && e->grade <= 10) {
-                    outGrade = e->grade;
-                    return true;
-                }
-            }
-        }
-
-        // 4. Harga Mati: Item grade 0, non grade (Potion, Tambang, Ore), non item (Skill, Force, Buff, Debuff, Potion buff/debuff)
-        // Semuanya otomatis menggunakan Grade 0 (biru lavender 0xFFC8D9FF).
-        outGrade = 0;
-        return true;
-    } __except (1) {
-        return false;
     }
+
+    // Stage G Rev4: Check g_visualGrade BEFORE TryGetEquipmentGrade (saves 4-6 SafeRead probes per icon blit).
+    // Strict model + icon check guarantees recycled slot pointers cannot serve stale grades.
+    if (const GradeEntry* e = g_visualGrade.Find((DWORD)w)) {
+        if (e->model == model && e->icon == icon) {
+            outGrade = (e->grade >= 1 && e->grade <= 10) ? e->grade : 0;
+            return true;
+        }
+    }
+
+    // 2. Fallback: Live CItem* inspection when g_visualGrade missed or model/icon changed.
+    DWORD liveItemPtr = 0;
+    if (g_visualItem.TryGet((DWORD)w, liveItemPtr) && liveItemPtr) {
+        BYTE liveGrade = 0;
+        if (TryGetEquipmentGrade((void*)liveItemPtr, liveGrade)) {
+            if (g_visualGrade.Size() < kMaxEntries) {
+                g_visualGrade.InsertOrAssign((DWORD)w, GradeEntry{ liveGrade, model, icon });
+            }
+            outGrade = liveGrade;
+            return true;
+        }
+        // [Aether] Drop dead/destroyed CItem* (e.g. temporary stack CBoardObject)
+        UnlinkVisualItem((DWORD)w);
+    }
+
+    // 3. Harga Mati: Item grade 0, non grade (Potion, Tambang, Ore), non item (Skill, Force, Buff, Debuff, Potion buff/debuff)
+    // Semuanya otomatis menggunakan Grade 0 (biru lavender 0xFFC8D9FF).
+    outGrade = 0;
+    return true;
 }
 
 // ── Callbacks ─────────────────────────────────────────────────────────────
@@ -317,33 +304,32 @@ static void OnNativeSetGrade(void* visual, unsigned char grade) {
 
 // 3. Trunk Adaptor Hook: CGUITrunkItemBoard::SetSlot (0x00672860)
 // Mirrors 4.55 sub_6A07B0: seeds trunk visual from Board 5
+// Invoked from Hooks::UI::TrunkSetSlot which already wraps callbacks in SEH.
 static void OnTrunkSetSlot(void* board, unsigned char tab, unsigned char slot, unsigned int model, unsigned int icon, unsigned char count, int flag) {
     if (!board) return;
-    __try {
-        // Compute visual address inside CGUITrunkItemBoard (stride 1092, tab stride 21840, base 1976)
-        void* visual = (void*)((BYTE*)board + 21840 * tab + 1092 * slot + 1976);
-        void* pBoardMgr = (void*)ADDR_BOARD_MANAGER;
-        if (!pBoardMgr || SafeRead::IsBad(pBoardMgr, 4)) return;
+    // Compute visual address inside CGUITrunkItemBoard (stride 1092, tab stride 21840, base 1976)
+    void* visual = (void*)((BYTE*)board + 21840 * tab + 1092 * slot + 1976);
+    void* pBoardMgr = (void*)ADDR_BOARD_MANAGER;
+    if (!pBoardMgr || SafeRead::IsBad(pBoardMgr, 4)) return;
 
-        tGetBoard fnGetBoard = (tGetBoard)RVA_GET_BOARD;
-        tGetBoardItem fnGetBoardItem = (tGetBoardItem)RVA_BOARD_GET_ITEM;
+    tGetBoard fnGetBoard = (tGetBoard)RVA_GET_BOARD;
+    tGetBoardItem fnGetBoardItem = (tGetBoardItem)RVA_BOARD_GET_ITEM;
 
-        void* pBoard5 = (void*)fnGetBoard(pBoardMgr, 5); // Trunk Board = 5
-        if (!pBoard5 || SafeRead::IsBad(pBoard5, 4)) return;
+    void* pBoard5 = (void*)fnGetBoard(pBoardMgr, 5); // Trunk Board = 5
+    if (!pBoard5 || SafeRead::IsBad(pBoard5, 4)) return;
 
-        void* citem = (void*)fnGetBoardItem(pBoard5, tab, slot);
-        if (citem) {
-            int g = GetEquipmentGrade(citem);
-            if (g >= 1 && g <= 10) {
-                StoreEntry(visual, (BYTE)g);
-            } else {
-                StoreEntry(visual, 0);
-            }
-            g_visualItem.InsertOrAssign((DWORD)visual, (DWORD)citem);
+    void* citem = (void*)fnGetBoardItem(pBoard5, tab, slot);
+    if (citem) {
+        int g = GetEquipmentGrade(citem);
+        if (g >= 1 && g <= 10) {
+            StoreEntry(visual, (BYTE)g);
         } else {
-            EraseVisual(visual);
+            StoreEntry(visual, 0);
         }
-    } __except (1) {}
+        g_visualItem.InsertOrAssign((DWORD)visual, (DWORD)citem);
+    } else {
+        EraseVisual(visual);
+    }
 }
 
 // 4. Store Adaptor Hook: CGUIVendingMachineWindow::UpdateItemInfo (0x0067D420)
