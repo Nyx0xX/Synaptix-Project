@@ -2125,10 +2125,12 @@ void __fastcall hkDispatchEffectEvent782070(void* self, void*, uint32_t* src) {
 
 void __fastcall hkPlates1Actor515410(void* self, void*, char* actor) {
     if (actor && g_lastFrameActors > 50u) {
-        if (g_nameplatesThisFrame >= 20u && actor != g_localPlayer) {
-            if (!IsActorValidatedThisFrame(reinterpret_cast<uintptr_t>(actor)) || !IsSelectedTargetValidated(actor)) {
-                return;
-            }
+        const uint32_t maxPlates = (g_lastFrameActors > 80u) ? 20u : 30u;
+        if (g_nameplatesThisFrame >= maxPlates && actor != g_localPlayer) {
+            const bool isSelected = IsActorValidatedThisFrame(reinterpret_cast<uintptr_t>(actor))
+                                        ? IsSelectedTargetValidated(actor)
+                                        : IsSelectedTargetActor(actor);
+            if (!isSelected) return;
         }
         float distSq = 0.0f;
         uint8_t s1Flags = 0u;
@@ -2162,10 +2164,12 @@ void __fastcall hkPlates1Actor515410(void* self, void*, char* actor) {
 
 void __fastcall hkPlates2Actor5157D0(void* self, void*, void* actor) {
     if (actor && g_lastFrameActors > 50u) {
-        if ((g_nameplatesThisFrame >= 20u || g_plates2ThisFrame >= 20u) && actor != g_localPlayer) {
-            if (!IsActorValidatedThisFrame(reinterpret_cast<uintptr_t>(actor)) || !IsSelectedTargetValidated(actor)) {
-                return;
-            }
+        const uint32_t maxPlates = (g_lastFrameActors > 80u) ? 20u : 30u;
+        if ((g_nameplatesThisFrame >= maxPlates || g_plates2ThisFrame >= maxPlates) && actor != g_localPlayer) {
+            const bool isSelected = IsActorValidatedThisFrame(reinterpret_cast<uintptr_t>(actor))
+                                        ? IsSelectedTargetValidated(actor)
+                                        : IsSelectedTargetActor(actor);
+            if (!isSelected) return;
         }
         float distSq = 0.0f;
         uint8_t s1Flags = 0u;

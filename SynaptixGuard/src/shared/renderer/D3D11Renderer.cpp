@@ -719,13 +719,15 @@ void D3D11Renderer::BeginImGuiDX11Pass() {
 void D3D11Renderer::EndImGuiDX11Pass() {
     if (!initialized_ || !context_) return;
     AssertContextThread();
-    hasCachedViewport_ = false;
-    cachedViewportScaled_ = false;
-    boundVsCB_ = nullptr;
-    boundVsCB0FirstConst_ = 0;
-    boundVsCB0NumConsts_ = 0;
-    pendingDirtySyncMask_ |= (kSyncTextures | kSyncViewport);
-    texturesHazardClean_ = false;
+    ID3D11RenderTargetView* savedRts[4]{boundRts_[0], boundRts_[1], boundRts_[2], boundRts_[3]};
+    ID3D11DepthStencilView* savedDsv = boundDsv_;
+    const uint32_t savedRtCount = boundRtCount_;
+    stateCache_.InvalidateBindings();
+    InvalidateContextBindingsOnly();
+    for (uint32_t i = 0; i < 4u; ++i) boundRts_[i] = savedRts[i];
+    boundDsv_ = savedDsv;
+    boundRtCount_ = savedRtCount;
+    hasBoundTargets_ = (savedRtCount > 0u);
 }
 
 bool D3D11Renderer::QueryD3D11Handles(ID3D11Device** outDevice,

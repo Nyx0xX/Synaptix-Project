@@ -514,15 +514,13 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
   Core::ThreadOptimizer::CaptureMainThreadId(GetCurrentThreadId());
   const bool captureActive = Diagnostics::EngineReference::IsCaptureActive();
   NativeFix::WarRenderOptimizer::SetProfileCaptureActive(captureActive);
-  uint32_t bridgeBbW = 0, bridgeBbH = 0;
-  bool haveBridgeBackBufferSize = false;
   if (d3d11BackendSelected) {
     g_activeD3D11Device = pDevice;
     Synaptix::Client::Renderer::ResolveBridge3DSceneScale(pDevice);
-    if (Synaptix::Client::Renderer::GetBridgeBackBufferSize(pDevice, bridgeBbW, bridgeBbH) && bridgeBbW > 0 && bridgeBbH > 0) {
-      g_viewportWidth = static_cast<int>(bridgeBbW);
-      g_viewportHeight = static_cast<int>(bridgeBbH);
-      haveBridgeBackBufferSize = true;
+    uint32_t bbW = 0, bbH = 0;
+    if (Synaptix::Client::Renderer::GetBridgeBackBufferSize(pDevice, bbW, bbH) && bbW > 0 && bbH > 0) {
+      g_viewportWidth = static_cast<int>(bbW);
+      g_viewportHeight = static_cast<int>(bbH);
     }
     static bool s_timingEnabled = false;
     static IDirect3DDevice9 *s_timingDevice = nullptr;
@@ -551,11 +549,7 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
   IDirect3DSurface9 *pSavedRT = nullptr;
   bool restoredRT = false;
   D3DSURFACE_DESC mainDesc{};
-  if (d3d11BackendSelected && d3d11ImGuiReady && haveBridgeBackBufferSize) {
-    // Stage G: D3D11 ImGui pass binds the DX11 swapchain RTV directly and already has exact backbuffer dims.
-    mainDesc.Width = bridgeBbW;
-    mainDesc.Height = bridgeBbH;
-  } else if (SUCCEEDED(pDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBackBuffer)) && pBackBuffer) {
+  if (SUCCEEDED(pDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBackBuffer)) && pBackBuffer) {
     pBackBuffer->GetDesc(&mainDesc);
     if (mainDesc.Width > 0 && mainDesc.Height > 0 && g_viewportWidth == 0) {
       g_viewportWidth = static_cast<int>(mainDesc.Width);
@@ -699,7 +693,9 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     if (d3d11BackendSelected) {
       g_activeD3D11Device = pDevice;
       Synaptix::Client::Renderer::SetBridgeForceAnisotropic16x(pDevice, true);
-      Synaptix::Client::Renderer::PrewarmBridgeShaders(pDevice);
+      // Do NOT run synchronous PrewarmBridgeShaders() inside CreateDevice: compiling 10 HLSL
+      // permutations on the main thread stalls prelobby/loading.spr ("Not Responding").
+      // Shaders compile lazily on first draw and load instantaneously from ShaderCache_v1.bin.
       Synaptix::Client::Renderer::BeginBridge3DSceneScale(pDevice, configuredRenderScale);
     }
 
@@ -743,18 +739,14 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     Mods::GameCredits::BindTitleFont(lobbyTitle);
 
     ImGui_ImplWin32_Init(hFocusWindow);
+    // Keep ImGui on ImGui_ImplDX9 even when the D3D11 backend is active:
+    // mod UI windows (e.g. RadarUI terrain layers in RecreateWindowChrome.cpp)
+    // pass IDirect3DTexture9* handles directly as ImTextureID. Routing ImGui
+    // through ImGui_ImplDX9 -> FrontendDevice9 -> D3D11Renderer translates
+    // every D3D9 texture to its D3D11 SRV automatically instead of crashing
+    // inside ImGui_ImplDX11_RenderDrawData::PSSetShaderResources.
     d3d11ImGuiReady = false;
-    if (d3d11BackendSelected) {
-      ID3D11Device *d11Dev = nullptr;
-      ID3D11DeviceContext *d11Ctx = nullptr;
-      if (Synaptix::Client::Renderer::QueryBridgeD3D11Handles(pDevice, &d11Dev, &d11Ctx, nullptr) &&
-          d11Dev && d11Ctx && ImGui_ImplDX11_Init(d11Dev, d11Ctx)) {
-        d3d11ImGuiReady = true;
-      }
-    }
-    if (!d3d11ImGuiReady) {
-      ImGui_ImplDX9_Init(pDevice);
-    }
+    ImGui_ImplDX9_Init(pDevice);
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
     Mods::RecreateCharacterCreation::DeviceReady(true);

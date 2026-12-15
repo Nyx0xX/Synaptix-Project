@@ -1346,7 +1346,7 @@ void Render() {
   int *pState = (int *)0x00FEF950;
   const int currentState = (pState && !SafeRead::IsBad(pState, sizeof(int))) ? *pState : 0;
   // Stage G: Early-out while in-game and credits window is closed (eliminates 1s GetFileAttributes poll and per-frame VK_INSERT check).
-  if (currentState == 20 && !showWindow && !wasOpen) {
+  if (currentState == 20 && !showWindow && !wasOpen && !(GetAsyncKeyState(VK_INSERT) & 0x8001)) {
     return;
   }
   if (LegacyRequested()) RenderLegacy(); else RenderEther();

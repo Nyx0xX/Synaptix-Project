@@ -646,7 +646,8 @@ void FrontendDevice9::EndImGuiDX11Pass() {
     if (!tracker_ || !tracker_->backend) return;
     tracker_->backend->EndImGuiDX11Pass();
     targetsDirty_ = true;
-    pendingSyncMask_ |= (Synaptix::Renderer::kSyncTextures | Synaptix::Renderer::kSyncViewport);
+    dirtyFlags_ |= kDirtyAll;
+    pendingSyncMask_ |= Synaptix::Renderer::kSyncAll;
 }
 
 void FrontendDevice9::SetCommandRingEnabled(bool enabled) {
