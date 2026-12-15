@@ -3352,7 +3352,9 @@ int __fastcall hkPlayerBoneCopy(void** self, void*, int a2, int a3, int a4) {
     // CRITICAL throttled-bot invariant: only skip slotArr[k] writes when g_currentActorBoneLodMode == 0
     // AND WasRenderedLastFrame(self); otherwise write-through to both bump arena and slotArr[k] so
     // 3.75 Hz throttled bots never T-pose on skipped frames.
-    const bool arenaOnlyWrite = (a4 != 0) && (g_currentActorBoneLodMode == 0u) && WasRenderedLastFrame(self);
+    // Stage G Rev3: Always write-through to slotArr[k] so throttled (>14m) bots never alternate between
+    // fresh arena poses and stale slotArr poses across skipped frames (eliminates body jitter).
+    const bool arenaOnlyWrite = false;
     uintptr_t v9 = submeshBase;
     for (uint32_t j = 0; j < submeshCount; ++j) {
         if (a4 == 0 && j >= cap) {

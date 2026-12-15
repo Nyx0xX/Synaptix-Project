@@ -2185,7 +2185,16 @@ void FrontendDevice9::MaterializeDirectBonesToState() {
 }
 
 const ProgrammableDrawDesc* FrontendDevice9::ResolveProgrammableDraw(ProgrammableDrawDesc& outDesc) {
-    if (crowdDirectBoneValid_) MaterializeDirectBonesToState();
+    if (crowdDirectBoneValid_) {
+        if (!crowdDirectBoneConsumed_) {
+            const size_t directEnd = (static_cast<size_t>(crowdDirectBoneOffset_) + crowdDirectBoneVecCount_) * 4u;
+            if (crowdBoneRegsCount_ == directEnd) {
+                crowdBoneRegsCount_ = static_cast<size_t>(crowdDirectBoneOffset_) * 4u;
+            }
+        }
+        crowdDirectBoneValid_ = false;
+        crowdDirectBoneConsumed_ = false;
+    }
     const bool useManta = ResolveMantaMaterial(outDesc);
     if (useManta != mantaSlotsActive_) {
         pendingSyncMask_ |= kSyncTextures;

@@ -5336,6 +5336,7 @@ void D3D11Renderer::EndCrowdFlush() {
         boundVbs_[1] = nullptr;
         boundVbStrides_[1] = 0u;
         boundVbOffsets_[1] = 0u;
+        context_->Flush();
     }
     NotifyRenderTargetsDrawn(nullptr, 0u, BlendStateDesc{}, nullptr);
 }
