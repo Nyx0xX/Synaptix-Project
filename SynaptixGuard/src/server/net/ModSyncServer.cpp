@@ -1,9 +1,11 @@
 #include "net/ModSyncServer.h"
 #include "lua/UIConfig.h"
+#include "protocol/ModNames.h"
 #include "protocol/UIConfigProtocol.h"
 #include "core/Core.h"
 #include "mods/MaxStackSize.h"
 #include <asio.hpp>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -140,12 +142,19 @@ private:
       if (body_.size() != sizeof(request)) { Close(); return; }
       memcpy(&request, body_.data(), sizeof(request));
       if (request.version != UIConfigProtocol::Version || request.reserved) { Close(); return; }
-      const auto payload = UIConfig::CopyPayload();
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(UIConfigProtocol::Capability)) {
+        payload = UIConfig::CopyPayload();
+      }
       SynPacketHeader response{SYN_PACKET_MAGIC, static_cast<uint16_t>(Opcode::UIConfigReply), static_cast<uint32_t>(payload.size())};
       std::string output(reinterpret_cast<const char*>(&response), sizeof(response));
-      output.append(payload.data(), payload.size());
+      if (!payload.empty()) {
+        output.append(payload.data(), payload.size());
+      }
       DoWrite(output);
     } else if (header_.opcode == 100) { // C2S_AUTH_REQ
+      // Always reply 101 AuthSuccess so ModSyncClient proceeds to fetch 700
+      // ClientConfigRequest and receives license-filtered disabled flags.
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 101; // S2C_AUTH_OK
@@ -197,12 +206,17 @@ private:
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 301; // S2C_SEND_CREDITS
-      res.length = (uint32_t)g_CreditsCache.size();
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::GameCredits)) {
+        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+        payload = g_CreditsCache;
+      }
+      res.length = static_cast<uint32_t>(payload.size());
 
       std::string outBuf;
       outBuf.append((char *)&res, sizeof(res));
-      if (!g_CreditsCache.empty()) {
-        outBuf.append(g_CreditsCache.data(), g_CreditsCache.size());
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
       }
       if (SynaptixCore::IsDebugMode()) {
         printf("[Synaptix::Net] Sending %d bytes of Credits to %s\n",
@@ -213,13 +227,17 @@ private:
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 401; // S2C_SEND_STRINGS
-      res.length = (uint32_t)g_StringOverridesCache.size();
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::ClientStrings)) {
+        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+        payload = g_StringOverridesCache;
+      }
+      res.length = static_cast<uint32_t>(payload.size());
 
       std::string outBuf;
       outBuf.append((char *)&res, sizeof(res));
-      if (!g_StringOverridesCache.empty()) {
-        outBuf.append(g_StringOverridesCache.data(),
-                      g_StringOverridesCache.size());
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
       }
       if (SynaptixCore::IsDebugMode()) {
         printf("[Synaptix::Net] Sending %d bytes of String Overrides to %s\n",
@@ -230,12 +248,17 @@ private:
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 601; // S2C_SEND_ANIMUS_RANKS
-      res.length = (uint32_t)g_AnimusRankCache.size();
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::AnimusRank)) {
+        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+        payload = g_AnimusRankCache;
+      }
+      res.length = static_cast<uint32_t>(payload.size());
 
       std::string outBuf;
       outBuf.append((char *)&res, sizeof(res));
-      if (!g_AnimusRankCache.empty()) {
-        outBuf.append(g_AnimusRankCache.data(), g_AnimusRankCache.size());
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
       }
       if (SynaptixCore::IsDebugMode()) {
         printf("[Synaptix::Net] Sending %d bytes of Animus Ranks to %s\n",
@@ -246,25 +269,29 @@ private:
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 501; // S2C_MAP_COUNT
-      res.length = sizeof(int32_t);
-
-      int32_t mapCount = g_SynaptixMapCount;
-
       std::string outBuf;
-      outBuf.append((char *)&res, sizeof(res));
-      outBuf.append((char *)&mapCount, sizeof(int32_t));
-
-      if (SynaptixCore::IsDebugMode()) {
-        printf("[Synaptix::Net] Sending MapCount=%d to %s\n", mapCount,
-               remoteIP_.c_str());
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::MapLimitPatch)) {
+        res.length = sizeof(int32_t);
+        int32_t mapCount = g_SynaptixMapCount;
+        outBuf.append((char *)&res, sizeof(res));
+        outBuf.append((char *)&mapCount, sizeof(int32_t));
+        if (SynaptixCore::IsDebugMode()) {
+          printf("[Synaptix::Net] Sending MapCount=%d to %s\n", mapCount,
+                 remoteIP_.c_str());
+        }
+      } else {
+        res.length = 0;
+        outBuf.append((char *)&res, sizeof(res));
       }
       DoWrite(outBuf);
     } else if (header_.opcode == 700) { // C2S_REQ_CLIENT_CONFIG
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 701; // S2C_SEND_CLIENT_CONFIG
-      std::vector<char> config;
-      { std::lock_guard<std::recursive_mutex> lock(g_LuaMutex); config = g_ClientConfigCache; }
+      std::vector<char> rawConfig;
+      { std::lock_guard<std::recursive_mutex> lock(g_LuaMutex); rawConfig = g_ClientConfigCache; }
+      const std::vector<char> config =
+          ModSyncServer::Get().ApplyClientConfigEntitlements(rawConfig);
       res.length = static_cast<uint32_t>(config.size());
       std::string outBuf;
       outBuf.append((char *)&res, sizeof(res));
@@ -275,52 +302,60 @@ private:
       }
       DoWrite(outBuf);
     } else if (header_.opcode == 800) { // C2S_REQ_LOOT_NAME
-      std::string replacement =
-          ""; // fallback — Mod_HideLootName.lua::Init() will set "Synaptix"
-
-      if (L_Main) {
-        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-        lua_getglobal(L_Main, "HideLootNameConfig");
-        if (lua_istable(L_Main, -1)) {
-          lua_getfield(L_Main, -1, "LootNameReplacement");
-          if (lua_isstring(L_Main, -1)) {
-            size_t len = 0;
-            const char *str = lua_tolstring(L_Main, -1, &len);
-            if (str && len > 0 && len <= 64) {
-              replacement.assign(str, len);
-            }
-          }
-          lua_pop(L_Main, 1); // pop LootNameReplacement
-        }
-        lua_pop(L_Main, 1); // pop HideLootNameConfig
-      }
-
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 801; // S2C_SEND_LOOT_NAME
-      res.length =
-          (uint32_t)(replacement.size() + 1); // include null terminator
-
       std::string outBuf;
-      outBuf.append((char *)&res, sizeof(res));
-      outBuf.append(replacement.c_str(), replacement.size() + 1);
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::HideLootName)) {
+        std::string replacement =
+            ""; // fallback — Mod_HideLootName.lua::Init() will set "Synaptix"
 
-      if (SynaptixCore::IsDebugMode()) {
-        printf("[Synaptix::Net] HideLootName: Sending replacement '%s' to %s\n",
-               replacement.c_str(), remoteIP_.c_str());
+        if (L_Main) {
+          std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+          lua_getglobal(L_Main, "HideLootNameConfig");
+          if (lua_istable(L_Main, -1)) {
+            lua_getfield(L_Main, -1, "LootNameReplacement");
+            if (lua_isstring(L_Main, -1)) {
+              size_t len = 0;
+              const char *str = lua_tolstring(L_Main, -1, &len);
+              if (str && len > 0 && len <= 64) {
+                replacement.assign(str, len);
+              }
+            }
+            lua_pop(L_Main, 1); // pop LootNameReplacement
+          }
+          lua_pop(L_Main, 1); // pop HideLootNameConfig
+        }
+
+        res.length =
+            static_cast<uint32_t>(replacement.size() + 1); // include null terminator
+        outBuf.append((char *)&res, sizeof(res));
+        outBuf.append(replacement.c_str(), replacement.size() + 1);
+
+        if (SynaptixCore::IsDebugMode()) {
+          printf("[Synaptix::Net] HideLootName: Sending replacement '%s' to %s\n",
+                 replacement.c_str(), remoteIP_.c_str());
+        }
+      } else {
+        res.length = 0;
+        outBuf.append((char *)&res, sizeof(res));
       }
       DoWrite(outBuf);
     } else if (header_.opcode == 900) { // C2S_REQ_DISCORD_RPC
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 901; // S2C_SEND_DISCORD_RPC
-      res.length = (uint32_t)g_DiscordRpcConfigCache.size();
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::DiscordRPC)) {
+        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+        payload = g_DiscordRpcConfigCache;
+      }
+      res.length = static_cast<uint32_t>(payload.size());
 
       std::string outBuf;
       outBuf.append((char *)&res, sizeof(res));
-      if (!g_DiscordRpcConfigCache.empty()) {
-        outBuf.append(g_DiscordRpcConfigCache.data(),
-                      g_DiscordRpcConfigCache.size());
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
       }
       if (SynaptixCore::IsDebugMode()) {
         printf("[Synaptix::Net] Sending %d bytes of Discord RPC Config to %s\n",
@@ -328,50 +363,57 @@ private:
       }
       DoWrite(outBuf);
     } else if (header_.opcode == 1000) { // C2S_REQ_CAMERA_CONFIG
-      float maxDistance = 500.0f; // fallback
-
-      if (L_Main) {
-        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-        lua_getglobal(L_Main, "CameraConfig");
-        if (lua_istable(L_Main, -1)) {
-          lua_getfield(L_Main, -1, "MaxDistance");
-          if (lua_isnumber(L_Main, -1)) {
-            maxDistance = (float)lua_tonumber(L_Main, -1);
-          }
-          lua_pop(L_Main, 1); // pop MaxDistance
-        }
-        lua_pop(L_Main, 1); // pop CameraConfig
-      }
-
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 1001; // S2C_SEND_CAMERA_CONFIG
-      res.length = sizeof(float);
-
       std::string outBuf;
-      outBuf.append((char *)&res, sizeof(res));
-      outBuf.append((char *)&maxDistance, sizeof(float));
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::CameraUnlock)) {
+        float maxDistance = 500.0f; // fallback
 
-      if (SynaptixCore::IsDebugMode()) {
-        printf("[Synaptix::Net] CameraConfig: Sending MaxDistance=%.1f to %s\n",
-               maxDistance, remoteIP_.c_str());
+        if (L_Main) {
+          std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+          lua_getglobal(L_Main, "CameraConfig");
+          if (lua_istable(L_Main, -1)) {
+            lua_getfield(L_Main, -1, "MaxDistance");
+            if (lua_isnumber(L_Main, -1)) {
+              maxDistance = (float)lua_tonumber(L_Main, -1);
+            }
+            lua_pop(L_Main, 1); // pop MaxDistance
+          }
+          lua_pop(L_Main, 1); // pop CameraConfig
+        }
+
+        res.length = sizeof(float);
+        outBuf.append((char *)&res, sizeof(res));
+        outBuf.append((char *)&maxDistance, sizeof(float));
+
+        if (SynaptixCore::IsDebugMode()) {
+          printf("[Synaptix::Net] CameraConfig: Sending MaxDistance=%.1f to %s\n",
+                 maxDistance, remoteIP_.c_str());
+        }
+      } else {
+        res.length = 0;
+        outBuf.append((char *)&res, sizeof(res));
       }
       DoWrite(outBuf);
     } else if (header_.opcode == 1100) { // C2S_REQ_MAX_STACK_CONFIG (Opcode::MaxStackConfigRequest)
-      uint8_t maxStack = SynaptixMaxStackSize::GetMaxStack();
-
       SynPacketHeader res;
       res.magic = 0x5359;
       res.opcode = 1101; // S2C_SEND_MAX_STACK_CONFIG (Opcode::MaxStackConfigReply)
-      res.length = sizeof(uint8_t);
-
       std::string outBuf;
-      outBuf.append((char *)&res, sizeof(res));
-      outBuf.append((char *)&maxStack, sizeof(uint8_t));
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::MaxStackSize)) {
+        uint8_t maxStack = SynaptixMaxStackSize::GetMaxStack();
+        res.length = sizeof(uint8_t);
+        outBuf.append((char *)&res, sizeof(res));
+        outBuf.append((char *)&maxStack, sizeof(uint8_t));
 
-      if (SynaptixCore::IsDebugMode()) {
-        printf("[Synaptix::Net] MaxStackConfig: Sending MaxStack=%u to %s\n",
-               maxStack, remoteIP_.c_str());
+        if (SynaptixCore::IsDebugMode()) {
+          printf("[Synaptix::Net] MaxStackConfig: Sending MaxStack=%u to %s\n",
+                 maxStack, remoteIP_.c_str());
+        }
+      } else {
+        res.length = 0;
+        outBuf.append((char *)&res, sizeof(res));
       }
       DoWrite(outBuf);
     } else {
@@ -503,6 +545,157 @@ void ModSyncServer::UpdateSession(const std::string &ip,
 void ModSyncServer::ClearSession(const std::string &ip) {
   std::lock_guard<std::mutex> lock(m_SessionMutex);
   m_SessionMap.erase(ip);
+}
+
+void ModSyncServer::SetEntitlementChecker(ModEntitlementFn modAllowedFn,
+                                          LicenseActiveFn licenseActiveFn) {
+  std::lock_guard<std::mutex> lock(m_EntitlementMutex);
+  m_ModAllowedFn = std::move(modAllowedFn);
+  m_LicenseActiveFn = std::move(licenseActiveFn);
+}
+
+void ModSyncServer::ClearEntitlementChecker() {
+  std::lock_guard<std::mutex> lock(m_EntitlementMutex);
+  m_ModAllowedFn = nullptr;
+  m_LicenseActiveFn = nullptr;
+}
+
+bool ModSyncServer::IsLicenseActive() const {
+  LicenseActiveFn activeFn;
+  {
+    std::lock_guard<std::mutex> lock(m_EntitlementMutex);
+    activeFn = m_LicenseActiveFn;
+  }
+  return activeFn ? activeFn() : true;
+}
+
+bool ModSyncServer::IsFeatureEntitled(const std::string &modName) const {
+  ModEntitlementFn modFn;
+  LicenseActiveFn activeFn;
+  {
+    std::lock_guard<std::mutex> lock(m_EntitlementMutex);
+    modFn = m_ModAllowedFn;
+    activeFn = m_LicenseActiveFn;
+  }
+  if (activeFn && !activeFn()) {
+    return false;
+  }
+  return modFn ? modFn(modName) : true;
+}
+
+std::vector<char> ModSyncServer::BuildDisabledClientConfigPayload() {
+  static constexpr const char *kKnownClientMods[] = {
+      ModNames::DiscordRPC,
+      ModNames::GameCredits,
+      ModNames::ClientStrings,
+      ModNames::AnimusRank,
+      ModNames::HideLootName,
+      ModNames::MountSystem,
+      ModNames::CameraUnlock,
+      ModNames::RightClickBuff,
+      ModNames::MaxStackSize,
+      ModNames::StatUncap,
+      ModNames::ItemLock,
+      ModNames::NativeFont,
+      ModNames::RecreateLobby,
+      ModNames::RecreateCharacterSelection,
+      ModNames::RecreateCharacterCreation,
+      ModNames::RecreateHudGauges,
+      ModNames::RecreateWindowChrome,
+      ModNames::InGameProbe,
+      ModNames::Ping,
+      ModNames::FPS,
+      ModNames::Watermark,
+      ModNames::CooldownTimer,
+      ModNames::BorderGradeIcon,
+      ModNames::BorderGradeTooltip,
+      ModNames::MapLimitPatch,
+      ModNames::GradeVisuals,
+      ModNames::OreWindow,
+      ModNames::ThreadOptimizer,
+  };
+
+  constexpr int count =
+      static_cast<int>(sizeof(kKnownClientMods) / sizeof(kKnownClientMods[0]));
+  std::vector<char> payload;
+  payload.reserve(4u + static_cast<size_t>(count) * 33u);
+  payload.resize(4, 0);
+  for (const char *modName : kKnownClientMods) {
+    char nameBuf[32] = {};
+    strncpy_s(nameBuf, sizeof(nameBuf), modName, _TRUNCATE);
+    payload.insert(payload.end(), nameBuf, nameBuf + 32);
+    payload.push_back(0);
+  }
+  memcpy(payload.data(), &count, sizeof(count));
+  return payload;
+}
+
+std::vector<char> ModSyncServer::FilterClientConfigPayload(
+    const std::vector<char> &rawConfig, bool licenseActive,
+    const ModEntitlementFn &modAllowedFn) {
+  if (rawConfig.size() >= sizeof(int)) {
+    int rawCount = 0;
+    memcpy(&rawCount, rawConfig.data(), sizeof(rawCount));
+    const size_t expectedSize =
+        (rawCount >= 0 && rawCount <= 1024)
+            ? 4u + static_cast<size_t>(rawCount) * 33u
+            : 0u;
+    if (expectedSize != 0u && rawConfig.size() == expectedSize && rawCount > 0) {
+      std::vector<char> filtered;
+      filtered.reserve(rawConfig.size());
+      filtered.resize(4, 0);
+      int outCount = 0;
+
+      for (int i = 0; i < rawCount; ++i) {
+        const char *entry = rawConfig.data() + 4u + static_cast<size_t>(i) * 33u;
+        const size_t nameLen = strnlen(entry, 32);
+        const std::string name(entry, nameLen);
+        const bool enabled = (entry[32] != 0);
+
+        if (name == UIConfigProtocol::Capability) {
+          const bool capAllowed =
+              enabled && licenseActive &&
+              (!modAllowedFn || modAllowedFn(UIConfigProtocol::Capability));
+          if (capAllowed) {
+            filtered.insert(filtered.end(), entry, entry + 32);
+            filtered.push_back(1);
+            ++outCount;
+          }
+          continue;
+        }
+
+        const bool modAllowed =
+            enabled && licenseActive && (!modAllowedFn || modAllowedFn(name));
+        filtered.insert(filtered.end(), entry, entry + 32);
+        filtered.push_back(modAllowed ? 1 : 0);
+        ++outCount;
+      }
+
+      memcpy(filtered.data(), &outCount, sizeof(outCount));
+      return filtered;
+    }
+  }
+
+  if (!licenseActive) {
+    return BuildDisabledClientConfigPayload();
+  }
+  return rawConfig;
+}
+
+std::vector<char> ModSyncServer::ApplyClientConfigEntitlements(
+    const std::vector<char> &rawConfig) const {
+  ModEntitlementFn modFn;
+  LicenseActiveFn activeFn;
+  {
+    std::lock_guard<std::mutex> lock(m_EntitlementMutex);
+    modFn = m_ModAllowedFn;
+    activeFn = m_LicenseActiveFn;
+  }
+  const bool licenseActive = activeFn ? activeFn() : true;
+  if (!modFn && licenseActive) {
+    return rawConfig;
+  }
+  return FilterClientConfigPayload(rawConfig, licenseActive, modFn);
 }
 
 } // namespace Synaptix

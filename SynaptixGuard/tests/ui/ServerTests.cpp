@@ -1,9 +1,11 @@
 #include "core/Core.h"
+#include "core/LicenseManager.h"
 #include "hooks/Hooks.h"
 #include "mods/AutoLoot.h"
 #include "mods/ItemLock.h"
 #include "mods/MountSystem.h"
 #include "CodecTests.h"
+#include "protocol/ModNames.h"
 #include "protocol/MountItem455.h"
 #include "lua/UIConfig.h"
 #include <thread>
@@ -276,6 +278,303 @@ int main(int argc,char**argv) {
       Check(store.Generation() == 101 && store.Current()->loot.MaxDistance == 400.0f, "100 concurrent reloads race-free");
       store.Reset();
       std::cout << "PASS Server AutoLoot atomic SnapshotStore & concurrent reload safety\n";
+    }
+    {
+      // 5. LicenseEntitlement Normalization, Wildcard, Partial List & Fail-Closed Tests (Phase 2B)
+      Synaptix::LicenseEntitlement ent{};
+      Check(!ent.IsLicensed(), "Default LicenseEntitlement starts fail-closed");
+      Check(!ent.IsModAllowed(ModNames::AutoLoot), "Default denies AutoLoot");
+      Check(!ent.IsModAllowed("*"), "Default denies wildcard query");
+
+      // Valid outcome without guard_server enabled remains fail-closed
+      ent.allowed = true;
+      ent.guardEnabled = false;
+      ent.SetAllowedModsList("*\n");
+      Check(!ent.IsLicensed(), "allowed && !guardEnabled remains fail-closed");
+      Check(!ent.IsModAllowed(ModNames::AutoLoot), "guardEnabled=false denies all mods even with wildcard");
+
+      // guardEnabled without allowed remains fail-closed
+      ent.allowed = false;
+      ent.guardEnabled = true;
+      Check(!ent.IsLicensed(), "!allowed && guardEnabled remains fail-closed");
+      Check(!ent.IsModAllowed(ModNames::AutoLoot), "allowed=false denies all mods");
+
+      // Active license with empty allowed_mods denies mods
+      ent.allowed = true;
+      ent.guardEnabled = true;
+      ent.SetAllowedModsList("");
+      Check(ent.IsLicensed(), "allowed && guardEnabled is licensed");
+      Check(!ent.IsModAllowed(ModNames::AutoLoot), "Empty allowed_mods denies specific mods");
+      Check(!ent.IsModAllowed(""), "Empty mod name always denied");
+
+      // Normalization: ASCII lowercase, strip _, -, spaces, leading @, /version
+      ent.SetAllowedModsList("auto_loot\ndiscord-rpc\n@uiconfig\nUpgrade Rate And Protection\n");
+      Check(ent.IsModAllowed("AutoLoot"), "auto_loot matches AutoLoot");
+      Check(ent.IsModAllowed("auto_loot"), "auto_loot matches auto_loot");
+      Check(ent.IsModAllowed("AUTO-LOOT"), "auto_loot matches AUTO-LOOT");
+      Check(ent.IsModAllowed("DiscordRPC"), "discord-rpc matches DiscordRPC");
+      Check(ent.IsModAllowed("discord_rpc"), "discord-rpc matches discord_rpc");
+      Check(ent.IsModAllowed("@UIConfig/1"), "@uiconfig matches @UIConfig/1");
+      Check(ent.IsModAllowed("uiconfig"), "@uiconfig matches uiconfig");
+      Check(ent.IsModAllowed("UIConfig"), "@uiconfig matches UIConfig");
+      Check(ent.IsModAllowed(ModNames::UpgradeRateAndProtection), "Space-separated slug matches UpgradeRateAndProtection");
+      Check(!ent.IsModAllowed(ModNames::MaxStackSize), "Unlisted MaxStackSize denied");
+      Check(!ent.IsModAllowed(ModNames::ItemLock), "Unlisted ItemLock denied");
+
+      // Wildcard '*' and 'ALL' (case-insensitive)
+      ent.SetAllowedModsList("*\n");
+      Check(ent.allowAllMods && ent.IsModAllowed(ModNames::MaxStackSize) && ent.IsModAllowed(UIConfigProtocol::Capability),
+            "Wildcard '*' allows all mods and @UIConfig/1");
+      Check(!ent.IsModAllowed(""), "Wildcard '*' still rejects empty mod name");
+
+      ent.SetAllowedModsList("ALL");
+      Check(ent.allowAllMods && ent.IsModAllowed(ModNames::WarSimulationBots),
+            "Case-insensitive 'ALL' allows all mods");
+
+      ent.allowed = false;
+      Check(!ent.IsModAllowed(ModNames::WarSimulationBots),
+            "Revoked/unlicensed snapshot denies even with allowAllMods=true");
+      std::cout << "PASS Server LicenseEntitlement fail-closed, normalization, partial & wildcard logic\n";
+    }
+    {
+      // 6. ModSyncServer Feature Opcode Gating & 701 ClientConfigReply Entitlement Propagation
+      struct EntitlementResetGuard {
+        ~EntitlementResetGuard() {
+          Synaptix::ModSyncServer::Get().ClearEntitlementChecker();
+          std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+          Synaptix::g_CreditsCache.clear();
+          Synaptix::g_StringOverridesCache.clear();
+          Synaptix::g_AnimusRankCache.clear();
+          Synaptix::g_ClientConfigCache.clear();
+          Synaptix::g_DiscordRpcConfigCache.clear();
+        }
+      } resetGuard;
+
+      auto buildRawClientConfig = [](const std::vector<std::pair<std::string, bool>>& entries) {
+        std::vector<char> buf(4, 0);
+        int count = static_cast<int>(entries.size());
+        for (const auto& kv : entries) {
+          char nameBuf[32] = {};
+          strncpy_s(nameBuf, sizeof(nameBuf), kv.first.c_str(), _TRUNCATE);
+          buf.insert(buf.end(), nameBuf, nameBuf + 32);
+          buf.push_back(kv.second ? 1 : 0);
+        }
+        memcpy(buf.data(), &count, sizeof(count));
+        return buf;
+      };
+
+      auto decodeClientConfig = [](const std::vector<char>& buf) {
+        std::map<std::string, bool> out;
+        Check(buf.size() >= sizeof(int), "701 reply has count header");
+        int count = 0;
+        memcpy(&count, buf.data(), sizeof(count));
+        Check(count >= 0 && buf.size() == 4u + static_cast<size_t>(count) * 33u,
+              "701 reply size matches count * 33 + 4");
+        for (int i = 0; i < count; ++i) {
+          const char* entry = buf.data() + 4u + static_cast<size_t>(i) * 33u;
+          std::string name(entry, strnlen(entry, 32));
+          out[name] = (entry[32] != 0);
+        }
+        return out;
+      };
+
+      {
+        std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+        Synaptix::g_CreditsCache = {'c', 'r', 'e', 'd'};
+        Synaptix::g_StringOverridesCache = {'s', 't', 'r', 's'};
+        Synaptix::g_AnimusRankCache = {'a', 'n', 'i', 'm'};
+        Synaptix::g_DiscordRpcConfigCache = {'1', '2', '3', '4', '\0'};
+        Synaptix::g_SynaptixMapCount = 42;
+        Synaptix::g_ClientConfigCache = buildRawClientConfig({
+            {ModNames::GameCredits, true},
+            {ModNames::ClientStrings, true},
+            {ModNames::MapLimitPatch, true},
+            {ModNames::AnimusRank, true},
+            {ModNames::HideLootName, true},
+            {ModNames::DiscordRPC, true},
+            {ModNames::CameraUnlock, true},
+            {ModNames::MaxStackSize, true},
+            {UIConfigProtocol::Capability, true},
+        });
+      }
+
+      asio::io_context io;
+      asio::ip::tcp::acceptor acceptor(io, {asio::ip::tcp::v4(), 0});
+      const auto port = acceptor.local_endpoint().port();
+      std::function<void()> accept;
+      accept = [&] {
+        acceptor.async_accept([&](std::error_code ec, asio::ip::tcp::socket socket) {
+          if (!ec) {
+            std::make_shared<Synaptix::AsyncSession>(std::move(socket))->Start();
+            accept();
+          }
+        });
+      };
+      accept();
+      std::thread worker([&] { io.run(); });
+
+      try {
+        asio::io_context clientIo;
+
+        auto sendGeneralReq = [&](asio::ip::tcp::socket& sock, uint16_t opcode,
+                                  uint16_t expectedReplyOpcode) -> std::vector<char> {
+          SynPacketHeader req{SYN_PACKET_MAGIC, opcode, 0};
+          asio::write(sock, asio::buffer(&req, sizeof(req)));
+          SynPacketHeader resp{};
+          asio::read(sock, asio::buffer(&resp, sizeof(resp)));
+          Check(resp.magic == SYN_PACKET_MAGIC && resp.opcode == expectedReplyOpcode,
+                "ModSync reply framing matches expected opcode");
+          std::vector<char> body(resp.length);
+          if (resp.length > 0) {
+            asio::read(sock, asio::buffer(body));
+          }
+          return body;
+        };
+
+        auto requestUIConfig = [&]() -> std::vector<char> {
+          asio::ip::tcp::socket sock(clientIo);
+          sock.connect({asio::ip::address_v4::loopback(), port});
+          SynPacketHeader req{SYN_PACKET_MAGIC, 1200, sizeof(UIConfigProtocol::Request)};
+          UIConfigProtocol::Request q{UIConfigProtocol::Version, 0};
+          asio::write(sock, asio::buffer(&req, sizeof(req)));
+          asio::write(sock, asio::buffer(&q, sizeof(q)));
+          SynPacketHeader resp{};
+          asio::read(sock, asio::buffer(&resp, sizeof(resp)));
+          Check(resp.magic == SYN_PACKET_MAGIC && resp.opcode == 1201,
+                "1200 always replies 1201");
+          std::vector<char> body(resp.length);
+          if (resp.length > 0) {
+            asio::read(sock, asio::buffer(body));
+          }
+          std::error_code eofErr;
+          char extra = 0;
+          sock.read_some(asio::buffer(&extra, 1), eofErr);
+          Check(eofErr == asio::error::eof, "1200 one-shot closes cleanly");
+          return body;
+        };
+
+        auto applyEntitlement = [&](const Synaptix::LicenseEntitlement& snap) {
+          Synaptix::ModSyncServer::Get().SetEntitlementChecker(
+              [snap](const std::string& modName) { return snap.IsModAllowed(modName); },
+              [snap]() { return snap.IsLicensed(); });
+        };
+
+        // Case A: License DENIED (fail-closed)
+        {
+          Synaptix::LicenseEntitlement denied{};
+          denied.allowed = false;
+          denied.guardEnabled = false;
+          applyEntitlement(denied);
+
+          asio::ip::tcp::socket sock(clientIo);
+          sock.connect({asio::ip::address_v4::loopback(), port});
+          // 100 -> 101 stays active so client fetches 700 and disables mods
+          Check(sendGeneralReq(sock, 100, 101).empty(), "Denied license still replies 101 to 100");
+          const auto cfg701 = decodeClientConfig(sendGeneralReq(sock, 700, 701));
+          Check(cfg701.find(UIConfigProtocol::Capability) == cfg701.end(),
+                "Denied license omits @UIConfig/1 capability");
+          Check(!cfg701.at(ModNames::GameCredits) && !cfg701.at(ModNames::DiscordRPC) &&
+                !cfg701.at(ModNames::MaxStackSize) && !cfg701.at(ModNames::CameraUnlock),
+                "Denied license forces all 701 mod flags to 0");
+
+          // Feature opcodes return empty bodies matching reply framing
+          Check(sendGeneralReq(sock, 300, 301).empty(), "Denied 300 Credits returns empty 301");
+          Check(sendGeneralReq(sock, 400, 401).empty(), "Denied 400 Strings returns empty 401");
+          Check(sendGeneralReq(sock, 500, 501).empty(), "Denied 500 MapCount returns empty 501");
+          Check(sendGeneralReq(sock, 600, 601).empty(), "Denied 600 AnimusRank returns empty 601");
+          Check(sendGeneralReq(sock, 800, 801).empty(), "Denied 800 HideLootName returns empty 801");
+          Check(sendGeneralReq(sock, 900, 901).empty(), "Denied 900 DiscordRPC returns empty 901");
+          Check(sendGeneralReq(sock, 1000, 1001).empty(), "Denied 1000 CameraConfig returns empty 1001");
+          Check(sendGeneralReq(sock, 1100, 1101).empty(), "Denied 1100 MaxStackConfig returns empty 1101");
+          Check(requestUIConfig().empty(), "Denied 1200 UIConfig returns empty 1201");
+
+          // Empty g_ClientConfigCache while unlicensed still emits valid disabled 701 payload
+          std::vector<char> savedCache;
+          {
+            std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+            savedCache = Synaptix::g_ClientConfigCache;
+            Synaptix::g_ClientConfigCache.clear();
+          }
+          const auto fallback701 = decodeClientConfig(sendGeneralReq(sock, 700, 701));
+          Check(fallback701.count(ModNames::DiscordRPC) == 1 && !fallback701.at(ModNames::DiscordRPC) &&
+                fallback701.count(ModNames::RecreateLobby) == 1 && !fallback701.at(ModNames::RecreateLobby) &&
+                fallback701.find(UIConfigProtocol::Capability) == fallback701.end(),
+                "Empty cache while denied returns valid disabled known-mod 701 payload");
+          {
+            std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
+            Synaptix::g_ClientConfigCache = std::move(savedCache);
+          }
+        }
+
+        // Case B: Partial allowed_mods ("discord_rpc\nmax_stack_size\n")
+        {
+          Synaptix::LicenseEntitlement partial{};
+          partial.allowed = true;
+          partial.guardEnabled = true;
+          partial.SetAllowedModsList("discord_rpc\nmax_stack_size\n");
+          applyEntitlement(partial);
+
+          asio::ip::tcp::socket sock(clientIo);
+          sock.connect({asio::ip::address_v4::loopback(), port});
+          const auto cfg701 = decodeClientConfig(sendGeneralReq(sock, 700, 701));
+          Check(cfg701.at(ModNames::DiscordRPC) && cfg701.at(ModNames::MaxStackSize),
+                "Partial license enables allowed DiscordRPC & MaxStackSize in 701");
+          Check(!cfg701.at(ModNames::GameCredits) && !cfg701.at(ModNames::CameraUnlock) &&
+                !cfg701.at(ModNames::HideLootName) && cfg701.find(UIConfigProtocol::Capability) == cfg701.end(),
+                "Partial license disables unentitled mods & omits @UIConfig/1 in 701");
+
+          Check(sendGeneralReq(sock, 900, 901).size() == 5, "Partial license allows 900 DiscordRPC");
+          const auto stackBody = sendGeneralReq(sock, 1100, 1101);
+          Check(stackBody.size() == 1 && static_cast<uint8_t>(stackBody[0]) == 255,
+                "Partial license allows 1100 MaxStackConfig");
+          Check(sendGeneralReq(sock, 300, 301).empty(), "Partial license denies 300 Credits");
+          Check(sendGeneralReq(sock, 500, 501).empty(), "Partial license denies 500 MapCount");
+          Check(sendGeneralReq(sock, 800, 801).empty(), "Partial license denies 800 HideLootName");
+          Check(sendGeneralReq(sock, 1000, 1001).empty(), "Partial license denies 1000 CameraConfig");
+          Check(requestUIConfig().empty(), "Partial license denies 1200 UIConfig");
+        }
+
+        // Case C: Wildcard "*" (full license)
+        {
+          Synaptix::LicenseEntitlement full{};
+          full.allowed = true;
+          full.guardEnabled = true;
+          full.SetAllowedModsList("*\n");
+          applyEntitlement(full);
+
+          asio::ip::tcp::socket sock(clientIo);
+          sock.connect({asio::ip::address_v4::loopback(), port});
+          const auto cfg701 = decodeClientConfig(sendGeneralReq(sock, 700, 701));
+          Check(cfg701.at(ModNames::GameCredits) && cfg701.at(ModNames::DiscordRPC) &&
+                cfg701.at(ModNames::MaxStackSize) && cfg701.at(UIConfigProtocol::Capability),
+                "Wildcard license enables all configured mods and @UIConfig/1 in 701");
+
+          Check(sendGeneralReq(sock, 300, 301).size() == 4, "Wildcard allows 300 Credits");
+          Check(sendGeneralReq(sock, 400, 401).size() == 4, "Wildcard allows 400 Strings");
+          const auto mapBody = sendGeneralReq(sock, 500, 501);
+          int32_t mapCount = 0;
+          Check(mapBody.size() == sizeof(int32_t), "Wildcard allows 500 MapCount");
+          memcpy(&mapCount, mapBody.data(), sizeof(mapCount));
+          Check(mapCount == 42, "Wildcard 501 MapCount payload == 42");
+          Check(sendGeneralReq(sock, 600, 601).size() == 4, "Wildcard allows 600 AnimusRank");
+          Check(!sendGeneralReq(sock, 800, 801).empty(), "Wildcard allows 800 HideLootName");
+          Check(sendGeneralReq(sock, 900, 901).size() == 5, "Wildcard allows 900 DiscordRPC");
+          Check(sendGeneralReq(sock, 1000, 1001).size() == sizeof(float), "Wildcard allows 1000 CameraConfig");
+          Check(sendGeneralReq(sock, 1100, 1101).size() == 1, "Wildcard allows 1100 MaxStackConfig");
+          const auto uiBody = requestUIConfig();
+          UIConfigProtocol::LobbyText decodedUi;
+          Check(UIConfigProtocol::Decode(uiBody.data(), uiBody.size(), decodedUi),
+                "Wildcard allows 1200 UIConfig with valid payload");
+        }
+
+        io.stop();
+        worker.join();
+      } catch (...) {
+        io.stop();
+        worker.join();
+        throw;
+      }
+      std::cout << "PASS Server ModSyncServer feature gating & 701 ClientConfigReply entitlement propagation\n";
     }
     return 0;
  }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}

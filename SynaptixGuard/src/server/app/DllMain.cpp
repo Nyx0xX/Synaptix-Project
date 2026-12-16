@@ -28,6 +28,7 @@
 // ... existing code ...
 
 #include "core/Core.h"
+#include "core/LicenseManager.h"
 #include "core/Logger.h"
 #include "hooks/Hooks.h"
 #include "hooks/Patches.h"
@@ -393,7 +394,13 @@ void InitSynaptix() {
   SynaptixPlayer::Register(L_Main);
   SynaptixMemory::Register(L_Main);
 
-  // 4. Start ModSync Server Network Engine (Port 10005)
+  // 4. Wire fail-closed entitlement checker (no FFI/HWID calls under DllMain)
+  // and start ModSync Server Network Engine (Port 10005)
+  Synaptix::ModSyncServer::Get().SetEntitlementChecker(
+      [](const std::string &modName) {
+        return Synaptix::LicenseManager::IsModAllowed(modName);
+      },
+      []() { return Synaptix::LicenseManager::IsLicensed(); });
   Synaptix::ModSyncServer::Get().Start(10005);
 
   // 5. Install Delayed Trigger Hooks (CMainThread::Init and OnLoop)
@@ -422,6 +429,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call,
     break;
   case DLL_PROCESS_DETACH:
     timeEndPeriod(1);
+    Synaptix::LicenseManager::Shutdown();
     SynaptixNetwork::UninstallHooks();
     SynaptixLogger::Shutdown();
     break;

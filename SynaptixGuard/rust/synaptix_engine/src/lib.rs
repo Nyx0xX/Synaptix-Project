@@ -3,9 +3,15 @@
 mod abi;
 mod bsp_cache;
 mod crypto;
+mod license;
 mod ringbuf;
 mod spatial;
 mod stats;
+
+pub use license::{
+    synaptix_engine_get_hwid, synaptix_engine_verify_license,
+    synaptix_engine_verify_license_bytes,
+};
 
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, Ordering};

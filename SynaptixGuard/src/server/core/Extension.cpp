@@ -1,8 +1,10 @@
 #include "core/Extension.h"
 #include "core/Core.h"
 #include "core/Globals.h"
+#include "core/LicenseManager.h"
+#include "protocol/ModNames.h"
 
-// Memanggil Header dari Semua Modul Ekstensi
+// Extension and mod headers
 #include "mods/ContEffect.h"
 #include "mods/AutoLoot.h"
 #include "mods/UpgradeRateAndProtection.h"
@@ -21,39 +23,80 @@
 #include "nativefix/ZoneEngine.h"
 
 // =========================================================
-// PUSAT KENDALI EKSTENSI
+// EXTENSION CONTROL CENTER (LICENSE-GATED)
 // =========================================================
 void SynaptixExtension::InstallAll() {
+  if (!Synaptix::LicenseManager::IsLicensed()) {
+    SynaptixLog("[Extension] License inactive — skipping all server extensions "
+                "(fail-closed).");
+    return;
+  }
+
   bool isDev = SynaptixCore::IsDebugMode();
   uintptr_t baseAddr = (uintptr_t)GetModuleHandle(NULL);
+
+  auto isEntitled = [isDev](const char *modName) -> bool {
+    if (Synaptix::LicenseManager::IsModAllowed(modName)) {
+      return true;
+    }
+    if (isDev) {
+      char buf[192] = {};
+      snprintf(buf, sizeof(buf),
+               "[Extension] Skipping '%s' (not entitled by active license).",
+               modName);
+      SynaptixLog(buf);
+    }
+    return false;
+  };
 
   if (isDev) {
     SynaptixLog("==================================================");
     SynaptixLog("[Extension] Loading System Extensions...");
   }
 
-  // 1. System Extensions (Optimizations & Tweaks)
+  // 1. System Extensions (Core Stability NativeFixes + Entitled Modules)
   std::vector<ISynaptixExtension *> modules;
   modules.push_back(new Opt_DQSPerformance());
   modules.push_back(new Opt_LogBypass());
   modules.push_back(new Twk_Map());
   modules.push_back(new Twk_MapLimit());
-  modules.push_back(new Twk_Class());
+  if (isEntitled(ModNames::ClassEvolution)) {
+    modules.push_back(new Twk_Class());
+  }
   modules.push_back(new Twk_SkillLimit());
-  modules.push_back(new ZoneEngine());
+  if (isEntitled(ModNames::ZoneEngine)) {
+    modules.push_back(new ZoneEngine());
+  }
 
-  // 2. Mod Extensions (Synaptix Specific Mods)
-  SynaptixMoneyLimit::Install();
-  Mods::AutoLoot::Install();
-  Mods::UpgradeRateAndProtection::Install();
-  Mods::RightClickBuff::Install();
-  SynaptixMaxStackSize::Install();
-  SynaptixStatUncap::Install();
-  Mods::ItemLock::Install();
-  Mods::WarSimulationBots::Install();
-  // Synaptix::SynaptixContEffect::Install();
-  // SynaptixContEffect::Register(L_Main); // Called later by LuaManager but we
-  // make sure here
+  // 2. Mod Extensions (Synaptix Specific Mods — per-mod license gated)
+  if (Synaptix::LicenseManager::IsModAllowed(ModNames::PlayerMoneyLimit) ||
+      Synaptix::LicenseManager::IsModAllowed(ModNames::BankMoneyLimit) ||
+      Synaptix::LicenseManager::IsModAllowed("MoneyLimit")) {
+    SynaptixMoneyLimit::Install();
+  } else if (isDev) {
+    SynaptixLog("[Extension] Skipping 'MoneyLimit' (not entitled by active license).");
+  }
+  if (isEntitled(ModNames::AutoLoot)) {
+    Mods::AutoLoot::Install();
+  }
+  if (isEntitled(ModNames::UpgradeRateAndProtection)) {
+    Mods::UpgradeRateAndProtection::Install();
+  }
+  if (isEntitled(ModNames::RightClickBuff)) {
+    Mods::RightClickBuff::Install();
+  }
+  if (isEntitled(ModNames::MaxStackSize)) {
+    SynaptixMaxStackSize::Install();
+  }
+  if (isEntitled(ModNames::StatUncap)) {
+    SynaptixStatUncap::Install();
+  }
+  if (isEntitled(ModNames::ItemLock)) {
+    Mods::ItemLock::Install();
+  }
+  if (isEntitled(ModNames::WarSimulationBots)) {
+    Mods::WarSimulationBots::Install();
+  }
 
   for (auto *ext : modules) {
     if (ext) {
@@ -62,7 +105,7 @@ void SynaptixExtension::InstallAll() {
     }
   }
   if (isDev) {
-    SynaptixLog("[Extension] All Extensions initialised successfully.");
+    SynaptixLog("[Extension] All entitled extensions initialized successfully.");
     SynaptixLog("==================================================");
   }
 }

@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 
+#ifdef __cplusplus
 constexpr uint32_t SYNAPTIX_ENGINE_ABI_VERSION = 1;
 
 constexpr uint32_t SYNAPTIX_FLAG_AES_NI         = (1u << 0);
@@ -12,7 +13,57 @@ constexpr uint32_t SYNAPTIX_FLAG_SPATIAL_MIRROR = (1u << 1);
 constexpr uint32_t SYNAPTIX_FLAG_PARITY_AUDIT   = (1u << 2);
 constexpr uint32_t SYNAPTIX_FLAG_BSP_CACHE      = (1u << 3);
 
-struct SynaptixEngineInitConfig {
+constexpr uint32_t SYNAPTIX_BITSET_WORDS = 40; // 40 * 64 = 2,560 bits (>= 2,532 players)
+
+constexpr uint32_t SYNAPTIX_LICENSE_ABI_VERSION    = 1;
+constexpr uint32_t SYNAPTIX_LICENSE_MAX_MODS_BYTES = 1024;
+constexpr uint32_t SYNAPTIX_LICENSE_MAX_MSG_BYTES  = 256;
+constexpr uint32_t SYNAPTIX_HWID_MAX_BYTES         = 128;
+
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_VALID                = 0;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_VALID_CACHED         = 1;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_EXPIRED              = 2;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_REVOKED              = 3;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_SUSPENDED            = 4;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_HWID_MISMATCH        = 5;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_INVALID_KEY          = 6;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_SIGNATURE_INVALID    = 7;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_ROLLBACK_DETECTED    = 8;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_SCHEMA_UNSUPPORTED   = 9;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_UNREACHABLE_NO_CACHE = 10;
+constexpr uint32_t SYNAPTIX_LICENSE_OUTCOME_INVALID_ARGUMENT     = 11;
+#else
+enum {
+    SYNAPTIX_ENGINE_ABI_VERSION = 1,
+
+    SYNAPTIX_FLAG_AES_NI         = (1u << 0),
+    SYNAPTIX_FLAG_SPATIAL_MIRROR = (1u << 1),
+    SYNAPTIX_FLAG_PARITY_AUDIT   = (1u << 2),
+    SYNAPTIX_FLAG_BSP_CACHE      = (1u << 3),
+
+    SYNAPTIX_BITSET_WORDS = 40,
+
+    SYNAPTIX_LICENSE_ABI_VERSION    = 1,
+    SYNAPTIX_LICENSE_MAX_MODS_BYTES = 1024,
+    SYNAPTIX_LICENSE_MAX_MSG_BYTES  = 256,
+    SYNAPTIX_HWID_MAX_BYTES         = 128,
+
+    SYNAPTIX_LICENSE_OUTCOME_VALID                = 0,
+    SYNAPTIX_LICENSE_OUTCOME_VALID_CACHED         = 1,
+    SYNAPTIX_LICENSE_OUTCOME_EXPIRED              = 2,
+    SYNAPTIX_LICENSE_OUTCOME_REVOKED              = 3,
+    SYNAPTIX_LICENSE_OUTCOME_SUSPENDED            = 4,
+    SYNAPTIX_LICENSE_OUTCOME_HWID_MISMATCH        = 5,
+    SYNAPTIX_LICENSE_OUTCOME_INVALID_KEY          = 6,
+    SYNAPTIX_LICENSE_OUTCOME_SIGNATURE_INVALID    = 7,
+    SYNAPTIX_LICENSE_OUTCOME_ROLLBACK_DETECTED    = 8,
+    SYNAPTIX_LICENSE_OUTCOME_SCHEMA_UNSUPPORTED   = 9,
+    SYNAPTIX_LICENSE_OUTCOME_UNREACHABLE_NO_CACHE = 10,
+    SYNAPTIX_LICENSE_OUTCOME_INVALID_ARGUMENT     = 11
+};
+#endif
+
+typedef struct SynaptixEngineInitConfig {
     uint32_t abi_version;
     uint32_t flags;
     uint32_t max_sockets;
@@ -44,9 +95,9 @@ struct SynaptixEngineInitConfig {
     uint32_t off_nb_main_buf;     // 0x18
     uint32_t off_nb_cs_push;      // 0x20
     uint32_t off_nb_cs_pop;       // 0x48
-};
+} SynaptixEngineInitConfig;
 
-struct SynaptixEngineStats {
+typedef struct SynaptixEngineStats {
     uint32_t aes_ni_available;
     uint64_t broadcast_batches;
     uint64_t broadcast_packets_enqueued;
@@ -58,18 +109,59 @@ struct SynaptixEngineStats {
     uint64_t spatial_sectors_skipped;
     uint64_t bsp_cache_hits;
     uint64_t bsp_cache_misses;
-};
-
-constexpr uint32_t SYNAPTIX_BITSET_WORDS = 40; // 40 * 64 = 2,560 bits (>= 2,532 players)
+} SynaptixEngineStats;
 
 #ifdef __cplusplus
-struct alignas(64) SynaptixPlayerBitset {
+typedef struct alignas(64) SynaptixPlayerBitset {
     uint64_t words[SYNAPTIX_BITSET_WORDS];
-};
-#else
-typedef struct SynaptixPlayerBitset {
-    uint64_t words[40];
 } SynaptixPlayerBitset;
+#elif defined(_MSC_VER)
+typedef __declspec(align(64)) struct SynaptixPlayerBitset {
+    uint64_t words[SYNAPTIX_BITSET_WORDS];
+} SynaptixPlayerBitset;
+#else
+typedef struct _Alignas(64) SynaptixPlayerBitset {
+    uint64_t words[SYNAPTIX_BITSET_WORDS];
+} SynaptixPlayerBitset;
+#endif
+
+// 56 bytes, align 8, zero implicit padding
+typedef struct SynaptixLicenseRequest {
+    uint32_t    abi_version;          // Must be SYNAPTIX_LICENSE_ABI_VERSION (1)
+    uint32_t    grace_override_hours; // 0 => default 72h (DEFAULT_SERVER_GRACE_HOURS)
+    const char* customer_id;          // Required, NUL-terminated UTF-8 [a-z0-9_-]{1,64}
+    const char* license_url;          // Nullable/empty => official GitHub Pages customer URL
+    const char* pubkey_hex;           // Nullable/empty => embedded official Ed25519 pubkey
+    const char* cache_dir;            // Nullable/empty => no disk cache
+    const char* cache_stem;           // Nullable/empty => "guard-license"
+    const char* server_hwid;          // Nullable/empty => auto get_canonical_hwid()
+} SynaptixLicenseRequest;
+
+// 1320 bytes, align 8, zero implicit padding
+typedef struct SynaptixLicenseResult {
+    uint32_t abi_version;                                  // Set to SYNAPTIX_LICENSE_ABI_VERSION (1)
+    uint32_t outcome_code;                                 // SYNAPTIX_LICENSE_OUTCOME_* (0..11)
+    uint8_t  allowed;                                      // 1 iff Valid or ValidCached
+    uint8_t  guard_enabled;                                // 1 iff allowed == 1 && guard_server.enabled
+    uint8_t  from_cache;                                   // 1 iff outcome_code == ValidCached
+    uint8_t  mods_truncated;                               // 1 if any mod slug did not fit in allowed_mods
+    uint32_t allowed_mods_count;                           // Total mod count when guard_enabled == 1
+    uint64_t expires_at;                                   // Unix seconds (0 = lifetime or none)
+    uint64_t revision;                                     // Monotonic revision (0 if none)
+    uint64_t cached_at;                                    // Unix seconds when cached (0 if online/none)
+    char     allowed_mods[SYNAPTIX_LICENSE_MAX_MODS_BYTES]; // NUL-terminated UTF-8, '\n'-separated mod slugs
+    char     message[SYNAPTIX_LICENSE_MAX_MSG_BYTES];      // NUL-terminated UTF-8 status message
+} SynaptixLicenseResult;
+
+#ifdef __cplusplus
+static_assert(sizeof(SynaptixEngineInitConfig) == 112, "SynaptixEngineInitConfig ABI size mismatch");
+static_assert(sizeof(SynaptixEngineStats) == 88, "SynaptixEngineStats ABI size mismatch");
+static_assert(sizeof(SynaptixPlayerBitset) == 320, "SynaptixPlayerBitset ABI size mismatch");
+static_assert(alignof(SynaptixPlayerBitset) == 64, "SynaptixPlayerBitset ABI alignment mismatch");
+static_assert(sizeof(SynaptixLicenseRequest) == 56, "SynaptixLicenseRequest ABI size mismatch");
+static_assert(alignof(SynaptixLicenseRequest) == 8, "SynaptixLicenseRequest ABI alignment mismatch");
+static_assert(sizeof(SynaptixLicenseResult) == 1320, "SynaptixLicenseResult ABI size mismatch");
+static_assert(alignof(SynaptixLicenseResult) == 8, "SynaptixLicenseResult ABI alignment mismatch");
 #endif
 
 int32_t synaptix_engine_init(const SynaptixEngineInitConfig* cfg);
@@ -245,6 +337,35 @@ void synaptix_bsp_los_insert(
 );
 
 void synaptix_engine_get_stats(SynaptixEngineStats* out_stats);
+
+// SynaptixLicense v1 C-ABI (NEVER call inside DllMain loader lock).
+// Returns: 0 = evaluated (check allowed && guard_enabled), -1 = null ptr, -2 = bad ABI/args.
+int32_t synaptix_engine_verify_license(
+    const SynaptixLicenseRequest* req,
+    SynaptixLicenseResult*        out_result
+);
+
+// Resolves canonical server HWID and/or UI-safe masked HWID into caller buffers.
+// Returns: >=0 bytes written to primary non-null buffer (excl NUL), -1 = both null, -2 = buffer too small.
+int32_t synaptix_engine_get_hwid(
+    char*    out_hwid,
+    uint32_t out_cap,
+    char*    out_masked,
+    uint32_t masked_cap
+);
+
+// Deterministic in-memory signed customer license verification (no disk/network I/O).
+// Returns: 0 = evaluated, -1 = null required ptr, -2 = bad args.
+int32_t synaptix_engine_verify_license_bytes(
+    const uint8_t*         raw_json,
+    uint32_t               raw_json_len,
+    const char*            sig_hex,
+    const char*            pubkey_hex,
+    const char*            expected_customer_id,
+    const char*            server_hwid,
+    uint64_t               now_unix,
+    SynaptixLicenseResult* out_result
+);
 
 #ifdef __cplusplus
 }

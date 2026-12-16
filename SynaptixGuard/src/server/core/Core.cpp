@@ -4,6 +4,7 @@
 #include "addresses/RVA.h"
 #include "core/Context.h"
 #include "core/Globals.h"
+#include "core/LicenseManager.h"
 #include "hooks/Hooks.h"
 #include "mods/AutoLoot.h"
 #include "mods/ItemLock.h"
@@ -586,8 +587,26 @@ void SynaptixCore::SetNetLoopOverride(NetLoopOverrideFn fn) {
 }
 
 void SynaptixCore::Start() {
-  // Engine Setup (Rates and Hooks)
+  // Engine Setup (License, Rates, and Hooks)
   SynaptixCore::SetTickUnixTime(static_cast<uint32_t>(time(nullptr)));
+
+  // Initial license verification runs strictly here (outside DllMain loader
+  // lock) before installing hooks or server extensions.
+  const bool licensed = Synaptix::LicenseManager::InitializeAndVerify();
+  if (!licensed) {
+    printf(
+        "[Synaptix::License] "
+        "\033[1;31m--------------------------------------------------\033[0m\n");
+    printf("[Synaptix::License] \033[1;31m License denied or guard_server "
+           "disabled (fail-closed).\033[0m\n");
+    printf("[Synaptix::License] \033[1;31m Skipping SynaptixHooks and server "
+           "extensions; client mods disabled.\033[0m\n");
+    printf(
+        "[Synaptix::License] "
+        "\033[1;31m--------------------------------------------------\033[0m\n\n");
+    return;
+  }
+
   SynaptixCore::StartAsyncDbWorker();
   SynaptixCore::ResolveRates();
   SynaptixHooks::Install();

@@ -8,10 +8,12 @@
 #include "mods/WarSimulationBots.h"
 #include "core/Core.h"
 #include "core/Globals.h"
+#include "core/LicenseManager.h"
 #include "hooks/Hooks.h"
 #include "core/Logger.h" // [NEW] Required for Synaptix.Log
 #include "lua/Memory.h"
 #include "lua/Player.h"
+#include "net/ModSyncServer.h"
 #include <cstdio>
 #include <mutex>
 
@@ -243,16 +245,20 @@ void LuaManager::ClearCaches() {
 
 void LuaManager::ParseClientModConfig() {
   std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-  if (!L)
+  const bool licensed = LicenseManager::IsLicensed();
+  if (!L) {
+    g_ClientConfigCache = licensed ? std::vector<char>{}
+                                   : ModSyncServer::BuildDisabledClientConfigPayload();
     return;
+  }
 
   g_ClientConfigCache.clear();
   g_ClientConfigCache.resize(4, 0); // 4-byte count header
 
+  int count = 0;
   int top = lua_gettop(L);
   lua_getglobal(L, "ClientModConfig");
   if (lua_istable(L, -1)) {
-    int count = 0;
     lua_pushnil(L);
     while (lua_next(L, -2) != 0) {
       if (lua_isstring(L, -2)) {
@@ -266,6 +272,9 @@ void LuaManager::ParseClientModConfig() {
           enabled = (strcmp(val, "enable") == 0);
         }
 
+        // Fail-closed intersection with active SynaptixLicense entitlements.
+        enabled = enabled && licensed && LicenseManager::IsModAllowed(key);
+
         char nameBuf[32] = {0};
         strncpy_s(nameBuf, sizeof(nameBuf), key, _TRUNCATE);
 
@@ -276,13 +285,20 @@ void LuaManager::ParseClientModConfig() {
       }
       lua_pop(L, 1);
     }
-    char capability[32] = {};
-    memcpy(capability, UIConfigProtocol::Capability, sizeof(UIConfigProtocol::Capability));
-    g_ClientConfigCache.insert(g_ClientConfigCache.end(), capability, capability + 32);
-    g_ClientConfigCache.push_back(1);
-    *(int *)g_ClientConfigCache.data() = count + 1;
+    if (licensed && LicenseManager::IsModAllowed(UIConfigProtocol::Capability)) {
+      char capability[32] = {};
+      memcpy(capability, UIConfigProtocol::Capability, sizeof(UIConfigProtocol::Capability));
+      g_ClientConfigCache.insert(g_ClientConfigCache.end(), capability, capability + 32);
+      g_ClientConfigCache.push_back(1);
+      count++;
+    }
+    *(int *)g_ClientConfigCache.data() = count;
   }
   lua_settop(L, top);
+
+  if (count == 0 && !licensed) {
+    g_ClientConfigCache = ModSyncServer::BuildDisabledClientConfigPayload();
+  }
 }
 
 void LuaManager::ParseUIConfig() {

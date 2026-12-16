@@ -8,6 +8,9 @@ publish = false
 name = "synaptix_engine"
 crate-type = ["staticlib"]
 
+[dependencies]
+synaptix-license-core = { path = "../../../SynaptixLicense/crates/synaptix-license-core", features = ["hwid", "fetch"] }
+
 [profile.release]
 opt-level = 3
 lto = "fat"

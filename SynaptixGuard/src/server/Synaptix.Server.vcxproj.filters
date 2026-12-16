@@ -37,6 +37,7 @@
     <ClCompile Include="core\Logger.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\Context.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\Extension.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\LicenseManager.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="net\ModSyncServer.cpp"><Filter>net</Filter></ClCompile>
     <ClCompile Include="net\Network.cpp"><Filter>net</Filter></ClCompile>
     <ClCompile Include="hooks\Hooks.cpp"><Filter>hooks</Filter></ClCompile>
@@ -72,6 +73,7 @@
     <ClInclude Include="core\Context.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\Command.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\Extension.h"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\LicenseManager.h"><Filter>core</Filter></ClInclude>
     <ClInclude Include="net\ModSyncServer.h"><Filter>net</Filter></ClInclude>
     <ClInclude Include="net\Network.h"><Filter>net</Filter></ClInclude>
     <ClInclude Include="net\Queue.h"><Filter>net</Filter></ClInclude>

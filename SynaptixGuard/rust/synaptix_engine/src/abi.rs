@@ -1,4 +1,4 @@
-use core::ffi::c_void;
+use core::ffi::{c_char, c_void};
 
 pub const SYNAPTIX_ENGINE_ABI_VERSION: u32 = 1;
 
@@ -78,3 +78,92 @@ impl Default for SynaptixPlayerBitset {
         }
     }
 }
+
+pub const SYNAPTIX_LICENSE_ABI_VERSION: u32 = 1;
+pub const SYNAPTIX_LICENSE_MAX_MODS_BYTES: usize = 1024;
+pub const SYNAPTIX_LICENSE_MAX_MSG_BYTES: usize = 256;
+#[allow(dead_code)]
+pub const SYNAPTIX_HWID_MAX_BYTES: usize = 128;
+
+pub const SYNAPTIX_LICENSE_OUTCOME_VALID: u32 = 0;
+pub const SYNAPTIX_LICENSE_OUTCOME_VALID_CACHED: u32 = 1;
+pub const SYNAPTIX_LICENSE_OUTCOME_EXPIRED: u32 = 2;
+pub const SYNAPTIX_LICENSE_OUTCOME_REVOKED: u32 = 3;
+pub const SYNAPTIX_LICENSE_OUTCOME_SUSPENDED: u32 = 4;
+pub const SYNAPTIX_LICENSE_OUTCOME_HWID_MISMATCH: u32 = 5;
+pub const SYNAPTIX_LICENSE_OUTCOME_INVALID_KEY: u32 = 6;
+pub const SYNAPTIX_LICENSE_OUTCOME_SIGNATURE_INVALID: u32 = 7;
+pub const SYNAPTIX_LICENSE_OUTCOME_ROLLBACK_DETECTED: u32 = 8;
+pub const SYNAPTIX_LICENSE_OUTCOME_SCHEMA_UNSUPPORTED: u32 = 9;
+pub const SYNAPTIX_LICENSE_OUTCOME_UNREACHABLE_NO_CACHE: u32 = 10;
+pub const SYNAPTIX_LICENSE_OUTCOME_INVALID_ARGUMENT: u32 = 11;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SynaptixLicenseRequest {
+    pub abi_version: u32,
+    pub grace_override_hours: u32,
+    pub customer_id: *const c_char,
+    pub license_url: *const c_char,
+    pub pubkey_hex: *const c_char,
+    pub cache_dir: *const c_char,
+    pub cache_stem: *const c_char,
+    pub server_hwid: *const c_char,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SynaptixLicenseResult {
+    pub abi_version: u32,
+    pub outcome_code: u32,
+    pub allowed: u8,
+    pub guard_enabled: u8,
+    pub from_cache: u8,
+    pub mods_truncated: u8,
+    pub allowed_mods_count: u32,
+    pub expires_at: u64,
+    pub revision: u64,
+    pub cached_at: u64,
+    pub allowed_mods: [c_char; SYNAPTIX_LICENSE_MAX_MODS_BYTES],
+    pub message: [c_char; SYNAPTIX_LICENSE_MAX_MSG_BYTES],
+}
+
+impl SynaptixLicenseResult {
+    #[inline]
+    pub const fn zeroed() -> Self {
+        Self {
+            abi_version: 0,
+            outcome_code: 0,
+            allowed: 0,
+            guard_enabled: 0,
+            from_cache: 0,
+            mods_truncated: 0,
+            allowed_mods_count: 0,
+            expires_at: 0,
+            revision: 0,
+            cached_at: 0,
+            allowed_mods: [0; SYNAPTIX_LICENSE_MAX_MODS_BYTES],
+            message: [0; SYNAPTIX_LICENSE_MAX_MSG_BYTES],
+        }
+    }
+}
+
+impl Default for SynaptixLicenseResult {
+    fn default() -> Self {
+        Self::zeroed()
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(core::mem::size_of::<SynaptixEngineInitConfig>() == 112);
+    assert!(core::mem::align_of::<SynaptixEngineInitConfig>() == 8);
+    assert!(core::mem::size_of::<SynaptixEngineStats>() == 88);
+    assert!(core::mem::align_of::<SynaptixEngineStats>() == 8);
+    assert!(core::mem::size_of::<SynaptixPlayerBitset>() == 320);
+    assert!(core::mem::align_of::<SynaptixPlayerBitset>() == 64);
+    assert!(core::mem::size_of::<SynaptixLicenseRequest>() == 56);
+    assert!(core::mem::align_of::<SynaptixLicenseRequest>() == 8);
+    assert!(core::mem::size_of::<SynaptixLicenseResult>() == 1320);
+    assert!(core::mem::align_of::<SynaptixLicenseResult>() == 8);
+};
