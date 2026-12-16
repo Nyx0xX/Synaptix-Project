@@ -39,6 +39,7 @@ pub struct AuthServerConfig {
     pub launcher_hub: LauncherHubSection,
     pub alerts: AlertsSection,
     pub smtp: SmtpSection,
+    pub license: LicenseConfig,
 }
 
 impl Default for AuthServerConfig {
@@ -52,6 +53,7 @@ impl Default for AuthServerConfig {
             launcher_hub: LauncherHubSection::default(),
             alerts: AlertsSection::default(),
             smtp: SmtpSection::default(),
+            license: LicenseConfig::default(),
         }
     }
 }
@@ -281,6 +283,65 @@ pub struct WorldEntryConfig {
 }
 
 pub const MAX_WORLD_USERS: u32 = 2532;
+pub const DEFAULT_LICENSE_REFRESH_SECS: u64 = 21_600;
+pub const MIN_LICENSE_REFRESH_SECS: u64 = 60;
+pub const DEFAULT_LICENSE_CACHE_DIR: &str = "./Initialize/license_cache";
+
+/// Clamps a configured world `max_users` value to `1..=min(MAX_WORLD_USERS, max_cap)`.
+/// Ensures `0` is never permitted and the native ZoneServer `0x9E4` (2532) cap is never exceeded.
+#[inline]
+pub fn clamp_world_max_users(configured: u32, max_cap: u32) -> u32 {
+    let effective_cap = max_cap.clamp(1, MAX_WORLD_USERS);
+    configured.clamp(1, effective_cap)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LicenseConfig {
+    pub customer_id: String,
+    pub cache_dir: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint_url: Option<String>,
+    pub refresh_interval_secs: u64,
+}
+
+impl Default for LicenseConfig {
+    fn default() -> Self {
+        Self {
+            customer_id: String::new(),
+            cache_dir: DEFAULT_LICENSE_CACHE_DIR.into(),
+            endpoint_url: None,
+            refresh_interval_secs: DEFAULT_LICENSE_REFRESH_SECS,
+        }
+    }
+}
+
+impl LicenseConfig {
+    /// Returns the effective background refresh interval in seconds (clamped `>= 60`).
+    pub fn effective_refresh_interval_secs(&self) -> u64 {
+        self.refresh_interval_secs.max(MIN_LICENSE_REFRESH_SECS)
+    }
+
+    pub fn trimmed_customer_id(&self) -> &str {
+        self.customer_id.trim()
+    }
+
+    pub fn trimmed_cache_dir(&self) -> &str {
+        let trimmed = self.cache_dir.trim();
+        if trimmed.is_empty() {
+            DEFAULT_LICENSE_CACHE_DIR
+        } else {
+            trimmed
+        }
+    }
+
+    pub fn trimmed_endpoint_url(&self) -> Option<&str> {
+        self.endpoint_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+}
 
 impl Default for WorldEntryConfig {
     fn default() -> Self {

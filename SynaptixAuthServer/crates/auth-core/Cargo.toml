@@ -26,3 +26,4 @@ hex.workspace = true
 zeroize.workspace = true
 ureq.workspace = true
 lettre.workspace = true
+synaptix-license-core.workspace = true

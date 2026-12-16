@@ -140,6 +140,7 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
 
     let protected = Router::new()
         .route("/api/v1/overview", get(api_overview))
+        .route("/api/v1/license/status", get(api_license_status))
         .route("/api/v1/server/gate", post(api_set_gate))
         .route("/api/v1/server/shutdown", post(api_server_shutdown))
         .route("/api/v1/worlds", get(api_list_worlds).post(api_add_world))
@@ -524,6 +525,10 @@ async fn api_overview(State(engine): State<Arc<AuthEngine>>) -> impl IntoRespons
     Json(engine.overview().await)
 }
 
+async fn api_license_status(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {
+    Json(engine.license_snapshot())
+}
+
 #[derive(Deserialize)]
 struct SetGateReq {
     external_login_open: Option<bool>,
@@ -656,11 +661,13 @@ async fn api_world_max_users(
     AxumPath(code): AxumPath<u8>,
     Json(body): Json<MaxUsersReq>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    let cap = engine.world_max_users_cap();
     let mut worlds = engine.worlds.write();
     let Some(w) = worlds.iter_mut().find(|w| w.code == code) else {
         return Err(StatusCode::NOT_FOUND);
     };
-    w.max_users = auth_core::clamp_zone_max_users(body.max_users);
+    w.configured_max_users = auth_core::clamp_zone_max_users(body.max_users);
+    w.max_users = auth_core::clamp_zone_max_users_with_cap(body.max_users, cap);
     Ok(Json(serde_json::json!({ "ok": true, "max_users": w.max_users })))
 }
 

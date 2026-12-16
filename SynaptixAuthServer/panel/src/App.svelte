@@ -1,10 +1,11 @@
 <script lang="ts">
   import appIcon from '../src-tauri/icons/icon.png';
   import { onMount, onDestroy } from 'svelte';
-  import { ApiError, AuthApiClient, errorText, getBootstrap, isTauri, tauriInvoke } from './lib/api';
+  import { ApiError, AuthApiClient, errorText, fetchLicenseStatus, getBootstrap, isTauri, tauriInvoke } from './lib/api';
   import type {
     EngineOverview,
     FirewallSnapshot,
+    LicenseStatus,
     LogEntry,
     PanelBootstrap,
     SessionSnapshot,
@@ -59,6 +60,7 @@
   let sessions = $state<SessionSnapshot[]>([]);
   let firewall = $state<FirewallSnapshot | null>(null);
   let logs = $state<LogEntry[]>([]);
+  let licenseStatus = $state<LicenseStatus | null>(null);
   let toast = $state<{ text: string; err: boolean } | null>(null);
 
   let api = $derived(new AuthApiClient(apiUrl, apiToken));
@@ -123,6 +125,7 @@
         opened = true;
         connected = true;
         if (desktop) void refreshBootstrap();
+        void refreshLicenseStatus();
         try {
           logs = await api.request<LogEntry[]>('/api/v1/logs?limit=200');
         } catch {}
@@ -152,6 +155,7 @@
         if (ws !== sock) return; // superseded by a newer connection
         connected = false;
         overview = null;
+        licenseStatus = null;
         if (reconnectTimer) clearTimeout(reconnectTimer);
         if (!opened) {
           // The socket never opened: tell a wrong token apart from a stopped daemon.
@@ -179,6 +183,27 @@
       apiUrl = b.api_url;
       apiToken = b.api_token;
     }
+  }
+
+  async function refreshLicenseStatus() {
+    if (!apiToken) {
+      licenseStatus = null;
+      return;
+    }
+    try {
+      licenseStatus = await fetchLicenseStatus(api);
+    } catch {
+      // Non-fatal if license status endpoint is temporarily unreachable
+    }
+  }
+
+  function formatExpiryDate(unixSecs: number): string {
+    if (!unixSecs) return 'Lifetime';
+    return new Date(unixSecs * 1000).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
   }
 
   async function handleStartDaemon(mockDb: boolean) {
@@ -229,6 +254,7 @@
       }
       connected = false;
       overview = null;
+      licenseStatus = null;
       notify(stoppedViaApi ? 'Daemon shutdown requested cleanly' : 'Managed daemon stopped');
     } catch (e) {
       notify(errorText(e), true);
@@ -297,6 +323,7 @@
       bootstrap = await tauriInvoke<PanelBootstrap>('stop_all_stack');
       connected = false;
       overview = null;
+      licenseStatus = null;
       notify('All Synaptix stack services stopped');
     } catch (e) {
       notify(errorText(e), true);
@@ -328,6 +355,14 @@
     const id = setInterval(() => {
       void refreshBootstrap();
     }, 5000);
+    return () => clearInterval(id);
+  });
+
+  $effect(() => {
+    if (!connected) return;
+    const id = setInterval(() => {
+      void refreshLicenseStatus();
+    }, 60_000);
     return () => clearInterval(id);
   });
 
@@ -410,11 +445,43 @@
           {#if activeTab !== 'logs'}<button class="btn" onclick={() => navigate('logs')}>Connection settings</button>{/if}
         </div>
       {/if}
+      {#if connected && licenseStatus && !licenseStatus.allowed}
+        <div class="license-banner license-danger" role="alert">
+          <div class="license-banner-main">
+            <span class="badge badge-danger">License Blocked · {licenseStatus.outcome}</span>
+            <span class="emphasis">New player logins are blocked.</span>
+            <span class="license-banner-msg">{licenseStatus.message}</span>
+          </div>
+          <span class="mono text-caption text-muted">HWID: {licenseStatus.masked_hwid}</span>
+        </div>
+      {/if}
+      {#if connected && licenseStatus && licenseStatus.allowed && licenseStatus.expiry_warning}
+        <div class="license-banner license-warn" role="status">
+          <div class="license-banner-main">
+            <span class="badge badge-warn">License Expiring</span>
+            <span class="emphasis">
+              {licenseStatus.days_remaining ?? 0} day{licenseStatus.days_remaining === 1 ? '' : 's'} remaining{licenseStatus.expires_at > 0 ? ` (${formatExpiryDate(licenseStatus.expires_at)})` : ''}
+            </span>
+            <span class="license-banner-msg">Renew your SynaptixLicense before expiry to avoid login interruption.</span>
+          </div>
+          <span class="mono text-caption text-muted">Cap: {licenseStatus.effective_max_users} users</span>
+        </div>
+      {/if}
+      {#if connected && licenseStatus && licenseStatus.allowed && licenseStatus.grace_cached}
+        <div class="license-banner license-grace" role="status">
+          <div class="license-banner-main">
+            <span class="badge badge-info">Offline Grace (72h)</span>
+            <span class="license-banner-msg">72-hour offline grace cache active — {licenseStatus.message}</span>
+          </div>
+          <span class="mono text-caption text-muted">HWID: {licenseStatus.masked_hwid}</span>
+        </div>
+      {/if}
       <div class="page-content">
     {#if activeTab === 'overview'}
       <OverviewTab
         {overview}
         {bootstrap}
+        {licenseStatus}
         {api}
         {connected}
         isDesktop={desktop}
@@ -424,6 +491,7 @@
         onStartAllStack={handleStartAllStack}
         onStopAllStack={handleStopAllStack}
         onBootstrapUpdate={(b) => (bootstrap = b)}
+        onRefreshLicense={refreshLicenseStatus}
         onNotify={notify}
       />
     {:else if activeTab === 'worlds'}

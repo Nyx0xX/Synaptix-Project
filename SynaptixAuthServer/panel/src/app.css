@@ -135,6 +135,20 @@ td, .mono, .selectable, .selectable * { user-select: text; }
 }
 .connection-notice.rejected { border-left-color: var(--danger); }
 .connection-notice .btn { min-height: 27px; }
+.license-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 8px 12px; margin-bottom: 12px;
+  border: 1px solid color-mix(in srgb, var(--banner-tone, var(--warn)) 45%, var(--border));
+  border-left: 3px solid var(--banner-tone, var(--warn));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--banner-tone, var(--warn)) 10%, var(--glass, var(--bg-panel)));
+  color: var(--text-primary);
+}
+.license-banner-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.license-banner-msg { color: var(--text-secondary); font-size: 12px; }
+.license-danger { --banner-tone: var(--danger); }
+.license-warn { --banner-tone: var(--warn); }
+.license-grace { --banner-tone: var(--info); }
 .page-content { min-width: 0; }
 .console { animation: console-in var(--dur-base, .3s) var(--ease-out, ease) both; }
 @keyframes console-in { from { opacity: 0; } }

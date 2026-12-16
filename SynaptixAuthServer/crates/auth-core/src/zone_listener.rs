@@ -50,6 +50,24 @@ pub fn clamp_zone_max_users(configured: u32) -> u32 {
     }
 }
 
+/// Clamp advertised world capacity against both the native ZoneServer `0x9E4` (2532)
+/// protocol ceiling and the active license's `effective_max_users` cap (`1..=min(2532, license_cap)`).
+#[inline]
+pub fn clamp_zone_max_users_with_cap(configured: u32, license_cap: u32) -> u32 {
+    let base = clamp_zone_max_users(configured);
+    let effective_cap = license_cap.clamp(1, NATIVE_ZONESERVER_HARD_CAP);
+    if base > effective_cap {
+        tracing::warn!(
+            configured = base,
+            license_cap = effective_cap,
+            "World max_users exceeds active license cap; clamping to license limit"
+        );
+        effective_cap
+    } else {
+        base
+    }
+}
+
 /// Call inside the `[20, 1]` WorldAccountPing handler to surface CMainThread stalls early
 /// before `ZONE_IDLE_TIMEOUT` (120s) disconnects the world.
 pub fn track_zone_ping_jitter(world_code: u8, last_ping: &mut Instant) {
@@ -310,6 +328,7 @@ async fn handle_zone_client(
                 }
 
                 let mut old_closer: Option<Arc<Notify>> = None;
+                let license_cap = engine.world_max_users_cap();
                 let reg = {
                     let mut worlds = engine.worlds.write();
                     if let Some(w) = worlds
@@ -327,7 +346,7 @@ async fn handle_zone_client(
                             w.service = false;
                             w.gate = None;
                             w.run_mode = run_mode;
-                            w.max_users = clamp_zone_max_users(w.max_users);
+                            w.max_users = clamp_zone_max_users_with_cap(w.configured_max_users, license_cap);
                             w.last_ping = Some(Instant::now());
                             w.conn_id = Some(conn_id);
                             w.closer = Some(Arc::clone(&closer));

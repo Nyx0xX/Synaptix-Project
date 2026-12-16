@@ -65,6 +65,12 @@ pub struct ImportedIniBundle {
 
 /// Imports available `.ini` files from a server directory (supporting both root and `Initialize/` layouts).
 pub fn import_from_dir(dir: &Path) -> ImportedIniBundle {
+    import_from_dir_with_max_users(dir, crate::MAX_WORLD_USERS)
+}
+
+/// Imports available `.ini` files from a server directory while enforcing
+/// `1 <= max_users <= min(2532, max_users_cap)` on every imported world.
+pub fn import_from_dir_with_max_users(dir: &Path, max_users_cap: u32) -> ImportedIniBundle {
     let mut cfg = AuthServerConfig::default();
     let mut blocked_ips = Vec::new();
 
@@ -129,11 +135,11 @@ pub fn import_from_dir(dir: &Path) -> ImportedIniBundle {
                     .get("World", &format!("Type{i}"))
                     .and_then(|s| s.parse::<u8>().ok())
                     .unwrap_or(0);
-                let max_users = acc
+                let raw_max_users = acc
                     .get("World", &format!("MaxUser{i}"))
                     .and_then(|s| s.parse::<u32>().ok())
-                    .unwrap_or(crate::MAX_WORLD_USERS)
-                    .min(crate::MAX_WORLD_USERS);
+                    .unwrap_or(crate::MAX_WORLD_USERS);
+                let max_users = crate::clamp_world_max_users(raw_max_users, max_users_cap);
                 worlds.push(WorldEntryConfig {
                     code: i as u8,
                     name,
@@ -252,5 +258,54 @@ mod tests {
         assert_eq!(bundle.blocked_ips, vec!["192.168.1.99".to_owned()]);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ini_import_enforces_max_users_clamping_for_zero_overflow_and_license_cap() {
+        let dir = std::env::temp_dir().join(format!("synaptix_ini_clamp_{}", std::process::id()));
+        let init = dir.join("Initialize");
+        std::fs::create_dir_all(&init).unwrap();
+
+        std::fs::write(
+            init.join("AccountSystem.ini"),
+            "[World]\nWorldSet_Num = 3\nName0 = W0\nMaxUser0 = 0\nName1 = W1\nMaxUser1 = 5000\nName2 = W2\nMaxUser2 = 1200\n",
+        )
+        .unwrap();
+
+        let default_cap = import_from_dir(&dir);
+        assert_eq!(default_cap.config.worlds[0].max_users, 1);
+        assert_eq!(default_cap.config.worlds[1].max_users, 2532);
+        assert_eq!(default_cap.config.worlds[2].max_users, 1200);
+
+        let licensed_cap = import_from_dir_with_max_users(&dir, 500);
+        assert_eq!(licensed_cap.config.worlds[0].max_users, 1);
+        assert_eq!(licensed_cap.config.worlds[1].max_users, 500);
+        assert_eq!(licensed_cap.config.worlds[2].max_users, 500);
+
+        let over_cap = import_from_dir_with_max_users(&dir, 5000);
+        assert_eq!(over_cap.config.worlds[1].max_users, 2532);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sample_toml_and_license_config_defaults_parse_cleanly() {
+        let sample_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("authserver.sample.toml");
+        let text = std::fs::read_to_string(&sample_path).expect("authserver.sample.toml must exist");
+        let cfg: AuthServerConfig = toml::from_str(&text).expect("sample TOML must parse");
+        assert_eq!(cfg.license.customer_id, "");
+        assert_eq!(cfg.license.cache_dir, "./Initialize/license_cache");
+        assert_eq!(cfg.license.endpoint_url, None);
+        assert_eq!(cfg.license.refresh_interval_secs, 21_600);
+        assert_eq!(cfg.license.effective_refresh_interval_secs(), 21_600);
+
+        let low = crate::LicenseConfig {
+            refresh_interval_secs: 5,
+            ..crate::LicenseConfig::default()
+        };
+        assert_eq!(low.effective_refresh_interval_secs(), 60);
     }
 }

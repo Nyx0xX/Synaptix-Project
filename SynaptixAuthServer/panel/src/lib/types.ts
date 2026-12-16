@@ -276,3 +276,18 @@ export interface MailOutboxEntry {
   body: string;
   delivered_via: string;
 }
+
+export interface LicenseStatus {
+  allowed: boolean;
+  outcome: string;
+  customer_id: string | null;
+  display_name: string | null;
+  effective_max_users: number;
+  expires_at: number;
+  expiry_warning: boolean;
+  days_remaining: number | null;
+  grace_cached: boolean;
+  masked_hwid: string;
+  last_checked_at: number;
+  message: string;
+}

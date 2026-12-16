@@ -104,3 +104,16 @@ from_email = "noreply@yourdomain.com"
 from_name = "Synaptix RF Online"
 use_starttls = true
 outbox_log_path = "./logs/mail_outbox.jsonl"
+
+[license]
+# Required in production: SynaptixLicense v1 customer slug (1..=64 ASCII lowercase alphanumeric, '-' or '_').
+# Leave empty ONLY when running offline dev/test mode with --mock-db.
+customer_id = ""
+# Local directory for signed offline grace cache (72h grace, Ed25519 re-verified, anti-rollback floor).
+cache_dir = "./Initialize/license_cache"
+# Optional override URL for the signed customer license JSON.
+# Defaults to https://nyx0xx.github.io/synaptix-licenses/v1/customers/<customer_id>.json when omitted.
+# Release builds enforce HTTPS-only; loopback HTTP is permitted strictly in debug/test builds.
+# endpoint_url = "https://nyx0xx.github.io/synaptix-licenses/v1/customers/rf_novus.json"
+# Background license re-verification interval in seconds (default 21600 = 6 hours; clamped >= 60).
+refresh_interval_secs = 21600

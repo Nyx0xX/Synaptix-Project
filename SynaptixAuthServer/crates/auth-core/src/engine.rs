@@ -36,6 +36,7 @@ use zeroize::Zeroizing;
 
 use crate::events::{EventBus, LogEntry};
 use crate::firewall::{FirewallSnapshot, TrafficGuard};
+use crate::license::{AuthLicenseState, LicenseSnapshot};
 
 #[derive(Debug, Clone)]
 pub struct HttpClientSession {
@@ -174,6 +175,7 @@ pub struct WorldSlot {
     pub db_ip: String,
     pub db_name: String,
     pub world_type: u8,
+    pub configured_max_users: u32,
     pub max_users: u32,
     pub open: bool,
     pub service: bool,
@@ -189,15 +191,19 @@ pub struct WorldSlot {
     pub tx: Option<mpsc::Sender<RfFrame>>,
 }
 
-impl From<&WorldEntryConfig> for WorldSlot {
-    fn from(world: &WorldEntryConfig) -> Self {
+impl WorldSlot {
+    pub fn from_config_with_cap(world: &WorldEntryConfig, license_cap: u32) -> Self {
+        let configured_max_users = crate::zone_listener::clamp_zone_max_users(world.max_users);
+        let max_users =
+            crate::zone_listener::clamp_zone_max_users_with_cap(configured_max_users, license_cap);
         Self {
             code: world.code,
             name: world.name.clone(),
             db_ip: world.db_ip.clone(),
             db_name: world.db_name.clone(),
             world_type: world.world_type,
-            max_users: crate::zone_listener::clamp_zone_max_users(world.max_users),
+            configured_max_users,
+            max_users,
             open: false,
             service: false,
             run_mode: 0,
@@ -211,6 +217,12 @@ impl From<&WorldEntryConfig> for WorldSlot {
             closer: None,
             tx: None,
         }
+    }
+}
+
+impl From<&WorldEntryConfig> for WorldSlot {
+    fn from(world: &WorldEntryConfig) -> Self {
+        Self::from_config_with_cap(world, auth_config::MAX_WORLD_USERS)
     }
 }
 
@@ -285,6 +297,7 @@ pub struct AuthEngine {
     pub launcher_hub: RwLock<SignedLauncherHub>,
     pub events: Arc<EventBus>,
     pub mailer: Arc<crate::mailer::Mailer>,
+    pub license: Arc<AuthLicenseState>,
 
     pub started_at: Instant,
     pub external_login_open: AtomicBool,
@@ -307,13 +320,22 @@ pub struct AuthEngine {
 
 impl AuthEngine {
     pub fn new(cfg: AuthServerConfig, repo: Arc<dyn AuthRepository>) -> Arc<Self> {
-        Self::with_config_path(cfg, repo, None)
+        Self::with_config_path_and_license(cfg, repo, None, AuthLicenseState::dev_allowed())
     }
 
     pub fn with_config_path(
+        cfg: AuthServerConfig,
+        repo: Arc<dyn AuthRepository>,
+        config_path: Option<PathBuf>,
+    ) -> Arc<Self> {
+        Self::with_config_path_and_license(cfg, repo, config_path, AuthLicenseState::dev_allowed())
+    }
+
+    pub fn with_config_path_and_license(
         mut cfg: AuthServerConfig,
         repo: Arc<dyn AuthRepository>,
         config_path: Option<PathBuf>,
+        license_state: AuthLicenseState,
     ) -> Arc<Self> {
         cfg.ensure_api_token();
         cfg.ensure_totp_key();
@@ -344,10 +366,19 @@ impl AuthEngine {
             tracing::error!("{w}");
         }
 
+        let initial_snap = license_state.snapshot();
+        let initial_cap = if initial_snap.allowed {
+            initial_snap
+                .effective_max_users
+                .clamp(1, auth_config::MAX_WORLD_USERS)
+        } else {
+            1
+        };
+
         let worlds: Vec<WorldSlot> = cfg
             .worlds
             .iter()
-            .map(WorldSlot::from)
+            .map(|w| WorldSlot::from_config_with_cap(w, initial_cap))
             .collect();
 
         let events = Arc::new(EventBus::new(
@@ -367,6 +398,7 @@ impl AuthEngine {
             launcher_hub: RwLock::new(launcher_hub),
             events,
             mailer: Arc::new(crate::mailer::Mailer::new()),
+            license: Arc::new(license_state),
             started_at: Instant::now(),
             external_login_open: AtomicBool::new(ext_open),
             maintenance_mode: AtomicBool::new(maint),
@@ -387,6 +419,93 @@ impl AuthEngine {
             .events
             .push_log("INFO", "ENGINE", "Synaptix-AuthServer core initialized");
         engine
+    }
+
+    /// Returns the current runtime license snapshot.
+    pub fn license_snapshot(&self) -> LicenseSnapshot {
+        self.license.snapshot()
+    }
+
+    /// Returns the active world `max_users` upper bound (`1..=min(2532, license.max_users)`).
+    pub fn world_max_users_cap(&self) -> u32 {
+        let snap = self.license.snapshot();
+        if snap.allowed {
+            snap.effective_max_users
+                .clamp(1, auth_config::MAX_WORLD_USERS)
+        } else {
+            1
+        }
+    }
+
+    /// Applies an updated [`LicenseSnapshot`] (e.g. from the 6-hour background refresh),
+    /// re-clamps all world `max_users` caps, and logs/audits any state transition using ONLY `masked_hwid`.
+    pub fn apply_license_snapshot(&self, next: LicenseSnapshot) {
+        let prev = self.license.update(next.clone());
+        let cap = if next.allowed {
+            next.effective_max_users
+                .clamp(1, auth_config::MAX_WORLD_USERS)
+        } else {
+            1
+        };
+
+        {
+            let mut worlds = self.worlds.write();
+            for w in worlds.iter_mut() {
+                w.max_users =
+                    crate::zone_listener::clamp_zone_max_users_with_cap(w.configured_max_users, cap);
+            }
+        }
+
+        if prev.allowed != next.allowed || prev.outcome != next.outcome {
+            if next.allowed {
+                tracing::info!(
+                    prev_outcome = %prev.outcome,
+                    outcome = %next.outcome,
+                    effective_max_users = next.effective_max_users,
+                    grace_cached = next.grace_cached,
+                    masked_hwid = %next.masked_hwid,
+                    "License status transitioned to allowed"
+                );
+            } else {
+                tracing::error!(
+                    prev_outcome = %prev.outcome,
+                    outcome = %next.outcome,
+                    masked_hwid = %next.masked_hwid,
+                    "License status transitioned to BLOCKED — rejecting new client logins: {}",
+                    next.message
+                );
+            }
+            self.events.push_audit(
+                "LICENSE_STATUS_CHANGE",
+                None,
+                None,
+                format!(
+                    "License transitioned {} -> {} (allowed={}, max_users={}, hwid={}): {}",
+                    prev.outcome,
+                    next.outcome,
+                    next.allowed,
+                    next.effective_max_users,
+                    next.masked_hwid,
+                    next.message
+                ),
+            );
+        } else if next.allowed && next.expiry_warning {
+            tracing::warn!(
+                days_remaining = ?next.days_remaining,
+                expires_at = next.expires_at,
+                masked_hwid = %next.masked_hwid,
+                "License expires soon; renewal recommended"
+            );
+        } else if prev.effective_max_users != next.effective_max_users {
+            tracing::info!(
+                prev_max_users = prev.effective_max_users,
+                effective_max_users = next.effective_max_users,
+                masked_hwid = %next.masked_hwid,
+                "License effective_max_users updated; world capacities re-clamped"
+            );
+        }
+
+        self.events.notify_state_changed("license_refresh");
     }
 
     pub fn next_login_conn_id(&self) -> u64 {
@@ -643,6 +762,31 @@ impl AuthEngine {
     ) -> (RfFrame, Option<(String, u32)>) {
         self.login_attempts_total.fetch_add(1, Ordering::Relaxed);
         let ip_str = client_ip.to_string();
+
+        let lic = self.license.snapshot();
+        if !lic.allowed {
+            self.events.push_audit(
+                "LOGIN_DENIED_LICENSE",
+                Some(account_id),
+                Some(ip_str),
+                format!(
+                    "Rejected TCP login for '{account_id}': license inactive (outcome={}, hwid={})",
+                    lic.outcome, lic.masked_hwid
+                ),
+            );
+            // CRITICAL NO-GO: NEVER emit login_ret = 6 on error (Launcher/Client treat 0|6 as SUCCESS).
+            return (
+                encode_login_result(&LoginResultPayload {
+                    ret_code: login_ret::BLOCKED_OR_DENIED,
+                    account_serial: 0,
+                    changed_pass: 0,
+                    billing_type: 0,
+                    is_adult: false,
+                    block_reason: format!("Server license inactive ({})", lic.outcome),
+                }),
+                None,
+            );
+        }
 
         if !self.external_login_open.load(Ordering::Relaxed) && !account_id.starts_with('!') {
             self.events.push_audit(
@@ -1390,6 +1534,24 @@ impl AuthEngine {
         self.login_attempts_total.fetch_add(1, Ordering::Relaxed);
         let ip_str = client_ip.to_string();
 
+        let lic = self.license.snapshot();
+        if !lic.allowed {
+            self.events.push_audit(
+                "HTTP_LOGIN_DENIED_LICENSE",
+                Some(account_id),
+                Some(ip_str),
+                format!(
+                    "Rejected HTTP login for '{account_id}': license inactive (outcome={}, hwid={})",
+                    lic.outcome, lic.masked_hwid
+                ),
+            );
+            return Err(HttpAuthError {
+                status: 503,
+                code: "license.inactive".into(),
+                message: lic.message,
+            });
+        }
+
         if !self.external_login_open.load(Ordering::Relaxed) && !account_id.starts_with('!') {
             return Err(HttpAuthError {
                 status: 403,
@@ -1984,10 +2146,12 @@ impl AuthEngine {
     pub fn add_world(&self, mut entry: WorldEntryConfig) -> Result<WorldEntryConfig, WorldRegistryError> {
         use WorldRegistryError::*;
         let path = self.config_path.as_deref().ok_or(NotConfigured)?;
+        let license_cap = self.world_max_users_cap();
         let mut worlds = self.worlds.write();
         let mut cfg = self.config.write();
         entry.code = u8::try_from(cfg.worlds.len()).map_err(|_| Full)?;
-        entry.max_users = crate::zone_listener::clamp_zone_max_users(entry.max_users);
+        entry.max_users =
+            crate::zone_listener::clamp_zone_max_users_with_cap(entry.max_users, license_cap);
         let gate = entry.gate.ok_or(Invalid("A game gate is required"))?;
         if worlds.iter().any(|w| w.configured_gate.or(w.gate) == Some(gate)) {
             return Err(Conflict("A world with this game gate already exists"));
@@ -1997,7 +2161,7 @@ impl AuthEngine {
         validate_worlds(&next)?;
         append_world_toml(path, &cfg.worlds, &entry)?;
         cfg.worlds = next;
-        worlds.push(WorldSlot::from(&entry));
+        worlds.push(WorldSlot::from_config_with_cap(&entry, license_cap));
         drop(cfg);
         drop(worlds);
         self.events.push_audit(

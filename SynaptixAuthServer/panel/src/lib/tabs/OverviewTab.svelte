@@ -2,6 +2,7 @@
   import type {
     BackupResult,
     EngineOverview,
+    LicenseStatus,
     PanelBootstrap,
     PopulationLogRecord,
     WorldBackupResult,
@@ -12,6 +13,7 @@
   interface Props {
     overview: EngineOverview | null;
     bootstrap: PanelBootstrap | null;
+    licenseStatus: LicenseStatus | null;
     api: AuthApiClient;
     connected: boolean;
     isDesktop: boolean;
@@ -21,12 +23,14 @@
     onStartAllStack: (mockDb: boolean) => Promise<void>;
     onStopAllStack: () => Promise<void>;
     onBootstrapUpdate: (b: PanelBootstrap) => void;
+    onRefreshLicense: () => Promise<void>;
     onNotify: (msg: string, isError?: boolean) => void;
   }
 
   let {
     overview,
     bootstrap,
+    licenseStatus,
     api,
     connected,
     isDesktop,
@@ -36,6 +40,7 @@
     onStartAllStack,
     onStopAllStack,
     onBootstrapUpdate,
+    onRefreshLicense,
     onNotify,
   }: Props = $props();
 
@@ -48,6 +53,55 @@
   let worldBackupBusy = $state(false);
   let popHistory = $state<PopulationLogRecord[]>([]);
   let popLoading = $state(false);
+  let licenseBusy = $state(false);
+
+  function licenseBadgeClass(lic: LicenseStatus | null): string {
+    if (!lic) return 'badge-muted';
+    if (!lic.allowed) return 'badge-danger';
+    if (lic.expiry_warning) return 'badge-warn';
+    return 'badge-ok';
+  }
+
+  function licenseBadgeLabel(lic: LicenseStatus | null): string {
+    if (!lic) return connected ? 'LOADING' : 'OFFLINE';
+    if (!lic.allowed) return `BLOCKED (${lic.outcome})`;
+    if (lic.expiry_warning) return `EXPIRING (${lic.days_remaining ?? 0}d)`;
+    if (lic.outcome === 'mock_bypass') return 'MOCK BYPASS';
+    return 'ACTIVE';
+  }
+
+  function fmtLicenseExpiry(lic: LicenseStatus): string {
+    if (lic.expires_at === 0) return 'Lifetime';
+    const d = new Date(lic.expires_at * 1000).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    if (lic.days_remaining !== null) {
+      return `${d} (${lic.days_remaining}d left)`;
+    }
+    return d;
+  }
+
+  async function copyMaskedHwid() {
+    if (!licenseStatus?.masked_hwid) return;
+    try {
+      await navigator.clipboard.writeText(licenseStatus.masked_hwid);
+      onNotify('Masked HWID copied to clipboard');
+    } catch {
+      onNotify('Could not copy masked HWID to clipboard', true);
+    }
+  }
+
+  async function handleRefreshLicense() {
+    if (!connected || licenseBusy) return;
+    licenseBusy = true;
+    try {
+      await onRefreshLicense();
+    } finally {
+      licenseBusy = false;
+    }
+  }
 
   async function loadPopHistory() {
     if (!connected) return;
@@ -293,6 +347,53 @@
       <div class="text-caption text-secondary hint-spacing">
         Malformed: {overview?.firewall_malformed_drops ?? 0} · Dev-IP Blocked: {overview?.firewall_dev_blocks ?? 0}
       </div>
+    </div>
+  </div>
+
+  <div class="card section-bar">
+    <div>
+      <div class="actions">
+        <span class="card-title">SynaptixLicense</span>
+        <span class={`badge ${licenseBadgeClass(licenseStatus)}`}>
+          {licenseBadgeLabel(licenseStatus)}
+        </span>
+        {#if licenseStatus?.grace_cached && licenseStatus.allowed}
+          <span class="badge badge-info">72h Grace Cache</span>
+        {/if}
+        {#if licenseStatus?.display_name || licenseStatus?.customer_id}
+          <span class="text-caption text-secondary">
+            {licenseStatus.display_name ?? licenseStatus.customer_id}
+          </span>
+        {/if}
+      </div>
+      {#if licenseStatus}
+        <div class="mono text-caption text-muted hint-spacing">
+          Max Users Cap: {licenseStatus.effective_max_users} · Expiry: {fmtLicenseExpiry(licenseStatus)} · HWID: {licenseStatus.masked_hwid}
+        </div>
+        {#if licenseStatus.message}
+          <div class="text-caption text-secondary hint-spacing">{licenseStatus.message}</div>
+        {/if}
+      {:else}
+        <div class="text-caption text-muted hint-spacing">
+          {connected ? 'Fetching license status from synaptix-authd...' : 'Connect to synaptix-authd to inspect license status.'}
+        </div>
+      {/if}
+    </div>
+    <div class="actions">
+      <button
+        class="btn btn-compact"
+        disabled={!licenseStatus?.masked_hwid}
+        onclick={copyMaskedHwid}
+      >
+        Copy Masked HWID
+      </button>
+      <button
+        class="btn btn-compact"
+        disabled={!connected || licenseBusy}
+        onclick={handleRefreshLicense}
+      >
+        {licenseBusy ? 'Refreshing...' : 'Refresh'}
+      </button>
     </div>
   </div>
 

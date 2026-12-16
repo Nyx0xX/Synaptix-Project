@@ -9,7 +9,13 @@ use auth_api::build_router_with_shutdown;
 use auth_config::ini_import::import_from_dir;
 use auth_config::AuthServerConfig;
 use auth_core::events::EventBus;
-use auth_core::{serve_login_listener, serve_zone_listener, spawn_alert_worker, spawn_reaper, AuthEngine};
+use auth_core::license::{
+    get_canonical_hwid, mask_hwid, verify_license_online, AuthLicenseState,
+};
+use auth_core::{
+    serve_login_listener, serve_zone_listener, spawn_alert_worker, spawn_license_refresher,
+    spawn_reaper, AuthEngine,
+};
 use auth_crypto::ed25519_sign::generate_keypair_hex;
 use auth_db::{AuthRepository, InMemoryAuthRepository, LegacyAccountImport, PgAuthRepository};
 use clap::Parser;
@@ -222,6 +228,63 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    // Resolve VPS HWID once and verify SynaptixLicense v1 BEFORE opening any network listeners.
+    // Production mode (!mock_db) fails closed on empty customer_id or any verification failure.
+    let hwid = tokio::task::spawn_blocking(get_canonical_hwid).await?;
+    let masked_hwid = mask_hwid(&hwid);
+    let license_state = if cli.mock_db && cfg.license.trimmed_customer_id().is_empty() {
+        tracing::warn!(
+            masked_hwid = %masked_hwid,
+            "Running in --mock-db mode with empty [license].customer_id; license enforcement bypassed (mock_bypass)"
+        );
+        AuthLicenseState::mock_bypass(hwid)
+    } else {
+        let lic_cfg = cfg.license.clone();
+        let hwid_check = hwid.clone();
+        let snapshot =
+            tokio::task::spawn_blocking(move || verify_license_online(&lic_cfg, &hwid_check))
+                .await?;
+        if !snapshot.allowed {
+            tracing::error!(
+                outcome = %snapshot.outcome,
+                masked_hwid = %snapshot.masked_hwid,
+                customer_id = ?snapshot.customer_id,
+                "Startup license verification failed: {}",
+                snapshot.message
+            );
+            return Err(format!(
+                "SynaptixLicense verification failed ({}): {} [HWID: {}]",
+                snapshot.outcome, snapshot.message, snapshot.masked_hwid
+            )
+            .into());
+        }
+        if snapshot.grace_cached {
+            tracing::warn!(
+                outcome = %snapshot.outcome,
+                masked_hwid = %snapshot.masked_hwid,
+                effective_max_users = snapshot.effective_max_users,
+                "Running under 72h signed offline grace cache"
+            );
+        }
+        if snapshot.expiry_warning {
+            tracing::warn!(
+                days_remaining = ?snapshot.days_remaining,
+                expires_at = snapshot.expires_at,
+                masked_hwid = %snapshot.masked_hwid,
+                "License expires within 14 days; renewal required"
+            );
+        }
+        tracing::info!(
+            outcome = %snapshot.outcome,
+            customer_id = ?snapshot.customer_id,
+            effective_max_users = snapshot.effective_max_users,
+            grace_cached = snapshot.grace_cached,
+            masked_hwid = %snapshot.masked_hwid,
+            "License verified on startup"
+        );
+        AuthLicenseState::from_snapshot(hwid, snapshot)
+    };
+
     if !cfg.database.enabled && !cli.mock_db {
         return Err("[database].enabled is false. Enable the database, or pass --mock-db to run \
                     with the in-memory test database (seeded test accounts; never use in production)."
@@ -246,10 +309,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let enable_legacy_control = cfg.server.enable_legacy_control;
     let legacy_control_bind = cfg.server.legacy_control_bind.clone();
 
-    let engine = AuthEngine::with_config_path(cfg, repo, Some(cli.config.canonicalize()?));
+    let engine = AuthEngine::with_config_path_and_license(
+        cfg,
+        repo,
+        Some(cli.config.canonicalize()?),
+        license_state,
+    );
     let _ = EVENT_BUS.set(Arc::clone(&engine.events));
     let _reaper = spawn_reaper(Arc::clone(&engine));
     let _alerts = spawn_alert_worker(Arc::clone(&engine));
+    let license_refresher = spawn_license_refresher(Arc::clone(&engine));
 
     let pop_engine = Arc::clone(&engine);
     let _pop_sampler = tokio::spawn(async move {
@@ -313,6 +382,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    license_refresher.abort();
     if let Some(handle) = legacy_control_handle {
         handle.abort();
     }

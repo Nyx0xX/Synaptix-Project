@@ -24,4 +24,5 @@ hex.workspace = true
 
 [dev-dependencies]
 auth-proto = { path = "../auth-proto" }
+synaptix-license-core.workspace = true
 tokio-util.workspace = true

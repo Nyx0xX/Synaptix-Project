@@ -1,4 +1,6 @@
-import type { PanelBootstrap } from './types';
+import type { LicenseStatus, PanelBootstrap } from './types';
+
+export type { LicenseStatus };
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -95,4 +97,12 @@ export class AuthApiClient {
     const u = this.baseUrl.replace(/^http/i, 'ws');
     return `${u}/ws/v1/live?token=${encodeURIComponent(this.token)}`;
   }
+
+  async getLicenseStatus(): Promise<LicenseStatus> {
+    return this.request<LicenseStatus>('/api/v1/license/status');
+  }
+}
+
+export async function fetchLicenseStatus(api: AuthApiClient): Promise<LicenseStatus> {
+  return api.getLicenseStatus();
 }
