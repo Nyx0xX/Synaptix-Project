@@ -272,5 +272,8 @@
   "auth.binPrefTitle": "Preferred Client .bin",
   "auth.binAsk": "Ask when multiple .bin exist",
   "patch.gameRunning": "The game is still running and locking client files. Close the game to patch.",
-  "patcher.closeGameRetry": "Close Game & Retry"
+  "patcher.closeGameRetry": "Close Game & Retry",
+  "license.checking": "Verifying license…",
+  "license.blocked": "Launcher license is not active.",
+  "license.retry": "Retry"
 }

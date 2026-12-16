@@ -18,6 +18,8 @@ pub struct Endpoints {
     pub remote_url: String,
     pub patch_url: String,
     pub patch_required: bool,
+    #[serde(default)]
+    pub license_customer_id: Option<String>,
 }
 
 impl Default for Endpoints {
@@ -32,6 +34,7 @@ impl Default for Endpoints {
             remote_url: String::new(),
             patch_url: String::new(),
             patch_required: false,
+            license_customer_id: None,
         }
     }
 }
@@ -40,6 +43,12 @@ impl Endpoints {
     /// An unreadable document gives the defaults (loopback), never a half-read mix.
     pub fn parse(json: &str) -> Self {
         serde_json::from_str(json).unwrap_or_default()
+    }
+
+    /// Resolves the effective license customer ID: compile-time `SYNAPTIX_LICENSE_CUSTOMER_ID`
+    /// (when non-empty) overrides `self.license_customer_id`.
+    pub fn resolved_license_customer_id(&self) -> Option<String> {
+        crate::license::resolve_customer_id(self.license_customer_id.as_deref())
     }
 
     /// Settings for a shipped build: addresses from here, game folder = the launcher's own folder.

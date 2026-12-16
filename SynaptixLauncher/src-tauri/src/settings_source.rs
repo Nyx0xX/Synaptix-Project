@@ -49,6 +49,10 @@ pub fn load(exe_dir: &Path) -> LauncherSettings {
     }
 }
 
+pub fn license_customer_id() -> Option<String> {
+    Endpoints::parse(ENDPOINTS).resolved_license_customer_id()
+}
+
 pub fn preset_label(width: u32, height: u32) -> Option<&'static str> {
     SUPPORTED_PRESETS.iter().find(|&&(w, h, _)| w == width && h == height).map(|&(_, _, label)| label)
 }

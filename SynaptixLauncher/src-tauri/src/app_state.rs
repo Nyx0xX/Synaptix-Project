@@ -9,6 +9,7 @@ use synaptix_core::auth::validator::CredentialError;
 use synaptix_core::config::launcher_ini::LauncherSettings;
 use synaptix_core::config::remote::RemoteConfig;
 use synaptix_core::error::ThemeError;
+use synaptix_core::license::LicenseGateStatus;
 use synaptix_core::network::online_count::FactionCounts;
 use synaptix_core::network::{result_codes, NetError};
 use synaptix_core::theme::manifest::WindowSpec;
@@ -29,6 +30,8 @@ pub struct AppState {
     /// Last verified remote config (defaults until one verifies).
     pub remote: Mutex<RemoteConfig>,
     pub factions: Mutex<FactionCounts>,
+    /// Cached SynaptixLicense v1 customer gate verdict.
+    pub license: Mutex<Option<LicenseGateStatus>>,
     pub patch_cancel: AtomicBool,
     pub patching: AtomicBool,
     active: Mutex<String>,
@@ -38,7 +41,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(themes_dir: PathBuf, exe_dir: PathBuf) -> Self {
-        Self { themes_dir, exe_dir, net: Mutex::default(), store: secure_storage::default_store(), remote: Mutex::default(), factions: Mutex::default(), patch_cancel: AtomicBool::new(false), patching: AtomicBool::new(false), active: Mutex::new(DEFAULT_THEME.into()), served: Mutex::default() }
+        Self { themes_dir, exe_dir, net: Mutex::default(), store: secure_storage::default_store(), remote: Mutex::default(), factions: Mutex::default(), license: Mutex::default(), patch_cancel: AtomicBool::new(false), patching: AtomicBool::new(false), active: Mutex::new(DEFAULT_THEME.into()), served: Mutex::default() }
     }
 
     /// Folder holding `RF_Online.bin`: `GameDir=` from `Launcher.ini`, else the launcher's own folder.

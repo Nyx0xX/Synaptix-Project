@@ -1,7 +1,7 @@
 // Phase 0 stand-in for the Rust backend. Same command names and payload shapes as the real
 // thing, so swapping a command to native later changes no widget or store.
 import fallbackCopy from '../../../crates/synaptix-core/src/theme/fallback/copy.json';
-import type { AuthMode, FactionCounts, Gate, IpcError, LoginReply, NewsItem, PatchProgress, World } from '../types/ipc';
+import type { AuthMode, FactionCounts, Gate, IpcError, LicenseGateStatus, LoginReply, NewsItem, PatchProgress, World } from '../types/ipc';
 import type { LoadedTheme, ThemeManifest, ThemeSummary } from '../types/theme';
 import { themeBaseUrl } from './invoke';
 import { startPatchSimulation } from './mock-patch';
@@ -138,6 +138,19 @@ async function dispatch(cmd: string, args?: Record<string, unknown>): Promise<un
       return startPatchSimulation((p: PatchProgress) => mockEmit('patch://progress', p));
     case 'enter_world': await wait(400); return null;
     case 'launch_game': await wait(400); return null;
+    case 'check_license': {
+      const blockedMsg = localStorage.getItem('mockLicenseBlocked');
+      return {
+        allowed: !blockedMsg,
+        outcome: blockedMsg ? 'launcher_disabled' : 'valid_online',
+        customer_id: 'mock-dev',
+        display_name: 'Mock Dev Server',
+        message: blockedMsg ?? 'License verified (mock).',
+        cached: false,
+        expires_at: null,
+        revision: 1,
+      } satisfies LicenseGateStatus;
+    }
     case 'open_url': console.info('[mock] open_url', args?.url); return null;
     case 'window_minimize':
     case 'window_close': console.info(`[mock] ${cmd}`); return null;

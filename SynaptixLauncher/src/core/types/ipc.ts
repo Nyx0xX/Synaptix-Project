@@ -136,3 +136,14 @@ export interface SettingsData {
   adapters: { value: string; label: string }[];
   presets: { id: string; detail: Detail }[];
 }
+
+export interface LicenseGateStatus {
+  allowed: boolean;
+  outcome: string;
+  customer_id: string | null;
+  display_name: string | null;
+  message: string;
+  cached: boolean;
+  expires_at: number | null;
+  revision: number | null;
+}

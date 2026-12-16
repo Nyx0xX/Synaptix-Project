@@ -24,6 +24,7 @@ pub fn list_client_bins(state: State<'_, AppState>) -> Vec<ClientBin> {
 
 #[tauri::command]
 pub async fn launch_game(state: State<'_, AppState>, bin_name: Option<String>) -> Result<(), CmdError> {
+    super::license_cmd::enforce_launch_gate(&state).await?;
     let cfg = settings(&state);
     let auth_cfg = auth_mode::load(&state.exe_dir);
     let engine = if auth_cfg.client_engine == ClientEngine::NextGenX64 || cfg.client_engine == ClientEngine::NextGenX64 {

@@ -19,8 +19,8 @@ mod webview2;
 
 use app_state::AppState;
 use commands::{
-    account_cmd, auth_cmd, doctor_cmd, launch_cmd, mods_cmd, patch_cmd, remote_cmd, security_cmd,
-    settings_cmd, status_cmd, system_cmd, theme_cmd, world_cmd,
+    account_cmd, auth_cmd, doctor_cmd, launch_cmd, license_cmd, mods_cmd, patch_cmd, remote_cmd,
+    security_cmd, settings_cmd, status_cmd, system_cmd, theme_cmd, world_cmd,
 };
 use synaptix_core::config::paths::themes_dir;
 
@@ -101,6 +101,7 @@ fn main() {
             world_cmd::enter_world,
             launch_cmd::list_client_bins,
             launch_cmd::launch_game,
+            license_cmd::check_license,
             status_cmd::list_gates,
             settings_cmd::load_settings,
             settings_cmd::save_settings,

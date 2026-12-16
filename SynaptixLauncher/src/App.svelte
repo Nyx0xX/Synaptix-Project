@@ -17,6 +17,7 @@
   import Titlebar from './ui/widgets/Titlebar.svelte';
   import { factions } from './core/stores/factions.svelte';
   import { gates } from './core/stores/gates.svelte';
+  import { license } from './core/stores/license.svelte';
   import { links as linkStore } from './core/stores/links.svelte';
   import { news as newsStore } from './core/stores/news.svelte';
   import { patcher as patchStore } from './core/stores/patcher.svelte';
@@ -33,7 +34,7 @@
       failed = true;
       return;
     }
-    void Promise.all([gates.load(), factions.load(), newsStore.load(), linkStore.load()]);
+    void Promise.all([license.check(), gates.load(), factions.load(), newsStore.load(), linkStore.load()]);
     void patchStore.start();
   });
 </script>

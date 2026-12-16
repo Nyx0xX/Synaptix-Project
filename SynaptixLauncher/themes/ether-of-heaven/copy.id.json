@@ -174,5 +174,8 @@
   "auth.binPrefTitle": "Client .bin Utama",
   "auth.binAsk": "Tanyakan saat ada > 1 .bin",
   "patch.gameRunning": "Game masih berjalan dan mengunci berkas client. Tutup game untuk lanjut patch.",
-  "patcher.closeGameRetry": "Tutup Game & Coba Lagi"
+  "patcher.closeGameRetry": "Tutup Game & Coba Lagi",
+  "license.checking": "Memeriksa lisensi…",
+  "license.blocked": "Lisensi launcher tidak aktif.",
+  "license.retry": "Coba Lagi"
 }

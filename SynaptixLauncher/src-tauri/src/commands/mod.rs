@@ -2,6 +2,7 @@ pub mod account_cmd;
 pub mod auth_cmd;
 pub mod doctor_cmd;
 pub mod launch_cmd;
+pub mod license_cmd;
 pub mod mods_cmd;
 pub mod patch_cmd;
 pub mod remote_cmd;

@@ -2,7 +2,7 @@
 //! Windows only; the injection trick needs the launcher and the game to have the same bitness.
 mod handle;
 mod inject;
-#[cfg(test)]
+#[cfg(all(test, target_pointer_width = "32"))]
 mod probe_test;
 mod spawn;
 
@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use synaptix_core::process::laa_patch::{self, MACHINE_X64, MACHINE_X86};
 use windows_sys::Win32::Foundation::GetLastError;
 
-pub const GAME_EXE: &str = "RF_Online.bin";
 pub const NEXTGEN_EXE: &str = "SynaptixClient.exe";
 pub const HOOK_DLL: [&str; 2] = ["Synaptix", "Synaptix.dll"];
 
@@ -47,10 +46,6 @@ impl LaunchError {
     }
 }
 
-pub fn game_exe(game_dir: &Path) -> PathBuf {
-    game_dir.join(GAME_EXE)
-}
-
 pub fn nextgen_exe(game_dir: &Path) -> PathBuf {
     game_dir.join(NEXTGEN_EXE)
 }
@@ -64,20 +59,6 @@ pub fn hook_dll(game_dir: &Path) -> PathBuf {
     HOOK_DLL.iter().fold(game_dir.to_path_buf(), |p, s| p.join(s))
 }
 
-/// Everything that can be refused before touching any file or process.
-pub fn preflight(game_dir: &Path) -> Result<(), LaunchError> {
-    for file in [game_exe(game_dir), hook_dll(game_dir)] {
-        if !file.is_file() {
-            return Err(LaunchError::Missing(file));
-        }
-    }
-    let machine = laa_patch::pe_machine(&game_exe(game_dir))?;
-    if machine == MACHINE_X86 && !cfg!(target_pointer_width = "32") {
-        return Err(LaunchError::Bitness);
-    }
-    Ok(())
-}
-
 /// Preflight for the 64-bit NextGen client (`SynaptixClient.exe`, PE64 `0x8664`).
 pub fn preflight_nextgen(game_dir: &Path) -> Result<(), LaunchError> {
     let exe = nextgen_exe(game_dir);
@@ -88,16 +69,6 @@ pub fn preflight_nextgen(game_dir: &Path) -> Result<(), LaunchError> {
         return Err(LaunchError::Message("SynaptixClient.exe is not a 64-bit executable"));
     }
     Ok(())
-}
-
-/// Spawns suspended, injects, resumes. On any failure the half-started game is terminated.
-pub fn start(game_dir: &Path) -> Result<(), LaunchError> {
-    let game = spawn::spawn_suspended(&game_exe(game_dir), game_dir)?;
-    let result = inject::inject(&game, &hook_dll(game_dir)).and_then(|()| game.resume());
-    if result.is_err() {
-        game.kill();
-    }
-    result
 }
 
 /// Spawns `SynaptixClient.exe start` directly without 32-bit DLL injection or LAA patching.
