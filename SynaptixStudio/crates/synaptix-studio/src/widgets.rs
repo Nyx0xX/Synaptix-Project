@@ -2507,18 +2507,20 @@ pub fn draw_license_modal(
             ui.add_space(14.0);
             if is_active_license {
                 if !state.confirm_deactivate {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if studio_btn(
-                            ui,
-                            Some(StudioIcon::Close),
-                            "Deactivate License on This Device",
-                            ButtonVariant::Danger,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            state.confirm_deactivate = true;
-                        }
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if studio_btn(
+                                ui,
+                                Some(StudioIcon::Close),
+                                "Deactivate License on This Device",
+                                ButtonVariant::Danger,
+                                true,
+                            )
+                            .clicked()
+                            {
+                                state.confirm_deactivate = true;
+                            }
+                        });
                     });
                 } else {
                     ui.label(
@@ -2529,34 +2531,36 @@ pub fn draw_license_modal(
                         .size(11.0),
                     );
                     ui.add_space(6.0);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let confirm_clicked = studio_btn(
-                            ui,
-                            Some(StudioIcon::Trash),
-                            "Confirm Deactivate",
-                            ButtonVariant::Danger,
-                            true,
-                        )
-                        .clicked();
-                        let cancel_clicked = studio_btn(
-                            ui,
-                            Some(StudioIcon::Close),
-                            "Cancel",
-                            ButtonVariant::Secondary,
-                            true,
-                        )
-                        .clicked();
-                        if confirm_clicked || enter_pressed {
-                            let _ = lm.delete_local_key();
-                            state.confirm_deactivate = false;
-                            state.key_input.clear();
-                            state.status_message =
-                                "License deactivated. Please enter a new key.".into();
-                            state.status_color = AMBER;
-                            evt = LicenseModalEvent::Deactivated;
-                        } else if cancel_clicked || esc_pressed {
-                            state.confirm_deactivate = false;
-                        }
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let confirm_clicked = studio_btn(
+                                ui,
+                                Some(StudioIcon::Trash),
+                                "Confirm Deactivate",
+                                ButtonVariant::Danger,
+                                true,
+                            )
+                            .clicked();
+                            let cancel_clicked = studio_btn(
+                                ui,
+                                Some(StudioIcon::Close),
+                                "Cancel",
+                                ButtonVariant::Secondary,
+                                true,
+                            )
+                            .clicked();
+                            if confirm_clicked || enter_pressed {
+                                let _ = lm.delete_local_key();
+                                state.confirm_deactivate = false;
+                                state.key_input.clear();
+                                state.status_message =
+                                    "License deactivated. Please enter a new key.".into();
+                                state.status_color = AMBER;
+                                evt = LicenseModalEvent::Deactivated;
+                            } else if cancel_clicked || esc_pressed {
+                                state.confirm_deactivate = false;
+                            }
+                        });
                     });
                 }
             } else {
@@ -2565,54 +2569,56 @@ pub fn draw_license_modal(
                 } else {
                     "Activate License"
                 };
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let act_clicked = studio_btn(
-                        ui,
-                        Some(StudioIcon::Check),
-                        lbl,
-                        ButtonVariant::Primary,
-                        !state.activating,
-                    )
-                    .clicked();
-                    if has_local
-                        && !state.activating
-                        && studio_btn(
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let act_clicked = studio_btn(
                             ui,
-                            Some(StudioIcon::Trash),
-                            "Clear Saved Key",
-                            ButtonVariant::Secondary,
-                            true,
+                            Some(StudioIcon::Check),
+                            lbl,
+                            ButtonVariant::Primary,
+                            !state.activating,
                         )
-                        .clicked()
-                    {
-                        let _ = lm.delete_local_key();
-                        state.key_input.clear();
-                        state.status_message =
-                            "Saved license key cleared. Please enter a new key.".into();
-                        state.status_color = AMBER;
-                        evt = LicenseModalEvent::Deactivated;
-                    }
-                    if !state.activating && (act_clicked || enter_pressed) {
-                        let key = state.key_input.trim().to_ascii_uppercase();
-                        if !key.is_empty() {
-                            state.key_input = key.clone();
-                            let (tx, rx) = mpsc::channel();
-                            state.activating = true;
-                            state.pending_rx = Some(rx);
-                            state.status_message = "Verifying license...".into();
-                            state.status_color = TEXT_MUTED;
-                            let lm_clone = lm.clone();
-                            let ctx_clone = ctx.clone();
-                            std::thread::spawn(move || {
-                                let res = lm_clone.verify_license(&key);
-                                let _ = tx.send((key, res));
-                                ctx_clone.request_repaint();
-                            });
-                        } else {
-                            state.status_message = "Please enter your license key.".into();
-                            state.status_color = DANGER;
+                        .clicked();
+                        if has_local
+                            && !state.activating
+                            && studio_btn(
+                                ui,
+                                Some(StudioIcon::Trash),
+                                "Clear Saved Key",
+                                ButtonVariant::Secondary,
+                                true,
+                            )
+                            .clicked()
+                        {
+                            let _ = lm.delete_local_key();
+                            state.key_input.clear();
+                            state.status_message =
+                                "Saved license key cleared. Please enter a new key.".into();
+                            state.status_color = AMBER;
+                            evt = LicenseModalEvent::Deactivated;
                         }
-                    }
+                        if !state.activating && (act_clicked || enter_pressed) {
+                            let key = state.key_input.trim().to_ascii_uppercase();
+                            if !key.is_empty() {
+                                state.key_input = key.clone();
+                                let (tx, rx) = mpsc::channel();
+                                state.activating = true;
+                                state.pending_rx = Some(rx);
+                                state.status_message = "Verifying license...".into();
+                                state.status_color = TEXT_MUTED;
+                                let lm_clone = lm.clone();
+                                let ctx_clone = ctx.clone();
+                                std::thread::spawn(move || {
+                                    let res = lm_clone.verify_license(&key);
+                                    let _ = tx.send((key, res));
+                                    ctx_clone.request_repaint();
+                                });
+                            } else {
+                                state.status_message = "Please enter your license key.".into();
+                                state.status_color = DANGER;
+                            }
+                        }
+                    });
                 });
             }
 
@@ -2694,38 +2700,40 @@ pub fn draw_dev_access_modal(
             }
 
             ui.add_space(14.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let submit_btn = studio_btn(
-                    ui,
-                    Some(StudioIcon::Check),
-                    "Submit",
-                    ButtonVariant::Primary,
-                    true,
-                );
-                if submit_btn.clicked() || enter_pressed {
-                    if LicenseManager::verify_dev_code(input) {
-                        unlocked = Some(true);
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let submit_btn = studio_btn(
+                        ui,
+                        Some(StudioIcon::Check),
+                        "Submit",
+                        ButtonVariant::Primary,
+                        true,
+                    );
+                    if submit_btn.clicked() || enter_pressed {
+                        if LicenseManager::verify_dev_code(input) {
+                            unlocked = Some(true);
+                            *open = false;
+                            input.clear();
+                            err_msg.clear();
+                        } else {
+                            *err_msg = "Invalid developer code.".into();
+                        }
+                    }
+                    if studio_btn(
+                        ui,
+                        Some(StudioIcon::Close),
+                        "Cancel",
+                        ButtonVariant::Secondary,
+                        true,
+                    )
+                    .clicked()
+                        || esc_pressed
+                    {
                         *open = false;
                         input.clear();
                         err_msg.clear();
-                    } else {
-                        *err_msg = "Invalid developer code.".into();
                     }
-                }
-                if studio_btn(
-                    ui,
-                    Some(StudioIcon::Close),
-                    "Cancel",
-                    ButtonVariant::Secondary,
-                    true,
-                )
-                .clicked()
-                    || esc_pressed
-                {
-                    *open = false;
-                    input.clear();
-                    err_msg.clear();
-                }
+                });
             });
         });
 
@@ -2889,18 +2897,20 @@ pub fn draw_alert_modal(ctx: &egui::Context, alert: &mut Option<AlertState>) {
             ui.add_space(10.0);
             ui.label(RichText::new(&data.message).color(TEXT_SECONDARY).size(11.5));
             ui.add_space(14.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if studio_btn(
-                    ui,
-                    Some(StudioIcon::Check),
-                    "OK",
-                    ButtonVariant::Primary,
-                    true,
-                )
-                .clicked()
-                {
-                    close = true;
-                }
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if studio_btn(
+                        ui,
+                        Some(StudioIcon::Check),
+                        "OK",
+                        ButtonVariant::Primary,
+                        true,
+                    )
+                    .clicked()
+                    {
+                        close = true;
+                    }
+                });
             });
         });
 
@@ -2955,34 +2965,36 @@ pub fn draw_dxt1_confirm_modal(
             ui.add_space(10.0);
             ui.checkbox(&mut state.dont_show_again, "Do not show this warning again");
             ui.add_space(14.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if studio_btn(
-                    ui,
-                    Some(StudioIcon::ArrowRight),
-                    "Continue",
-                    ButtonVariant::Primary,
-                    true,
-                )
-                .clicked()
-                    || enter_pressed
-                {
-                    decision = Dxt1ModalDecision::Continue {
-                        dont_show_again: state.dont_show_again,
-                        paths: state.pending_paths.clone(),
-                    };
-                }
-                if studio_btn(
-                    ui,
-                    Some(StudioIcon::Close),
-                    "Cancel",
-                    ButtonVariant::Secondary,
-                    true,
-                )
-                .clicked()
-                    || esc_pressed
-                {
-                    decision = Dxt1ModalDecision::Cancel;
-                }
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if studio_btn(
+                        ui,
+                        Some(StudioIcon::ArrowRight),
+                        "Continue",
+                        ButtonVariant::Primary,
+                        true,
+                    )
+                    .clicked()
+                        || enter_pressed
+                    {
+                        decision = Dxt1ModalDecision::Continue {
+                            dont_show_again: state.dont_show_again,
+                            paths: state.pending_paths.clone(),
+                        };
+                    }
+                    if studio_btn(
+                        ui,
+                        Some(StudioIcon::Close),
+                        "Cancel",
+                        ButtonVariant::Secondary,
+                        true,
+                    )
+                    .clicked()
+                        || esc_pressed
+                    {
+                        decision = Dxt1ModalDecision::Cancel;
+                    }
+                });
             });
         });
 
