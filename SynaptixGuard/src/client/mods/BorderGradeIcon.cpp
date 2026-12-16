@@ -36,7 +36,7 @@ static constexpr bool   kDrawGradeZero = true; // Equipment grade 0 (polos) gets
 // - If obj is CBoardObject (vtable 0x00A9D00C): *(void**)(obj + 584) is CItem*.
 // - In CItem (vtable 0x00A9A260 etc.): *(void**)(citem + 16) is CRecord* (sub_404B70 / sub_41EFB0).
 // - In CRecord: *(BYTE*)(pRecord + 152) is the native grade (sub_4205D0).
-// Returns 1..10 for graded equipment (Type-B, Type-C, Relic, Leon, etc.), or 0 otherwise.
+// Returns 1..11 for graded equipment (Type-B, Type-C, Relic, Leon, Infernal, Mythic, etc.), or 0 otherwise.
 // [Aether] Distinguish a destroyed/dangling CItem (returns false) from a valid
 // live item with Grade 0 (returns true, outGrade = 0). Prevents temporary stack
 // CBoardObjects (e.g. Auction/Search 0x0040A820) from shadowing g_visualGrade.
@@ -91,7 +91,7 @@ static bool TryGetEquipmentGrade(void* item, BYTE& outGrade) {
 
     // Native 4.15 Grade getter: sub_4205D0 -> pRecord[152]
     BYTE g = *(BYTE*)((BYTE*)pRecord + 152);
-    outGrade = (g >= 1 && g <= 10) ? g : 0;
+    outGrade = Mods::GradeVisuals::IsValidDisplayGrade(g) ? g : 0;
     return true;
 }
 
@@ -103,7 +103,7 @@ static int GetEquipmentGrade(void* item) {
 // Check if widget 'w' belongs to Skill / Force UI.
 // In RF Online 4.15, Skill and Force skills are non-equipment abilities and must
 // ALWAYS render with Grade 0 border (blue-lavender 0xFFC8D9FF), never picking up
-// equipment grades (1..10).
+// equipment grades (1..11).
 static bool IsSkillOrForceWidget(void* w) {
     if (!w) return false;
     __try {
@@ -175,7 +175,7 @@ static void EraseVisual(void* visual) {
 static void StoreEntry(void* visual, BYTE g) {
     if (!visual) return;
     DWORD v = (DWORD)visual;
-    if (g > 10) {
+    if (g > Mods::GradeVisuals::kMaxDisplayGrade) {
         EraseVisual(visual);
         return;
     }
@@ -212,7 +212,7 @@ static bool ResolveGrade(void* w, BYTE& outGrade) {
         if (Mods::BorderGradeTooltip::IsTooltipTalicSlotWidget(w))
             return false;
         unsigned char tipGrade = Mods::BorderGradeTooltip::GetActiveTooltipGrade();
-        if (tipGrade <= 10) {
+        if (tipGrade <= Mods::GradeVisuals::kMaxDisplayGrade) {
             outGrade = tipGrade;
             return true;
         }
@@ -222,7 +222,7 @@ static bool ResolveGrade(void* w, BYTE& outGrade) {
     // Strict model + icon check guarantees recycled slot pointers cannot serve stale grades.
     if (const GradeEntry* e = g_visualGrade.Find((DWORD)w)) {
         if (e->model == model && e->icon == icon) {
-            outGrade = (e->grade >= 1 && e->grade <= 10) ? e->grade : 0;
+            outGrade = Mods::GradeVisuals::IsValidDisplayGrade(e->grade) ? e->grade : 0;
             return true;
         }
     }
@@ -279,8 +279,8 @@ static void OnSetVisual(void* item, void* visual) {
         g_visualItem.InsertOrAssign((DWORD)visual, itemPtr);
 
         int g = GetEquipmentGrade(item);
-        if (g >= 1 && g <= 10) {
-            StoreEntry(visual, (BYTE)g);
+        if (g >= 1 && g <= static_cast<int>(Mods::GradeVisuals::kMaxDisplayGrade)) {
+            StoreEntry(visual, static_cast<BYTE>(g));
         } else {
             StoreEntry(visual, 0);
         }
@@ -295,7 +295,7 @@ static void OnNativeSetGrade(void* visual, unsigned char grade) {
         StoreEntry(visual, 0);
         return;
     }
-    if (grade >= 1 && grade <= 10) {
+    if (Mods::GradeVisuals::IsValidDisplayGrade(grade)) {
         StoreEntry(visual, grade);
     } else {
         StoreEntry(visual, 0);
@@ -321,8 +321,8 @@ static void OnTrunkSetSlot(void* board, unsigned char tab, unsigned char slot, u
     void* citem = (void*)fnGetBoardItem(pBoard5, tab, slot);
     if (citem) {
         int g = GetEquipmentGrade(citem);
-        if (g >= 1 && g <= 10) {
-            StoreEntry(visual, (BYTE)g);
+        if (g >= 1 && g <= static_cast<int>(Mods::GradeVisuals::kMaxDisplayGrade)) {
+            StoreEntry(visual, static_cast<BYTE>(g));
         } else {
             StoreEntry(visual, 0);
         }
@@ -335,7 +335,7 @@ static void OnTrunkSetSlot(void* board, unsigned char tab, unsigned char slot, u
 // 4. Store Adaptor Hook: CGUIVendingMachineWindow::UpdateItemInfo (0x0067D420)
 // NPC Store / Vending Machine slot populator
 static void OnStoreUpdateSlot(void* visual, unsigned char grade) {
-    if (grade >= 1 && grade <= 10) {
+    if (Mods::GradeVisuals::IsValidDisplayGrade(grade)) {
         StoreEntry(visual, grade);
     } else {
         StoreEntry(visual, 0);
@@ -359,7 +359,9 @@ static void OnSetData(void* dest, void* src) {
             g_visualItem.InsertOrAssign((DWORD)dest, srcItem);
             hasItem = true;
             int g = GetEquipmentGrade((void*)srcItem);
-            grade = (g >= 1 && g <= 10) ? (BYTE)g : 0;
+            grade = (g >= 1 && g <= static_cast<int>(Mods::GradeVisuals::kMaxDisplayGrade))
+                        ? static_cast<BYTE>(g)
+                        : 0;
         } else if (const GradeEntry* ge = g_visualGrade.Find((DWORD)src)) {
             grade = ge->grade;
         }

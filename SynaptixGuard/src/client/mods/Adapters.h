@@ -132,18 +132,23 @@ public:
 
 // =============================================================
 // ADAPTER: Grade Visuals Engine
-// Original: Mods::GradeVisuals (Singleton, Init only)
-// Note: Helper class used by Features — not a standalone mod.
-//       But we register it for lifecycle tracking and proper
-//       init ordering (MUST init before GradeHooks).
+// Original: Mods::GradeVisuals (Singleton, Init + runtime toggle)
+// Note: Owns native GetGradeColor / SetItemGrade hooks and must
+//       init before GradeHooks. Runtime toggle controls custom
+//       GradeVisuals palette override while detours stay safely installed.
 // =============================================================
 class ModGradeVisuals : public IClientMod {
 public:
-  const char *Name() const override { return "GradeVisuals"; }
+  const char *Name() const override { return ModNames::GradeVisuals; }
 
   void Init() override { Mods::GradeVisuals::Get().Init(); }
 
-  bool CanDisable() const override { return false; }
+  void SetEnabled(bool enabled) override {
+    IClientMod::SetEnabled(enabled);
+    Mods::GradeVisuals::Get().SetEnabled(enabled);
+  }
+
+  bool CanDisable() const override { return true; }
 };
 
 // =============================================================

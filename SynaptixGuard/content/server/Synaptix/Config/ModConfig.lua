@@ -51,6 +51,7 @@ _G.ModConfig = {
     Ping               = { mode = "enable", type = 1 }, -- In-game ping monitor
     FPS                = { mode = "enable", type = 1 }, -- FPS counter
     CooldownTimer      = { mode = "enable", type = 1 }, -- Skill cooldown timer
+    GradeVisuals       = { mode = "enable", type = 1 }, -- Item grade 0-11 palette, shimmer borders & Grade 11 set effect parity
     BorderGradeIcon    = { mode = "enable", type = 1 }, -- Item grade border on slot icons
     BorderGradeTooltip = { mode = "enable", type = 1 }, -- Item grade border in tooltips
     MapLimitPatch      = { mode = "enable", type = 1 }, -- Client-side map count limit patch

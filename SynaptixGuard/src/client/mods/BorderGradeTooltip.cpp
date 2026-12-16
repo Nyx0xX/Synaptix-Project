@@ -16,9 +16,6 @@ namespace Mods {
 namespace BorderGradeTooltip {
 
 // --- [ Internal Hook Signatures ] ---
-typedef int(__cdecl *tGetGradeColor)(unsigned char grade);
-tGetGradeColor oGetGradeColor = (tGetGradeColor)(RVA_GET_GRADE_COLOR);
-
 typedef void(__cdecl *tTooltipPreparer)(void *a1, void *Source,
                                         unsigned char a3);
 tTooltipPreparer oTooltipPreparer = (tTooltipPreparer)(RVA_TOOLTIP_PREPARER);
@@ -68,6 +65,12 @@ void *g_ActiveTooltipMgr = nullptr;
 unsigned int g_TooltipSlotColors[3] = {0, 0, 0};
 unsigned char g_TooltipSlotGrades[3] = {255, 255,
                                         255}; // grade per tooltip window
+bool g_HasTooltipFrameBounds = false;
+int g_TooltipFrameX1 = 0;
+int g_TooltipFrameY1 = 0;
+int g_TooltipFrameX2 = 0;
+int g_TooltipFrameY2 = 0;
+ULONGLONG g_TooltipRenderNowMs = 0;
 
 // Engine's per-window tooltip index (IDA byte_27C0CFC). The preparer sets this
 // via sub_625100(N) to the window it's building, then calls GetGradeColor and
@@ -91,13 +94,15 @@ unsigned char GetActiveTooltipGrade() {
   if (!g_InTooltipScope)
     return 0xFF;
   int idx = g_ActiveRenderIndex;
-  if (idx >= 0 && idx < 3 && g_TooltipSlotGrades[idx] <= 11)
+  if (idx >= 0 && idx < 3 &&
+      g_TooltipSlotGrades[idx] <= Mods::GradeVisuals::kMaxDisplayGrade)
     return g_TooltipSlotGrades[idx];
   return 0xFF;
 }
 
 unsigned char GetTooltipGradeForIndex(int idx) {
-  if (idx >= 0 && idx < 3 && g_TooltipSlotGrades[idx] <= 11)
+  if (idx >= 0 && idx < 3 &&
+      g_TooltipSlotGrades[idx] <= Mods::GradeVisuals::kMaxDisplayGrade)
     return g_TooltipSlotGrades[idx];
   return 0xFF;
 }
@@ -121,14 +126,11 @@ bool IsTooltipTalicSlotWidget(const void *widget) {
 unsigned char g_SlotDrawGrade = 255;
 bool g_SlotDrawGradeCaptured = false;
 
-// --- [ Hook Implementations ] ---
+// --- [ Observer & Hook Implementations ] ---
 
-int __cdecl hkGetGradeColor(unsigned char grade) {
-  if (!g_bEnableBorderGradeTooltip)
-    return oGetGradeColor(grade);
-  int color = (int)Mods::GradeVisuals::Get().GetGradeColor(grade);
-
-  // Capture grade during SlotDraw for BorderGradeIcon feature
+void OnGetGradeColor(unsigned char grade, D3DCOLOR color) {
+  // Always capture grade during SlotDraw for BorderGradeIcon even when
+  // BorderGradeTooltip itself is disabled.
   if (Hooks::UI::SlotDraw::IsInSlotDraw()) {
     g_SlotDrawGrade = grade;
     g_SlotDrawGradeCaptured = true;
@@ -140,20 +142,20 @@ int __cdecl hkGetGradeColor(unsigned char grade) {
   // that — same window index, same moment — guarantees our border matches the
   // name, even on fast hover. Only capture while the preparer is building a
   // window.
-  if (g_InTooltipPreparer && grade < 255) {
+  if (g_bEnableBorderGradeTooltip && g_InTooltipPreparer && grade < 255) {
     unsigned char w = *pEngineTipWindowIdx;
     if (w < 3) {
-      if (grade >= 1 && grade <= 10) {
-        g_TooltipSlotColors[w] = (unsigned int)color;
+      if (Mods::GradeVisuals::IsValidDisplayGrade(grade)) {
+        g_TooltipSlotColors[w] = static_cast<unsigned int>(color);
         g_TooltipSlotGrades[w] = grade;
       } else {
-        // Harga Mati: Grade 0 (Biru Lavender 0xFFC8D9FF)
-        g_TooltipSlotColors[w] = (unsigned int)Mods::GradeVisuals::Get().GetGradeColor(0);
+        // Default to Grade 0 (Blue-Lavender 0xFFC8D9FF)
+        g_TooltipSlotColors[w] =
+            static_cast<unsigned int>(Mods::GradeVisuals::GetGradeColor(0));
         g_TooltipSlotGrades[w] = 0;
       }
     }
   }
-  return color;
 }
 
 void __cdecl hkTooltipContentDispatch(void *a1, char a2, char a3) {
@@ -190,10 +192,15 @@ bool __fastcall hkTooltipIsActive(void *pThis, void *edx, unsigned char index) {
   // sub_60C7B0 is also called from non-render UI paths; only track active window
   // while executing inside hkTooltipRender scope.
   if (g_InTooltipScope) {
-    if (active && index < 3)
-      g_ActiveRenderIndex = (int)index;
-    else if (!active && index == g_ActiveRenderIndex)
+    if (active && index < 3) {
+      if (g_ActiveRenderIndex != static_cast<int>(index)) {
+        g_HasTooltipFrameBounds = false;
+      }
+      g_ActiveRenderIndex = static_cast<int>(index);
+    } else if (!active && index == g_ActiveRenderIndex) {
       g_ActiveRenderIndex = -1;
+      g_HasTooltipFrameBounds = false;
+    }
   }
   return active;
 }
@@ -205,9 +212,13 @@ int __fastcall hkTooltipRender(void *pThis, void *edx) {
   // Initialize render index cleanly at scope entry and clear on exit.
   g_ActiveRenderIndex = 0;
   g_ActiveTooltipMgr = pThis;
+  g_HasTooltipFrameBounds = false;
+  g_TooltipRenderNowMs = GetTickCount64();
   g_InTooltipScope = true;
   int result = oTooltipRender(pThis, edx);
   g_InTooltipScope = false;
+  g_HasTooltipFrameBounds = false;
+  g_TooltipRenderNowMs = 0;
   g_ActiveTooltipMgr = nullptr;
   g_ActiveRenderIndex = -1;
   // Tooltip render done: window grades finalized. Paint the recorded
@@ -249,9 +260,12 @@ void *__cdecl hkTooltipInitBuffer(char windowIdx) {
 void *__fastcall hkEquippedLabelProc(void *pThis, void *edx) {
   if (!g_bEnableBorderGradeTooltip)
     return oEquippedLabelProc(pThis, edx);
+  const bool prevHasBounds = g_HasTooltipFrameBounds;
+  g_HasTooltipFrameBounds = false;
   g_IsDrawingEquippedLabel = true;
   void *result = oEquippedLabelProc(pThis, edx);
   g_IsDrawingEquippedLabel = false;
+  g_HasTooltipFrameBounds = prevHasBounds;
   return result;
 }
 
@@ -266,15 +280,73 @@ void __cdecl hkTextOut(int x, int y, const char *text, int color, int size,
   oTextOut(x, y, text, color, size, alpha);
 }
 
+static float InferBorderEdgePhase(int x1, int y1, int x2, int y2) {
+  const int w = x2 - x1;
+  const int h = y2 - y1;
+  if (g_HasTooltipFrameBounds) {
+    const int midX = (g_TooltipFrameX1 + g_TooltipFrameX2) / 2;
+    const int midY = (g_TooltipFrameY1 + g_TooltipFrameY2) / 2;
+    if (h <= 2 && w > 2) {
+      return (y1 <= midY) ? 0.0f : Mods::GradeVisuals::kPi;
+    }
+    if (w <= 2 && h > 2) {
+      return (x1 <= midX) ? Mods::GradeVisuals::kThreeHalfPi
+                          : Mods::GradeVisuals::kHalfPi;
+    }
+  }
+  return 0.0f;
+}
+
 int __cdecl hkDrawRect(int x1, int y1, int x2, int y2, int color) {
   if (!g_bEnableBorderGradeTooltip)
     return oDrawRect(x1, y1, x2, y2, color);
-  if (g_InTooltipScope && g_ActiveRenderIndex != -1) {
+  if (g_InTooltipScope && g_ActiveRenderIndex >= 0 && g_ActiveRenderIndex < 3) {
+    const bool isTooltipBorder =
+        (color == -595954259 || (color & 0x00FFFFFF) == 0x007A75AD);
+    if (!isTooltipBorder && (x2 - x1) > 4 && (y2 - y1) > 4) {
+      g_TooltipFrameX1 = x1;
+      g_TooltipFrameY1 = y1;
+      g_TooltipFrameX2 = x2;
+      g_TooltipFrameY2 = y2;
+      g_HasTooltipFrameBounds = true;
+    }
     unsigned int activeColor = g_TooltipSlotColors[g_ActiveRenderIndex];
-    if (activeColor != 0) {
-      if (color == -595954259 || (color & 0x00FFFFFF) == 0x007A75AD) {
-        return oDrawRect(x1, y1, x2, y2, activeColor);
+    if (activeColor != 0 && isTooltipBorder) {
+      const unsigned char activeGrade =
+          g_TooltipSlotGrades[g_ActiveRenderIndex];
+      if (Mods::GradeVisuals::HasShimmerBorder(activeGrade)) {
+        const ULONGLONG nowMs =
+            g_TooltipRenderNowMs ? g_TooltipRenderNowMs : GetTickCount64();
+        const float edgePhase = InferBorderEdgePhase(x1, y1, x2, y2);
+        activeColor = static_cast<unsigned int>(
+            Mods::GradeVisuals::EvaluateShimmerColor(activeGrade, nowMs,
+                                                     edgePhase));
+        const int res = oDrawRect(x1, y1, x2, y2, static_cast<int>(activeColor));
+        // Forged 2px inner aura line on outer tooltip border edges (Grades 10 & 11)
+        if (g_HasTooltipFrameBounds) {
+          const int w = x2 - x1;
+          const int h = y2 - y1;
+          const int midX = (g_TooltipFrameX1 + g_TooltipFrameX2) / 2;
+          const int midY = (g_TooltipFrameY1 + g_TooltipFrameY2) / 2;
+          const unsigned int innerColor = static_cast<unsigned int>(
+              Mods::GradeVisuals::WithAlpha(
+                  Mods::GradeVisuals::EvaluateShimmerColor(
+                      activeGrade, nowMs,
+                      edgePhase + Mods::GradeVisuals::kQuarterPi),
+                  170));
+          if (h <= 2 && w > 12) {
+            const int dy = (y1 <= midY) ? 1 : -1;
+            oDrawRect(x1 + 1, y1 + dy, x2 - 1, y2 + dy,
+                      static_cast<int>(innerColor));
+          } else if (w <= 2 && h > 12) {
+            const int dx = (x1 <= midX) ? 1 : -1;
+            oDrawRect(x1 + dx, y1 + 1, x2 + dx, y2 - 1,
+                      static_cast<int>(innerColor));
+          }
+        }
+        return res;
       }
+      return oDrawRect(x1, y1, x2, y2, static_cast<int>(activeColor));
     }
   }
 
@@ -282,21 +354,32 @@ int __cdecl hkDrawRect(int x1, int y1, int x2, int y2, int color) {
     y1 -= 12;
     y2 -= 12;
     unsigned int gradeColor = g_TooltipSlotColors[1];
-    if (gradeColor != 0)
-      return oDrawRect(x1, y1, x2, y2, gradeColor);
+    if (gradeColor != 0) {
+      const unsigned char equippedGrade = g_TooltipSlotGrades[1];
+      if (Mods::GradeVisuals::HasShimmerBorder(equippedGrade)) {
+        const ULONGLONG nowMs = GetTickCount64();
+        const float edgePhase = InferBorderEdgePhase(x1, y1, x2, y2);
+        gradeColor = static_cast<unsigned int>(
+            Mods::GradeVisuals::EvaluateShimmerColor(equippedGrade, nowMs,
+                                                     edgePhase));
+      }
+      return oDrawRect(x1, y1, x2, y2, static_cast<int>(gradeColor));
+    }
   }
 
   return oDrawRect(x1, y1, x2, y2, color);
 }
 void Init() {
-  unsigned int grade0Color = (unsigned int)Mods::GradeVisuals::Get().GetGradeColor(0);
+  unsigned int grade0Color =
+      static_cast<unsigned int>(Mods::GradeVisuals::GetGradeColor(0));
   for (int i = 0; i < 3; ++i) {
     g_TooltipSlotColors[i] = grade0Color;
     g_TooltipSlotGrades[i] = 0;
   }
 
-  MH_CreateHook((LPVOID)RVA_GET_GRADE_COLOR, &hkGetGradeColor,
-                (LPVOID *)&oGetGradeColor);
+  // Subscribe to GradeVisuals' native GetGradeColor (0x005F6680) hook
+  Mods::GradeVisuals::Get().SetGetGradeColorObserver(&OnGetGradeColor);
+
   MH_CreateHook((LPVOID)RVA_TOOLTIP_CONTENT_DISPATCH, &hkTooltipContentDispatch,
                 (LPVOID *)&oTooltipContentDispatch);
   // [Aether] Bugfix Tooltip Preview Race:

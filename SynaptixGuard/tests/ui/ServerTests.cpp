@@ -4,6 +4,7 @@
 #include "mods/AutoLoot.h"
 #include "mods/ItemLock.h"
 #include "mods/MountSystem.h"
+#include "mods/UpgradeRateAndProtection.h"
 #include "CodecTests.h"
 #include "protocol/ModNames.h"
 #include "protocol/MountItem455.h"
@@ -575,6 +576,33 @@ int main(int argc,char**argv) {
         throw;
       }
       std::cout << "PASS Server ModSyncServer feature gating & 701 ClientConfigReply entitlement propagation\n";
+    }
+    {
+      // 7. UpgradeRateAndProtection Grade 0..11 Table & Native pc_UpgradeItem OOB Clamp Tests
+      using namespace Mods::UpgradeRateAndProtection;
+      Check(kUpgradeGradeCount == 12, "kUpgradeGradeCount == 12");
+      Check(kNativeMaxUpgradeGrade == 10, "kNativeMaxUpgradeGrade == 10");
+
+      Check(ClampUpgradeTableGrade(-128) == 0, "ClampUpgradeTableGrade(-128) -> 0");
+      Check(ClampUpgradeTableGrade(-1) == 0, "ClampUpgradeTableGrade(-1) -> 0");
+      for (int g = 0; g <= 11; ++g) {
+        Check(ClampUpgradeTableGrade(g) == g, "ClampUpgradeTableGrade(0..11) preserves grade");
+      }
+      Check(ClampUpgradeTableGrade(12) == 0, "ClampUpgradeTableGrade(12) -> 0");
+      Check(ClampUpgradeTableGrade(18) == 0, "ClampUpgradeTableGrade(18) -> 0 (legacy Card/Test items)");
+      Check(ClampUpgradeTableGrade(127) == 0, "ClampUpgradeTableGrade(127) -> 0");
+
+      Check(ClampNativeUpgradeGrade(static_cast<char>(-128)) == 0, "ClampNativeUpgradeGrade(-128) -> 0");
+      Check(ClampNativeUpgradeGrade(static_cast<char>(-1)) == 0, "ClampNativeUpgradeGrade(-1) -> 0");
+      for (int g = 0; g <= 10; ++g) {
+        Check(ClampNativeUpgradeGrade(static_cast<char>(g)) == static_cast<char>(g),
+              "ClampNativeUpgradeGrade(0..10) preserves grade");
+      }
+      Check(ClampNativeUpgradeGrade(static_cast<char>(11)) == 10, "ClampNativeUpgradeGrade(11) -> 10");
+      Check(ClampNativeUpgradeGrade(static_cast<char>(12)) == 10, "ClampNativeUpgradeGrade(12) -> 10");
+      Check(ClampNativeUpgradeGrade(static_cast<char>(18)) == 10, "ClampNativeUpgradeGrade(18) -> 10");
+      Check(ClampNativeUpgradeGrade(static_cast<char>(127)) == 10, "ClampNativeUpgradeGrade(127) -> 10");
+      std::cout << "PASS Server UpgradeRateAndProtection Grade 0..11 table & native OOB clamp\n";
     }
     return 0;
  }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}

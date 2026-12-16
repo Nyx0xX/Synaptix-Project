@@ -1,11 +1,17 @@
 #ifndef FEATURES_BORDER_GRADE_TOOLTIP_H
 #define FEATURES_BORDER_GRADE_TOOLTIP_H
 
+#include "core/Globals.h"
+#include <d3d9.h>
+
 namespace Mods {
 namespace BorderGradeTooltip {
     void Init();
 
-    // Shared state: grade captured during SlotDraw via GetGradeColor hook
+    // Observer callback invoked by GradeVisuals::hkGetGradeColor (0x005F6680)
+    void OnGetGradeColor(unsigned char grade, D3DCOLOR color);
+
+    // Shared state: grade captured during SlotDraw via GetGradeColor observer
     extern unsigned char g_SlotDrawGrade;
     extern bool g_SlotDrawGradeCaptured;
 

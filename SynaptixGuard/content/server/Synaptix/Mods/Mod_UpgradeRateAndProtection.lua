@@ -7,7 +7,7 @@
 -- =========================================================
 --
 -- Overrides the native upgrade success/destroy/downgrade
--- rates per item grade (0-10) and upgrade level (+1..+7).
+-- rates per item grade (0-11) and upgrade level (+1..+7).
 --
 -- Each grade entry provides 7 rate sets, one per level:
 --   { success%, destroy%, downgrade% }
@@ -48,6 +48,8 @@ Mod_UpgradeRateAndProtection = {
         [9]  = { { 6.6, 17,100}, { 4.9, 32, 13}, { 3.3, 56,  5}, { 1.6, 61,  5}, { 1.0, 67,  5}, { 0.3, 74,  5}, { 0.0, 81,  5} },
         -- Grade 10
         [10] = { { 5.2, 12,100}, { 3.9, 25,  5}, { 2.6, 50,  5}, { 1.3, 55,  5}, { 0.8, 61,  5}, { 0.2, 67,  5}, { 0.0, 73,  5} },
+        -- Grade 11 (Mythic / Absolute Zero)
+        [11] = { { 4.1, 15,100}, { 3.1, 30,  5}, { 2.1, 55,  5}, { 1.0, 60,  5}, { 0.6, 66,  5}, { 0.1, 72,  5}, { 0.0, 78,  5} },
     },
 
     -- Protection system (prevents item destruction/downgrade on failure)

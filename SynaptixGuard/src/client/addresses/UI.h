@@ -112,9 +112,22 @@
 // Hooking this gives exact model → grade matching for shop items.
 #define RVA_CITEMDATA_GET_MODEL 0x004154E0
 
-// Penentu warna berdasarkan grade item
+// Native grade color resolver
 // IDA Name: sub_5F6680
 #define RVA_GET_GRADE_COLOR 0x005F6680
+
+// Native board item grade reader & set-item grade matchers (RF_Online_415.bin)
+// IDA Name: sub_462B50 — char __thiscall CBoardItem::GetItemGrade(this)
+#define RVA_GET_BOARD_ITEM_GRADE 0x00462B50
+
+// IDA Name: sub_462B90 — BOOL __thiscall CBoardItem::IsSetItemGrade(this)
+#define RVA_IS_SET_ITEM_GRADE 0x00462B90
+
+// IDA Name: sub_443F00 — int __thiscall SetEffect::MatchRace(this, unsigned char race)
+#define RVA_SET_EFFECT_MATCH_RACE 0x00443F00
+
+// IDA Name: sub_443EA0 — BOOL __thiscall SetEffect::MatchRaceAndGrade(this, unsigned char race, char grade)
+#define RVA_SET_EFFECT_MATCH_GRADE 0x00443EA0
 
 // Fungsi primitive render kotak (D3D/Engine)
 // IDA Name: sub_8B9700

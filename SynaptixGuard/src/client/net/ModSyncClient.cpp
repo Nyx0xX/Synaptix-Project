@@ -7,6 +7,7 @@
 #include "Protocol.h"
 #include "ModNames.h"
 #include "mods/ClientStrings.h"
+#include "mods/GradeVisuals.h"
 #include "core/ModRegistry.h"
 #include <cstring>
 #include <windows.h>
@@ -130,6 +131,8 @@ bool Start() {
                 ::g_bEnableBorderGradeIcon = enabled;
               else if (strcmp(name, ModNames::BorderGradeTooltip) == 0)
                 ::g_bEnableBorderGradeTooltip = enabled;
+              else if (strcmp(name, ModNames::GradeVisuals) == 0)
+                Mods::GradeVisuals::Get().SetEnabled(enabled);
               else if (strcmp(name, ModNames::MapLimitPatch) == 0)
                 ::g_bEnableMapLimitPatch = enabled;
             }

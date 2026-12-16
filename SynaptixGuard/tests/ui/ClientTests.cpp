@@ -5,6 +5,7 @@
 #include "nativefix/SynaptixThreadPool.h"
 #include "nativefix/RfsAsyncCache.h"
 #include "CodecTests.h"
+#include "mods/GradeVisuals.h"
 #include "mods/ItemFormat455Codec.h"
 #include "net/UIConfig.h"
 #include "net/SocketIO.h"
@@ -407,7 +408,11 @@ static void RunItemFormat455Tests() {
             else if (t == 43) rs = 252;
 
             std::vector<uint8_t> row(rs, 0);
+            if (t == 1) {
+                row[152] = Mods::GradeVisuals::kGradeMythic; // Grade 11 Absolute Zero [Mythic]
+            }
             if (t == 8) {
+                row[152] = Mods::GradeVisuals::kGradeMythic;
                 float boost = 9.5f;
                 memcpy(row.data() + 240, &boost, 4);
                 row[244] = 0x5A;
@@ -480,11 +485,13 @@ static void RunItemFormat455Tests() {
             uint8_t dstSup[Synaptix::Mount455::kCloakItem415RowSize] = {};
             const float supMoveSpd = 12.50f;
             memcpy(srcSup + 168, &supMoveSpd, 4);
+            srcSup[152] = Mods::GradeVisuals::kGradeMythic; // Verify Grade 11 survives Mount proxy conversion
             srcSup[176] = 2; // active flag, NOT effect count
             srcSup[177] = 6; srcSup[178] = 7; srcSup[179] = 5; srcSup[180] = 19;
             const float supFloats[4] = {0.20f, 0.30f, 0.20f, 20.0f};
             memcpy(srcSup + 184, supFloats, sizeof(supFloats));
             Synaptix::Mount455::ConvertMount204ToCloak244Proxy(srcSup, 5, static_cast<int32_t>(Synaptix::Mount455::kMountDescTag | 100u), dstSup);
+            Check(dstSup[152] == Mods::GradeVisuals::kGradeMythic, "Mount proxy preserves +152 ItemGrade == 11");
             Check(dstSup[172] == 1, "Supreme proxy LevelLim == 1");
             Check(dstSup[184] == 4, "Supreme proxy copies all 4 effects when src[176]==2");
             Check(dstSup[185] == 6 && dstSup[186] == 7 && dstSup[187] == 5 && dstSup[188] == 19, "Supreme Eff1..4 codes preserved");
@@ -504,8 +511,8 @@ static void RunItemFormat455Tests() {
             if (bIdx < 46) {
                 const uint32_t rs = readU32(out415.data() + pos + 14);
                 const uint8_t* r0 = out415.data() + pos + 18;
-                if (bIdx == 1) Check(rs == 240, "UpperItem 244->240");
-                if (bIdx == 8) { Check(rs == 244 && readF32(r0 + 236) == 9.5f && r0[240] == 0x5A, "CloakItem 248->244 BoostSpd shifted"); }
+                if (bIdx == 1) Check(rs == 240 && r0[152] == Mods::GradeVisuals::kGradeMythic, "UpperItem 244->240 preserves +152 ItemGrade == 11");
+                if (bIdx == 8) { Check(rs == 244 && r0[152] == Mods::GradeVisuals::kGradeMythic && readF32(r0 + 236) == 9.5f && r0[240] == 0x5A, "CloakItem 248->244 BoostSpd shifted and preserves +152 ItemGrade == 11"); }
                 if (bIdx == 11) { Check(rs == 232 && r0[216] == 0x3C && r0[231] == 0x4D, "BulletItem 240->232 tail preserved"); }
                 if (bIdx == 35) { Check(rs == 180 && r0[156] == 0x12 && r0[160] == 255 && r0[161] == 42 && r0[172] == 0x77, "NPCLinkItem 212->180 clamped"); }
                 if (bIdx == 43) Check(rs == 240, "UnitBullet 252->240");
@@ -684,10 +691,117 @@ static void RunItemFormat455Tests() {
               "93-sec Mount name overrides fallback");
     }
 
-    std::cout << "PASS ItemFormat455Tests: Item.edf 4.55->4.15, NDItem 91/93, Big5/OOB fallback, ItemCombine 128->124, MountItem Jet Ski proxy\n";
+    std::cout << "PASS ItemFormat455Tests: Item.edf 4.55->4.15, Grade 11 preservation, NDItem 91/93, Big5/OOB fallback, ItemCombine 128->124, MountItem Jet Ski proxy\n";
+}
+
+static void RunGradeVisualsTests() {
+    using GV = Mods::GradeVisuals;
+    static_assert(GV::kMaxDisplayGrade == 11, "kMaxDisplayGrade must be 11");
+    static_assert(GV::kGradeCount == 12, "kGradeCount must be 12");
+    static_assert(GV::kGradeInfernal == 10, "kGradeInfernal must be 10");
+    static_assert(GV::kGradeMythic == 11, "kGradeMythic must be 11");
+
+    const D3DCOLOR expected[GV::kGradeCount] = {
+        0xFFC8D9FF, // 0
+        0xFFFFFF80, // 1
+        0xFFBD91FF, // 2
+        0xFFFC9D07, // 3
+        0xFF0099FF, // 4
+        0xFFFFCCFF, // 5
+        0xFF9AF0FC, // 6
+        0xFF66FF66, // 7
+        0xFF66FF66, // 8
+        0xFFECD0A6, // 9
+        0xFFFF2400, // 10 - Blood-Hellfire Crimson
+        0xFF2E6BFF  // 11 - Deep Abyssal Electric Cobalt
+    };
+
+    for (BYTE g = 0; g < GV::kGradeCount; ++g) {
+        Check(GV::GetGradeColor(g) == expected[g], "GradeVisuals::GetGradeColor exact ARGB 0..11");
+    }
+
+    // Out-of-range grades (12, 18 legacy Card/Test items, 255) fall back cleanly to Grade 0.
+    for (BYTE invalid : {BYTE(12), BYTE(18), BYTE(127), BYTE(255)}) {
+        Check(GV::GetGradeColor(invalid) == expected[0], "Out-of-range grade falls back to Grade 0");
+        Check(!GV::IsValidDisplayGrade(invalid), "Out-of-range grade is not a valid display grade");
+        Check(!GV::HasShimmerBorder(invalid), "Out-of-range grade does not shimmer");
+    }
+
+    // IsValidDisplayGrade: strictly 1..11.
+    Check(!GV::IsValidDisplayGrade(0), "Grade 0 is not a graded display border");
+    for (BYTE g = 1; g <= GV::kMaxDisplayGrade; ++g) {
+        Check(GV::IsValidDisplayGrade(g), "Grades 1..11 are valid display grades");
+    }
+
+    // HasShimmerBorder: strictly 10 and 11.
+    for (BYTE g = 0; g < GV::kGradeCount; ++g) {
+        const bool expectedShimmer = (g == 10 || g == 11);
+        Check(GV::HasShimmerBorder(g) == expectedShimmer, "HasShimmerBorder strictly true for Grades 10 and 11");
+    }
+
+    // Helper verifying a 3-stop shimmer color stays within [min(trough,mid,peak), max(trough,mid,peak)] per RGB channel with alpha == 0xFF.
+    auto checkChannelBounds3 = [](D3DCOLOR col, D3DCOLOR c0, D3DCOLOR c1, D3DCOLOR c2, const char* msg) {
+        const BYTE a = static_cast<BYTE>((col >> 24) & 0xFFu);
+        const BYTE r = static_cast<BYTE>((col >> 16) & 0xFFu);
+        const BYTE g = static_cast<BYTE>((col >> 8) & 0xFFu);
+        const BYTE b = static_cast<BYTE>(col & 0xFFu);
+        const BYTE rMin = (std::min)((std::min)(static_cast<BYTE>((c0 >> 16) & 0xFFu), static_cast<BYTE>((c1 >> 16) & 0xFFu)), static_cast<BYTE>((c2 >> 16) & 0xFFu));
+        const BYTE rMax = (std::max)((std::max)(static_cast<BYTE>((c0 >> 16) & 0xFFu), static_cast<BYTE>((c1 >> 16) & 0xFFu)), static_cast<BYTE>((c2 >> 16) & 0xFFu));
+        const BYTE gMin = (std::min)((std::min)(static_cast<BYTE>((c0 >> 8) & 0xFFu), static_cast<BYTE>((c1 >> 8) & 0xFFu)), static_cast<BYTE>((c2 >> 8) & 0xFFu));
+        const BYTE gMax = (std::max)((std::max)(static_cast<BYTE>((c0 >> 8) & 0xFFu), static_cast<BYTE>((c1 >> 8) & 0xFFu)), static_cast<BYTE>((c2 >> 8) & 0xFFu));
+        const BYTE bMin = (std::min)((std::min)(static_cast<BYTE>(c0 & 0xFFu), static_cast<BYTE>(c1 & 0xFFu)), static_cast<BYTE>(c2 & 0xFFu));
+        const BYTE bMax = (std::max)((std::max)(static_cast<BYTE>(c0 & 0xFFu), static_cast<BYTE>(c1 & 0xFFu)), static_cast<BYTE>(c2 & 0xFFu));
+        Check(a == 0xFF && r >= rMin && r <= rMax && g >= gMin && g <= gMax && b >= bMin && b <= bMax, msg);
+    };
+
+    // Grade 10 (Infernal Dragonborn): 3-stop dual opposing comets, period = 1500 ms.
+    Check(GV::EvaluateShimmerColor(10, 0, 0.0f) == GV::kShimmerInfernalPeak, "Grade 10 comet hits peak at t=0");
+    Check(GV::EvaluateShimmerColor(10, 375, 0.0f) == GV::kShimmerInfernalTrough, "Grade 10 comet hits dark blood trough at quarter-period");
+    Check(GV::EvaluateShimmerColor(10, 750, 0.0f) == GV::kShimmerInfernalPeak, "Grade 10 opposing comet hits peak at half-period");
+    Check(GV::EvaluateShimmerColor(10, 0, 0.0f) == GV::EvaluateShimmerColor(10, 1500, 0.0f), "Grade 10 exact 1500ms periodicity");
+    for (ULONGLONG t = 0; t <= 1500; t += 30) {
+        const D3DCOLOR c = GV::EvaluateShimmerColor(10, t, 0.0f);
+        checkChannelBounds3(c, GV::kShimmerInfernalTrough, GV::kShimmerInfernalMid, GV::kShimmerInfernalPeak, "Grade 10 shimmer stays in 3-stop RGB bounds");
+        Check(c == GV::EvaluateShimmerColor(10, t + 1500, 0.0f), "Grade 10 shimmer periodic across cycles");
+    }
+
+    // Grade 11 (Absolute Zero [Mythic]): 3-stop dual opposing comets, period = 1350 ms.
+    Check(GV::EvaluateShimmerColor(11, 0, 0.0f) == GV::kShimmerMythicPeak, "Grade 11 comet hits lightning peak at t=0");
+    Check(GV::EvaluateShimmerColor(11, 675, 0.0f) == GV::kShimmerMythicPeak, "Grade 11 opposing comet hits lightning peak at half-period");
+    Check(GV::EvaluateShimmerColor(11, 0, GV::kHalfPi) == GV::kShimmerMythicTrough, "Grade 11 perpendicular phase hits abyssal navy trough");
+    Check(GV::EvaluateShimmerColor(11, 0, 0.0f) == GV::EvaluateShimmerColor(11, 1350, 0.0f), "Grade 11 exact 1350ms periodicity");
+    for (ULONGLONG t = 0; t <= 1350; t += 27) {
+        const D3DCOLOR c = GV::EvaluateShimmerColor(11, t, 0.0f);
+        checkChannelBounds3(c, GV::kShimmerMythicTrough, GV::kShimmerMythicMid, GV::kShimmerMythicPeak, "Grade 11 shimmer stays in 3-stop RGB bounds");
+        Check(c == GV::EvaluateShimmerColor(11, t + 1350, 0.0f), "Grade 11 shimmer periodic across cycles");
+    }
+
+    // EvaluateShimmerCorners & EvaluateShimmerPerimeter8: opposing corners match (2 opposing comets), adjacent corners oppose.
+    {
+        D3DCOLOR tl = 0, tr = 0, br = 0, bl = 0;
+        GV::EvaluateShimmerCorners(10, 0, tl, tr, br, bl);
+        Check(tl == GV::kShimmerInfernalPeak && br == GV::kShimmerInfernalPeak, "Grade 10 opposing TL/BR comets peak together at t=0");
+        Check(tr == GV::kShimmerInfernalTrough && bl == GV::kShimmerInfernalTrough, "Grade 10 opposing TR/BL plunge to dark blood trough at t=0");
+
+        GV::EvaluateShimmerCorners(11, 0, tl, tr, br, bl);
+        Check(tl == GV::kShimmerMythicPeak && br == GV::kShimmerMythicPeak, "Grade 11 opposing TL/BR comets peak together at t=0");
+        Check(tr == GV::kShimmerMythicTrough && bl == GV::kShimmerMythicTrough, "Grade 11 opposing TR/BL plunge to abyssal navy trough at t=0");
+
+        D3DCOLOR pts[8]{};
+        GV::EvaluateShimmerPerimeter8(11, 120, pts);
+        Check(pts[0] == pts[4] && pts[1] == pts[5] && pts[2] == pts[6] && pts[3] == pts[7],
+              "8-point perimeter has exact dual opposing comet symmetry");
+
+        // Non-shimmer grades return uniform static grade color across all 4 corners.
+        GV::EvaluateShimmerCorners(4, 500, tl, tr, br, bl);
+        Check(tl == expected[4] && tr == expected[4] && br == expected[4] && bl == expected[4], "Non-shimmer corners stay static");
+    }
+
+    std::cout << "PASS GradeVisualsTests: palette 0..11, fallback >=12, display/shimmer guards, 3-stop dual-comet bounds & periodicity\n";
 }
 int main(int argc,char**argv) {
  try {
+    RunGradeVisualsTests();
     RunItemFormat455Tests();
     {
       using namespace UI::ChatCopy;
@@ -2181,8 +2295,10 @@ int main(int argc,char**argv) {
             "In-frustum <35m actor guaranteed visible even at high rendered count in MassWar");
       Check(!gov.ShouldRenderActorAtDistance(false, false, true, 100.0f * 100.0f, 1, 300),
             "Off-screen non-priority actor culled");
-      Check(!gov.ShouldRenderActorAtDistance(false, true, true, 800.0f * 800.0f, 1, 300),
-            "Far >75m actor shed in MassWar");
+      Check(gov.ShouldRenderActorAtDistance(false, true, true, 800.0f * 800.0f, 1, 300),
+            "Zero-Visual-Sacrifice keeps far in-frustum actor visible below 600 cap");
+      Check(!gov.ShouldRenderActorAtDistance(false, true, true, 800.0f * 800.0f, 600, 300),
+            "Non-priority actor shed once 600 in-frustum cap reached");
       Check(gov.ShouldRenderPlayerFullDetail(240.0f * 240.0f), "<25m player stays full detail in MassWar");
       Check(gov.ShouldSpawnSkillParticle(1000.0f * 1000.0f, true), "Self/target skill particle always allowed");
       for (int i = 0; i < 40; ++i) gov.OnFrameEnd(6.0f);

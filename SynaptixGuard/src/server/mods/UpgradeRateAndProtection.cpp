@@ -18,8 +18,10 @@ typedef void(__fastcall *tOrig)(void *, void *, void *, void *, unsigned char,
                                 void *);
 static tOrig g_Orig = nullptr;
 static bool gHooked = false;
+static bool gGetItemGradeHooked = false;
 
-static float gS[11][7], gD[11][7], gU[11][7];
+static float gS[kUpgradeGradeCount][7], gD[kUpgradeGradeCount][7],
+    gU[kUpgradeGradeCount][7];
 static bool gReady = false;
 
 // Protection config (read from Lua)
@@ -54,6 +56,29 @@ static FSM fSM = 0;
 static FBS fBS = 0;
 static FGS fGS = 0;
 static FGG fGG = 0;
+static FGG g_OrigGetItemGrade = nullptr;
+static thread_local int t_nativeUpgradeDepth = 0;
+
+struct NativeUpgradeGradeGuard {
+  NativeUpgradeGradeGuard() { ++t_nativeUpgradeDepth; }
+  ~NativeUpgradeGradeGuard() { --t_nativeUpgradeDepth; }
+};
+
+static char __fastcall hkGetItemGrade(int tc, int wi) {
+  char g = g_OrigGetItemGrade ? g_OrigGetItemGrade(tc, wi) : 0;
+  if (t_nativeUpgradeDepth > 0) {
+    return ClampNativeUpgradeGrade(g);
+  }
+  return g;
+}
+
+static void CallOriginalUpgradeSafe(void *pP, void *pT, void *pTo, void *pU,
+                                    unsigned char jN, void *pJ) {
+  if (!g_Orig)
+    return;
+  NativeUpgradeGradeGuard guard;
+  g_Orig(pP, pT, pTo, pU, jN, pJ);
+}
 static FGL fGL = 0;
 static tGITC fGITC = 0;
 static tGRBH fGRBH = 0;
@@ -120,7 +145,7 @@ static void LC() {
   gPrtU = false;
   if (!L_Main)
     return;
-  for (int g = 0; g < 11; g++)
+  for (int g = 0; g < kUpgradeGradeCount; g++)
     for (int l = 0; l < 7; l++)
       gS[g][l] = gD[g][l] = gU[g][l] = -1.0f;
   lua_getglobal(L_Main, "System_Mod_UpgradeRateAndProtection");
@@ -141,7 +166,7 @@ static void LC() {
   lua_pop(L_Main, 1);
   lua_getfield(L_Main, -1, "Grades");
   if (lua_istable(L_Main, -1)) {
-    for (int g = 0; g < 11; g++) {
+    for (int g = 0; g < kUpgradeGradeCount; g++) {
       lua_pushinteger(L_Main, g);
       lua_gettable(L_Main, -2);
       if (lua_istable(L_Main, -1)) {
@@ -223,7 +248,7 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   Resolve();
   LC();
   if (!gReady) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
@@ -231,26 +256,26 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   unsigned short si = *(unsigned short *)((uintptr_t)pU + 1);
 
   if (sc > 1) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
   int maxSlots = (sc == 0) ? 100 : 16;
   if (si >= maxSlots) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
   void **sb = (void **)((uintptr_t)pP + 0x4CF0);
   void *lst = sb[sc];
   if (!lst) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
   void *item = fGS(lst, si);
   if (!item) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
@@ -259,10 +284,11 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   unsigned int lv = *(unsigned int *)((uintptr_t)item + 0x0D);
   unsigned char sdx = *(unsigned char *)((uintptr_t)item + 0x31);
 
-  int gr = fGG(tc, wi);
+  int gr = g_OrigGetItemGrade ? g_OrigGetItemGrade(tc, wi)
+                              : (fGG ? fGG(tc, wi) : 0);
   unsigned char ul = fGL(lv);
   if (!pTo || !pT || ul >= 7 || jN > 4) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
 
@@ -270,22 +296,22 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
   unsigned short ts = *(unsigned short *)((uintptr_t)pT + 1);
   void *talik = fGS(inv, ts);
   if (!talik) {
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     return;
   }
   for (unsigned char i = 0; i < jN; i++) {
     if (!pJ) {
-      g_Orig(pP, pT, pTo, pU, jN, pJ);
+      CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
       return;
     }
     unsigned short js = *(unsigned short *)((uintptr_t)pJ + i * 4 + 1);
     if (!fGS(inv, js)) {
-      g_Orig(pP, pT, pTo, pU, jN, pJ);
+      CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
       return;
     }
   }
 
-  int g = (gr < 0) ? 0 : (gr >= 11) ? 10 : gr;
+  int g = ClampUpgradeTableGrade(gr);
   int l = (int)ul;
 
   float sp = gS[g][l];
@@ -299,11 +325,11 @@ static void __fastcall Detour(void *pP, void *pT, void *pTo, void *pU,
     up = 0.0f;
 
   if ((rand() % 100) < (int)sp) {
-    // SUCCESS: cheat flag → call original
+    // SUCCESS: cheat flag → call original under native grade clamp guard
     unsigned char *pch = (unsigned char *)((uintptr_t)pP + 0xB8F0);
     unsigned char old = *pch;
     *pch = 1;
-    g_Orig(pP, pT, pTo, pU, jN, pJ);
+    CallOriginalUpgradeSafe(pP, pT, pTo, pU, jN, pJ);
     *pch = old;
   } else {
     // FAILURE: consume talik + jewels, then handle destroy/downgrade
@@ -353,12 +379,22 @@ void Install() {
   uintptr_t b = (uintptr_t)GetModuleHandle(NULL);
   if (!b)
     return;
+  if (!gGetItemGradeHooked) {
+    if (MH_CreateHook((void *)(b + 0x19400), &hkGetItemGrade,
+                      (void **)&g_OrigGetItemGrade) == MH_OK) {
+      MH_EnableHook((void *)(b + 0x19400));
+      gGetItemGradeHooked = true;
+    } else {
+      printf("[UpgradeRateAndProtection] GetItemGrade Hook FAILED\n");
+    }
+  }
   if (MH_CreateHook((void *)(b + 0x7BA10), &Detour, (void **)&g_Orig) ==
       MH_OK) {
     MH_EnableHook((void *)(b + 0x7BA10));
     gHooked = true;
-  } else
+  } else {
     printf("[UpgradeRateAndProtection] Hook FAILED\n");
+  }
 }
 
 } // namespace UpgradeRateAndProtection
