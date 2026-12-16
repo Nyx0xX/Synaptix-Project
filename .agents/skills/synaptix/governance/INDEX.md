@@ -12,3 +12,4 @@
 | [release-and-deploy-guardrails.md](./release-and-deploy-guardrails.md) | Deploying to `RFO_AoP_415/`, handling `DataTable/*`, or touching live servers | ~38 lines |
 | [google-drive-map.md](./google-drive-map.md) | Locating shared external reference folders on Google Drive | ~28 lines |
 | [audit-and-drift-workflow.md](./audit-and-drift-workflow.md) | Working with `Docs/Audit_*` reports or handling documentation drift | ~34 lines |
+| [ui-craft/INDEX.md](./ui-craft/INDEX.md) | Designing or polishing any UI/UX — anti-AI-slop rules, iconic spinning crest/emblems, desktop ergonomics, and versioned brand themes | ~10 lines |

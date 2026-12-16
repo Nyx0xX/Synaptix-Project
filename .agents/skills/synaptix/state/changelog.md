@@ -8,6 +8,11 @@ source_paths: []
 
 # Skill Changelog
 
+## `2026-12-16` — Add Modular UI Craft Standard & Versioned Theme Registry (`f55aed9`)
+
+- Added progressive-disclosure `governance/ui-craft/` hierarchy (9 files, zero-login): `INDEX.md`, `core-craft-and-anti-slop.md`, `desktop-and-tool-ergonomics.md` (incl. `egui 0.37` `Layout::right_to_left` modal pitfall from `f55aed9` & Svelte 5 `$state` proxy trap), `brand-emblems.md` (canonical spinning 4-point **Ether Crest** sigil & **Synaptix Hex Seal** across Launcher/Lobby/Website/Panel), and `themes/{INDEX,v1-ether-of-heaven,v2-cauldron-of-ash,synaptix-tools,new-theme-template}.md` grounded in live hex/font tokens (`themes.ts`, `tokens.css`, `theme.json`, `theme.rs`, `app.css`).
+- Wired `governance/ui-craft/INDEX.md` into `governance/INDEX.md`, `SKILL.md`, and added a 1-line conditional UI pointer in the 4 UI-owning `.agents/rules/synaptix-{website,auth-launcher,studio,licensing}.md` glob rules (keeping `always_on` untouched).
+
 ## `2026-12-16` — Merge Phase 2B (`SynaptixGuard` Server Licensing & `SynaptixMaster.dat` Retirement, `baa35e1`)
 
 - Merged Track 1 Phase 2B into `domains/synaptix-guard/server/{rust-engine/synaptix-engine-ffi,zoneserver/boot-and-core,zoneserver/lua-and-modsync}.md`, `contracts/guard-rebuild/control-plane-wire.md`, and marked `SynaptixGuard` **DONE** + `SynaptixMaster.dat` **RETIRED** in `contracts/licensing/product-integration-matrix.md` (`29` C-ABI symbols with C/C++ compile-time layout assertions, post-`DllMain` `LicenseManager` + lock-free detach teardown, `ModSyncServer` `701`/`300..1200` gating with 0 client HTTP calls).

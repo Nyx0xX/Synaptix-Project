@@ -30,7 +30,7 @@ description: >-
 
 | Path | Open when you need... | Approx. |
 |---|---|---|
-| [governance/INDEX.md](./governance/INDEX.md) | Language, Git identity, ownership, `.gitignore`/secrets, source-of-truth, deploy guardrails, Drive links, or audit workflow | ~14 lines |
+| [governance/INDEX.md](./governance/INDEX.md) | Language, Git identity, ownership, `.gitignore`/secrets, source-of-truth, deploy guardrails, Drive links, audit workflow, or UI craft/brand themes | ~15 lines |
 | [maintenance/INDEX.md](./maintenance/INDEX.md) | Leaf metadata schema, line budgets, `SKILL DELTA` rules, staleness detection, or Master merge loop | ~12 lines |
 | [contracts/INDEX.md](./contracts/INDEX.md) | Cross-team interfaces: Licensing v1, Guard/Rebuild, Guard/Launcher, Auth/Launcher, Auth/Website, Studio EDF, ports, icons | ~14 lines |
 | [domains/INDEX.md](./domains/INDEX.md) | Subsystem maps, build/test commands, invariants, and NO-GOs for one of the 6 dev tracks | ~12 lines |
