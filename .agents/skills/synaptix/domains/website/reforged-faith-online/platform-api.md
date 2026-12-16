@@ -1,20 +1,22 @@
 ---
 owner: website
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: baa35e1
 last_verified_date: 2026-12-16
 source_paths:
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/package.json
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/app.ts
+  - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/index.ts
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/configuration/environment.ts
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/database/sqliteConnection.ts
+  - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/security/synaptixLicense.ts
 ---
 
 # `platform-api` Backend (`@reforged-faith/platform-api`)
 
 - Stack: Express `^4.21.2`, TypeScript `^5.7.2` (ESM), `dotenv`, `helmet`, `cors`, `jsonwebtoken`, `zod`, `mssql`, built-in `node:sqlite` (`DatabaseSync`: `WAL`, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`), `tsx`.
 - Default listen: `PORT=4150` (`index.ts`, wildcard bind; no `HOST` env). No `express.static` — serve `web-platform/dist` behind a reverse proxy forwarding `/api` → `127.0.0.1:4150`.
-- Tests: **8** backend test suites under `services/platform-api/src/tests/*.test.ts` (executed from compiled `dist/tests/*.test.js`).
+- Tests: **9** backend test suites (`74` tests total, incl. `synaptixLicense.test.ts`) under `services/platform-api/src/tests/*.test.ts` (executed from compiled `dist/tests/*.test.js`).
 
 ## Data, Env Loading & Single-Instance State
 

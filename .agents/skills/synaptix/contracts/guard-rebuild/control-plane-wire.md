@@ -1,7 +1,7 @@
 ---
 owner: synaptix-guard
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: baa35e1
 last_verified_date: 2026-12-16
 source_paths:
   - SynaptixGuard/src/shared/protocol/Protocol.h
@@ -20,9 +20,9 @@ source_paths:
 
 ## Opcodes (`Opcodes.h`) & Session Quirks (`CTR-009`)
 
-- Auth/session: `100..102` Auth, `103` `SessionAuthRequest` (64B zero-padded token; server currently stubs `{"User_Native", 0, 0, false, false}` keyed by `remoteIP_`), `104` `SessionAuthSuccess` (**44B wire total** = `8B` hdr `length=36` + `36B` body: `char[32]` accountID + `int32` grade).
+- Auth/session: `100..102` Auth (`100 -> 101 AuthSuccess` preserved even when unlicensed so clients fetch filtered `701`), `103` `SessionAuthRequest` (64B zero-padded token; server currently stubs `{"User_Native", 0, 0, false, false}` keyed by `remoteIP_`), `104` `SessionAuthSuccess` (**44B wire total** = `8B` hdr `length=36` + `36B` body: `char[32]` accountID + `int32` grade).
 - `200` `Heartbeat` — **no server handler** in `ModSyncServer.cpp`.
-- Features (`300..1201`, no auth enforcement): Credits `300/301`, Strings `400/401`, MapCount `500/501`, AnimusRank `600/601`, ClientConfig `700/701`, HideLootName `800/801`, DiscordRpc `900/901`, CameraConfig `1000/1001`, MaxStackConfig `1100/1101`, UIConfig `1200/1201` (MUST use one-shot `SessionRole::UIContent` socket).
+- Features (`300..1201`, no session-auth enforcement; license-gated via `products.guard_server.allowed_mods`): Credits `300/301`, Strings `400/401`, MapCount `500/501`, AnimusRank `600/601`, ClientConfig `700/701` (filters disallowed mods & omits `@UIConfig/1`), HideLootName `800/801`, DiscordRpc `900/901`, CameraConfig `1000/1001`, MaxStackConfig `1100/1101`, UIConfig `1200/1201` (MUST use one-shot `SessionRole::UIContent` socket). Disallowed feature opcodes return framing-compliant empty (`length=0`) replies with zero wire-format changes.
 
 ## Native Game Extension, Struct Sizes & Track 5 Status (`CTR-011`)
 

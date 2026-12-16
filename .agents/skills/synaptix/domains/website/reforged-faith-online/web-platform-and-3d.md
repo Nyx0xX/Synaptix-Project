@@ -17,7 +17,7 @@ source_paths:
 - `src/` layout: `configuration/`, `contexts/`, `engine-3d/`, `portals/`, `shared-interface/`, `App.tsx`, `ether-shell.css`, `index.css`, `main.tsx`.
 - Routes: `/atlas` routes directly to `WorldAtlasPage` alongside `/world` (`App.tsx:390-392`).
 - Dev/preview server: Vite binds `host: true`, port `5173`, proxying `/api` → `http://127.0.0.1:4150` (`vite.config.ts`). Production serves static `dist/` behind a reverse proxy.
-- Tests: **0** frontend test suites currently (all 8 test suites live in `platform-api`).
+- Tests: **0** frontend test suites currently (all 9 test suites live in `platform-api`).
 
 ## 3D `.glb`, 4K PBR Pipeline & WebGL NO-GOs
 

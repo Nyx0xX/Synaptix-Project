@@ -8,6 +8,18 @@ source_paths: []
 
 # Skill Changelog
 
+## `2026-12-16` — Merge Phase 2B (`SynaptixGuard` Server Licensing & `SynaptixMaster.dat` Retirement, `baa35e1`)
+
+- Merged Track 1 Phase 2B into `domains/synaptix-guard/server/{rust-engine/synaptix-engine-ffi,zoneserver/boot-and-core,zoneserver/lua-and-modsync}.md`, `contracts/guard-rebuild/control-plane-wire.md`, and marked `SynaptixGuard` **DONE** + `SynaptixMaster.dat` **RETIRED** in `contracts/licensing/product-integration-matrix.md` (`29` C-ABI symbols with C/C++ compile-time layout assertions, post-`DllMain` `LicenseManager` + lock-free detach teardown, `ModSyncServer` `701`/`300..1200` gating with 0 client HTTP calls).
+
+## `2026-12-16` — Merge Phase 2A (`SynaptixAuthServer` & Panel Licensing, `baa35e1`)
+
+- Merged Track 2 Phase 2A into `domains/auth-launcher/{auth-server/crates-and-storage,auth-server/panel-and-discord-bot,invariants/authserver-security}.md` and marked `SynaptixAuthServer` **DONE** in `contracts/licensing/product-integration-matrix.md` (startup + 6h VPS HWID check, 72h cache, `clamp_zone_max_users_with_cap` `<= min(2532, license.max_users)`, TCP `login_ret=4` / HTTP `503 license.inactive` blocking, admin `GET /api/v1/license/status`, Panel 14-day expiry banner).
+
+## `2026-12-16` — Merge Phase 2C (`SynaptixWebsite` Startup License Gate, `baa35e1`)
+
+- Merged Track 3 Phase 2C into `domains/website/reforged-faith-online/{platform-api,environment-and-security,web-platform-and-3d}.md` and marked `SynaptixWebsite` **DONE** in `contracts/licensing/product-integration-matrix.md` (zero-dep Node.js v22+ Ed25519 startup gate in `services/platform-api/src/security/synaptixLicense.ts`, `9/9` backend suites / `74` tests, fail-closed on prod / `RF_ALLOW_LIVE_WRITES` / non-empty `SYNAPTIX_CUSTOMER_ID`).
+
 ## `2026-12-16` — Merge Phase 1A (`SynaptixStudio`) & Phase 1B (`SynaptixLauncher` `i686`) Licensing Deltas (`af4ae26`)
 
 - Merged Track 4 Phase 1A into `domains/studio/{workspace-crates,build-and-tests,invariants-and-nogos}.md`: `nyx-dev.my.id` removed, `synaptix-license-core` (`features = ["hwid", "fetch"]`) + 72h signed cache (`%APPDATA%\SynaptixStudio\license\`) + 1-click Copy HWID UI wired, and legacy `core_tests.rs` host-HWID/dev-code caveats resolved.
