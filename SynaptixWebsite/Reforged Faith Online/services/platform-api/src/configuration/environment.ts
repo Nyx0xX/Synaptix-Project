@@ -44,6 +44,16 @@ const EnvironmentSchema = z.object({
   RF_ALLOW_LIVE_WRITES: booleanFromString.default(false),
   SYNAPTIX_AUTH_API_URL: z.string().default('http://127.0.0.1:28080'),
   SYNAPTIX_AUTH_API_TOKEN: z.string().default(''),
+  SYNAPTIX_CUSTOMER_ID: z.string().trim().default(''),
+  SYNAPTIX_LICENSE_CACHE_DIR: z
+    .string()
+    .default('')
+    .transform(
+      (value) =>
+        value.trim() ||
+        path.join(SERVICE_ROOT, 'data', 'storage', 'license-cache'),
+    ),
+  SYNAPTIX_LICENSE_BASE_URL: z.string().trim().default(''),
   DISCORD_BRIDGE_URL: z.string().default('http://127.0.0.1:28085'),
   DISCORD_BRIDGE_TOKEN: z.string().default(''),
   JWT_SECRET: z.string().min(16).default(DEFAULT_DEV_JWT_SECRET),
