@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/synaptix-license-core",
+    "crates/synaptix-license-cli",
+]
+exclude = [
+    "apps/license-manager/src-tauri",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "UNLICENSED"
+publish = false

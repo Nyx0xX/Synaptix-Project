@@ -1,0 +1,7 @@
+target/
+apps/license-manager/node_modules/
+apps/license-manager/dist/
+apps/license-manager/src-tauri/target/
+apps/license-manager/src-tauri/gen/
+*.key
+vault.json
