@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   AdminIpBlockEntry,
   AdminWorldAnnounceResult,
@@ -62,15 +62,18 @@ export function StaffSecurityBroadcastSection({
   const [realOnline, setRealOnline] = useState(0);
   const [displayedOnline, setDisplayedOnline] = useState(0);
   const [savingPopConfig, setSavingPopConfig] = useState(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    const controller = new AbortController();
     let active = true;
     void apiClient
       .get<{
         config: PopulationDisplayConfig;
         realOnline: number;
         displayedOnline: number;
-      }>('/administration/settings/population-display')
+      }>('/administration/settings/population-display', { signal: controller.signal })
       .then((res) => {
         if (!active || !res?.config) return;
         setPopConfig(res.config);
@@ -80,6 +83,8 @@ export function StaffSecurityBroadcastSection({
       .catch(() => undefined);
     return () => {
       active = false;
+      mountedRef.current = false;
+      controller.abort();
     };
   }, []);
 
@@ -94,6 +99,7 @@ export function StaffSecurityBroadcastSection({
         displayedOnline: number;
         auditId: string;
       }>('/administration/settings/population-display', popConfig);
+      if (!mountedRef.current) return;
       setPopConfig(res.config);
       setRealOnline(res.realOnline);
       setDisplayedOnline(res.displayedOnline);
@@ -102,13 +108,14 @@ export function StaffSecurityBroadcastSection({
         text: `Novus Pulse display updated (${res.displayedOnline.toLocaleString()} displayed from ${res.realOnline} real). Audit ${res.auditId}.`,
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg =
         err instanceof ApiClientError
           ? err.message
           : 'Unable to save population display settings.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setSavingPopConfig(false);
+      if (mountedRef.current) setSavingPopConfig(false);
     }
   };
 

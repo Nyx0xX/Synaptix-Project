@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RACE_TO_FACTION,
   type FactionName,
@@ -10,6 +10,8 @@ import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.j
 import { useLiveStream } from '../../configuration/useLiveStream.js';
 
 type LeaderboardCategory = 'level' | 'pvp' | 'cpt' | 'guild' | 'patriarch';
+
+const LEADERBOARD_STREAM_EVENTS = ['archons', 'leaderboards'] as const;
 
 const CATEGORIES: { id: LeaderboardCategory; label: string }[] = [
   { id: 'level', label: 'Level' },
@@ -49,8 +51,17 @@ export function LeaderboardsPage(): React.ReactElement {
   );
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
     const hit = getCachedQuery<LeaderboardEntry[]>(cacheKey);
     if (hit) {
@@ -61,7 +72,7 @@ export function LeaderboardsPage(): React.ReactElement {
     }
 
     apiClient
-      .get<LeaderboardEntry[]>(cacheKey)
+      .get<LeaderboardEntry[]>(cacheKey, { signal: controller.signal })
       .then((data) => {
         if (mounted) {
           const list = Array.isArray(data) ? data : [];
@@ -73,34 +84,47 @@ export function LeaderboardsPage(): React.ReactElement {
           setError(null);
         }
       })
-      .catch((err: Error) => {
-        if (mounted) setError(err.message || 'Unable to load rankings.');
+      .catch((err: unknown) => {
+        if (!mounted || controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Unable to load rankings.');
       })
       .finally(() => {
         if (mounted) setLoading(false);
       });
 
-    if (category !== 'patriarch' && archons.length === 0) {
-      void apiClient
-        .get<LeaderboardEntry[]>('/public/leaderboards/patriarch')
-        .then((data) => {
-          if (mounted && Array.isArray(data)) {
-            setArchons(data);
-            setCachedQuery('/public/leaderboards/patriarch', data);
-          }
-        })
-        .catch(() => {});
-    }
-
     return () => {
       mounted = false;
+      controller.abort();
     };
-  }, [cacheKey, category, archons.length]);
+  }, [cacheKey, category]);
+
+  useEffect(() => {
+    if (getCachedQuery<LeaderboardEntry[]>('/public/leaderboards/patriarch')?.isFresh) {
+      return;
+    }
+    const controller = new AbortController();
+    let mounted = true;
+    void apiClient
+      .get<LeaderboardEntry[]>('/public/leaderboards/patriarch', { signal: controller.signal })
+      .then((data) => {
+        if (mounted && Array.isArray(data)) {
+          setArchons(data);
+          setCachedQuery('/public/leaderboards/patriarch', data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, []);
 
   const streamMode = useLiveStream({
     url: '/api/v1/public/stream',
-    eventNames: ['archons', 'leaderboards'],
+    eventNames: LEADERBOARD_STREAM_EVENTS,
     onEvent: (eventName, event) => {
+      if (!mountedRef.current) return;
       if (eventName === 'archons') {
         const list = parseSseEntries(event.data);
         if (list) {
@@ -121,6 +145,7 @@ export function LeaderboardsPage(): React.ReactElement {
     onPoll: async () => {
       try {
         const data = await apiClient.get<LeaderboardEntry[]>(cacheKey);
+        if (!mountedRef.current) return;
         const list = Array.isArray(data) ? data : [];
         setEntries(list);
         setCachedQuery(cacheKey, list);

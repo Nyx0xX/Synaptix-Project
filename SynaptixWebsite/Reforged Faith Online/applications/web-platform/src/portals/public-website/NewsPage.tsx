@@ -80,21 +80,33 @@ async function fetchPublicNewsPage(params: {
     signal: params.signal,
   });
 
-  const payload = (await response.json()) as {
+  let payload: {
     success?: boolean;
     data?: NewsArticle[];
     meta?: Partial<NewsPaginationMeta>;
     error?: { message?: string };
-  };
-
-  if (!response.ok || payload.success === false) {
-    throw new Error(payload.error?.message || `Unable to load dispatches (HTTP ${response.status}).`);
+  } | null = null;
+  try {
+    payload = (await response.json()) as {
+      success?: boolean;
+      data?: NewsArticle[];
+      meta?: Partial<NewsPaginationMeta>;
+      error?: { message?: string };
+    };
+  } catch {
+    payload = null;
   }
 
-  const data = Array.isArray(payload.data) ? payload.data : [];
-  const total = typeof payload.meta?.total === 'number' ? payload.meta.total : data.length;
+  if (!response.ok || payload?.success === false) {
+    throw new Error(
+      payload?.error?.message || `Unable to load dispatches (HTTP ${response.status}).`
+    );
+  }
+
+  const data = Array.isArray(payload?.data) ? payload.data : [];
+  const total = typeof payload?.meta?.total === 'number' ? payload.meta.total : data.length;
   const totalPages =
-    typeof payload.meta?.totalPages === 'number'
+    typeof payload?.meta?.totalPages === 'number'
       ? Math.max(1, payload.meta.totalPages)
       : Math.max(1, Math.ceil(total / params.limit));
 
@@ -102,16 +114,16 @@ async function fetchPublicNewsPage(params: {
     data,
     meta: {
       total,
-      page: typeof payload.meta?.page === 'number' ? payload.meta.page : params.page,
-      limit: typeof payload.meta?.limit === 'number' ? payload.meta.limit : params.limit,
+      page: typeof payload?.meta?.page === 'number' ? payload.meta.page : params.page,
+      limit: typeof payload?.meta?.limit === 'number' ? payload.meta.limit : params.limit,
       totalPages,
       hasMore:
-        typeof payload.meta?.hasMore === 'boolean'
+        typeof payload?.meta?.hasMore === 'boolean'
           ? payload.meta.hasMore
           : params.page < totalPages,
       categoryCounts: {
         ...EMPTY_COUNTS,
-        ...(payload.meta?.categoryCounts ?? {}),
+        ...(payload?.meta?.categoryCounts ?? {}),
       },
     },
   };
@@ -299,6 +311,14 @@ export function NewsPage(): React.ReactElement {
           <h3>Unable to reach the Novus dispatch archive.</h3>
           <p>{error}</p>
         </div>
+      ) : loading && articles.length === 0 ? (
+        <div className="news-empty" style={{ minHeight: '360px', display: 'grid', placeContent: 'center' }}>
+          <span className="eyebrow" style={{ color: 'var(--cora-gold)' }}>
+            Novus Dispatch Archive
+          </span>
+          <h3>Synchronizing dispatches...</h3>
+          <p>Retrieving latest realm chronicles and patch notes.</p>
+        </div>
       ) : !loading && articles.length === 0 ? (
         <div className="news-empty">
           <span className="eyebrow">Archive search</span>
@@ -330,6 +350,17 @@ export function NewsPage(): React.ReactElement {
                 <img
                   src={featured.coverImageUrl || '/assets/media/ether-panorama.png'}
                   alt={featured.title}
+                  width={1254}
+                  height={884}
+                  fetchPriority="high"
+                  decoding="async"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = '/assets/media/ether-panorama.png';
+                    }
+                  }}
                 />
                 <span>{featured.pinned ? 'Pinned dispatch' : 'Featured dispatch'}</span>
               </button>
@@ -380,8 +411,18 @@ export function NewsPage(): React.ReactElement {
                   >
                     <img
                       loading="lazy"
+                      decoding="async"
+                      width={1254}
+                      height={884}
                       src={entry.coverImageUrl || '/assets/media/ether-panorama.png'}
                       alt={entry.title}
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = '/assets/media/ether-panorama.png';
+                        }
+                      }}
                     />
                   </button>
                   <div className="dispatch-meta">

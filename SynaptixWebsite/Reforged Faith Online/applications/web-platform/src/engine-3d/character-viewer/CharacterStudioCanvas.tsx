@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { isWebGLAvailable } from '../shared/modelConditioning';
 import {
   type ArchetypeCode,
@@ -18,7 +18,7 @@ const ARCHETYPE_FALLBACK_MEDIA: Record<ArchetypeCode, string> = {
  * Interactive 3D Character Viewer for RF Online archetypes with automatic
  * bounding-box framing, faction studio lighting, and Talic Resonance Aura.
  */
-export function CharacterStudioCanvas({
+export const CharacterStudioCanvas = memo(function CharacterStudioCanvas({
   archetype,
   baseAppearance,
   weaponUpgradeTier = 0,
@@ -112,4 +112,4 @@ export function CharacterStudioCanvas({
       aria-label={`Interactive 3D viewer for ${archetype}`}
     />
   );
-}
+});

@@ -73,6 +73,14 @@ export interface PublicWebsiteRoutesProps {
   currentPath: string;
 }
 
+function safeDecodeUriSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function PublicWebsiteRoutes({ currentPath }: PublicWebsiteRoutesProps): React.ReactElement {
   if (currentPath === '/' || currentPath === '') {
     return <HomePage />;
@@ -81,17 +89,17 @@ export function PublicWebsiteRoutes({ currentPath }: PublicWebsiteRoutesProps): 
     return <NewsPage />;
   }
   if (currentPath.startsWith('/news/')) {
-    const slug = decodeURIComponent(currentPath.slice('/news/'.length));
+    const slug = safeDecodeUriSegment(currentPath.slice('/news/'.length));
     return <NewsArticlePage slug={slug} />;
   }
-  if (currentPath === '/world') {
+  if (currentPath === '/world' || currentPath === '/atlas') {
     return <WorldAtlasPage />;
   }
   if (currentPath === '/armory') {
     return <ArmoryProfilePage />;
   }
   if (currentPath.startsWith('/armory/')) {
-    const characterName = decodeURIComponent(currentPath.slice('/armory/'.length));
+    const characterName = safeDecodeUriSegment(currentPath.slice('/armory/'.length));
     return <ArmoryProfilePage characterName={characterName} />;
   }
   if (currentPath === '/guides') {

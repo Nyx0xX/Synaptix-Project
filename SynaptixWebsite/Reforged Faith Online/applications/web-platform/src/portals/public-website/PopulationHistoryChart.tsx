@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import type { PopulationHistoryPoint } from '@reforged-faith/shared-contracts';
 
 export interface PopulationHistoryChartProps {
@@ -74,13 +74,16 @@ function buildAreaPath(
   return `M ${first.x.toFixed(1)} ${baselineY.toFixed(1)} ${lineSegments} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 }
 
-export function PopulationHistoryChart({
+export const PopulationHistoryChart = React.memo(function PopulationHistoryChart({
   points,
   loading = false,
   compact = false,
   onClickCompact,
 }: PopulationHistoryChartProps): React.ReactElement {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const gradientUid = useId().replace(/:/g, '');
+  const compactGradId = `etherPulseCompactGrad-${gradientUid}`;
+  const fullGradId = `novusPopAreaGrad-${gradientUid}`;
 
   const samples = useMemo<NormalizedSample[]>(() => {
     const mapped = points.map((p) => {
@@ -173,16 +176,17 @@ export function PopulationHistoryChart({
           viewBox={`0 0 ${width} ${height}`}
           width="100%"
           height={height}
+          preserveAspectRatio="none"
           aria-hidden="true"
           style={{ display: 'block', overflow: 'visible' }}
         >
           <defs>
-            <linearGradient id="etherPulseCompactGrad" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={compactGradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="rgba(216, 176, 101, 0.28)" />
               <stop offset="100%" stopColor="rgba(216, 176, 101, 0.0)" />
             </linearGradient>
           </defs>
-          {areaPath ? <path d={areaPath} fill="url(#etherPulseCompactGrad)" /> : null}
+          {areaPath ? <path d={areaPath} fill={`url(#${compactGradId})`} /> : null}
           {linePts ? (
             <polyline
               fill="none"
@@ -273,11 +277,21 @@ export function PopulationHistoryChart({
       ? padX + (activeIdx / (samples.length - 1)) * innerW
       : padX + innerW;
 
-  const handleSvgPointerMove = (event: React.MouseEvent<SVGSVGElement>): void => {
+  const handleSvgPointerMove = (event: React.PointerEvent<SVGSVGElement>): void => {
     if (samples.length === 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const relX = ((event.clientX - rect.left) / rect.width) * width;
+    const svg = event.currentTarget;
+    let relX: number;
+    const ctm = svg.getScreenCTM?.();
+    if (ctm && typeof svg.createSVGPoint === 'function') {
+      const pt = svg.createSVGPoint();
+      pt.x = event.clientX;
+      pt.y = event.clientY;
+      relX = pt.matrixTransform(ctm.inverse()).x;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      relX = ((event.clientX - rect.left) / rect.width) * width;
+    }
     const clamped = Math.max(padX, Math.min(width - padX, relX));
     const idx = Math.round(((clamped - padX) / innerW) * Math.max(1, samples.length - 1));
     setHoverIndex(Math.max(0, Math.min(samples.length - 1, idx)));
@@ -370,16 +384,22 @@ export function PopulationHistoryChart({
           <div style={{ width: '100%', overflow: 'hidden' }}>
             <svg
               viewBox={`0 0 ${width} ${height}`}
-              width="100%"
-              height="220"
+              preserveAspectRatio="xMidYMid meet"
               role="img"
               aria-label="Tri-faction online player population history chart"
-              onMouseMove={handleSvgPointerMove}
-              onMouseLeave={() => setHoverIndex(null)}
-              style={{ display: 'block', cursor: 'crosshair' }}
+              onPointerMove={handleSvgPointerMove}
+              onPointerLeave={() => setHoverIndex(null)}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: 'auto',
+                maxHeight: '280px',
+                aspectRatio: `${width} / ${height}`,
+                cursor: 'crosshair',
+              }}
             >
               <defs>
-                <linearGradient id="novusPopAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={fullGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="rgba(216, 176, 101, 0.24)" />
                   <stop offset="100%" stopColor="rgba(216, 176, 101, 0.01)" />
                 </linearGradient>
@@ -411,7 +431,7 @@ export function PopulationHistoryChart({
                 );
               })}
 
-              {totalArea ? <path d={totalArea} fill="url(#novusPopAreaGrad)" /> : null}
+              {totalArea ? <path d={totalArea} fill={`url(#${fullGradId})`} /> : null}
               {totalLine ? (
                 <polyline
                   fill="none"
@@ -483,4 +503,4 @@ export function PopulationHistoryChart({
       )}
     </section>
   );
-}
+});

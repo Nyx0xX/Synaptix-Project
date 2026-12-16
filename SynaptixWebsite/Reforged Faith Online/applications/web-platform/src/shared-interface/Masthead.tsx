@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTheme } from '@reforged-faith/design-system';
 import '../ether-shell.css';
 import { apiClient } from '../configuration/apiClient.js';
 import { isPathActive, navigateTo, ROUTES } from '../configuration/navigation.js';
@@ -12,16 +13,18 @@ export interface MastheadProps {
   onPrefetchStaffPortal?: () => void;
 }
 
-export function Masthead({
+function MastheadComponent({
   currentPath,
   onPrefetchGameCp,
   onPrefetchStaffPortal,
 }: MastheadProps): React.ReactElement {
+  const { theme } = useTheme();
   const { isAuthenticated, isStaff, openAuthModal, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
+  const exploreToggleRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent): void => {
@@ -32,8 +35,12 @@ export function Masthead({
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && (exploreOpen || menuOpen)) {
+        const wasExploreOpen = exploreOpen;
         setExploreOpen(false);
         setMenuOpen(false);
+        if (wasExploreOpen) {
+          exploreToggleRef.current?.focus();
+        }
       }
     };
     document.addEventListener('click', onDocClick);
@@ -44,55 +51,58 @@ export function Masthead({
     };
   }, [exploreOpen, menuOpen]);
 
-  const handleNav = (path: string): void => {
+  const handleNav = useCallback((path: string): void => {
     setMenuOpen(false);
     setExploreOpen(false);
     navigateTo(path);
-  };
+  }, []);
 
-  const prefetchRoute = (path: string): void => {
-    switch (path) {
-      case ROUTES.news:
-        void prefetchQuery('/public/news', () => apiClient.get('/public/news'));
-        break;
-      case ROUTES.guides:
-        prefetchArchetypeGlbs();
-        break;
-      case ROUTES.world:
-        void prefetchQuery('/public/world-atlas', () => apiClient.get('/public/world-atlas'));
-        break;
-      case ROUTES.armory:
-        prefetchArchetypeGlbs();
-        void prefetchQuery('/public/leaderboards/level', () =>
-          apiClient.get('/public/leaderboards/level')
-        );
-        break;
-      case ROUTES.status:
-        void prefetchQuery('/public/server-status', () =>
-          apiClient.get('/public/server-status')
-        );
-        break;
-      case ROUTES.leaderboards:
-        void prefetchQuery('/public/leaderboards/level', () =>
-          apiClient.get('/public/leaderboards/level')
-        );
-        break;
-      case ROUTES.store:
-        void prefetchQuery('/public/store/catalog', () =>
-          apiClient.get('/public/store/catalog')
-        );
-        break;
-      case ROUTES.account:
-        onPrefetchGameCp?.();
-        void prefetchQuery('/account/overview', () => apiClient.get('/account/overview'));
-        break;
-      case ROUTES.admin:
-        onPrefetchStaffPortal?.();
-        break;
-      default:
-        break;
-    }
-  };
+  const prefetchRoute = useCallback(
+    (path: string): void => {
+      switch (path) {
+        case ROUTES.news:
+          void prefetchQuery('/public/news', () => apiClient.get('/public/news'));
+          break;
+        case ROUTES.guides:
+          prefetchArchetypeGlbs();
+          break;
+        case ROUTES.world:
+          void prefetchQuery('/public/world-atlas', () => apiClient.get('/public/world-atlas'));
+          break;
+        case ROUTES.armory:
+          prefetchArchetypeGlbs();
+          void prefetchQuery('/public/leaderboards/level', () =>
+            apiClient.get('/public/leaderboards/level')
+          );
+          break;
+        case ROUTES.status:
+          void prefetchQuery('/public/server-status', () =>
+            apiClient.get('/public/server-status')
+          );
+          break;
+        case ROUTES.leaderboards:
+          void prefetchQuery('/public/leaderboards/level', () =>
+            apiClient.get('/public/leaderboards/level')
+          );
+          break;
+        case ROUTES.store:
+          void prefetchQuery('/public/store/catalog', () =>
+            apiClient.get('/public/store/catalog')
+          );
+          break;
+        case ROUTES.account:
+          onPrefetchGameCp?.();
+          void prefetchQuery('/account/overview', () => apiClient.get('/account/overview'));
+          break;
+        case ROUTES.admin:
+          onPrefetchStaffPortal?.();
+          break;
+        default:
+          break;
+      }
+    },
+    [onPrefetchGameCp, onPrefetchStaffPortal]
+  );
 
   const exploreActive =
     isPathActive(currentPath, ROUTES.world) ||
@@ -137,10 +147,10 @@ export function Masthead({
               REFORGED FAITH <em>ONLINE</em>
             </h1>
             <div className="subline">
-              <span className="eyebrow">Episode I</span>
+              <span className="eyebrow">{theme.episodeLabel}</span>
               <span className="dot" />
               <span className="eyebrow" style={{ color: 'var(--cora-gold)' }}>
-                Ether of Heaven
+                {theme.name}
               </span>
             </div>
           </div>
@@ -181,11 +191,13 @@ export function Masthead({
 
           <div className="explore-wrap">
             <button
+              ref={exploreToggleRef}
               type="button"
               id="exploreToggle"
               className={`nav-link${exploreActive ? ' is-current' : ''}`}
               aria-expanded={exploreOpen}
               aria-controls="exploreMenu"
+              aria-haspopup="true"
               onClick={() => setExploreOpen((prev) => !prev)}
             >
               Explore{' '}
@@ -388,3 +400,5 @@ export function Masthead({
     </>
   );
 }
+
+export const Masthead = React.memo(MastheadComponent);

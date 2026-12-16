@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
 
 type GuideCategory =
@@ -31,6 +31,9 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
             <img
               src="/assets/races/bellato.png"
               alt="Bellato Union"
+              width={32}
+              height={32}
+              decoding="async"
               style={{ width: '32px', height: '32px', objectFit: 'contain', marginBottom: '8px' }}
             />
             <span className="cp-metric-label">Bellato Union · Solus HQ</span>
@@ -46,6 +49,9 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
             <img
               src="/assets/races/cora.png"
               alt="Holy Alliance Cora"
+              width={32}
+              height={32}
+              decoding="async"
               style={{ width: '32px', height: '32px', objectFit: 'contain', marginBottom: '8px' }}
             />
             <span className="cp-metric-label">Holy Alliance Cora · Disce HQ</span>
@@ -61,6 +67,9 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
             <img
               src="/assets/races/accretia.png"
               alt="Accretia Empire"
+              width={32}
+              height={32}
+              decoding="async"
               style={{ width: '32px', height: '32px', objectFit: 'contain', marginBottom: '8px' }}
             />
             <span className="cp-metric-label">Accretia Empire · Armistice HQ</span>
@@ -344,6 +353,16 @@ export function AboutAndGuidesPage(): React.ReactElement {
   const [category, setCategory] = useState<GuideCategory>('All');
   const [search, setSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState<string[]>(['races', 'talics']);
+  const jumpTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (jumpTimerRef.current !== null) {
+        window.clearTimeout(jumpTimerRef.current);
+        jumpTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const filteredSections = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -376,7 +395,11 @@ export function AboutAndGuidesPage(): React.ReactElement {
     setCategory('All');
     setSearch('');
     setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    window.setTimeout(() => {
+    if (jumpTimerRef.current !== null) {
+      window.clearTimeout(jumpTimerRef.current);
+    }
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = null;
       document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
   };

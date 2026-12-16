@@ -7,6 +7,8 @@ export interface IdleRigProfile {
   flap?: number;
   flapSpeed?: number;
   armLife?: number;
+  /** Keep RF LOBBYSTAND Biped clavicle/upperarm/forearm bones 100% untouched. */
+  preserveArms?: boolean;
 }
 
 const _euler = new THREE.Euler();
@@ -15,6 +17,8 @@ const _quat = new THREE.Quaternion();
 /**
  * Procedural Bip01 skeletal idle animation rig for RF Online 4.15 character
  * and Animus models that ship without embedded glTF animation clips.
+ * Features organic multi-harmonic respiration, head stabilization, feathered
+ * wing buoyancy, and layered Ether wind turbulence.
  */
 export class IdleRig {
   private readonly profile: Required<IdleRigProfile>;
@@ -37,7 +41,8 @@ export class IdleRig {
       wind: profile.wind ?? 1,
       flap: profile.flap ?? 0.6,
       flapSpeed: profile.flapSpeed ?? 1.0,
-      armLife: profile.armLife ?? 1,
+      armLife: profile.preserveArms ? 0 : (profile.armLife ?? 1),
+      preserveArms: profile.preserveArms ?? false,
     };
 
     root.traverse((obj) => {
@@ -61,9 +66,9 @@ export class IdleRig {
         this.rest.set(obj, obj.quaternion.clone());
         return;
       } else if (
-        name.includes('upperarm') ||
-        name.includes('forearm') ||
-        name.includes('clavicle')
+        !this.profile.preserveArms &&
+        this.profile.armLife > 0 &&
+        (name.includes('upperarm') || name.includes('forearm') || name.includes('clavicle'))
       ) {
         bucket = this.arm;
       }
@@ -73,7 +78,7 @@ export class IdleRig {
       this.rest.set(obj, obj.quaternion.clone());
     });
 
-    // Deepest spine joint first so respiration cascades upward.
+    // Deepest spine joint first so respiration cascades upward organically.
     this.spine.sort((a, b) => a.name.length - b.name.length);
   }
 
@@ -85,78 +90,123 @@ export class IdleRig {
     bone.quaternion.copy(rest).multiply(_quat);
   }
 
+  /** Restores all driven bones cleanly to their rest quaternions (e.g. reduced-motion or pause). */
+  public reset(): void {
+    for (const [bone, quat] of this.rest) {
+      bone.quaternion.copy(quat);
+    }
+  }
+
   public update(t: number): void {
     const p = this.profile;
     const T = t + this.phase;
 
-    const breath = Math.sin(T * 1.08);
-    this.spine.forEach((b, i) => {
+    // Asymmetric inhale/exhale respiration curve with subtle lower-lung pause
+    const breathCycle = T * 1.02;
+    const breath = Math.sin(breathCycle) + 0.22 * Math.sin(breathCycle * 2.0 - 0.55);
+    const gust = 0.85 + 0.25 * Math.sin(T * 0.37) + 0.12 * Math.sin(T * 0.89 + 1.4);
+
+    for (let i = 0; i < this.spine.length; i++) {
+      const b = this.spine[i]!;
+      const lag = i * 0.18;
+      const localBreath =
+        Math.sin(breathCycle - lag) + 0.22 * Math.sin((breathCycle - lag) * 2.0 - 0.55);
+      const weight = Math.max(0.45, 1 - i * 0.16);
       this.apply(
         b,
-        breath * 0.017 * p.breath * (1 - i * 0.16),
-        Math.sin(T * 0.29 + i * 0.5) * 0.009 * p.sway,
-        Math.sin(T * 0.43 + i * 0.7) * 0.013 * p.sway,
+        localBreath * 0.0155 * p.breath * weight,
+        Math.sin(T * 0.27 + i * 0.45) * 0.0085 * p.sway,
+        Math.sin(T * 0.41 + i * 0.65) * 0.0115 * p.sway,
       );
-    });
+    }
 
     if (this.neck) {
-      this.apply(this.neck, Math.sin(T * 0.51) * 0.014, Math.sin(T * 0.33) * 0.024, 0);
+      this.apply(
+        this.neck,
+        Math.sin(T * 0.48) * 0.012 - breath * 0.004 * p.breath,
+        Math.sin(T * 0.31) * 0.022 * p.sway,
+        Math.sin(T * 0.23 + 0.4) * 0.008 * p.sway,
+      );
     }
     if (this.head) {
+      // Counter-balance chest respiration slightly so gaze feels poised and attentive
       this.apply(
         this.head,
-        Math.sin(T * 0.47 + 1.3) * 0.021 - breath * 0.006,
-        Math.sin(T * 0.31 + 0.7) * 0.052,
-        Math.sin(T * 0.26) * 0.016,
+        Math.sin(T * 0.44 + 1.2) * 0.018 - breath * 0.0075 * p.breath,
+        (Math.sin(T * 0.29 + 0.7) * 0.044 + Math.sin(T * 0.13 + 2.1) * 0.016) * p.sway,
+        Math.sin(T * 0.25) * 0.014 * p.sway,
       );
     }
 
-    this.pony.forEach((b, i) => {
-      const w = p.wind;
-      this.apply(
-        b,
-        (-0.1 + Math.sin(T * 2.15 + i * 0.95) * 0.085) * w,
-        Math.sin(T * 1.33 + i * 0.6) * 0.045 * w,
-        Math.sin(T * 1.77 + i * 1.25) * 0.075 * w,
-      );
-    });
+    if (p.wind > 0) {
+      const w = p.wind * gust;
+      for (let i = 0; i < this.pony.length; i++) {
+        const b = this.pony[i]!;
+        const lag = i * 0.58;
+        this.apply(
+          b,
+          (-0.08 + Math.sin(T * 2.05 - lag) * 0.072 + Math.sin(T * 3.6 - lag * 1.4) * 0.022) * w,
+          Math.sin(T * 1.28 - lag * 0.7) * 0.04 * w,
+          (Math.sin(T * 1.72 - lag * 1.1) * 0.064 + Math.cos(T * 2.9 - lag) * 0.018) * w,
+        );
+      }
 
-    this.skirt.forEach((b, i) => {
-      const w = p.wind;
-      this.apply(
-        b,
-        (0.018 + Math.sin(T * 1.42 + i * 1.1) * 0.052) * w,
-        0,
-        Math.sin(T * 1.11 + i * 0.8) * 0.038 * w,
-      );
-    });
+      for (let i = 0; i < this.skirt.length; i++) {
+        const b = this.skirt[i]!;
+        const lag = i * 0.65;
+        this.apply(
+          b,
+          (0.016 + Math.sin(T * 1.38 - lag) * 0.046 + Math.sin(T * 2.7 - lag) * 0.012) * w,
+          0,
+          Math.sin(T * 1.08 - lag * 0.8) * 0.034 * w,
+        );
+      }
+    }
 
-    const fs = p.flapSpeed;
-    this.wing.forEach((b, i) => {
+    if (p.flap > 0) {
+      const fs = p.flapSpeed;
       const a = p.flap;
+      for (let i = 0; i < this.wing.length; i++) {
+        const b = this.wing[i]!;
+        const lag = i * 0.42;
+        const primary = Math.sin(T * 0.96 * fs - lag);
+        const feather = Math.sin(T * 1.92 * fs - lag * 1.3 + 0.6) * 0.24;
+        this.apply(
+          b,
+          (primary * 0.052 + feather * 0.025) * a,
+          (Math.sin(T * 0.62 * fs - lag * 0.7) * 0.064) * a,
+          (Math.sin(T * 1.18 * fs - lag * 0.9) * 0.088 + feather * 0.032) * a,
+        );
+      }
+    }
+
+    for (let i = 0; i < this.horn.length; i++) {
+      const b = this.horn[i]!;
+      this.apply(b, Math.sin(T * 0.71 + i) * 0.026, 0, Math.sin(T * 0.57 + i * 0.7) * 0.03);
+    }
+
+    for (let i = 0; i < this.tail.length; i++) {
+      const b = this.tail[i]!;
+      const lag = i * 0.65;
       this.apply(
         b,
-        Math.sin(T * 0.92 * fs + i * 0.65) * 0.055 * a,
-        Math.sin(T * 0.61 * fs + i * 0.4) * 0.07 * a,
-        Math.sin(T * 1.21 * fs + i * 0.85) * 0.095 * a,
+        Math.sin(T * 0.84 - lag) * 0.046,
+        Math.sin(T * 0.62 - lag * 0.8) * 0.056,
+        Math.sin(T * 1.15 - lag) * 0.018,
       );
-    });
+    }
 
-    this.horn.forEach((b, i) =>
-      this.apply(b, Math.sin(T * 0.73 + i) * 0.03, 0, Math.sin(T * 0.59 + i * 0.7) * 0.035),
-    );
-    this.tail.forEach((b, i) =>
-      this.apply(b, Math.sin(T * 0.83 + i * 0.9) * 0.05, Math.sin(T * 0.64 + i) * 0.06, 0),
-    );
-
-    this.arm.forEach((b, i) => {
+    if (!p.preserveArms && p.armLife > 0) {
       const a = p.armLife;
-      this.apply(
-        b,
-        Math.sin(T * 0.67 + i * 1.4) * 0.013 * a,
-        Math.sin(T * 0.49 + i * 0.9) * 0.015 * a,
-        (breath * 0.01 + Math.sin(T * 0.58 + i * 1.1) * 0.012) * a,
-      );
-    });
+      for (let i = 0; i < this.arm.length; i++) {
+        const b = this.arm[i]!;
+        this.apply(
+          b,
+          Math.sin(T * 0.64 + i * 1.3) * 0.011 * a,
+          Math.sin(T * 0.46 + i * 0.85) * 0.013 * a,
+          (breath * 0.0085 + Math.sin(T * 0.55 + i * 1.05) * 0.01) * a,
+        );
+      }
+    }
   }
 }

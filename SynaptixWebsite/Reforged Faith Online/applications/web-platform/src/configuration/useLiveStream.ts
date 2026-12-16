@@ -35,10 +35,10 @@ export function useLiveStream(options: {
     };
 
     const startPolling = (): void => {
-      if (pollTimer !== null) return;
+      if (disposed || pollTimer !== null) return;
       pollTimer = window.setInterval(() => {
-        if (!document.hidden) {
-          void onPollRef.current();
+        if (!disposed && !document.hidden) {
+          void Promise.resolve(onPollRef.current()).catch(() => undefined);
         }
       }, POLL_INTERVAL_MS);
     };
@@ -46,7 +46,10 @@ export function useLiveStream(options: {
     if (typeof EventSource === 'undefined') {
       setMode('rest');
       startPolling();
-      return () => stopPolling();
+      return () => {
+        disposed = true;
+        stopPolling();
+      };
     }
 
     const open = (): void => {
@@ -55,16 +58,22 @@ export function useLiveStream(options: {
       source = stream;
 
       stream.onopen = () => {
+        if (disposed) {
+          stream.close();
+          return;
+        }
         attempt = 0;
         stopPolling();
         setMode('live');
       };
       stream.onmessage = (event) => {
+        if (disposed) return;
         setMode('live');
         onEventRef.current('message', event);
       };
       for (const name of eventNamesKey.split('|').filter(Boolean)) {
         stream.addEventListener(name, ((event: MessageEvent<string>) => {
+          if (disposed) return;
           setMode('live');
           onEventRef.current(name, event);
         }) as EventListener);
@@ -72,13 +81,17 @@ export function useLiveStream(options: {
       stream.onerror = () => {
         stream.close();
         if (source === stream) source = null;
+        if (disposed) return;
         setMode('rest');
         startPolling();
+        if (retryTimer !== null) return;
         const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** attempt);
         attempt += 1;
         retryTimer = window.setTimeout(() => {
           retryTimer = null;
-          open();
+          if (!disposed) {
+            open();
+          }
         }, delay);
       };
     };

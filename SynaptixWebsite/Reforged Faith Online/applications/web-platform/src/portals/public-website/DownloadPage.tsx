@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PublicServerStatus } from '@reforged-faith/shared-contracts';
 import { apiClient } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
@@ -93,11 +93,13 @@ export function DownloadPage(): React.ReactElement {
     cachedStatus?.data ?? null
   );
   const [copiedKey, setCopiedKey] = useState<'client' | 'launcher' | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
     apiClient
-      .get<PublicServerStatus>('/public/server-status')
+      .get<PublicServerStatus>('/public/server-status', { signal: controller.signal })
       .then((data) => {
         if (mounted && data) {
           setServerStatus(data);
@@ -107,6 +109,11 @@ export function DownloadPage(): React.ReactElement {
       .catch(() => {});
     return () => {
       mounted = false;
+      controller.abort();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -115,7 +122,11 @@ export function DownloadPage(): React.ReactElement {
       void navigator.clipboard.writeText(hash).catch(() => {});
     }
     setCopiedKey(key);
-    window.setTimeout(() => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 2400);
   }, []);

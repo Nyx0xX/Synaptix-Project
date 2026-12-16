@@ -80,12 +80,20 @@ export function StaffAccountsSection({
                 accounts.map((a) => (
                   <tr
                     key={a.id}
+                    tabIndex={0}
+                    aria-current={a.id === targetAccountId ? 'true' : undefined}
                     style={{
                       cursor: 'pointer',
                       background:
                         a.id === targetAccountId ? 'rgba(216, 176, 101, 0.08)' : undefined,
                     }}
                     onClick={() => onSelectAccount(a.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelectAccount(a.id);
+                      }
+                    }}
                   >
                     <td>
                       {a.username}

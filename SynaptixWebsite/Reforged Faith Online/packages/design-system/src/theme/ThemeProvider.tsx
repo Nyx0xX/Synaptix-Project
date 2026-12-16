@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { THEME_REGISTRY } from './themes.js';
 import type { ThemeDefinition, ThemeId } from './types.js';
 
@@ -66,16 +66,19 @@ export function ThemeProvider({
     applyThemeCssVariables(theme);
   }, [theme]);
 
-  const setThemeId = (nextThemeId: ThemeId): void => {
-    setThemeIdState(nextThemeId);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(storageKey, nextThemeId);
-      } catch {
-        // Ignore storage write errors.
+  const setThemeId = useCallback(
+    (nextThemeId: ThemeId): void => {
+      setThemeIdState(nextThemeId);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(storageKey, nextThemeId);
+        } catch {
+          // Ignore storage write errors.
+        }
       }
-    }
-  };
+    },
+    [storageKey]
+  );
 
   const value = useMemo<ThemeContextValue>(
     () => ({
@@ -84,7 +87,7 @@ export function ThemeProvider({
       setThemeId,
       availableThemes: Object.values(THEME_REGISTRY),
     }),
-    [themeId, theme]
+    [themeId, theme, setThemeId]
   );
 
   return (

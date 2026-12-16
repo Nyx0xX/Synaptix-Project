@@ -39,7 +39,7 @@ function formatRoleLabel(role: string | null | undefined): string {
   return role.replace(/_/g, ' ').toUpperCase();
 }
 
-export function SupportTab({
+export const SupportTab = React.memo(function SupportTab({
   tickets,
   characters = [],
   notifications,
@@ -47,6 +47,16 @@ export function SupportTab({
   onRefresh,
   onMarkNotificationRead,
 }: SupportTabProps): React.ReactElement {
+  const mountedRef = useRef(true);
+  const threadAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      threadAbortRef.current?.abort();
+    };
+  }, []);
   const [ticketCategory, setTicketCategory] =
     useState<SupportTicket['category']>('TECHNICAL');
   const [ticketPriority, setTicketPriority] = useState<SupportTicket['priority']>('NORMAL');
@@ -74,9 +84,15 @@ export function SupportTab({
 
   const fetchThread = useCallback(
     async (ticketId: string, showSpinner = false): Promise<boolean> => {
+      threadAbortRef.current?.abort();
+      const controller = new AbortController();
+      threadAbortRef.current = controller;
       if (showSpinner) setSyncingThread(true);
       try {
-        const thread = await apiClient.get<TicketThreadPayload>(`/account/tickets/${ticketId}`);
+        const thread = await apiClient.get<TicketThreadPayload>(`/account/tickets/${ticketId}`, {
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || controller.signal.aborted) return false;
         const previous = threadCacheRef.current[ticketId];
         if (previous && previous.ticket.status !== thread.ticket.status) {
           void onRefresh();
@@ -88,7 +104,9 @@ export function SupportTab({
       } catch {
         return false;
       } finally {
-        if (showSpinner) setSyncingThread(false);
+        if (showSpinner && mountedRef.current && threadAbortRef.current === controller) {
+          setSyncingThread(false);
+        }
       }
     },
     [onRefresh]
@@ -187,6 +205,7 @@ export function SupportTab({
         description: ticketDescription.trim(),
         ...(ticketCharacter ? { characterName: ticketCharacter } : {}),
       });
+      if (!mountedRef.current) return;
       const discordSuffix = created.discordChannelName
         ? ` · Synced to Discord (#${created.discordChannelName})`
         : '';
@@ -199,10 +218,11 @@ export function SupportTab({
       setSelectedTicketId(created.id);
       await onRefresh();
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Unable to submit ticket.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setSubmittingTicket(false);
+      if (mountedRef.current) setSubmittingTicket(false);
     }
   };
 
@@ -215,13 +235,15 @@ export function SupportTab({
       await apiClient.post(`/account/tickets/${selectedTicketId}/messages`, {
         body: replyBody.trim(),
       });
+      if (!mountedRef.current) return;
       setReplyBody('');
       await fetchThread(selectedTicketId, false);
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Failed to post reply.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setSendingReply(false);
+      if (mountedRef.current) setSendingReply(false);
     }
   };
 
@@ -231,6 +253,7 @@ export function SupportTab({
     setClosingTicket(true);
     try {
       await apiClient.post(`/account/tickets/${selectedTicketId}/close`, {});
+      if (!mountedRef.current) return;
       onFeedback({
         type: 'success',
         text: `Ticket ${selectedTicketId} closed${ticketThread?.ticket.discordChannelName ? ' on Web & Discord' : ''}.`,
@@ -238,10 +261,11 @@ export function SupportTab({
       await fetchThread(selectedTicketId, false);
       await onRefresh();
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Failed to close ticket.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setClosingTicket(false);
+      if (mountedRef.current) setClosingTicket(false);
     }
   };
 
@@ -664,4 +688,4 @@ export function SupportTab({
       </aside>
     </div>
   );
-}
+});

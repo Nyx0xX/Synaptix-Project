@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PRINTABLE_ASCII_PASSWORD_REGEX,
   type ResetGamePinResult,
@@ -90,7 +90,7 @@ export interface AccountOverviewTabProps {
   onRequestPasswordRecovery: (email: string) => Promise<{ message: string }>;
 }
 
-export function AccountOverviewTab({
+export const AccountOverviewTab = React.memo(function AccountOverviewTab({
   overview,
   orders,
   cashTransactions,
@@ -99,6 +99,13 @@ export function AccountOverviewTab({
   onRefreshSessions,
   onRequestPasswordRecovery,
 }: AccountOverviewTabProps): React.ReactElement {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -162,6 +169,7 @@ export function AccountOverviewTab({
         newPassword,
         ...(passwordTotpRequired && trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
+      if (!mountedRef.current) return;
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -174,6 +182,7 @@ export function AccountOverviewTab({
           'Game & Web password updated and synced (Argon2id) to Synaptix-AuthServer.',
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       if (
         err instanceof ApiClientError &&
         (err.code === '2FA_REQUIRED' ||
@@ -185,7 +194,7 @@ export function AccountOverviewTab({
       const msg = err instanceof ApiClientError ? err.message : 'Unable to update password.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setChangingPassword(false);
+      if (mountedRef.current) setChangingPassword(false);
     }
   };
 
@@ -208,6 +217,7 @@ export function AccountOverviewTab({
         password: pinResetPassword,
         ...(pinResetTotpRequired && trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
+      if (!mountedRef.current) return;
       setPinResetPassword('');
       setPinResetTotpCode('');
       setPinResetTotpRequired(false);
@@ -219,6 +229,7 @@ export function AccountOverviewTab({
           'Fireguard PIN (UILock) has been cleared on Synaptix-AuthServer. Set a new PIN upon your next in-game bank access.',
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       if (
         err instanceof ApiClientError &&
         (err.code === '2FA_REQUIRED' ||
@@ -231,7 +242,7 @@ export function AccountOverviewTab({
         err instanceof ApiClientError ? err.message : 'Unable to reset Fireguard PIN (UILock).';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setResettingPin(false);
+      if (mountedRef.current) setResettingPin(false);
     }
   };
 
@@ -253,15 +264,17 @@ export function AccountOverviewTab({
     try {
       await apiClient.delete(`/account/sessions/${encodeURIComponent(sessionId)}`);
       await onRefreshSessions();
+      if (!mountedRef.current) return;
       onFeedback({
         type: 'success',
         text: 'Web device session revoked immediately.',
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Unable to revoke web session.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setRevokingSessionId(null);
+      if (mountedRef.current) setRevokingSessionId(null);
     }
   };
 
@@ -274,6 +287,7 @@ export function AccountOverviewTab({
         {}
       );
       await onRefreshSessions();
+      if (!mountedRef.current) return;
       const revokedCount = res?.revokedCount;
       onFeedback({
         type: 'success',
@@ -286,11 +300,12 @@ export function AccountOverviewTab({
             : 'Signed out all other devices.'),
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg =
         err instanceof ApiClientError ? err.message : 'Unable to sign out other device sessions.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setRevokingOthers(false);
+      if (mountedRef.current) setRevokingOthers(false);
     }
   };
 
@@ -731,4 +746,4 @@ export function AccountOverviewTab({
       </div>
     </div>
   );
-}
+});

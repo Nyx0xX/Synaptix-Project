@@ -11,13 +11,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { EtherAudioEngine } from '../audio-synthesizer/EtherAudioEngine';
 import { IdleRig } from '../shared/IdleRig';
 import {
+  clearWebGLMetrics,
   conditionModel,
+  createProceduralIBL,
   disposeObject3D,
   findBone,
   fitToHeight,
   JUNK_NODE_PATTERN,
   localBox,
   measureObject,
+  publishWebGLMetrics,
   standOnOrigin,
   SURFACE_PRESETS,
 } from '../shared/modelConditioning';
@@ -38,11 +41,11 @@ const STAGE_CONFIG = {
   coraPadOffset: new THREE.Vector3(-0.72, 0, -0.52),
   heroFacing: 0.34,
   wingMount: new THREE.Vector3(0, 1.27, 0.19),
-  fogColor: 0x7d97b2,
-  fogDensity: 0.0054,
+  fogColor: 0x7b95b0,
+  fogDensity: 0.0052,
   cloudDeckY: -34,
-  bloom: { strength: 0.19, radius: 0.4, threshold: 1.2 },
-  exposure: 0.86,
+  bloom: { strength: 0.17, radius: 0.38, threshold: 1.18 },
+  exposure: 0.88,
 };
 
 const ASSET_VERSION = '4k-v4';
@@ -170,7 +173,7 @@ function normalizeAssetPath(path: string): string {
   return `/${path}`;
 }
 
-const ADAPTIVE_DPR_LEVELS: readonly number[] = [1.0, 0.92, 0.84];
+const ADAPTIVE_DPR_LEVELS: readonly number[] = [1.0, 0.84, 0.72, 0.62];
 
 function paintStratosphere(): THREE.CanvasTexture {
   const W = 4096;
@@ -456,7 +459,9 @@ function reseatRig(model: THREE.Object3D, key: AnimusKey): void {
       if (!joint) throw new Error('The Isis blade attachment is missing.');
       bindings.push({ mesh, joint });
     });
+    const replacedGeos = new Set<THREE.BufferGeometry>();
     for (const { mesh, joint } of bindings) {
+      replacedGeos.add(mesh.geometry);
       mesh.geometry = mesh.geometry.clone();
       const toJoint = new THREE.Matrix4()
         .copy(joint.matrixWorld)
@@ -469,6 +474,14 @@ function reseatRig(model: THREE.Object3D, key: AnimusKey): void {
       mesh.scale.setScalar(1);
       mesh.geometry.computeBoundingBox();
       mesh.geometry.computeBoundingSphere();
+    }
+    const stillUsedGeos = new Set<THREE.BufferGeometry>();
+    model.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry) stillUsedGeos.add(m.geometry);
+    });
+    for (const geo of replacedGeos) {
+      if (!stillUsedGeos.has(geo)) geo.dispose();
     }
     model.updateWorldMatrix(true, true);
     return;
@@ -535,7 +548,9 @@ export class EtherStageEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
+  private readonly renderPass: RenderPass;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly outputPass: OutputPass;
   private readonly gradePass: ShaderPass;
   private readonly fxaaPass: ShaderPass;
   private readonly pmrem: THREE.PMREMGenerator;
@@ -557,6 +572,8 @@ export class EtherStageEngine {
   private readonly gusts: { group: THREE.Group; sheets: THREE.Sprite[] };
   private readonly cloudDeck: { group: THREE.Group; tex: THREE.CanvasTexture };
   private readonly haze: { group: THREE.Group; planes: THREE.Mesh[] };
+  private readonly lightShafts: { group: THREE.Group; materials: THREE.ShaderMaterial[] };
+  private readonly embers: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
   private readonly effectTextures = new Map<string, THREE.Texture>();
   private readonly flowingTextures = new Set<THREE.Texture>();
@@ -609,6 +626,8 @@ export class EtherStageEngine {
   private readonly summonGroup = new THREE.Group();
   private readonly beamMat: THREE.ShaderMaterial;
   private readonly beamMesh: THREE.Mesh;
+  private readonly summonRibbonMat: THREE.ShaderMaterial;
+  private readonly summonRibbonMesh: THREE.Mesh;
   private readonly summonRings: THREE.Mesh[] = [];
   private readonly waveMat: THREE.ShaderMaterial;
   private readonly moteMat: THREE.ShaderMaterial;
@@ -625,6 +644,7 @@ export class EtherStageEngine {
   private camBlend = 1;
   private camDur = 3.4;
   private travelLift = 18;
+  private travelSweep = 0;
   private readonly liveLook = new THREE.Vector3();
   private readonly liveBasePos = new THREE.Vector3();
   private readonly liveBaseLook = new THREE.Vector3();
@@ -660,6 +680,7 @@ export class EtherStageEngine {
   private adaptiveDprScale = 1.0;
   private lastGovernorAdjust = 0;
   private lastDprChangeAt = 0;
+  private lastMetricsPublishAt = 0;
   private contextLost = false;
   private contextLostTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -709,10 +730,11 @@ export class EtherStageEngine {
 
     const maxAniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
     const maxSamples = this.renderer.capabilities.maxSamples || 0;
+    const isHighRes4K = width * (window.devicePixelRatio || 1) >= 2400;
     this.msaaSamples =
       this.quality === 'ultra'
-        ? Math.min(4, maxSamples)
-        : this.quality === 'mobile'
+        ? Math.min(isHighRes4K ? 2 : 4, maxSamples)
+        : this.quality === 'mobile' || isHighRes4K
           ? 0
           : Math.min(2, maxSamples);
 
@@ -728,39 +750,39 @@ export class EtherStageEngine {
     this.scene.backgroundBlurriness = 0.0;
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.pmrem.compileEquirectangularShader();
     this.buildEnvironment();
 
-    // 4K Studio & Stratosphere Lighting Rig
-    this.keyLight = new THREE.DirectionalLight(0xe4eff8, 2.15);
+    // 4K Studio & Stratosphere Lighting Rig (calibrated for HDR Procedural IBL)
+    this.keyLight = new THREE.DirectionalLight(0xeef5fc, 2.05);
     this.keyLight.position.set(-34, 19, 26);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.quality === 'ultra' ? 2048 : 1024;
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 80;
-    this.keyLight.shadow.camera.left = -8.5;
-    this.keyLight.shadow.camera.right = 8.5;
-    this.keyLight.shadow.camera.top = 8.5;
-    this.keyLight.shadow.camera.bottom = -8.5;
-    this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.014;
-    this.keyLight.shadow.radius = 1.6;
+    this.keyLight.shadow.camera.far = 76;
+    this.keyLight.shadow.camera.left = -7.5;
+    this.keyLight.shadow.camera.right = 7.5;
+    this.keyLight.shadow.camera.top = 7.5;
+    this.keyLight.shadow.camera.bottom = -7.5;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.012;
+    this.keyLight.shadow.radius = 1.8;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.frontFill = new THREE.DirectionalLight(0xf6efe6, 0.72);
+    this.frontFill = new THREE.DirectionalLight(0xf6efe6, 0.68);
     this.frontFill.position.set(-8, 6, -16);
     this.scene.add(this.frontFill);
     this.scene.add(this.frontFill.target);
 
-    const bounce = new THREE.HemisphereLight(0xc6dcf0, 0x1e2c3d, 0.68);
+    const bounce = new THREE.HemisphereLight(0xc6dcf0, 0x1e2c3d, 0.58);
     this.scene.add(bounce);
 
-    const rimLight = new THREE.DirectionalLight(0xaadcf8, 1.38);
+    const rimLight = new THREE.DirectionalLight(0xaadcf8, 1.32);
     rimLight.position.set(18, 8, 22);
     this.scene.add(rimLight);
 
-    this.heroLamp = new THREE.PointLight(0xffe0ac, 2.8, 8.5, 2);
+    this.heroLamp = new THREE.PointLight(0xffe0ac, 2.6, 8.5, 2);
     this.scene.add(this.heroLamp);
 
     this.spiritRim = new THREE.DirectionalLight(0xffffff, 0);
@@ -770,7 +792,7 @@ export class EtherStageEngine {
     this.summonLamp = new THREE.PointLight(0xffffff, 0, 20, 2);
     this.scene.add(this.summonLamp);
 
-    // Post-processing with Hardware 4x MSAA Half-Float Target
+    // Post-processing with Hardware MSAA Half-Float Target
     const initialDpr = this.computeResolutionRatio(width, height);
     this.composer = new EffectComposer(
       this.renderer,
@@ -783,7 +805,8 @@ export class EtherStageEngine {
         },
       ),
     );
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
@@ -792,7 +815,8 @@ export class EtherStageEngine {
       STAGE_CONFIG.bloom.threshold,
     );
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
 
     this.gradePass = new ShaderPass({
       uniforms: {
@@ -817,7 +841,7 @@ export class EtherStageEngine {
           vec2 uv = vUv;
           vec2 fromCentre = uv - 0.5;
           float r2 = dot(fromCentre, fromCentre);
-          float amt = (uAberr + uShake * 0.0018) * r2 * 3.0;
+          float amt = (uAberr + uShake * 0.0008) * r2 * 2.4;
           vec3 col;
           if (amt > 0.00001) {
             col.r = texture2D(tDiffuse, uv + fromCentre * amt).r;
@@ -853,22 +877,22 @@ export class EtherStageEngine {
     this.snowSprite = createSnowSprite();
     this.sparkSprite = createSparkSprite();
     this.snowNear = this.buildSnowLayer({
-      count: 2800,
+      count: 1400,
       box: 44,
       size: 0.48,
       fall: 0.85,
       wind: 1.4,
-      opacity: 0.48,
-      sizeMax: 9,
+      opacity: 0.46,
+      sizeMax: 8,
     });
     this.snowFar = this.buildSnowLayer({
-      count: 4200,
+      count: 2000,
       box: 150,
       size: 0.8,
       fall: 1.8,
       wind: 3.2,
-      opacity: 0.24,
-      sizeMax: 5,
+      opacity: 0.22,
+      sizeMax: 4.5,
     });
     this.snowLayers = [this.snowNear, this.snowFar];
     this.scene.add(this.snowNear, this.snowFar);
@@ -881,6 +905,12 @@ export class EtherStageEngine {
 
     this.haze = this.buildGroundHaze();
     this.scene.add(this.haze.group);
+
+    this.lightShafts = this.buildLightShafts();
+    this.scene.add(this.lightShafts.group);
+
+    this.embers = this.buildEtherealEmbers(initialDpr);
+    this.scene.add(this.embers);
 
     // Summoning FX
     this.runeTexture = createRuneTexture(maxAniso);
@@ -929,6 +959,57 @@ export class EtherStageEngine {
     );
     this.beamMesh.position.y = 6.0;
     this.summonGroup.add(this.beamMesh);
+
+    this.summonRibbonMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPower: { value: 0 },
+        uColor: { value: new THREE.Color(0xffffff) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vNormalV = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime, uPower;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          float ndv = abs(dot(normalize(vNormalV), normalize(vViewDir)));
+          float fres = pow(clamp(1.0 - ndv, 0.0, 1.0), 1.65);
+          float hFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+          float spiralA = sin(vUv.x * 12.56637 + vUv.y * 14.0 - uTime * 8.5);
+          float spiralB = sin(vUv.x * 18.84955 - vUv.y * 10.5 - uTime * 6.2);
+          float strand = smoothstep(0.52, 0.96, spiralA * 0.6 + spiralB * 0.4);
+          float a = strand * fres * hFade * uPower * 0.72;
+          if (a < 0.004) discard;
+          vec3 col = mix(uColor, vec3(1.0), 0.35 * strand) * 1.45;
+          gl_FragColor = vec4(clamp(col, 0.0, 2.2), clamp(a, 0.0, 0.78));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      toneMapped: true,
+      fog: false,
+    });
+    this.summonRibbonMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.85, 6.4, 48, 1, true),
+      this.summonRibbonMat,
+    );
+    this.summonRibbonMesh.position.y = 3.2;
+    this.summonGroup.add(this.summonRibbonMesh);
 
     const ringSpecs: Array<[number, number, number]> = [
       [2.85, 0.022, 1],
@@ -1060,8 +1141,9 @@ export class EtherStageEngine {
 
   private buildEnvironment(): void {
     this.envTarget?.dispose();
-    this.envTarget = this.pmrem.fromEquirectangular(this.skyTexture);
+    this.envTarget = createProceduralIBL(this.pmrem, 'ether');
     this.scene.environment = this.envTarget.texture;
+    this.scene.environmentIntensity = 0.94;
   }
 
   private onContextLost = (event: Event): void => {
@@ -1112,31 +1194,39 @@ export class EtherStageEngine {
     let base: number;
     switch (this.quality) {
       case 'ultra':
-        base = Math.min(Math.max(dpr, superSample4K), 2.0, maxDimCap);
-        break;
+        // Crisp 4K/HiDPI up to 2.0x DPR; never stepped down by adaptive governor
+        return Math.min(Math.max(dpr, superSample4K), 2.0, maxDimCap);
       case 'balanced':
-        base = Math.min(Math.max(dpr, 1.0), 1.25, maxDimCap);
+        base = w >= 2560 ? Math.min(dpr, 0.8, maxDimCap) : Math.min(Math.max(dpr, 1.0), 1.15, maxDimCap);
         break;
       case 'mobile':
-        base = Math.min(dpr, 1.0, maxDimCap);
+        base = Math.min(dpr, 0.9, maxDimCap);
         break;
       case 'auto':
       default:
-        // Crisp native High-DPI (up to 1.25x) so integrated GPUs stay smooth at 45-60 FPS
-        base = isDesktop ? Math.min(dpr, 1.25, maxDimCap) : Math.min(dpr, 1.15, maxDimCap);
+        // On native 4K viewports (>=2560px), start at 0.84x (~3225x1814, >1800p crisp) so mid/iGPUs maintain smooth FPS;
+        // on 1080p/HiDPI desktops, render up to 1.25x with smooth adaptive step-down when needed.
+        base =
+          w >= 2560
+            ? Math.min(dpr, 0.84, maxDimCap)
+            : isDesktop
+              ? Math.min(dpr, 1.25, cap4K)
+              : Math.min(dpr, 1.1, maxDimCap);
         break;
     }
-    return Math.max(isDesktop ? Math.min(dpr, 1.0) : 0.85, base * this.adaptiveDprScale);
+    return Math.max(0.55, base * this.adaptiveDprScale);
   }
 
   private applyQualitySettings(): void {
     const isMobile =
       this.quality === 'mobile' ||
       (this.quality === 'auto' && window.innerWidth < 768);
-    this.bloomPass.enabled = !isMobile && this.emaFrameMs <= 30;
+    this.bloomPass.enabled = !isMobile && (this.quality === 'ultra' || this.emaFrameMs <= 24);
     this.renderer.shadowMap.enabled = this.quality !== 'mobile';
     this.snowNear.visible = this.quality !== 'mobile';
     this.gusts.group.visible = this.quality !== 'mobile';
+    this.lightShafts.group.visible = !isMobile;
+    this.embers.visible = !isMobile;
     this.fxaaPass.enabled = this.msaaSamples === 0;
   }
 
@@ -1196,11 +1286,14 @@ export class EtherStageEngine {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(
-      Math.max(1, Math.round(w * dpr * 0.32)),
-      Math.max(1, Math.round(h * dpr * 0.32)),
+      Math.max(1, Math.round(w * dpr * 0.25)),
+      Math.max(1, Math.round(h * dpr * 0.25)),
     );
     if (this.moteMat.uniforms.uDpr) {
       this.moteMat.uniforms.uDpr.value = dpr;
+    }
+    if (this.embers.material.uniforms.uDpr) {
+      this.embers.material.uniforms.uDpr.value = dpr;
     }
     (this.fxaaPass.uniforms.resolution?.value as THREE.Vector2 | undefined)?.set(
       1 / (w * dpr),
@@ -1375,7 +1468,7 @@ export class EtherStageEngine {
 
     const group = new THREE.Group();
     const sheets: THREE.Sprite[] = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 4; i++) {
       const m = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: tex,
@@ -1472,7 +1565,7 @@ export class EtherStageEngine {
 
     const group = new THREE.Group();
     const planes: THREE.Mesh[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(1, 1),
         new THREE.MeshBasicMaterial({
@@ -1493,6 +1586,188 @@ export class EtherStageEngine {
       planes.push(m);
     }
     return { group, planes };
+  }
+
+  private buildLightShafts(): { group: THREE.Group; materials: THREE.ShaderMaterial[] } {
+    const group = new THREE.Group();
+    const materials: THREE.ShaderMaterial[] = [];
+
+    const shaftSpecs: Array<{
+      offset: [number, number, number];
+      topR: number;
+      botR: number;
+      height: number;
+      tiltX: number;
+      tiltZ: number;
+      color: number;
+      opacity: number;
+      phase: number;
+    }> = [
+      {
+        offset: [-3.4, 9.2, -2.6],
+        topR: 1.4,
+        botR: 4.8,
+        height: 22,
+        tiltX: 0.24,
+        tiltZ: -0.34,
+        color: 0xdbeeff,
+        opacity: 0.055,
+        phase: 0.0,
+      },
+      {
+        offset: [0.8, 10.6, -1.2],
+        topR: 1.1,
+        botR: 3.9,
+        height: 24,
+        tiltX: 0.22,
+        tiltZ: -0.32,
+        color: 0xffe8c2,
+        opacity: 0.048,
+        phase: 2.1,
+      },
+      {
+        offset: [4.2, 8.8, 1.4],
+        topR: 1.3,
+        botR: 4.4,
+        height: 21,
+        tiltX: 0.26,
+        tiltZ: -0.36,
+        color: 0xaad8f8,
+        opacity: 0.044,
+        phase: 4.3,
+      },
+    ];
+
+    for (const spec of shaftSpecs) {
+      const geo = new THREE.CylinderGeometry(spec.topR, spec.botR, spec.height, 28, 1, true);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: new THREE.Color(spec.color) },
+          uOpacity: { value: spec.opacity },
+          uPhase: { value: spec.phase },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vNormalV = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime, uOpacity, uPhase;
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            float ndv = abs(dot(normalize(vNormalV), normalize(vViewDir)));
+            float edge = pow(clamp(ndv, 0.0, 1.0), 1.85);
+            float vFade = smoothstep(0.0, 0.26, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+            float shimmer = 0.78 + 0.22 * sin(vUv.x * 12.56637 + uTime * 0.28 + uPhase);
+            float alpha = edge * vFade * shimmer * uOpacity;
+            if (alpha < 0.0015) discard;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        toneMapped: true,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(spec.offset[0], spec.offset[1], spec.offset[2]);
+      mesh.rotation.set(spec.tiltX, 0, spec.tiltZ);
+      mesh.renderOrder = 4;
+      group.add(mesh);
+      materials.push(mat);
+    }
+
+    return { group, materials };
+  }
+
+  private buildEtherealEmbers(initialDpr: number): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
+    const count = 160;
+    const pos = new Float32Array(count * 3);
+    const seed = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.65 + Math.sqrt(Math.random()) * 4.4;
+      pos[i * 3] = Math.cos(a) * r;
+      pos[i * 3 + 1] = Math.random() * 0.6;
+      pos[i * 3 + 2] = Math.sin(a) * r;
+      seed[i * 3] = Math.random();
+      seed[i * 3 + 1] = Math.random();
+      seed[i * 3 + 2] = Math.random();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uDpr: { value: initialDpr },
+        uMap: { value: this.sparkSprite },
+        uAccent: { value: new THREE.Color(0xd8b065) },
+        uBoost: { value: 0 },
+      },
+      vertexShader: `
+        uniform float uTime, uDpr, uBoost;
+        attribute vec3 aSeed;
+        varying float vAlpha;
+        varying float vWarmth;
+        void main() {
+          float speed = 0.085 + aSeed.x * 0.095 + uBoost * 0.05;
+          float life = fract(uTime * speed + aSeed.y);
+          vec3 p = position;
+          float drift = uTime * (0.28 + aSeed.z * 0.35) + aSeed.x * 6.28318;
+          float swirl = life * (0.85 + aSeed.z * 0.9);
+          float cs = cos(swirl), sn = sin(swirl);
+          p.xz = mat2(cs, -sn, sn, cs) * p.xz;
+          p.x += sin(drift) * 0.24;
+          p.z += cos(drift * 0.85) * 0.24;
+          p.y += life * (4.6 + aSeed.y * 2.8);
+          float twinkle = 0.65 + 0.35 * sin(uTime * (2.6 + aSeed.z * 3.8) + aSeed.y * 14.0);
+          vAlpha = sin(life * 3.14159) * (0.28 + aSeed.z * 0.42 + uBoost * 0.25) * twinkle;
+          vWarmth = aSeed.x;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          float d = max(-mv.z, 1.0);
+          gl_PointSize = clamp((3.2 + aSeed.y * 5.2) * uDpr * (11.0 / d), 1.4, 14.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uAccent;
+        varying float vAlpha;
+        varying float vWarmth;
+        void main() {
+          float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
+          if (a < 0.004) discard;
+          vec3 cool = vec3(0.68, 0.88, 1.0);
+          vec3 col = mix(cool, uAccent, smoothstep(0.25, 0.85, vWarmth)) * 1.32;
+          gl_FragColor = vec4(clamp(col, 0.0, 1.85), clamp(a, 0.0, 0.82));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: true,
+      fog: false,
+    });
+
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 5;
+    return pts;
   }
 
   private resolveDeckHeight(x: number, z: number): number {
@@ -1591,7 +1866,7 @@ export class EtherStageEngine {
         )
         .sort()
         .join('|');
-      const bucketKey = `${key}/${Math.floor(centre.x / 48)}/${Math.floor(centre.z / 48)}/${attributes}/${
+      const bucketKey = `${key}/${Math.floor(centre.x / 240)}/${Math.floor(centre.z / 240)}/${attributes}/${
         geometry.index ? 'indexed' : 'plain'
       }`;
       if (!buckets.has(bucketKey)) {
@@ -1842,12 +2117,14 @@ export class EtherStageEngine {
           varying vec2 vUv;varying vec3 vTint;varying float vAlpha;
           void main(){
             vec4 tex=texture2D(uMap,vUv);
-            float radial=uPlanar>.5?1.0:smoothstep(0.5,0.16,length(vUv-0.5));
-            float alpha=clamp(tex.a*vAlpha*uReveal*radial*0.74,0.0,1.0);
+            float dist=length(vUv-0.5);
+            float radial=uPlanar>.5?smoothstep(0.54,0.34,dist):smoothstep(0.5,0.14,dist);
+            float alpha=clamp(tex.a*vAlpha*uReveal*radial*0.76,0.0,0.92);
             if(alpha<.002)discard;
             float mask=dot(tex.rgb,vec3(.299,.587,.114));
-            vec3 chroma=mix(vTint,vec3(1.0),mask*0.26);
-            gl_FragColor=vec4(clamp(chroma*mask*1.68,0.0,3.2),alpha);
+            float hotCore=smoothstep(0.55,1.0,mask);
+            vec3 chroma=mix(vTint,vec3(1.0),hotCore*0.32);
+            gl_FragColor=vec4(clamp(chroma*mask*1.58,0.0,2.35),alpha);
           }`,
         transparent: true,
         depthWrite: false,
@@ -1984,7 +2261,15 @@ export class EtherStageEngine {
         loadTextures,
       ]);
 
-      if (this.disposed) return;
+      if (this.disposed) {
+        [gPlatform, gCora, gWings, gStaff, gIsis, gPaimon, gHecate, gInanna].forEach((gltf) =>
+          disposeObject3D(gltf.scene),
+        );
+        this.effectTextures.forEach((t) => t.dispose());
+        this.effectTextures.clear();
+        this.flowingTextures.clear();
+        return;
+      }
       this.callbacks.onProgress?.(85, 'Restoring the Ether fortress');
 
       // 1. Platform01 (155 static batches + 19 animated shelves)
@@ -2206,6 +2491,7 @@ export class EtherStageEngine {
         model.userData.scaleRate = clientRate;
         this.heights[key] = measureObject(model).getSize(new THREE.Vector3()).y;
 
+        const replacedMaterials = new Set<THREE.Material>();
         model.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -2215,6 +2501,7 @@ export class EtherStageEngine {
           if (!overlay) return;
           const overlayTex = this.effectTextures.get(normalizeAssetPath(overlay.texture)) ?? null;
           const applyFlow = (mat: THREE.Material) => {
+            replacedMaterials.add(mat);
             const copy = mat.clone() as THREE.MeshStandardMaterial;
             if (copy.emissive) {
               copy.emissiveMap = overlayTex;
@@ -2227,6 +2514,21 @@ export class EtherStageEngine {
             ? mesh.material.map(applyFlow)
             : applyFlow(mesh.material);
         });
+        if (replacedMaterials.size > 0) {
+          const activeMats = new Set<THREE.Material>();
+          model.traverse((obj) => {
+            const m = (obj as THREE.Mesh).material;
+            if (!m) return;
+            if (Array.isArray(m)) m.forEach((entry) => activeMats.add(entry));
+            else activeMats.add(m);
+          });
+          for (const mat of replacedMaterials) {
+            if (!activeMats.has(mat)) {
+              // Dispose only the cloned-away material instance; keep shared textures owned by active clones.
+              mat.dispose();
+            }
+          }
+        }
 
         standOnOrigin(model);
 
@@ -2555,6 +2857,7 @@ export class EtherStageEngine {
 
     this.summonGroup.visible = true;
     this.beamMat.uniforms.uPower!.value = 0.1;
+    this.summonRibbonMat.uniforms.uPower!.value = 0.1;
 
     this.setCameraMode('hero', true);
     this.updateCamera(0, 0);
@@ -2577,6 +2880,7 @@ export class EtherStageEngine {
 
     this.summonGroup.visible = false;
     this.beamMat.uniforms.uPower!.value = 0;
+    this.summonRibbonMat.uniforms.uPower!.value = 0;
     this.setCameraMode('hero', true);
     this.updateCamera(0, 0);
     this.renderer.shadowMap.needsUpdate = true;
@@ -2693,8 +2997,10 @@ export class EtherStageEngine {
   private playSummonFX(position: THREE.Vector3, colorHex: number): void {
     this.summonColor.setHex(colorHex);
     this.beamMat.uniforms.uColor!.value.copy(this.summonColor);
+    this.summonRibbonMat.uniforms.uColor!.value.copy(this.summonColor);
     this.waveMat.uniforms.uColor!.value.copy(this.summonColor);
     this.moteMat.uniforms.uColor!.value.copy(this.summonColor);
+    (this.embers.material.uniforms.uAccent!.value as THREE.Color).copy(this.summonColor).lerp(_WHITE_COLOR, 0.25);
     this.summonGroup.position.copy(position);
     this.summonGroup.visible = true;
     this.summonTime = 0;
@@ -2721,18 +3027,19 @@ export class EtherStageEngine {
     const height = this.heights[activeKey];
 
     if (mode === 'hero' && spirit && height > 3.6) {
-      _shotOffset.set(0.32, height * 0.44, 0.08);
+      // Frame tall Animus (Paimon / Hecate) with clean headroom below the 72px masthead at 1080p & 4K
+      _shotOffset.set(0.32, height * 0.5, 0.08);
       out.look.copy(this.anchor).add(_shotOffset);
       if (this.camera.aspect < 0.85) {
         out.look.copy(spirit.group.position);
-        out.look.y = this.anchor.y + height * 0.44;
+        out.look.y = this.anchor.y + height * 0.48;
       }
       const distance = Math.max(
         s.offset.length(),
-        height * (this.camera.aspect < 0.85 ? 3.2 : 2.02),
+        height * (this.camera.aspect < 0.85 ? 3.35 : 2.34),
       );
-      // Aim straight through the open front-center pylon corridor (matching s.offset azimuth) with elevated pitch
-      _shotDir.set(s.offset.x, s.offset.y * 1.28, s.offset.z).normalize();
+      // Aim straight through the open front-center pylon corridor with balanced pitch so wing tips stay well below masthead
+      _shotDir.set(s.offset.x, s.offset.y * 1.16, s.offset.z).normalize();
       out.pos.copy(out.look).addScaledVector(_shotDir, distance);
       _shotRight.set(-_shotDir.z, 0, _shotDir.x).normalize();
       out.look.addScaledVector(_shotRight, this.camera.aspect < 0.85 ? 0 : height * 0.06);
@@ -2748,8 +3055,9 @@ export class EtherStageEngine {
   public setCameraMode(mode: CameraMode, instant = false): void {
     if (this.disposed) return;
     const isReframing = mode === this.cameraMode;
-    this.camDur = isReframing ? 1.15 : 3.4;
-    this.travelLift = isReframing ? 0 : 18;
+    this.camDur = isReframing ? 1.28 : 3.2;
+    this.travelLift = isReframing ? 0.22 : 17.5;
+    this.travelSweep = isReframing ? 0 : mode === 'aerial' ? 14 : -12;
     // Start from the un-orbited base pose so smooth expDecay on yaw/pitch/dolly never double-applies or snaps
     this.camFrom.pos.copy(this.liveBasePos);
     this.camFrom.look.copy(this.liveBaseLook);
@@ -2801,18 +3109,28 @@ export class EtherStageEngine {
     if (this.camBlend < 1) {
       this.camBlend = Math.min(this.camBlend + dt / this.camDur, 1);
     }
-    const e =
-      this.camBlend < 0.5
-        ? 4 * this.camBlend ** 3
-        : 1 - Math.pow(-2 * this.camBlend + 2, 3) / 2;
+    // Cinema-grade C2-continuous quintic smoothstep for zero jerk at departure and landing
+    const e = quinticSmoothstep(this.camBlend);
 
     this.computeShotPose(this.cameraMode, this.camTo);
     _camPos.copy(this.camFrom.pos).lerp(this.camTo.pos, e);
-    _camPos.y += Math.sin(Math.PI * e) * this.travelLift;
+    const arcEnv = Math.sin(Math.PI * e);
+    _camPos.y += arcEnv * this.travelLift;
+    if (Math.abs(this.travelSweep) > 0.001) {
+      _camPos.x += arcEnv * this.travelSweep;
+    }
     _camLook.copy(this.camFrom.look).lerp(this.camTo.look, e);
     this.liveBasePos.copy(_camPos);
     this.liveBaseLook.copy(_camLook);
     const fov = THREE.MathUtils.lerp(this.camFrom.fov, this.camTo.fov, e);
+
+    // Subtle anticipation pullback -> controlled settle during Animus summon choreography (zero snapping)
+    let summonDollyOffset = 0;
+    if (this.summonActive && !this.reducedMotion && this.cameraMode === 'hero') {
+      const p = THREE.MathUtils.clamp(this.summonTime / this.summonDur, 0, 1);
+      summonDollyOffset =
+        Math.sin(p * Math.PI) * 0.042 - Math.sin(Math.min(p * 2.2, 1) * Math.PI) * 0.022;
+    }
 
     // Frame-rate-independent exponential spring damping (identical feel across 60Hz, 120Hz, 144Hz)
     this.yaw = expDecay(this.yaw, this.yawT, 5.2, dt);
@@ -2823,7 +3141,7 @@ export class EtherStageEngine {
     _camSph.setFromVector3(_camRel);
     _camSph.theta += this.yaw;
     _camSph.phi = THREE.MathUtils.clamp(_camSph.phi - this.pitch, 0.12, Math.PI * 0.86);
-    _camSph.radius *= 1 + this.dolly;
+    _camSph.radius *= 1 + this.dolly + summonDollyOffset;
     _camRel.setFromSpherical(_camSph);
     _camFinalPos.copy(_camLook).add(_camRel);
 
@@ -2890,11 +3208,11 @@ export class EtherStageEngine {
       this.lastRenderTime = now;
       this.lastTickTime = 0;
     } else {
-      // Adaptive FPS Governor (target < 22ms; 1.6s warmup, 1000ms cadence; never degrades below native 1.0x or during flyovers)
-      if (this.elapsed > 1.6 && this.lastTickTime > 0) {
-        const frameMs = THREE.MathUtils.clamp(now - this.lastTickTime, 4, 100);
-        this.emaFrameMs = this.emaFrameMs * 0.88 + frameMs * 0.12;
-        if (now - this.lastGovernorAdjust > 1000) {
+      // Adaptive FPS Governor (target < 24ms; 0.7s warmup, 750ms cadence; ultra mode stays pinned at crisp 4K)
+      if (this.elapsed > 0.7 && this.lastTickTime > 0) {
+        const frameMs = THREE.MathUtils.clamp(now - this.lastTickTime, 4, 150);
+        this.emaFrameMs = this.emaFrameMs * 0.84 + frameMs * 0.16;
+        if (this.quality !== 'ultra' && now - this.lastGovernorAdjust > 750) {
           this.lastGovernorAdjust = now;
           let dirty = false;
           let levelIdx = 0;
@@ -2908,17 +3226,17 @@ export class EtherStageEngine {
           });
           if (
             this.camBlend >= 1 &&
-            this.emaFrameMs > 26 &&
+            this.emaFrameMs > 28 &&
             levelIdx < ADAPTIVE_DPR_LEVELS.length - 1 &&
-            now - this.lastDprChangeAt >= 4000
+            now - this.lastDprChangeAt >= 1500
           ) {
             this.adaptiveDprScale = ADAPTIVE_DPR_LEVELS[levelIdx + 1]!;
             this.lastDprChangeAt = now;
             dirty = true;
           } else if (
-            this.emaFrameMs <= 19 &&
+            this.emaFrameMs <= 18 &&
             levelIdx > 0 &&
-            now - this.lastDprChangeAt >= 8000
+            now - this.lastDprChangeAt >= 6000
           ) {
             this.adaptiveDprScale = ADAPTIVE_DPR_LEVELS[levelIdx - 1]!;
             this.lastDprChangeAt = now;
@@ -2927,7 +3245,7 @@ export class EtherStageEngine {
           const wantBloom =
             this.quality !== 'mobile' &&
             !(this.quality === 'auto' && window.innerWidth < 768) &&
-            this.emaFrameMs <= 30;
+            this.emaFrameMs <= 24;
           if (this.bloomPass.enabled !== wantBloom) {
             this.bloomPass.enabled = wantBloom;
           }
@@ -2945,7 +3263,7 @@ export class EtherStageEngine {
     const t = this.elapsed;
     const animTime = this.reducedMotion ? 0 : t;
 
-    // Adaptive shadow pacing: 30Hz during motion/summon transitions, 12Hz during calm idle
+    // Adaptive shadow pacing: 20Hz ultra / 15Hz auto during motion, 6-10Hz during calm idle
     const isMotionActive =
       this.summonActive ||
       this.dragging ||
@@ -2954,13 +3272,13 @@ export class EtherStageEngine {
       Math.abs(this.pitchT - this.pitch) > 0.002 ||
       Math.abs(this.dollyT - this.dolly) > 0.002;
     const shadowInterval =
-      this.quality === 'balanced'
+      this.quality === 'ultra'
         ? isMotionActive
-          ? 1 / 20
+          ? 1 / 24
           : 1 / 10
         : isMotionActive
-          ? 1 / 30
-          : 1 / 12;
+          ? 1 / 15
+          : 1 / 6;
     if (this.renderer.shadowMap.enabled && (this.shadowUpdatedAt < 0 || t - this.shadowUpdatedAt >= shadowInterval)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowUpdatedAt = t;
@@ -3155,6 +3473,19 @@ export class EtherStageEngine {
         0.3 + Math.sin(animTime * 0.33 + (p.userData.phase as number)) * 0.13;
     }
 
+    if (this.lightShafts.group.visible) {
+      this.lightShafts.group.position.set(this.anchor.x, this.heroY, this.anchor.z);
+      for (let i = 0; i < this.lightShafts.materials.length; i++) {
+        this.lightShafts.materials[i]!.uniforms.uTime!.value = animTime;
+      }
+    }
+
+    if (this.embers.visible) {
+      this.embers.position.set(this.anchor.x, this.heroY + 0.08, this.anchor.z);
+      this.embers.material.uniforms.uTime!.value = animTime;
+      this.embers.material.uniforms.uBoost!.value = vortexPulse;
+    }
+
     if (this.summonActive) {
       this.summonTime += dt;
       const st = this.summonTime;
@@ -3168,6 +3499,11 @@ export class EtherStageEngine {
       this.beamMat.uniforms.uPower!.value = Math.max(strike, 0) * 0.72;
       const beamScale = 0.42 + Math.min(st / 0.22, 1) * 0.58;
       this.beamMesh.scale.set(beamScale, 1, beamScale);
+
+      this.summonRibbonMat.uniforms.uTime!.value = t;
+      this.summonRibbonMat.uniforms.uPower!.value = Math.max(strike, 0) * 0.85;
+      const ribbonScale = 0.72 + Math.min(st / 0.45, 1) * 0.38;
+      this.summonRibbonMesh.scale.set(ribbonScale, 1, ribbonScale);
 
       const sealIn = Math.min(st / 0.4, 1);
       const sealOut = 1 - Math.max(0, (st - (d - 0.75)) / 0.75);
@@ -3191,6 +3527,7 @@ export class EtherStageEngine {
         this.summonActive = false;
         this.summonGroup.visible = false;
         this.summonLamp.intensity = 0;
+        this.summonRibbonMat.uniforms.uPower!.value = 0;
       }
     }
 
@@ -3199,6 +3536,24 @@ export class EtherStageEngine {
 
     this.renderer.info.reset();
     this.composer.render();
+
+    if (now - this.lastMetricsPublishAt >= 250 || this.backgroundMode) {
+      this.lastMetricsPublishAt = now;
+      const avgMs = Math.max(1, this.emaFrameMs);
+      publishWebGLMetrics({
+        engine: 'ether-stage',
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+        fps: Math.round((1000 / avgMs) * 10) / 10,
+        avgFrameMs: Math.round(avgMs * 100) / 100,
+        quality: this.quality,
+        dpr: Math.round(this.renderer.getPixelRatio() * 100) / 100,
+        active: !this.backgroundMode && !this.contextLost,
+        updatedAt: now,
+      });
+    }
 
     if (this.backgroundMode) {
       this.bgStaticRendered = true;
@@ -3210,10 +3565,22 @@ export class EtherStageEngine {
     this.disposed = true;
     this.ready = false;
 
-    if (this.rafId) cancelAnimationFrame(this.rafId);
-    if (this.summonAudioTimer) clearTimeout(this.summonAudioTimer);
-    if (this.coraCastTimer) clearTimeout(this.coraCastTimer);
-    if (this.contextLostTimer) clearTimeout(this.contextLostTimer);
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    if (this.summonAudioTimer) {
+      clearTimeout(this.summonAudioTimer);
+      this.summonAudioTimer = null;
+    }
+    if (this.coraCastTimer) {
+      clearTimeout(this.coraCastTimer);
+      this.coraCastTimer = null;
+    }
+    if (this.contextLostTimer) {
+      clearTimeout(this.contextLostTimer);
+      this.contextLostTimer = null;
+    }
 
     this.resizeObserver.disconnect();
     this.motionQuery.removeEventListener('change', this.onMotionChange);
@@ -3235,6 +3602,8 @@ export class EtherStageEngine {
       s?.mixer?.stopAllAction();
     }
 
+    this.scene.environment = null;
+    this.scene.background = null;
     disposeObject3D(this.scene);
     this.effectTextures.forEach((t) => t.dispose());
     this.effectTextures.clear();
@@ -3245,14 +3614,20 @@ export class EtherStageEngine {
     this.sparkSprite.dispose();
     this.runeTexture.dispose();
     this.envTarget?.dispose();
+    this.envTarget = null;
     this.pmrem.dispose();
 
+    this.renderPass.dispose();
     this.bloomPass.dispose();
+    this.outputPass.dispose();
     this.gradePass.dispose();
     this.fxaaPass.dispose();
     this.composer.dispose();
+    this.renderer.renderLists.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+
+    clearWebGLMetrics('ether-stage');
 
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

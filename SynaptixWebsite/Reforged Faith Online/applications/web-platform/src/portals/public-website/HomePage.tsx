@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { PopulationHistoryPoint } from '@reforged-faith/shared-contracts';
 import { apiClient } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
@@ -82,7 +82,7 @@ export interface HomePageProps {
 
 const noop = (): void => undefined;
 
-export function HomePage({
+export const HomePage = React.memo(function HomePage({
   entered = true,
   activeAnimus = 'isis',
   cameraMode = 'hero',
@@ -103,10 +103,18 @@ export function HomePage({
     cachedPulse?.data ?? []
   );
 
+  const handleOpenStatus = useCallback(() => {
+    navigateTo(ROUTES.status);
+  }, []);
+
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     void apiClient
-      .get<PopulationHistoryPoint[]>('/public/population-history', { query: { limit: 24 } })
+      .get<PopulationHistoryPoint[]>('/public/population-history', {
+        query: { limit: 24 },
+        signal: controller.signal,
+      })
       .then((rows) => {
         if (!active || !Array.isArray(rows)) return;
         setPulsePoints(rows);
@@ -115,6 +123,7 @@ export function HomePage({
       .catch(() => undefined);
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -146,7 +155,7 @@ export function HomePage({
         <PopulationHistoryChart
           points={pulsePoints}
           compact
-          onClickCompact={() => navigateTo(ROUTES.status)}
+          onClickCompact={handleOpenStatus}
         />
       ) : null}
 
@@ -325,4 +334,4 @@ export function HomePage({
       </div>
     </>
   );
-}
+});

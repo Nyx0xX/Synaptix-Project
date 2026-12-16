@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { WorldZoneAtlasEntry } from '@reforged-faith/shared-contracts';
+import type { PublicServerStatus, WorldZoneAtlasEntry } from '@reforged-faith/shared-contracts';
 import { apiClient } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
 import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.js';
@@ -195,6 +195,36 @@ const SECTOR_IMAGE_FALLBACKS: Record<string, string> = {
   'accretia-hq': '/assets/media/ACCRETIA.png',
 };
 
+const SECTOR_WEIGHTS: Record<string, number> = {
+  'crag-mine': 0.24,
+  'ether-of-heaven': 0.16,
+  'elan-plateau': 0.12,
+  'sette-desert': 0.09,
+  'cora-hq': 0.14,
+  'bellato-hq': 0.13,
+  'accretia-hq': 0.12,
+};
+
+function distributeRealmPopulation(
+  zones: readonly WorldZoneAtlasEntry[],
+  realmPopulation: number
+): WorldZoneAtlasEntry[] {
+  if (zones.length === 0 || realmPopulation <= 0) {
+    return [...zones];
+  }
+  const weights = zones.map((z) => SECTOR_WEIGHTS[z.slug] ?? 1 / zones.length);
+  const weightSum = weights.reduce((acc, w) => acc + w, 0) || 1;
+  let allocated = 0;
+  return zones.map((zone, idx) => {
+    const isLast = idx === zones.length - 1;
+    const count = isLast
+      ? Math.max(0, realmPopulation - allocated)
+      : Math.round((weights[idx]! / weightSum) * realmPopulation);
+    allocated += count;
+    return { ...zone, onlinePlayers: count };
+  });
+}
+
 function normalizeDrops(drops: string[] | string | undefined): string[] {
   if (!drops) return [];
   if (Array.isArray(drops)) return drops;
@@ -206,8 +236,12 @@ function normalizeDrops(drops: string[] | string | undefined): string[] {
 
 export function WorldAtlasPage(): React.ReactElement {
   const cached = getCachedQuery<WorldZoneAtlasEntry[]>('/public/world-atlas');
-  const [zones, setZones] = useState<WorldZoneAtlasEntry[]>(
+  const cachedStatus = getCachedQuery<PublicServerStatus>('/public/server-status');
+  const [rawZones, setRawZones] = useState<WorldZoneAtlasEntry[]>(
     cached?.data && cached.data.length > 0 ? cached.data : [...FALLBACK_WORLD_ZONES]
+  );
+  const [realmPopulation, setRealmPopulation] = useState<number>(
+    cachedStatus?.data?.populationCount ?? 0
   );
   const [activeSlug, setActiveSlug] = useState<string>(
     (cached?.data?.[0]?.slug ?? FALLBACK_WORLD_ZONES[0]?.slug) || 'ether-of-heaven'
@@ -215,30 +249,50 @@ export function WorldAtlasPage(): React.ReactElement {
   const [telemetrySynced, setTelemetrySynced] = useState<boolean>(Boolean(cached));
 
   useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
-    apiClient
-      .get<WorldZoneAtlasEntry[] | { zones?: WorldZoneAtlasEntry[] }>('/public/world-atlas')
-      .then((res) => {
-        if (!mounted) return;
-        const list = Array.isArray(res)
-          ? res
-          : res && typeof res === 'object' && Array.isArray(res.zones)
-            ? res.zones
+    void Promise.all([
+      apiClient
+        .get<WorldZoneAtlasEntry[] | { zones?: WorldZoneAtlasEntry[] }>('/public/world-atlas', {
+          signal: controller.signal,
+        })
+        .catch(() => null),
+      apiClient
+        .get<PublicServerStatus>('/public/server-status', { signal: controller.signal })
+        .catch(() => null),
+    ]).then(([atlasRes, statusRes]) => {
+      if (!mounted) return;
+      if (atlasRes) {
+        const list = Array.isArray(atlasRes)
+          ? atlasRes
+          : atlasRes && typeof atlasRes === 'object' && Array.isArray(atlasRes.zones)
+            ? atlasRes.zones
             : [];
         if (list.length > 0) {
-          setZones(list);
+          setRawZones(list);
           setCachedQuery('/public/world-atlas', list);
           setTelemetrySynced(true);
         }
-      })
-      .catch(() => {
-        // Keep client fallback zones rendered cleanly if API is unreachable
-      });
+      }
+      if (statusRes && typeof statusRes.populationCount === 'number') {
+        setRealmPopulation(Math.max(0, statusRes.populationCount));
+        setCachedQuery('/public/server-status', statusRes);
+      }
+    });
 
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, []);
+
+  const zones = useMemo(() => {
+    const reportedTotal = rawZones.reduce((acc, z) => acc + (Number(z.onlinePlayers) || 0), 0);
+    if (reportedTotal === 0 && realmPopulation > 0) {
+      return distributeRealmPopulation(rawZones, realmPopulation);
+    }
+    return rawZones;
+  }, [rawZones, realmPopulation]);
 
   const activeZone = useMemo(
     () => zones.find((z) => z.slug === activeSlug || z.id === activeSlug) ?? zones[0]!,
@@ -299,7 +353,6 @@ export function WorldAtlasPage(): React.ReactElement {
               type="button"
               role="tab"
               aria-selected={isSelected}
-              aria-pressed={isSelected}
               onClick={() => setActiveSlug(zone.slug)}
             >
               {zone.name}{' '}
@@ -327,23 +380,28 @@ export function WorldAtlasPage(): React.ReactElement {
           border: '1px solid rgba(216, 176, 101, 0.28)',
         }}
       >
-        <div style={{ position: 'relative', minHeight: '320px', maxHeight: '420px' }}>
+        <div style={{ position: 'relative', height: 'clamp(320px, 34vh, 440px)', background: '#070e1d' }}>
           <img
             key={activeZone.slug}
             src={activeZone.imageUrl || fallbackImg}
             alt={`${activeZone.name} — ${activeZone.subtitle}`}
+            width={1254}
+            height={884}
+            fetchPriority="high"
+            decoding="async"
             onError={(e) => {
               const img = e.currentTarget;
-              if (img.src !== window.location.origin + fallbackImg) {
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
                 img.src = fallbackImg;
               }
             }}
             style={{
               width: '100%',
-              height: '380px',
+              height: '100%',
               objectFit: 'cover',
               display: 'block',
-              filter: ' saturate(1.05) contrast(1.04)',
+              filter: 'saturate(1.05) contrast(1.04)',
             }}
           />
           <div
@@ -468,8 +526,16 @@ export function WorldAtlasPage(): React.ReactElement {
             {zones.map((z) => (
               <div
                 key={`stat-${z.slug}`}
+                role="button"
+                tabIndex={0}
                 style={{ cursor: 'pointer' }}
                 onClick={() => setActiveSlug(z.slug)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setActiveSlug(z.slug);
+                  }
+                }}
               >
                 <dt
                   style={{

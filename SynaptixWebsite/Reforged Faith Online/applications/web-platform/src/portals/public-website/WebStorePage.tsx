@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CharacterSummary,
   StoreOrder,
@@ -7,6 +7,7 @@ import type {
 import { apiClient, ApiClientError } from '../../configuration/apiClient.js';
 import { useIdempotencyIntent } from '../../configuration/idempotencyIntent.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
+import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 
 type CatalogTab = 'cash' | 'premium' | 'items';
@@ -43,19 +44,35 @@ export function WebStorePage(): React.ReactElement {
   const [tab, setTab] = useState<CatalogTab>('cash');
   const [selectedCashIdx, setSelectedCashIdx] = useState(0);
   const [selectedPremiumIdx, setSelectedPremiumIdx] = useState(1);
-  const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [premiumProducts, setPremiumProducts] = useState<StoreProduct[]>([]);
+  const cachedItems = getCachedQuery<StoreProduct[]>('/public/store/catalog?kind=ITEM')?.data;
+  const cachedPremium = getCachedQuery<StoreProduct[]>('/public/store/catalog?kind=PREMIUM')?.data;
+  const mountedRef = useRef(true);
+  const [products, setProducts] = useState<StoreProduct[]>(cachedItems ?? []);
+  const [premiumProducts, setPremiumProducts] = useState<StoreProduct[]>(cachedPremium ?? []);
   const { keyFor: orderKeyFor, release: releaseOrderKey } = useIdempotencyIntent();
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(
+    cachedItems?.[0]?.id ?? null
+  );
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [selectedCharSerial, setSelectedCharSerial] = useState<number | ''>('');
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
     apiClient
-      .get<StoreProduct[]>('/public/store/catalog', { query: { kind: 'ITEM' } })
+      .get<StoreProduct[]>('/public/store/catalog', {
+        query: { kind: 'ITEM' },
+        signal: controller.signal,
+      })
       .then((data) => {
         if (!mounted) return;
         const active = Array.isArray(data)
@@ -67,27 +84,38 @@ export function WebStorePage(): React.ReactElement {
             )
           : [];
         setProducts(active);
-        if (active[0]) setSelectedProductId(active[0].id);
+        setCachedQuery('/public/store/catalog?kind=ITEM', active);
+        if (active[0]) {
+          setSelectedProductId((prev) => prev ?? active[0]!.id);
+        }
       })
       .catch(() => undefined);
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
     apiClient
-      .get<StoreProduct[]>('/public/store/catalog', { query: { kind: 'PREMIUM' } })
+      .get<StoreProduct[]>('/public/store/catalog', {
+        query: { kind: 'PREMIUM' },
+        signal: controller.signal,
+      })
       .then((data) => {
         if (!mounted) return;
-        setPremiumProducts(
-          Array.isArray(data) ? data.filter((p) => p.active && p.productKind === 'PREMIUM') : []
-        );
+        const list = Array.isArray(data)
+          ? data.filter((p) => p.active && p.productKind === 'PREMIUM')
+          : [];
+        setPremiumProducts(list);
+        setCachedQuery('/public/store/catalog?kind=PREMIUM', list);
       })
       .catch(() => undefined);
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, []);
 
@@ -97,14 +125,21 @@ export function WebStorePage(): React.ReactElement {
       setSelectedCharSerial('');
       return;
     }
+    const controller = new AbortController();
+    let mounted = true;
     apiClient
-      .get<CharacterSummary[]>('/account/characters')
+      .get<CharacterSummary[]>('/account/characters', { signal: controller.signal })
       .then((list) => {
+        if (!mounted) return;
         const chars = Array.isArray(list) ? list : [];
         setCharacters(chars);
         if (chars[0]) setSelectedCharSerial(chars[0].serial);
       })
       .catch(() => undefined);
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
   }, [isAuthenticated]);
 
   const selectedCash = CASH_OPTIONS[selectedCashIdx] ?? CASH_OPTIONS[0]!;
@@ -183,7 +218,9 @@ export function WebStorePage(): React.ReactElement {
           idempotencyKey: orderKeyFor(JSON.stringify(premiumPayload)),
         });
         releaseOrderKey();
-        setStatusMessage(`${selectedPremium.title} activated on ${session?.username}.`);
+        if (mountedRef.current) {
+          setStatusMessage(`${selectedPremium.title} activated on ${session?.username}.`);
+        }
       } else if (selectedItemProduct) {
         if (selectedCharSerial === '') {
           setStatusMessage('Select a target character before confirming.');
@@ -199,17 +236,23 @@ export function WebStorePage(): React.ReactElement {
           idempotencyKey: orderKeyFor(JSON.stringify(itemPayload)),
         });
         releaseOrderKey();
-        setStatusMessage(
-          `Order ${order.id} confirmed (${order.status}) for ${order.characterName}.`
-        );
+        if (mountedRef.current) {
+          setStatusMessage(
+            `Order ${order.id} confirmed (${order.status}) for ${order.characterName}.`
+          );
+        }
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
         releaseOrderKey();
       }
-      setStatusMessage(err instanceof ApiClientError ? err.message : 'Unable to complete order.');
+      if (mountedRef.current) {
+        setStatusMessage(err instanceof ApiClientError ? err.message : 'Unable to complete order.');
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 

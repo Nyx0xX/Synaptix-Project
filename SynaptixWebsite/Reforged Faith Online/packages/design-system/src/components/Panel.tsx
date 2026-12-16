@@ -14,7 +14,7 @@ const PADDING_CLASSES: Record<NonNullable<PanelProps['padding']>, string> = {
   lg: 'p-7',
 };
 
-export function Panel({
+function PanelComponent({
   variant = 'surface',
   bordered = true,
   padding = 'md',
@@ -33,13 +33,16 @@ export function Panel({
   return (
     <div
       className={mergeClassNames(
-        'relative rounded-sm transition-colors duration-200',
+        'relative rounded-sm transition-colors duration-200 motion-reduce:transition-none',
         PADDING_CLASSES[padding],
         className
       )}
       style={{
         backgroundColor,
-        border: bordered ? '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))' : 'none',
+        border: bordered ? '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))' : 'none',
+        boxShadow: bordered
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.28)'
+          : undefined,
         ...style,
       }}
       {...rest}
@@ -48,3 +51,5 @@ export function Panel({
     </div>
   );
 }
+
+export const Panel = React.memo(PanelComponent);

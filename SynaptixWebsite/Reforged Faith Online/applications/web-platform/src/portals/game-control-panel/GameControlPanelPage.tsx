@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type CharacterFullDetails,
   type CharacterSummary,
@@ -85,6 +85,18 @@ export function GameControlPanelPage({
   const [loading, setLoading] = useState<boolean>(false);
   const [characterLoading, setCharacterLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<PortalFeedback | null>(null);
+  const mountedRef = useRef(true);
+  const accountAbortRef = useRef<AbortController | null>(null);
+  const characterCacheRef = useRef<Record<number, CharacterFullDetails>>(characterCache);
+  characterCacheRef.current = characterCache;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      accountAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     setActiveTab(resolveInitialTab(initialSection));
@@ -92,18 +104,24 @@ export function GameControlPanelPage({
 
   const loadAccountData = useCallback(async () => {
     if (!isAuthenticated) return;
+    accountAbortRef.current?.abort();
+    const controller = new AbortController();
+    accountAbortRef.current = controller;
     setLoading(true);
     try {
       const [ov, chars, ords, tix, notifs, catalog, cashTxs, sessRaw] = await Promise.all([
-        apiClient.get<AccountOverviewWithLedger>('/account/overview'),
-        apiClient.get<CharacterSummary[]>('/account/characters'),
-        apiClient.get<StoreOrder[]>('/account/store/orders'),
-        apiClient.get<SupportTicket[]>('/account/tickets'),
-        apiClient.get<NotificationEntry[]>('/account/notifications'),
-        apiClient.get<StoreProduct[]>('/public/store/catalog'),
-        apiClient.get<CashTransactionEntry[]>('/account/cash-transactions').catch(() => []),
-        apiClient.get<unknown>('/account/sessions').catch(() => []),
+        apiClient.get<AccountOverviewWithLedger>('/account/overview', { signal: controller.signal }),
+        apiClient.get<CharacterSummary[]>('/account/characters', { signal: controller.signal }),
+        apiClient.get<StoreOrder[]>('/account/store/orders', { signal: controller.signal }),
+        apiClient.get<SupportTicket[]>('/account/tickets', { signal: controller.signal }),
+        apiClient.get<NotificationEntry[]>('/account/notifications', { signal: controller.signal }),
+        apiClient.get<StoreProduct[]>('/public/store/catalog', { signal: controller.signal }),
+        apiClient
+          .get<CashTransactionEntry[]>('/account/cash-transactions', { signal: controller.signal })
+          .catch(() => []),
+        apiClient.get<unknown>('/account/sessions', { signal: controller.signal }).catch(() => []),
       ]);
+      if (!mountedRef.current || controller.signal.aborted) return;
       setOverview(ov);
       setCharacters(chars);
       setOrders(ords);
@@ -119,10 +137,14 @@ export function GameControlPanelPage({
         setSelectedSerial((prev) => prev ?? chars[0]!.serial);
       }
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg = err instanceof ApiClientError ? err.message : 'Failed to load account data.';
       setFeedback({ type: 'error', text: msg });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && accountAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, [isAuthenticated]);
 
@@ -130,8 +152,10 @@ export function GameControlPanelPage({
     if (!isAuthenticated) return;
     try {
       const sessRaw = await apiClient.get<unknown>('/account/sessions');
+      if (!mountedRef.current) return;
       setSessions(normalizeSessionsResponse(sessRaw));
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg =
         err instanceof ApiClientError ? err.message : 'Failed to refresh active web sessions.';
       setFeedback({ type: 'error', text: msg });
@@ -147,16 +171,20 @@ export function GameControlPanelPage({
           apiClient.get<CharacterFullDetails>(`/account/characters/${serial}`),
           apiClient.get<CharacterSummary[]>('/account/characters').catch(() => null),
         ]);
+        if (!mountedRef.current) return;
         setCharacterCache((prev) => ({ ...prev, [serial]: details }));
         if (chars) {
           setCharacters(chars);
         }
       } catch (err) {
+        if (!mountedRef.current) return;
         const msg =
           err instanceof ApiClientError ? err.message : 'Failed to refresh character details.';
         setFeedback({ type: 'error', text: msg });
       } finally {
-        setCharacterLoading(false);
+        if (mountedRef.current) {
+          setCharacterLoading(false);
+        }
       }
     },
     [isAuthenticated]
@@ -165,10 +193,12 @@ export function GameControlPanelPage({
   const accountId = session?.accountId ?? null;
 
   useEffect(() => {
+    accountAbortRef.current?.abort();
     setOverview(null);
     setCharacters([]);
     setSelectedSerial(null);
     setCharacterCache({});
+    characterCacheRef.current = {};
     setOrders([]);
     setCashTransactions([]);
     setStoreCatalog([]);
@@ -184,35 +214,40 @@ export function GameControlPanelPage({
 
   useEffect(() => {
     if (!isAuthenticated || selectedSerial === null) return;
-    if (characterCache[selectedSerial]) return;
+    if (characterCacheRef.current[selectedSerial]) return;
 
+    const controller = new AbortController();
     let cancelled = false;
     setCharacterLoading(true);
     apiClient
-      .get<CharacterFullDetails>(`/account/characters/${selectedSerial}`)
+      .get<CharacterFullDetails>(`/account/characters/${selectedSerial}`, {
+        signal: controller.signal,
+      })
       .then((details) => {
-        if (!cancelled) {
+        if (!cancelled && mountedRef.current) {
           setCharacterCache((prev) => ({ ...prev, [selectedSerial]: details }));
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          const msg =
-            err instanceof ApiClientError ? err.message : 'Failed to load character details.';
-          setFeedback({ type: 'error', text: msg });
-        }
+        if (cancelled || !mountedRef.current || controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        const msg =
+          err instanceof ApiClientError ? err.message : 'Failed to load character details.';
+        setFeedback({ type: 'error', text: msg });
       })
       .finally(() => {
-        if (!cancelled) setCharacterLoading(false);
+        if (!cancelled && mountedRef.current) setCharacterLoading(false);
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [isAuthenticated, selectedSerial, characterCache]);
+  }, [isAuthenticated, selectedSerial]);
 
   const handleMarkNotificationRead = useCallback(async (id: string): Promise<void> => {
     try {
       await apiClient.patch(`/account/notifications/${id}/read`, {});
+      if (!mountedRef.current) return;
       setNotifications((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
       );
@@ -394,7 +429,12 @@ export function GameControlPanelPage({
         </button>
       </div>
       {loading && !overview ? (
-        <p style={{ color: 'var(--frost-400)' }}>Synchronizing account telemetry...</p>
+        <div
+          className="cp-showcase"
+          style={{ minHeight: '320px', display: 'grid', placeItems: 'center', marginBottom: '20px' }}
+        >
+          <p style={{ color: 'var(--frost-400)', margin: 0 }}>Synchronizing account telemetry...</p>
+        </div>
       ) : null}
 
       <div

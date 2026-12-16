@@ -22,7 +22,7 @@ export interface ItemTooltipProps {
   className?: string;
 }
 
-export function ItemTooltip({
+function ItemTooltipComponent({
   itemName,
   itemCode,
   showItemCode = false,
@@ -42,20 +42,25 @@ export function ItemTooltip({
 
   return (
     <div
-      className={mergeClassNames('w-64 rounded-sm p-3.5 text-xs shadow-xl', className)}
+      className={mergeClassNames(
+        'relative z-20 w-72 max-w-full overflow-visible break-words rounded-sm p-4 text-xs shadow-xl',
+        className
+      )}
       style={{
         backgroundColor: 'var(--rfo-bg-abyss, #04070d)',
         border: gradeHex
-          ? `1px solid ${gradeHex}66`
-          : '1px solid var(--rfo-border-strong, rgba(216, 176, 101, 0.36))',
-        boxShadow: gradeHex ? `inset 0 0 18px ${gradeHex}14` : undefined,
-        color: 'var(--rfo-text-secondary, #cfdeef)',
+          ? `1px solid ${gradeHex}72`
+          : '1px solid var(--rfo-border-strong, rgba(216, 176, 101, 0.42))',
+        boxShadow: gradeHex
+          ? `inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 20px ${gradeHex}1c, 0 16px 36px rgba(0, 0, 0, 0.52)`
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px rgba(0, 0, 0, 0.52)',
+        color: 'var(--rfo-text-secondary, #d4e2f2)',
       }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p
-            className="text-sm font-semibold"
+            className="break-words text-sm font-semibold leading-snug"
             style={{
               color:
                 gradeHex ??
@@ -70,27 +75,28 @@ export function ItemTooltip({
           </p>
           {gradeMeta ? (
             <span
-              className="mt-1 inline-block rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider"
+              className="mt-1.5 inline-block rounded-sm px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider"
               style={{
                 color: gradeMeta.colorHex,
-                border: `1px solid ${gradeMeta.colorHex}55`,
-                backgroundColor: `${gradeMeta.colorHex}14`,
+                border: `1px solid ${gradeMeta.colorHex}66`,
+                backgroundColor: `${gradeMeta.colorHex}18`,
               }}
             >
               {gradeMeta.name}
             </span>
           ) : null}
           {showItemCode ? (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--rfo-text-muted, #7f93ab)' }}>
+            <p className="mt-1.5 text-[11px]" style={{ color: 'var(--rfo-text-muted, #93a9c4)' }}>
               Code: {itemCode}
             </p>
           ) : null}
         </div>
         {quantity !== undefined ? (
           <span
-            className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums"
+            className="shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-medium tabular-nums"
             style={{
               backgroundColor: 'var(--rfo-bg-elevated, #0b1220)',
+              border: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))',
               color: 'var(--rfo-text-primary, #eef5fd)',
             }}
           >
@@ -102,11 +108,11 @@ export function ItemTooltip({
       {socketCount > 0 ? (
         <div
           className="mt-3 pt-2.5"
-          style={{ borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))' }}
+          style={{ borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))' }}
         >
           <p
-            className="mb-2 text-[10px] uppercase tracking-[0.14em]"
-            style={{ color: 'var(--rfo-text-muted, #7f93ab)' }}
+            className="mb-2 text-[11px] uppercase tracking-[0.14em]"
+            style={{ color: 'var(--rfo-text-muted, #93a9c4)' }}
           >
             Talic Sockets ({talics.length}/{socketCount})
           </p>
@@ -121,15 +127,19 @@ export function ItemTooltip({
                     title={talicMeta.name}
                     className="flex h-8 w-8 items-center justify-center rounded-[2px]"
                     style={{
-                      background: 'rgba(11, 18, 32, 0.92)',
-                      border: `1px solid ${talicMeta.colorHex}88`,
-                      boxShadow: `inset 0 0 6px ${talicMeta.colorHex}24`,
+                      background: 'var(--rfo-bg-elevated, rgba(11, 18, 32, 0.94))',
+                      border: `1px solid ${talicMeta.colorHex}99`,
+                      boxShadow: `inset 0 0 8px ${talicMeta.colorHex}2c`,
                     }}
                   >
                     <img
                       src={talicMeta.iconUrl}
                       alt={talicMeta.name}
                       title={talicMeta.name}
+                      width={24}
+                      height={24}
+                      loading="lazy"
+                      decoding="async"
                       className="h-6 w-6 object-contain"
                     />
                   </div>
@@ -142,8 +152,8 @@ export function ItemTooltip({
                   aria-label="Empty Socket"
                   className="flex h-8 w-8 items-center justify-center rounded-[2px]"
                   style={{
-                    background: 'rgba(4, 7, 13, 0.85)',
-                    border: '1px solid rgba(207, 222, 239, 0.16)',
+                    background: 'var(--rfo-bg-abyss, rgba(4, 7, 13, 0.88))',
+                    border: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.2))',
                     boxShadow: 'inset 0 1px 4px rgba(0, 0, 0, 0.75)',
                   }}
                 >
@@ -155,7 +165,7 @@ export function ItemTooltip({
                   >
                     <polygon
                       points="8,2 14,8 8,14 2,8"
-                      stroke="rgba(207, 222, 239, 0.24)"
+                      stroke="rgba(207, 222, 239, 0.3)"
                       strokeWidth="1.25"
                     />
                   </svg>
@@ -167,17 +177,17 @@ export function ItemTooltip({
       ) : null}
 
       {durability !== undefined ? (
-        <p className="mt-2 text-[11px]" style={{ color: 'var(--rfo-text-muted, #7f93ab)' }}>
+        <p className="mt-2.5 text-[11px]" style={{ color: 'var(--rfo-text-muted, #93a9c4)' }}>
           Durability: {durability}
         </p>
       ) : null}
 
       {description ? (
         <p
-          className="mt-2 pt-2 text-[11px] leading-relaxed"
+          className="mt-2.5 pt-2.5 text-xs leading-relaxed"
           style={{
-            borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))',
-            color: 'var(--rfo-text-secondary, #cfdeef)',
+            borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))',
+            color: 'var(--rfo-text-secondary, #d4e2f2)',
           }}
         >
           {description}
@@ -186,3 +196,5 @@ export function ItemTooltip({
     </div>
   );
 }
+
+export const ItemTooltip = React.memo(ItemTooltipComponent);

@@ -14,7 +14,7 @@ const COVENANT_PARAGRAPHS = [
   'Now the paths of Novus open again. Return to a world that remembers, and become part of the story still to be written.',
 ];
 
-export function AboutParchmentModal({
+function AboutParchmentModalComponent({
   open,
   onClose,
 }: AboutParchmentModalProps): React.ReactElement {
@@ -33,8 +33,8 @@ export function AboutParchmentModal({
   return (
     <dialog
       ref={dialogRef}
-      id="sitePanel"
-      className="about-parchment"
+      id="aboutParchmentDialog"
+      className="site-panel about-parchment"
       aria-labelledby="aboutParchmentTitle"
       onCancel={(e) => {
         e.preventDefault();
@@ -56,7 +56,7 @@ export function AboutParchmentModal({
       </button>
       <p className="eyebrow">Reforged Faith Online</p>
       <h2 id="aboutParchmentTitle">A covenant above Novus</h2>
-      <div id="sitePanelBody">
+      <div className="site-panel-body">
         {COVENANT_PARAGRAPHS.map((paragraph, idx) => (
           <p key={idx}>{paragraph}</p>
         ))}
@@ -64,3 +64,5 @@ export function AboutParchmentModal({
     </dialog>
   );
 }
+
+export const AboutParchmentModal = React.memo(AboutParchmentModalComponent);

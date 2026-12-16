@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { NewsArticle } from '@reforged-faith/shared-contracts';
 import { apiClient } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
+import { applySeoMeta } from '../../configuration/seoMeta.js';
 
 export interface NewsArticlePageProps {
   slug: string;
@@ -83,13 +84,22 @@ async function fetchArticleWithRelated(
     return { article: null, related: [] };
   }
 
-  const payload = (await response.json()) as {
+  let payload: {
     success?: boolean;
     data?: NewsArticle | null;
     meta?: { relatedArticles?: NewsArticle[] };
-  };
+  } | null = null;
+  try {
+    payload = (await response.json()) as {
+      success?: boolean;
+      data?: NewsArticle | null;
+      meta?: { relatedArticles?: NewsArticle[] };
+    };
+  } catch {
+    return { article: null, related: [] };
+  }
 
-  if (payload.success === false || !payload.data) {
+  if (!payload || payload.success === false || !payload.data) {
     return { article: null, related: [] };
   }
 
@@ -124,7 +134,10 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
             setRelated(res.related.slice(0, 3));
           } else {
             const fallbackList = await apiClient
-              .get<NewsArticle[]>('/public/news', { query: { limit: 6 } })
+              .get<NewsArticle[]>('/public/news', {
+                query: { limit: 6 },
+                signal: controller.signal,
+              })
               .catch(() => [] as NewsArticle[]);
             if (!mounted) return;
             setRelated(
@@ -137,7 +150,10 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
         }
 
         const all = await apiClient
-          .get<NewsArticle[]>('/public/news', { query: { limit: 24 } })
+          .get<NewsArticle[]>('/public/news', {
+            query: { limit: 24 },
+            signal: controller.signal,
+          })
           .catch(() => [] as NewsArticle[]);
         if (!mounted) return;
         const list = Array.isArray(all) ? all : [];
@@ -177,6 +193,15 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
       controller.abort();
     };
   }, [slug]);
+
+  useEffect(() => {
+    if (!article) return;
+    applySeoMeta({
+      title: `${article.title} — Reforged Faith Online`,
+      description: article.summary || 'Official dispatch from Reforged Faith Online.',
+      image: sanitizeCoverImageUrl(article.coverImageUrl),
+    });
+  }, [article]);
 
   useEffect(() => {
     const el = mainRef.current;
@@ -288,7 +313,18 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
               <img
                 src={sanitizeCoverImageUrl(article.coverImageUrl)}
                 alt={article.title}
+                width={1254}
+                height={884}
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = DEFAULT_COVER_IMAGE_URL;
+                  }
+                }}
               />
               <figcaption>{article.authorName} · Reforged Faith Online</figcaption>
             </figure>

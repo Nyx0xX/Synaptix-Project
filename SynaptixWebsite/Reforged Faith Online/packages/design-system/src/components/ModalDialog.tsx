@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { mergeClassNames } from '../utilities/classNames.js';
 
@@ -15,7 +16,7 @@ export interface ModalDialogProps {
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function ModalDialog({
+function ModalDialogComponent({
   open,
   onClose,
   title,
@@ -25,16 +26,24 @@ export function ModalDialog({
   footer,
 }: ModalDialogProps): React.ReactElement | null {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const subtitleId = useId();
 
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    const focusables = dialog
-      ? Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      : [];
-    focusables[0]?.focus();
+    const rafId = window.requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusables[0]) {
+        focusables[0].focus();
+      } else {
+        dialog.focus();
+      }
+    });
     return () => {
+      window.cancelAnimationFrame(rafId);
       previouslyFocused?.focus?.();
     };
   }, [open]);
@@ -43,6 +52,7 @@ export function ModalDialog({
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        event.stopPropagation();
         onClose();
         return;
       }
@@ -71,30 +81,43 @@ export function ModalDialog({
 
   if (!open) return null;
 
-  return (
+  const content = (
     <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(4, 7, 13, 0.78)' }}
+      className="fixed inset-0 z-[95] flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(4, 7, 13, 0.8)' }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <div
-        className={mergeClassNames('w-full rounded-sm shadow-2xl', maxWidthClassName)}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
+        className={mergeClassNames(
+          'flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-sm shadow-2xl focus:outline-none',
+          maxWidthClassName
+        )}
         style={{
           backgroundColor: 'var(--rfo-bg-surface, #070c15)',
-          border: '1px solid var(--rfo-border-strong, rgba(216, 176, 101, 0.36))',
+          border: '1px solid var(--rfo-border-strong, rgba(216, 176, 101, 0.42))',
+          boxShadow:
+            'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 80px rgba(0, 0, 0, 0.65)',
         }}
       >
         <div
-          className="flex items-start justify-between gap-4 px-5 py-4"
+          className="flex shrink-0 items-start justify-between gap-4 px-5 py-4"
           style={{
-            borderBottom: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))',
+            borderBottom: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))',
           }}
         >
-          <div>
+          <div className="min-w-0">
             <h3
+              id={titleId}
               className="text-base font-semibold tracking-wide"
               style={{
                 color: 'var(--rfo-text-primary, #eef5fd)',
@@ -104,7 +127,11 @@ export function ModalDialog({
               {title}
             </h3>
             {subtitle ? (
-              <p className="mt-0.5 text-xs" style={{ color: 'var(--rfo-text-muted, #7f93ab)' }}>
+              <p
+                id={subtitleId}
+                className="mt-0.5 text-xs"
+                style={{ color: 'var(--rfo-text-muted, #93a9c4)' }}
+              >
                 {subtitle}
               </p>
             ) : null}
@@ -113,22 +140,25 @@ export function ModalDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-sm p-1 transition-colors hover:bg-white/5"
-            style={{ color: 'var(--rfo-text-muted, #7f93ab)' }}
+            className="shrink-0 rounded-sm p-1.5 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rfo-accent-gold,#d8b065)] motion-reduce:transition-none"
+            style={{ color: 'var(--rfo-text-muted, #93a9c4)' }}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="px-5 py-4 text-sm" style={{ color: 'var(--rfo-text-secondary, #cfdeef)' }}>
+        <div
+          className="overflow-y-auto px-5 py-4 text-sm"
+          style={{ color: 'var(--rfo-text-secondary, #d4e2f2)' }}
+        >
           {children}
         </div>
 
         {footer ? (
           <div
-            className="flex items-center justify-end gap-3 px-5 py-3"
+            className="flex shrink-0 items-center justify-end gap-3 px-5 py-3"
             style={{
-              borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))',
+              borderTop: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))',
               backgroundColor: 'var(--rfo-bg-elevated, #0b1220)',
             }}
           >
@@ -138,4 +168,11 @@ export function ModalDialog({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(content, document.body);
+  }
+  return content;
 }
+
+export const ModalDialog = React.memo(ModalDialogComponent);

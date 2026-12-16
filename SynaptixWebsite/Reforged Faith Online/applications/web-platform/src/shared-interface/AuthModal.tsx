@@ -148,8 +148,9 @@ export function AuthModal(): React.ReactElement {
   return (
     <dialog
       ref={dialogRef}
-      id="sitePanel"
-      aria-labelledby="sitePanelTitle"
+      id="authDialog"
+      className="site-panel"
+      aria-labelledby="authDialogTitle"
       onCancel={(e) => {
         e.preventDefault();
         closeAuthModal();
@@ -170,9 +171,9 @@ export function AuthModal(): React.ReactElement {
         ×
       </button>
       <p className="eyebrow">Reforged Faith Online</p>
-      <h2 id="sitePanelTitle">Welcome back</h2>
+      <h2 id="authDialogTitle">Welcome back</h2>
 
-      <div id="sitePanelBody">
+      <div className="site-panel-body">
         <div
           className="page-filters"
           style={{ marginBottom: '18px', gap: '20px' }}
@@ -278,7 +279,7 @@ export function AuthModal(): React.ReactElement {
             </form>
 
             {statusMessage ? (
-              <p className="login-status" role="status">
+              <p className="login-status" role="status" aria-live="polite">
                 {statusMessage}
               </p>
             ) : null}
@@ -371,9 +372,9 @@ export function AuthModal(): React.ReactElement {
                         textAlign: 'left',
                         padding: '8px 10px',
                         border: '1px solid var(--rule)',
-                        background: '#ffffff04',
+                        background: 'rgba(255, 255, 255, 0.03)',
                         color: 'var(--frost-200)',
-                        fontSize: '10px',
+                        fontSize: '11.5px',
                         cursor: 'pointer',
                       }}
                     >
@@ -456,7 +457,7 @@ export function AuthModal(): React.ReactElement {
               </button>
             </form>
             {statusMessage ? (
-              <p className="login-status" role="status">
+              <p className="login-status" role="status" aria-live="polite">
                 {statusMessage}
               </p>
             ) : null}
@@ -483,7 +484,7 @@ export function AuthModal(): React.ReactElement {
               </button>
             </form>
             {statusMessage ? (
-              <p className="login-status" role="status">
+              <p className="login-status" role="status" aria-live="polite">
                 {statusMessage}
               </p>
             ) : null}

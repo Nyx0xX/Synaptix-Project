@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AdminActiveSession,
   AdminCoupon,
@@ -101,6 +101,20 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
   const [pendingAction, setPendingAction] = useState<PendingConfirmAction | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [targetAccountId, setTargetAccountId] = useState('');
+  const mountedRef = useRef(true);
+  const sectionAbortRef = useRef<AbortController | null>(null);
+  const accountSearchRef = useRef(accountSearch);
+  accountSearchRef.current = accountSearch;
+  const targetAccountIdRef = useRef(targetAccountId);
+  targetAccountIdRef.current = targetAccountId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sectionAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (visibleNav.length > 0 && !visibleNav.some((item) => item.id === activeSection)) {
@@ -114,11 +128,12 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
       const rawSessions = await apiClient.get<Array<Record<string, unknown>>>(
         '/administration/sessions'
       );
+      if (!mountedRef.current) return;
       setActiveSessions(
         Array.isArray(rawSessions) ? rawSessions.map((row) => normalizeActiveSession(row)) : []
       );
     } catch {
-      setActiveSessions([]);
+      if (mountedRef.current) setActiveSessions([]);
     }
   }, [isAuthenticated, isStaff, hasStaffPermission]);
 
@@ -126,23 +141,34 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
     if (!isAuthenticated || !isStaff || !canManageFirewall) return;
     try {
       const blocks = await apiClient.get<AdminIpBlockEntry[]>('/administration/firewall/blocks');
+      if (!mountedRef.current) return;
       setIpBlocks(Array.isArray(blocks) ? blocks : []);
     } catch {
-      setIpBlocks([]);
+      if (mountedRef.current) setIpBlocks([]);
     }
   }, [isAuthenticated, isStaff, canManageFirewall]);
 
   const loadSectionData = useCallback(async () => {
     if (!isAuthenticated || !isStaff) return;
+    sectionAbortRef.current?.abort();
+    const controller = new AbortController();
+    sectionAbortRef.current = controller;
     try {
       if (hasStaffPermission('server:status:read')) {
         const [ov, pub, rawSessions] = await Promise.all([
-          apiClient.get<AdminOverviewResponse>('/administration/overview'),
-          apiClient.get<PublicServerStatus>('/public/server-status'),
+          apiClient.get<AdminOverviewResponse>('/administration/overview', {
+            signal: controller.signal,
+          }),
+          apiClient.get<PublicServerStatus>('/public/server-status', {
+            signal: controller.signal,
+          }),
           apiClient
-            .get<Array<Record<string, unknown>>>('/administration/sessions')
+            .get<Array<Record<string, unknown>>>('/administration/sessions', {
+              signal: controller.signal,
+            })
             .catch(() => [] as Array<Record<string, unknown>>),
         ]);
+        if (!mountedRef.current || controller.signal.aborted) return;
         setOverview(ov);
         setServerStatus(pub);
         setActiveSessions(
@@ -151,53 +177,83 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
       }
       if (canManageFirewall) {
         const blocks = await apiClient
-          .get<AdminIpBlockEntry[]>('/administration/firewall/blocks')
+          .get<AdminIpBlockEntry[]>('/administration/firewall/blocks', {
+            signal: controller.signal,
+          })
           .catch(() => [] as AdminIpBlockEntry[]);
+        if (!mountedRef.current || controller.signal.aborted) return;
         setIpBlocks(Array.isArray(blocks) ? blocks : []);
       }
       if (hasStaffPermission('accounts:read')) {
+        const currentSearch = accountSearchRef.current.trim();
         const accs = await apiClient.get<AdminAccountRow[]>('/administration/accounts', {
-          query: accountSearch ? { search: accountSearch } : undefined,
+          query: currentSearch ? { search: currentSearch } : undefined,
+          signal: controller.signal,
         });
+        if (!mountedRef.current || controller.signal.aborted) return;
         setAccounts(accs);
-        if (accs.length > 0 && !targetAccountId) {
+        if (accs.length > 0 && !targetAccountIdRef.current) {
           setTargetAccountId(accs[0]!.id);
         }
       }
       if (hasStaffPermission('tickets:read')) {
-        const tix = await apiClient.get<SupportTicket[]>('/administration/tickets');
+        const tix = await apiClient.get<SupportTicket[]>('/administration/tickets', {
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || controller.signal.aborted) return;
         setTickets(tix);
       }
       if (hasStaffPermission('store:catalog:manage')) {
-        const prods = await apiClient.get<AdminProductRow[]>('/administration/store/products');
+        const prods = await apiClient.get<AdminProductRow[]>('/administration/store/products', {
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || controller.signal.aborted) return;
         setProducts(prods);
       }
       if (hasStaffPermission('store:coupons:manage')) {
         const cpns = await apiClient
-          .get<AdminCoupon[]>('/administration/coupons')
+          .get<AdminCoupon[]>('/administration/coupons', { signal: controller.signal })
           .catch(() => [] as AdminCoupon[]);
+        if (!mountedRef.current || controller.signal.aborted) return;
         setCoupons(Array.isArray(cpns) ? cpns : []);
       }
       if (hasStaffPermission('audit:read')) {
-        const logs = await apiClient.get<AuditLogEntry[]>('/administration/audit-logs');
+        const logs = await apiClient.get<AuditLogEntry[]>('/administration/audit-logs', {
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || controller.signal.aborted) return;
         setAuditLogs(logs);
       }
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg = err instanceof ApiClientError ? err.message : 'Failed to load staff telemetry.';
       setFeedback({ type: 'error', text: msg });
     }
-  }, [
-    isAuthenticated,
-    isStaff,
-    hasStaffPermission,
-    canManageFirewall,
-    accountSearch,
-    targetAccountId,
-  ]);
+  }, [isAuthenticated, isStaff, hasStaffPermission, canManageFirewall]);
 
   useEffect(() => {
     void loadSectionData();
   }, [loadSectionData]);
+
+  const searchAccounts = useCallback(async () => {
+    if (!isAuthenticated || !isStaff || !hasStaffPermission('accounts:read')) return;
+    try {
+      const currentSearch = accountSearchRef.current.trim();
+      const accs = await apiClient.get<AdminAccountRow[]>('/administration/accounts', {
+        query: currentSearch ? { search: currentSearch } : undefined,
+      });
+      if (!mountedRef.current) return;
+      setAccounts(accs);
+      if (accs.length > 0 && !accs.some((a) => a.id === targetAccountIdRef.current)) {
+        setTargetAccountId(accs[0]!.id);
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = err instanceof ApiClientError ? err.message : 'Failed to search accounts.';
+      setFeedback({ type: 'error', text: msg });
+    }
+  }, [isAuthenticated, isStaff, hasStaffPermission]);
 
   const handleJumpToModeration = useCallback(
     (accountUsername: string, accountSerial: number) => {
@@ -211,10 +267,12 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
         setTargetAccountId(existing.id);
       } else {
         setAccountSearch(accountUsername);
+        accountSearchRef.current = accountUsername;
+        void searchAccounts();
       }
       setActiveSection('accounts');
     },
-    [accounts, hasStaffPermission]
+    [accounts, hasStaffPermission, searchAccounts]
   );
 
   const executeConfirmedAction = async (): Promise<void> => {
@@ -399,6 +457,17 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
         aria-labelledby={`staff-tab-${activeSection}`}
         tabIndex={0}
       >
+        {activeSection === 'overview' && !overview ? (
+          <div
+            className="cp-showcase"
+            style={{ minHeight: '320px', display: 'grid', placeItems: 'center' }}
+          >
+            <p style={{ color: 'var(--frost-400)', margin: 0 }}>
+              Synchronizing dual-engine realm governance telemetry...
+            </p>
+          </div>
+        ) : null}
+
         {activeSection === 'overview' && overview ? (
           <div style={{ display: 'grid', gap: '28px' }}>
             <StaffOverviewSection
@@ -438,7 +507,7 @@ export function StaffPortalPage({ initialSection }: StaffPortalPageProps): React
             targetAccountId={targetAccountId}
             canModerate={hasStaffPermission('accounts:moderate')}
             onSearchChange={setAccountSearch}
-            onSearchSubmit={() => void loadSectionData()}
+            onSearchSubmit={() => void searchAccounts()}
             onSelectAccount={setTargetAccountId}
             onRequestConfirm={setPendingAction}
           />

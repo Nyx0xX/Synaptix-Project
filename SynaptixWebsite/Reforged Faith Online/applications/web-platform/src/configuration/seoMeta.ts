@@ -99,11 +99,24 @@ export function applySeoMeta(meta: SeoMetaPayload): void {
   upsertMetaTag('name', 'twitter:description', meta.description);
 }
 
+function safeDecodeUriSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function applyRouteSeoMeta(pathname: string): void {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
 
+  if (normalized === '/atlas') {
+    applySeoMeta(STATIC_ROUTE_SEO[ROUTES.world]!);
+    return;
+  }
+
   if (normalized.startsWith(`${ROUTES.armory}/`)) {
-    const rawName = decodeURIComponent(normalized.slice(ROUTES.armory.length + 1));
+    const rawName = safeDecodeUriSegment(normalized.slice(ROUTES.armory.length + 1));
     applySeoMeta({
       title: `${rawName} · 3D Warrior Armory — Reforged Faith Online`,
       description: `Inspect ${rawName}'s 3D combat stance, equipped relics, Talic upgrade resonance, and PvP record on Planet Novus.`,
@@ -112,7 +125,7 @@ export function applyRouteSeoMeta(pathname: string): void {
   }
 
   if (normalized.startsWith(`${ROUTES.news}/`)) {
-    const slug = decodeURIComponent(normalized.slice(ROUTES.news.length + 1)).replace(/-/g, ' ');
+    const slug = safeDecodeUriSegment(normalized.slice(ROUTES.news.length + 1)).replace(/-/g, ' ');
     applySeoMeta({
       title: `${slug.replace(/\b\w/g, (c) => c.toUpperCase())} — Reforged Faith Online`,
       description: `Official dispatch from Reforged Faith Online — Episode I: Ether of Heaven.`,

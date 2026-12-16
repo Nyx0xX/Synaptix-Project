@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RACE_TO_FACTION,
   type LeaderboardEntry,
@@ -36,6 +36,7 @@ const DEFAULT_MAPS = [
 ];
 
 const CHIP_WAR_HOURS_UTC = [6, 14, 22] as const;
+const STATUS_STREAM_EVENTS = ['status', 'server-status', 'archons'] as const;
 
 function computeChipWarCountdown(now: Date = new Date()): {
   nextLabel: string;
@@ -97,18 +98,35 @@ export function ServerStatusPage(): React.ReactElement {
   const [loading, setLoading] = useState(!cachedStatus);
   const [error, setError] = useState<string | null>(null);
   const [chipCountdown, setChipCountdown] = useState(() => computeChipWarCountdown());
+  const mountedRef = useRef(true);
+  const restAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      restAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadStatusRest = useCallback(async (): Promise<void> => {
+    restAbortRef.current?.abort();
+    const controller = new AbortController();
+    restAbortRef.current = controller;
     try {
       const [statusData, archonData, popData] = await Promise.all([
-        apiClient.get<ExtendedServerStatus>('/public/server-status'),
-        apiClient.get<LeaderboardEntry[]>('/public/leaderboards/patriarch').catch(() => []),
+        apiClient.get<ExtendedServerStatus>('/public/server-status', { signal: controller.signal }),
+        apiClient
+          .get<LeaderboardEntry[]>('/public/leaderboards/patriarch', { signal: controller.signal })
+          .catch(() => []),
         apiClient
           .get<PopulationHistoryPoint[]>('/public/population-history', {
             query: { limit: 48 },
+            signal: controller.signal,
           })
           .catch(() => [] as PopulationHistoryPoint[]),
       ]);
+      if (!mountedRef.current || controller.signal.aborted) return;
       setStatus(statusData);
       setCachedQuery('/public/server-status', statusData);
       if (Array.isArray(archonData)) {
@@ -121,9 +139,13 @@ export function ServerStatusPage(): React.ReactElement {
       }
       setError(null);
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError(err instanceof Error ? err.message : 'Unable to reach realm telemetry.');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && restAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -140,8 +162,9 @@ export function ServerStatusPage(): React.ReactElement {
 
   const streamMode = useLiveStream({
     url: '/api/v1/public/stream',
-    eventNames: ['status', 'server-status', 'archons'],
+    eventNames: STATUS_STREAM_EVENTS,
     onEvent: (eventName, event) => {
+      if (!mountedRef.current) return;
       if (eventName === 'archons') {
         const payload = unwrapStreamPayload<LeaderboardEntry[]>(event.data);
         if (Array.isArray(payload)) {

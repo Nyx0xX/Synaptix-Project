@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '@reforged-faith/design-system';
 
 export interface EntranceCurtainProps {
   progress: number;
@@ -13,7 +14,7 @@ export interface EntranceCurtainProps {
   onRetry: () => void;
 }
 
-export function EntranceCurtain({
+function EntranceCurtainComponent({
   progress,
   stageLabel,
   loreLine,
@@ -25,14 +26,16 @@ export function EntranceCurtain({
   onToggleAudio,
   onRetry,
 }: EntranceCurtainProps): React.ReactElement {
+  const { theme } = useTheme();
   const clampedPct = Math.max(0, Math.min(100, Math.round(progress)));
+  const fillScale = clampedPct / 100;
 
   return (
     <div
       id="curtain"
       className={entered ? 'done' : ''}
       aria-busy={!ready && !failedMessage}
-      aria-label="Enter Ether of Heaven"
+      aria-label={`Enter ${theme.name}`}
     >
       <div className="curtain-inner">
         <svg
@@ -64,7 +67,7 @@ export function EntranceCurtain({
         </svg>
 
         <p className="curtain-brand">Reforged Faith Online</p>
-        <h2 className="curtain-title">ETHER OF HEAVEN</h2>
+        <h2 className="curtain-title">{theme.name.toUpperCase()}</h2>
         <p className="curtain-sub">Stratospheric Platform · 10,420 metres above Planet Novus</p>
 
         <div
@@ -76,7 +79,7 @@ export function EntranceCurtain({
           aria-valuemax={100}
           aria-valuenow={clampedPct}
         >
-          <i id="loadFill" style={{ width: `${clampedPct}%` }} />
+          <i id="loadFill" style={{ transform: `scaleX(${fillScale})` }} />
         </div>
 
         <div className="load-meta">
@@ -138,3 +141,5 @@ export function EntranceCurtain({
     </div>
   );
 }
+
+export const EntranceCurtain = React.memo(EntranceCurtainComponent);

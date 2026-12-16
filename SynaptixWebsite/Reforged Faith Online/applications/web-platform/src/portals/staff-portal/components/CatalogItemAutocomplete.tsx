@@ -134,29 +134,34 @@ export function CatalogItemAutocomplete({
     }
 
     const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
     setLoading(true);
 
     const timer = window.setTimeout(async () => {
       try {
         const items = await apiClient.get<CatalogSearchItem[]>('/administration/catalog/items', {
           query: { q, limit: 12 },
+          signal: controller.signal,
         });
-        if (requestSeqRef.current !== seq) return;
+        if (requestSeqRef.current !== seq || controller.signal.aborted) return;
         setResults(Array.isArray(items) ? items : []);
         setHighlightedIndex(items.length > 0 ? 0 : -1);
         setOpen(true);
       } catch {
-        if (requestSeqRef.current !== seq) return;
+        if (requestSeqRef.current !== seq || controller.signal.aborted) return;
         setResults([]);
         setOpen(true);
       } finally {
-        if (requestSeqRef.current === seq) {
+        if (requestSeqRef.current === seq && !controller.signal.aborted) {
           setLoading(false);
         }
       }
     }, 200);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [activeQuery]);
 
   const selectCatalogItem = (item: CatalogSearchItem): void => {

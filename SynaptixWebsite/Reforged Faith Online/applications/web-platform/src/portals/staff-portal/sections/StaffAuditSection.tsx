@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuditLogEntry, AuditVerifyResult } from '@reforged-faith/shared-contracts';
 import { ApiClientError, apiClient } from '../../../configuration/apiClient.js';
 
@@ -11,22 +11,42 @@ export function StaffAuditSection({ auditLogs }: StaffAuditSectionProps): React.
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifiedAt, setVerifiedAt] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const verifyAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      verifyAbortRef.current?.abort();
+    };
+  }, []);
 
   const runVerification = useCallback(async () => {
+    verifyAbortRef.current?.abort();
+    const controller = new AbortController();
+    verifyAbortRef.current = controller;
     setVerifying(true);
     setVerifyError(null);
     try {
-      const res = await apiClient.get<AuditVerifyResult>('/administration/audit-logs/verify');
+      const res = await apiClient.get<AuditVerifyResult>('/administration/audit-logs/verify', {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current || controller.signal.aborted) return;
       setVerifyResult(res);
       setVerifiedAt(new Date().toLocaleTimeString());
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg =
         err instanceof ApiClientError
           ? err.message
           : 'Unable to verify cryptographic audit chain.';
       setVerifyError(msg);
     } finally {
-      setVerifying(false);
+      if (mountedRef.current && verifyAbortRef.current === controller) {
+        setVerifying(false);
+      }
     }
   }, []);
 

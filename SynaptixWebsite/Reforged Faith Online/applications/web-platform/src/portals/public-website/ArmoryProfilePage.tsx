@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RACE_TO_FACTION,
   RaceCode,
@@ -55,18 +55,23 @@ const PAPERDOLL_BOTTOM_SLOTS = [
   { label: 'Cloak / Booster', slotIndices: [7, 14] },
 ] as const;
 
+const MemoCharacterStudioCanvas = React.memo(CharacterStudioCanvas);
+
 export interface ArmoryProfilePageProps {
   characterName?: string;
 }
 
 export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): React.ReactElement {
-  const { isAuthenticated, isLoading: authLoading, openAuthModal } = useAuth();
+  const { isAuthenticated, isStaff, isLoading: authLoading, openAuthModal } = useAuth();
   const normalizedTarget = characterName?.trim() ?? '';
   const [searchInput, setSearchInput] = useState<string>(normalizedTarget);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('stance');
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [animatePose, setAnimatePose] = useState<boolean>(true);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const copiedTimerRef = useRef<number | null>(null);
+  const profileAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   const armoryCacheKey = normalizedTarget
     ? `/public/armory/${normalizedTarget.toLowerCase()}`
@@ -87,6 +92,18 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
   const [topWarriors, setTopWarriors] = useState<LeaderboardEntry[]>(cachedLeaders?.data ?? []);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      profileAbortRef.current?.abort();
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isAuthenticated) return;
     prefetchArchetypeGlbs();
   }, [isAuthenticated]);
@@ -97,9 +114,13 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
 
   useEffect(() => {
     if (!isAuthenticated) return;
+    const controller = new AbortController();
     let mounted = true;
     apiClient
-      .get<LeaderboardEntry[]>('/public/leaderboards/level', { query: { limit: 12 } })
+      .get<LeaderboardEntry[]>('/public/leaderboards/level', {
+        query: { limit: 12 },
+        signal: controller.signal,
+      })
       .then((entries) => {
         if (mounted && Array.isArray(entries)) {
           setTopWarriors(entries);
@@ -109,11 +130,16 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
       .catch(() => {});
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [isAuthenticated]);
 
   const fetchArmoryProfile = useCallback(
     async (targetName: string, showSpinner: boolean): Promise<void> => {
+      profileAbortRef.current?.abort();
+      const controller = new AbortController();
+      profileAbortRef.current = controller;
+
       const cacheKey = `/public/armory/${targetName.toLowerCase()}`;
       if (showSpinner) {
         setLoadingProfile(true);
@@ -123,8 +149,10 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
       setProfileError(null);
       try {
         const data = await apiClient.get<PublicArmoryProfile>(
-          `/public/armory/${encodeURIComponent(targetName)}`
+          `/public/armory/${encodeURIComponent(targetName)}`,
+          { signal: controller.signal }
         );
+        if (!mountedRef.current || controller.signal.aborted) return;
         setProfile(data);
         setCachedQuery(cacheKey, data);
         const preferredSlot =
@@ -136,6 +164,8 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
           description: `Inspect ${data.name} (Lv.${data.level} ${faction} ${data.className}) in the Reforged Faith Online 3D Armory — ${data.pvpPoints.toLocaleString()} PvP, ${data.contributionPoints.toLocaleString()} CPT, and ${data.equipped.length} equipped relics.`,
         });
       } catch (err: unknown) {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setProfile(null);
         setSelectedSlot(null);
         if (err instanceof ApiClientError && err.status === 404) {
@@ -146,8 +176,10 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
           setProfileError('Unable to retrieve warrior dossier from Novus Armory.');
         }
       } finally {
-        setLoadingProfile(false);
-        setSyncingArmory(false);
+        if (mountedRef.current && profileAbortRef.current === controller) {
+          setLoadingProfile(false);
+          setSyncingArmory(false);
+        }
       }
     },
     []
@@ -195,8 +227,17 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
       void navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
     setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 2400);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      if (mountedRef.current) setCopiedLink(false);
+    }, 2400);
   }, [profile?.name, normalizedTarget]);
+
+  const handleTogglePose = useCallback(() => setAnimatePose((prev) => !prev), []);
+  const handleToggleAutoRotate = useCallback(() => setAutoRotate((prev) => !prev), []);
 
   const { weaponUpgradeTier, armorUpgradeTier, peakUpgradeTier } = useMemo(() => {
     if (!profile) {
@@ -253,6 +294,7 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
         size="lg"
         upgradeSlots={slot?.upgradeSlots}
         talics={slot?.talics}
+        itemGrade={slot?.itemGrade}
         slotLabel={label}
         selected={Boolean(
           slot &&
@@ -265,7 +307,23 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
     </div>
   );
 
-  if (!authLoading && !isAuthenticated) {
+  if (authLoading) {
+    return (
+      <main id="contentPage" className="pointer" tabIndex={-1} aria-label="3D Warrior Armory Loading">
+        <div className="page-topline">
+          <span className="eyebrow">Novus Combat Registry · Public 3D Armory</span>
+          <button type="button" className="back-home" onClick={() => navigateTo(ROUTES.home)}>
+            ← Return to Ether
+          </button>
+        </div>
+        <div className="cp-showcase" style={{ minHeight: '320px', display: 'grid', placeItems: 'center' }}>
+          <p style={{ color: 'var(--frost-400)', margin: 0 }}>Verifying warrior clearance...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
     return (
       <main id="contentPage" className="pointer" tabIndex={-1} aria-label="3D Warrior Armory Locked">
         <div className="page-topline">
@@ -715,7 +773,7 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
 
                 <div className="cp-paperdoll-center">
                   <div className="cp-paperdoll-stage">
-                    <CharacterStudioCanvas
+                    <MemoCharacterStudioCanvas
                       archetype={archetypeModel}
                       baseAppearance={profile.baseAppearance}
                       weaponUpgradeTier={weaponUpgradeTier}
@@ -776,7 +834,7 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
                           type="button"
                           className="cta"
                           style={{ padding: '7px 12px', fontSize: '10px', letterSpacing: '0.12em' }}
-                          onClick={() => setAnimatePose((prev) => !prev)}
+                          onClick={handleTogglePose}
                         >
                           {animatePose ? 'Pause Pose' : 'Animate'}
                         </button>
@@ -784,7 +842,7 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
                           type="button"
                           className="cta"
                           style={{ padding: '7px 12px', fontSize: '10px', letterSpacing: '0.12em' }}
-                          onClick={() => setAutoRotate((prev) => !prev)}
+                          onClick={handleToggleAutoRotate}
                         >
                           {autoRotate ? 'Orbit: Auto' : 'Orbit: Manual'}
                         </button>
@@ -819,6 +877,8 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
                   <ItemTooltip
                     itemName={selectedSlot.itemName}
                     itemCode={selectedSlot.itemCode}
+                    showItemCode={isStaff}
+                    itemGrade={selectedSlot.itemGrade}
                     category={selectedSlot.category}
                     upgradeSlots={selectedSlot.upgradeSlots}
                     talics={selectedSlot.talics}

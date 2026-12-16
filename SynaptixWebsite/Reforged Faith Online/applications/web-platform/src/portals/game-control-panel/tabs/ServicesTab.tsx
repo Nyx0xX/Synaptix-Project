@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ConfirmationModal } from '@reforged-faith/design-system';
 import type {
   CharacterSummary,
@@ -18,7 +18,7 @@ export interface ServicesTabProps {
   onRefresh: () => Promise<void>;
 }
 
-export function ServicesTab({
+export const ServicesTab = React.memo(function ServicesTab({
   characters,
   selectedSerial,
   storeCatalog,
@@ -26,6 +26,13 @@ export function ServicesTab({
   onFeedback,
   onRefresh,
 }: ServicesTabProps): React.ReactElement {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [couponCode, setCouponCode] = useState('');
   const [couponCharSerial, setCouponCharSerial] = useState<number>(
     () => selectedSerial ?? characters[0]?.serial ?? 0
@@ -57,6 +64,7 @@ export function ServicesTab({
         idempotencyKey: couponKeyFor(JSON.stringify(redeemPayload)),
       });
       releaseCouponKey();
+      if (!mountedRef.current) return;
       onFeedback({
         type: 'success',
         text: `Redeemed ${result.couponCode} (${result.title}) for ${result.characterName}.`,
@@ -67,6 +75,7 @@ export function ServicesTab({
       if (err instanceof ApiClientError) {
         releaseCouponKey();
       }
+      if (!mountedRef.current) return;
       const msg =
         err instanceof ApiClientError
           ? err.status === 409
@@ -75,7 +84,7 @@ export function ServicesTab({
           : 'Coupon redemption failed.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setCouponSubmitting(false);
+      if (mountedRef.current) setCouponSubmitting(false);
     }
   };
 
@@ -91,6 +100,7 @@ export function ServicesTab({
         idempotencyKey: orderKeyFor(JSON.stringify(orderPayload)),
       });
       releaseOrderKey();
+      if (!mountedRef.current) return;
       onFeedback({
         type: 'success',
         text: `Order ${order.id} delivered: ${order.productName} (${order.characterName}).`,
@@ -100,6 +110,7 @@ export function ServicesTab({
       if (err instanceof ApiClientError) {
         releaseOrderKey();
       }
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Purchase failed.';
       onFeedback({ type: 'error', text: msg });
     }
@@ -111,8 +122,10 @@ export function ServicesTab({
     try {
       await handleQuickStoreOrder(pendingProduct);
     } finally {
-      setPurchasing(false);
-      setPendingProduct(null);
+      if (mountedRef.current) {
+        setPurchasing(false);
+        setPendingProduct(null);
+      }
     }
   };
 
@@ -243,4 +256,4 @@ export function ServicesTab({
       />
     </div>
   );
-}
+});

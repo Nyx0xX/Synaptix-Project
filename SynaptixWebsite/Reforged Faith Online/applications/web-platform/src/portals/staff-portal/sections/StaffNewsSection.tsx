@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NewsArticle } from '@reforged-faith/shared-contracts';
 import { ApiClientError, apiClient } from '../../../configuration/apiClient.js';
 import type { StaffFeedback } from '../types.js';
@@ -137,8 +137,21 @@ export function StaffNewsSection({
   const [editorTab, setEditorTab] = useState<'write' | 'preview'>('write');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const listAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      listAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadArticles = useCallback(async (): Promise<void> => {
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
     setLoadingList(true);
     try {
       const data = await apiClient.get<NewsArticle[]>('/administration/news', {
@@ -146,13 +159,19 @@ export function StaffNewsSection({
           status: statusFilter === 'ALL' ? undefined : statusFilter,
           search: searchTerm.trim() || undefined,
         },
+        signal: controller.signal,
       });
+      if (!mountedRef.current || controller.signal.aborted) return;
       setArticles(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg = err instanceof ApiClientError ? err.message : 'Unable to load news dispatches.';
       onFeedback({ type: 'error', text: msg });
     } finally {
-      setLoadingList(false);
+      if (mountedRef.current && listAbortRef.current === controller) {
+        setLoadingList(false);
+      }
     }
   }, [statusFilter, searchTerm, onFeedback]);
 
@@ -314,7 +333,7 @@ export function StaffNewsSection({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(220px, 1.4fr) minmax(180px, 1fr) 170px 160px',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
               gap: '12px',
             }}
           >
@@ -385,7 +404,7 @@ export function StaffNewsSection({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(240px, 1.2fr) minmax(200px, 1fr) auto',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
               gap: '14px',
               alignItems: 'end',
             }}
@@ -549,10 +568,21 @@ export function StaffNewsSection({
                 <img
                   src={newsCoverImageUrl}
                   alt={newsTitle || 'Cover preview'}
+                  width={1254}
+                  height={884}
+                  decoding="async"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = '/assets/media/ether-panorama.png';
+                    }
+                  }}
                   style={{
                     width: '100%',
-                    maxHeight: '220px',
+                    height: '220px',
                     objectFit: 'cover',
+                    display: 'block',
                     marginBottom: '16px',
                     border: '1px solid var(--rule)',
                   }}

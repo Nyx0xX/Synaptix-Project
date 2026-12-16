@@ -16,7 +16,7 @@ export interface UtilityRowProps {
   onToggleDossier: () => void;
 }
 
-export function UtilityRow({
+function UtilityRowComponent({
   showPhotoButton = true,
   hasPage = false,
   currentPath: _currentPath = ROUTES.home,
@@ -153,3 +153,5 @@ export function UtilityRow({
     </div>
   );
 }
+
+export const UtilityRow = React.memo(UtilityRowComponent);

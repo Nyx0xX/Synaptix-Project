@@ -18,7 +18,7 @@ const TONE_COLOR_VAR: Record<StatusBadgeTone, string> = {
   danger: 'var(--rfo-status-danger, #c95a5a)',
 };
 
-export function StatusBadge({
+export const StatusBadge = React.memo(function StatusBadge({
   tone = 'neutral',
   dot = false,
   className,
@@ -38,6 +38,7 @@ export function StatusBadge({
         color: accentColor,
         border: `1px solid ${accentColor}`,
         backgroundColor: 'var(--rfo-bg-elevated, #0b1220)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05)',
         ...style,
       }}
       {...rest}
@@ -52,4 +53,4 @@ export function StatusBadge({
       {children}
     </span>
   );
-}
+});

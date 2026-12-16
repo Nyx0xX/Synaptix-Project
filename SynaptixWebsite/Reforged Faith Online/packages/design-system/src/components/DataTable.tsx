@@ -78,13 +78,26 @@ export function DataTable<T>({
             rows.map((row, index) => (
               <tr
                 key={getRowKey(row, index)}
+                tabIndex={onRowClick ? 0 : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
                 className={mergeClassNames(
-                  'transition-colors duration-100',
-                  onRowClick ? 'cursor-pointer hover:bg-white/[0.03]' : ''
+                  'transition-colors duration-100 motion-reduce:transition-none',
+                  onRowClick
+                    ? 'cursor-pointer hover:bg-white/[0.04] focus:outline-none focus-visible:bg-white/[0.06] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--rfo-accent-gold,#d8b065)]'
+                    : ''
                 )}
                 style={{
-                  borderBottom: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.12))',
+                  borderBottom: '1px solid var(--rfo-border-hairline, rgba(207, 222, 239, 0.14))',
                 }}
               >
                 {columns.map((column) => (

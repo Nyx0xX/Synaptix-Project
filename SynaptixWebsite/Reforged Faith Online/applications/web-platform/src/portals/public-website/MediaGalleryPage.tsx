@@ -8,6 +8,8 @@ interface MediaEntry {
   subject: string;
   category: Exclude<MediaCategory, 'All' | 'Videos'>;
   src: string;
+  width: number;
+  height: number;
 }
 
 interface VideoEntry {
@@ -15,8 +17,12 @@ interface VideoEntry {
   subtitle: string;
   duration: string;
   thumbnail: string;
+  width: number;
+  height: number;
   url: string;
 }
+
+const DEFAULT_MEDIA_FALLBACK = '/assets/media/ether-panorama.png';
 
 const MEDIA_ENTRIES: readonly MediaEntry[] = [
   {
@@ -24,36 +30,48 @@ const MEDIA_ENTRIES: readonly MediaEntry[] = [
     subject: 'Events & Chip War · 22:00 UTC',
     category: 'Events & Chip War',
     src: '/assets/media/TRANSPORT01.png',
+    width: 1024,
+    height: 1024,
   },
   {
     title: 'Three Brothers Pit Boss Raid Assembly',
     subject: 'Community Raid · Elan Plateau',
     category: 'Community',
     src: '/assets/media/elan.png',
+    width: 1024,
+    height: 1024,
   },
   {
     title: 'Bellato Union Guild Rally at Solus Hangar',
     subject: 'Community Gathering · NeutralB',
     category: 'Community',
     src: '/assets/media/NEUTRALB.png',
+    width: 1024,
+    height: 1024,
   },
   {
     title: 'Holy Alliance Cora Covenant Convocation',
     subject: 'Community Gathering · NeutralC',
     category: 'Community',
     src: '/assets/media/NEUTRALC.png',
+    width: 1024,
+    height: 1024,
   },
   {
     title: 'Accretia Empire Siege Formation Parade',
     subject: 'Events & Chip War · NeutralA',
     category: 'Events & Chip War',
     src: '/assets/media/NEUTRALA.png',
+    width: 1024,
+    height: 1024,
   },
   {
     title: 'Ether of Heaven Guild Territory Skirmish',
     subject: 'Events & Chip War · Platform01',
     category: 'Events & Chip War',
     src: '/assets/media/ether-panorama.png',
+    width: 1254,
+    height: 884,
   },
 ];
 
@@ -63,6 +81,8 @@ const FEATURED_VIDEOS: readonly VideoEntry[] = [
     subtitle: 'Full-scale guild clash over the Control Terminal & Holystone Keeper.',
     duration: '04:18',
     thumbnail: '/assets/media/TRANSPORT01.png',
+    width: 1024,
+    height: 1024,
     url: 'https://www.youtube.com/@SynaptixLab.0xX',
   },
   {
@@ -70,6 +90,8 @@ const FEATURED_VIDEOS: readonly VideoEntry[] = [
     subtitle: 'Native Direct3D 11 64-bit client rebuild running mass PvP smoothly.',
     duration: '03:05',
     thumbnail: '/assets/media/ether-stratosphere.png',
+    width: 1254,
+    height: 884,
     url: 'https://www.youtube.com/@SynaptixLab.0xX',
   },
   {
@@ -77,6 +99,8 @@ const FEATURED_VIDEOS: readonly VideoEntry[] = [
     subtitle: 'Dagan, Dagon & Dagnu sequential spawn raid with server guilds.',
     duration: '05:42',
     thumbnail: '/assets/media/elan.png',
+    width: 1024,
+    height: 1024,
     url: 'https://www.youtube.com/@SynaptixLab.0xX',
   },
 ];
@@ -106,7 +130,7 @@ export function MediaGalleryPage(): React.ReactElement {
   }, [lightboxIndex]);
 
   useEffect(() => {
-    if (lightboxIndex === null) return;
+    if (lightboxIndex === null || entries.length === 0) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -222,7 +246,17 @@ export function MediaGalleryPage(): React.ReactElement {
                   <img
                     src={vid.thumbnail}
                     alt={vid.title}
+                    width={vid.width}
+                    height={vid.height}
                     loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = DEFAULT_MEDIA_FALLBACK;
+                      }
+                    }}
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                   />
                   <span
@@ -293,7 +327,18 @@ export function MediaGalleryPage(): React.ReactElement {
                 <img
                   src={entry.src}
                   alt={`${entry.title} — ${entry.subject}`}
-                  loading="lazy"
+                  width={entry.width}
+                  height={entry.height}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={idx === 0 ? 'high' : undefined}
+                  decoding="async"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = DEFAULT_MEDIA_FALLBACK;
+                    }
+                  }}
                 />
                 <span className="collection-open" aria-hidden="true">
                   ↗
@@ -356,6 +401,16 @@ export function MediaGalleryPage(): React.ReactElement {
               <img
                 src={activeEntry.src}
                 alt={`${activeEntry.title} — ${activeEntry.subject}`}
+                width={activeEntry.width}
+                height={activeEntry.height}
+                decoding="async"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = DEFAULT_MEDIA_FALLBACK;
+                  }
+                }}
               />
               <button
                 type="button"

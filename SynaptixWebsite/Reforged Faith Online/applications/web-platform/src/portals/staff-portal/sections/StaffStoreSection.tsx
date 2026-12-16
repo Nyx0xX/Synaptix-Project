@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ItemCategory } from '@reforged-faith/shared-contracts';
 import { ApiClientError, apiClient } from '../../../configuration/apiClient.js';
 import type { AdminProductRow, StaffFeedback } from '../types.js';
@@ -18,10 +18,21 @@ export function StaffStoreSection({
   const [prodName, setProdName] = useState('');
   const [prodDesc, setProdDesc] = useState('');
   const [prodPrice, setProdPrice] = useState(500);
+  const [submitting, setSubmitting] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCreateProduct = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
+    if (submitting) return;
     onFeedback(null);
+    setSubmitting(true);
     try {
       await apiClient.post('/administration/store/products', {
         itemCode: prodCode.trim(),
@@ -32,14 +43,18 @@ export function StaffStoreSection({
         stackQuantity: 1,
         featured: false,
       });
+      if (!mountedRef.current) return;
       onFeedback({ type: 'success', text: `Created Web Store product '${prodName}'.` });
       setProdCode('');
       setProdName('');
       setProdDesc('');
       await onRefresh();
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof ApiClientError ? err.message : 'Failed to create store product.';
       onFeedback({ type: 'error', text: msg });
+    } finally {
+      if (mountedRef.current) setSubmitting(false);
     }
   };
 
@@ -56,18 +71,26 @@ export function StaffStoreSection({
             </tr>
           </thead>
           <tbody>
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td>{p.name}</td>
-                <td>{p.item_code}</td>
-                <td>{p.price_cash_points.toLocaleString()} CC</td>
-                <td>
-                  <span className={`cp-badge${p.active === 1 ? ' is-gold' : ''}`}>
-                    {p.active === 1 ? 'Active' : 'Archived'}
-                  </span>
+            {products.length === 0 ? (
+              <tr>
+                <td colSpan={4} style={{ textAlign: 'center', color: 'var(--frost-400)' }}>
+                  No Web Store products registered yet.
                 </td>
               </tr>
-            ))}
+            ) : (
+              products.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>{p.item_code}</td>
+                  <td>{p.price_cash_points.toLocaleString()} CC</td>
+                  <td>
+                    <span className={`cp-badge${p.active === 1 ? ' is-gold' : ''}`}>
+                      {p.active === 1 ? 'Active' : 'Archived'}
+                    </span>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -106,8 +129,8 @@ export function StaffStoreSection({
             onChange={(e) => setProdDesc(e.target.value)}
             placeholder="Product description..."
           />
-          <button type="submit" className="cta">
-            Create Product
+          <button type="submit" className="cta" disabled={submitting}>
+            {submitting ? 'Creating...' : 'Create Product'}
           </button>
         </form>
       </aside>

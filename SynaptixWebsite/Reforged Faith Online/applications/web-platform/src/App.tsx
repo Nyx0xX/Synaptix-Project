@@ -29,6 +29,16 @@ import {
   WorldAtlasPage,
 } from './portals/public-website/PublicWebsiteRoutes.js';
 
+const MemoEtherStageCanvas = React.memo(EtherStageCanvas);
+
+function safeDecodeUriSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 const importGameControlPanelPage = () =>
   import('./portals/game-control-panel/GameControlPanelPage.js');
 
@@ -118,6 +128,8 @@ function AppRouter(): React.ReactElement {
   const audioRef = useRef<EtherAudioEngine | null>(null);
   const [audioEngine, setAudioEngineState] = useState<EtherAudioEngine | null>(null);
   const announceTimerRef = useRef<number | null>(null);
+  const announceRafRef = useRef<number | null>(null);
+  const stageStateRef = useRef({ entered: false, hasPage: false });
 
   useEffect(() => {
     const syncPath = (): void => {
@@ -157,6 +169,8 @@ function AppRouter(): React.ReactElement {
 
   const normalizedPath = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
   const hasPage = normalizedPath !== ROUTES.home;
+  stageStateRef.current.entered = entered;
+  stageStateRef.current.hasPage = hasPage;
 
   useEffect(() => {
     applyRouteSeoMeta(normalizedPath);
@@ -179,6 +193,11 @@ function AppRouter(): React.ReactElement {
       setAudioEngineState(null);
       if (announceTimerRef.current !== null) {
         window.clearTimeout(announceTimerRef.current);
+        announceTimerRef.current = null;
+      }
+      if (announceRafRef.current !== null) {
+        window.cancelAnimationFrame(announceRafRef.current);
+        announceRafRef.current = null;
       }
       engine.dispose();
       audioRef.current = null;
@@ -209,12 +228,19 @@ function AppRouter(): React.ReactElement {
   const triggerAnnouncement = useCallback(() => {
     if (announceTimerRef.current !== null) {
       window.clearTimeout(announceTimerRef.current);
+      announceTimerRef.current = null;
+    }
+    if (announceRafRef.current !== null) {
+      window.cancelAnimationFrame(announceRafRef.current);
+      announceRafRef.current = null;
     }
     setAnnounceVisible(false);
-    window.requestAnimationFrame(() => {
+    announceRafRef.current = window.requestAnimationFrame(() => {
+      announceRafRef.current = null;
       setAnnounceVisible(true);
     });
     announceTimerRef.current = window.setTimeout(() => {
+      announceTimerRef.current = null;
       setAnnounceVisible(false);
     }, 3100);
   }, []);
@@ -223,12 +249,39 @@ function AppRouter(): React.ReactElement {
     (key: AnimusKey) => {
       setActiveAnimus(key);
       setDossierSwapKey((prev) => prev + 1);
-      if (entered && !hasPage) {
+      if (stageStateRef.current.entered && !stageStateRef.current.hasPage) {
         triggerAnnouncement();
       }
     },
-    [entered, hasPage, triggerAnnouncement]
+    [triggerAnnouncement]
   );
+
+  const handleStageProgress = useCallback((pct: number, label?: string) => {
+    setProgress(pct);
+    if (label) setStageLabel(label);
+  }, []);
+
+  const handleStageReady = useCallback(() => {
+    setProgress(100);
+    setStageReady(true);
+  }, []);
+
+  const handleStageError = useCallback((err: Error) => {
+    setFailedMessage(err.message);
+  }, []);
+
+  const handleExitPhotoMode = useCallback(() => setPhotoMode(false), []);
+  const handleHidePhotoControls = useCallback(() => setPhotoControlsHidden(true), []);
+  const handleEnterPhotoMode = useCallback(() => setPhotoMode(true), []);
+  const handleToggleDossier = useCallback(() => {
+    if (stageStateRef.current.hasPage) {
+      navigateTo(ROUTES.home);
+      setDossierOpen(true);
+    } else {
+      setDossierOpen((prev) => !prev);
+    }
+  }, []);
+  const handleRetryStage = useCallback(() => window.location.reload(), []);
 
   const handleCameraMode = useCallback((next: CameraMode) => {
     setCameraMode(next);
@@ -319,8 +372,8 @@ function AppRouter(): React.ReactElement {
           photoControlsHidden={photoControlsHidden}
           onSelectAnimus={handleSelectAnimus}
           onCameraMode={handleCameraMode}
-          onExitPhotoMode={() => setPhotoMode(false)}
-          onHidePhotoControls={() => setPhotoControlsHidden(true)}
+          onExitPhotoMode={handleExitPhotoMode}
+          onHidePhotoControls={handleHidePhotoControls}
         />
       );
     }
@@ -328,20 +381,20 @@ function AppRouter(): React.ReactElement {
       return <NewsPage />;
     }
     if (normalizedPath.startsWith(`${ROUTES.news}/`)) {
-      const slug = decodeURIComponent(normalizedPath.slice(ROUTES.news.length + 1));
+      const slug = safeDecodeUriSegment(normalizedPath.slice(ROUTES.news.length + 1));
       return <NewsArticlePage slug={slug} />;
     }
     if (normalizedPath === ROUTES.guides) {
       return <AboutAndGuidesPage />;
     }
-    if (normalizedPath === ROUTES.world) {
+    if (normalizedPath === ROUTES.world || normalizedPath === '/atlas') {
       return <WorldAtlasPage />;
     }
     if (normalizedPath === ROUTES.armory) {
       return <ArmoryProfilePage />;
     }
     if (normalizedPath.startsWith(`${ROUTES.armory}/`)) {
-      const characterName = decodeURIComponent(normalizedPath.slice(ROUTES.armory.length + 1));
+      const characterName = safeDecodeUriSegment(normalizedPath.slice(ROUTES.armory.length + 1));
       return <ArmoryProfilePage characterName={characterName} />;
     }
     if (normalizedPath === ROUTES.media) {
@@ -399,7 +452,7 @@ function AppRouter(): React.ReactElement {
     <>
       {/* Persistent WebGL Stage + Atmospheric Overlays */}
       <div id="stage">
-        <EtherStageCanvas
+        <MemoEtherStageCanvas
           activeAnimus={activeAnimus}
           cameraMode={cameraMode}
           quality="auto"
@@ -407,15 +460,9 @@ function AppRouter(): React.ReactElement {
           backgroundMode={hasPage}
           audioEngine={audioEngine}
           onSelectAnimus={handleSelectAnimus}
-          onProgress={(pct, label) => {
-            setProgress(pct);
-            if (label) setStageLabel(label);
-          }}
-          onReady={() => {
-            setProgress(100);
-            setStageReady(true);
-          }}
-          onError={(err) => setFailedMessage(err.message)}
+          onProgress={handleStageProgress}
+          onReady={handleStageReady}
+          onError={handleStageError}
         />
       </div>
       <div id="atmos" />
@@ -424,8 +471,8 @@ function AppRouter(): React.ReactElement {
 
       <Masthead
         currentPath={normalizedPath}
-        onPrefetchGameCp={prefetchGameControlPanelPage}
-        onPrefetchStaffPortal={prefetchStaffPortalPage}
+        onPrefetchGameCp={isAuthenticated ? prefetchGameControlPanelPage : undefined}
+        onPrefetchStaffPortal={isStaff ? prefetchStaffPortalPage : undefined}
       />
       <AppErrorBoundary resetKey={normalizedPath}>{renderRoute()}</AppErrorBoundary>
 
@@ -436,17 +483,10 @@ function AppRouter(): React.ReactElement {
           currentPath={normalizedPath}
           audioEnabled={audioEnabled}
           dossierOpen={!hasPage && dossierOpen}
-          onEnterPhotoMode={() => setPhotoMode(true)}
+          onEnterPhotoMode={handleEnterPhotoMode}
           onToggleAudio={handleToggleAudio}
           onToggleFullscreen={handleToggleFullscreen}
-          onToggleDossier={() => {
-            if (hasPage) {
-              navigateTo(ROUTES.home);
-              setDossierOpen(true);
-            } else {
-              setDossierOpen((prev) => !prev);
-            }
-          }}
+          onToggleDossier={handleToggleDossier}
         />
       ) : null}
 
@@ -461,7 +501,7 @@ function AppRouter(): React.ReactElement {
           audioEnabled={audioEnabled}
           onEnter={handleEnter}
           onToggleAudio={handleToggleAudio}
-          onRetry={() => window.location.reload()}
+          onRetry={handleRetryStage}
         />
       ) : null}
 

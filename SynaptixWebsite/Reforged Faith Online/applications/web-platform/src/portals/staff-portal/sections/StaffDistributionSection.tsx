@@ -4,6 +4,8 @@ import { CharacterStudioCanvas } from '../../../engine-3d/index.js';
 import { CatalogItemAutocomplete } from '../components/CatalogItemAutocomplete.js';
 import type { AdminAccountRow, PendingConfirmAction } from '../types.js';
 
+const MemoCharacterStudioCanvas = React.memo(CharacterStudioCanvas);
+
 export interface StaffDistributionSectionProps {
   accounts: AdminAccountRow[];
   targetAccountId: string;
@@ -46,7 +48,7 @@ export function StaffDistributionSection({
               background: 'rgba(4, 7, 13, 0.72)',
             }}
           >
-            <CharacterStudioCanvas
+            <MemoCharacterStudioCanvas
               archetype={previewArchetype}
               weaponUpgradeTier={distUpgradeSlots}
               armorUpgradeTier={distUpgradeSlots}

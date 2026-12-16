@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { isWebGLAvailable } from '../shared/modelConditioning';
 import { EtherStageEngine } from './EtherStageEngine';
 import type { EtherStageCanvasProps } from './etherTypes';
@@ -7,7 +7,7 @@ import type { EtherStageCanvasProps } from './etherTypes';
  * Interactive 3D *Ether of Heaven* WebGL canvas with automatic WebGL-unavailable
  * fallback to `/assets/media/ether-panorama.png` and strict unmount disposal.
  */
-export function EtherStageCanvas({
+export const EtherStageCanvas = memo(function EtherStageCanvas({
   activeAnimus = 'isis',
   cameraMode = 'hero',
   quality = 'auto',
@@ -134,4 +134,4 @@ export function EtherStageCanvas({
       aria-label="Interactive 3D Ether of Heaven stage"
     />
   );
-}
+});

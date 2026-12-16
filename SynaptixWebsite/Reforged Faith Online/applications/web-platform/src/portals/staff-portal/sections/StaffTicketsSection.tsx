@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupportTicket } from '@reforged-faith/shared-contracts';
 import { ApiClientError, apiClient } from '../../../configuration/apiClient.js';
 import type { TicketMessage } from '../../game-control-panel/types.js';
@@ -29,18 +29,36 @@ export function StaffTicketsSection({
   const [replyStatus, setReplyStatus] = useState<SupportTicket['status']>('IN_PROGRESS');
   const [thread, setThread] = useState<StaffTicketThreadPayload | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const mountedRef = useRef(true);
+  const threadAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      threadAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadThread = useCallback(async (ticketId: string): Promise<void> => {
+    threadAbortRef.current?.abort();
+    const controller = new AbortController();
+    threadAbortRef.current = controller;
     setSyncing(true);
     try {
       const data = await apiClient.get<StaffTicketThreadPayload>(
-        `/administration/tickets/${ticketId}`
+        `/administration/tickets/${ticketId}`,
+        { signal: controller.signal }
       );
+      if (!mountedRef.current || controller.signal.aborted) return;
       setThread(data);
     } catch {
+      if (!mountedRef.current || controller.signal.aborted) return;
       setThread(null);
     } finally {
-      setSyncing(false);
+      if (mountedRef.current && threadAbortRef.current === controller) {
+        setSyncing(false);
+      }
     }
   }, []);
 
@@ -84,40 +102,56 @@ export function StaffTicketsSection({
             </tr>
           </thead>
           <tbody>
-            {tickets.map((t) => (
-              <tr
-                key={t.id}
-                style={{
-                  cursor: 'pointer',
-                  background: t.id === replyTicketId ? 'rgba(216, 176, 101, 0.08)' : undefined,
-                }}
-                onClick={() => setReplyTicketId(t.id)}
-              >
-                <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
-                  <strong>{t.id}</strong>
-                  {t.discordChannelName ? (
-                    <div style={{ fontSize: '10px', color: '#8ea1e1', marginTop: '2px' }}>
-                      #{t.discordChannelName}
-                    </div>
-                  ) : null}
-                </td>
-                <td>
-                  {t.username}
-                  {t.characterName ? (
-                    <div style={{ fontSize: '10px', color: 'var(--frost-400)' }}>
-                      {t.characterName}
-                    </div>
-                  ) : null}
-                </td>
-                <td>{t.subject}</td>
-                <td>{t.category}</td>
-                <td>
-                  <span className={`cp-badge${t.status === 'RESOLVED' ? ' is-gold' : ''}`}>
-                    {t.status}
-                  </span>
+            {tickets.length === 0 ? (
+              <tr>
+                <td colSpan={5} style={{ textAlign: 'center', color: 'var(--frost-400)' }}>
+                  No support tickets in queue.
                 </td>
               </tr>
-            ))}
+            ) : (
+              tickets.map((t) => (
+                <tr
+                  key={t.id}
+                  tabIndex={0}
+                  aria-current={t.id === replyTicketId ? 'true' : undefined}
+                  style={{
+                    cursor: 'pointer',
+                    background: t.id === replyTicketId ? 'rgba(216, 176, 101, 0.08)' : undefined,
+                  }}
+                  onClick={() => setReplyTicketId(t.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setReplyTicketId(t.id);
+                    }
+                  }}
+                >
+                  <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                    <strong>{t.id}</strong>
+                    {t.discordChannelName ? (
+                      <div style={{ fontSize: '10px', color: '#8ea1e1', marginTop: '2px' }}>
+                        #{t.discordChannelName}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    {t.username}
+                    {t.characterName ? (
+                      <div style={{ fontSize: '10px', color: 'var(--frost-400)' }}>
+                        {t.characterName}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>{t.subject}</td>
+                  <td>{t.category}</td>
+                  <td>
+                    <span className={`cp-badge${t.status === 'RESOLVED' ? ' is-gold' : ''}`}>
+                      {t.status}
+                    </span>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

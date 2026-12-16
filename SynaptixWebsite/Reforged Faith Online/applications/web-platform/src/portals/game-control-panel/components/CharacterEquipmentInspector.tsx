@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   RACE_TO_FACTION,
   RaceCode,
@@ -13,6 +13,9 @@ import { navigateTo } from '../../../configuration/navigation.js';
 import { useAuth } from '../../../contexts/AuthContext.js';
 import { CharacterStudioCanvas } from '../../../engine-3d/index.js';
 import type { PortalFeedback } from '../types.js';
+
+const MemoCharacterStudioCanvas = React.memo(CharacterStudioCanvas);
+const SLOT_OFFSETS = Array.from({ length: 20 }, (_, i) => i);
 
 export type ArchetypeModelId = 'BELFEMALE' | 'BELMALE' | 'CORMALE' | 'CORFEMALE' | 'ACCRETIA';
 export type CameraPreset = 'stance' | 'armor' | 'weapon';
@@ -177,6 +180,67 @@ const StorageCell = React.memo(function StorageCell({
     </div>
   );
 });
+interface StoragePageGridProps {
+  kind: 'inventory' | 'trunk';
+  pageIdx: number;
+  itemsByIndex: ReadonlyMap<number, InventoryItem | TrunkItem>;
+  normalizedFilter: string;
+  pageSelectedKey: string;
+  isStaff: boolean;
+  onSelect: (item: SelectedInspectItem) => void;
+}
+
+const StoragePageGrid = React.memo(function StoragePageGrid({
+  kind,
+  pageIdx,
+  itemsByIndex,
+  normalizedFilter,
+  pageSelectedKey,
+  isStaff,
+  onSelect,
+}: StoragePageGridProps): React.ReactElement {
+  const start = pageIdx * 20;
+  const prefix = kind === 'inventory' ? 'inv' : 'tr';
+
+  return (
+    <div
+      className="rf-bag-grid"
+      aria-label={
+        kind === 'inventory'
+          ? `Inventory Bag ${ROMAN_NUMERALS[pageIdx]} (5x4)`
+          : `Account Trunk Page ${ROMAN_NUMERALS[pageIdx]} (5x4)`
+      }
+    >
+      {SLOT_OFFSETS.map((offset) => {
+        const slotIndex = start + offset;
+        const item = itemsByIndex.get(slotIndex);
+        let matchesFilter = true;
+        if (normalizedFilter) {
+          matchesFilter = Boolean(
+            item &&
+              (item.itemName.toLowerCase().includes(normalizedFilter) ||
+                (isStaff && item.itemCode.toLowerCase().includes(normalizedFilter)))
+          );
+        }
+        const selKey = item ? `${prefix}-${slotIndex}-${item.itemCode}` : '';
+        return (
+          <StorageCell
+            key={slotIndex}
+            kind={kind}
+            item={item}
+            slotIndex={slotIndex}
+            pageIdx={pageIdx}
+            dimmed={Boolean(normalizedFilter && !matchesFilter)}
+            selected={Boolean(item && pageSelectedKey === selKey)}
+            isStaff={isStaff}
+            onSelect={onSelect}
+          />
+        );
+      })}
+    </div>
+  );
+});
+
 export interface CharacterEquipmentInspectorProps {
   character: CharacterFullDetails;
   showTrunkTab?: boolean;
@@ -209,6 +273,16 @@ export function CharacterEquipmentInspector({
   const [trunkFilter, setTrunkFilter] = useState<string>('');
   const [storageTab, setStorageTab] = useState<'equipped' | 'inventory' | 'trunk'>('equipped');
   const [selectedItem, setSelectedItem] = useState<SelectedInspectItem | null>(null);
+
+  const deferredBagFilter = useDeferredValue(bagFilter);
+  const deferredTrunkFilter = useDeferredValue(trunkFilter);
+
+  useEffect(() => {
+    setSelectedItem(null);
+  }, [character.serial]);
+
+  const handleToggleAnimatePose = useCallback(() => setAnimatePose((prev) => !prev), []);
+  const handleToggleAutoRotate = useCallback(() => setAutoRotate((prev) => !prev), []);
 
   const archetypeModel = RACE_TO_ARCHETYPE_MODEL[character.race] ?? 'CORFEMALE';
   const faction = RACE_TO_FACTION[character.race] ?? 'Cora';
@@ -277,16 +351,7 @@ export function CharacterEquipmentInspector({
     return counts;
   }, [character.trunk]);
 
-  const normalizedBagFilter = bagFilter.trim().toLowerCase();
-  const matchesSearch = (
-    item: { itemName: string; itemCode: string } | undefined,
-    query: string
-  ): boolean => {
-    if (!query) return true;
-    if (!item) return false;
-    if (item.itemName.toLowerCase().includes(query)) return true;
-    return isStaff && item.itemCode.toLowerCase().includes(query);
-  };
+  const normalizedBagFilter = deferredBagFilter.trim().toLowerCase();
 
   const bagFilteredMatches = useMemo(() => {
     if (!normalizedBagFilter) return [];
@@ -297,64 +362,58 @@ export function CharacterEquipmentInspector({
     );
   }, [character.inventory, normalizedBagFilter, isStaff]);
 
-  const normalizedTrunkFilter = trunkFilter.trim().toLowerCase();
+  const bagMatchingIndices = useMemo(() => {
+    if (bagFilteredMatches.length === 0) return [];
+    return Array.from(new Set(bagFilteredMatches.map((m) => Math.floor(m.bagIndex / 20)))).sort(
+      (a, b) => a - b
+    );
+  }, [bagFilteredMatches]);
+
+  const normalizedTrunkFilter = deferredTrunkFilter.trim().toLowerCase();
+  const selectedKey = selectedItem?.selectionKey ?? '';
+
+  const getPageSelectedKey = (kind: 'inventory' | 'trunk', pageIdx: number): string => {
+    const prefix = kind === 'inventory' ? 'inv-' : 'tr-';
+    if (!selectedKey.startsWith(prefix)) return '';
+    const slotStr = selectedKey.slice(prefix.length).split('-', 1)[0];
+    const slotNum = Number(slotStr);
+    if (!Number.isFinite(slotNum)) return '';
+    return Math.floor(slotNum / 20) === pageIdx ? selectedKey : '';
+  };
 
   const renderPaperdollSlot = (label: string, slot: EquippedSlot | undefined) => (
     <PaperdollSlotCell
       key={label}
       label={label}
       slot={slot}
-      selected={Boolean(
-        slot && selectedItem?.selectionKey === `eq-${slot.slotIndex}-${slot.itemCode}`
-      )}
+      selected={Boolean(slot && selectedKey === `eq-${slot.slotIndex}-${slot.itemCode}`)}
       onSelect={setSelectedItem}
     />
   );
 
-  const renderStorageGrid = (
-    kind: 'inventory' | 'trunk',
-    pageIdx: number,
-    itemsByIndex: ReadonlyMap<number, InventoryItem | TrunkItem>,
-    normalizedFilter: string
-  ) => {
-    const start = pageIdx * 20;
-    return (
-      <div
-        className="rf-bag-grid"
-        aria-label={
-          kind === 'inventory'
-            ? `Inventory Bag ${ROMAN_NUMERALS[pageIdx]} (5x4)`
-            : `Account Trunk Page ${ROMAN_NUMERALS[pageIdx]} (5x4)`
-        }
-      >
-        {Array.from({ length: 20 }, (_, offset) => {
-          const slotIndex = start + offset;
-          const item = itemsByIndex.get(slotIndex);
-          const matchesFilter = matchesSearch(item, normalizedFilter);
-          const selKey = item ? `${kind === 'inventory' ? 'inv' : 'tr'}-${slotIndex}-${item.itemCode}` : '';
-          return (
-            <StorageCell
-              key={slotIndex}
-              kind={kind}
-              item={item}
-              slotIndex={slotIndex}
-              pageIdx={pageIdx}
-              dimmed={Boolean(normalizedFilter && !matchesFilter)}
-              selected={Boolean(item && selectedItem?.selectionKey === selKey)}
-              isStaff={isStaff}
-              onSelect={setSelectedItem}
-            />
-          );
-        })}
-      </div>
-    );
-  };
+  const renderInventoryBagGrid = (bagIdx: number) => (
+    <StoragePageGrid
+      kind="inventory"
+      pageIdx={bagIdx}
+      itemsByIndex={inventoryByIndex}
+      normalizedFilter={normalizedBagFilter}
+      pageSelectedKey={getPageSelectedKey('inventory', bagIdx)}
+      isStaff={isStaff}
+      onSelect={setSelectedItem}
+    />
+  );
 
-  const renderInventoryBagGrid = (bagIdx: number) =>
-    renderStorageGrid('inventory', bagIdx, inventoryByIndex, normalizedBagFilter);
-
-  const renderTrunkPageGrid = (pageIdx: number) =>
-    renderStorageGrid('trunk', pageIdx, trunkByIndex, normalizedTrunkFilter);
+  const renderTrunkPageGrid = (pageIdx: number) => (
+    <StoragePageGrid
+      kind="trunk"
+      pageIdx={pageIdx}
+      itemsByIndex={trunkByIndex}
+      normalizedFilter={normalizedTrunkFilter}
+      pageSelectedKey={getPageSelectedKey('trunk', pageIdx)}
+      isStaff={isStaff}
+      onSelect={setSelectedItem}
+    />
+  );
   return (
     <div style={{ display: 'grid', gap: '24px' }}>
       {/* Character Dossier Header & Actions */}
@@ -579,7 +638,7 @@ export function CharacterEquipmentInspector({
                 {/* Center Column: 3D Basic Model + Weapon / Shield / Cloak */}
                 <div className="cp-paperdoll-center">
                   <div className="cp-paperdoll-stage">
-                    <CharacterStudioCanvas
+                    <MemoCharacterStudioCanvas
                       archetype={archetypeModel}
                       baseAppearance={character.baseAppearance}
                       weaponUpgradeTier={weaponUpgradeTier}
@@ -620,7 +679,7 @@ export function CharacterEquipmentInspector({
                         type="button"
                         className="cta"
                         style={{ padding: '7px 12px', fontSize: '10px', letterSpacing: '0.12em' }}
-                        onClick={() => setAnimatePose((prev) => !prev)}
+                        onClick={handleToggleAnimatePose}
                       >
                         {animatePose ? 'Pause Pose' : 'Animate'}
                       </button>
@@ -628,7 +687,7 @@ export function CharacterEquipmentInspector({
                         type="button"
                         className="cta"
                         style={{ padding: '7px 12px', fontSize: '10px', letterSpacing: '0.12em' }}
-                        onClick={() => setAutoRotate((prev) => !prev)}
+                        onClick={handleToggleAutoRotate}
                       >
                         {autoRotate ? 'Orbit: Auto' : 'Orbit: Manual'}
                       </button>
@@ -718,32 +777,28 @@ export function CharacterEquipmentInspector({
                   <p style={{ margin: 0, fontSize: '13px', color: 'var(--frost-400)' }}>
                     Found <strong style={{ color: 'var(--cora-gold)' }}>{bagFilteredMatches.length}</strong>{' '}
                     matching {bagFilteredMatches.length === 1 ? 'item' : 'items'} across all bags.
-                    {bagFilteredMatches.length > 0 ? (
+                    {bagMatchingIndices.length > 0 ? (
                       <>
                         {' '}
                         Bags:{' '}
-                        {Array.from(
-                          new Set(bagFilteredMatches.map((m) => Math.floor(m.bagIndex / 20)))
-                        )
-                          .sort((a, b) => a - b)
-                          .map((bIdx) => (
-                            <button
-                              key={bIdx}
-                              type="button"
-                              onClick={() => setActiveBag(bIdx)}
-                              style={{
-                                marginLeft: '6px',
-                                background: 'none',
-                                border: '1px solid rgba(216, 176, 101, 0.45)',
-                                color: 'var(--cora-gold)',
-                                padding: '2px 8px',
-                                fontSize: '11.5px',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Bag {ROMAN_NUMERALS[bIdx]}
-                            </button>
-                          ))}
+                        {bagMatchingIndices.map((bIdx) => (
+                          <button
+                            key={bIdx}
+                            type="button"
+                            onClick={() => setActiveBag(bIdx)}
+                            style={{
+                              marginLeft: '6px',
+                              background: 'none',
+                              border: '1px solid rgba(216, 176, 101, 0.45)',
+                              color: 'var(--cora-gold)',
+                              padding: '2px 8px',
+                              fontSize: '11.5px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Bag {ROMAN_NUMERALS[bIdx]}
+                          </button>
+                        ))}
                       </>
                     ) : null}
                   </p>

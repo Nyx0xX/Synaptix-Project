@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RACE_TO_FACTION,
   type CharacterFullDetails,
@@ -20,7 +20,7 @@ export interface CharactersTabProps {
   onRefreshCharacter?: (serial: number) => Promise<void>;
 }
 
-export function CharactersTab({
+export const CharactersTab = React.memo(function CharactersTab({
   characters,
   selectedSerial,
   characterDetails,
@@ -32,6 +32,14 @@ export function CharactersTab({
   const [unstuckSubmitting, setUnstuckSubmitting] = useState<boolean>(false);
   const [unstuckFeedback, setUnstuckFeedback] = useState<PortalFeedback | null>(null);
   const [syncingLiveDb, setSyncingLiveDb] = useState<boolean>(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setUnstuckFeedback(null);
@@ -52,16 +60,18 @@ export function CharactersTab({
     setSyncingLiveDb(true);
     try {
       await onRefreshCharacter(characterDetails.serial);
+      if (!mountedRef.current) return;
       onFeedback?.({
         type: 'success',
         text: `Synchronized live RF_WORLD equipment, bags, and trunk for ${characterDetails.name}.`,
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg =
         err instanceof ApiClientError ? err.message : 'Unable to sync character from live DB.';
       onFeedback?.({ type: 'error', text: msg });
     } finally {
-      setSyncingLiveDb(false);
+      if (mountedRef.current) setSyncingLiveDb(false);
     }
   }, [characterDetails, onFeedback, onRefreshCharacter]);
 
@@ -72,6 +82,7 @@ export function CharactersTab({
       setUnstuckSubmitting(true);
       try {
         await apiClient.post<CharacterUnstuckResult>(`/account/characters/${serial}/unstuck`, {});
+        if (!mountedRef.current) return;
         const successFeedback: PortalFeedback = {
           type: 'success',
           text: 'Character relocated safely to Racial HQ',
@@ -80,6 +91,7 @@ export function CharactersTab({
         onFeedback?.(successFeedback);
         await onRefreshCharacter?.(serial);
       } catch (err) {
+        if (!mountedRef.current) return;
         const msg =
           err instanceof ApiClientError
             ? err.message
@@ -88,7 +100,7 @@ export function CharactersTab({
         setUnstuckFeedback(errorFeedback);
         onFeedback?.(errorFeedback);
       } finally {
-        setUnstuckSubmitting(false);
+        if (mountedRef.current) setUnstuckSubmitting(false);
       }
     },
     [onFeedback, onRefreshCharacter]
@@ -141,4 +153,4 @@ export function CharactersTab({
       )}
     </div>
   );
-}
+});

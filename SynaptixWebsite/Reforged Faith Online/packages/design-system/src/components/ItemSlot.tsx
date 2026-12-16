@@ -75,33 +75,35 @@ function ItemSlotComponent({
       title={itemName ?? slotLabel ?? 'Empty Slot'}
       aria-label={accessibleName}
       className={mergeClassNames(
-        'group relative flex items-center justify-center overflow-hidden rounded-sm p-0 transition-all duration-150',
+        'group relative flex items-center justify-center overflow-hidden rounded-sm p-0',
+        'transition-[border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
+        'focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-[var(--rfo-accent-gold,#d8b065)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--rfo-bg-abyss,#04070d)]',
         sizeClass,
         isEmpty
           ? 'cursor-default'
           : isInteractive
-            ? 'cursor-pointer hover:brightness-[1.15]'
+            ? 'cursor-pointer'
             : 'cursor-default',
         className
       )}
       style={{
-        backgroundColor: isEmpty ? 'rgba(4, 8, 15, 0.56)' : '#0a1220',
+        backgroundColor: isEmpty ? 'rgba(4, 8, 15, 0.62)' : 'var(--rfo-bg-elevated, #0a1220)',
         border: isEmpty
-          ? '1px dashed rgba(207, 222, 239, 0.14)'
+          ? '1px dashed var(--rfo-border-hairline, rgba(207, 222, 239, 0.18))'
           : selected
             ? '1px solid var(--rfo-accent-gold, #d8b065)'
-            : '1px solid rgba(10, 18, 32, 0.92)',
+            : '1px solid rgba(10, 18, 32, 0.94)',
         boxShadow:
           !isEmpty && selected
-            ? '0 0 0 1px rgba(216, 176, 101, 0.72), 0 0 14px rgba(216, 176, 101, 0.42)'
-            : undefined,
+            ? '0 0 0 1px rgba(216, 176, 101, 0.78), 0 0 16px rgba(216, 176, 101, 0.45)'
+            : 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
         cursor: isInteractive ? 'pointer' : 'default',
       }}
     >
       {isEmpty ? (
         <span
-          className="px-1 text-center text-[10px] uppercase leading-tight tracking-wider"
-          style={{ color: 'var(--rfo-text-muted, #7f93ab)', opacity: 0.52 }}
+          className="max-w-full truncate px-1 text-center text-[11px] uppercase leading-tight tracking-wide"
+          style={{ color: 'var(--rfo-text-muted, #93a9c4)', opacity: 0.72 }}
         >
           {slotLabel ?? 'Empty'}
         </span>
@@ -118,24 +120,33 @@ function ItemSlotComponent({
             <img
               src={spriteUrl}
               alt={itemName ?? itemCode ?? 'Item'}
+              width={iconPx}
+              height={iconPx}
               className="h-full w-full object-contain"
               loading="lazy"
               decoding="async"
             />
           ) : (
             <span
-              className="line-clamp-2 px-1 text-center text-[10px] font-medium leading-tight"
+              className="line-clamp-2 px-1 text-center text-[11px] font-medium leading-tight"
               style={{ color: 'var(--rfo-text-primary, #eef5fd)' }}
             >
               {itemName ?? itemCode}
             </span>
           )}
 
+          {isInteractive ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[4] bg-white/[0.11] opacity-0 transition-opacity duration-150 group-hover:opacity-100 motion-reduce:transition-none"
+            />
+          ) : null}
+
           {gradeHex ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-[5]"
-              style={{ boxShadow: `inset 0 0 9px ${gradeHex}38` }}
+              style={{ boxShadow: `inset 0 0 11px ${gradeHex}48` }}
             >
               <span
                 className="absolute left-0 right-0 top-0 h-[2px]"
@@ -157,13 +168,13 @@ function ItemSlotComponent({
           ) : null}
 
           {talics.length > 0 ? (
-            <span className="pointer-events-none absolute left-0.5 top-0.5 z-10 rounded-[2px] bg-black/75 px-1 py-0 text-[10px] font-bold leading-tight text-[#f0d08c]">
+            <span className="pointer-events-none absolute left-0.5 top-0.5 z-10 rounded-[2px] border border-white/10 bg-[#04070d]/85 px-1 py-0 text-[11px] font-bold leading-tight text-[#f4d795]">
               +{talics.length}
             </span>
           ) : null}
 
           {quantity !== undefined && quantity > 1 ? (
-            <span className="pointer-events-none absolute bottom-0.5 right-0.5 z-10 rounded-[2px] bg-black/75 px-1 py-0 text-[10px] font-semibold leading-tight tabular-nums text-[#eef5fd]">
+            <span className="pointer-events-none absolute bottom-0.5 right-0.5 z-10 rounded-[2px] border border-white/10 bg-[#04070d]/85 px-1 py-0 text-[11px] font-semibold leading-tight tabular-nums text-[#eef5fd]">
               {quantity}
             </span>
           ) : null}

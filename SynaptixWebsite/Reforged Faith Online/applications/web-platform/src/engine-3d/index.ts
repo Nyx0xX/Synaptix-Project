@@ -33,11 +33,17 @@ export {
 
 export { IdleRig, type IdleRigProfile } from './shared/IdleRig';
 export {
+  clearWebGLMetrics,
   conditionMaterial,
   conditionModel,
+  createProceduralIBL,
   disposeMaterial,
   disposeObject3D,
   isWebGLAvailable,
+  publishWebGLMetrics,
   SURFACE_PRESETS,
+  type GlobalWebGLMetricsSnapshot,
+  type ProceduralIBLPreset,
   type SurfaceOptions,
+  type WebGLEngineTelemetry,
 } from './shared/modelConditioning';
