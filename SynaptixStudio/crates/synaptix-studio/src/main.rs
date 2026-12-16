@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use synaptix_core::{
-    init_security_guard, AppSettings, LicenseApiResult, LicenseManager, WorkspacePaths,
+    init_security_guard, AppSettings, LicenseManager, StudioVerifyResult, VerifyOutcome,
+    WorkspacePaths,
 };
 use widgets::{
     draw_about_modal, draw_alert_modal, draw_dev_access_modal, draw_dxt1_confirm_modal,
@@ -28,7 +29,7 @@ use widgets::{
 struct StartupLicenseCheck {
     manager: LicenseManager,
     local_key: Option<String>,
-    verify_result: Option<LicenseApiResult>,
+    verify_result: Option<StudioVerifyResult>,
 }
 
 struct SynaptixStudioApp {
@@ -36,6 +37,7 @@ struct SynaptixStudioApp {
     settings: AppSettings,
     license_manager: Option<LicenseManager>,
     startup_rx: Option<Receiver<StartupLicenseCheck>>,
+    last_license_result: Option<StudioVerifyResult>,
 
     licensed: bool,
     dev_unlocked: Arc<AtomicBool>,
@@ -76,7 +78,7 @@ impl SynaptixStudioApp {
         std::thread::spawn(move || {
             let manager = LicenseManager::new();
             let local_key = manager.get_local_key();
-            let verify_result = local_key.as_deref().map(|k| manager.api_verify(k));
+            let verify_result = local_key.as_deref().map(|k| manager.verify_license(k));
             let _ = tx.send(StartupLicenseCheck {
                 manager,
                 local_key,
@@ -141,6 +143,7 @@ impl SynaptixStudioApp {
             settings,
             license_manager: None,
             startup_rx: Some(rx),
+            last_license_result: None,
             licensed: autotest_shot,
             dev_unlocked,
             led_state: if autotest_shot {
@@ -172,6 +175,67 @@ impl SynaptixStudioApp {
         }
     }
 
+    fn apply_verify_result(&mut self, res: StudioVerifyResult, show_error_alert: bool) {
+        match res.outcome {
+            VerifyOutcome::Valid => {
+                self.licensed = true;
+                self.led_state = LicenseLedState::Granted;
+                self.status_message = if res.message.is_empty() {
+                    "License verified online. Ready.".into()
+                } else {
+                    format!("{} Ready.", res.message)
+                };
+            }
+            VerifyOutcome::ValidCached => {
+                self.licensed = true;
+                self.led_state = LicenseLedState::Cached;
+                self.status_message = if res.message.is_empty() {
+                    "License verified using signed offline grace cache.".into()
+                } else {
+                    res.message.clone()
+                };
+            }
+            VerifyOutcome::Expired => {
+                self.licensed = false;
+                self.led_state = LicenseLedState::Expired;
+                self.status_message = format!("License Error: {}", res.message);
+                if show_error_alert {
+                    self.alert = Some(AlertState {
+                        title: "License Expired".into(),
+                        message: format!(
+                            "{}\nPlease click the license icon at the bottom of the sidebar to activate.",
+                            res.message
+                        ),
+                        kind: AlertKind::Error,
+                    });
+                }
+            }
+            VerifyOutcome::Revoked
+            | VerifyOutcome::Suspended
+            | VerifyOutcome::HwidMismatch
+            | VerifyOutcome::InvalidKey
+            | VerifyOutcome::SignatureInvalid
+            | VerifyOutcome::RollbackDetected
+            | VerifyOutcome::SchemaUnsupported
+            | VerifyOutcome::UnreachableNoCache => {
+                self.licensed = false;
+                self.led_state = LicenseLedState::Unlicensed;
+                self.status_message = format!("License Error: {}", res.message);
+                if show_error_alert {
+                    self.alert = Some(AlertState {
+                        title: "License Error".into(),
+                        message: format!(
+                            "{}\nPlease click the license icon at the bottom of the sidebar to activate.",
+                            res.message
+                        ),
+                        kind: AlertKind::Error,
+                    });
+                }
+            }
+        }
+        self.last_license_result = Some(res);
+    }
+
     fn poll_startup_license(&mut self, ctx: &egui::Context) {
         let Some(rx) = &self.startup_rx else { return };
         if let Ok(chk) = rx.try_recv() {
@@ -185,6 +249,7 @@ impl SynaptixStudioApp {
             if chk.local_key.is_none() {
                 self.licensed = false;
                 self.led_state = LicenseLedState::Unlicensed;
+                self.last_license_result = None;
                 self.status_message = "License Error: No license key found.".into();
                 self.alert = Some(AlertState {
                     title: "License Error".into(),
@@ -192,53 +257,11 @@ impl SynaptixStudioApp {
                     kind: AlertKind::Warning,
                 });
             } else if let Some(res) = chk.verify_result {
-                if res.success {
-                    self.licensed = true;
-                    self.led_state = LicenseLedState::Granted;
-                    self.status_message = "License verified. Ready.".into();
-                } else {
-                    self.licensed = false;
-                    self.led_state = if res.message.to_ascii_lowercase().contains("expired") {
-                        LicenseLedState::Expired
-                    } else {
-                        LicenseLedState::Unlicensed
-                    };
-                    self.status_message = format!("License Error: {}", res.message);
-                    self.alert = Some(AlertState {
-                        title: "License Error".into(),
-                        message: format!(
-                            "{}\nPlease click the license icon at the bottom of the sidebar to activate.",
-                            res.message
-                        ),
-                        kind: AlertKind::Error,
-                    });
-                }
+                self.apply_verify_result(res, true);
             }
         } else {
             ctx.request_repaint();
         }
-    }
-
-    fn restart_license_verification(&mut self, ctx: &egui::Context) {
-        let Some(lm) = self.license_manager.clone() else {
-            return;
-        };
-        self.licensed = false;
-        self.led_state = LicenseLedState::Checking;
-        self.status_message = "Verifying license...".into();
-        let (tx, rx) = mpsc::channel();
-        self.startup_rx = Some(rx);
-        let ctx_clone = ctx.clone();
-        std::thread::spawn(move || {
-            let local_key = lm.get_local_key();
-            let verify_result = local_key.as_deref().map(|k| lm.api_verify(k));
-            let _ = tx.send(StartupLicenseCheck {
-                manager: lm,
-                local_key,
-                verify_result,
-            });
-            ctx_clone.request_repaint();
-        });
     }
 }
 
@@ -300,7 +323,8 @@ impl eframe::App for SynaptixStudioApp {
                     let lm = self
                         .license_manager
                         .get_or_insert_with(LicenseManager::new);
-                    self.license_modal.open_with(lm);
+                    self.license_modal
+                        .open_with(lm, self.last_license_result.as_ref());
                 }
                 SidebarClick::OpenAbout => self.about_open = true,
                 SidebarClick::None => {}
@@ -378,11 +402,12 @@ impl eframe::App for SynaptixStudioApp {
         draw_alert_modal(&ctx, &mut self.alert);
 
         if let Some(lm) = &self.license_manager {
-            match draw_license_modal(&ctx, &mut self.license_modal, lm) {
-                LicenseModalEvent::Activated => {
-                    self.restart_license_verification(&ctx);
+            match draw_license_modal(&ctx, &mut self.license_modal, lm, self.led_state) {
+                LicenseModalEvent::Activated(res) => {
+                    self.apply_verify_result(res, false);
                 }
                 LicenseModalEvent::Deactivated => {
+                    self.last_license_result = None;
                     if !self.dev_unlocked.load(Ordering::Relaxed) {
                         self.licensed = false;
                         self.led_state = LicenseLedState::Unlicensed;

@@ -11,7 +11,9 @@ use eframe::egui::{
 };
 use std::f32::consts::TAU;
 use std::sync::mpsc;
-use synaptix_core::{LicenseApiResult, LicenseManager, StudioVersion, SUPPORTED_LOCALES};
+use synaptix_core::{
+    LicenseManager, StudioVerifyResult, StudioVersion, VerifyOutcome, SUPPORTED_LOCALES,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveModule {
@@ -24,6 +26,7 @@ pub enum ActiveModule {
 pub enum LicenseLedState {
     Checking,
     Granted,
+    Cached,
     Unlicensed,
     Expired,
 }
@@ -2019,6 +2022,7 @@ pub fn draw_status_bar(ui: &mut Ui, led: LicenseLedState, status_msg: &str) {
 
     let (badge_col, badge_text) = match led {
         LicenseLedState::Granted => (ACCENT, "GRANTED"),
+        LicenseLedState::Cached => (AMBER, "OFFLINE GRACE"),
         LicenseLedState::Checking => (AMBER, "VERIFYING"),
         LicenseLedState::Expired => (DANGER, "EXPIRED"),
         LicenseLedState::Unlicensed => (DANGER, "UNLICENSED"),
@@ -2288,48 +2292,57 @@ pub fn tool_icon_btn(
 
 pub struct LicenseModalState {
     pub open: bool,
-    pub segs: [String; 3],
+    pub key_input: String,
     pub status_message: String,
     pub status_color: Color32,
     pub activating: bool,
-    pub pending_rx: Option<mpsc::Receiver<(String, LicenseApiResult)>>,
+    pub pending_rx: Option<mpsc::Receiver<(String, StudioVerifyResult)>>,
     pub confirm_deactivate: bool,
+    pub hwid_copied_at: Option<std::time::Instant>,
 }
 
 impl Default for LicenseModalState {
     fn default() -> Self {
         Self {
             open: false,
-            segs: [String::new(), String::new(), String::new()],
+            key_input: String::new(),
             status_message: String::new(),
             status_color: TEXT_MUTED,
             activating: false,
             pending_rx: None,
             confirm_deactivate: false,
+            hwid_copied_at: None,
         }
     }
 }
 
 impl LicenseModalState {
-    pub fn open_with(&mut self, lm: &LicenseManager) {
+    pub fn open_with(
+        &mut self,
+        lm: &LicenseManager,
+        last_result: Option<&StudioVerifyResult>,
+    ) {
         self.open = true;
-        self.status_message.clear();
         self.confirm_deactivate = false;
-        if let Some(key) = lm.get_local_key() {
-            let trimmed = key.trim_start_matches("NYX-");
-            let parts: Vec<&str> = trimmed.split('-').collect();
-            for i in 0..3 {
-                self.segs[i] = parts.get(i).copied().unwrap_or("").to_string();
-            }
+        self.hwid_copied_at = None;
+        self.key_input = lm.get_local_key().unwrap_or_default();
+        if let Some(res) = last_result {
+            self.status_message = res.message.clone();
+            self.status_color = match res.outcome {
+                VerifyOutcome::Valid => SUCCESS,
+                VerifyOutcome::ValidCached => AMBER,
+                _ => DANGER,
+            };
         } else {
-            self.segs = [String::new(), String::new(), String::new()];
+            self.status_message.clear();
+            self.status_color = TEXT_MUTED;
         }
     }
 }
 
 pub enum LicenseModalEvent {
     None,
-    Activated,
+    Activated(StudioVerifyResult),
     Deactivated,
 }
 
@@ -2337,6 +2350,7 @@ pub fn draw_license_modal(
     ctx: &egui::Context,
     state: &mut LicenseModalState,
     lm: &LicenseManager,
+    led: LicenseLedState,
 ) -> LicenseModalEvent {
     let mut evt = LicenseModalEvent::None;
 
@@ -2344,14 +2358,19 @@ pub fn draw_license_modal(
         if let Ok((key, res)) = rx.try_recv() {
             state.activating = false;
             state.pending_rx = None;
-            if res.success {
+            if res.is_allowed() {
                 let _ = lm.save_local_key(&key);
-                state.status_message = "Activation successful!".into();
-                state.status_color = ACCENT;
+                state.key_input = key;
+                state.status_message = res.message.clone();
+                state.status_color = match res.outcome {
+                    VerifyOutcome::Valid => SUCCESS,
+                    VerifyOutcome::ValidCached => AMBER,
+                    _ => ACCENT,
+                };
                 state.open = false;
-                evt = LicenseModalEvent::Activated;
+                evt = LicenseModalEvent::Activated(res);
             } else {
-                state.status_message = format!("Error: {}", res.message);
+                state.status_message = res.message.clone();
                 state.status_color = DANGER;
             }
         } else {
@@ -2363,6 +2382,7 @@ pub fn draw_license_modal(
         return evt;
     }
 
+    let is_active_license = matches!(led, LicenseLedState::Granted | LicenseLedState::Cached);
     let has_local = lm.get_local_key().is_some();
     let enter_pressed = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let esc_pressed = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
@@ -2371,7 +2391,7 @@ pub fn draw_license_modal(
         .backdrop_color(Color32::from_black_alpha(155))
         .frame(theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_width(450.0);
+            ui.set_width(480.0);
             ui.horizontal(|ui| {
                 let (ic_r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                 paint_icon(ui.painter(), ic_r.center(), 15.5, StudioIcon::Key, ACCENT);
@@ -2394,62 +2414,98 @@ pub fn draw_license_modal(
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Status:").color(TEXT_MUTED).size(11.0));
-                        let (st_col, st_txt) = if has_local {
-                            (SUCCESS, "LICENSED")
-                        } else {
-                            (DANGER, "UNLICENSED")
+                        let (st_col, st_txt) = match led {
+                            LicenseLedState::Granted => (SUCCESS, "LICENSED"),
+                            LicenseLedState::Cached => (AMBER, "OFFLINE GRACE"),
+                            LicenseLedState::Checking => (AMBER, "VERIFYING"),
+                            LicenseLedState::Expired => (DANGER, "EXPIRED"),
+                            LicenseLedState::Unlicensed => (DANGER, "UNLICENSED"),
                         };
                         let (dot_r, _) = ui.allocate_exact_size(vec2(8.0, 12.0), Sense::hover());
                         ui.painter().circle_filled(dot_r.center(), 3.0, st_col);
                         ui.label(RichText::new(st_txt).color(st_col).size(11.0).strong());
                     });
-                    ui.add_space(2.0);
+                    ui.add_space(5.0);
+
+                    let canonical_hwid = lm.canonical_hwid();
+                    let copied_recently = state
+                        .hwid_copied_at
+                        .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2));
+                    if copied_recently {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                    }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Device HWID:").color(TEXT_MUTED).size(11.0));
-                        ui.label(
-                            RichText::new(lm.masked_hwid())
-                                .color(ACCENT_TEXT)
-                                .font(FontId::monospace(11.0)),
-                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let copy_lbl = if copied_recently {
+                                "Copied!"
+                            } else {
+                                "Copy HWID"
+                            };
+                            let copy_icon = if copied_recently {
+                                StudioIcon::Check
+                            } else {
+                                StudioIcon::Copy
+                            };
+                            let copy_variant = if copied_recently {
+                                ButtonVariant::AccentSubtle
+                            } else {
+                                ButtonVariant::Secondary
+                            };
+                            if studio_compact_btn(
+                                ui,
+                                Some(copy_icon),
+                                copy_lbl,
+                                copy_variant,
+                                true,
+                            )
+                            .on_hover_text("Copy canonical machine HWID to clipboard")
+                            .clicked()
+                            {
+                                ui.ctx().copy_text(canonical_hwid.to_string());
+                                state.hwid_copied_at = Some(std::time::Instant::now());
+                            }
+                        });
                     });
+                    ui.add_space(3.0);
+                    egui::Frame::new()
+                        .fill(BG_CANVAS)
+                        .stroke(Stroke::new(1.0, BORDER))
+                        .corner_radius(CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(8, 5))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(canonical_hwid)
+                                        .color(ACCENT_TEXT)
+                                        .font(FontId::monospace(10.5)),
+                                )
+                                .selectable(true)
+                                .wrap(),
+                            );
+                        });
                 });
 
             ui.add_space(10.0);
             ui.label(
-                RichText::new("Enter your license key:")
+                RichText::new("Enter your Studio license key:")
                     .color(TEXT_SECONDARY)
                     .size(11.0),
             );
             ui.add_space(4.0);
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("NYX -").color(ACCENT_TEXT).font(FontId::monospace(13.0)));
-                for i in 0..3 {
-                    let seg_id = Id::unique(("lic_seg", i));
-                    let resp = ui.add_enabled(
-                        !has_local && !state.activating,
-                        egui::TextEdit::singleline(&mut state.segs[i])
-                            .id(seg_id)
-                            .char_limit(4)
-                            .hint_text("XXXX")
-                            .desired_width(72.0)
-                            .align(Align2::CENTER_CENTER)
-                            .font(FontId::monospace(13.0)),
-                    );
-                    if resp.changed() {
-                        state.segs[i] = state.segs[i].to_ascii_uppercase();
-                        if state.segs[i].chars().count() == 4 && i < 2 {
-                            ui.memory_mut(|m| m.request_focus(Id::unique(("lic_seg", i + 1))));
-                        }
-                    }
-                    if i < 2 {
-                        ui.label(RichText::new("-").color(TEXT_MUTED).strong());
-                    }
-                }
-            });
+            ui.add_enabled(
+                !is_active_license && !state.activating,
+                egui::TextEdit::singleline(&mut state.key_input)
+                    .id(Id::unique("lic_key_input"))
+                    .hint_text("SYN-XXXX-XXXX-XXXX-XXXX")
+                    .desired_width(ui.available_width())
+                    .font(FontId::monospace(13.0)),
+            );
 
             ui.add_space(14.0);
-            if has_local {
+            if is_active_license {
                 if !state.confirm_deactivate {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if studio_btn(
@@ -2493,7 +2549,7 @@ pub fn draw_license_modal(
                         if confirm_clicked || enter_pressed {
                             let _ = lm.delete_local_key();
                             state.confirm_deactivate = false;
-                            state.segs = [String::new(), String::new(), String::new()];
+                            state.key_input.clear();
                             state.status_message =
                                 "License deactivated. Please enter a new key.".into();
                             state.status_color = AMBER;
@@ -2505,7 +2561,7 @@ pub fn draw_license_modal(
                 }
             } else {
                 let lbl = if state.activating {
-                    "Activating..."
+                    "Verifying..."
                 } else {
                     "Activate License"
                 };
@@ -2518,29 +2574,42 @@ pub fn draw_license_modal(
                         !state.activating,
                     )
                     .clicked();
+                    if has_local
+                        && !state.activating
+                        && studio_btn(
+                            ui,
+                            Some(StudioIcon::Trash),
+                            "Clear Saved Key",
+                            ButtonVariant::Secondary,
+                            true,
+                        )
+                        .clicked()
+                    {
+                        let _ = lm.delete_local_key();
+                        state.key_input.clear();
+                        state.status_message =
+                            "Saved license key cleared. Please enter a new key.".into();
+                        state.status_color = AMBER;
+                        evt = LicenseModalEvent::Deactivated;
+                    }
                     if !state.activating && (act_clicked || enter_pressed) {
-                        if state.segs.iter().all(|s| s.trim().len() == 4) {
-                            let key = format!(
-                                "NYX-{}-{}-{}",
-                                state.segs[0].trim(),
-                                state.segs[1].trim(),
-                                state.segs[2].trim()
-                            );
+                        let key = state.key_input.trim().to_ascii_uppercase();
+                        if !key.is_empty() {
+                            state.key_input = key.clone();
                             let (tx, rx) = mpsc::channel();
                             state.activating = true;
                             state.pending_rx = Some(rx);
-                            state.status_message = "Contacting license server...".into();
+                            state.status_message = "Verifying license...".into();
                             state.status_color = TEXT_MUTED;
                             let lm_clone = lm.clone();
                             let ctx_clone = ctx.clone();
                             std::thread::spawn(move || {
-                                let res = lm_clone.api_activate(&key);
+                                let res = lm_clone.verify_license(&key);
                                 let _ = tx.send((key, res));
                                 ctx_clone.request_repaint();
                             });
                         } else {
-                            state.status_message =
-                                "Please fill all 3 segments of the license key.".into();
+                            state.status_message = "Please enter your license key.".into();
                             state.status_color = DANGER;
                         }
                     }
@@ -2549,10 +2618,13 @@ pub fn draw_license_modal(
 
             if !state.status_message.is_empty() {
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(&state.status_message)
-                        .color(state.status_color)
-                        .size(11.0),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&state.status_message)
+                            .color(state.status_color)
+                            .size(11.0),
+                    )
+                    .wrap(),
                 );
             }
         });

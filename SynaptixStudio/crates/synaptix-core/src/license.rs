@@ -1,39 +1,28 @@
 use crate::settings::AppSettings;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
-use wmi::{Variant, WMIConnection};
+use synaptix_license_core::{
+    default_studio_registry_url, get_canonical_hwid, mask_hwid, resolve_studio_license_at,
+    verify_studio_online, verify_studio_online_at, SignedCache, StudioVerifyResult, VerifyOutcome,
+    DEFAULT_STUDIO_GRACE_HOURS,
+};
 
-const API_ACTIVATE_URL: &str = "https://www.nyx-dev.my.id/api/keys/activate";
-const API_VERIFY_URL: &str = "https://www.nyx-dev.my.id/api/keys/verify";
+/// Embedded Ed25519 master public key (lowercase 64-hex) for verifying signed `SynaptixLicense v1`
+/// Studio registry payloads.
+pub const OFFICIAL_LICENSE_PUBKEY_HEX: &str =
+    "fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501";
+
 #[cfg(debug_assertions)]
 const DEV_AUTH_DIGEST: u64 = 0x8611_d79c_2c29_a36b;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LicenseApiResult {
-    pub success: bool,
-    pub message: String,
-}
-
-#[derive(Debug, Serialize)]
-struct LicensePayload<'a> {
-    license_key: &'a str,
-    hwid: &'a str,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiResponseBody {
-    #[serde(default)]
-    success: bool,
-    #[serde(default)]
-    message: Option<String>,
-}
+const STUDIO_CACHE_STEM: &str = "studio-license";
 
 #[derive(Debug, Clone)]
 pub struct LicenseManager {
     pub hwid: String,
+    registry_url: String,
+    pubkey_hex: String,
+    cache_dir: PathBuf,
 }
 
 impl Default for LicenseManager {
@@ -44,95 +33,51 @@ impl Default for LicenseManager {
 
 impl LicenseManager {
     pub fn new() -> Self {
+        Self::with_config(
+            default_studio_registry_url(),
+            OFFICIAL_LICENSE_PUBKEY_HEX,
+            Self::cache_dir_path(),
+            Self::get_hwid(),
+        )
+    }
+
+    pub fn with_config(
+        registry_url: impl Into<String>,
+        pubkey_hex: impl Into<String>,
+        cache_dir: impl Into<PathBuf>,
+        hwid: impl Into<String>,
+    ) -> Self {
         Self {
-            hwid: Self::get_hwid(),
+            hwid: hwid.into(),
+            registry_url: registry_url.into(),
+            pubkey_hex: pubkey_hex.into(),
+            cache_dir: cache_dir.into(),
         }
     }
 
-    /// Queries `Win32_BaseBoard.SerialNumber` on a fresh MTA worker thread so COM apartment mode
-    /// never conflicts with an STA GUI thread (`eframe`/`rfd`), falling back to Windows `MachineGuid`.
+    /// Returns the canonical uppercase hardware identifier from `synaptix-license-core`.
     pub fn get_hwid() -> String {
-        let handle = std::thread::spawn(|| -> Option<String> {
-            let wmi_con = WMIConnection::new().ok()?;
-            let results: Vec<HashMap<String, Variant>> = wmi_con
-                .raw_query("SELECT SerialNumber FROM Win32_BaseBoard")
-                .ok()?;
-            for row in results {
-                if let Some(Variant::String(sn)) = row.get("SerialNumber") {
-                    let trimmed = sn.trim();
-                    if !trimmed.is_empty() {
-                        return Some(trimmed.to_string());
-                    }
-                }
-            }
-            None
-        });
-
-        if let Ok(Some(sn)) = handle.join() {
-            return sn;
-        }
-        Self::read_machine_guid_fallback().unwrap_or_else(|| "UNKNOWN-HWID".to_string())
+        get_canonical_hwid()
     }
 
-    #[cfg(windows)]
-    fn read_machine_guid_fallback() -> Option<String> {
-        use windows_sys::Win32::System::Registry::{
-            RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
-            KEY_WOW64_64KEY, REG_SZ,
-        };
-
-        let subkey: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0"
-            .encode_utf16()
-            .collect();
-        let value_name: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
-        let mut hkey: HKEY = std::ptr::null_mut();
-
-        unsafe {
-            let status = RegOpenKeyExW(
-                HKEY_LOCAL_MACHINE,
-                subkey.as_ptr(),
-                0,
-                KEY_READ | KEY_WOW64_64KEY,
-                &mut hkey,
-            );
-            if status != 0 {
-                return None;
-            }
-            let mut buf = [0u16; 128];
-            let mut byte_len = (buf.len() * 2) as u32;
-            let mut reg_type = 0u32;
-            let q_status = RegQueryValueExW(
-                hkey,
-                value_name.as_ptr(),
-                std::ptr::null(),
-                &mut reg_type,
-                buf.as_mut_ptr() as *mut u8,
-                &mut byte_len,
-            );
-            RegCloseKey(hkey);
-            if q_status != 0 || reg_type != REG_SZ {
-                return None;
-            }
-            let u16_len = (byte_len as usize) / 2;
-            let s = String::from_utf16_lossy(&buf[..u16_len])
-                .trim_end_matches('\0')
-                .trim()
-                .to_string();
-            if s.is_empty() {
-                None
-            } else {
-                Some(s)
-            }
-        }
+    pub fn canonical_hwid(&self) -> &str {
+        &self.hwid
     }
 
-    #[cfg(not(windows))]
-    fn read_machine_guid_fallback() -> Option<String> {
-        None
+    pub fn masked_hwid(&self) -> String {
+        mask_hwid(&self.hwid)
     }
 
     pub fn license_file_path() -> PathBuf {
         AppSettings::appdata_dir().join("license.dat")
+    }
+
+    pub fn cache_dir_path() -> PathBuf {
+        AppSettings::appdata_dir().join("license")
+    }
+
+    pub fn signed_cache(&self) -> SignedCache {
+        SignedCache::new(&self.cache_dir, STUDIO_CACHE_STEM)
     }
 
     pub fn get_local_key(&self) -> Option<String> {
@@ -153,6 +98,7 @@ impl LicenseManager {
         fs::write(path, key.trim())
     }
 
+    /// Deletes `license.dat` only. Never removes the monotonic revision floor (`.rev`).
     pub fn delete_local_key(&self) -> std::io::Result<()> {
         let path = Self::license_file_path();
         if path.exists() {
@@ -161,77 +107,64 @@ impl LicenseManager {
         Ok(())
     }
 
-    pub fn masked_hwid(&self) -> String {
-        let len = self.hwid.chars().count();
-        if len > 6 {
-            let tail: String = self
-                .hwid
-                .chars()
-                .rev()
-                .take(6)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            format!("{}{}", "*".repeat(12), tail)
-        } else {
-            self.hwid.clone()
+    pub fn verify_license(&self, key: &str) -> StudioVerifyResult {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return Self::empty_key_result();
         }
+        let cache = self.signed_cache();
+        verify_studio_online(
+            &self.registry_url,
+            &self.pubkey_hex,
+            trimmed,
+            &self.hwid,
+            Some(&cache),
+            Some(DEFAULT_STUDIO_GRACE_HOURS),
+        )
     }
 
-    pub fn api_activate(&self, key: &str) -> LicenseApiResult {
-        self.post_license_api(API_ACTIVATE_URL, key)
+    pub fn verify_license_at(&self, key: &str, now_unix: u64) -> StudioVerifyResult {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return Self::empty_key_result();
+        }
+        let cache = self.signed_cache();
+        verify_studio_online_at(
+            &self.registry_url,
+            &self.pubkey_hex,
+            trimmed,
+            &self.hwid,
+            Some(&cache),
+            Some(DEFAULT_STUDIO_GRACE_HOURS),
+            now_unix,
+        )
     }
 
-    pub fn api_verify(&self, key: &str) -> LicenseApiResult {
-        self.post_license_api(API_VERIFY_URL, key)
+    pub fn verify_signed_bytes_at(
+        &self,
+        fetched: Option<(&[u8], &str)>,
+        key: &str,
+        now_unix: u64,
+    ) -> StudioVerifyResult {
+        let cache = self.signed_cache();
+        resolve_studio_license_at(
+            fetched,
+            &self.pubkey_hex,
+            key.trim(),
+            &self.hwid,
+            Some(&cache),
+            Some(DEFAULT_STUDIO_GRACE_HOURS),
+            now_unix,
+        )
     }
 
-    fn post_license_api(&self, url: &str, key: &str) -> LicenseApiResult {
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(15)))
-            .http_status_as_error(false)
-            .build();
-        let agent = ureq::Agent::new_with_config(config);
-
-        let payload = LicensePayload {
-            license_key: key.trim(),
-            hwid: &self.hwid,
-        };
-
-        let mut resp = match agent.post(url).send_json(&payload) {
-            Ok(r) => r,
-            Err(_) => {
-                return LicenseApiResult {
-                    success: false,
-                    message: "Failed to connect to license server. Please check your internet connection.".to_string(),
-                };
-            }
-        };
-
-        let status = resp.status().as_u16();
-        match resp.body_mut().read_json::<ApiResponseBody>() {
-            Ok(body) => {
-                if (200..300).contains(&status) {
-                    LicenseApiResult {
-                        success: body.success,
-                        message: body
-                            .message
-                            .unwrap_or_else(|| "Verification completed.".to_string()),
-                    }
-                } else {
-                    LicenseApiResult {
-                        success: false,
-                        message: body
-                            .message
-                            .unwrap_or_else(|| format!("Server error: {}", status)),
-                    }
-                }
-            }
-            Err(_) => LicenseApiResult {
-                success: false,
-                message: format!("Endpoint error (HTTP {})", status),
-            },
+    fn empty_key_result() -> StudioVerifyResult {
+        StudioVerifyResult {
+            outcome: VerifyOutcome::InvalidKey,
+            entry: None,
+            revision: None,
+            cached_at: None,
+            message: VerifyOutcome::InvalidKey.ui_message().to_string(),
         }
     }
 
