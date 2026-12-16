@@ -1,10 +1,12 @@
 ---
 owner: studio
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
 source_paths:
   - SynaptixStudio/Cargo.toml
+  - SynaptixStudio/crates/synaptix-core/Cargo.toml
+  - SynaptixStudio/crates/synaptix-core/src/license.rs
   - SynaptixStudio/crates/synaptix-studio/Cargo.toml
   - SynaptixStudio/crates/synaptix-parser/src/ffi.rs
 ---
@@ -15,7 +17,7 @@ Replaces retired legacy `Synaptix Parser` and `Synaptix SpriteStudio`. Rust work
 
 | Crate | Role |
 |---|---|
-| `crates/synaptix-core` | Config, `license.rs` (FNV-1a digest + API), `paths.rs`, `security.rs` (release-only anti-debugger), `settings.rs` |
+| `crates/synaptix-core` | Config, `license.rs` (`SynaptixLicense v1` via `synaptix-license-core`, `features = ["hwid", "fetch"]`, official Ed25519 pubkey, 72h signed cache under `%APPDATA%\SynaptixStudio\license`; legacy `nyx-dev.my.id`, `ureq`, `wmi`, `Win32_System_Registry` removed), `paths.rs`, `security.rs` (release-only anti-debugger), `settings.rs` |
 | `crates/synaptix-parser` | EDF/DAT binary codec, schema engine, workbook/XLSX (`zip = "=2.4.2"`), formulas, joins, links, query, localization, `item_version.rs` (4.15 ↔ 4.55), `item_importer.rs`, `extended_importer.rs`, `ffi.rs` |
 | `crates/synaptix-sprite` | `.spr`/DDS autodetect, codec, format, `item_atlas.rs`, sprite ops |
 | `crates/synaptix-studio` | Desktop binary (`eframe` `0.37.0` `glow`, `image`, `rayon`, `rfd`, `arboard`, `winresource`); views: `parser_view/`, `sprite_view.rs`, `docs_view.rs`, `theme.rs`, `widgets.rs` |

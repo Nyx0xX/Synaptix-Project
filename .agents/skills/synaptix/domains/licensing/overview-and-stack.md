@@ -1,28 +1,42 @@
 ---
 owner: licensing
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
-source_paths: []
+source_paths:
+  - SynaptixLicense/Cargo.toml
+  - SynaptixLicense/license_pubkey.hex
+  - SynaptixLicense/crates/synaptix-license-core/Cargo.toml
+  - SynaptixLicense/crates/synaptix-license-core/src/lib.rs
+  - SynaptixLicense/crates/synaptix-license-cli/src/main.rs
+  - SynaptixLicense/apps/license-manager/src-tauri/tauri.conf.json
+  - SynaptixLicense/apps/license-manager/src-tauri/src/commands.rs
+  - SynaptixLicense/examples/node-verify-v1.mjs
+  - SynaptixLicense/docs/integration-briefs.md
+  - SynaptixLicense/templates/github-pages-repo/.gitattributes
 ---
 
 # Track 6 — `SynaptixLicense/` Workspace & Stack
 
-Approved architecture (`2026-12-16`, Phase 1 foundation):
+Phase 1 Full-Ready Release & Rollout Kit verified (`2026-12-16`):
 
-## Planned Workspace Layout (`SynaptixLicense/`)
+## Workspace Layout (`SynaptixLicense/`)
 
-- `crates/synaptix-license-core` — Shared pure-Rust library (`edition = "2021"`, `ed25519-dalek`, `sha2`, `serde`, `serde_json`, `ureq`, `wmi`/`windows-sys` optional feature `hwid`). Must compile cleanly on **both `x86_64-pc-windows-msvc` (Studio, AuthServer, Guard `synaptix_engine`) and `i686-pc-windows-msvc` (32-bit Launcher)**.
-- `crates/synaptix-license-cli` — Headless owner CLI (`keygen`, `sign`, `verify`, `hash`, `init-repo`, `check-repo`) for scripting and CI tests.
-- `apps/license-manager` — Local-only **Tauri v2 + Svelte 5** Desktop UI for the owner:
-  - **Studio Licenses tab:** Searchable table, add/extend/revoke, auto-generate formatted keys (`SYN-XXXX-XXXX-XXXX-XXXX`), auto-salt + SHA-256 hash.
-  - **Customer Deployments tab:** Manage `v1/customers/<slug>.json` (product switches, `max_users`, `allowed_mods`, server HWID hashes, kill-switch notice, expiry).
-  - **Publish & Keys tab:** Public key fingerprint, staged JSON diff preview, dry-run verify, **1-Click Sign & `git push`** to local checkout of `Nyx0xX/synaptix-licenses`.
-- `templates/github-pages-repo/` — Starter layout (`.gitattributes`, `v1/studio/licenses.json`, `v1/customers/`, `README.md`) for bootstrapping `Nyx0xX/synaptix-licenses`.
+- `crates/synaptix-license-core` — Shared pure-Rust SDK (`edition = "2021"`, `default = ["hwid", "fetch"]`, `ed25519-dalek`, `sha2`, `serde`, `serde_json`, `ureq` v3 with `native-tls` + `RootCerts::WebPki` via Windows SChannel so **`i686-pc-windows-msvc` compiles without NASM/`aws-lc-sys`**). Zero-panic library (`PANIC_HITS = 0`).
+- `crates/synaptix-license-cli` — Headless owner CLI (`keygen`, `sign [--normalize-lf]`, `verify`, `hash`, `init-repo`, `check-repo`); release binary: `target/release/synaptix-license-cli.exe`.
+- `apps/license-manager` — Local-only **Tauri v2 + Svelte 5** Desktop Manager (`SynaptixLicenseManager`, identifier `online.synaptix.licensemanager`, Vite dev server `http://127.0.0.1:5176`, 12 IPC commands / 15 DTOs across **Studio Licenses**, **Customer Deployments**, and **Publish & Keys** tabs); standalone release binary built with `--features custom-protocol` at `apps/license-manager/src-tauri/target/release/SynaptixLicenseManager.exe`.
+- `license_pubkey.hex` — Official LF-only 64-hex Ed25519 verifying key (`fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501`, SHA-256 fingerprint `58aa000a9e0e64b1`).
+- `examples/node-verify-v1.mjs` — Zero-dependency Node.js v22+ ESM Ed25519 reference verifier cross-tested against `synaptix-license-cli.exe` (`--self-test` / `--verify`).
+- `docs/integration-briefs.md` — Copy-paste Dev Briefs with embedded official public key for Tracks 1–4.
+- `templates/github-pages-repo/` — LF-exact starter layout (`.gitattributes`, `v1/studio/licenses.json`, `v1/customers/.gitkeep`, `README.md`) for `Nyx0xX/synaptix-licenses`.
 
-## Build & Test Gate (Once Scaffolded)
+## Build & Test Commands (PowerShell 5.1)
 
 ```powershell
 cargo test --manifest-path "SynaptixLicense\Cargo.toml" --workspace
 cargo check --manifest-path "SynaptixLicense\crates\synaptix-license-core\Cargo.toml" --target i686-pc-windows-msvc
+cargo check --manifest-path "SynaptixLicense\crates\synaptix-license-core\Cargo.toml" --no-default-features --target i686-pc-windows-msvc
+cargo test --manifest-path "SynaptixLicense\apps\license-manager\src-tauri\Cargo.toml"
+node SynaptixLicense\examples\node-verify-v1.mjs --self-test
+Set-Location "SynaptixLicense\apps\license-manager"; npm run check; npm run build
 ```

@@ -33,6 +33,7 @@ source_paths:
 | `5173` | `host: true` (dev/preview; static `dist/` in prod) | `SynaptixWebsite` `web-platform` | HTTP (proxies `/api` → `127.0.0.1:4150`) |
 | `5174` | `127.0.0.1` (dev only) | `SynaptixLauncher` Vite | HTTP |
 | `5175` | `127.0.0.1` (dev only) | `SynaptixAuthServer` panel Vite | HTTP |
+| `5176` | `127.0.0.1` (dev only) | `SynaptixLicense` Manager Vite | HTTP |
 | `5432` | `127.0.0.1` (Block externally) | PostgreSQL 17 (`synaptix_auth`) | PostgreSQL wire |
 | `1433` | `127.0.0.1` / `localhost` (Block externally) | MS SQL Server (`RF_WORLD`, `RF_User`, `BILLING`) | TDS |
 

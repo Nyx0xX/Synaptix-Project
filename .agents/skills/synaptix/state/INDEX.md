@@ -7,4 +7,4 @@
 | [current-snapshot.md](./current-snapshot.md) | Checking latest `HEAD`, deployed test DLL/EXE hashes, and active priority track | ~34 lines |
 | [open-contracts.md](./open-contracts.md) | Checking unresolved cross-team contract drifts (e.g. Guard ↔ Rebuild vendor sync) | ~26 lines |
 | [pending-skill-deltas.md](./pending-skill-deltas.md) | Checking queued `SKILL DELTA` / dev-review items awaiting Master merge | ~26 lines |
-| [changelog.md](./changelog.md) | Auditing changes applied to `.agents/skills/synaptix/` | ~50 lines |
+| [changelog.md](./changelog.md) | Auditing changes applied to `.agents/skills/synaptix/` | ~75 lines |

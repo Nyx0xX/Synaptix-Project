@@ -1,12 +1,29 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
 source_paths: []
 ---
 
 # Skill Changelog
+
+## `2026-12-16` — Merge Phase 1A (`SynaptixStudio`) & Phase 1B (`SynaptixLauncher` `i686`) Licensing Deltas (`af4ae26`)
+
+- Merged Track 4 Phase 1A into `domains/studio/{workspace-crates,build-and-tests,invariants-and-nogos}.md`: `nyx-dev.my.id` removed, `synaptix-license-core` (`features = ["hwid", "fetch"]`) + 72h signed cache (`%APPDATA%\SynaptixStudio\license\`) + 1-click Copy HWID UI wired, and legacy `core_tests.rs` host-HWID/dev-code caveats resolved.
+- Merged Track 2 Phase 1B into `domains/auth-launcher/{launcher/workspace-and-themes,invariants/launcher-security}.md`: `synaptix-license-core` (`fetch`-only, `server_hwid = None`, `i686`), `Endpoints.license_customer_id` / `SYNAPTIX_LICENSE_CUSTOMER_ID` (fail-closed release when empty), `safe_fs`-guarded 24h cache, and bypass-proof `enforce_launch_gate` (`launch_cmd.rs:27`) + `StartButton.svelte`.
+- Marked all Phase 1 rows (`SynaptixLicense`, `SynaptixStudio`, `SynaptixLauncher`) `DONE` in `contracts/licensing/product-integration-matrix.md`.
+
+## `2026-12-16` — Merge Track 3 (4K Website) & Track 6 (Full-Ready Licensing) Deltas (`af4ae26`)
+
+- Merged Track 3 4K WebGL2/UI upgrade delta into `domains/website/reforged-faith-online/web-platform-and-3d.md` (`/atlas` route alias, `window.__RFO_WEBGL_METRICS__`, `createProceduralIBL`, `disposeObject3D` skeleton + light shadow-map cleanup, and `ShaderMaterial` `fog: true` pitfall).
+- Merged Track 6 Full-Ready Release & Rollout Kit delta into `domains/licensing/{overview-and-stack,invariants-and-security}.md` and `contracts/licensing/schema-and-crypto.md` (official Ed25519 pubkey in `SynaptixLicense/license_pubkey.hex`, SHA-256 fingerprint `58aa000a9e0e64b1`, release binaries, `examples/node-verify-v1.mjs`, `docs/integration-briefs.md`, and Svelte 5 `$state` proxy `structuredClone` pitfall).
+- Recorded owner `/swarm` model policy (`Coordinator`: High/XHigh Neon; `workers`: max High Neon for complex tasks only, Medium Neon for routine tasks) in `playbooks/dispatch-dev-task.md`.
+
+## `2026-12-16` — Merge `DELTA-006` (`Synaptix Licensing`, `af4ae26`)
+
+- Merged Track 6 Phase 1 scaffold into `domains/licensing/{overview-and-stack,invariants-and-security}.md` and `contracts/licensing/schema-and-crypto.md` with live `source_paths` (`SynaptixLicense/`), `ureq` v3 `native-tls` (`i686` SChannel) note, `SynaptixLicenseManager` identifier (`online.synaptix.licensemanager`), and full test commands.
+- Registered dev port `5176` (`SynaptixLicense` Manager Vite) in `contracts/wire-protocols/ports-and-framing.md` and marked `DELTA-006` `MERGED`.
 
 ## `2026-12-16` — Merge `DELTA-005` (`Client Rebuild`, `032aa5b`) — 100% Initial Review Complete
 

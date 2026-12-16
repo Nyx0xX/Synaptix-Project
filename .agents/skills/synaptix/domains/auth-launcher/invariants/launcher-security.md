@@ -1,18 +1,22 @@
 ---
 owner: auth-launcher
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
 source_paths:
+  - SynaptixLauncher/crates/synaptix-core/Cargo.toml
+  - SynaptixLauncher/crates/synaptix-core/src/license/mod.rs
   - SynaptixLauncher/crates/synaptix-core/src/process/safe_fs.rs
   - SynaptixLauncher/crates/synaptix-core/src/self_update.rs
   - SynaptixLauncher/src-tauri/endpoints.json
+  - SynaptixLauncher/src-tauri/src/commands/launch_cmd.rs
   - SynaptixLauncher/Tools/New-PatchManifest.ps1
 ---
 
 # Launcher Security Invariants and NO-GOs
 
-- **Release `endpoints.json` blocker (`CTR-010`):** `src-tauri/endpoints.json` currently ships dev loopback `127.0.0.1` / `http://` — MUST swap to production IP + `https://` before any public release.
+- **Release `endpoints.json` blocker (`CTR-010`):** `src-tauri/endpoints.json` currently ships dev loopback `127.0.0.1` / `http://` and `"license_customer_id": ""` — MUST swap to production IP + `https://` AND configure `license_customer_id` (or compile-time `SYNAPTIX_LICENSE_CUSTOMER_ID`) before any public release (release builds fail closed with `outcome: "unconfigured"` when empty).
+- **SynaptixLicense v1 customer gate:** `synaptix-license-core` is linked in `crates/synaptix-core/Cargo.toml:18` with `default-features = false, features = ["fetch"]` ONLY (zero `hwid` feature, always `server_hwid = None`). Verifies `res.is_allowed() && products.launcher.enabled` with 24h signed cache under `%LOCALAPPDATA%\SynaptixLauncher\license` (fallback `<exe_dir>\Synaptix\Launcher\license`, guarded by `safe_fs` reparse checks). Bypass-proof `enforce_launch_gate` runs at `launch_cmd.rs:27` alongside `StartButton.svelte`.
 - **Transport policy:** HTTPS is mandatory for all non-loopback hosts (`127.0.0.1` / `localhost` / `[::1]` exempt) with `max_redirects(0)` (`auth_mode.rs`, `remote_fetch.rs`, `synaptix_account.rs`).
 - **Filesystem & self-update hardening:** `safe_fs.rs` + `acl.rs` reject reparse points and verify open-handle final paths; self-update stages in admin-only `%ProgramData%\SynaptixLauncher\staging` with pre/post SHA-256 re-hash (`self_update.rs`); `DefaultSet.tmp` uses protected DACL (`SYSTEM`/`Admins`/`Owner`).
 - **Runtime UX & paths:** WebView2 sets `--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI`; window stays hidden until theme `WindowSpec`; single-instance mutex `Local\Synaptix.Launcher.Main` with `--updated` 5s retry; `LocalAppData` path split (`SynaptixLauncher\auth_mode.json` vs `Synaptix\Launcher\remote.{json,sig,rev}`).

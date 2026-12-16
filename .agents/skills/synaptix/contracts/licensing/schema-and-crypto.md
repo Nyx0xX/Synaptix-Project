@@ -1,9 +1,13 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
-source_paths: []
+source_paths:
+  - SynaptixLicense/license_pubkey.hex
+  - SynaptixLicense/crates/synaptix-license-core/src/lib.rs
+  - SynaptixLicense/examples/node-verify-v1.mjs
+  - SynaptixLicense/templates/github-pages-repo/.gitattributes
 ---
 
 # SynaptixLicense v1 — Cryptographic & JSON Contract
@@ -12,8 +16,8 @@ source_paths: []
 
 - **Repository:** Dedicated public GitHub repo `https://github.com/Nyx0xX/synaptix-licenses`, served via **GitHub Pages** at `https://nyx0xx.github.io/synaptix-licenses/v1/...`.
 - **Never embed a GitHub PAT** in any client or server binary. Privacy comes from salted SHA-256 hashes; integrity comes from Ed25519 signatures.
-- **Dedicated keypair:** Master offline signing key `%USERPROFILE%\.synaptix-keys\license-master.key` (64-hex 32-byte seed, never committed); products embed only the 32-byte public key (`license_pubkey.hex`). Strictly separate from per-VPS `launcher_ed25519.key`.
-- **Detached signature:** `<file>.sig` holds lowercase hex Ed25519 signature over the **exact raw bytes** of `<file>.json`. License repo `.gitattributes` MUST set `*.json -text` and `*.sig -text`.
+- **Dedicated keypair:** Master offline signing key `%USERPROFILE%\.synaptix-keys\license-master.key` (64-hex 32-byte seed, never committed); products embed only the official 32-byte verifying key from `SynaptixLicense/license_pubkey.hex` (`fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501`, raw 32-byte SHA-256 fingerprint `58aa000a9e0e64b168a6c9fc58f0a0cd9f861a33cb702ac2acfbf491e9eb34eb`). Strictly separate from per-VPS `launcher_ed25519.key`.
+- **Detached signature:** `<file>.sig` holds lowercase hex Ed25519 signature over the **exact raw bytes** of `<file>.json`. License repo `.gitattributes` MUST set `*.json -text` and `*.sig -text`. Node.js v22+ consumers reference `SynaptixLicense/examples/node-verify-v1.mjs` (`node:crypto`).
 - **HTTP fetch policy:** HTTPS-only (`max_redirects(0)`, `5s` timeout, `256 KiB` body cap; loopback HTTP permitted strictly in `#[cfg(debug_assertions)]` / unit tests).
 
 ## Canonical HWID & Salted Hashing

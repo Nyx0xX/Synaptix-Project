@@ -17,4 +17,4 @@ Queued items waiting for dev review or Master merge.
 | `DELTA-003` | Track 3 (`Website`) | Initial review of `domains/website/` + `contracts/auth-website/` + `contracts/studio-datatables/` + ports/icons. | `MERGED (2026-12-16)` |
 | `DELTA-004` | Track 4 (`Studio`) | Initial review of `domains/studio/` + `contracts/studio-datatables/`. | `MERGED (2026-12-16)` |
 | `DELTA-005` | Track 5 (`Client Rebuild`) | Initial review of `domains/client-rebuild/` bridge + `contracts/guard-rebuild/`. | `MERGED (2026-12-16)` |
-| `DELTA-006` | Track 6 (`Synaptix Licensing`) | Phase 1 scaffold of `SynaptixLicense/` (SDK + CLI + Tauri v2/Svelte 5 Manager UI); backfill exact `source_paths` & commands upon completion. | `DISPATCHED (2026-12-16)` |
+| `DELTA-006` | Track 6 (`Synaptix Licensing`) | Phase 1 scaffold of `SynaptixLicense/` (SDK + CLI + Tauri v2/Svelte 5 Manager UI); backfilled live `source_paths` & commands. | `MERGED (2026-12-16)` |

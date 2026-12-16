@@ -1,7 +1,7 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
 source_paths: []
 ---
@@ -11,8 +11,9 @@ source_paths: []
 > **Volatile.** Re-verify with `python -B .agents\skills\synaptix\scripts\probe_workspace_state.py`.
 
 - **Captured:** `2026-12-16`
-- **Git `HEAD` (`main...origin/main`):** `032aa5b` — `perf: apply 500-bot Stage G DeepestLayer Rev4 optimizations` (clean working tree)
+- **Git `HEAD` (`main...origin/main`):** Website 4K upgrade + Phase 1 Licensing (`SynaptixLicense`, `SynaptixStudio`, `SynaptixLauncher`) + master skill deltas committed cleanly on `main` (re-verify exact SHA with `probe_workspace_state.py`)
 - **Submodules:** `argon2` (`f57e61e1`), `asio` (`55684d42`)
+- **Track 6 Licensing Pubkey (`SynaptixLicense/license_pubkey.hex`):** `fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501` (SHA-256 `58aa000a9e0e64b1`)
 
 ## Deployed Test Runtime (`RFO_AoP_415/`)
 

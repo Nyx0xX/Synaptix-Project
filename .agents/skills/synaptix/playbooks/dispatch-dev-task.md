@@ -1,7 +1,7 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
+last_verified_commit: af4ae26
 last_verified_date: 2026-12-16
 source_paths: []
 ---
@@ -17,5 +17,6 @@ source_paths: []
    - Exact verification commands (PowerShell 5.1, `python -B`).
    - Exact skill leaves the dev should inspect — explicitly name candidate `contracts/*` leaves on dual-root or cross-team tasks so devs check both `domains/` and `contracts/` in their `SKILL DELTA`.
    - Mandatory 3-line `SKILL DELTA` footer from [../maintenance/skill-delta-protocol.md](../maintenance/skill-delta-protocol.md).
+   - **Owner `/swarm` model policy:** Unlimited swarm sizing when justified; Coordinator on `gemini-4-neon-xhigh` / `gemini-4-neon-high`; cap subagent workers at `gemini-4-neon-high` for complex tasks only and use `gemini-4-neon-medium` for routine tasks for faster turnaround.
 5. **Present to owner (in Bahasa Indonesia):** Give a 1–2 sentence rationale plus the self-contained English brief in a single code block for copy-paste.
 6. **Upon return:** Review the report, process `SKILL DELTA` via [../maintenance/single-writer-merge-loop.md](../maintenance/single-writer-merge-loop.md), and update `state/` if needed.

@@ -8,4 +8,4 @@
 | [launcher/INDEX.md](./launcher/INDEX.md) | Working on `SynaptixLauncher` Rust/Tauri/Svelte code, themes, or 32-bit `i686` builds | ~6 lines |
 | [build-deploy/commands-and-ops.md](./build-deploy/commands-and-ops.md) | Running build, test, panel build, VPS readiness audit, or packaging scripts | ~38 lines |
 | [invariants/authserver-security.md](./invariants/authserver-security.md) | Checking AuthServer caps, XFF/IPv6, bearer scopes, TOTP/wire NO-GOs, or VPS/PG rules | ~32 lines |
-| [invariants/launcher-security.md](./invariants/launcher-security.md) | Checking Launcher `safe_fs`, HTTPS/loopback, `endpoints.json`, WebView2, or manifest NO-GOs | ~20 lines |
+| [invariants/launcher-security.md](./invariants/launcher-security.md) | Checking Launcher `safe_fs`, `SynaptixLicense v1` gate, HTTPS/loopback, `endpoints.json`, WebView2, or manifest NO-GOs | ~24 lines |
