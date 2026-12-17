@@ -1,7 +1,8 @@
+use crate::emblems::{hairline, paint_vertical_gradient};
 use crate::theme::{
-    pretty_path, short_path, ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, BEVEL_TOP, BG_CARD, BG_HOVER,
-    BG_SIDEBAR, BORDER, BORDER_LIGHT, DANGER, DANGER_DARK, SKY, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY,
-    TEXT_SECONDARY,
+    format_count, pretty_path, short_path, ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, BEVEL_TOP,
+    BG_CANVAS, BG_CARD, BG_HOVER, BG_PANEL_SUB, BG_SIDEBAR, BORDER, BORDER_LIGHT, DANGER,
+    DANGER_DARK, SKY, SKY_TINT, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use crate::widgets::{
     paint_animated_chevron, paint_icon, studio_compact_btn, studio_icon_btn, ButtonVariant,
@@ -132,24 +133,35 @@ pub fn draw_explorer(
     folder_side: &str,
 ) -> ExplorerAction {
     let mut action = ExplorerAction::None;
+    let hl = hairline(ui.ctx());
 
     ui.add_space(8.0);
     // Header + Locale selector
     ui.horizontal(|ui| {
         ui.add_space(10.0);
-        ui.label(RichText::new("EXPLORER").color(TEXT_SECONDARY).size(10.5).strong());
+        ui.label(
+            RichText::new("EXPLORER")
+                .color(TEXT_MUTED)
+                .font(crate::theme::font_bold(10.0)),
+        );
         if !folder_side.is_empty() {
-            let side_col = if folder_side == "client" {
-                ACCENT_TEXT
+            let (side_col, side_bg) = if folder_side == "client" {
+                (ACCENT_TEXT, ACCENT_TINT)
             } else {
-                SKY
+                (SKY, SKY_TINT)
             };
-            ui.label(
-                RichText::new(folder_side.to_ascii_uppercase())
-                    .color(side_col)
-                    .size(9.5)
-                    .strong(),
-            );
+            egui::Frame::new()
+                .fill(side_bg)
+                .stroke(Stroke::new(hl, side_col.gamma_multiply(0.45)))
+                .corner_radius(CornerRadius::same(3))
+                .inner_margin(egui::Margin::symmetric(5, 1))
+                .show(ui, |ui| {
+                    ui.label(
+                        RichText::new(folder_side.to_ascii_uppercase())
+                            .color(side_col)
+                            .font(crate::theme::font_mono_bold(8.5)),
+                    );
+                });
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(6.0);
@@ -179,8 +191,8 @@ pub fn draw_explorer(
             ui.add_space(10.0);
             ui.spacing_mut().item_spacing.x = 5.0;
             egui::Frame::new()
-                .fill(BG_SIDEBAR)
-                .stroke(Stroke::new(1.0, BORDER))
+                .fill(BG_CANVAS)
+                .stroke(Stroke::new(hl, BORDER))
                 .corner_radius(CornerRadius::same(4))
                 .inner_margin(egui::Margin::symmetric(6, 3))
                 .show(ui, |ui| {
@@ -237,7 +249,7 @@ pub fn draw_explorer(
             track_rect,
             CornerRadius::same(5),
             BG_SIDEBAR,
-            Stroke::new(1.0, BORDER),
+            Stroke::new(hl, BORDER),
             StrokeKind::Inside,
         );
         let seg_w = (track_w - pad * 2.0 - 2.0) * 0.5;
@@ -264,11 +276,11 @@ pub fn draw_explorer(
             }
             let hover_t = ui.ctx().animate_bool_with_time(seg_id, resp.hovered(), 0.12);
             if active {
-                ui.painter().rect(
+                paint_vertical_gradient(ui.painter(), seg_rect, BG_CARD, BG_PANEL_SUB);
+                ui.painter().rect_stroke(
                     seg_rect,
                     CornerRadius::same(4),
-                    BG_CARD,
-                    Stroke::new(1.0, BORDER_LIGHT),
+                    Stroke::new(hl, BORDER_LIGHT),
                     StrokeKind::Inside,
                 );
                 ui.painter().line_segment(
@@ -276,7 +288,7 @@ pub fn draw_explorer(
                         pos2(seg_rect.left() + 3.0, seg_rect.top() + 0.5),
                         pos2(seg_rect.right() - 3.0, seg_rect.top() + 0.5),
                     ],
-                    Stroke::new(1.0, BEVEL_TOP),
+                    Stroke::new(hl, BEVEL_TOP),
                 );
             } else if hover_t > 0.01 {
                 ui.painter().rect_filled(
@@ -401,7 +413,7 @@ pub fn draw_explorer(
     let div = ui.available_rect_before_wrap();
     ui.painter().line_segment(
         [pos2(div.left(), div.top()), pos2(div.right(), div.top())],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
     ui.add_space(4.0);
 
@@ -425,7 +437,7 @@ pub fn draw_explorer(
                             );
                         });
                     } else {
-                        for group in catalog {
+                        for (group_idx, group) in catalog.iter().enumerate() {
                             let matching_tables: Vec<_> = group
                                 .tables
                                 .iter()
@@ -446,6 +458,17 @@ pub fn draw_explorer(
 
                             if matching_tables.is_empty() && matching_server.is_empty() {
                                 continue;
+                            }
+
+                            if group_idx > 0 {
+                                let sep = ui.available_rect_before_wrap();
+                                ui.painter().line_segment(
+                                    [
+                                        pos2(sep.left() + 8.0, sep.top()),
+                                        pos2(sep.right() - 8.0, sep.top()),
+                                    ],
+                                    Stroke::new(hl, BORDER.gamma_multiply(0.6)),
+                                );
                             }
 
                             let collapsed =
@@ -486,23 +509,23 @@ pub fn draw_explorer(
                             paint_icon(
                                 ui.painter(),
                                 pos2(hdr_rect.left() + 24.0, hdr_rect.center().y),
-                                12.0,
+                                11.5,
                                 subject_icon(&group.title),
                                 cat_col,
                             );
                             ui.painter().text(
                                 pos2(hdr_rect.left() + 35.0, hdr_rect.center().y),
                                 egui::Align2::LEFT_CENTER,
-                                &group.title,
-                                FontId::proportional(11.0),
-                                TEXT_PRIMARY,
+                                group.title.to_ascii_uppercase(),
+                                FontId::proportional(9.5),
+                                TEXT_SECONDARY,
                             );
                             let total_in_group = matching_tables.len() + matching_server.len();
                             ui.painter().text(
                                 pos2(hdr_rect.right() - 10.0, hdr_rect.center().y),
                                 egui::Align2::RIGHT_CENTER,
                                 format!("{}", total_in_group),
-                                FontId::proportional(10.0),
+                                FontId::monospace(9.5),
                                 TEXT_DIM,
                             );
                             if hdr_resp.clicked() {
@@ -539,7 +562,7 @@ pub fn draw_explorer(
                                         ui.painter().rect_filled(
                                             Rect::from_min_size(
                                                 row_rect.left_top(),
-                                                vec2(2.5, row_rect.height()),
+                                                vec2(2.0, row_rect.height()),
                                             ),
                                             CornerRadius::ZERO,
                                             ACCENT,
@@ -572,7 +595,7 @@ pub fn draw_explorer(
                                         let pill_text = format!("!{}", tbl.missing_server_count);
                                         let g = ui.painter().layout_no_wrap(
                                             pill_text,
-                                            FontId::proportional(9.0),
+                                            FontId::monospace(9.0),
                                             DANGER,
                                         );
                                         let pw = g.size().x + 8.0;
@@ -584,7 +607,7 @@ pub fn draw_explorer(
                                             prect,
                                             CornerRadius::same(3),
                                             DANGER_DARK,
-                                            Stroke::new(1.0, DANGER),
+                                            Stroke::new(hl, DANGER),
                                             StrokeKind::Inside,
                                         );
                                         ui.painter().galley(
@@ -595,12 +618,43 @@ pub fn draw_explorer(
                                         right_x -= pw + 4.0;
                                     }
 
-                                    ui.painter().text(
-                                        pos2(right_x, row_rect.center().y),
-                                        egui::Align2::RIGHT_CENTER,
-                                        format!("{}", tbl.row_count),
-                                        FontId::monospace(10.0),
-                                        TEXT_DIM,
+                                    let cnt_text = format_count(tbl.row_count);
+                                    let cnt_col = if is_active { ACCENT_TEXT } else { TEXT_DIM };
+                                    let cnt_g = ui.painter().layout_no_wrap(
+                                        cnt_text,
+                                        FontId::monospace(9.5),
+                                        cnt_col,
+                                    );
+                                    let badge_w = cnt_g.size().x + 8.0;
+                                    let badge_rect = Rect::from_min_size(
+                                        pos2(right_x - badge_w, row_rect.center().y - 7.0),
+                                        vec2(badge_w, 14.0),
+                                    );
+                                    ui.painter().rect(
+                                        badge_rect,
+                                        CornerRadius::same(3),
+                                        if is_active {
+                                            BG_CANVAS
+                                        } else {
+                                            BG_SIDEBAR.gamma_multiply(0.85)
+                                        },
+                                        Stroke::new(
+                                            hl,
+                                            if is_active {
+                                                ACCENT.gamma_multiply(0.45)
+                                            } else {
+                                                BORDER.gamma_multiply(0.75)
+                                            },
+                                        ),
+                                        StrokeKind::Inside,
+                                    );
+                                    ui.painter().galley(
+                                        pos2(
+                                            badge_rect.center().x - cnt_g.size().x * 0.5,
+                                            badge_rect.center().y - cnt_g.size().y * 0.5,
+                                        ),
+                                        cnt_g,
+                                        cnt_col,
                                     );
 
                                     if row_resp.clicked() {
@@ -630,6 +684,14 @@ pub fn draw_explorer(
                                             row_rect,
                                             CornerRadius::ZERO,
                                             ACCENT_TINT,
+                                        );
+                                        ui.painter().rect_filled(
+                                            Rect::from_min_size(
+                                                row_rect.left_top(),
+                                                vec2(2.0, row_rect.height()),
+                                            ),
+                                            CornerRadius::ZERO,
+                                            ACCENT,
                                         );
                                     }
                                     let short_lbl = sf
@@ -690,9 +752,21 @@ pub fn draw_explorer(
                         ("Linked Server", StudioIcon::Link, TEXT_SECONDARY, linked_files),
                     ];
 
-                    for (sec_name, sec_icon, sec_col, sec_files) in sections {
+                    for (sec_idx, (sec_name, sec_icon, sec_col, sec_files)) in
+                        sections.into_iter().enumerate()
+                    {
                         if sec_files.is_empty() {
                             continue;
+                        }
+                        if sec_idx > 0 {
+                            let sep = ui.available_rect_before_wrap();
+                            ui.painter().line_segment(
+                                [
+                                    pos2(sep.left() + 8.0, sep.top()),
+                                    pos2(sep.right() - 8.0, sep.top()),
+                                ],
+                                Stroke::new(hl, BORDER.gamma_multiply(0.6)),
+                            );
                         }
                         let collapsed =
                             needle.is_empty() && state.collapsed_file_groups.contains(sec_name);
@@ -730,22 +804,22 @@ pub fn draw_explorer(
                         paint_icon(
                             ui.painter(),
                             pos2(hdr_rect.left() + 24.0, hdr_rect.center().y),
-                            12.0,
+                            11.5,
                             sec_icon,
                             sec_col,
                         );
                         ui.painter().text(
                             pos2(hdr_rect.left() + 35.0, hdr_rect.center().y),
                             egui::Align2::LEFT_CENTER,
-                            sec_name,
-                            FontId::proportional(11.0),
-                            TEXT_PRIMARY,
+                            sec_name.to_ascii_uppercase(),
+                            FontId::proportional(9.5),
+                            TEXT_SECONDARY,
                         );
                         ui.painter().text(
                             pos2(hdr_rect.right() - 10.0, hdr_rect.center().y),
                             egui::Align2::RIGHT_CENTER,
                             format!("{}", sec_files.len()),
-                            FontId::proportional(10.0),
+                            FontId::monospace(9.5),
                             TEXT_DIM,
                         );
                         if hdr_resp.clicked() {
@@ -789,7 +863,7 @@ fn draw_file_row(
         ui.painter()
             .rect_filled(rect, CornerRadius::ZERO, ACCENT_TINT);
         ui.painter().rect_filled(
-            Rect::from_min_size(rect.left_top(), vec2(2.5, rect.height())),
+            Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
             CornerRadius::ZERO,
             ACCENT,
         );

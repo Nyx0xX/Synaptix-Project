@@ -6,35 +6,44 @@ use eframe::egui::{
 };
 use std::sync::Arc;
 
-pub const BEVEL_TOP: Color32 = Color32::from_rgba_premultiplied(15, 15, 15, 15);
-pub const BEVEL_PRIMARY_TOP: Color32 = Color32::from_rgba_premultiplied(42, 42, 42, 42);
+pub const BEVEL_TOP: Color32 = Color32::from_rgba_premultiplied(22, 26, 32, 24);
+pub const BEVEL_PRIMARY_TOP: Color32 = Color32::from_rgba_premultiplied(80, 96, 94, 62);
+pub const SHADOW_LINE: Color32 = Color32::from_black_alpha(96);
 
-pub const BG_SIDEBAR: Color32 = Color32::from_rgb(0x0D, 0x10, 0x15);
-pub const BG_FOOTER: Color32 = Color32::from_rgb(0x0D, 0x10, 0x15);
-pub const BG_TITLE_BOT: Color32 = Color32::from_rgb(0x10, 0x13, 0x1A);
-pub const BG_CANVAS: Color32 = Color32::from_rgb(0x11, 0x14, 0x1C);
-pub const BG_PANEL_SUB: Color32 = Color32::from_rgb(0x15, 0x19, 0x22);
-pub const BG_MAIN: Color32 = Color32::from_rgb(0x18, 0x1D, 0x27);
-pub const BG_ROW_ALT: Color32 = Color32::from_rgb(0x1B, 0x20, 0x2C);
-pub const BG_CARD: Color32 = Color32::from_rgb(0x1F, 0x25, 0x32);
-pub const BG_BTN_ALT: Color32 = Color32::from_rgb(0x24, 0x2B, 0x3A);
-pub const BG_HOVER: Color32 = Color32::from_rgb(0x2C, 0x35, 0x47);
-pub const BG_ACTIVE: Color32 = Color32::from_rgb(0x33, 0x3E, 0x54);
+// Deep Obsidian Graphite luminance ladder (Blender 4 / Linear / JetBrains Fleet contrast)
+pub const BG_SIDEBAR: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x10);
+pub const BG_SIDEBAR_TOP: Color32 = Color32::from_rgb(0x0D, 0x10, 0x16);
+pub const BG_SIDEBAR_BOT: Color32 = Color32::from_rgb(0x08, 0x0A, 0x0E);
+pub const BG_FOOTER: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x10);
+pub const BG_FOOTER_TOP: Color32 = Color32::from_rgb(0x0E, 0x11, 0x18);
+pub const BG_FOOTER_BOT: Color32 = Color32::from_rgb(0x09, 0x0B, 0x0F);
+pub const BG_TITLE_TOP: Color32 = Color32::from_rgb(0x13, 0x17, 0x20);
+pub const BG_TITLE_BOT: Color32 = Color32::from_rgb(0x0D, 0x10, 0x17);
+pub const BG_CANVAS: Color32 = Color32::from_rgb(0x0E, 0x11, 0x17);
+pub const BG_PANEL_SUB: Color32 = Color32::from_rgb(0x12, 0x16, 0x1E);
+pub const BG_MAIN: Color32 = Color32::from_rgb(0x16, 0x1B, 0x24);
+pub const BG_ROW_ALT: Color32 = Color32::from_rgb(0x19, 0x1E, 0x29);
+pub const BG_CARD: Color32 = Color32::from_rgb(0x1C, 0x22, 0x2E);
+pub const BG_BTN_ALT: Color32 = Color32::from_rgb(0x20, 0x27, 0x36);
+pub const BG_HOVER: Color32 = Color32::from_rgb(0x26, 0x2F, 0x40);
+pub const BG_ACTIVE: Color32 = Color32::from_rgb(0x2E, 0x39, 0x4E);
 
-pub const BORDER: Color32 = Color32::from_rgb(0x28, 0x30, 0x41);
-pub const BORDER_LIGHT: Color32 = Color32::from_rgb(0x36, 0x41, 0x58);
-pub const BORDER_HOVER: Color32 = Color32::from_rgb(0x4B, 0x5A, 0x7A);
+pub const BORDER: Color32 = Color32::from_rgb(0x23, 0x2A, 0x38);
+pub const BORDER_LIGHT: Color32 = Color32::from_rgb(0x31, 0x3B, 0x4F);
+pub const BORDER_HOVER: Color32 = Color32::from_rgb(0x45, 0x54, 0x70);
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x2E, 0xC4, 0xB6);
 pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x45, 0xD6, 0xC8);
-pub const ACCENT_SOLID: Color32 = Color32::from_rgb(0x1D, 0x84, 0x7C);
-pub const ACCENT_TINT: Color32 = Color32::from_rgb(0x16, 0x2B, 0x2E);
+pub const ACCENT_SOLID: Color32 = Color32::from_rgb(0x1F, 0xA8, 0x9C);
+pub const ACCENT_TINT: Color32 = Color32::from_rgb(0x13, 0x28, 0x2B);
 pub const ACCENT_TEXT: Color32 = Color32::from_rgb(0x7E, 0xE8, 0xDE);
+/// High-contrast dark obsidian ink for solid surgical teal primary CTAs (>= 7:1 WCAG AAA).
+pub const ON_ACCENT: Color32 = Color32::from_rgb(0x07, 0x14, 0x13);
 
-pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF2);
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xA6, 0xB1, 0xC6);
-pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x78, 0x84, 0x9E);
-pub const TEXT_DIM: Color32 = Color32::from_rgb(0x52, 0x5D, 0x75);
+pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xEB, 0xEF, 0xF5);
+pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xA8, 0xB3, 0xC7);
+pub const TEXT_MUTED: Color32 = Color32::from_rgb(0x75, 0x82, 0x9B);
+pub const TEXT_DIM: Color32 = Color32::from_rgb(0x4E, 0x59, 0x70);
 pub const TEXT_BLUE: Color32 = Color32::from_rgb(0x82, 0xBB, 0xF8);
 
 pub const SKY: Color32 = Color32::from_rgb(0x7A, 0xB6, 0xF5);
@@ -100,6 +109,22 @@ static INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf"
 static INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
 static JB_MONO_REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 static JB_MONO_BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
+static LUCIDE_ICONS: &[u8] = include_bytes!("../assets/fonts/lucide.ttf");
+
+/// True bold proportional font (`Inter-Bold.ttf`) for headings, titles, and primary CTAs.
+pub fn font_bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(Arc::from("bold")))
+}
+
+/// True bold monospace font (`JetBrainsMono-Bold.ttf`) for tabular badges, keys, and headers.
+pub fn font_mono_bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(Arc::from("mono_bold")))
+}
+
+/// Crisp 4K HiDPI vector icon glyph font (`lucide.ttf`).
+pub fn font_icon(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(Arc::from("icons")))
+}
 
 pub fn load_app_icon_data() -> Option<IconData> {
     let img = image::load_from_memory_with_format(ICON_ICO_BYTES, image::ImageFormat::Ico).ok()?;
@@ -137,15 +162,20 @@ pub fn configure_fonts_and_style(ctx: &egui::Context) {
         "jb_mono_bold".to_owned(),
         Arc::new(FontData::from_static(JB_MONO_BOLD)),
     );
+    fonts.font_data.insert(
+        "lucide_icons".to_owned(),
+        Arc::new(FontData::from_static(LUCIDE_ICONS)),
+    );
 
     if let Some(prop) = fonts.families.get_mut(&FontFamily::Proportional) {
         prop.insert(0, "inter_regular".to_owned());
-        prop.insert(1, "inter_bold".to_owned());
     }
     if let Some(mono) = fonts.families.get_mut(&FontFamily::Monospace) {
         mono.insert(0, "jb_mono".to_owned());
-        mono.insert(1, "jb_mono_bold".to_owned());
     }
+
+    let mut bold_chain = vec!["inter_bold".to_owned(), "inter_regular".to_owned()];
+    let mut mono_bold_chain = vec!["jb_mono_bold".to_owned(), "jb_mono".to_owned()];
 
     // Runtime Windows fallback fonts for Cyrillic (ru-ru), Thai (th-th), and Korean (ko-kr)
     let fallback_fonts: [(&str, &str); 3] = [
@@ -164,20 +194,37 @@ pub fn configure_fonts_and_style(ctx: &egui::Context) {
             if let Some(mono) = fonts.families.get_mut(&FontFamily::Monospace) {
                 mono.push(key.to_owned());
             }
+            bold_chain.push(key.to_owned());
+            mono_bold_chain.push(key.to_owned());
         }
     }
+
+    fonts
+        .families
+        .insert(FontFamily::Name(Arc::from("bold")), bold_chain);
+    fonts
+        .families
+        .insert(FontFamily::Name(Arc::from("mono_bold")), mono_bold_chain);
+    fonts.families.insert(
+        FontFamily::Name(Arc::from("icons")),
+        vec!["lucide_icons".to_owned()],
+    );
     ctx.set_fonts(fonts);
+    // Studio owns clamped Ctrl +/- / Ctrl 0 UI zoom so the status bar stays in sync.
+    ctx.options_mut(|o| {
+        o.zoom_with_keyboard = false;
+    });
 
     let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
-    style.text_styles.insert(TextStyle::Body, FontId::proportional(12.0));
+    style.text_styles.insert(TextStyle::Body, FontId::proportional(12.5));
     style.text_styles.insert(TextStyle::Button, FontId::proportional(11.5));
-    style.text_styles.insert(TextStyle::Small, FontId::proportional(10.0));
-    style.text_styles.insert(TextStyle::Heading, FontId::proportional(14.0));
-    style.text_styles.insert(TextStyle::Monospace, FontId::monospace(11.0));
+    style.text_styles.insert(TextStyle::Small, FontId::proportional(10.5));
+    style.text_styles.insert(TextStyle::Heading, font_bold(14.5));
+    style.text_styles.insert(TextStyle::Monospace, FontId::monospace(11.5));
 
-    style.spacing.item_spacing = egui::vec2(6.0, 6.0);
-    style.spacing.button_padding = egui::vec2(9.0, 5.0);
-    style.spacing.menu_margin = Margin::same(6);
+    style.spacing.item_spacing = egui::vec2(7.0, 7.0);
+    style.spacing.button_padding = egui::vec2(10.0, 5.5);
+    style.spacing.menu_margin = Margin::same(8);
 
     let mut scroll = egui::style::ScrollStyle::solid();
     scroll.floating = false;
@@ -195,20 +242,20 @@ pub fn configure_fonts_and_style(ctx: &egui::Context) {
     v.panel_fill = BG_MAIN;
     v.window_fill = BG_CARD;
     v.window_stroke = Stroke::new(1.0, BORDER_LIGHT);
-    v.window_corner_radius = CornerRadius::same(10);
+    v.window_corner_radius = CornerRadius::same(6);
     v.window_shadow = Shadow {
-        offset: [0, 8],
-        blur: 24,
+        offset: [0, 10],
+        blur: 28,
         spread: 0,
-        color: Color32::from_black_alpha(130),
+        color: Color32::from_black_alpha(145),
     };
     v.popup_shadow = Shadow {
         offset: [0, 6],
-        blur: 16,
+        blur: 18,
         spread: 0,
-        color: Color32::from_black_alpha(120),
+        color: Color32::from_black_alpha(135),
     };
-    v.menu_corner_radius = CornerRadius::same(6);
+    v.menu_corner_radius = CornerRadius::same(5);
     v.faint_bg_color = BG_ROW_ALT;
     v.extreme_bg_color = BG_SIDEBAR;
     v.text_edit_bg_color = Some(BG_CANVAS);
@@ -225,32 +272,32 @@ pub fn configure_fonts_and_style(ctx: &egui::Context) {
     v.widgets.noninteractive.weak_bg_fill = BG_CARD;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_MUTED);
-    v.widgets.noninteractive.corner_radius = CornerRadius::same(5);
+    v.widgets.noninteractive.corner_radius = CornerRadius::same(4);
 
     v.widgets.inactive.bg_fill = BG_BTN_ALT;
     v.widgets.inactive.weak_bg_fill = BG_BTN_ALT;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    v.widgets.inactive.corner_radius = CornerRadius::same(5);
+    v.widgets.inactive.corner_radius = CornerRadius::same(4);
 
     v.widgets.hovered.bg_fill = BG_HOVER;
     v.widgets.hovered.weak_bg_fill = BG_HOVER;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, BORDER_HOVER);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    v.widgets.hovered.corner_radius = CornerRadius::same(5);
+    v.widgets.hovered.corner_radius = CornerRadius::same(4);
     v.widgets.hovered.expansion = 0.0;
 
     v.widgets.active.bg_fill = BG_ACTIVE;
     v.widgets.active.weak_bg_fill = BG_ACTIVE;
     v.widgets.active.bg_stroke = Stroke::new(1.0, BORDER_HOVER);
     v.widgets.active.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    v.widgets.active.corner_radius = CornerRadius::same(5);
+    v.widgets.active.corner_radius = CornerRadius::same(4);
 
     v.widgets.open.bg_fill = BG_ACTIVE;
     v.widgets.open.weak_bg_fill = BG_ACTIVE;
     v.widgets.open.bg_stroke = Stroke::new(1.0, ACCENT);
     v.widgets.open.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
-    v.widgets.open.corner_radius = CornerRadius::same(5);
+    v.widgets.open.corner_radius = CornerRadius::same(4);
 
     style.visuals = v;
     ctx.set_global_style(style);
@@ -260,7 +307,13 @@ pub fn card_frame() -> Frame {
     Frame::new()
         .fill(BG_CARD)
         .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::same(5))
+        .shadow(Shadow {
+            offset: [0, 2],
+            blur: 8,
+            spread: 0,
+            color: Color32::from_black_alpha(55),
+        })
         .inner_margin(Margin::symmetric(12, 10))
 }
 
@@ -268,12 +321,12 @@ pub fn modal_frame() -> Frame {
     Frame::new()
         .fill(BG_CARD)
         .stroke(Stroke::new(1.0, BORDER_LIGHT))
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(CornerRadius::same(6))
         .shadow(Shadow {
-            offset: [0, 10],
-            blur: 28,
+            offset: [0, 12],
+            blur: 32,
             spread: 0,
-            color: Color32::from_black_alpha(150),
+            color: Color32::from_black_alpha(165),
         })
         .inner_margin(Margin::same(20))
 }

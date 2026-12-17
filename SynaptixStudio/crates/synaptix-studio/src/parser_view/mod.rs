@@ -5,9 +5,11 @@ pub mod inspector;
 pub mod localize_ui;
 pub mod panels;
 
+use crate::emblems;
 use crate::theme::{
-    format_count, pretty_path, ACCENT, ACCENT_TEXT, AMBER, BG_CARD, BG_MAIN, BG_PANEL_SUB,
-    BG_SIDEBAR, BORDER, SUCCESS, TEXT_DIM, TEXT_MUTED,
+    format_count, pretty_path, ACCENT, ACCENT_TEXT, AMBER, BEVEL_TOP, BG_CANVAS, BG_CARD, BG_MAIN,
+    BG_PANEL_SUB, BG_SIDEBAR, BORDER, BORDER_LIGHT, SUCCESS, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY,
+    TEXT_SECONDARY,
 };
 use crate::widgets::{
     studio_btn, studio_icon_btn, studio_menu_btn, studio_status_chip, toolbar_divider,
@@ -296,6 +298,11 @@ impl ParserStudioView {
     pub fn set_inspector_open(&mut self, open: bool) {
         self.inspector_state.open = open;
         self.inspection_key = None;
+    }
+
+    pub fn open_command_palette(&mut self) {
+        self.panels_state.command_palette_open = true;
+        self.panels_state.command_filter.clear();
     }
 
     pub fn take_sprite_jump(&mut self) -> Option<(PathBuf, usize, usize)> {
@@ -1463,19 +1470,21 @@ impl ParserStudioView {
 
         self.handle_shortcuts(&ctx, status_toast);
 
-        // Top Toolbar
+        let hl = emblems::hairline(&ctx);
+
+        // Top Toolbar (40px — Clean Grouped Borderless Ghost Workbench)
         egui::Panel::top("parser_studio_toolbar")
-            .exact_size(38.0)
+            .exact_size(40.0)
             .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(BG_CARD)
-                    .stroke(Stroke::new(1.0, BORDER))
-                    .inner_margin(egui::Margin::symmetric(6, 6)),
+                    .fill(BG_MAIN)
+                    .stroke(Stroke::new(hl, BORDER))
+                    .inner_margin(egui::Margin::symmetric(10, 6)),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     let dirty_count = self
                         .ws
                         .as_ref()
@@ -1486,7 +1495,7 @@ impl ParserStudioView {
                         ui,
                         Some(StudioIcon::FolderOpen),
                         "Open Folder",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .clicked()
@@ -1497,7 +1506,7 @@ impl ParserStudioView {
                         ui,
                         Some(StudioIcon::FileOpen),
                         "Open File",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .clicked()
@@ -1505,7 +1514,7 @@ impl ParserStudioView {
                         self.execute_command("open_file", status_toast);
                     }
 
-                    toolbar_divider(ui, 16.0);
+                    toolbar_divider(ui, 18.0);
 
                     let save_lbl = if dirty_count > 0 {
                         format!("Save ({dirty_count})")
@@ -1519,7 +1528,7 @@ impl ParserStudioView {
                         if dirty_count > 0 {
                             ButtonVariant::Primary
                         } else {
-                            ButtonVariant::Secondary
+                            ButtonVariant::Ghost
                         },
                         dirty_count > 0,
                     )
@@ -1539,14 +1548,14 @@ impl ParserStudioView {
                         }
                     });
 
-                    toolbar_divider(ui, 16.0);
+                    toolbar_divider(ui, 18.0);
 
-                    if studio_icon_btn(ui, StudioIcon::Undo, "Undo (Ctrl+Z)", false, true, true, 25.0)
+                    if studio_icon_btn(ui, StudioIcon::Undo, "Undo (Ctrl+Z)", false, false, true, 27.0)
                         .clicked()
                     {
                         self.undo_active(status_toast);
                     }
-                    if studio_icon_btn(ui, StudioIcon::Redo, "Redo (Ctrl+Y)", false, true, true, 25.0)
+                    if studio_icon_btn(ui, StudioIcon::Redo, "Redo (Ctrl+Y)", false, false, true, 27.0)
                         .clicked()
                     {
                         self.redo_active(status_toast);
@@ -1556,9 +1565,9 @@ impl ParserStudioView {
                         StudioIcon::Copy,
                         "Copy selected cell(s) (Ctrl+C)",
                         false,
+                        false,
                         true,
-                        true,
-                        25.0,
+                        27.0,
                     )
                     .clicked()
                     {
@@ -1584,9 +1593,9 @@ impl ParserStudioView {
                         StudioIcon::Paste,
                         "Paste clipboard into grid (Ctrl+V)",
                         false,
+                        false,
                         true,
-                        true,
-                        25.0,
+                        27.0,
                     )
                     .clicked()
                     {
@@ -1597,7 +1606,7 @@ impl ParserStudioView {
                         }
                     }
 
-                    toolbar_divider(ui, 16.0);
+                    toolbar_divider(ui, 18.0);
 
                     studio_menu_btn(ui, StudioIcon::Spreadsheet, "Workbook", true, |ui| {
                         if ui.button("Export Active Table (.xlsx)").clicked() {
@@ -1628,108 +1637,11 @@ impl ParserStudioView {
                         }
                     });
 
-                    // Live Client <-> Server Link Status Pill + Auto-Sync + DB Audit
-                    let linked_path = self.ws.as_ref().and_then(|w| w.linked_dir.as_ref());
-                    let rule_count = self
-                        .ws
-                        .as_ref()
-                        .and_then(|w| w.links.as_ref())
-                        .map(|l| l.rules.len())
-                        .unwrap_or(0);
-
-                    if let Some(lp) = linked_path {
-                        let clean_lp = pretty_path(&lp.display().to_string());
-                        let link_lbl = "Linked".to_string();
-                        let resp = studio_status_chip(
-                            ui,
-                            StudioIcon::Link,
-                            &link_lbl,
-                            Some(SUCCESS),
-                            true,
-                        )
-                        .on_hover_text(format!(
-                            "Client <-> Server · {} rules\nLinked counterpart:\n{clean_lp}\nClick to open DB Audit",
-                            format_count(rule_count)
-                        ));
-                        if resp.clicked() {
-                            self.panels_state.bottom_open = true;
-                            self.panels_state.bottom_tab = BottomTab::HealthCheck;
-                            if self.panels_state.health_report.is_none() {
-                                self.spawn_health_check();
-                            }
-                        }
-                    } else {
-                        let link_lbl = "Unlinked".to_string();
-                        if studio_status_chip(
-                            ui,
-                            StudioIcon::Link,
-                            &link_lbl,
-                            Some(AMBER),
-                            true,
-                        )
-                        .on_hover_text("No counterpart folder linked. Click to pick Client/Server folder.")
-                        .clicked()
-                        {
-                            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                                self.open_folder(&dir);
-                            }
-                        }
-                    }
-
-                    let sync_lbl = if self.live_sync_enabled {
-                        "Auto-Sync"
-                    } else {
-                        "Sync Off"
-                    };
-                    if studio_status_chip(
-                        ui,
-                        StudioIcon::Sync,
-                        sync_lbl,
-                        Some(if self.live_sync_enabled { SUCCESS } else { TEXT_DIM }),
-                        true,
-                    )
-                    .on_hover_text("Toggle automatic Server -> Client propagation when editing cells")
-                    .clicked()
-                    {
-                        self.live_sync_enabled = !self.live_sync_enabled;
-                    }
-
-                    let audit_lbl = if let Some(ref rep) = self.panels_state.health_report {
-                        if rep.problem_count == 0 {
-                            "DB Audit · OK".to_string()
-                        } else {
-                            format!("DB Audit · {}", rep.problem_count)
-                        }
-                    } else {
-                        "DB Audit".to_string()
-                    };
-                    let audit_dot = match self.panels_state.health_report.as_ref() {
-                        Some(rep) if rep.problem_count == 0 => SUCCESS,
-                        Some(_) => AMBER,
-                        None => TEXT_DIM,
-                    };
-                    if studio_status_chip(
-                        ui,
-                        StudioIcon::ShieldCheck,
-                        &audit_lbl,
-                        Some(audit_dot),
-                        true,
-                    )
-                    .on_hover_text("Run Client <-> Server consistency & asset audit")
-                    .clicked()
-                    {
-                        self.panels_state.bottom_open = true;
-                        self.panels_state.bottom_tab = BottomTab::HealthCheck;
-                        self.spawn_health_check();
-                    }
-
-                    toolbar_divider(ui, 16.0);
-
                     if studio_btn(
                         ui,
                         Some(StudioIcon::Refresh),
                         "Sync Server",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .clicked()
@@ -1741,7 +1653,7 @@ impl ParserStudioView {
                         ui,
                         Some(StudioIcon::Search),
                         "Find",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .clicked()
@@ -1754,7 +1666,7 @@ impl ParserStudioView {
                         ui,
                         Some(StudioIcon::Globe),
                         "Localize",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .on_hover_text("Open Offline Localization Studio")
@@ -1767,7 +1679,7 @@ impl ParserStudioView {
                         ui,
                         Some(StudioIcon::Download),
                         "Import 4.55",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         true,
                     )
                     .on_hover_text("Cross-Version Item Importer (RF 4.55 -> AoP 4.15 Client + Server)")
@@ -1776,18 +1688,97 @@ impl ParserStudioView {
                         self.open_importer_modal();
                     }
 
+                    // Right-aligned quiet operational status chips (DB Audit · Auto-Sync · Linked)
+                    let linked_path = self.ws.as_ref().and_then(|w| w.linked_dir.clone());
+                    let rule_count = self
+                        .ws
+                        .as_ref()
+                        .and_then(|w| w.links.as_ref())
+                        .map(|l| l.rules.len())
+                        .unwrap_or(0);
+                    let audit_lbl = if let Some(ref rep) = self.panels_state.health_report {
+                        if rep.problem_count == 0 {
+                            "Audit · OK".to_string()
+                        } else {
+                            format!("Audit · {}", rep.problem_count)
+                        }
+                    } else {
+                        "DB Audit".to_string()
+                    };
+                    let audit_dot = match self.panels_state.health_report.as_ref() {
+                        Some(rep) if rep.problem_count == 0 => SUCCESS,
+                        Some(_) => AMBER,
+                        None => TEXT_DIM,
+                    };
+                    let sync_lbl = if self.live_sync_enabled {
+                        "Auto-Sync"
+                    } else {
+                        "Sync Off"
+                    };
+
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if studio_btn(
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        if studio_status_chip(
                             ui,
-                            Some(StudioIcon::Command),
-                            "Ctrl+K",
-                            ButtonVariant::Ghost,
+                            StudioIcon::ShieldCheck,
+                            &audit_lbl,
+                            Some(audit_dot),
                             true,
                         )
-                        .on_hover_text("Command Palette")
+                        .on_hover_text("Run Client <-> Server consistency & asset audit")
                         .clicked()
                         {
-                            self.panels_state.command_palette_open = true;
+                            self.panels_state.bottom_open = true;
+                            self.panels_state.bottom_tab = BottomTab::HealthCheck;
+                            self.spawn_health_check();
+                        }
+
+                        if studio_status_chip(
+                            ui,
+                            StudioIcon::Sync,
+                            sync_lbl,
+                            Some(if self.live_sync_enabled { SUCCESS } else { TEXT_DIM }),
+                            true,
+                        )
+                        .on_hover_text("Toggle automatic Server -> Client propagation when editing cells")
+                        .clicked()
+                        {
+                            self.live_sync_enabled = !self.live_sync_enabled;
+                        }
+
+                        if let Some(lp) = linked_path {
+                            let clean_lp = pretty_path(&lp.display().to_string());
+                            let resp = studio_status_chip(
+                                ui,
+                                StudioIcon::Link,
+                                "Linked",
+                                Some(SUCCESS),
+                                true,
+                            )
+                            .on_hover_text(format!(
+                                "Client <-> Server · {} rules\nLinked counterpart:\n{clean_lp}\nClick to open DB Audit",
+                                format_count(rule_count)
+                            ));
+                            if resp.clicked() {
+                                self.panels_state.bottom_open = true;
+                                self.panels_state.bottom_tab = BottomTab::HealthCheck;
+                                if self.panels_state.health_report.is_none() {
+                                    self.spawn_health_check();
+                                }
+                            }
+                        } else if studio_status_chip(
+                            ui,
+                            StudioIcon::Link,
+                            "Unlinked",
+                            Some(AMBER),
+                            true,
+                        )
+                        .on_hover_text("No counterpart folder linked. Click to pick Client/Server folder.")
+                        .clicked()
+                        {
+                            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                                self.open_folder(&dir);
+                            }
                         }
                     });
                 });
@@ -1800,13 +1791,15 @@ impl ParserStudioView {
                 .frame(
                     egui::Frame::new()
                         .fill(BG_SIDEBAR)
-                        .stroke(Stroke::new(1.0, BORDER))
+                        .stroke(Stroke::new(hl, BORDER))
                         .inner_margin(egui::Margin::symmetric(10, 3)),
                 )
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.add(egui::Spinner::new().size(11.0).color(ACCENT));
+                        let (spin_rect, _) =
+                            ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                        emblems::paint_ether_crest(ui, spin_rect.center(), 6.5, ACCENT, true, true);
                         ui.label(RichText::new(busy).color(ACCENT_TEXT).size(10.5));
                     });
                 });
@@ -1823,7 +1816,7 @@ impl ParserStudioView {
             .frame(
                 egui::Frame::new()
                     .fill(BG_PANEL_SUB)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(hl, BORDER))
                     .inner_margin(egui::Margin {
                         left: 0,
                         right: 4,
@@ -1991,7 +1984,7 @@ impl ParserStudioView {
                 .frame(
                     egui::Frame::new()
                         .fill(BG_PANEL_SUB)
-                        .stroke(Stroke::new(1.0, BORDER))
+                        .stroke(Stroke::new(hl, BORDER))
                         .inner_margin(egui::Margin {
                             left: 4,
                             right: 6,
@@ -2096,7 +2089,7 @@ impl ParserStudioView {
                 .frame(
                     egui::Frame::new()
                         .fill(BG_MAIN)
-                        .stroke(Stroke::new(1.0, BORDER))
+                        .stroke(Stroke::new(hl, BORDER))
                         .inner_margin(egui::Margin {
                             left: 0,
                             right: 0,
@@ -2126,6 +2119,7 @@ impl ParserStudioView {
                 })
             })
             .collect();
+        let mut empty_state_cmd: Option<&'static str> = None;
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2155,15 +2149,129 @@ impl ParserStudioView {
                         &mut self.grid_state,
                     );
                 } else {
-                    ui.centered_and_justified(|ui| {
-                        ui.label(
-                            RichText::new("Select a table from the Explorer or drop a GameData folder here.")
-                                .color(TEXT_MUTED)
-                                .size(13.0),
+                    let canvas = ui.available_rect_before_wrap();
+                    ui.painter()
+                        .rect_filled(canvas, egui::CornerRadius::ZERO, BG_CANVAS);
+
+                    let card_w = 468.0_f32.min((canvas.width() - 48.0).max(280.0));
+                    let card_h = 294.0_f32;
+                    let card_rect = egui::Rect::from_center_size(
+                        canvas.center(),
+                        egui::vec2(card_w, card_h),
+                    );
+                    emblems::paint_metallic_panel(
+                        ui.painter(),
+                        card_rect,
+                        BG_CARD,
+                        BG_PANEL_SUB,
+                        BORDER_LIGHT,
+                        BEVEL_TOP,
+                        6.0,
+                    );
+
+                    let mut hero_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(card_rect.shrink2(egui::vec2(28.0, 22.0))),
+                    );
+                    hero_ui.vertical_centered(|ui| {
+                        let (crest_rect, _) =
+                            ui.allocate_exact_size(egui::vec2(78.0, 78.0), egui::Sense::hover());
+                        emblems::paint_ether_crest(
+                            ui,
+                            crest_rect.center(),
+                            34.0,
+                            ACCENT,
+                            true,
+                            false,
                         );
+                        ui.add_space(10.0);
+                        ui.label(
+                            RichText::new("PARSER STUDIO  ·  EDF / DAT WORKBENCH")
+                                .color(TEXT_MUTED)
+                                .monospace()
+                                .size(9.5),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new("No Table Open")
+                                .color(TEXT_PRIMARY)
+                                .font(crate::theme::font_bold(17.5)),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(
+                                "Select a table from the Explorer, or drop a Client DataTable / Server Script folder onto this canvas.",
+                            )
+                            .color(TEXT_SECONDARY)
+                            .size(11.5),
+                        );
+                        ui.add_space(14.0);
+                        let (div_rect, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), 1.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(div_rect.left(), div_rect.center().y),
+                                egui::pos2(div_rect.right(), div_rect.center().y),
+                            ],
+                            Stroke::new(hl, BORDER),
+                        );
+                        ui.add_space(14.0);
+                        ui.horizontal(|ui| {
+                            let row_w = ui.available_width();
+                            let approx_btns_w = 276.0_f32;
+                            let pad_x = ((row_w - approx_btns_w) * 0.5).max(0.0);
+                            if pad_x > 0.0 {
+                                ui.add_space(pad_x);
+                            }
+                            if studio_btn(
+                                ui,
+                                Some(StudioIcon::FolderOpen),
+                                "Open Folder",
+                                ButtonVariant::Primary,
+                                true,
+                            )
+                            .clicked()
+                            {
+                                empty_state_cmd = Some("open_folder");
+                            }
+                            if studio_btn(
+                                ui,
+                                Some(StudioIcon::FileOpen),
+                                "Open File",
+                                ButtonVariant::Secondary,
+                                true,
+                            )
+                            .clicked()
+                            {
+                                empty_state_cmd = Some("open_file");
+                            }
+                            if studio_btn(
+                                ui,
+                                Some(StudioIcon::Command),
+                                "Ctrl+K",
+                                ButtonVariant::Ghost,
+                                true,
+                            )
+                            .on_hover_text("Open Command Palette")
+                            .clicked()
+                            {
+                                empty_state_cmd = Some("command_palette");
+                            }
+                        });
                     });
                 }
             });
+
+        if let Some(cmd) = empty_state_cmd {
+            if cmd == "command_palette" {
+                self.panels_state.command_palette_open = true;
+                self.panels_state.command_filter.clear();
+            } else {
+                self.execute_command(cmd, status_toast);
+            }
+        }
 
         self.handle_grid_action(&ctx, grid_act, status_toast);
 

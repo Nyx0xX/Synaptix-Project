@@ -1,8 +1,9 @@
+use crate::emblems::{hairline, paint_vertical_gradient};
 use crate::theme::{
-    ACCENT, ACCENT_TINT, AMBER, BEVEL_TOP, BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_HOVER, BORDER,
-    BORDER_LIGHT, DANGER, DANGER_DARK, SKY, SUCCESS, SUCCESS_DARK, TEXT_BLUE, TEXT_DIM, TEXT_MUTED,
-    TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_FLOAT, TYPE_HEX, TYPE_INT, TYPE_NIBBLES,
-    TYPE_RAW, TYPE_STRING, TYPE_ZERO,
+    ACCENT, ACCENT_TINT, AMBER, BEVEL_TOP, BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_HOVER, BG_PANEL_SUB,
+    BORDER, BORDER_LIGHT, DANGER, DANGER_DARK, SKY, SUCCESS, SUCCESS_DARK, TEXT_BLUE, TEXT_DIM,
+    TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_FLOAT, TYPE_HEX, TYPE_INT,
+    TYPE_NIBBLES, TYPE_RAW, TYPE_STRING, TYPE_ZERO,
 };
 use crate::widgets::{
     modal_close_btn, paint_animated_chevron, paint_icon, studio_compact_btn, studio_icon_btn,
@@ -64,6 +65,7 @@ pub fn draw_inspector(
     can_jump_sprite: bool,
 ) -> InspectorAction {
     let mut action = InspectorAction::None;
+    let hl = hairline(ui.ctx());
 
     ui.add_space(6.0);
     // Header bar
@@ -71,7 +73,12 @@ pub fn draw_inspector(
         ui.add_space(10.0);
         let (ic_rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
         paint_icon(ui.painter(), ic_rect.center(), 12.5, StudioIcon::Inspector, ACCENT);
-        ui.label(RichText::new("INSPECTOR").color(ACCENT).size(11.0).strong());
+        ui.label(
+            RichText::new("I N S P E C T O R")
+                .color(ACCENT)
+                .size(9.5)
+                .strong(),
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(8.0);
             if modal_close_btn(ui, "inspector_close_btn").clicked() {
@@ -145,7 +152,7 @@ pub fn draw_inspector(
     let div = ui.available_rect_before_wrap();
     ui.painter().line_segment(
         [pos2(div.left(), div.top()), pos2(div.right(), div.top())],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
 
     ScrollArea::vertical()
@@ -166,7 +173,7 @@ pub fn draw_inspector(
                 ) {
                     let vis_resp = egui::Frame::new()
                         .fill(BG_CARD)
-                        .stroke(Stroke::new(1.0, BORDER_LIGHT))
+                        .stroke(Stroke::new(hl, BORDER_LIGHT))
                         .corner_radius(CornerRadius::same(6))
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
@@ -179,7 +186,7 @@ pub fn draw_inspector(
                                     icon_box,
                                     CornerRadius::same(5),
                                     BG_CANVAS,
-                                    Stroke::new(1.0, BORDER_LIGHT),
+                                    Stroke::new(hl, BORDER_LIGHT),
                                     StrokeKind::Inside,
                                 );
                                 if let Some(tex) = icon_tex {
@@ -310,7 +317,7 @@ pub fn draw_inspector(
                 ) {
                     let rel_resp = egui::Frame::new()
                         .fill(BG_CARD)
-                        .stroke(Stroke::new(1.0, BORDER_LIGHT))
+                        .stroke(Stroke::new(hl, BORDER_LIGHT))
                         .corner_radius(CornerRadius::same(6))
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
@@ -633,7 +640,7 @@ pub fn draw_inspector(
                         }
                         ui.painter().line_segment(
                             [rect.left_bottom(), rect.right_bottom()],
-                            Stroke::new(0.5, BORDER),
+                            Stroke::new(hl, BORDER.gamma_multiply(0.7)),
                         );
 
                         // Left column (dynamic width): dirty dot + field name
@@ -762,8 +769,27 @@ pub fn draw_inspector(
                             );
                         }
 
-                        let val_x = (rect.left() + label_w + 6.0).min(rect.right() - 40.0);
-                        let val_avail = (rect.right() - right_reserve - val_x - 6.0).max(40.0);
+                        let val_x = (rect.left() + label_w + 4.0).min(rect.right() - 44.0);
+                        let well_right = (rect.right() - right_reserve - 2.0).max(val_x + 36.0);
+                        let well_rect = Rect::from_min_max(
+                            pos2(val_x, rect.top() + 3.0),
+                            pos2(well_right, rect.bottom() - 3.0),
+                        );
+                        ui.painter().rect(
+                            well_rect,
+                            CornerRadius::same(3),
+                            BG_CANVAS,
+                            Stroke::new(
+                                hl,
+                                if is_active {
+                                    ACCENT.gamma_multiply(0.55)
+                                } else {
+                                    BORDER.gamma_multiply(0.85)
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        let val_avail = (well_rect.width() - 12.0).max(32.0);
                         let max_val_chars = (val_avail / 6.6).floor().max(6.0) as usize;
                         let val_text = if field.value.is_empty() {
                             "(empty)".to_string()
@@ -778,11 +804,12 @@ pub fn draw_inspector(
                         } else {
                             field.value.clone()
                         };
-                        ui.painter().text(
-                            pos2(val_x, rect.center().y),
+                        let val_clip = ui.painter().with_clip_rect(well_rect.shrink2(vec2(4.0, 0.0)));
+                        val_clip.text(
+                            pos2(well_rect.left() + 6.0, well_rect.center().y),
                             Align2::LEFT_CENTER,
                             &val_text,
-                            FontId::monospace(11.0),
+                            FontId::monospace(10.5),
                             val_col,
                         );
 
@@ -821,7 +848,7 @@ pub fn draw_inspector(
                             ui.add_space(2.0);
                             egui::Frame::new()
                                 .fill(BG_CANVAS)
-                                .stroke(Stroke::new(1.0, BORDER))
+                                .stroke(Stroke::new(hl, BORDER))
                                 .corner_radius(CornerRadius::same(3))
                                 .inner_margin(egui::Margin::symmetric(8, 4))
                                 .show(ui, |ui| {
@@ -861,7 +888,7 @@ pub fn draw_inspector(
                         let mut jump = false;
                         let card_resp = egui::Frame::new()
                             .fill(BG_CARD)
-                            .stroke(Stroke::new(1.0, BORDER))
+                            .stroke(Stroke::new(hl, BORDER))
                             .corner_radius(CornerRadius::same(5))
                             .inner_margin(egui::Margin::symmetric(8, 5))
                             .show(ui, |ui| {
@@ -962,7 +989,7 @@ pub fn draw_inspector(
                 ui.add_space(2.0);
                 egui::Frame::new()
                     .fill(BG_CANVAS)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(hl, BORDER))
                     .corner_radius(CornerRadius::same(4))
                     .inner_margin(egui::Margin::symmetric(8, 6))
                     .show(ui, |ui| {
@@ -1060,11 +1087,11 @@ fn draw_inspector_section_hdr(
     title_col: Color32,
     collapsed: &mut bool,
 ) -> bool {
+    let hl = hairline(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(3), BG_HOVER);
+        paint_vertical_gradient(ui.painter(), rect, BG_HOVER, BG_PANEL_SUB);
     }
     let open = !*collapsed;
     let open_t = ui
@@ -1078,7 +1105,7 @@ fn draw_inspector_section_hdr(
     );
     let galley = ui
         .painter()
-        .layout_no_wrap(title.to_string(), FontId::proportional(10.0), title_col);
+        .layout_no_wrap(title.to_string(), FontId::proportional(9.5), title_col);
     let text_x = rect.left() + 22.0;
     let text_right = text_x + galley.size().x;
     ui.painter().galley(
@@ -1091,7 +1118,7 @@ fn draw_inspector_section_hdr(
     if line_x1 > line_x0 + 6.0 {
         ui.painter().line_segment(
             [pos2(line_x0, rect.center().y), pos2(line_x1, rect.center().y)],
-            Stroke::new(1.0, BORDER),
+            Stroke::new(hl, BORDER),
         );
     }
     if resp.clicked() {

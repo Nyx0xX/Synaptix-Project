@@ -1,15 +1,17 @@
+use crate::emblems;
 use crate::theme::{
     self, ACCENT, ACCENT_HOVER, ACCENT_SOLID, ACCENT_TEXT, ACCENT_TINT, AMBER, AMBER_TINT,
-    BEVEL_PRIMARY_TOP, BEVEL_TOP, BG_ACTIVE, BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_FOOTER, BG_HOVER,
-    BG_PANEL_SUB, BG_SIDEBAR, BG_TITLE_BOT, BORDER, BORDER_HOVER, BORDER_LIGHT, DANGER,
-    DANGER_DARK, DANGER_HOVER, SKY, SUCCESS, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    BEVEL_PRIMARY_TOP, BEVEL_TOP, BG_ACTIVE, BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_FOOTER_BOT,
+    BG_FOOTER_TOP, BG_HOVER, BG_MAIN, BG_PANEL_SUB, BG_SIDEBAR, BG_SIDEBAR_BOT, BG_SIDEBAR_TOP,
+    BG_TITLE_BOT, BG_TITLE_TOP, BORDER, BORDER_HOVER, BORDER_LIGHT, DANGER, DANGER_DARK,
+    DANGER_HOVER, ON_ACCENT, SHADOW_LINE, SUCCESS, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY,
+    TEXT_SECONDARY,
 };
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout,
     Modal, Pos2, Rect, ResizeDirection, Response, RichText, Sense, Shape, Stroke, StrokeKind,
     TextureHandle, Ui, ViewportCommand,
 };
-use std::f32::consts::TAU;
 use std::sync::mpsc;
 use synaptix_core::{
     LicenseManager, StudioVerifyResult, StudioVersion, VerifyOutcome, SUPPORTED_LOCALES,
@@ -72,7 +74,7 @@ pub fn handle_window_resize_edges(ctx: &egui::Context) {
     let Some(p) = pointer else { return };
 
     // Never intercept clicks or hover over the top-right window caption buttons (Minimize/Maximize/Close)
-    if p.y <= rect.top() + 34.0 && p.x >= rect.right() - 138.0 {
+    if p.y <= rect.top() + 42.0 && p.x >= rect.right() - 142.0 {
         return;
     }
 
@@ -122,26 +124,50 @@ enum CaptionKind {
     Close,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TitleBarAction {
+    None,
+    SwitchVersion(StudioVersion),
+    OpenCommandPalette,
+    OpenLicense,
+}
+
 pub fn draw_title_bar(
     ui: &mut Ui,
-    logo: Option<&TextureHandle>,
+    _logo: Option<&TextureHandle>,
     active_version: StudioVersion,
-) -> Option<StudioVersion> {
-    let mut switched_to = None;
+    led: LicenseLedState,
+    dev_unlocked: bool,
+) -> TitleBarAction {
+    let mut action = TitleBarAction::None;
     let rect = ui.max_rect();
-    ui.painter()
-        .rect_filled(rect, CornerRadius::ZERO, BG_TITLE_BOT);
-    // Crisp 1px Carbon bottom hairline (zero rainbow underline)
+    let hl = emblems::hairline(ui.ctx());
+    emblems::paint_vertical_gradient(ui.painter(), rect, BG_TITLE_TOP, BG_TITLE_BOT);
+    // Crisp 1px top specular highlight & bottom architectural shadow + hairline
     ui.painter().line_segment(
         [
-            pos2(rect.left(), rect.bottom() - 0.5),
-            pos2(rect.right(), rect.bottom() - 0.5),
+            pos2(rect.left(), rect.top() + hl * 0.5),
+            pos2(rect.right(), rect.top() + hl * 0.5),
         ],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BEVEL_TOP),
+    );
+    ui.painter().line_segment(
+        [
+            pos2(rect.left(), rect.bottom() - 1.5),
+            pos2(rect.right(), rect.bottom() - 1.5),
+        ],
+        Stroke::new(hl, SHADOW_LINE),
+    );
+    ui.painter().line_segment(
+        [
+            pos2(rect.left(), rect.bottom() - hl * 0.5),
+            pos2(rect.right(), rect.bottom() - hl * 0.5),
+        ],
+        Stroke::new(hl.max(0.75), BORDER),
     );
 
     let is_maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-    let btn_w = 45.0;
+    let btn_w = 46.0;
     let controls_width = btn_w * 3.0;
 
     // 1. Caption buttons anchored flush to top-right
@@ -191,32 +217,15 @@ pub fn draw_title_bar(
         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
     }
 
-    // 2. Refined Brand Mark
+    // 2. Left zone: Canonical Synaptix Hex Seal + Bold Brand Title + Version Switcher
     let cy = rect.center().y;
     let mut x = rect.left() + 14.0;
-    if let Some(tex) = logo {
-        let badge_rect = Rect::from_center_size(pos2(x + 10.0, cy), vec2(20.0, 20.0));
-        ui.painter()
-            .rect_filled(badge_rect, CornerRadius::same(5), BG_PANEL_SUB);
-        ui.painter().rect_stroke(
-            badge_rect,
-            CornerRadius::same(5),
-            Stroke::new(1.0, BORDER),
-            StrokeKind::Inside,
-        );
-        let icon_rect = Rect::from_center_size(badge_rect.center(), vec2(14.0, 14.0));
-        ui.painter().image(
-            tex.id(),
-            icon_rect,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-        x += 27.0;
-    }
+    emblems::paint_synaptix_hex_seal(ui, pos2(x + 10.5, cy), 10.5, ACCENT, false);
+    x += 28.0;
 
     let syn_galley = ui.painter().layout_no_wrap(
         "SYNAPTIX".to_string(),
-        FontId::proportional(11.5),
+        theme::font_bold(12.0),
         TEXT_PRIMARY,
     );
     let syn_w = syn_galley.size().x;
@@ -229,37 +238,38 @@ pub fn draw_title_bar(
 
     let std_galley = ui.painter().layout_no_wrap(
         "STUDIO".to_string(),
-        FontId::proportional(10.0),
+        theme::font_bold(10.5),
         ACCENT_TEXT,
     );
     let std_w = std_galley.size().x;
     ui.painter().galley(
-        pos2(x, cy - std_galley.size().y * 0.5 + 0.3),
+        pos2(x, cy - std_galley.size().y * 0.5 + 0.4),
         std_galley,
         ACCENT_TEXT,
     );
-    x += std_w + 12.0;
+    x += std_w + 14.0;
 
     // Subtle machined divider between brand mark and profile switcher
     ui.painter().line_segment(
-        [pos2(x, cy - 7.0), pos2(x, cy + 7.0)],
-        Stroke::new(1.0, BORDER),
+        [pos2(x, cy - 8.0), pos2(x, cy + 8.0)],
+        Stroke::new(hl.max(0.75), BORDER_LIGHT.gamma_multiply(0.7)),
     );
-    x += 12.0;
+    x += 14.0;
 
-    // 3. Recessed Machined Switcher: [ AoP 4.15 | RF 4.55 ] with status dot
-    let well_h = 22.0;
+    // 3. Recessed Machined Switcher: [ AoP 4.15 | RF 4.55 ]
+    let well_h = 26.0;
     let well_y = cy - well_h * 0.5;
-    let seg_w = 66.0;
+    let seg_w = 72.0;
     let pad = 2.0;
     let well_rect = Rect::from_min_size(pos2(x, well_y), vec2(seg_w * 2.0 + pad * 2.0, well_h));
-    ui.painter()
-        .rect_filled(well_rect, CornerRadius::same(5), BG_SIDEBAR);
-    ui.painter().rect_stroke(
+    emblems::paint_metallic_panel(
+        ui.painter(),
         well_rect,
-        CornerRadius::same(5),
-        Stroke::new(1.0, BORDER),
-        StrokeKind::Inside,
+        BG_SIDEBAR_BOT,
+        BG_SIDEBAR,
+        BORDER,
+        Color32::TRANSPARENT,
+        5.0,
     );
 
     for (idx, ver) in StudioVersion::ALL.iter().enumerate() {
@@ -278,25 +288,25 @@ pub fn draw_title_bar(
         if resp.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
-        let hover_t = ui.ctx().animate_bool_with_time(seg_id, resp.hovered(), 0.12);
+        let hover_t = ui.ctx().animate_bool_with_time(seg_id, resp.hovered(), 0.14);
         let (dot_col, active_tint, active_fg) = match ver {
             StudioVersion::Aop415 => (ACCENT, ACCENT_TINT, ACCENT_TEXT),
             StudioVersion::Rf455 => (AMBER, AMBER_TINT, AMBER),
         };
 
         if active {
-            let thumb_bg = lerp_color(BG_CARD, active_tint, 0.55);
-            ui.painter()
-                .rect_filled(seg_rect, CornerRadius::same(4), thumb_bg);
-            ui.painter().rect_stroke(
+            let thumb_base = lerp_color(BG_CARD, active_tint, 0.55);
+            emblems::paint_metallic_panel(
+                ui.painter(),
                 seg_rect,
-                CornerRadius::same(4),
-                Stroke::new(1.0, dot_col.gamma_multiply(0.55)),
-                StrokeKind::Inside,
+                shift_luma(thumb_base, 8),
+                shift_luma(thumb_base, -5),
+                dot_col.gamma_multiply(0.55),
+                BEVEL_TOP,
+                4.0,
             );
-            paint_bevel_top(ui.painter(), seg_rect, 4.0, BEVEL_TOP);
         } else if hover_t > 0.001 {
-            let hover_bg = lerp_color(Color32::TRANSPARENT, BG_BTN_ALT, hover_t);
+            let hover_bg = lerp_color(Color32::TRANSPARENT, BG_HOVER, hover_t * 0.75);
             ui.painter()
                 .rect_filled(seg_rect, CornerRadius::same(4), hover_bg);
         }
@@ -306,18 +316,19 @@ pub fn draw_title_bar(
         } else {
             lerp_color(TEXT_MUTED, TEXT_PRIMARY, hover_t)
         };
-        let galley = ui
-            .painter()
-            .layout_no_wrap(ver.label().to_string(), FontId::proportional(10.0), fg);
-        let dot_r = 2.3;
-        let gap = 5.0;
+        let font = if active {
+            theme::font_bold(10.5)
+        } else {
+            FontId::proportional(10.5)
+        };
+        let galley = ui.painter().layout_no_wrap(ver.label().to_string(), font, fg);
+        let dot_r = 2.4;
+        let gap = 5.5;
         let content_w = dot_r * 2.0 + gap + galley.size().x;
         let start_x = seg_rect.center().x - content_w * 0.5;
         let dot_pos = pos2(start_x + dot_r, seg_rect.center().y);
 
         if active {
-            ui.painter()
-                .circle_filled(dot_pos, dot_r + 1.8, dot_col.gamma_multiply(0.22));
             ui.painter().circle_filled(dot_pos, dot_r, dot_col);
         } else {
             ui.painter().circle_filled(
@@ -351,30 +362,190 @@ pub fn draw_title_bar(
         };
         let resp = resp.on_hover_text(tip);
         if resp.clicked() && !active {
-            switched_to = Some(*ver);
+            action = TitleBarAction::SwitchVersion(*ver);
         }
     }
 
-    // 4. Titlebar drag & double-click zone (starts after version switcher pill)
-    let edge_inset = if is_maximized { 0.0 } else { 5.0 };
-    let drag_left = (well_rect.right() + 10.0).max(rect.left() + edge_inset);
-    let drag_rect = Rect::from_min_max(
-        pos2(drag_left, rect.top() + edge_inset),
-        pos2(rect.right() - controls_width, rect.bottom()),
+    // 4. Right zone (left of window controls): Compact Clickable License Status Pill
+    let (lic_col, lic_lbl) = if dev_unlocked {
+        (ACCENT, "DEV ACCESS")
+    } else {
+        match led {
+            LicenseLedState::Granted => (SUCCESS, "LICENSED"),
+            LicenseLedState::Cached => (AMBER, "OFFLINE GRACE"),
+            LicenseLedState::Checking => (AMBER, "VERIFYING"),
+            LicenseLedState::Expired => (DANGER, "EXPIRED"),
+            LicenseLedState::Unlicensed => (DANGER, "UNLICENSED"),
+        }
+    };
+    let lic_galley = ui.painter().layout_no_wrap(
+        lic_lbl.to_string(),
+        theme::font_mono_bold(9.5),
+        lic_col,
     );
-    let drag_resp = ui.interact(
-        drag_rect,
-        Id::unique("titlebar_drag"),
-        Sense::click_and_drag(),
+    let lic_is_checking = !dev_unlocked && matches!(led, LicenseLedState::Checking);
+    let lic_pill_w = 22.0 + lic_galley.size().x + 10.0;
+    let lic_pill_h = 24.0;
+    let lic_pill_right = rect.right() - controls_width - 12.0;
+    let lic_pill_rect = Rect::from_min_size(
+        pos2(lic_pill_right - lic_pill_w, cy - lic_pill_h * 0.5),
+        vec2(lic_pill_w, lic_pill_h),
     );
-    if drag_resp.double_clicked() {
-        ui.ctx()
-            .send_viewport_cmd(ViewportCommand::Maximized(!is_maximized));
-    } else if drag_resp.drag_started_by(egui::PointerButton::Primary) {
-        ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+    let lic_id = Id::unique("titlebar_license_pill");
+    let lic_resp = ui
+        .interact(lic_pill_rect, lic_id, Sense::click())
+        .on_hover_text("Open SynaptixLicense Status & Device HWID");
+    if lic_resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let lic_hov = ui
+        .ctx()
+        .animate_bool_with_time(lic_id.with("hov"), lic_resp.hovered(), 0.14);
+    let lic_bg_top = lerp_color(BG_PANEL_SUB, BG_HOVER, lic_hov * 0.65);
+    let lic_bg_bot = lerp_color(BG_SIDEBAR, BG_CARD, lic_hov * 0.55);
+    let lic_bd = lerp_color(lic_col.gamma_multiply(0.32), lic_col.gamma_multiply(0.70), lic_hov);
+    emblems::paint_metallic_panel(
+        ui.painter(),
+        lic_pill_rect,
+        lic_bg_top,
+        lic_bg_bot,
+        lic_bd,
+        BEVEL_TOP,
+        4.5,
+    );
+    let lic_dot_pos = pos2(lic_pill_rect.left() + 11.5, cy);
+    if lic_is_checking {
+        emblems::paint_ether_crest(ui, lic_dot_pos, 5.5, lic_col, true, true);
+    } else {
+        ui.painter()
+            .circle_filled(lic_dot_pos, 4.2, lic_col.gamma_multiply(0.22));
+        ui.painter().circle_filled(lic_dot_pos, 2.4, lic_col);
+    }
+    ui.painter().galley(
+        pos2(lic_pill_rect.left() + 21.0, cy - lic_galley.size().y * 0.5),
+        lic_galley,
+        lic_col,
+    );
+    if lic_resp.clicked() {
+        action = TitleBarAction::OpenLicense;
     }
 
-    switched_to
+    // 5. Center zone: Recessed Command Palette Launcher Pill (Ctrl+K)
+    let avail_left = well_rect.right() + 18.0;
+    let avail_right = lic_pill_rect.left() - 18.0;
+    let mut cmd_rect_opt: Option<Rect> = None;
+    if avail_right - avail_left >= 220.0 {
+        let cmd_w = (avail_right - avail_left).min(340.0);
+        let cmd_h = 26.0;
+        let ideal_cx = rect.center().x.clamp(
+            avail_left + cmd_w * 0.5,
+            avail_right - cmd_w * 0.5,
+        );
+        let cmd_rect = Rect::from_center_size(pos2(ideal_cx, cy), vec2(cmd_w, cmd_h));
+        let cmd_id = Id::unique("titlebar_cmd_palette");
+        let cmd_resp = ui
+            .interact(cmd_rect, cmd_id, Sense::click())
+            .on_hover_text("Open Command Palette & Quick Jump (Ctrl+K)");
+        if cmd_resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let cmd_hov = ui
+            .ctx()
+            .animate_bool_with_time(cmd_id.with("hov"), cmd_resp.hovered(), 0.14);
+        let cmd_top = lerp_color(BG_SIDEBAR_BOT, BG_PANEL_SUB, cmd_hov * 0.8);
+        let cmd_bot = lerp_color(BG_SIDEBAR, BG_MAIN, cmd_hov * 0.55);
+        let cmd_bd = lerp_color(BORDER, BORDER_HOVER, cmd_hov);
+        emblems::paint_metallic_panel(
+            ui.painter(),
+            cmd_rect,
+            cmd_top,
+            cmd_bot,
+            cmd_bd,
+            Color32::TRANSPARENT,
+            5.0,
+        );
+        let search_col = lerp_color(TEXT_MUTED, ACCENT_TEXT, cmd_hov);
+        paint_icon(
+            ui.painter(),
+            pos2(cmd_rect.left() + 14.0, cy),
+            12.5,
+            StudioIcon::Search,
+            search_col,
+        );
+        let placeholder_col = lerp_color(TEXT_MUTED, TEXT_SECONDARY, cmd_hov);
+        let ph_galley = ui.painter().layout_no_wrap(
+            "Search tables, files, commands...".to_string(),
+            FontId::proportional(11.0),
+            placeholder_col,
+        );
+        ui.painter().galley(
+            pos2(cmd_rect.left() + 28.0, cy - ph_galley.size().y * 0.5),
+            ph_galley,
+            placeholder_col,
+        );
+        // Subtle recessed Ctrl+K keycap on the right of the pill
+        let kbd_galley = ui.painter().layout_no_wrap(
+            "Ctrl+K".to_string(),
+            FontId::monospace(9.5),
+            TEXT_MUTED,
+        );
+        let kbd_w = kbd_galley.size().x + 10.0;
+        let kbd_rect = Rect::from_min_size(
+            pos2(cmd_rect.right() - kbd_w - 5.0, cy - 8.5),
+            vec2(kbd_w, 17.0),
+        );
+        ui.painter()
+            .rect_filled(kbd_rect, CornerRadius::same(3), BG_CARD);
+        ui.painter().rect_stroke(
+            kbd_rect,
+            CornerRadius::same(3),
+            Stroke::new(hl.max(0.75), BORDER),
+            StrokeKind::Inside,
+        );
+        ui.painter().galley(
+            pos2(
+                kbd_rect.center().x - kbd_galley.size().x * 0.5,
+                cy - kbd_galley.size().y * 0.5,
+            ),
+            kbd_galley,
+            TEXT_MUTED,
+        );
+        if cmd_resp.clicked() {
+            action = TitleBarAction::OpenCommandPalette;
+        }
+        cmd_rect_opt = Some(cmd_rect);
+    }
+
+    // 6. Titlebar drag & double-click maximize zones (all empty spans outside interactive pills)
+    let edge_inset = if is_maximized { 0.0 } else { 5.0 };
+    let drag_spans: Vec<(f32, f32)> = if let Some(cmd_r) = cmd_rect_opt {
+        vec![
+            (well_rect.right() + 6.0, cmd_r.left() - 6.0),
+            (cmd_r.right() + 6.0, lic_pill_rect.left() - 6.0),
+        ]
+    } else {
+        vec![(well_rect.right() + 6.0, lic_pill_rect.left() - 6.0)]
+    };
+    for (idx, (dl, dr)) in drag_spans.into_iter().enumerate() {
+        let dl = dl.max(rect.left() + edge_inset);
+        if dr - dl < 8.0 {
+            continue;
+        }
+        let drag_rect = Rect::from_min_max(pos2(dl, rect.top() + edge_inset), pos2(dr, rect.bottom()));
+        let drag_resp = ui.interact(
+            drag_rect,
+            Id::unique("titlebar_drag").with(idx),
+            Sense::click_and_drag(),
+        );
+        if drag_resp.double_clicked() {
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::Maximized(!is_maximized));
+        } else if drag_resp.drag_started_by(egui::PointerButton::Primary) {
+            ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+    }
+
+    action
 }
 
 fn paint_caption_btn(
@@ -456,64 +627,40 @@ fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     )
 }
 
-fn paint_bevel_top(p: &egui::Painter, rect: Rect, inset_x: f32, color: Color32) {
-    if color == Color32::TRANSPARENT || rect.width() <= inset_x * 2.0 + 1.0 {
+fn shift_luma(c: Color32, delta: i16) -> Color32 {
+    if c.a() == 0 {
+        return c;
+    }
+    let adj = |v: u8| -> u8 { (v as i16 + delta).clamp(0, 255) as u8 };
+    Color32::from_rgba_premultiplied(adj(c.r()), adj(c.g()), adj(c.b()), c.a())
+}
+
+fn paint_button_surface(
+    p: &egui::Painter,
+    rect: Rect,
+    bg: Color32,
+    border: Color32,
+    bevel: Color32,
+    radius: f32,
+    press_t: f32,
+) {
+    if bg == Color32::TRANSPARENT {
+        if border != Color32::TRANSPARENT {
+            let r_u8 = radius.round().clamp(0.0, 255.0) as u8;
+            p.rect_stroke(
+                rect,
+                CornerRadius::same(r_u8),
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
+        }
         return;
     }
-    p.line_segment(
-        [
-            pos2(rect.left() + inset_x, rect.top() + 1.0),
-            pos2(rect.right() - inset_x, rect.top() + 1.0),
-        ],
-        Stroke::new(1.0, color),
-    );
-}
-
-/// Trigonometric multi-segment circular arc helper returning the endpoint position.
-/// Angles are in degrees (`0` = +X right, `+90` = +Y down, clockwise).
-fn paint_arc(
-    p: &egui::Painter,
-    center: Pos2,
-    radius: f32,
-    start_deg: f32,
-    sweep_deg: f32,
-    segments: usize,
-    stroke: Stroke,
-) -> Pos2 {
-    let segs = segments.max(6);
-    let mut pts = Vec::with_capacity(segs + 1);
-    for i in 0..=segs {
-        let deg = start_deg + sweep_deg * (i as f32 / segs as f32);
-        let rad = deg.to_radians();
-        pts.push(pos2(center.x + radius * rad.cos(), center.y + radius * rad.sin()));
-    }
-    let end = *pts.last().unwrap_or(&center);
-    p.line(pts, stroke);
-    end
-}
-
-/// Paints a crisp 2-wing open arrowhead whose tip is at `tip` pointing along `dir_deg`.
-fn paint_arrow_wings(
-    p: &egui::Painter,
-    tip: Pos2,
-    dir_deg: f32,
-    wing_len: f32,
-    spread_deg: f32,
-    stroke: Stroke,
-) {
-    for sign in [-1.0_f32, 1.0_f32] {
-        let back_rad = (dir_deg + 180.0 + sign * spread_deg).to_radians();
-        p.line_segment(
-            [
-                tip,
-                pos2(
-                    tip.x + wing_len * back_rad.cos(),
-                    tip.y + wing_len * back_rad.sin(),
-                ),
-            ],
-            stroke,
-        );
-    }
+    let top_delta = ((1.0 - press_t * 1.45) * 8.0).round() as i16;
+    let bot_delta = ((press_t * 0.85 - 1.0) * 6.0).round() as i16;
+    let top = shift_luma(bg, top_delta);
+    let bot = shift_luma(bg, bot_delta);
+    emblems::paint_metallic_panel(p, rect, top, bot, border, bevel, radius);
 }
 
 #[allow(dead_code)]
@@ -574,7 +721,66 @@ pub enum StudioIcon {
     Info,
 }
 
-/// Paints a crisp 1.35px-1.5px geometric vector icon centered at `center` within `size`.
+/// Maps each `StudioIcon` to its verified Unicode codepoint in bundled `assets/fonts/lucide.ttf`.
+const fn lucide_glyph(icon: StudioIcon) -> &'static str {
+    match icon {
+        StudioIcon::FolderOpen => "\u{e247}",     // folder-open
+        StudioIcon::FileOpen => "\u{e0c5}",       // file-input
+        StudioIcon::Save => "\u{e14d}",           // save
+        StudioIcon::Undo => "\u{e2a1}",           // undo-2
+        StudioIcon::Redo => "\u{e2a0}",           // redo-2
+        StudioIcon::Spreadsheet => "\u{e2f9}",    // table-2
+        StudioIcon::Link => "\u{e103}",           // link-2
+        StudioIcon::Sync => "\u{e145}",           // refresh-cw
+        StudioIcon::ShieldCheck => "\u{e1ff}",    // shield-check
+        StudioIcon::Search => "\u{e151}",         // search
+        StudioIcon::Globe => "\u{e0e8}",          // globe
+        StudioIcon::Download => "\u{e0b2}",       // download
+        StudioIcon::Command => "\u{e09a}",        // command
+        StudioIcon::Inspector => "\u{e431}",      // panel-right
+        StudioIcon::Copy => "\u{e09e}",           // copy
+        StudioIcon::Paste => "\u{e3e8}",          // clipboard-paste
+        StudioIcon::Plus => "\u{e13d}",           // plus
+        StudioIcon::Duplicate => "\u{e3fd}",      // copy-plus
+        StudioIcon::Trash => "\u{e18e}",          // trash-2
+        StudioIcon::ExpandAll => "\u{e211}",      // chevrons-up-down
+        StudioIcon::CollapseAll => "\u{e228}",    // chevrons-down-up
+        StudioIcon::Cube => "\u{e061}",           // box
+        StudioIcon::Users => "\u{e1a4}",          // users
+        StudioIcon::Spark => "\u{e412}",          // sparkles
+        StudioIcon::Scroll => "\u{e45f}",         // scroll-text
+        StudioIcon::Store => "\u{e3e4}",          // store
+        StudioIcon::MapPin => "\u{e111}",         // map-pin
+        StudioIcon::Layers => "\u{e529}",         // layers
+        StudioIcon::HelpCircle => "\u{e082}",     // circle-help
+        StudioIcon::Database => "\u{e0ad}",       // database
+        StudioIcon::FileCode => "\u{e45e}",       // file-code-2
+        StudioIcon::Warning => "\u{e193}",        // triangle-alert
+        StudioIcon::Bug => "\u{e20c}",            // bug
+        StudioIcon::Check => "\u{e06c}",          // check
+        StudioIcon::Close => "\u{e1b2}",          // x
+        StudioIcon::ChevronDown => "\u{e06d}",    // chevron-down
+        StudioIcon::ArrowRight => "\u{e049}",     // arrow-right
+        StudioIcon::ExternalLink => "\u{e0b9}",   // external-link
+        StudioIcon::AutoFit => "\u{e1c6}",        // move-horizontal
+        StudioIcon::Reset => "\u{e148}",          // rotate-ccw
+        StudioIcon::DensityComfy => "\u{e58a}",   // rows-3
+        StudioIcon::DensityCompact => "\u{e58b}", // rows-4
+        StudioIcon::Upload => "\u{e19e}",         // upload
+        StudioIcon::Replace => "\u{e24a}",        // arrow-left-right
+        StudioIcon::SpriteGrid => "\u{e4ff}",     // grid-2x2
+        StudioIcon::ContactSheet => "\u{e1c1}",   // layout-dashboard
+        StudioIcon::ExpandHeight => "\u{e1c7}",   // move-vertical
+        StudioIcon::FitWidth => "\u{e113}",       // maximize-2
+        StudioIcon::CropBound => "\u{e0ab}",      // crop
+        StudioIcon::Settings => "\u{e154}",       // settings
+        StudioIcon::Refresh => "\u{e149}",        // rotate-cw
+        StudioIcon::Key => "\u{e4a3}",            // key-round
+        StudioIcon::Info => "\u{e0f9}",           // info
+    }
+}
+
+/// Paints a razor-sharp 4K HiDPI Lucide vector icon glyph optically centered at `center`.
 #[allow(dead_code)]
 pub fn paint_icon(
     p: &egui::Painter,
@@ -583,583 +789,15 @@ pub fn paint_icon(
     icon: StudioIcon,
     color: Color32,
 ) {
-    let s = size * 0.5;
-    let sw = (size * 0.1).clamp(1.35, 1.5);
-    let st = Stroke::new(sw, color);
-    let c = center;
-
-    match icon {
-        StudioIcon::FolderOpen => {
-            p.line_segment([pos2(c.x - s * 0.85, c.y - s * 0.55), pos2(c.x - s * 0.85, c.y + s * 0.6)], st);
-            p.line_segment([pos2(c.x - s * 0.85, c.y - s * 0.55), pos2(c.x - s * 0.25, c.y - s * 0.55)], st);
-            p.line_segment([pos2(c.x - s * 0.25, c.y - s * 0.55), pos2(c.x - s * 0.05, c.y - s * 0.3)], st);
-            p.line_segment([pos2(c.x - s * 0.05, c.y - s * 0.3), pos2(c.x + s * 0.7, c.y - s * 0.3)], st);
-            p.line_segment([pos2(c.x + s * 0.7, c.y - s * 0.3), pos2(c.x + s * 0.7, c.y - s * 0.05)], st);
-            p.line_segment([pos2(c.x - s * 0.85, c.y + s * 0.6), pos2(c.x + s * 0.65, c.y + s * 0.6)], st);
-            p.line_segment([pos2(c.x - s * 0.85, c.y + s * 0.6), pos2(c.x - s * 0.55, c.y - s * 0.02)], st);
-            p.line_segment([pos2(c.x - s * 0.55, c.y - s * 0.02), pos2(c.x + s * 0.9, c.y - s * 0.02)], st);
-            p.line_segment([pos2(c.x + s * 0.9, c.y - s * 0.02), pos2(c.x + s * 0.65, c.y + s * 0.6)], st);
-        }
-        StudioIcon::FileOpen => {
-            p.line_segment([pos2(c.x - s * 0.65, c.y - s * 0.8), pos2(c.x + s * 0.2, c.y - s * 0.8)], st);
-            p.line_segment([pos2(c.x + s * 0.2, c.y - s * 0.8), pos2(c.x + s * 0.65, c.y - s * 0.35)], st);
-            p.line_segment([pos2(c.x + s * 0.65, c.y - s * 0.35), pos2(c.x + s * 0.65, c.y + s * 0.8)], st);
-            p.line_segment([pos2(c.x + s * 0.65, c.y + s * 0.8), pos2(c.x - s * 0.65, c.y + s * 0.8)], st);
-            p.line_segment([pos2(c.x - s * 0.65, c.y + s * 0.8), pos2(c.x - s * 0.65, c.y - s * 0.8)], st);
-            p.line_segment([pos2(c.x + s * 0.2, c.y - s * 0.8), pos2(c.x + s * 0.2, c.y - s * 0.35)], st);
-            p.line_segment([pos2(c.x + s * 0.2, c.y - s * 0.35), pos2(c.x + s * 0.65, c.y - s * 0.35)], st);
-            p.line_segment([pos2(c.x - s * 0.3, c.y + s * 0.25), pos2(c.x + s * 0.3, c.y + s * 0.25)], st);
-        }
-        StudioIcon::Save => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.5, s * 1.5)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.rect_stroke(
-                Rect::from_min_size(pos2(c.x - s * 0.38, c.y - s * 0.75), vec2(s * 0.76, s * 0.5)),
-                CornerRadius::ZERO,
-                st,
-                StrokeKind::Middle,
-            );
-            p.rect_stroke(
-                Rect::from_min_size(pos2(c.x - s * 0.45, c.y + s * 0.2), vec2(s * 0.9, s * 0.55)),
-                CornerRadius::ZERO,
-                st,
-                StrokeKind::Middle,
-            );
-        }
-        StudioIcon::Undo => {
-            let tip = pos2(c.x - s * 0.66, c.y - s * 0.22);
-            p.line_segment([tip, pos2(c.x + s * 0.20, c.y - s * 0.22)], st);
-            paint_arrow_wings(p, tip, 180.0, s * 0.44, 42.0, st);
-            paint_arc(p, pos2(c.x + s * 0.20, c.y + s * 0.20), s * 0.42, -90.0, 180.0, 16, st);
-            p.line_segment([pos2(c.x + s * 0.20, c.y + s * 0.62), pos2(c.x - s * 0.32, c.y + s * 0.62)], st);
-        }
-        StudioIcon::Redo => {
-            let tip = pos2(c.x + s * 0.66, c.y - s * 0.22);
-            p.line_segment([tip, pos2(c.x - s * 0.20, c.y - s * 0.22)], st);
-            paint_arrow_wings(p, tip, 0.0, s * 0.44, 42.0, st);
-            paint_arc(p, pos2(c.x - s * 0.20, c.y + s * 0.20), s * 0.42, -90.0, -180.0, 16, st);
-            p.line_segment([pos2(c.x - s * 0.20, c.y + s * 0.62), pos2(c.x + s * 0.32, c.y + s * 0.62)], st);
-        }
-        StudioIcon::Spreadsheet => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.55, s * 1.4)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.77, c.y - s * 0.22), pos2(c.x + s * 0.77, c.y - s * 0.22)], st);
-            p.line_segment([pos2(c.x - s * 0.77, c.y + s * 0.25), pos2(c.x + s * 0.77, c.y + s * 0.25)], st);
-            p.line_segment([pos2(c.x - s * 0.15, c.y - s * 0.7), pos2(c.x - s * 0.15, c.y + s * 0.7)], st);
-        }
-        StudioIcon::Link => {
-            paint_arc(p, pos2(c.x - s * 0.30, c.y), s * 0.38, 90.0, 180.0, 14, st);
-            p.line_segment([pos2(c.x - s * 0.30, c.y - s * 0.38), pos2(c.x + s * 0.06, c.y - s * 0.38)], st);
-            p.line_segment([pos2(c.x - s * 0.30, c.y + s * 0.38), pos2(c.x + s * 0.06, c.y + s * 0.38)], st);
-            paint_arc(p, pos2(c.x + s * 0.30, c.y), s * 0.38, -90.0, 180.0, 14, st);
-            p.line_segment([pos2(c.x - s * 0.06, c.y - s * 0.38), pos2(c.x + s * 0.30, c.y - s * 0.38)], st);
-            p.line_segment([pos2(c.x - s * 0.06, c.y + s * 0.38), pos2(c.x + s * 0.30, c.y + s * 0.38)], st);
-            p.line_segment([pos2(c.x - s * 0.24, c.y), pos2(c.x + s * 0.24, c.y)], st);
-        }
-        StudioIcon::Sync => {
-            let r = s * 0.68;
-            let tp = paint_arc(p, c, r, -155.0, 130.0, 16, st);
-            paint_arrow_wings(p, tp, 65.0, s * 0.38, 42.0, st);
-            let bp = paint_arc(p, c, r, 25.0, 130.0, 16, st);
-            paint_arrow_wings(p, bp, 245.0, s * 0.38, 42.0, st);
-        }
-        StudioIcon::ShieldCheck => {
-            let pts = vec![
-                pos2(c.x, c.y - s * 0.82),
-                pos2(c.x + s * 0.68, c.y - s * 0.52),
-                pos2(c.x + s * 0.62, c.y + s * 0.12),
-                pos2(c.x, c.y + s * 0.82),
-                pos2(c.x - s * 0.62, c.y + s * 0.12),
-                pos2(c.x - s * 0.68, c.y - s * 0.52),
-                pos2(c.x, c.y - s * 0.82),
-            ];
-            p.line(pts, st);
-            p.line_segment([pos2(c.x - s * 0.28, c.y + s * 0.02), pos2(c.x - s * 0.06, c.y + s * 0.26)], st);
-            p.line_segment([pos2(c.x - s * 0.06, c.y + s * 0.26), pos2(c.x + s * 0.32, c.y - s * 0.22)], st);
-        }
-        StudioIcon::Search => {
-            let lens = pos2(c.x - s * 0.14, c.y - s * 0.14);
-            let lr = s * 0.52;
-            paint_arc(p, lens, lr, 0.0, 360.0, 22, st);
-            p.line_segment(
-                [
-                    pos2(lens.x + lr * 0.71, lens.y + lr * 0.71),
-                    pos2(c.x + s * 0.74, c.y + s * 0.74),
-                ],
-                st,
-            );
-        }
-        StudioIcon::Globe => {
-            let r = s * 0.75;
-            paint_arc(p, c, r, 0.0, 360.0, 24, st);
-            p.line_segment([pos2(c.x - r, c.y), pos2(c.x + r, c.y)], st);
-            // Smooth spherical longitude meridians from pole to pole
-            paint_arc(p, pos2(c.x - r * 0.92, c.y), r * 1.36, -47.0, 94.0, 14, st);
-            paint_arc(p, pos2(c.x + r * 0.92, c.y), r * 1.36, 133.0, 94.0, 14, st);
-        }
-        StudioIcon::Download => {
-            p.line_segment([pos2(c.x, c.y - s * 0.72), pos2(c.x, c.y + s * 0.25)], st);
-            p.line_segment([pos2(c.x - s * 0.35, c.y - s * 0.08), pos2(c.x, c.y + s * 0.25)], st);
-            p.line_segment([pos2(c.x + s * 0.35, c.y - s * 0.08), pos2(c.x, c.y + s * 0.25)], st);
-            p.line_segment([pos2(c.x - s * 0.68, c.y + s * 0.35), pos2(c.x - s * 0.68, c.y + s * 0.68)], st);
-            p.line_segment([pos2(c.x - s * 0.68, c.y + s * 0.68), pos2(c.x + s * 0.68, c.y + s * 0.68)], st);
-            p.line_segment([pos2(c.x + s * 0.68, c.y + s * 0.68), pos2(c.x + s * 0.68, c.y + s * 0.35)], st);
-        }
-        StudioIcon::Command => {
-            let d = s * 0.30;
-            p.rect_stroke(Rect::from_center_size(c, vec2(d * 2.0, d * 2.0)), CornerRadius::ZERO, st, StrokeKind::Middle);
-            for (sx, sy, a0) in [
-                (-1.0_f32, -1.0_f32, 90.0_f32),
-                (1.0, -1.0, 180.0),
-                (1.0, 1.0, 270.0),
-                (-1.0, 1.0, 0.0),
-            ] {
-                paint_arc(
-                    p,
-                    pos2(c.x + sx * d * 1.5, c.y + sy * d * 1.5),
-                    d * 0.62,
-                    a0,
-                    270.0,
-                    12,
-                    st,
-                );
-            }
-        }
-        StudioIcon::Inspector => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.55, s * 1.35)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x + s * 0.18, c.y - s * 0.67), pos2(c.x + s * 0.18, c.y + s * 0.67)], st);
-            p.line_segment([pos2(c.x - s * 0.48, c.y - s * 0.2), pos2(c.x - s * 0.08, c.y - s * 0.2)], st);
-            p.line_segment([pos2(c.x - s * 0.48, c.y + s * 0.2), pos2(c.x - s * 0.08, c.y + s * 0.2)], st);
-        }
-        StudioIcon::Copy => {
-            p.rect_stroke(
-                Rect::from_min_size(pos2(c.x - s * 0.25, c.y - s * 0.4), vec2(s * 0.9, s * 1.1)),
-                CornerRadius::same(1),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.6, c.y + s * 0.38), pos2(c.x - s * 0.6, c.y - s * 0.72)], st);
-            p.line_segment([pos2(c.x - s * 0.6, c.y - s * 0.72), pos2(c.x + s * 0.3, c.y - s * 0.72)], st);
-        }
-        StudioIcon::Paste => {
-            p.rect_stroke(
-                Rect::from_center_size(pos2(c.x, c.y + s * 0.1), vec2(s * 1.25, s * 1.35)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.rect_stroke(
-                Rect::from_center_size(pos2(c.x, c.y - s * 0.58), vec2(s * 0.6, s * 0.32)),
-                CornerRadius::same(1),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.3, c.y + s * 0.05), pos2(c.x + s * 0.3, c.y + s * 0.05)], st);
-            p.line_segment([pos2(c.x - s * 0.3, c.y + s * 0.38), pos2(c.x + s * 0.3, c.y + s * 0.38)], st);
-        }
-        StudioIcon::Plus => {
-            p.line_segment([pos2(c.x - s * 0.62, c.y), pos2(c.x + s * 0.62, c.y)], st);
-            p.line_segment([pos2(c.x, c.y - s * 0.62), pos2(c.x, c.y + s * 0.62)], st);
-        }
-        StudioIcon::Duplicate => {
-            p.rect_stroke(
-                Rect::from_min_size(pos2(c.x - s * 0.68, c.y - s * 0.68), vec2(s * 0.95, s * 0.95)),
-                CornerRadius::same(1),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.25, c.y + s * 0.68), pos2(c.x + s * 0.68, c.y + s * 0.68)], st);
-            p.line_segment([pos2(c.x + s * 0.68, c.y + s * 0.68), pos2(c.x + s * 0.68, c.y - s * 0.25)], st);
-        }
-        StudioIcon::Trash => {
-            p.line_segment([pos2(c.x - s * 0.65, c.y - s * 0.45), pos2(c.x + s * 0.65, c.y - s * 0.45)], st);
-            p.line_segment([pos2(c.x - s * 0.25, c.y - s * 0.72), pos2(c.x + s * 0.25, c.y - s * 0.72)], st);
-            p.rect_stroke(
-                Rect::from_min_max(pos2(c.x - s * 0.5, c.y - s * 0.32), pos2(c.x + s * 0.5, c.y + s * 0.72)),
-                CornerRadius::same(1),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.18, c.y - s * 0.08), pos2(c.x - s * 0.18, c.y + s * 0.46)], st);
-            p.line_segment([pos2(c.x + s * 0.18, c.y - s * 0.08), pos2(c.x + s * 0.18, c.y + s * 0.46)], st);
-        }
-        StudioIcon::ExpandAll => {
-            p.line(
-                vec![pos2(c.x - s * 0.48, c.y - s * 0.24), pos2(c.x, c.y - s * 0.72), pos2(c.x + s * 0.48, c.y - s * 0.24)],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x - s * 0.48, c.y + s * 0.24), pos2(c.x, c.y + s * 0.72), pos2(c.x + s * 0.48, c.y + s * 0.24)],
-                st,
-            );
-        }
-        StudioIcon::CollapseAll => {
-            p.line_segment([pos2(c.x - s * 0.64, c.y), pos2(c.x + s * 0.64, c.y)], st);
-            p.line(
-                vec![pos2(c.x - s * 0.44, c.y - s * 0.78), pos2(c.x, c.y - s * 0.32), pos2(c.x + s * 0.44, c.y - s * 0.78)],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x - s * 0.44, c.y + s * 0.78), pos2(c.x, c.y + s * 0.32), pos2(c.x + s * 0.44, c.y + s * 0.78)],
-                st,
-            );
-        }
-        StudioIcon::Cube => {
-            let top = pos2(c.x, c.y - s * 0.78);
-            let rt = pos2(c.x + s * 0.68, c.y - s * 0.36);
-            let rb = pos2(c.x + s * 0.68, c.y + s * 0.38);
-            let bot = pos2(c.x, c.y + s * 0.78);
-            let lb = pos2(c.x - s * 0.68, c.y + s * 0.38);
-            let lt = pos2(c.x - s * 0.68, c.y - s * 0.36);
-            p.line(vec![top, rt, rb, bot, lb, lt, top], st);
-            p.line_segment([lt, c], st);
-            p.line_segment([rt, c], st);
-            p.line_segment([c, bot], st);
-        }
-        StudioIcon::Users => {
-            let h1 = pos2(c.x - s * 0.18, c.y - s * 0.30);
-            paint_arc(p, h1, s * 0.28, 0.0, 360.0, 16, st);
-            paint_arc(p, pos2(h1.x, c.y + s * 0.64), s * 0.52, -168.0, 156.0, 14, st);
-            let h2 = pos2(c.x + s * 0.42, c.y - s * 0.24);
-            paint_arc(p, h2, s * 0.21, -110.0, 240.0, 12, st);
-            paint_arc(p, pos2(h2.x, c.y + s * 0.60), s * 0.40, -105.0, 92.0, 10, st);
-        }
-        StudioIcon::Spark => {
-            let pts = vec![
-                pos2(c.x, c.y - s * 0.8),
-                pos2(c.x + s * 0.22, c.y - s * 0.22),
-                pos2(c.x + s * 0.8, c.y),
-                pos2(c.x + s * 0.22, c.y + s * 0.22),
-                pos2(c.x, c.y + s * 0.8),
-                pos2(c.x - s * 0.22, c.y + s * 0.22),
-                pos2(c.x - s * 0.8, c.y),
-                pos2(c.x - s * 0.22, c.y - s * 0.22),
-                pos2(c.x, c.y - s * 0.8),
-            ];
-            p.line(pts, st);
-        }
-        StudioIcon::Scroll => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.15, s * 1.4)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.3, c.y - s * 0.25), pos2(c.x + s * 0.3, c.y - s * 0.25)], st);
-            p.line_segment([pos2(c.x - s * 0.3, c.y + s * 0.08), pos2(c.x + s * 0.3, c.y + s * 0.08)], st);
-            p.line_segment([pos2(c.x - s * 0.3, c.y + s * 0.4), pos2(c.x + s * 0.12, c.y + s * 0.4)], st);
-        }
-        StudioIcon::Store => {
-            p.line(
-                vec![
-                    pos2(c.x - s * 0.78, c.y - s * 0.18),
-                    pos2(c.x - s * 0.58, c.y - s * 0.65),
-                    pos2(c.x + s * 0.58, c.y - s * 0.65),
-                    pos2(c.x + s * 0.78, c.y - s * 0.18),
-                    pos2(c.x - s * 0.78, c.y - s * 0.18),
-                ],
-                st,
-            );
-            p.rect_stroke(
-                Rect::from_min_max(pos2(c.x - s * 0.6, c.y - s * 0.18), pos2(c.x + s * 0.6, c.y + s * 0.68)),
-                CornerRadius::ZERO,
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.16, c.y + s * 0.68), pos2(c.x - s * 0.16, c.y + s * 0.2)], st);
-            p.line_segment([pos2(c.x - s * 0.16, c.y + s * 0.2), pos2(c.x + s * 0.16, c.y + s * 0.2)], st);
-            p.line_segment([pos2(c.x + s * 0.16, c.y + s * 0.2), pos2(c.x + s * 0.16, c.y + s * 0.68)], st);
-        }
-        StudioIcon::MapPin => {
-            paint_arc(p, pos2(c.x, c.y - s * 0.22), s * 0.46, -210.0, 240.0, 16, st);
-            p.circle_filled(pos2(c.x, c.y - s * 0.22), (sw * 0.95).max(1.3), color);
-            p.line_segment([pos2(c.x - s * 0.40, c.y + s * 0.01), pos2(c.x, c.y + s * 0.76)], st);
-            p.line_segment([pos2(c.x + s * 0.40, c.y + s * 0.01), pos2(c.x, c.y + s * 0.76)], st);
-        }
-        StudioIcon::Layers => {
-            p.line(
-                vec![
-                    pos2(c.x, c.y - s * 0.72),
-                    pos2(c.x + s * 0.72, c.y - s * 0.34),
-                    pos2(c.x, c.y + s * 0.04),
-                    pos2(c.x - s * 0.72, c.y - s * 0.34),
-                    pos2(c.x, c.y - s * 0.72),
-                ],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x - s * 0.72, c.y + s * 0.05), pos2(c.x, c.y + s * 0.42), pos2(c.x + s * 0.72, c.y + s * 0.05)],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x - s * 0.72, c.y + s * 0.4), pos2(c.x, c.y + s * 0.76), pos2(c.x + s * 0.72, c.y + s * 0.4)],
-                st,
-            );
-        }
-        StudioIcon::HelpCircle => {
-            paint_arc(p, c, s * 0.75, 0.0, 360.0, 22, st);
-            paint_arc(p, pos2(c.x, c.y - s * 0.16), s * 0.22, -165.0, 240.0, 12, st);
-            p.line_segment([pos2(c.x + s * 0.05, c.y + s * 0.05), pos2(c.x, c.y + s * 0.22)], st);
-            p.circle_filled(pos2(c.x, c.y + s * 0.45), (sw * 0.85).max(1.2), color);
-        }
-        StudioIcon::Database => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.25, s * 1.38)),
-                CornerRadius::same(3),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.62, c.y - s * 0.22), pos2(c.x + s * 0.62, c.y - s * 0.22)], st);
-            p.line_segment([pos2(c.x - s * 0.62, c.y + s * 0.22), pos2(c.x + s * 0.62, c.y + s * 0.22)], st);
-        }
-        StudioIcon::FileCode => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.28, s * 1.52)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line(
-                vec![pos2(c.x - s * 0.14, c.y - s * 0.2), pos2(c.x - s * 0.38, c.y + s * 0.05), pos2(c.x - s * 0.14, c.y + s * 0.3)],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x + s * 0.14, c.y - s * 0.2), pos2(c.x + s * 0.38, c.y + s * 0.05), pos2(c.x + s * 0.14, c.y + s * 0.3)],
-                st,
-            );
-        }
-        StudioIcon::Warning => {
-            p.line(
-                vec![
-                    pos2(c.x, c.y - s * 0.72),
-                    pos2(c.x + s * 0.75, c.y + s * 0.65),
-                    pos2(c.x - s * 0.75, c.y + s * 0.65),
-                    pos2(c.x, c.y - s * 0.72),
-                ],
-                st,
-            );
-            p.line_segment([pos2(c.x, c.y - s * 0.2), pos2(c.x, c.y + s * 0.24)], st);
-            p.circle_filled(pos2(c.x, c.y + s * 0.44), (sw * 0.8).max(1.2), color);
-        }
-        StudioIcon::Bug => {
-            p.rect_stroke(
-                Rect::from_center_size(pos2(c.x, c.y + s * 0.08), vec2(s * 0.85, s * 1.05)),
-                CornerRadius::same(4),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.42, c.y - s * 0.02), pos2(c.x + s * 0.42, c.y - s * 0.02)], st);
-            p.line_segment([pos2(c.x, c.y - s * 0.02), pos2(c.x, c.y + s * 0.6)], st);
-            p.line_segment([pos2(c.x - s * 0.24, c.y - s * 0.46), pos2(c.x - s * 0.48, c.y - s * 0.74)], st);
-            p.line_segment([pos2(c.x + s * 0.24, c.y - s * 0.46), pos2(c.x + s * 0.48, c.y - s * 0.74)], st);
-            p.line_segment([pos2(c.x - s * 0.44, c.y + s * 0.05), pos2(c.x - s * 0.78, c.y - s * 0.1)], st);
-            p.line_segment([pos2(c.x + s * 0.44, c.y + s * 0.05), pos2(c.x + s * 0.78, c.y - s * 0.1)], st);
-            p.line_segment([pos2(c.x - s * 0.44, c.y + s * 0.36), pos2(c.x - s * 0.78, c.y + s * 0.52)], st);
-            p.line_segment([pos2(c.x + s * 0.44, c.y + s * 0.36), pos2(c.x + s * 0.78, c.y + s * 0.52)], st);
-        }
-        StudioIcon::Check => {
-            p.line(
-                vec![
-                    pos2(c.x - s * 0.64, c.y + s * 0.04),
-                    pos2(c.x - s * 0.16, c.y + s * 0.52),
-                    pos2(c.x + s * 0.68, c.y - s * 0.44),
-                ],
-                st,
-            );
-        }
-        StudioIcon::Close => {
-            p.line_segment([pos2(c.x - s * 0.52, c.y - s * 0.52), pos2(c.x + s * 0.52, c.y + s * 0.52)], st);
-            p.line_segment([pos2(c.x + s * 0.52, c.y - s * 0.52), pos2(c.x - s * 0.52, c.y + s * 0.52)], st);
-        }
-        StudioIcon::ChevronDown => {
-            p.line(
-                vec![
-                    pos2(c.x - s * 0.52, c.y - s * 0.20),
-                    pos2(c.x, c.y + s * 0.30),
-                    pos2(c.x + s * 0.52, c.y - s * 0.20),
-                ],
-                st,
-            );
-        }
-        StudioIcon::ArrowRight => {
-            let tip = pos2(c.x + s * 0.66, c.y);
-            p.line_segment([pos2(c.x - s * 0.66, c.y), tip], st);
-            paint_arrow_wings(p, tip, 0.0, s * 0.48, 42.0, st);
-        }
-        StudioIcon::ExternalLink => {
-            p.line(
-                vec![
-                    pos2(c.x + s * 0.08, c.y - s * 0.58),
-                    pos2(c.x - s * 0.64, c.y - s * 0.58),
-                    pos2(c.x - s * 0.64, c.y + s * 0.64),
-                    pos2(c.x + s * 0.58, c.y + s * 0.64),
-                    pos2(c.x + s * 0.58, c.y - s * 0.08),
-                ],
-                st,
-            );
-            let tip = pos2(c.x + s * 0.68, c.y - s * 0.68);
-            p.line_segment([pos2(c.x - s * 0.12, c.y + s * 0.12), tip], st);
-            p.line(
-                vec![
-                    pos2(c.x + s * 0.20, c.y - s * 0.68),
-                    tip,
-                    pos2(c.x + s * 0.68, c.y - s * 0.20),
-                ],
-                st,
-            );
-        }
-        StudioIcon::AutoFit => {
-            p.line_segment([pos2(c.x - s * 0.76, c.y - s * 0.62), pos2(c.x - s * 0.76, c.y + s * 0.62)], st);
-            p.line_segment([pos2(c.x + s * 0.76, c.y - s * 0.62), pos2(c.x + s * 0.76, c.y + s * 0.62)], st);
-            let lt = pos2(c.x - s * 0.50, c.y);
-            let rt = pos2(c.x + s * 0.50, c.y);
-            p.line_segment([lt, rt], st);
-            paint_arrow_wings(p, lt, 180.0, s * 0.34, 42.0, st);
-            paint_arrow_wings(p, rt, 0.0, s * 0.34, 42.0, st);
-        }
-        StudioIcon::Reset => {
-            let r = s * 0.66;
-            let tip = paint_arc(p, c, r, 145.0, -285.0, 20, st);
-            paint_arrow_wings(p, tip, -230.0, s * 0.42, 42.0, st);
-        }
-        StudioIcon::DensityComfy => {
-            for dy in [-0.54_f32, 0.0, 0.54] {
-                p.line_segment(
-                    [pos2(c.x - s * 0.68, c.y + s * dy), pos2(c.x + s * 0.68, c.y + s * dy)],
-                    st,
-                );
-            }
-        }
-        StudioIcon::DensityCompact => {
-            for dy in [-0.63_f32, -0.21, 0.21, 0.63] {
-                p.line_segment(
-                    [pos2(c.x - s * 0.68, c.y + s * dy), pos2(c.x + s * 0.68, c.y + s * dy)],
-                    st,
-                );
-            }
-        }
-        StudioIcon::Upload => {
-            let tip = pos2(c.x, c.y - s * 0.70);
-            p.line_segment([pos2(c.x, c.y + s * 0.30), tip], st);
-            paint_arrow_wings(p, tip, -90.0, s * 0.44, 42.0, st);
-            p.line(
-                vec![
-                    pos2(c.x - s * 0.68, c.y + s * 0.35),
-                    pos2(c.x - s * 0.68, c.y + s * 0.68),
-                    pos2(c.x + s * 0.68, c.y + s * 0.68),
-                    pos2(c.x + s * 0.68, c.y + s * 0.35),
-                ],
-                st,
-            );
-        }
-        StudioIcon::Replace => {
-            let rt = pos2(c.x + s * 0.66, c.y - s * 0.30);
-            p.line_segment([pos2(c.x - s * 0.64, c.y - s * 0.30), rt], st);
-            paint_arrow_wings(p, rt, 0.0, s * 0.38, 42.0, st);
-            let lt = pos2(c.x - s * 0.66, c.y + s * 0.30);
-            p.line_segment([pos2(c.x + s * 0.64, c.y + s * 0.30), lt], st);
-            paint_arrow_wings(p, lt, 180.0, s * 0.38, 42.0, st);
-        }
-        StudioIcon::SpriteGrid => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.48, s * 1.48)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x, c.y - s * 0.74), pos2(c.x, c.y + s * 0.74)], st);
-            p.line_segment([pos2(c.x - s * 0.74, c.y), pos2(c.x + s * 0.74, c.y)], st);
-        }
-        StudioIcon::ContactSheet => {
-            p.rect_stroke(
-                Rect::from_center_size(c, vec2(s * 1.62, s * 1.28)),
-                CornerRadius::same(2),
-                st,
-                StrokeKind::Middle,
-            );
-            p.line_segment([pos2(c.x - s * 0.27, c.y - s * 0.64), pos2(c.x - s * 0.27, c.y + s * 0.64)], st);
-            p.line_segment([pos2(c.x + s * 0.27, c.y - s * 0.64), pos2(c.x + s * 0.27, c.y + s * 0.64)], st);
-            p.line_segment([pos2(c.x - s * 0.81, c.y), pos2(c.x + s * 0.81, c.y)], st);
-        }
-        StudioIcon::ExpandHeight => {
-            p.line_segment([pos2(c.x - s * 0.62, c.y - s * 0.76), pos2(c.x + s * 0.62, c.y - s * 0.76)], st);
-            p.line_segment([pos2(c.x - s * 0.62, c.y + s * 0.76), pos2(c.x + s * 0.62, c.y + s * 0.76)], st);
-            let top = pos2(c.x, c.y - s * 0.50);
-            let bot = pos2(c.x, c.y + s * 0.50);
-            p.line_segment([top, bot], st);
-            paint_arrow_wings(p, top, -90.0, s * 0.34, 42.0, st);
-            paint_arrow_wings(p, bot, 90.0, s * 0.34, 42.0, st);
-        }
-        StudioIcon::FitWidth => {
-            p.line(
-                vec![pos2(c.x - s * 0.42, c.y - s * 0.68), pos2(c.x - s * 0.74, c.y - s * 0.68), pos2(c.x - s * 0.74, c.y + s * 0.68), pos2(c.x - s * 0.42, c.y + s * 0.68)],
-                st,
-            );
-            p.line(
-                vec![pos2(c.x + s * 0.42, c.y - s * 0.68), pos2(c.x + s * 0.74, c.y - s * 0.68), pos2(c.x + s * 0.74, c.y + s * 0.68), pos2(c.x + s * 0.42, c.y + s * 0.68)],
-                st,
-            );
-            let lt = pos2(c.x - s * 0.46, c.y);
-            let rt = pos2(c.x + s * 0.46, c.y);
-            p.line_segment([lt, rt], st);
-            paint_arrow_wings(p, lt, 180.0, s * 0.30, 42.0, st);
-            paint_arrow_wings(p, rt, 0.0, s * 0.30, 42.0, st);
-        }
-        StudioIcon::CropBound => {
-            let r = s * 0.72;
-            let k = s * 0.34;
-            p.line(vec![pos2(c.x - r, c.y - r + k), pos2(c.x - r, c.y - r), pos2(c.x - r + k, c.y - r)], st);
-            p.line(vec![pos2(c.x + r - k, c.y - r), pos2(c.x + r, c.y - r), pos2(c.x + r, c.y - r + k)], st);
-            p.line(vec![pos2(c.x - r, c.y + r - k), pos2(c.x - r, c.y + r), pos2(c.x - r + k, c.y + r)], st);
-            p.line(vec![pos2(c.x + r - k, c.y + r), pos2(c.x + r, c.y + r), pos2(c.x + r, c.y + r - k)], st);
-            p.circle_filled(c, (sw * 0.85).max(1.2), color);
-        }
-        StudioIcon::Settings => {
-            paint_arc(p, c, s * 0.28, 0.0, 360.0, 16, st);
-            paint_arc(p, c, s * 0.56, 0.0, 360.0, 20, st);
-            for i in 0..6 {
-                let rad = (i as f32 * 60.0).to_radians();
-                p.line_segment(
-                    [
-                        pos2(c.x + s * 0.56 * rad.cos(), c.y + s * 0.56 * rad.sin()),
-                        pos2(c.x + s * 0.82 * rad.cos(), c.y + s * 0.82 * rad.sin()),
-                    ],
-                    st,
-                );
-            }
-        }
-        StudioIcon::Refresh => {
-            let r = s * 0.66;
-            let tip = paint_arc(p, c, r, 35.0, 285.0, 20, st);
-            paint_arrow_wings(p, tip, 50.0, s * 0.42, 42.0, st);
-        }
-        StudioIcon::Key => {
-            let bow = pos2(c.x - s * 0.34, c.y);
-            paint_arc(p, bow, s * 0.38, 0.0, 360.0, 18, st);
-            p.circle_filled(pos2(bow.x - s * 0.08, bow.y), (sw * 0.75).max(1.0), color);
-            p.line_segment([pos2(bow.x + s * 0.38, c.y), pos2(c.x + s * 0.76, c.y)], st);
-            p.line_segment([pos2(c.x + s * 0.42, c.y), pos2(c.x + s * 0.42, c.y + s * 0.34)], st);
-            p.line_segment([pos2(c.x + s * 0.70, c.y), pos2(c.x + s * 0.70, c.y + s * 0.26)], st);
-        }
-        StudioIcon::Info => {
-            paint_arc(p, c, s * 0.75, 0.0, 360.0, 22, st);
-            p.circle_filled(pos2(c.x, c.y - s * 0.34), (sw * 0.85).max(1.2), color);
-            p.line_segment([pos2(c.x, c.y - s * 0.06), pos2(c.x, c.y + s * 0.44)], st);
-        }
-    }
+    let glyph = lucide_glyph(icon);
+    let optical_sz = (size * 1.06).max(9.0);
+    p.text(
+        pos2(center.x.round(), (center.y + 0.25).round()),
+        Align2::CENTER_CENTER,
+        glyph,
+        theme::font_icon(optical_sz),
+        color,
+    );
 }
 
 fn variant_palette(
@@ -1197,33 +835,33 @@ fn variant_palette(
             BEVEL_TOP,
         ),
         ButtonVariant::Primary => (
-            ACCENT_SOLID,
-            lerp_color(ACCENT_SOLID, ACCENT, 0.42),
-            lerp_color(ACCENT_SOLID, BG_CANVAS, 0.22),
-            ACCENT.gamma_multiply(0.85),
+            ACCENT,
             ACCENT_HOVER,
-            Color32::WHITE,
-            Color32::WHITE,
+            ACCENT_SOLID,
+            ACCENT_HOVER.gamma_multiply(0.85),
+            ACCENT_TEXT,
+            ON_ACCENT,
+            ON_ACCENT,
             BEVEL_PRIMARY_TOP,
         ),
         ButtonVariant::Active => (
             ACCENT_TINT,
-            lerp_color(ACCENT_TINT, BG_HOVER, 0.38),
+            lerp_color(ACCENT_TINT, BG_HOVER, 0.35),
             ACCENT_TINT,
-            ACCENT.gamma_multiply(0.85),
+            ACCENT.gamma_multiply(0.65),
             ACCENT_HOVER,
             ACCENT_TEXT,
-            Color32::WHITE,
+            TEXT_PRIMARY,
             BEVEL_TOP,
         ),
         ButtonVariant::AccentSubtle => (
-            lerp_color(BG_BTN_ALT, ACCENT_TINT, 0.65),
-            lerp_color(ACCENT_TINT, ACCENT_SOLID, 0.30),
+            lerp_color(BG_PANEL_SUB, ACCENT_TINT, 0.65),
+            lerp_color(ACCENT_TINT, ACCENT_SOLID, 0.28),
             ACCENT_TINT,
-            lerp_color(BORDER, ACCENT, 0.45),
+            lerp_color(BORDER, ACCENT, 0.40),
             ACCENT,
             ACCENT_TEXT,
-            Color32::WHITE,
+            TEXT_PRIMARY,
             BEVEL_TOP,
         ),
         ButtonVariant::Ghost => (
@@ -1231,7 +869,7 @@ fn variant_palette(
             BG_HOVER,
             BG_ACTIVE,
             Color32::TRANSPARENT,
-            BORDER,
+            BORDER.gamma_multiply(0.85),
             TEXT_SECONDARY,
             TEXT_PRIMARY,
             lerp_color(Color32::TRANSPARENT, BEVEL_TOP, hover_t),
@@ -1240,7 +878,7 @@ fn variant_palette(
             DANGER_DARK,
             DANGER_HOVER,
             lerp_color(DANGER_DARK, DANGER_HOVER, 0.45),
-            DANGER.gamma_multiply(0.50),
+            DANGER.gamma_multiply(0.45),
             DANGER,
             DANGER,
             Color32::WHITE,
@@ -1268,12 +906,17 @@ fn studio_btn_impl(
     icon_sz: f32,
     gap: f32,
 ) -> Response {
+    let font_id = if matches!(variant, ButtonVariant::Primary) {
+        theme::font_bold(font_size)
+    } else {
+        FontId::proportional(font_size)
+    };
     let galley = if label.is_empty() {
         None
     } else {
         Some(ui.painter().layout_no_wrap(
             label.to_string(),
-            FontId::proportional(font_size),
+            font_id,
             TEXT_PRIMARY,
         ))
     };
@@ -1295,22 +938,15 @@ fn studio_btn_impl(
 
     let hover_t = ui
         .ctx()
-        .animate_bool_with_time(resp.id.with("hov"), hovered, 0.12);
+        .animate_bool_with_time(resp.id.with("hov"), hovered, 0.14);
     let press_t = ui
         .ctx()
-        .animate_bool_with_time(resp.id.with("prs"), pressed, 0.12);
+        .animate_bool_with_time(resp.id.with("prs"), pressed, 0.10);
     let y_off = press_t * 0.5;
     let (eff_bg, eff_bd, eff_fg, eff_bevel) = variant_palette(variant, enabled, hover_t, press_t);
 
-    let radius = CornerRadius::same(5);
     let p = ui.painter();
-    if eff_bg != Color32::TRANSPARENT {
-        p.rect_filled(rect, radius, eff_bg);
-    }
-    if eff_bd != Color32::TRANSPARENT {
-        p.rect_stroke(rect, radius, Stroke::new(1.0, eff_bd), StrokeKind::Inside);
-    }
-    paint_bevel_top(p, rect, 4.0, eff_bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, eff_bevel, 4.5, press_t);
 
     let cy = rect.center().y + y_off;
     let mut x = rect.center().x - inner_w * 0.5;
@@ -1319,7 +955,7 @@ fn studio_btn_impl(
         x += icon_sz + gap;
     }
     if let Some(g) = galley {
-        p.galley(pos2(x, cy - g.size().y * 0.5), g, eff_fg);
+        p.galley_with_override_text_color(pos2(x, cy - g.size().y * 0.5), g, eff_fg);
     }
 
     resp
@@ -1333,7 +969,7 @@ pub fn studio_btn(
     variant: ButtonVariant,
     enabled: bool,
 ) -> Response {
-    studio_btn_impl(ui, icon, label, variant, enabled, 25.0, 11.0, 7.5, 12.5, 4.5)
+    studio_btn_impl(ui, icon, label, variant, enabled, 27.0, 11.5, 9.5, 13.5, 6.0)
 }
 
 #[allow(dead_code)]
@@ -1344,7 +980,7 @@ pub fn studio_compact_btn(
     variant: ButtonVariant,
     enabled: bool,
 ) -> Response {
-    studio_btn_impl(ui, icon, label, variant, enabled, 22.0, 10.5, 6.5, 11.5, 4.0)
+    studio_btn_impl(ui, icon, label, variant, enabled, 23.0, 10.8, 7.5, 12.0, 5.0)
 }
 
 #[allow(dead_code)]
@@ -1382,16 +1018,9 @@ pub fn studio_icon_btn(
     };
     let (eff_bg, eff_bd, eff_fg, eff_bevel) = variant_palette(variant, enabled, hover_t, press_t);
 
-    let r_px = if size <= 22.0 { 4 } else { 5 };
-    let radius = CornerRadius::same(r_px);
+    let r_px = if size <= 22.0 { 4.0 } else { 4.5 };
     let p = ui.painter();
-    if eff_bg != Color32::TRANSPARENT {
-        p.rect_filled(rect, radius, eff_bg);
-    }
-    if eff_bd != Color32::TRANSPARENT {
-        p.rect_stroke(rect, radius, Stroke::new(1.0, eff_bd), StrokeKind::Inside);
-    }
-    paint_bevel_top(p, rect, 3.5, eff_bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, eff_bevel, r_px, press_t);
 
     let icon_sz = (size * 0.54).clamp(11.0, 15.5);
     paint_icon(
@@ -1417,16 +1046,16 @@ pub fn studio_status_chip(
     dot_color: Option<Color32>,
     enabled: bool,
 ) -> Response {
-    let font_id = FontId::proportional(10.8);
+    let font_id = FontId::proportional(11.0);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font_id, TEXT_PRIMARY);
-    let pad_x = 7.5;
-    let icon_sz = 12.0;
-    let gap = 4.5;
-    let dot_extra = if dot_color.is_some() { 5.5 + 5.0 } else { 0.0 };
+    let pad_x = 8.5;
+    let icon_sz = 13.0;
+    let gap = 5.5;
+    let dot_extra = if dot_color.is_some() { 6.0 + 5.0 } else { 0.0 };
     let w = pad_x * 2.0 + icon_sz + gap + galley.size().x + dot_extra;
-    let h = 25.0;
+    let h = 27.0;
 
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), sense);
@@ -1467,11 +1096,8 @@ pub fn studio_status_chip(
         )
     };
 
-    let radius = CornerRadius::same(5);
     let p = ui.painter();
-    p.rect_filled(rect, radius, eff_bg);
-    p.rect_stroke(rect, radius, Stroke::new(1.0, eff_bd), StrokeKind::Inside);
-    paint_bevel_top(p, rect, 4.0, bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, bevel, 4.5, press_t);
 
     let cy = rect.center().y + y_off;
     let mut x = rect.left() + pad_x;
@@ -1479,7 +1105,7 @@ pub fn studio_status_chip(
     x += icon_sz + gap;
     let tw = galley.size().x;
     let th = galley.size().y;
-    p.galley(pos2(x, cy - th * 0.5), galley, text_fg);
+    p.galley_with_override_text_color(pos2(x, cy - th * 0.5), galley, text_fg);
     x += tw;
 
     if let Some(dot) = dot_color {
@@ -1502,17 +1128,17 @@ pub fn studio_menu_btn<R>(
     enabled: bool,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Response {
-    let font_id = FontId::proportional(11.0);
+    let font_id = FontId::proportional(11.5);
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font_id, TEXT_PRIMARY);
-    let pad_x = 7.5;
-    let icon_sz = 12.5;
-    let gap = 4.5;
-    let chev_gap = 4.0;
-    let chev_sz = 9.5;
+    let pad_x = 9.0;
+    let icon_sz = 13.5;
+    let gap = 5.5;
+    let chev_gap = 4.5;
+    let chev_sz = 10.5;
     let w = pad_x * 2.0 + icon_sz + gap + galley.size().x + chev_gap + chev_sz;
-    let h = 25.0;
+    let h = 27.0;
 
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), sense);
@@ -1536,7 +1162,7 @@ pub fn studio_menu_btn<R>(
     let variant = if is_open {
         ButtonVariant::Active
     } else {
-        ButtonVariant::Secondary
+        ButtonVariant::Ghost
     };
     let (eff_bg, eff_bd, eff_fg, eff_bevel) = variant_palette(variant, enabled, hover_t, press_t);
     let chev_fg = if is_open {
@@ -1547,11 +1173,8 @@ pub fn studio_menu_btn<R>(
         lerp_color(TEXT_MUTED, TEXT_PRIMARY, hover_t)
     };
 
-    let radius = CornerRadius::same(5);
     let p = ui.painter();
-    p.rect_filled(rect, radius, eff_bg);
-    p.rect_stroke(rect, radius, Stroke::new(1.0, eff_bd), StrokeKind::Inside);
-    paint_bevel_top(p, rect, 4.0, eff_bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, eff_bevel, 4.5, press_t);
 
     let cy = rect.center().y + y_off;
     let mut x = rect.left() + pad_x;
@@ -1559,7 +1182,7 @@ pub fn studio_menu_btn<R>(
     x += icon_sz + gap;
     let tw = galley.size().x;
     let th = galley.size().y;
-    p.galley(pos2(x, cy - th * 0.5), galley, eff_fg);
+    p.galley_with_override_text_color(pos2(x, cy - th * 0.5), galley, eff_fg);
     x += tw + chev_gap;
     paint_icon(
         p,
@@ -1583,12 +1206,13 @@ pub fn studio_menu_btn<R>(
 
 #[allow(dead_code)]
 pub fn toolbar_divider(ui: &mut Ui, height: f32) {
-    let h = height.max(10.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(3.0, h), Sense::hover());
-    let cx = rect.center().x;
+    let h = height.max(12.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(9.0, h), Sense::hover());
+    let cx = rect.center().x.round();
+    let hl = emblems::hairline(ui.ctx());
     ui.painter().line_segment(
-        [pos2(cx, rect.top()), pos2(cx, rect.bottom())],
-        Stroke::new(1.0, BORDER_LIGHT.gamma_multiply(0.65)),
+        [pos2(cx, rect.top() + 1.0), pos2(cx, rect.bottom() - 1.0)],
+        Stroke::new(hl.max(0.75), BORDER_LIGHT.gamma_multiply(0.55)),
     );
 }
 
@@ -1665,16 +1289,7 @@ pub fn icon_chip_btn(
     };
 
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(5), eff_bg);
-    if eff_bd != Color32::TRANSPARENT {
-        p.rect_stroke(
-            rect,
-            CornerRadius::same(5),
-            Stroke::new(1.0, eff_bd),
-            StrokeKind::Inside,
-        );
-    }
-    paint_bevel_top(p, rect, 4.0, bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, bevel, 4.5, press_t);
 
     let cy = rect.center().y + y_off;
     let icon_center = pos2(rect.left() + pad_x + icon_sz * 0.5, cy);
@@ -1720,19 +1335,8 @@ pub fn icon_only_btn(
 
     let p = ui.painter();
     if hover_t > 0.001 {
-        p.rect_filled(rect, CornerRadius::same(4), eff_bg);
-        p.rect_stroke(
-            rect,
-            CornerRadius::same(4),
-            Stroke::new(1.0, eff_bd),
-            StrokeKind::Inside,
-        );
-        paint_bevel_top(
-            p,
-            rect,
-            3.5,
-            lerp_color(Color32::TRANSPARENT, BEVEL_TOP, hover_t * (1.0 - press_t)),
-        );
+        let bevel = lerp_color(Color32::TRANSPARENT, BEVEL_TOP, hover_t * (1.0 - press_t));
+        paint_button_surface(p, rect, eff_bg, eff_bd, bevel, 4.0, press_t);
     }
     paint_icon(
         p,
@@ -1820,68 +1424,102 @@ pub enum SidebarClick {
     OpenAbout,
 }
 
-pub fn draw_sidebar(ui: &mut Ui, active: ActiveModule) -> SidebarClick {
+pub fn draw_sidebar(
+    ui: &mut Ui,
+    active: ActiveModule,
+    led: LicenseLedState,
+    dev_unlocked: bool,
+) -> SidebarClick {
     let mut action = SidebarClick::None;
     let panel_rect = ui.max_rect();
-    ui.painter()
-        .rect_filled(panel_rect, CornerRadius::ZERO, BG_SIDEBAR);
+    let hl = emblems::hairline(ui.ctx());
+    emblems::paint_vertical_gradient(ui.painter(), panel_rect, BG_SIDEBAR_TOP, BG_SIDEBAR_BOT);
     ui.painter().line_segment(
         [
-            pos2(panel_rect.right() - 0.5, panel_rect.top()),
-            pos2(panel_rect.right() - 0.5, panel_rect.bottom()),
+            pos2(panel_rect.right() - hl * 0.5, panel_rect.top()),
+            pos2(panel_rect.right() - hl * 0.5, panel_rect.bottom()),
         ],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl.max(0.75), BORDER),
     );
 
+    let (lic_dot, lic_tip) = if dev_unlocked {
+        (ACCENT, "License — Developer Access Active")
+    } else {
+        match led {
+            LicenseLedState::Granted => (SUCCESS, "License — Granted"),
+            LicenseLedState::Cached => (AMBER, "License — Offline Grace"),
+            LicenseLedState::Checking => (AMBER, "License — Verifying..."),
+            LicenseLedState::Expired => (DANGER, "License — Expired"),
+            LicenseLedState::Unlicensed => (DANGER, "License — Unlicensed"),
+        }
+    };
+
     ui.vertical_centered(|ui| {
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         if sidebar_icon_btn(
             ui,
             SidebarIconKind::Docs,
             "Docs",
+            "Docs — RF Online & Studio Reference",
             active == ActiveModule::Docs,
+            None,
         )
         .clicked()
         {
             action = SidebarClick::Switch(ActiveModule::Docs);
         }
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         if sidebar_icon_btn(
             ui,
             SidebarIconKind::Parser,
-            "ParserStudio",
+            "Parser",
+            "ParserStudio — EDF / DAT Workbench",
             active == ActiveModule::ParserStudio,
+            None,
         )
         .clicked()
         {
             action = SidebarClick::Switch(ActiveModule::ParserStudio);
         }
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         if sidebar_icon_btn(
             ui,
             SidebarIconKind::Sprite,
-            "SpriteStudio",
+            "Sprite",
+            "SpriteStudio — SPR / DDS / 3D Stage",
             active == ActiveModule::SpriteStudio,
+            None,
         )
         .clicked()
         {
             action = SidebarClick::Switch(ActiveModule::SpriteStudio);
         }
 
-        let bottom_reserve = 104.0;
+        let bottom_reserve = 112.0;
         let rem = (ui.available_height() - bottom_reserve).max(0.0);
         ui.add_space(rem);
 
-        let (sep_rect, _) = ui.allocate_exact_size(vec2(24.0, 1.0), Sense::hover());
+        let (sep_rect, _) = ui.allocate_exact_size(vec2(32.0, 1.0), Sense::hover());
         ui.painter()
             .rect_filled(sep_rect, CornerRadius::ZERO, BORDER);
-        ui.add_space(6.0);
+        ui.add_space(8.0);
 
-        if sidebar_icon_btn(ui, SidebarIconKind::License, "License", false).clicked() {
+        if sidebar_icon_btn(
+            ui,
+            SidebarIconKind::License,
+            "",
+            lic_tip,
+            false,
+            Some(lic_dot),
+        )
+        .clicked()
+        {
             action = SidebarClick::OpenLicense;
         }
         ui.add_space(4.0);
-        if sidebar_icon_btn(ui, SidebarIconKind::About, "About", false).clicked() {
+        if sidebar_icon_btn(ui, SidebarIconKind::About, "", "About Synaptix Studio", false, None)
+            .clicked()
+        {
             action = SidebarClick::OpenAbout;
         }
     });
@@ -1898,125 +1536,219 @@ enum SidebarIconKind {
     About,
 }
 
-fn sidebar_icon_btn(ui: &mut Ui, kind: SidebarIconKind, tooltip: &str, active: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(50.0, 44.0), Sense::click());
+fn sidebar_icon_btn(
+    ui: &mut Ui,
+    kind: SidebarIconKind,
+    micro_label: &str,
+    tooltip: &str,
+    active: bool,
+    status_pip: Option<Color32>,
+) -> Response {
+    let is_module = !micro_label.is_empty();
+    let tile_h = if is_module { 50.0 } else { 38.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(62.0, tile_h), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let btn_rect = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top() + 5.0), vec2(34.0, 34.0));
+    let btn_rect = if is_module {
+        Rect::from_center_size(rect.center(), vec2(48.0, 46.0))
+    } else {
+        Rect::from_center_size(rect.center(), vec2(38.0, 34.0))
+    };
+    let active_t = ui
+        .ctx()
+        .animate_bool_with_time(resp.id.with("act"), active, 0.16);
     let hover_t = ui
         .ctx()
-        .animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+        .animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.14);
     let press_t = ui.ctx().animate_bool_with_time(
         resp.id.with("prs"),
         resp.is_pointer_button_down_on(),
-        0.12,
+        0.10,
     );
     let y_off = press_t * 0.5;
 
     let p = ui.painter();
-    if active {
-        p.rect_filled(btn_rect, CornerRadius::same(7), ACCENT_TINT);
-        p.rect_stroke(
-            btn_rect,
-            CornerRadius::same(7),
-            Stroke::new(1.0, ACCENT.gamma_multiply(0.55)),
-            StrokeKind::Inside,
+    let vis_t = active_t.max(hover_t);
+    if vis_t > 0.001 {
+        let base_bg = lerp_color(
+            lerp_color(Color32::TRANSPARENT, BG_HOVER.gamma_multiply(0.75), hover_t),
+            ACCENT_TINT,
+            active_t,
         );
-        paint_bevel_top(p, btn_rect, 4.5, BEVEL_TOP);
-        let pill = Rect::from_min_size(pos2(rect.left(), rect.top() + 13.0), vec2(2.5, 18.0));
-        p.rect_filled(pill, CornerRadius::same(1), ACCENT);
-    } else if hover_t > 0.001 {
-        let bg = lerp_color(Color32::TRANSPARENT, BG_HOVER, hover_t);
-        let bd = lerp_color(Color32::TRANSPARENT, BORDER, hover_t);
-        p.rect_filled(btn_rect, CornerRadius::same(7), bg);
-        p.rect_stroke(
-            btn_rect,
-            CornerRadius::same(7),
-            Stroke::new(1.0, bd),
-            StrokeKind::Inside,
+        let base_bd = lerp_color(
+            lerp_color(Color32::TRANSPARENT, BORDER_LIGHT.gamma_multiply(0.70), hover_t),
+            ACCENT.gamma_multiply(0.50),
+            active_t,
         );
-        paint_bevel_top(
-            p,
-            btn_rect,
-            4.5,
-            lerp_color(Color32::TRANSPARENT, BEVEL_TOP, hover_t),
-        );
+        let bevel = lerp_color(Color32::TRANSPARENT, BEVEL_TOP, vis_t * (1.0 - press_t));
+        paint_button_surface(p, btn_rect, base_bg, base_bd, bevel, 6.0, press_t);
     }
 
-    let color = if active {
-        ACCENT_TEXT
+    // Crisp 2.5px surgical teal left active rail indicator
+    if active_t > 0.01 {
+        let rail_h = 24.0 * active_t;
+        let rail_y = rect.center().y - rail_h * 0.5;
+        let rail = Rect::from_min_size(pos2(rect.left(), rail_y), vec2(2.5, rail_h));
+        p.rect_filled(rail, CornerRadius::same(1), ACCENT.gamma_multiply(active_t));
+    }
+
+    let rest_col = lerp_color(TEXT_MUTED, TEXT_PRIMARY, hover_t);
+    let color = lerp_color(rest_col, ACCENT_TEXT, active_t);
+    let icon_cy = if is_module {
+        btn_rect.top() + 17.5 + y_off
     } else {
-        lerp_color(TEXT_DIM, TEXT_PRIMARY, hover_t)
+        btn_rect.center().y + y_off
     };
-    let c = pos2(btn_rect.center().x, btn_rect.center().y + y_off);
-    let stroke = Stroke::new(1.45, color);
+    let c = pos2(btn_rect.center().x, icon_cy);
+    let duotone_fill = lerp_color(
+        color.gamma_multiply(0.10),
+        ACCENT.gamma_multiply(0.26),
+        active_t,
+    );
+    let stroke = Stroke::new(1.5, color);
 
     match kind {
-        SidebarIconKind::Parser => {
-            // Precision structured data table with schema header & key column
-            let outer = Rect::from_center_size(c, vec2(16.5, 15.5));
-            p.rect_stroke(outer, CornerRadius::same(2), stroke, StrokeKind::Middle);
-            let hy = outer.top() + 4.4;
-            p.line_segment([pos2(outer.left(), hy), pos2(outer.right(), hy)], stroke);
-            let kx = outer.left() + 5.2;
-            p.line_segment([pos2(kx, hy), pos2(kx, outer.bottom())], stroke);
-            for ry in [hy + 3.6, hy + 7.2] {
+        SidebarIconKind::Docs => {
+            // Custom 2-layer duotone studio manual / blueprint icon
+            let page = Rect::from_center_size(c, vec2(15.0, 17.5));
+            p.rect_filled(page, CornerRadius::same(2), duotone_fill);
+            p.rect_stroke(page, CornerRadius::same(2), stroke, StrokeKind::Middle);
+            let spine_x = page.left() + 3.6;
+            p.line_segment(
+                [pos2(spine_x, page.top() + 0.5), pos2(spine_x, page.bottom() - 0.5)],
+                Stroke::new(1.2, color.gamma_multiply(0.75)),
+            );
+            for (i, ry) in [page.top() + 5.2, page.top() + 9.0, page.top() + 12.6]
+                .into_iter()
+                .enumerate()
+            {
+                let rx1 = if i == 2 {
+                    page.right() - 4.2
+                } else {
+                    page.right() - 2.6
+                };
                 p.line_segment(
-                    [pos2(kx + 2.4, ry), pos2(outer.right() - 2.4, ry)],
-                    Stroke::new(1.3, color.gamma_multiply(0.85)),
+                    [pos2(spine_x + 2.4, ry), pos2(rx1, ry)],
+                    Stroke::new(1.3, color.gamma_multiply(0.9)),
                 );
             }
-            p.circle_filled(pos2(outer.left() + 2.6, outer.top() + 2.2), 1.1, color);
+        }
+        SidebarIconKind::Parser => {
+            // Custom 2-layer duotone structured binary database table icon
+            let outer = Rect::from_center_size(c, vec2(17.5, 16.0));
+            let hy = outer.top() + 5.0;
+            let header_rect =
+                Rect::from_min_max(outer.min, pos2(outer.right(), hy));
+            p.rect_filled(header_rect, CornerRadius::same(2), duotone_fill);
+            p.rect_stroke(outer, CornerRadius::same(2), stroke, StrokeKind::Middle);
+            p.line_segment([pos2(outer.left(), hy), pos2(outer.right(), hy)], stroke);
+            let kx = outer.left() + 5.6;
+            p.line_segment(
+                [pos2(kx, hy), pos2(kx, outer.bottom())],
+                Stroke::new(1.25, color.gamma_multiply(0.8)),
+            );
+            for ry in [hy + 3.8, hy + 7.6] {
+                p.line_segment(
+                    [pos2(kx + 2.5, ry), pos2(outer.right() - 2.5, ry)],
+                    Stroke::new(1.3, color.gamma_multiply(0.9)),
+                );
+            }
+            p.circle_filled(pos2(outer.left() + 2.8, outer.top() + 2.5), 1.15, color);
         }
         SidebarIconKind::Sprite => {
-            // Precision atlas frame with 2x2 grid & outer corner reticle ticks
-            let inner = Rect::from_center_size(c, vec2(13.0, 13.0));
+            // Custom 2-layer duotone 2x2 atlas + optical corner reticle icon
+            let inner = Rect::from_center_size(c, vec2(13.5, 13.5));
+            p.rect_filled(
+                Rect::from_min_max(
+                    pos2(inner.left() + 1.2, inner.top() + 1.2),
+                    pos2(c.x - 0.6, c.y - 0.6),
+                ),
+                CornerRadius::ZERO,
+                lerp_color(color.gamma_multiply(0.24), ACCENT.gamma_multiply(0.55), active_t),
+            );
+            p.rect_filled(
+                Rect::from_min_max(
+                    pos2(c.x + 0.6, c.y + 0.6),
+                    pos2(inner.right() - 1.2, inner.bottom() - 1.2),
+                ),
+                CornerRadius::ZERO,
+                duotone_fill,
+            );
             p.rect_stroke(inner, CornerRadius::same(2), stroke, StrokeKind::Middle);
             p.line_segment([pos2(c.x, inner.top()), pos2(c.x, inner.bottom())], stroke);
             p.line_segment([pos2(inner.left(), c.y), pos2(inner.right(), c.y)], stroke);
-            p.rect_filled(
-                Rect::from_min_max(
-                    pos2(inner.left() + 1.6, inner.top() + 1.6),
-                    pos2(c.x - 1.2, c.y - 1.2),
-                ),
-                CornerRadius::ZERO,
-                color.gamma_multiply(0.35),
-            );
-            let r = 8.8;
-            let k = 2.6;
-            let ret_st = Stroke::new(1.25, color.gamma_multiply(0.85));
+            let r = 9.4;
+            let k = 2.8;
+            let ret_st = Stroke::new(1.25, color.gamma_multiply(0.8));
             p.line(vec![pos2(c.x - r, c.y - r + k), pos2(c.x - r, c.y - r), pos2(c.x - r + k, c.y - r)], ret_st);
             p.line(vec![pos2(c.x + r - k, c.y - r), pos2(c.x + r, c.y - r), pos2(c.x + r, c.y - r + k)], ret_st);
             p.line(vec![pos2(c.x - r, c.y + r - k), pos2(c.x - r, c.y + r), pos2(c.x - r + k, c.y + r)], ret_st);
             p.line(vec![pos2(c.x + r - k, c.y + r), pos2(c.x + r, c.y + r), pos2(c.x + r, c.y + r - k)], ret_st);
         }
-        SidebarIconKind::Docs => {
-            paint_icon(p, c, 17.5, StudioIcon::FileCode, color);
-        }
         SidebarIconKind::License => {
-            paint_icon(p, c, 17.5, StudioIcon::Key, color);
+            paint_icon(p, c, 16.5, StudioIcon::Key, color);
         }
         SidebarIconKind::About => {
-            paint_icon(p, c, 17.5, StudioIcon::Info, color);
+            paint_icon(p, c, 16.5, StudioIcon::Info, color);
         }
+    }
+
+    if is_module {
+        let lbl_font = if active {
+            theme::font_bold(9.5)
+        } else {
+            FontId::proportional(9.5)
+        };
+        let lbl_col = lerp_color(
+            lerp_color(TEXT_MUTED, TEXT_SECONDARY, hover_t),
+            ACCENT_TEXT,
+            active_t,
+        );
+        p.text(
+            pos2(btn_rect.center().x, btn_rect.bottom() - 8.5 + y_off),
+            Align2::CENTER_CENTER,
+            micro_label,
+            lbl_font,
+            lbl_col,
+        );
+    }
+
+    if let Some(pip_col) = status_pip {
+        let pip_pos = pos2(btn_rect.right() - 6.0, btn_rect.bottom() - 6.0);
+        p.circle_filled(pip_pos, 3.8, BG_SIDEBAR_BOT);
+        p.circle_filled(pip_pos, 2.5, pip_col);
     }
 
     resp.on_hover_text(tooltip)
 }
 
-pub fn draw_status_bar(ui: &mut Ui, led: LicenseLedState, status_msg: &str) {
+pub fn draw_status_bar(
+    ui: &mut Ui,
+    led: LicenseLedState,
+    status_msg: &str,
+    ui_scale: f32,
+) -> Option<f32> {
+    let mut new_scale = None;
     let rect = ui.max_rect();
+    let hl = emblems::hairline(ui.ctx());
     let is_maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
     {
         let p = ui.painter();
-        p.rect_filled(rect, CornerRadius::ZERO, BG_FOOTER);
+        emblems::paint_vertical_gradient(p, rect, BG_FOOTER_TOP, BG_FOOTER_BOT);
         p.line_segment(
             [
-                pos2(rect.left(), rect.top() + 0.5),
-                pos2(rect.right(), rect.top() + 0.5),
+                pos2(rect.left(), rect.top() + hl * 0.5),
+                pos2(rect.right(), rect.top() + hl * 0.5),
             ],
-            Stroke::new(1.0, BORDER),
+            Stroke::new(hl.max(0.75), BORDER),
+        );
+        p.line_segment(
+            [
+                pos2(rect.left(), rect.top() + 1.5),
+                pos2(rect.right(), rect.top() + 1.5),
+            ],
+            Stroke::new(hl, BEVEL_TOP),
         );
     }
 
@@ -2031,38 +1763,33 @@ pub fn draw_status_bar(ui: &mut Ui, led: LicenseLedState, status_msg: &str) {
     let cy = rect.center().y;
     let badge_galley = ui.painter().layout_no_wrap(
         badge_text.to_string(),
-        FontId::proportional(9.5),
+        theme::font_mono_bold(9.5),
         badge_col,
     );
-    let pill_w = 10.0 + 6.0 + 6.0 + badge_galley.size().x + 9.0;
+    let is_checking = matches!(led, LicenseLedState::Checking);
+    let lead_w = if is_checking { 23.0 } else { 20.0 };
+    let pill_w = lead_w + badge_galley.size().x + 9.0;
     let pill_rect = Rect::from_min_size(pos2(rect.left() + 10.0, cy - 9.5), vec2(pill_w, 19.0));
-    ui.painter()
-        .rect_filled(pill_rect, CornerRadius::same(5), BG_PANEL_SUB);
-    ui.painter().rect_stroke(
+    emblems::paint_metallic_panel(
+        ui.painter(),
         pill_rect,
-        CornerRadius::same(5),
-        Stroke::new(1.0, badge_col.gamma_multiply(0.38)),
-        StrokeKind::Inside,
+        BG_MAIN,
+        BG_PANEL_SUB,
+        badge_col.gamma_multiply(0.38),
+        BEVEL_TOP,
+        4.0,
     );
-    paint_bevel_top(ui.painter(), pill_rect, 4.0, BEVEL_TOP);
 
     let dot_pos = pos2(pill_rect.left() + 11.0, cy);
-    ui.painter()
-        .circle_filled(dot_pos, 4.5, badge_col.gamma_multiply(0.22));
-    ui.painter().circle_filled(dot_pos, 2.6, badge_col);
+    if is_checking {
+        emblems::paint_ether_crest(ui, dot_pos, 5.8, badge_col, true, true);
+    } else {
+        ui.painter().circle_filled(dot_pos, 2.6, badge_col);
+    }
     ui.painter().galley(
-        pos2(pill_rect.left() + 20.0, cy - badge_galley.size().y * 0.5),
+        pos2(pill_rect.left() + lead_w, cy - badge_galley.size().y * 0.5),
         badge_galley,
         badge_col,
-    );
-
-    let clean_status = theme::pretty_path(status_msg);
-    ui.painter().text(
-        pos2(pill_rect.right() + 10.0, cy),
-        Align2::LEFT_CENTER,
-        &clean_status,
-        FontId::proportional(10.5),
-        TEXT_SECONDARY,
     );
 
     // Bottom-right window resize grip (18px)
@@ -2094,7 +1821,7 @@ pub fn draw_status_bar(ui: &mut Ui, led: LicenseLedState, status_msg: &str) {
     for d in [3.0, 6.5, 10.0] {
         ui.painter().line_segment(
             [pos2(gx - d, gy), pos2(gx, gy - d)],
-            Stroke::new(1.2, grip_col),
+            Stroke::new(1.15, grip_col),
         );
     }
 
@@ -2125,6 +1852,97 @@ pub fn draw_status_bar(ui: &mut Ui, led: LicenseLedState, status_msg: &str) {
     rx -= syn_g.size().x;
     ui.painter()
         .galley(pos2(rx, cy - syn_g.size().y * 0.5), syn_g, ACCENT_TEXT);
+    rx -= 10.0;
+
+    // Hairline divider before UI zoom control
+    ui.painter().line_segment(
+        [pos2(rx, cy - 6.0), pos2(rx, cy + 6.0)],
+        Stroke::new(hl.max(0.75), BORDER),
+    );
+    rx -= 10.0;
+
+    // Compact clickable tabular monospace UI Zoom indicator (click cycles, right-click resets to 100%)
+    let zoom_pct = (ui_scale * 100.0).round() as u32;
+    let zoom_label = format!("{zoom_pct}%");
+    let zoom_w = 44.0;
+    let zoom_rect = Rect::from_min_size(pos2(rx - zoom_w, cy - 9.0), vec2(zoom_w, 18.0));
+    let zoom_id = Id::unique("statusbar_ui_zoom");
+    let zoom_resp = ui.interact(zoom_rect, zoom_id, Sense::click());
+    if zoom_resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let zoom_hov = ui
+        .ctx()
+        .animate_bool_with_time(zoom_id.with("hov"), zoom_resp.hovered(), 0.14);
+    let is_custom_scale = (ui_scale - 1.0).abs() > 0.005;
+    if zoom_hov > 0.001 || is_custom_scale {
+        let z_bg = if is_custom_scale {
+            lerp_color(ACCENT_TINT, BG_HOVER, zoom_hov * 0.45)
+        } else {
+            lerp_color(Color32::TRANSPARENT, BG_BTN_ALT, zoom_hov)
+        };
+        let z_bd = if is_custom_scale {
+            ACCENT.gamma_multiply(0.45 + 0.30 * zoom_hov)
+        } else {
+            lerp_color(Color32::TRANSPARENT, BORDER_LIGHT, zoom_hov)
+        };
+        emblems::paint_metallic_panel(
+            ui.painter(),
+            zoom_rect,
+            shift_luma(z_bg, 6),
+            shift_luma(z_bg, -4),
+            z_bd,
+            lerp_color(Color32::TRANSPARENT, BEVEL_TOP, zoom_hov.max(if is_custom_scale { 0.7 } else { 0.0 })),
+            4.0,
+        );
+    }
+    let zoom_fg = if is_custom_scale {
+        ACCENT_TEXT
+    } else {
+        lerp_color(TEXT_MUTED, TEXT_PRIMARY, zoom_hov)
+    };
+    let zoom_galley = ui
+        .painter()
+        .layout_no_wrap(zoom_label, FontId::monospace(9.5), zoom_fg);
+    ui.painter().galley(
+        pos2(
+            zoom_rect.center().x - zoom_galley.size().x * 0.5,
+            zoom_rect.center().y - zoom_galley.size().y * 0.5,
+        ),
+        zoom_galley,
+        zoom_fg,
+    );
+    let zoom_resp = zoom_resp.on_hover_text(format!(
+        "UI Scale: {zoom_pct}% — Click to cycle, right-click to reset (Ctrl +/- / Ctrl 0)"
+    ));
+    if zoom_resp.secondary_clicked() {
+        new_scale = Some(1.0);
+    } else if zoom_resp.clicked() {
+        const PRESETS: [f32; 5] = [0.90, 1.00, 1.10, 1.25, 1.40];
+        let next = PRESETS
+            .iter()
+            .copied()
+            .find(|&p| p > ui_scale + 0.02)
+            .unwrap_or(PRESETS[0]);
+        new_scale = Some(next);
+    }
+    rx = zoom_rect.left() - 10.0;
+
+    // Clipped status message so long paths never collide with right-hand controls
+    let status_left = pill_rect.right() + 10.0;
+    if rx > status_left + 16.0 {
+        let clip = Rect::from_min_max(pos2(status_left, rect.top()), pos2(rx, rect.bottom()));
+        let clean_status = theme::pretty_path(status_msg);
+        ui.painter().with_clip_rect(clip).text(
+            pos2(status_left, cy),
+            Align2::LEFT_CENTER,
+            &clean_status,
+            FontId::proportional(10.5),
+            TEXT_SECONDARY,
+        );
+    }
+
+    new_scale
 }
 
 /// Shared horizontal locale selector bar with Save button. Returns `(selection_changed, save_clicked)`.
@@ -2253,10 +2071,7 @@ pub fn tool_icon_btn(
     let (eff_bg, eff_bd, eff_fg, eff_bevel) = variant_palette(variant, enabled, hover_t, press_t);
 
     let p = ui.painter();
-    let radius = CornerRadius::same(5);
-    p.rect_filled(rect, radius, eff_bg);
-    p.rect_stroke(rect, radius, Stroke::new(1.0, eff_bd), StrokeKind::Inside);
-    paint_bevel_top(p, rect, 4.0, eff_bevel);
+    paint_button_surface(p, rect, eff_bg, eff_bd, eff_bevel, 4.5, press_t);
 
     let c = pos2(rect.center().x, rect.center().y + y_off);
     let icon_sz = (size * 0.52).clamp(12.0, 15.5);
@@ -2374,7 +2189,7 @@ pub fn draw_license_modal(
                 state.status_color = DANGER;
             }
         } else {
-            ctx.request_repaint();
+            emblems::request_anim_repaint(ctx, 33);
         }
     }
 
@@ -2414,15 +2229,26 @@ pub fn draw_license_modal(
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Status:").color(TEXT_MUTED).size(11.0));
-                        let (st_col, st_txt) = match led {
-                            LicenseLedState::Granted => (SUCCESS, "LICENSED"),
-                            LicenseLedState::Cached => (AMBER, "OFFLINE GRACE"),
-                            LicenseLedState::Checking => (AMBER, "VERIFYING"),
-                            LicenseLedState::Expired => (DANGER, "EXPIRED"),
-                            LicenseLedState::Unlicensed => (DANGER, "UNLICENSED"),
+                        let (st_col, st_txt, spinning) = if state.activating {
+                            (AMBER, "VERIFYING", true)
+                        } else {
+                            match led {
+                                LicenseLedState::Granted => (SUCCESS, "LICENSED", false),
+                                LicenseLedState::Cached => (AMBER, "OFFLINE GRACE", false),
+                                LicenseLedState::Checking => (AMBER, "VERIFYING", true),
+                                LicenseLedState::Expired => (DANGER, "EXPIRED", false),
+                                LicenseLedState::Unlicensed => (DANGER, "UNLICENSED", false),
+                            }
                         };
-                        let (dot_r, _) = ui.allocate_exact_size(vec2(8.0, 12.0), Sense::hover());
-                        ui.painter().circle_filled(dot_r.center(), 3.0, st_col);
+                        let (dot_r, _) = ui.allocate_exact_size(
+                            vec2(if spinning { 13.0 } else { 8.0 }, 12.0),
+                            Sense::hover(),
+                        );
+                        if spinning {
+                            emblems::paint_ether_crest(ui, dot_r.center(), 5.5, st_col, true, true);
+                        } else {
+                            ui.painter().circle_filled(dot_r.center(), 3.0, st_col);
+                        }
                         ui.label(RichText::new(st_txt).color(st_col).size(11.0).strong());
                     });
                     ui.add_space(5.0);
@@ -2432,7 +2258,7 @@ pub fn draw_license_modal(
                         .hwid_copied_at
                         .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2));
                     if copied_recently {
-                        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                        emblems::request_anim_repaint(ctx, 200);
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Device HWID:").color(TEXT_MUTED).size(11.0));
@@ -2745,11 +2571,10 @@ pub fn draw_dev_access_modal(
     unlocked
 }
 
-pub fn draw_about_modal(ctx: &egui::Context, open: &mut bool, logo: Option<&TextureHandle>) {
+pub fn draw_about_modal(ctx: &egui::Context, open: &mut bool, _logo: Option<&TextureHandle>) {
     if !*open {
         return;
     }
-    ctx.request_repaint();
     let close_key = ctx.input_mut(|i| {
         i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
@@ -2773,47 +2598,18 @@ pub fn draw_about_modal(ctx: &egui::Context, open: &mut bool, logo: Option<&Text
             ui.add_space(14.0);
 
             ui.horizontal(|ui| {
-                // Machined Carbon emblem card with subtle ACCENT / SKY orbital pulse
-                let (box_rect, _) = ui.allocate_exact_size(vec2(82.0, 82.0), Sense::hover());
-                let t = ui.input(|i| i.time) as f32;
-                let p = ui.painter();
-                p.rect_filled(box_rect, CornerRadius::same(12), BG_PANEL_SUB);
-                p.rect_stroke(
+                // Machined obsidian emblem frame hosting the canonical Synaptix Hex Seal
+                let (box_rect, _) = ui.allocate_exact_size(vec2(84.0, 84.0), Sense::hover());
+                emblems::paint_metallic_panel(
+                    ui.painter(),
                     box_rect,
-                    CornerRadius::same(12),
-                    Stroke::new(1.0, BORDER),
-                    StrokeKind::Inside,
+                    BG_MAIN,
+                    BG_SIDEBAR_BOT,
+                    BORDER_LIGHT,
+                    BEVEL_TOP,
+                    6.0,
                 );
-                paint_bevel_top(p, box_rect, 6.0, BEVEL_TOP);
-
-                let center = box_rect.center();
-                let radius = 34.5;
-                p.circle_stroke(center, radius, Stroke::new(1.0, BORDER_LIGHT.gamma_multiply(0.55)));
-                let segs = 32;
-                for s_idx in 0..segs {
-                    let frac = s_idx as f32 / segs as f32;
-                    let a0 = t * 1.6 + frac * TAU;
-                    let a1 = a0 + TAU / segs as f32;
-                    let wave = (frac * TAU - t * 1.8).cos() * 0.5 + 0.5;
-                    let base = lerp_color(ACCENT, SKY, (frac * TAU).sin() * 0.5 + 0.5);
-                    let col = base.gamma_multiply(0.18 + 0.72 * wave * wave);
-                    p.line_segment(
-                        [
-                            pos2(center.x + radius * a0.cos(), center.y + radius * a0.sin()),
-                            pos2(center.x + radius * a1.cos(), center.y + radius * a1.sin()),
-                        ],
-                        Stroke::new(2.0, col),
-                    );
-                }
-                if let Some(tex) = logo {
-                    let icon_rect = Rect::from_center_size(center, vec2(48.0, 48.0));
-                    p.image(
-                        tex.id(),
-                        icon_rect,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
-                }
+                emblems::paint_synaptix_hex_seal(ui, box_rect.center(), 22.5, ACCENT, true);
 
                 ui.add_space(16.0);
                 ui.vertical(|ui| {

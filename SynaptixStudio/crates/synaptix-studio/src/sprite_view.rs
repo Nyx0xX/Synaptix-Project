@@ -1,7 +1,9 @@
+use crate::emblems;
+use crate::stage_3d::Stage3dState;
 use crate::theme::{
     self, ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, BEVEL_TOP, BG_CANVAS, BG_CARD, BG_FOOTER,
-    BG_HOVER, BG_SIDEBAR, BORDER, BORDER_HOVER, BORDER_LIGHT, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY,
-    TEXT_SECONDARY,
+    BG_HOVER, BG_MAIN, BG_PANEL_SUB, BG_SIDEBAR, BORDER, BORDER_HOVER, BORDER_LIGHT, DANGER, SKY,
+    SUCCESS, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use crate::widgets::{
     draw_locale_bar, paint_animated_chevron, paint_icon, studio_btn, studio_compact_btn,
@@ -20,15 +22,94 @@ use std::path::{Path, PathBuf};
 use synaptix_core::{AppSettings, WorkspacePaths};
 use synaptix_sprite::{
     batch_export_cells, create_blank_sprite, expand_atlas_height, export_contact_sheet_png,
-    export_png, import_png_resized, patch_subrect_rgba, D3dFormat, GridLayout, SprSection,
-    SpriteDocument,
+    export_png, import_png_resized, patch_subrect_rgba, ContainerKind, D3dFormat, GridLayout,
+    SprSection, SpriteDocument,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanvasBgMode {
-    Dark,
+    DarkSlate,
+    NeutralGray,
+    Obsidian,
     Checker,
-    Light,
+}
+
+impl CanvasBgMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::DarkSlate => "Dark Slate",
+            Self::NeutralGray => "Neutral Gray",
+            Self::Obsidian => "Obsidian",
+            Self::Checker => "Checkerboard",
+        }
+    }
+
+    fn fill_color(self) -> Color32 {
+        match self {
+            Self::DarkSlate => Color32::from_rgb(0x11, 0x14, 0x1C),
+            Self::NeutralGray => Color32::from_rgb(0x52, 0x58, 0x64),
+            Self::Obsidian => Color32::from_rgb(0x07, 0x09, 0x0D),
+            Self::Checker => Color32::from_rgb(0x1E, 0x22, 0x2B),
+        }
+    }
+
+    fn stage_rgb_and_checker(self) -> ([f32; 3], bool) {
+        match self {
+            Self::DarkSlate => ([0.067, 0.078, 0.110], false),
+            Self::NeutralGray => ([0.322, 0.345, 0.392], false),
+            Self::Obsidian => ([0.027, 0.035, 0.051], false),
+            Self::Checker => ([0.118, 0.133, 0.169], true),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageMode {
+    /// Pixel-perfect 2D inspector (default).
+    Inspector2D,
+    /// Interactive OpenGL / software-fallback 3D lit inspection stage.
+    Stage3D,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelFilter {
+    Rgba,
+    Red,
+    Green,
+    Blue,
+    Alpha,
+}
+
+impl ChannelFilter {
+    fn code(self) -> u64 {
+        match self {
+            Self::Rgba => 0,
+            Self::Red => 1,
+            Self::Green => 2,
+            Self::Blue => 3,
+            Self::Alpha => 4,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Rgba => "RGB",
+            Self::Red => "R",
+            Self::Green => "G",
+            Self::Blue => "B",
+            Self::Alpha => "A",
+        }
+    }
+
+    fn accent(self) -> Color32 {
+        match self {
+            Self::Rgba => ACCENT,
+            Self::Red => DANGER,
+            Self::Green => SUCCESS,
+            Self::Blue => SKY,
+            Self::Alpha => TEXT_PRIMARY,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +137,7 @@ struct CachedAtlasTexture {
     img_idx: usize,
     revision: u64,
     nearest: bool,
+    channel: ChannelFilter,
     handle: TextureHandle,
 }
 
@@ -74,6 +156,7 @@ struct SheetFrameTexture {
 struct CachedContactSheet {
     revision: u64,
     nearest: bool,
+    channel: ChannelFilter,
     frames: Vec<SheetFrameTexture>,
 }
 
@@ -105,6 +188,9 @@ pub struct SpriteStudioView {
     config_open: bool,
     doc: Option<SpriteDocument>,
     view_mode: CanvasViewMode,
+    stage_mode: StageMode,
+    stage_3d: Stage3dState,
+    stage_3d_focus_cell: bool,
     active_sec: usize,
     active_img: usize,
     companion_full_path: Option<PathBuf>,
@@ -119,7 +205,9 @@ pub struct SpriteStudioView {
     last_clicked_cell: Option<usize>,
     show_index: bool,
     show_logical_bound: bool,
+    show_pixel_grid: bool,
     bg_mode: CanvasBgMode,
+    channel_filter: ChannelFilter,
 
     fit_to_width: bool,
     zoom: f32,
@@ -145,6 +233,9 @@ impl Default for SpriteStudioView {
             config_open: false,
             doc: None,
             view_mode: CanvasViewMode::ContactSheet,
+            stage_mode: StageMode::Inspector2D,
+            stage_3d: Stage3dState::default(),
+            stage_3d_focus_cell: true,
             active_sec: 0,
             active_img: 0,
             companion_full_path: None,
@@ -157,7 +248,9 @@ impl Default for SpriteStudioView {
             last_clicked_cell: None,
             show_index: true,
             show_logical_bound: true,
-            bg_mode: CanvasBgMode::Dark,
+            show_pixel_grid: true,
+            bg_mode: CanvasBgMode::DarkSlate,
+            channel_filter: ChannelFilter::Rgba,
             fit_to_width: false,
             zoom: 1.0,
             effective_scale: 1.0,
@@ -177,6 +270,18 @@ impl Default for SpriteStudioView {
 }
 
 impl SpriteStudioView {
+    pub fn destroy_gl(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.stage_3d.destroy_gl(gl);
+    }
+
+    pub fn set_autotest_stage_3d(&mut self, enabled: bool) {
+        self.stage_mode = if enabled {
+            StageMode::Stage3D
+        } else {
+            StageMode::Inspector2D
+        };
+    }
+
     pub fn new(settings: &AppSettings, paths: &WorkspacePaths) -> Self {
         let mut view = Self::default();
         if let Some(dir) = settings.last_sprite_dir_for(paths.version) {
@@ -391,12 +496,14 @@ impl SpriteStudioView {
 
     fn ensure_gpu_texture(&mut self, ctx: &egui::Context) -> Option<(egui::TextureId, u32, u32)> {
         let nearest = self.zoom >= 1.0;
+        let channel = self.channel_filter;
         let need_rebuild = match &self.tex_cache {
             Some(c) => {
                 c.sec_idx != self.active_sec
                     || c.img_idx != self.active_img
                     || c.revision != self.tex_revision
                     || c.nearest != nearest
+                    || c.channel != channel
             }
             None => true,
         };
@@ -406,14 +513,25 @@ impl SpriteStudioView {
             let w = entry.actual_width;
             let h = entry.actual_height;
             let rgba = entry.ensure_decoded().ok()?;
-            let color_img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba);
+            let color_img = if channel == ChannelFilter::Rgba {
+                ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba)
+            } else {
+                let filtered = apply_channel_filter(rgba, channel);
+                ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &filtered)
+            };
             let opts = if nearest {
                 TextureOptions::NEAREST
             } else {
                 TextureOptions::LINEAR
             };
             let handle = ctx.load_texture(
-                format!("sprite_atlas_{}_{}_{}", self.active_sec, self.active_img, self.tex_revision),
+                format!(
+                    "sprite_atlas_{}_{}_{}_{}",
+                    self.active_sec,
+                    self.active_img,
+                    self.tex_revision,
+                    channel.code()
+                ),
                 color_img,
                 opts,
             );
@@ -422,6 +540,7 @@ impl SpriteStudioView {
                 img_idx: self.active_img,
                 revision: self.tex_revision,
                 nearest,
+                channel,
                 handle,
             });
         }
@@ -433,8 +552,13 @@ impl SpriteStudioView {
 
     fn ensure_contact_sheet_cache(&mut self, ctx: &egui::Context) -> bool {
         let nearest = self.zoom >= 1.0;
+        let channel = self.channel_filter;
         let need_rebuild = match &self.sheet_cache {
-            Some(c) => c.revision != self.tex_revision || c.nearest != nearest,
+            Some(c) => {
+                c.revision != self.tex_revision
+                    || c.nearest != nearest
+                    || c.channel != channel
+            }
             None => true,
         };
 
@@ -456,9 +580,20 @@ impl SpriteStudioView {
                     let Ok(rgba) = entry.ensure_decoded() else {
                         continue;
                     };
-                    let color_img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba);
+                    let color_img = if channel == ChannelFilter::Rgba {
+                        ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba)
+                    } else {
+                        let filtered = apply_channel_filter(rgba, channel);
+                        ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &filtered)
+                    };
                     let handle = ctx.load_texture(
-                        format!("sheet_frame_{}_{}_{}", s_idx, i_idx, self.tex_revision),
+                        format!(
+                            "sheet_frame_{}_{}_{}_{}",
+                            s_idx,
+                            i_idx,
+                            self.tex_revision,
+                            channel.code()
+                        ),
                         color_img,
                         opts,
                     );
@@ -479,6 +614,7 @@ impl SpriteStudioView {
             self.sheet_cache = Some(CachedContactSheet {
                 revision: self.tex_revision,
                 nearest,
+                channel,
                 frames,
             });
         }
@@ -534,7 +670,7 @@ impl SpriteStudioView {
                 self.draw_footer(ui, licensed, paths, settings, status_toast, alert, dxt1_modal);
             });
 
-        // Center: Optional LocaleBar + Canvas Controls + GPU Canvas
+        // Center: Optional LocaleBar + Canvas Controls + GPU Canvas / 3D Stage
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -552,9 +688,26 @@ impl SpriteStudioView {
                 }
 
                 self.draw_canvas_toolbar(ui, licensed, status_toast, alert);
-                match self.view_mode {
-                    CanvasViewMode::ContactSheet => self.draw_contact_sheet_canvas(ui, licensed),
-                    CanvasViewMode::SingleSheet => self.draw_single_canvas(ui, licensed),
+                if self.doc.is_none() {
+                    self.stage_3d.clear_texture();
+                    self.draw_empty_canvas_placeholder(
+                        ui,
+                        licensed,
+                        paths,
+                        settings,
+                        status_toast,
+                        alert,
+                    );
+                } else {
+                    match self.stage_mode {
+                        StageMode::Stage3D => self.draw_3d_stage_canvas(ui, licensed),
+                        StageMode::Inspector2D => match self.view_mode {
+                            CanvasViewMode::ContactSheet => {
+                                self.draw_contact_sheet_canvas(ui, licensed)
+                            }
+                            CanvasViewMode::SingleSheet => self.draw_single_canvas(ui, licensed),
+                        },
+                    }
                 }
             });
 
@@ -586,8 +739,7 @@ impl SpriteStudioView {
             ui.label(
                 RichText::new("SPRITE STUDIO")
                     .color(TEXT_PRIMARY)
-                    .size(11.5)
-                    .strong(),
+                    .font(crate::theme::font_bold(11.5)),
             );
         });
         ui.add_space(5.0);
@@ -607,8 +759,7 @@ impl SpriteStudioView {
             ui.label(
                 RichText::new("SPRITE SHEETS")
                     .color(TEXT_MUTED)
-                    .size(9.5)
-                    .strong(),
+                    .font(crate::theme::font_bold(9.5)),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -764,8 +915,7 @@ impl SpriteStudioView {
                         ui.label(
                             RichText::new("FOLDER BROWSER")
                                 .color(TEXT_MUTED)
-                                .size(9.5)
-                                .strong(),
+                                .font(crate::theme::font_bold(9.5)),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let count_lbl = if filter_lower.is_empty() {
@@ -1436,46 +1586,6 @@ impl SpriteStudioView {
 
                     toolbar_divider(ui, 16.0);
 
-                    // 4. BG toggle: Recessed Segmented Group
-                    ui.label(RichText::new("BG:").color(TEXT_MUTED).size(10.0).strong());
-                    let cur_bg_idx = match self.bg_mode {
-                        CanvasBgMode::Dark => 0,
-                        CanvasBgMode::Checker => 1,
-                        CanvasBgMode::Light => 2,
-                    };
-                    let bg_items = [
-                        SegItem {
-                            icon: None,
-                            label: "Dark",
-                            tooltip: "Dark obsidian canvas background",
-                        },
-                        SegItem {
-                            icon: None,
-                            label: "Checker",
-                            tooltip: "Alpha transparency checkerboard background",
-                        },
-                        SegItem {
-                            icon: None,
-                            label: "Light",
-                            tooltip: "Light neutral canvas background",
-                        },
-                    ];
-                    if let Some(chosen_bg) = draw_segmented_group(
-                        ui,
-                        "sprite_bg_mode_seg",
-                        &bg_items,
-                        cur_bg_idx,
-                        toolbar_enabled,
-                    ) {
-                        self.bg_mode = match chosen_bg {
-                            0 => CanvasBgMode::Dark,
-                            1 => CanvasBgMode::Checker,
-                            _ => CanvasBgMode::Light,
-                        };
-                    }
-
-                    toolbar_divider(ui, 16.0);
-
                     if studio_compact_btn(
                         ui,
                         Some(StudioIcon::CropBound),
@@ -1483,7 +1593,7 @@ impl SpriteStudioView {
                         if self.show_logical_bound {
                             ButtonVariant::Active
                         } else {
-                            ButtonVariant::Secondary
+                            ButtonVariant::Ghost
                         },
                         toolbar_enabled,
                     )
@@ -1501,7 +1611,7 @@ impl SpriteStudioView {
                             ui,
                             Some(StudioIcon::ExpandHeight),
                             "2x Height",
-                            ButtonVariant::Secondary,
+                            ButtonVariant::Ghost,
                             toolbar_enabled,
                         )
                         .on_hover_text("Double atlas height (preserves width & existing Item.edf icon IDs)")
@@ -1538,7 +1648,7 @@ impl SpriteStudioView {
                         ui,
                         Some(StudioIcon::Plus),
                         "Add",
-                        ButtonVariant::AccentSubtle,
+                        ButtonVariant::Ghost,
                         toolbar_enabled,
                     )
                     .on_hover_text("Append new blank sprite entry to current section")
@@ -1550,7 +1660,7 @@ impl SpriteStudioView {
                         ui,
                         Some(StudioIcon::Duplicate),
                         "Duplicate",
-                        ButtonVariant::Secondary,
+                        ButtonVariant::Ghost,
                         toolbar_enabled,
                     )
                     .on_hover_text("Duplicate current sprite entry")
@@ -1610,7 +1720,6 @@ impl SpriteStudioView {
     /// Renders all sections & frames together on one interactive Contact Sheet (like `journal_415_sheet.png`).
     fn draw_contact_sheet_canvas(&mut self, ui: &mut Ui, licensed: bool) {
         if !self.ensure_contact_sheet_cache(ui.ctx()) {
-            self.draw_empty_canvas_placeholder(ui);
             return;
         }
 
@@ -1619,17 +1728,13 @@ impl SpriteStudioView {
             let (ctrl, scroll_y) = ui.input(|i| (i.modifiers.ctrl, i.smooth_scroll_delta.y));
             if ctrl && scroll_y.abs() > 0.1 {
                 self.fit_to_width = false;
-                let step = if scroll_y > 0.0 { 0.1 } else { -0.1 };
-                self.zoom = (self.zoom + step).clamp(0.2, 4.0);
+                let factor = if scroll_y > 0.0 { 1.15 } else { 1.0 / 1.15 };
+                self.zoom = (self.zoom * factor).clamp(0.25, 16.0);
             }
         }
 
-        if !self.selected_cells.is_empty() {
-            ui.ctx().request_repaint();
-        }
-
         let pad_x = 16.0;
-        let pad_y = 12.0;
+        let pad_y = 54.0;
         let gap_x = 12.0;
         let gap_y = 10.0;
         let label_h = 16.0;
@@ -1812,10 +1917,8 @@ impl SpriteStudioView {
                 }
                 self.pending_scroll_to_group = None;
 
-                let t_sec = ui.input(|i| i.time) as f32;
-                let pulse_alpha = (90.0 + 35.0 * (t_sec * 4.0).sin()) as u8;
                 let sel_fill =
-                    Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), pulse_alpha);
+                    Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 72);
 
                 for pf in &placed_frames {
                     let b_rect = pf.box_rect.translate(origin);
@@ -1834,34 +1937,7 @@ impl SpriteStudioView {
                     let vis_box = b_rect.intersect(clip);
                     if vis_box.width() > 0.0 && vis_box.height() > 0.0 {
                         let bp = ui.painter_at(vis_box);
-                        match self.bg_mode {
-                            CanvasBgMode::Dark => {
-                                bp.rect_filled(b_rect, CornerRadius::same(2), Color32::from_rgb(0x06, 0x08, 0x0a));
-                            }
-                            CanvasBgMode::Light => {
-                                bp.rect_filled(b_rect, CornerRadius::same(2), Color32::from_rgb(0xd8, 0xdc, 0xe2));
-                            }
-                            CanvasBgMode::Checker => {
-                                bp.rect_filled(b_rect, CornerRadius::same(2), Color32::from_rgb(0x20, 0x24, 0x2a));
-                                let tile = 10.0;
-                                let c2 = Color32::from_rgb(0x2a, 0x2f, 0x37);
-                                let cols = (b_rect.width() / tile).ceil() as i32;
-                                let rows = (b_rect.height() / tile).ceil() as i32;
-                                for gy in 0..rows {
-                                    for gx in 0..cols {
-                                        if (gx + gy) & 1 == 0 {
-                                            let rx = b_rect.left() + gx as f32 * tile;
-                                            let ry = b_rect.top() + gy as f32 * tile;
-                                            bp.rect_filled(
-                                                Rect::from_min_size(pos2(rx, ry), vec2(tile, tile)),
-                                                CornerRadius::ZERO,
-                                                c2,
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        paint_canvas_backdrop(&bp, b_rect, vis_box, self.bg_mode, 10.0, CornerRadius::same(2));
 
                         // 2. Sprite frame texture
                         bp.image(pf.tex_id, i_rect, pf.uv, Color32::WHITE);
@@ -1967,68 +2043,156 @@ impl SpriteStudioView {
                 }
             }
         }
+
+        self.draw_floating_canvas_hud(ui, canvas_avail, licensed, false);
     }
 
-    fn draw_empty_canvas_placeholder(&self, ui: &mut Ui) {
+    fn draw_empty_canvas_placeholder(
+        &mut self,
+        ui: &mut Ui,
+        licensed: bool,
+        paths: &WorkspacePaths,
+        settings: &mut AppSettings,
+        toast: &mut Option<String>,
+        alert: &mut Option<AlertState>,
+    ) {
         let r = ui.available_rect_before_wrap();
         let c = r.center();
+        let animated = emblems::is_window_active(ui.ctx());
+
+        // Subtle studio vertical slate gradient backdrop
+        emblems::paint_vertical_gradient(
+            ui.painter(),
+            r,
+            Color32::from_rgb(0x0D, 0x10, 0x17),
+            BG_CANVAS,
+        );
+
+        let crest_center = pos2(c.x, c.y - 54.0);
+        emblems::paint_ether_crest(ui, crest_center, 42.0, ACCENT, animated, false);
+
         let p = ui.painter();
-        paint_icon(
-            p,
-            pos2(c.x, c.y - 18.0),
-            30.0,
-            StudioIcon::SpriteGrid,
-            BORDER_LIGHT,
+        p.text(
+            pos2(c.x, c.y + 8.0),
+            Align2::CENTER_CENTER,
+            "SPRITE STUDIO",
+            crate::theme::font_bold(15.0),
+            TEXT_PRIMARY,
         );
         p.text(
-            pos2(c.x, c.y + 14.0),
+            pos2(c.x, c.y + 28.0),
             Align2::CENTER_CENTER,
-            "Open an .spr, .dds, or .bmp file (or select from Folder Browser)",
-            FontId::proportional(12.0),
-            TEXT_DIM,
+            "Open an .spr, .dds, or .bmp asset to inspect pixels, channels, or 3D lit preview.",
+            FontId::proportional(11.5),
+            TEXT_MUTED,
         );
+
+        // Quick-open actions centered cleanly below the Ether Crest
+        let btn_row_w = 276.0;
+        let btn_rect = Rect::from_center_size(pos2(c.x, c.y + 64.0), vec2(btn_row_w, 30.0));
+        let mut picked_file: Option<PathBuf> = None;
+        let mut picked_dir: Option<PathBuf> = None;
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(btn_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.add_space(10.0);
+                if studio_btn(
+                    ui,
+                    Some(StudioIcon::FileOpen),
+                    "Open Sprite File",
+                    ButtonVariant::Primary,
+                    licensed,
+                )
+                .on_hover_text("Open an .spr, .dds, or .bmp file")
+                .clicked()
+                {
+                    picked_file = FileDialog::new()
+                        .set_title("Open Sprite File")
+                        .set_directory(&paths.sprite_input_dir)
+                        .add_filter(
+                            "RF Sprite Assets",
+                            &["spr", "SPR", "dds", "DDS", "bmp", "BMP"],
+                        )
+                        .pick_file();
+                }
+                if studio_btn(
+                    ui,
+                    Some(StudioIcon::FolderOpen),
+                    "Browse Folder",
+                    ButtonVariant::Secondary,
+                    licensed,
+                )
+                .on_hover_text("Link a SpriteImage directory in the left browser")
+                .clicked()
+                {
+                    let start = self
+                        .linked_folder
+                        .as_deref()
+                        .unwrap_or(&paths.sprite_input_dir);
+                    picked_dir = FileDialog::new()
+                        .set_title("Select SpriteImage Folder")
+                        .set_directory(start)
+                        .pick_folder();
+                }
+            },
+        );
+
+        if let Some(p) = picked_file {
+            self.open_file(&p, alert, toast);
+        }
+        if let Some(dir) = picked_dir {
+            settings.set_last_sprite_dir_for(paths.version, dir.to_string_lossy().to_string());
+            let _ = settings.save();
+            self.scan_folder(dir);
+            *toast = Some(format!("Loaded {} sprite files.", self.folder_files.len()));
+        }
     }
 
     fn draw_single_canvas(&mut self, ui: &mut Ui, licensed: bool) {
         let Some((tex_id, tex_w, tex_h)) = self.ensure_gpu_texture(ui.ctx()) else {
-            self.draw_empty_canvas_placeholder(ui);
             return;
         };
 
-        let entry = self.current_entry().unwrap();
-        let wrf = entry.width_rf;
-        let hrf = entry.height_rf;
-        let layout = entry.effective_layout();
-        let rects = layout.cell_rects(wrf, hrf, tex_w, tex_h);
+        let Some((wrf, hrf, rects)) = self.current_entry().map(|entry| {
+            let layout = entry.effective_layout();
+            let rects = layout.cell_rects(entry.width_rf, entry.height_rf, tex_w, tex_h);
+            (entry.width_rf, entry.height_rf, rects)
+        }) else {
+            return;
+        };
 
         let canvas_avail = ui.available_rect_before_wrap();
         if ui.rect_contains_pointer(canvas_avail) {
             let (ctrl, scroll_y) = ui.input(|i| (i.modifiers.ctrl, i.smooth_scroll_delta.y));
             if ctrl && scroll_y.abs() > 0.1 {
                 self.fit_to_width = false;
-                let step = if scroll_y > 0.0 { 0.1 } else { -0.1 };
-                self.zoom = (self.zoom + step).clamp(0.1, 4.0);
+                let factor = if scroll_y > 0.0 { 1.15 } else { 1.0 / 1.15 };
+                self.zoom = (self.zoom * factor).clamp(0.25, 16.0);
             }
         }
 
         let scale = if self.fit_to_width {
-            ((canvas_avail.width() - 32.0) / tex_w as f32).clamp(0.1, 1.0)
+            let sx = (canvas_avail.width() - 36.0) / (tex_w.max(1) as f32);
+            let sy = (canvas_avail.height() - 72.0) / (tex_h.max(1) as f32);
+            sx.min(sy).clamp(0.25, 16.0)
         } else {
-            self.zoom
+            self.zoom.clamp(0.25, 16.0)
         };
         self.effective_scale = scale;
 
-        if !self.selected_cells.is_empty() {
-            ui.ctx().request_repaint();
-        }
-
         let sprite_size = vec2(tex_w as f32 * scale, tex_h as f32 * scale);
-        let pad = 12.0;
+        let pad_x = 16.0;
+        let top_pad = 54.0;
+        let bot_pad = 16.0;
         let alloc_size = vec2(
-            (sprite_size.x + pad * 2.0).max(canvas_avail.width()),
-            (sprite_size.y + pad * 2.0).max(canvas_avail.height()),
+            (sprite_size.x + pad_x * 2.0).max(canvas_avail.width()),
+            (sprite_size.y + top_pad + bot_pad).max(canvas_avail.height()),
         );
         let mut clicked_cell: Option<usize> = None;
+        let hairline_w = emblems::hairline(ui.ctx());
 
         ScrollArea::both()
             .id_salt("sprite_canvas_scroll")
@@ -2036,45 +2200,18 @@ impl SpriteStudioView {
             .show(ui, |ui| {
                 let (outer_rect, resp) = ui.allocate_exact_size(alloc_size, Sense::click());
                 let sprite_min = pos2(
-                    outer_rect.left() + ((outer_rect.width() - sprite_size.x) * 0.5).max(pad),
-                    outer_rect.top() + pad,
+                    outer_rect.left() + ((outer_rect.width() - sprite_size.x) * 0.5).max(pad_x),
+                    outer_rect.top()
+                        + ((outer_rect.height() - top_pad - bot_pad - sprite_size.y) * 0.5)
+                            .max(0.0)
+                        + top_pad,
                 );
                 let canvas_rect = Rect::from_min_size(sprite_min, sprite_size);
                 let vis = canvas_rect.intersect(ui.clip_rect());
 
                 if vis.width() > 0.0 && vis.height() > 0.0 {
                     let p = ui.painter_at(vis);
-
-                    match self.bg_mode {
-                        CanvasBgMode::Dark => {
-                            p.rect_filled(vis, CornerRadius::ZERO, Color32::from_rgb(0x0d, 0x10, 0x14));
-                        }
-                        CanvasBgMode::Light => {
-                            p.rect_filled(vis, CornerRadius::ZERO, Color32::from_rgb(0xd8, 0xdc, 0xe2));
-                        }
-                        CanvasBgMode::Checker => {
-                            p.rect_filled(vis, CornerRadius::ZERO, Color32::from_rgb(0x20, 0x24, 0x2a));
-                            let tile = 16.0;
-                            let c2 = Color32::from_rgb(0x2a, 0x2f, 0x37);
-                            let x0 = ((vis.left() - canvas_rect.left()) / tile).floor() as i32;
-                            let x1 = ((vis.right() - canvas_rect.left()) / tile).ceil() as i32;
-                            let y0 = ((vis.top() - canvas_rect.top()) / tile).floor() as i32;
-                            let y1 = ((vis.bottom() - canvas_rect.top()) / tile).ceil() as i32;
-                            for gy in y0..y1 {
-                                for gx in x0..x1 {
-                                    if (gx + gy) & 1 == 0 {
-                                        let rx = canvas_rect.left() + gx as f32 * tile;
-                                        let ry = canvas_rect.top() + gy as f32 * tile;
-                                        p.rect_filled(
-                                            Rect::from_min_size(pos2(rx, ry), vec2(tile, tile)),
-                                            CornerRadius::ZERO,
-                                            c2,
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    paint_canvas_backdrop(&p, canvas_rect, vis, self.bg_mode, 16.0, CornerRadius::ZERO);
 
                     p.image(
                         tex_id,
@@ -2083,10 +2220,42 @@ impl SpriteStudioView {
                         Color32::WHITE,
                     );
 
+                    // Crisp hairline pixel grid overlay at >= 600% zoom
+                    if self.show_pixel_grid && scale >= 6.0 {
+                        let grid_col = match self.bg_mode {
+                            CanvasBgMode::NeutralGray => {
+                                Color32::from_rgba_unmultiplied(15, 20, 30, 58)
+                            }
+                            _ => Color32::from_rgba_unmultiplied(230, 238, 250, 34),
+                        };
+                        let stroke = Stroke::new(hairline_w, grid_col);
+                        let x0 = ((vis.left() - canvas_rect.left()) / scale)
+                            .floor()
+                            .max(0.0) as u32;
+                        let x1 = (((vis.right() - canvas_rect.left()) / scale).ceil().max(0.0)
+                            as u32)
+                            .min(tex_w);
+                        let y0 = ((vis.top() - canvas_rect.top()) / scale)
+                            .floor()
+                            .max(0.0) as u32;
+                        let y1 = (((vis.bottom() - canvas_rect.top()) / scale).ceil().max(0.0)
+                            as u32)
+                            .min(tex_h);
+
+                        for gx in x0..=x1 {
+                            let x = canvas_rect.left() + gx as f32 * scale;
+                            p.line_segment([pos2(x, vis.top()), pos2(x, vis.bottom())], stroke);
+                        }
+                        for gy in y0..=y1 {
+                            let y = canvas_rect.top() + gy as f32 * scale;
+                            p.line_segment([pos2(vis.left(), y), pos2(vis.right(), y)], stroke);
+                        }
+                    }
+
                     p.rect_stroke(
                         canvas_rect,
                         CornerRadius::ZERO,
-                        Stroke::new(1.0, BORDER_LIGHT),
+                        Stroke::new(hairline_w.max(1.0), BORDER_LIGHT),
                         StrokeKind::Inside,
                     );
 
@@ -2107,13 +2276,11 @@ impl SpriteStudioView {
                     }
 
                     let show_grid_lines = rects.len() > 1;
-                    let t_sec = ui.input(|i| i.time) as f32;
-                    let pulse_alpha = (115.0 + 35.0 * (t_sec * 4.0).sin()) as u8;
                     let sel_fill = Color32::from_rgba_unmultiplied(
                         ACCENT.r(),
                         ACCENT.g(),
                         ACCENT.b(),
-                        pulse_alpha,
+                        72,
                     );
 
                     for (idx, (cx, cy, cell_w, cell_h)) in rects.iter().enumerate() {
@@ -2131,13 +2298,16 @@ impl SpriteStudioView {
                             p.rect_stroke(
                                 cell_rect,
                                 CornerRadius::ZERO,
-                                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 22)),
+                                Stroke::new(
+                                    hairline_w.max(0.75),
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 24),
+                                ),
                                 StrokeKind::Inside,
                             );
                         }
                         if self.show_index {
                             let txt = format!("{} ", idx);
-                            let font = FontId::proportional((10.0 * scale).clamp(8.0, 13.0));
+                            let font = FontId::monospace((10.0 * scale).clamp(8.0, 13.0));
                             p.text(
                                 pos2(cell_rect.right() - 2.0, cell_rect.top() + 2.0),
                                 Align2::RIGHT_TOP,
@@ -2223,6 +2393,421 @@ impl SpriteStudioView {
                 self.last_clicked_cell = Some(idx);
             }
         }
+
+        self.draw_floating_canvas_hud(ui, canvas_avail, licensed, false);
+    }
+
+    /// Renders the interactive 3D Lit Preview Stage with floating controls & active sprite/cell upload.
+    fn draw_3d_stage_canvas(&mut self, ui: &mut Ui, licensed: bool) {
+        let canvas_avail = ui.available_rect_before_wrap();
+        if canvas_avail.width() < 4.0 || canvas_avail.height() < 4.0 {
+            return;
+        }
+
+        // Ensure egui fallback texture is up to date (also powers footer preview!)
+        let fallback_base = self.ensure_gpu_texture(ui.ctx());
+        let channel = self.channel_filter;
+        let focus_cell = self.stage_3d_focus_cell;
+        let show_bound = self.show_logical_bound;
+
+        // Resolve which subrect (selected atlas icon cell, logical bound, or full sheet) to project onto the 3D card
+        let selected_cell_idx = self
+            .last_clicked_cell
+            .or_else(|| self.selected_cells.iter().next().copied())
+            .unwrap_or(0);
+
+        let mut is_multi_cell_atlas = false;
+        let mut stage_aspect = 1.0_f32;
+        let mut fallback_uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+
+        let active_sec = self.active_sec;
+        let active_img = self.active_img;
+        let tex_rev = self.tex_revision;
+        let view_mode = self.view_mode;
+
+        if let Some(entry) = self
+            .doc
+            .as_mut()
+            .and_then(|d| d.sections.get_mut(active_sec))
+            .and_then(|s| s.images.get_mut(active_img))
+        {
+            let aw = entry.actual_width.max(1);
+            let ah = entry.actual_height.max(1);
+            let wrf = entry.width_rf.max(1).min(aw);
+            let hrf = entry.height_rf.max(1).min(ah);
+            let rects = entry.cell_rects();
+            is_multi_cell_atlas = rects.len() > 1;
+
+            let (rx, ry, rw, rh, cell_tag) =
+                if is_multi_cell_atlas && focus_cell && view_mode == CanvasViewMode::SingleSheet {
+                    if let Some(&(cx, cy, cw, ch)) = rects.get(selected_cell_idx) {
+                        (cx, cy, cw.max(1), ch.max(1), (selected_cell_idx as u64) + 1)
+                    } else {
+                        (0, 0, aw, ah, 0)
+                    }
+                } else if show_bound && (wrf != aw || hrf != ah) {
+                    (0, 0, wrf, hrf, u64::MAX - 1)
+                } else {
+                    (0, 0, aw, ah, 0)
+                };
+
+            stage_aspect = (rw as f32 / rh as f32).clamp(0.25, 4.0);
+            fallback_uv = Rect::from_min_max(
+                pos2(rx as f32 / aw as f32, ry as f32 / ah as f32),
+                pos2((rx + rw) as f32 / aw as f32, (ry + rh) as f32 / ah as f32),
+            );
+
+            // Compute a stable composite source key so GPU upload runs ONLY when pixels/selection/channel change
+            let source_key = mix_u64(tex_rev)
+                ^ mix_u64(((active_sec as u64) << 24) | (active_img as u64))
+                ^ mix_u64((cell_tag << 8) | channel.code())
+                ^ mix_u64(((rw as u64) << 16) | (rh as u64));
+
+            if let Ok(rgba) = entry.ensure_decoded() {
+                if rx == 0 && ry == 0 && rw == aw && rh == ah {
+                    if channel == ChannelFilter::Rgba {
+                        self.stage_3d.sync_texture(source_key, aw, ah, rgba);
+                    } else {
+                        let filtered = apply_channel_filter(rgba, channel);
+                        self.stage_3d.sync_texture(source_key, aw, ah, &filtered);
+                    }
+                } else {
+                    let sub = extract_subrect_rgba(rgba, aw, ah, rx, ry, rw, rh);
+                    if channel == ChannelFilter::Rgba {
+                        self.stage_3d.sync_texture(source_key, rw, rh, &sub);
+                    } else {
+                        let filtered = apply_channel_filter(&sub, channel);
+                        self.stage_3d.sync_texture(source_key, rw, rh, &filtered);
+                    }
+                }
+            }
+        }
+
+        let (sub_rgb, sub_checker) = self.bg_mode.stage_rgb_and_checker();
+        self.stage_3d.set_card_backdrop(sub_rgb, sub_checker);
+
+        let fallback_tex = fallback_base.map(|(tid, _, _)| (tid, fallback_uv));
+        self.stage_3d
+            .paint(ui, canvas_avail, stage_aspect, fallback_tex);
+
+        // Floating 3D HUD overlay (top controls + metadata badge)
+        self.draw_floating_canvas_hud(ui, canvas_avail, licensed, is_multi_cell_atlas);
+
+        // Subtle bottom-center interaction hint pill
+        let hint_text = if self.stage_3d.is_using_fallback() {
+            "Drag to Orbit  ·  Scroll to Zoom  ·  Double-Click to Reset  ·  Software 3D"
+        } else {
+            "Drag to Orbit  ·  Scroll to Zoom  ·  Double-Click to Reset"
+        };
+        let hint_font = FontId::monospace(9.5);
+        let hint_galley = ui
+            .painter()
+            .layout_no_wrap(hint_text.to_string(), hint_font, TEXT_MUTED);
+        let pill_w = (hint_galley.size().x + 20.0).min(canvas_avail.width() - 24.0);
+        let pill_rect = Rect::from_center_size(
+            pos2(canvas_avail.center().x, canvas_avail.bottom() - 20.0),
+            vec2(pill_w, 22.0),
+        );
+        emblems::paint_metallic_panel(
+            ui.painter(),
+            pill_rect,
+            Color32::from_rgba_unmultiplied(0x16, 0x1B, 0x26, 215),
+            Color32::from_rgba_unmultiplied(0x0E, 0x12, 0x1A, 225),
+            BORDER,
+            BEVEL_TOP,
+            5.0,
+        );
+        ui.painter_at(pill_rect.shrink2(vec2(6.0, 0.0))).galley(
+            pos2(
+                pill_rect.center().x - hint_galley.size().x * 0.5,
+                pill_rect.center().y - hint_galley.size().y * 0.5,
+            ),
+            hint_galley,
+            TEXT_MUTED,
+        );
+    }
+
+    /// Renders the sleek floating HUD bar over the canvas (both 2D Inspector and 3D Stage modes)
+    /// plus the crisp tabular `JetBrains Mono` metadata pill.
+    fn draw_floating_canvas_hud(
+        &mut self,
+        ui: &mut Ui,
+        canvas_rect: Rect,
+        licensed: bool,
+        is_multi_cell_atlas: bool,
+    ) {
+        if canvas_rect.width() < 120.0 || canvas_rect.height() < 60.0 {
+            return;
+        }
+
+        let is_3d = self.stage_mode == StageMode::Stage3D;
+        let meta_text = self.format_metadata_badge(is_3d && is_multi_cell_atlas && self.stage_3d_focus_cell);
+        let meta_font = FontId::monospace(10.0);
+        let meta_galley = ui
+            .painter()
+            .layout_no_wrap(meta_text, meta_font, TEXT_SECONDARY);
+        let meta_w = (meta_galley.size().x + 18.0).clamp(80.0, 320.0);
+
+        // Compute left HUD bar width cleanly based on mode
+        let hud_h = 32.0;
+        let pad_margin = 10.0;
+        let show_meta_top = canvas_rect.width() >= 760.0;
+        let max_hud_w = if show_meta_top {
+            (canvas_rect.width() - meta_w - pad_margin * 3.0).max(240.0)
+        } else {
+            (canvas_rect.width() - pad_margin * 2.0).max(200.0)
+        };
+        let desired_hud_w: f32 = if is_3d {
+            if is_multi_cell_atlas && self.view_mode == CanvasViewMode::SingleSheet {
+                572.0
+            } else {
+                492.0
+            }
+        } else {
+            612.0
+        };
+        let hud_w = desired_hud_w.min(max_hud_w);
+        let hud_rect = Rect::from_min_size(
+            pos2(canvas_rect.left() + pad_margin, canvas_rect.top() + pad_margin),
+            vec2(hud_w, hud_h),
+        );
+
+        emblems::paint_metallic_panel(
+            ui.painter(),
+            hud_rect,
+            Color32::from_rgba_unmultiplied(0x16, 0x1B, 0x25, 240),
+            Color32::from_rgba_unmultiplied(0x0E, 0x12, 0x19, 246),
+            BORDER_LIGHT,
+            BEVEL_TOP,
+            6.0,
+        );
+
+        let inner_hud = hud_rect.shrink2(vec2(6.0, 4.0));
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(inner_hud)
+                .layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+
+                // 1. 2D | 3D Stage segmented toggle
+                let mode_items = [
+                    SegItem {
+                        icon: None,
+                        label: "2D",
+                        tooltip: "Pixel-perfect 2D sprite & atlas inspector",
+                    },
+                    SegItem {
+                        icon: None,
+                        label: "3D Stage",
+                        tooltip: "Interactive 3D lit inspection card (drag to orbit, scroll to zoom)",
+                    },
+                ];
+                if let Some(chosen) = draw_segmented_group(
+                    ui,
+                    "sprite_stage_mode_seg",
+                    &mode_items,
+                    if is_3d { 1 } else { 0 },
+                    licensed,
+                ) {
+                    self.stage_mode = if chosen == 1 {
+                        StageMode::Stage3D
+                    } else {
+                        StageMode::Inspector2D
+                    };
+                }
+
+                toolbar_divider(ui, 16.0);
+
+                if !is_3d {
+                    // 2. Zoom controls (25%..1600%, Fit, 1:1)
+                    let cur_scale = if self.fit_to_width {
+                        self.effective_scale
+                    } else {
+                        self.zoom
+                    };
+                    if draw_hud_pill_btn(ui, "-", "Zoom out", false, licensed, 20.0) {
+                        self.fit_to_width = false;
+                        self.zoom = step_zoom_down(cur_scale);
+                    }
+                    let pct_str = format!("{}%", (cur_scale * 100.0).round() as i32);
+                    let pct_rect_w = 40.0;
+                    let (pr, _) = ui.allocate_exact_size(vec2(pct_rect_w, 22.0), Sense::hover());
+                    ui.painter().text(
+                        pr.center(),
+                        Align2::CENTER_CENTER,
+                        pct_str,
+                        FontId::monospace(10.0),
+                        ACCENT_TEXT,
+                    );
+                    if draw_hud_pill_btn(ui, "+", "Zoom in", false, licensed, 20.0) {
+                        self.fit_to_width = false;
+                        self.zoom = step_zoom_up(cur_scale);
+                    }
+                    let is_1to1 = !self.fit_to_width && (self.zoom - 1.0).abs() < 0.01;
+                    if draw_hud_pill_btn(ui, "1:1", "Actual pixels (100%)", is_1to1, licensed, 28.0) {
+                        self.fit_to_width = false;
+                        self.zoom = 1.0;
+                    }
+                    if draw_hud_pill_btn(ui, "Fit", "Fit sprite to viewport", self.fit_to_width, licensed, 28.0) {
+                        self.fit_to_width = !self.fit_to_width;
+                    }
+
+                    toolbar_divider(ui, 16.0);
+
+                    // 3. Pixel Grid toggle (>= 600% zoom)
+                    let grid_tip = if self.effective_scale >= 6.0 {
+                        "Toggle pixel grid overlay (active)"
+                    } else {
+                        "Pixel grid overlay (appears automatically at >= 600% zoom)"
+                    };
+                    if draw_hud_pill_btn(ui, "Grid", grid_tip, self.show_pixel_grid, licensed, 36.0) {
+                        self.show_pixel_grid = !self.show_pixel_grid;
+                    }
+
+                    toolbar_divider(ui, 16.0);
+                } else {
+                    // 3D Stage interactive controls
+                    if draw_hud_pill_btn(
+                        ui,
+                        "Turntable",
+                        "Toggle calm turntable auto-spin (pauses while dragging)",
+                        self.stage_3d.turntable,
+                        licensed,
+                        66.0,
+                    ) {
+                        self.stage_3d.turntable = !self.stage_3d.turntable;
+                    }
+                    if draw_hud_pill_btn(
+                        ui,
+                        "Reset",
+                        "Smoothly reset camera to default three-quarter angle (or double-click)",
+                        false,
+                        licensed,
+                        44.0,
+                    ) {
+                        self.stage_3d.reset_view();
+                    }
+                    if is_multi_cell_atlas && self.view_mode == CanvasViewMode::SingleSheet {
+                        let cell_lbl = if self.stage_3d_focus_cell { "Cell" } else { "Sheet" };
+                        let tip = if self.stage_3d_focus_cell {
+                            "Inspecting selected atlas cell — click to view full atlas sheet"
+                        } else {
+                            "Inspecting full atlas sheet — click to focus selected icon cell"
+                        };
+                        if draw_hud_pill_btn(
+                            ui,
+                            cell_lbl,
+                            tip,
+                            self.stage_3d_focus_cell,
+                            licensed,
+                            46.0,
+                        ) {
+                            self.stage_3d_focus_cell = !self.stage_3d_focus_cell;
+                        }
+                    }
+
+                    toolbar_divider(ui, 16.0);
+                }
+
+                // 4. Calibrated Backdrop Switcher (Dark Slate / Neutral Gray / Obsidian / Checker)
+                if let Some(new_bg) = draw_backdrop_swatches(ui, self.bg_mode, licensed) {
+                    self.bg_mode = new_bg;
+                }
+
+                toolbar_divider(ui, 16.0);
+
+                // 5. Channel Inspection Switcher (RGB | R | G | B | A)
+                if let Some(new_ch) = draw_channel_switcher(ui, self.channel_filter, licensed) {
+                    self.channel_filter = new_ch;
+                }
+            },
+        );
+
+        // Tabular JetBrains Mono metadata badge (top-right when wide, bottom-right when narrow)
+        let meta_rect = if show_meta_top {
+            Rect::from_min_size(
+                pos2(
+                    canvas_rect.right() - meta_w - pad_margin,
+                    canvas_rect.top() + pad_margin + 3.0,
+                ),
+                vec2(meta_w, 26.0),
+            )
+        } else {
+            Rect::from_min_size(
+                pos2(
+                    canvas_rect.right() - meta_w - pad_margin,
+                    canvas_rect.bottom() - 26.0 - pad_margin,
+                ),
+                vec2(meta_w, 26.0),
+            )
+        };
+        emblems::paint_metallic_panel(
+            ui.painter(),
+            meta_rect,
+            Color32::from_rgba_unmultiplied(0x18, 0x1E, 0x2B, 232),
+            Color32::from_rgba_unmultiplied(0x10, 0x14, 0x1D, 240),
+            BORDER,
+            BEVEL_TOP,
+            5.0,
+        );
+        ui.painter_at(meta_rect.shrink2(vec2(6.0, 0.0))).galley(
+            pos2(
+                meta_rect.center().x - meta_galley.size().x * 0.5,
+                meta_rect.center().y - meta_galley.size().y * 0.5,
+            ),
+            meta_galley,
+            TEXT_SECONDARY,
+        );
+    }
+
+    fn format_metadata_badge(&self, focus_cell_3d: bool) -> String {
+        let Some(doc) = &self.doc else {
+            return String::new();
+        };
+        let Some(entry) = self.current_entry() else {
+            return String::new();
+        };
+
+        let dim_part = if focus_cell_3d && self.view_mode == CanvasViewMode::SingleSheet {
+            let rects = entry.cell_rects();
+            let idx = self
+                .last_clicked_cell
+                .or_else(|| self.selected_cells.iter().next().copied())
+                .unwrap_or(0);
+            if let Some(&(_, _, cw, ch)) = rects.get(idx) {
+                format!("#{idx} {cw}x{ch}")
+            } else {
+                format!("{}x{}", entry.actual_width, entry.actual_height)
+            }
+        } else if entry.width_rf != entry.actual_width || entry.height_rf != entry.actual_height {
+            format!(
+                "{}x{} ({}x{})",
+                entry.width_rf, entry.height_rf, entry.actual_width, entry.actual_height
+            )
+        } else {
+            format!("{}x{}", entry.actual_width, entry.actual_height)
+        };
+
+        let fmt = entry.format.short_label();
+        let meta_tail = match &doc.kind {
+            ContainerKind::StandaloneDds { header, .. } => {
+                let flags = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
+                let mips =
+                    u32::from_le_bytes([header[28], header[29], header[30], header[31]]).max(1);
+                format!("MIP {mips} · 0x{flags:X}")
+            }
+            ContainerKind::Spr { .. } => {
+                format!("S{}.#{} · SPR", self.active_sec, self.active_img)
+            }
+            ContainerKind::StandaloneBmp => "BMP · MIP 1".to_string(),
+        };
+
+        if self.channel_filter != ChannelFilter::Rgba {
+            format!("{dim_part} · {fmt} · {meta_tail} · {}", self.channel_filter.label())
+        } else {
+            format!("{dim_part} · {fmt} · {meta_tail}")
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2276,48 +2861,20 @@ impl SpriteStudioView {
         );
         let prev_rect = preview_box_rect.shrink(9.0);
         let prev_painter = ui.painter_at(prev_rect);
-        match self.bg_mode {
-            CanvasBgMode::Dark => {
-                prev_painter.rect(
-                    prev_rect,
-                    CornerRadius::same(4),
-                    BG_CANVAS,
-                    Stroke::new(1.0, BORDER),
-                    StrokeKind::Inside,
-                );
-            }
-            CanvasBgMode::Light => {
-                prev_painter.rect_filled(
-                    prev_rect,
-                    CornerRadius::same(4),
-                    Color32::from_rgb(0xd8, 0xdc, 0xe2),
-                );
-            }
-            CanvasBgMode::Checker => {
-                prev_painter.rect_filled(
-                    prev_rect,
-                    CornerRadius::same(4),
-                    Color32::from_rgb(0x20, 0x24, 0x2a),
-                );
-                let tile = 10.0;
-                let c2 = Color32::from_rgb(0x2a, 0x2f, 0x37);
-                let cols = (prev_rect.width() / tile).ceil() as i32;
-                let rows = (prev_rect.height() / tile).ceil() as i32;
-                for gy in 0..rows {
-                    for gx in 0..cols {
-                        if (gx + gy) & 1 == 0 {
-                            let rx = prev_rect.left() + gx as f32 * tile;
-                            let ry = prev_rect.top() + gy as f32 * tile;
-                            prev_painter.rect_filled(
-                                Rect::from_min_size(pos2(rx, ry), vec2(tile, tile)),
-                                CornerRadius::ZERO,
-                                c2,
-                            );
-                        }
-                    }
-                }
-            }
-        }
+        paint_canvas_backdrop(
+            &prev_painter,
+            prev_rect,
+            prev_rect,
+            self.bg_mode,
+            10.0,
+            CornerRadius::same(4),
+        );
+        prev_painter.rect_stroke(
+            prev_rect,
+            CornerRadius::same(4),
+            Stroke::new(1.0, BORDER),
+            StrokeKind::Inside,
+        );
 
         // Resolve preview texture + UV for either ContactSheet or SingleSheet mode
         let preview_quad: Option<(egui::TextureId, u32, u32, Rect)> = match self.view_mode {
@@ -2568,7 +3125,7 @@ impl SpriteStudioView {
                             rects.len()
                         )
                     } else if self.selected_cells.len() == 1 {
-                        let idx = *self.selected_cells.iter().next().unwrap();
+                        let idx = self.selected_cells.iter().next().copied().unwrap_or(0);
                         let r = idx as u32 / cols.max(1);
                         let c = idx as u32 % cols.max(1);
                         format!("Icon #{}: ({}, {}) | {}", idx, c, r, fmt.short_label())
@@ -2659,15 +3216,20 @@ impl SpriteStudioView {
                         self.zoom
                     }) * 100.0)
                         .round()
-                        .clamp(10.0, 400.0) as i32;
+                        .clamp(25.0, 1600.0) as i32;
                     if ui
-                        .add_enabled(licensed, Slider::new(&mut pct, 10..=400).show_value(false))
+                        .add_enabled(licensed, Slider::new(&mut pct, 25..=1600).show_value(false))
                         .changed()
                     {
                         self.fit_to_width = false;
                         self.zoom = pct as f32 / 100.0;
                     }
-                    ui.label(RichText::new(format!("{}%", pct)).color(ACCENT_TEXT).size(11.0).strong());
+                    ui.label(
+                        RichText::new(format!("{}%", pct))
+                            .font(FontId::monospace(10.5))
+                            .color(ACCENT_TEXT)
+                            .strong(),
+                    );
                 },
             );
         }
@@ -3214,56 +3776,68 @@ impl SpriteStudioView {
                 });
 
                 ui.add_space(14.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if studio_btn(
-                        ui,
-                        Some(StudioIcon::Plus),
-                        "Add",
-                        ButtonVariant::Primary,
-                        true,
-                    )
-                    .clicked()
-                    {
-                        let w = self.add_modal.width;
-                        let h = self.add_modal.height;
-                        let fmt = self.add_modal.format;
-                        match create_blank_sprite(fmt, w, h, w.next_power_of_two().max(4), h.next_power_of_two().max(4)) {
-                            Ok(entry) => {
-                                if let Some(doc) = &mut self.doc {
-                                    if doc.sections.is_empty() {
-                                        doc.sections.push(SprSection { images: Vec::new() });
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if studio_btn(
+                            ui,
+                            Some(StudioIcon::Plus),
+                            "Add",
+                            ButtonVariant::Primary,
+                            true,
+                        )
+                        .clicked()
+                        {
+                            let w = self.add_modal.width;
+                            let h = self.add_modal.height;
+                            let fmt = self.add_modal.format;
+                            match create_blank_sprite(
+                                fmt,
+                                w,
+                                h,
+                                w.next_power_of_two().max(4),
+                                h.next_power_of_two().max(4),
+                            ) {
+                                Ok(entry) => {
+                                    if let Some(doc) = &mut self.doc {
+                                        if doc.sections.is_empty() {
+                                            doc.sections.push(SprSection { images: Vec::new() });
+                                        }
+                                        let sec_idx =
+                                            self.active_sec.min(doc.sections.len().saturating_sub(1));
+                                        if let Some(sec) = doc.sections.get_mut(sec_idx) {
+                                            sec.images.push(entry);
+                                            self.active_sec = sec_idx;
+                                            self.active_img = sec.images.len().saturating_sub(1);
+                                            self.tex_cache = None;
+                                            self.sheet_cache = None;
+                                            self.tex_revision = self.tex_revision.wrapping_add(1);
+                                            *toast = Some(format!("Added blank {}x{} sprite.", w, h));
+                                        }
                                     }
-                                    let sec = &mut doc.sections[self.active_sec];
-                                    sec.images.push(entry);
-                                    self.active_img = sec.images.len() - 1;
-                                    self.tex_cache = None;
-                                    self.sheet_cache = None;
-                                    self.tex_revision += 1;
-                                    *toast = Some(format!("Added blank {}x{} sprite.", w, h));
+                                    self.add_modal.open = false;
                                 }
-                                self.add_modal.open = false;
-                            }
-                            Err(e) => {
-                                *alert = Some(AlertState {
-                                    title: "Create Failed".into(),
-                                    message: e.to_string(),
-                                    kind: AlertKind::Error,
-                                });
+                                Err(e) => {
+                                    *alert = Some(AlertState {
+                                        title: "Create Failed".into(),
+                                        message: e.to_string(),
+                                        kind: AlertKind::Error,
+                                    });
+                                }
                             }
                         }
-                    }
-                    if studio_btn(
-                        ui,
-                        Some(StudioIcon::Close),
-                        "Cancel",
-                        ButtonVariant::Secondary,
-                        true,
-                    )
-                    .clicked()
-                    {
-                        self.add_modal.open = false;
-                    }
+                        if studio_btn(
+                            ui,
+                            Some(StudioIcon::Close),
+                            "Cancel",
+                            ButtonVariant::Secondary,
+                            true,
+                        )
+                        .clicked()
+                        {
+                            self.add_modal.open = false;
+                        }
+                    });
                 });
             });
     }
@@ -3850,4 +4424,311 @@ fn collect_sprite_files(root: &Path, dir: &Path, out: &mut Vec<FolderEntry>) {
             }
         }
     }
+}
+
+fn mix_u64(mut x: u64) -> u64 {
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+fn step_zoom_up(cur: f32) -> f32 {
+    const STOPS: &[f32] = &[0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0];
+    for &s in STOPS {
+        if s > cur + 0.02 {
+            return s;
+        }
+    }
+    16.0
+}
+
+fn step_zoom_down(cur: f32) -> f32 {
+    const STOPS: &[f32] = &[0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0];
+    for &s in STOPS.iter().rev() {
+        if s < cur - 0.02 {
+            return s;
+        }
+    }
+    0.25
+}
+
+fn apply_channel_filter(rgba: &[u8], channel: ChannelFilter) -> Vec<u8> {
+    if channel == ChannelFilter::Rgba {
+        return rgba.to_vec();
+    }
+    let mut out = Vec::with_capacity(rgba.len());
+    for px in rgba.chunks_exact(4) {
+        match channel {
+            ChannelFilter::Rgba => out.extend_from_slice(px),
+            ChannelFilter::Red => out.extend_from_slice(&[px[0], 0, 0, 255]),
+            ChannelFilter::Green => out.extend_from_slice(&[0, px[1], 0, 255]),
+            ChannelFilter::Blue => out.extend_from_slice(&[0, 0, px[2], 255]),
+            ChannelFilter::Alpha => out.extend_from_slice(&[px[3], px[3], px[3], 255]),
+        }
+    }
+    out
+}
+
+fn extract_subrect_rgba(
+    rgba: &[u8],
+    tex_w: u32,
+    tex_h: u32,
+    rx: u32,
+    ry: u32,
+    rw: u32,
+    rh: u32,
+) -> Vec<u8> {
+    let w = rw.max(1);
+    let h = rh.max(1);
+    let mut out = vec![0u8; (w as usize).saturating_mul(h as usize).saturating_mul(4)];
+    let stride = (tex_w as usize).saturating_mul(4);
+    for y in 0..h {
+        let src_y = ry.saturating_add(y);
+        if src_y >= tex_h {
+            continue;
+        }
+        for x in 0..w {
+            let src_x = rx.saturating_add(x);
+            if src_x >= tex_w {
+                continue;
+            }
+            let src_off = (src_y as usize)
+                .saturating_mul(stride)
+                .saturating_add((src_x as usize).saturating_mul(4));
+            let dst_off = ((y as usize)
+                .saturating_mul(w as usize)
+                .saturating_add(x as usize))
+            .saturating_mul(4);
+            if let (Some(src_px), Some(dst_px)) = (
+                rgba.get(src_off..src_off + 4),
+                out.get_mut(dst_off..dst_off + 4),
+            ) {
+                dst_px.copy_from_slice(src_px);
+            }
+        }
+    }
+    out
+}
+
+fn paint_canvas_backdrop(
+    painter: &egui::Painter,
+    bounds: Rect,
+    vis: Rect,
+    mode: CanvasBgMode,
+    tile: f32,
+    radius: CornerRadius,
+) {
+    match mode {
+        CanvasBgMode::DarkSlate | CanvasBgMode::NeutralGray | CanvasBgMode::Obsidian => {
+            painter.rect_filled(bounds, radius, mode.fill_color());
+        }
+        CanvasBgMode::Checker => {
+            painter.rect_filled(bounds, radius, Color32::from_rgb(0x1E, 0x22, 0x2B));
+            let c2 = Color32::from_rgb(0x28, 0x2E, 0x3A);
+            let x0 = ((vis.left() - bounds.left()) / tile).floor() as i32;
+            let x1 = ((vis.right() - bounds.left()) / tile).ceil() as i32;
+            let y0 = ((vis.top() - bounds.top()) / tile).floor() as i32;
+            let y1 = ((vis.bottom() - bounds.top()) / tile).ceil() as i32;
+            for gy in y0..y1 {
+                for gx in x0..x1 {
+                    if (gx + gy) & 1 == 0 {
+                        let rx = bounds.left() + gx as f32 * tile;
+                        let ry = bounds.top() + gy as f32 * tile;
+                        painter.rect_filled(
+                            Rect::from_min_size(pos2(rx, ry), vec2(tile, tile)),
+                            CornerRadius::ZERO,
+                            c2,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_hud_pill_btn(
+    ui: &mut Ui,
+    label: &str,
+    tooltip: &str,
+    active: bool,
+    enabled: bool,
+    width: f32,
+) -> bool {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 22.0), sense);
+    let hovered = enabled && resp.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let hover_t = ui.ctx().animate_bool_with_time(resp.id, hovered, 0.12);
+
+    let (bg, bd, fg) = if !enabled {
+        (
+            BG_PANEL_SUB.gamma_multiply(0.5),
+            BORDER.gamma_multiply(0.5),
+            TEXT_DIM.gamma_multiply(0.6),
+        )
+    } else if active {
+        (ACCENT_TINT, ACCENT, ACCENT_TEXT)
+    } else {
+        (
+            lerp_rgba(BG_MAIN, BG_HOVER, hover_t),
+            lerp_rgba(BORDER, BORDER_HOVER, hover_t),
+            lerp_rgba(TEXT_SECONDARY, TEXT_PRIMARY, hover_t),
+        )
+    };
+
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(4),
+        bg,
+        Stroke::new(1.0, bd),
+        StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(10.0),
+        fg,
+    );
+
+    let clicked = enabled && resp.clicked();
+    if !tooltip.is_empty() {
+        resp.on_hover_text(tooltip);
+    }
+    clicked
+}
+
+fn draw_backdrop_swatches(
+    ui: &mut Ui,
+    active: CanvasBgMode,
+    enabled: bool,
+) -> Option<CanvasBgMode> {
+    const MODES: [CanvasBgMode; 4] = [
+        CanvasBgMode::DarkSlate,
+        CanvasBgMode::NeutralGray,
+        CanvasBgMode::Obsidian,
+        CanvasBgMode::Checker,
+    ];
+    let sw = 16.0;
+    let gap = 3.0;
+    let total_w = 6.0 + sw * 4.0 + gap * 3.0;
+    let (track, _) = ui.allocate_exact_size(vec2(total_w, 22.0), Sense::hover());
+    ui.painter().rect(
+        track,
+        CornerRadius::same(4),
+        BG_SIDEBAR,
+        Stroke::new(1.0, BORDER),
+        StrokeKind::Inside,
+    );
+
+    let mut chosen = None;
+    let mut x = track.left() + 3.0;
+    let y = track.top() + 3.0;
+    for (idx, mode) in MODES.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(x, y), vec2(sw, sw));
+        let id = Id::unique(("sprite_hud_bg_swatch", idx));
+        let resp = ui.interact(r, id, if enabled { Sense::click() } else { Sense::hover() });
+        if enabled && resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let p = ui.painter_at(r);
+        paint_canvas_backdrop(&p, r, r, *mode, 4.0, CornerRadius::same(3));
+
+        let is_sel = *mode == active;
+        let stroke = if is_sel {
+            Stroke::new(1.5, ACCENT)
+        } else if enabled && resp.hovered() {
+            Stroke::new(1.0, BORDER_HOVER)
+        } else {
+            Stroke::new(1.0, BORDER_LIGHT)
+        };
+        ui.painter()
+            .rect_stroke(r, CornerRadius::same(3), stroke, StrokeKind::Inside);
+
+        let resp = resp.on_hover_text(format!("Backdrop: {}", mode.label()));
+        if enabled && resp.clicked() && !is_sel {
+            chosen = Some(*mode);
+        }
+        x += sw + gap;
+    }
+    chosen
+}
+
+fn draw_channel_switcher(
+    ui: &mut Ui,
+    active: ChannelFilter,
+    enabled: bool,
+) -> Option<ChannelFilter> {
+    const CHANNELS: [(ChannelFilter, f32, &str); 5] = [
+        (ChannelFilter::Rgba, 28.0, "Full RGBA composite"),
+        (ChannelFilter::Red, 18.0, "Inspect Red channel"),
+        (ChannelFilter::Green, 18.0, "Inspect Green channel"),
+        (ChannelFilter::Blue, 18.0, "Inspect Blue channel"),
+        (ChannelFilter::Alpha, 18.0, "Inspect Alpha mask"),
+    ];
+    let gap = 2.0;
+    let total_w = 4.0 + CHANNELS.iter().map(|c| c.1).sum::<f32>() + gap * 4.0;
+    let (track, _) = ui.allocate_exact_size(vec2(total_w, 22.0), Sense::hover());
+    ui.painter().rect(
+        track,
+        CornerRadius::same(4),
+        BG_SIDEBAR,
+        Stroke::new(1.0, BORDER),
+        StrokeKind::Inside,
+    );
+
+    let mut chosen = None;
+    let mut x = track.left() + 2.0;
+    for (idx, (ch, w, tip)) in CHANNELS.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(x, track.top() + 2.0), vec2(*w, 18.0));
+        let id = Id::unique(("sprite_hud_channel_pill", idx));
+        let resp = ui.interact(r, id, if enabled { Sense::click() } else { Sense::hover() });
+        let hovered = enabled && resp.hovered();
+        if hovered {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let is_sel = *ch == active;
+        let accent = ch.accent();
+
+        if is_sel {
+            ui.painter().rect(
+                r,
+                CornerRadius::same(3),
+                BG_CARD,
+                Stroke::new(1.0, accent.gamma_multiply(0.85)),
+                StrokeKind::Inside,
+            );
+        } else if hovered {
+            ui.painter()
+                .rect_filled(r, CornerRadius::same(3), BG_HOVER.gamma_multiply(0.65));
+        }
+
+        let fg = if !enabled {
+            TEXT_DIM.gamma_multiply(0.6)
+        } else if is_sel {
+            accent
+        } else if hovered {
+            TEXT_PRIMARY
+        } else {
+            TEXT_MUTED
+        };
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            ch.label(),
+            FontId::monospace(9.5),
+            fg,
+        );
+
+        let resp = resp.on_hover_text(*tip);
+        if enabled && resp.clicked() && !is_sel {
+            chosen = Some(*ch);
+        }
+        x += *w + gap;
+    }
+    chosen
 }

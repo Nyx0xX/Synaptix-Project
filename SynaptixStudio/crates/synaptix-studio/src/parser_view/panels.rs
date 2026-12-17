@@ -1,6 +1,7 @@
+use crate::emblems::{hairline, paint_vertical_gradient};
 use crate::theme::{
-    self, ACCENT, AMBER, BEVEL_TOP, BG_CANVAS, BG_HOVER, BORDER, BORDER_LIGHT, DANGER, SUCCESS,
-    TEXT_BLUE, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    self, ACCENT, AMBER, BEVEL_TOP, BG_CANVAS, BG_CARD, BG_HOVER, BG_PANEL_SUB, BORDER,
+    BORDER_LIGHT, DANGER, SUCCESS, TEXT_BLUE, TEXT_DIM, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use crate::widgets::{
     modal_close_btn, paint_animated_chevron, paint_icon, studio_btn, studio_compact_btn,
@@ -198,6 +199,7 @@ pub enum PanelAction {
 
 pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
     let mut action = PanelAction::None;
+    let hl = hairline(ui.ctx());
 
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -247,7 +249,7 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
     let div = ui.available_rect_before_wrap();
     ui.painter().line_segment(
         [pos2(div.left(), div.top()), pos2(div.right(), div.top())],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
     ui.add_space(4.0);
 
@@ -284,7 +286,8 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                 ui.label(
                     RichText::new(format!("{} hit(s)", state.find_hits.len()))
                         .color(TEXT_MUTED)
-                        .size(11.0),
+                        .monospace()
+                        .size(10.5),
                 );
             });
 
@@ -524,6 +527,7 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                             for (idx, (title, metric, (sub, col))) in kpis.into_iter().enumerate() {
                                 cols[idx].scope(|ui| {
                                     let card_resp = theme::card_frame()
+                                        .stroke(Stroke::new(hl, BORDER))
                                         .corner_radius(CornerRadius::same(5))
                                         .inner_margin(egui::Margin::symmetric(10, 6))
                                         .show(ui, |ui| {
@@ -541,6 +545,7 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                                         ui.label(
                                                             RichText::new(&sub)
                                                                 .color(col)
+                                                                .monospace()
                                                                 .size(9.5),
                                                         );
                                                     },
@@ -549,6 +554,7 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                             ui.label(
                                                 RichText::new(metric)
                                                     .color(TEXT_PRIMARY)
+                                                    .monospace()
                                                     .size(12.0)
                                                     .strong(),
                                             );
@@ -560,7 +566,7 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                             pos2(cr.left() + 4.0, cr.top() + 1.0),
                                             pos2(cr.right() - 4.0, cr.top() + 1.0),
                                         ],
-                                        Stroke::new(1.0, BEVEL_TOP),
+                                        Stroke::new(hl, BEVEL_TOP),
                                     );
                                     // Subtle 2px left status accent bar
                                     ui.painter().rect_filled(
@@ -971,10 +977,11 @@ fn draw_audit_section_hdr(
     title_col: Color32,
     collapsed: &mut bool,
 ) -> bool {
+    let hl = hairline(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, BG_HOVER);
+        paint_vertical_gradient(ui.painter(), rect, BG_HOVER, BG_PANEL_SUB);
     }
     let open = !*collapsed;
     let open_t = ui
@@ -1001,7 +1008,7 @@ fn draw_audit_section_hdr(
     if line_x1 > line_x0 + 8.0 {
         ui.painter().line_segment(
             [pos2(line_x0, rect.center().y), pos2(line_x1, rect.center().y)],
-            Stroke::new(1.0, BORDER),
+            Stroke::new(hl, BORDER),
         );
     }
     if resp.clicked() {
@@ -1012,6 +1019,7 @@ fn draw_audit_section_hdr(
 
 pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> PanelAction {
     let mut action = PanelAction::None;
+    let hl = hairline(ctx);
 
     // 1. Command Palette (Ctrl+K)
     if state.command_palette_open {
@@ -1357,7 +1365,7 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                         }
                     });
                 });
-                ui.add_space(8.0);
+                ui.add_space(6.0);
                 if modal.plan.total_cells == 0 {
                     ui.label(
                         RichText::new("Client table is already in sync with Server.")
@@ -1373,17 +1381,26 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                         .color(AMBER)
                         .size(12.0),
                     );
-                    ui.add_space(4.0);
-                    for t in &modal.plan.tables {
-                        ui.label(
-                            RichText::new(format!(
-                                "  {} -> {} cell(s)",
-                                t.table_name, t.changed_cells
-                            ))
-                            .color(TEXT_PRIMARY)
-                            .size(11.5),
-                        );
-                    }
+                    ui.add_space(6.0);
+                    egui::Frame::new()
+                        .fill(BG_CANVAS)
+                        .stroke(Stroke::new(hl, BORDER))
+                        .corner_radius(CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            for t in &modal.plan.tables {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{}  ->  {} cell(s)",
+                                        t.table_name, t.changed_cells
+                                    ))
+                                    .color(TEXT_PRIMARY)
+                                    .monospace()
+                                    .size(11.0),
+                                );
+                            }
+                        });
                 }
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
@@ -1456,23 +1473,30 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                 });
                 ui.add_space(6.0);
 
-                // Summary counts
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "S: {}  |  C+S: {}  |  C: {}  |  N: {}  |  New: {}  |  Del: {}  |  Errors: {}",
-                            wb.preview.server_cells,
-                            wb.preview.synced_cells,
-                            wb.preview.client_cells,
-                            wb.preview.text_cells,
-                            wb.preview.added.len(),
-                            wb.preview.removed.len(),
-                            wb.preview.errors.len(),
-                        ))
-                        .color(TEXT_MUTED)
-                        .size(11.0),
-                    );
-                });
+                // Summary counts in recessed value well
+                egui::Frame::new()
+                    .fill(BG_CANVAS)
+                    .stroke(Stroke::new(hl, BORDER))
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(10, 5))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(
+                            RichText::new(format!(
+                                "S: {}  |  C+S: {}  |  C: {}  |  N: {}  |  New: {}  |  Del: {}  |  Errors: {}",
+                                wb.preview.server_cells,
+                                wb.preview.synced_cells,
+                                wb.preview.client_cells,
+                                wb.preview.text_cells,
+                                wb.preview.added.len(),
+                                wb.preview.removed.len(),
+                                wb.preview.errors.len(),
+                            ))
+                            .color(TEXT_MUTED)
+                            .monospace()
+                            .size(10.5),
+                        );
+                    });
                 ui.add_space(6.0);
 
                 // Scope filter pills
@@ -1572,18 +1596,33 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                             })
                             .collect();
 
-                        // Header
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("Row").color(TEXT_DIM).size(10.5));
-                            ui.add_space(24.0);
-                            ui.label(RichText::new("Code").color(TEXT_DIM).size(10.5));
-                            ui.add_space(64.0);
-                            ui.label(RichText::new("Scope").color(TEXT_DIM).size(10.5));
-                            ui.add_space(20.0);
-                            ui.label(RichText::new("Table / Column").color(TEXT_DIM).size(10.5));
-                            ui.add_space(100.0);
-                            ui.label(RichText::new("Old -> New").color(TEXT_DIM).size(10.5));
-                        });
+                        // Header strip
+                        let (hdr_r, _) =
+                            ui.allocate_exact_size(vec2(730.0, 22.0), Sense::hover());
+                        paint_vertical_gradient(ui.painter(), hdr_r, BG_CARD, BG_PANEL_SUB);
+                        ui.painter().line_segment(
+                            [hdr_r.left_top(), hdr_r.right_top()],
+                            Stroke::new(hl, BEVEL_TOP),
+                        );
+                        ui.painter().line_segment(
+                            [hdr_r.left_bottom(), hdr_r.right_bottom()],
+                            Stroke::new(hl, BORDER_LIGHT),
+                        );
+                        for (x_off, lbl) in [
+                            (4.0, "ROW"),
+                            (54.0, "CODE"),
+                            (150.0, "SCOPE"),
+                            (196.0, "TABLE / COLUMN"),
+                            (390.0, "OLD -> NEW"),
+                        ] {
+                            ui.painter().text(
+                                pos2(hdr_r.left() + x_off, hdr_r.center().y),
+                                Align2::LEFT_CENTER,
+                                lbl,
+                                FontId::proportional(9.5),
+                                TEXT_MUTED,
+                            );
+                        }
                         ScrollArea::vertical()
                             .id_salt("wb_diff_scroll")
                             .max_height(280.0)
@@ -1706,16 +1745,25 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                     });
                 });
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{file_name}  |  Active: {} ({table_count} {})  ->  Target: {}",
-                        current.label(),
-                        if is_nditem { "sections" } else { "F1 blocks" },
-                        target.label(),
-                    ))
-                    .color(TEXT_BLUE)
-                    .size(11.5),
-                );
+                egui::Frame::new()
+                    .fill(BG_CANVAS)
+                    .stroke(Stroke::new(hl, BORDER))
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(
+                            RichText::new(format!(
+                                "{file_name}  |  Active: {} ({table_count} {})  ->  Target: {}",
+                                current.label(),
+                                if is_nditem { "sections" } else { "F1 blocks" },
+                                target.label(),
+                            ))
+                            .color(TEXT_BLUE)
+                            .monospace()
+                            .size(10.5),
+                        );
+                    });
                 ui.add_space(6.0);
                 let note = match (is_nditem, target) {
                     (false, ItemFormatVersion::Aop415) => {

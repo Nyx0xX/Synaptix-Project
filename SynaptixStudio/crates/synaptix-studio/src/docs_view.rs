@@ -1,8 +1,8 @@
+use crate::emblems::{hairline, paint_vertical_gradient};
 use crate::theme::{
-    ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, AMBER_TINT, BG_BTN_ALT, BG_CANVAS, BG_HOVER,
-    BG_MAIN, BG_PANEL_SUB, BG_ROW_ALT, BORDER, BORDER_LIGHT, SKY, SKY_TINT, TEXT_DIM,
-    TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_HEX, TYPE_INT, TYPE_STRING, VIOLET,
-    VIOLET_TINT,
+    ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, AMBER_TINT, BEVEL_TOP, BG_CANVAS, BG_CARD, BG_HOVER,
+    BG_MAIN, BG_PANEL_SUB, BG_ROW_ALT, BORDER, BORDER_LIGHT, SKY, SKY_TINT, TEXT_DIM, TEXT_MUTED,
+    TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_HEX, TYPE_INT, TYPE_STRING, VIOLET, VIOLET_TINT,
 };
 use crate::widgets::{
     paint_disclosure_triangle, studio_compact_btn, ButtonVariant, StudioIcon,
@@ -157,11 +157,12 @@ impl DocsStudioView {
         ui.painter()
             .rect_filled(total, CornerRadius::ZERO, BG_CANVAS);
 
-        let nav_w = 246.0;
+        let nav_w = 272.0;
         let nav_rect = egui::Rect::from_min_size(total.min, vec2(nav_w, total.height()));
         let content_rect =
             egui::Rect::from_min_max(pos2(total.left() + nav_w, total.top()), total.max);
 
+        let hl = hairline(ui.ctx());
         ui.painter()
             .rect_filled(nav_rect, CornerRadius::ZERO, BG_PANEL_SUB);
         ui.painter().line_segment(
@@ -169,7 +170,7 @@ impl DocsStudioView {
                 pos2(nav_rect.right() - 0.5, nav_rect.top()),
                 pos2(nav_rect.right() - 0.5, nav_rect.bottom()),
             ],
-            Stroke::new(1.0, BORDER),
+            Stroke::new(hl, BORDER),
         );
 
         let mut nav_ui =
@@ -194,13 +195,13 @@ impl DocsStudioView {
                         match self.active_topic {
                             DocTopic::CashShopFlags => self.draw_cashshop_flags(ui, toast),
                             DocTopic::CashShopSlotsSync => self.draw_cashshop_slots_sync(ui),
-                            DocTopic::MapsChannels => self.draw_maps_channels(ui),
+                            DocTopic::MapsChannels => self.draw_maps_channels(ui, toast),
                             DocTopic::PotionInstantEffects => self.draw_potion_instant_effects(ui),
                             DocTopic::EffectParameters => self.draw_effect_parameters(ui),
                             DocTopic::StudioWorkspace => self.draw_studio_workspace(ui),
                             DocTopic::SpriteDxt1 => self.draw_sprite_dxt1(ui),
                             DocTopic::ParserLayouts => self.draw_parser_layouts(ui),
-                            DocTopic::ParserWorkflow => self.draw_parser_workflow(ui),
+                            DocTopic::ParserWorkflow => self.draw_parser_workflow(ui, toast),
                         }
                         ui.add_space(28.0);
                     });
@@ -208,11 +209,12 @@ impl DocsStudioView {
     }
 
     fn draw_nav(&mut self, ui: &mut Ui) {
+        let hl = hairline(ui.ctx());
         // Header + Expand/Collapse all
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("DOCUMENTATION")
-                    .font(FontId::proportional(10.5))
+                RichText::new("D O C U M E N T A T I O N")
+                    .font(FontId::proportional(9.5))
                     .color(TEXT_MUTED)
                     .strong(),
             );
@@ -256,7 +258,7 @@ impl DocsStudioView {
         // Search filter
         Frame::new()
             .fill(BG_CANVAS)
-            .stroke(Stroke::new(1.0, BORDER))
+            .stroke(Stroke::new(hl, BORDER))
             .corner_radius(CornerRadius::same(5))
             .inner_margin(Margin::symmetric(8, 4))
             .show(ui, |ui| {
@@ -328,8 +330,8 @@ impl DocsStudioView {
                     ui.painter().text(
                         pos2(g_rect.left() + 22.0, g_rect.center().y),
                         Align2::LEFT_CENTER,
-                        group.label(),
-                        FontId::proportional(11.5),
+                        group.label().to_ascii_uppercase(),
+                        crate::theme::font_bold(9.5),
                         TEXT_SECONDARY,
                     );
                     if g_resp.clicked() && q.is_empty() {
@@ -368,11 +370,17 @@ impl DocsStudioView {
                                     BG_HOVER,
                                 );
                             }
-                            ui.painter().text(
+                            let text_clip =
+                                egui::Rect::from_min_max(pos2(t_rect.left() + 20.0, t_rect.top()), pos2(t_rect.right() - 8.0, t_rect.bottom()));
+                            ui.painter().with_clip_rect(text_clip).text(
                                 pos2(t_rect.left() + 22.0, t_rect.center().y),
                                 Align2::LEFT_CENTER,
                                 meta.title,
-                                FontId::proportional(12.0),
+                                if selected {
+                                    crate::theme::font_bold(11.8)
+                                } else {
+                                    FontId::proportional(11.8)
+                                },
                                 if selected { ACCENT_TEXT } else { TEXT_PRIMARY },
                             );
                             if t_resp.clicked() {
@@ -503,10 +511,11 @@ impl DocsStudioView {
         );
         ui.add_space(6.0);
 
-        Frame::new()
+        let hl = hairline(ui.ctx());
+        let calc_resp = Frame::new()
             .fill(BG_PANEL_SUB)
-            .stroke(Stroke::new(1.0, BORDER))
-            .corner_radius(CornerRadius::same(4))
+            .stroke(Stroke::new(hl, BORDER_LIGHT))
+            .corner_radius(CornerRadius::same(5))
             .inner_margin(Margin::symmetric(14, 12))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -562,6 +571,11 @@ impl DocsStudioView {
                     );
                 });
             });
+        let cr = calc_resp.response.rect;
+        ui.painter().line_segment(
+            [pos2(cr.left() + 4.0, cr.top() + 1.0), pos2(cr.right() - 4.0, cr.top() + 1.0)],
+            Stroke::new(hl, BEVEL_TOP),
+        );
 
         ui.add_space(20.0);
         doc_h2(ui, "Verified Live Combinations (AoP 4.15)");
@@ -623,7 +637,7 @@ impl DocsStudioView {
         );
     }
 
-    fn draw_maps_channels(&self, ui: &mut Ui) {
+    fn draw_maps_channels(&self, ui: &mut Ui, toast: &mut Option<String>) {
         doc_h1(
             ui,
             "Maps & Channel Limits",
@@ -645,6 +659,13 @@ impl DocsStudioView {
         doc_p(
             ui,
             "Channel maps reuse base client .bsp/.r3t geometry via Map.edf Location and clone server spawn files. Monster item drops are suppressed in Synaptix-core.dll (AutoLoot::hkCheckLootItem) based on Map_Data.spt suffixes while keeping EXP normal.",
+        );
+        ui.add_space(8.0);
+        doc_code_block(
+            ui,
+            "Synaptix/Mods/Mod_ChannelNoDrop.lua",
+            "Suffixes = { '_Ch2', '_Ch3' }  -- Suppresses monster loot while preserving normal EXP",
+            toast,
         );
         ui.add_space(8.0);
         doc_callout(
@@ -734,7 +755,7 @@ impl DocsStudioView {
         doc_table(ui, &headers, &[130.0, 260.0, 410.0], rows);
     }
 
-    fn draw_parser_workflow(&self, ui: &mut Ui) {
+    fn draw_parser_workflow(&self, ui: &mut Ui, toast: &mut Option<String>) {
         doc_h1(
             ui,
             "Localization Joins & Sync Workflow",
@@ -758,6 +779,14 @@ impl DocsStudioView {
             &[("Server <-> Client Sync", TYPE_CODE), ("Keep SynaptixGuard/content/client and Parser input/output updated before Deploy-Release.ps1 -Apply.", TEXT_SECONDARY)],
         ];
         doc_table(ui, &headers, &[180.0, 610.0], rows);
+
+        ui.add_space(14.0);
+        doc_code_block(
+            ui,
+            "RELEASE SYNC COMMAND",
+            ".\\Deploy-Release.ps1 -Apply",
+            toast,
+        );
     }
 
     fn draw_potion_instant_effects(&mut self, ui: &mut Ui) {
@@ -897,9 +926,10 @@ impl DocsStudioView {
     }
 
     fn draw_doc_filter_bar(&mut self, ui: &mut Ui, hint: &str) {
+        let hl = hairline(ui.ctx());
         Frame::new()
             .fill(BG_CANVAS)
-            .stroke(Stroke::new(1.0, BORDER))
+            .stroke(Stroke::new(hl, BORDER))
             .corner_radius(CornerRadius::same(5))
             .inner_margin(Margin::symmetric(10, 5))
             .show(ui, |ui| {
@@ -933,9 +963,8 @@ impl DocsStudioView {
 fn doc_h1(ui: &mut Ui, title: &str, subtitle: &str) {
     ui.label(
         RichText::new(title)
-            .font(FontId::proportional(21.0))
-            .color(TEXT_PRIMARY)
-            .strong(),
+            .font(crate::theme::font_bold(22.0))
+            .color(TEXT_PRIMARY),
     );
     ui.add_space(4.0);
     ui.label(
@@ -951,9 +980,8 @@ fn doc_h1(ui: &mut Ui, title: &str, subtitle: &str) {
 fn doc_h2(ui: &mut Ui, title: &str) {
     ui.label(
         RichText::new(title)
-            .font(FontId::proportional(14.5))
-            .color(TEXT_PRIMARY)
-            .strong(),
+            .font(crate::theme::font_bold(15.0))
+            .color(TEXT_PRIMARY),
     );
     ui.add_space(6.0);
 }
@@ -970,8 +998,11 @@ fn doc_p(ui: &mut Ui, text: &str) {
 }
 
 fn doc_callout(ui: &mut Ui, tag: &str, accent: Color32, bg: Color32, body: &str) {
+    let hl = hairline(ui.ctx());
     let inner = Frame::new()
         .fill(bg)
+        .stroke(Stroke::new(hl, accent.gamma_multiply(0.32)))
+        .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin {
             left: 14,
             right: 14,
@@ -983,9 +1014,8 @@ fn doc_callout(ui: &mut Ui, tag: &str, accent: Color32, bg: Color32, body: &str)
             ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(tag)
-                        .font(FontId::monospace(10.5))
-                        .color(accent)
-                        .strong(),
+                        .font(crate::theme::font_mono_bold(10.0))
+                        .color(accent),
                 );
                 ui.add_space(6.0);
                 ui.label(
@@ -999,29 +1029,105 @@ fn doc_callout(ui: &mut Ui, tag: &str, accent: Color32, bg: Color32, body: &str)
         .rect;
 
     ui.painter().rect_filled(
-        egui::Rect::from_min_size(inner.min, vec2(3.0, inner.height())),
+        egui::Rect::from_min_size(inner.min, vec2(2.0, inner.height())),
         CornerRadius::ZERO,
         accent,
+    );
+    ui.painter().line_segment(
+        [
+            pos2(inner.left() + 3.0, inner.top() + 0.5),
+            pos2(inner.right() - 3.0, inner.top() + 0.5),
+        ],
+        Stroke::new(hl, BEVEL_TOP),
+    );
+}
+
+fn doc_code_block(ui: &mut Ui, label: &str, code: &str, toast: &mut Option<String>) {
+    let hl = hairline(ui.ctx());
+    let rect = Frame::new()
+        .fill(BG_CANVAS)
+        .stroke(Stroke::new(hl, BORDER))
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(Margin {
+            left: 14,
+            right: 10,
+            top: 8,
+            bottom: 8,
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(label)
+                        .font(FontId::monospace(9.5))
+                        .color(TEXT_MUTED),
+                );
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if studio_compact_btn(
+                        ui,
+                        Some(StudioIcon::Copy),
+                        "Copy",
+                        ButtonVariant::Secondary,
+                        true,
+                    )
+                    .clicked()
+                    {
+                        ui.ctx().copy_text(code.to_string());
+                        *toast = Some(format!("Copied: {code}"));
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(code)
+                        .font(FontId::monospace(11.5))
+                        .color(ACCENT_TEXT),
+                )
+                .wrap(),
+            );
+        })
+        .response
+        .rect;
+
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
+        CornerRadius::ZERO,
+        ACCENT,
     );
 }
 
 fn draw_hairline(ui: &mut Ui) {
+    let hl = hairline(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment(
         [pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
 }
 
 fn code_chip(ui: &mut Ui, text: &str, col: Color32) {
-    Frame::new()
-        .fill(BG_BTN_ALT)
-        .stroke(Stroke::new(1.0, BORDER))
+    let hl = hairline(ui.ctx());
+    let rect = Frame::new()
+        .fill(BG_CANVAS)
+        .stroke(Stroke::new(hl, BORDER_LIGHT))
         .corner_radius(CornerRadius::same(4))
-        .inner_margin(Margin::symmetric(8, 3))
+        .inner_margin(Margin {
+            left: 10,
+            right: 8,
+            top: 3,
+            bottom: 3,
+        })
         .show(ui, |ui| {
             ui.label(RichText::new(text).font(FontId::monospace(12.0)).color(col).strong());
-        });
+        })
+        .response
+        .rect;
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
+        CornerRadius::ZERO,
+        ACCENT,
+    );
 }
 
 fn flag_pill(
@@ -1078,26 +1184,32 @@ fn flag_pill(
 }
 
 fn doc_table(ui: &mut Ui, headers: &[&str], widths: &[f32], rows: &[&[(&str, Color32)]]) {
+    let hl = hairline(ui.ctx());
     let total_w: f32 = widths.iter().sum::<f32>().min(ui.available_width().max(640.0));
     let scale = total_w / widths.iter().sum::<f32>();
 
-    // Header bar (borderless, bottom hairline only)
+    // Metallic header bar with crisp top/bottom hairlines & 1px bevel
     let (h_rect, _) = ui.allocate_exact_size(vec2(total_w, 26.0), Sense::hover());
+    paint_vertical_gradient(ui.painter(), h_rect, BG_CARD, BG_PANEL_SUB);
+    ui.painter().line_segment(
+        [pos2(h_rect.left(), h_rect.top() + 0.5), pos2(h_rect.right(), h_rect.top() + 0.5)],
+        Stroke::new(hl, BEVEL_TOP),
+    );
     ui.painter().line_segment(
         [pos2(h_rect.left(), h_rect.top()), pos2(h_rect.right(), h_rect.top())],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
     ui.painter().line_segment(
         [pos2(h_rect.left(), h_rect.bottom()), pos2(h_rect.right(), h_rect.bottom())],
-        Stroke::new(1.0, BORDER_LIGHT),
+        Stroke::new(hl, BORDER_LIGHT),
     );
     let mut x = h_rect.left() + 8.0;
     for (hdr, &w) in headers.iter().zip(widths.iter()) {
         ui.painter().text(
             pos2(x, h_rect.center().y),
             Align2::LEFT_CENTER,
-            *hdr,
-            FontId::proportional(11.0),
+            hdr.to_ascii_uppercase(),
+            crate::theme::font_bold(9.5),
             TEXT_MUTED,
         );
         x += w * scale;
@@ -1111,7 +1223,7 @@ fn doc_table(ui: &mut Ui, headers: &[&str], widths: &[f32], rows: &[&[(&str, Col
         }
         ui.painter().line_segment(
             [pos2(r_rect.left(), r_rect.bottom()), pos2(r_rect.right(), r_rect.bottom())],
-            Stroke::new(1.0, BORDER.gamma_multiply(0.55)),
+            Stroke::new(hl, BORDER.gamma_multiply(0.55)),
         );
         let mut rx = r_rect.left() + 8.0;
         for ((text, col), &w) in row.iter().zip(widths.iter()) {

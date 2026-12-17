@@ -1,9 +1,10 @@
+use crate::emblems::{hairline, paint_vertical_gradient};
 use crate::theme::{
     format_count, pretty_path, ACCENT, ACCENT_TEXT, ACCENT_TINT, AMBER, BEVEL_TOP, BG_ACTIVE,
-    BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_HOVER, BG_MAIN, BG_ROW_ALT, BG_SIDEBAR, BORDER,
-    BORDER_HOVER, BORDER_LIGHT, DANGER, DANGER_DARK, SKY, SUCCESS, TEXT_BLUE, TEXT_DIM, TEXT_MUTED,
-    TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_FLOAT, TYPE_HEX, TYPE_INT, TYPE_NIBBLES,
-    TYPE_RAW, TYPE_STRING, TYPE_ZERO,
+    BG_BTN_ALT, BG_CANVAS, BG_CARD, BG_HOVER, BG_MAIN, BG_PANEL_SUB, BG_ROW_ALT, BG_SIDEBAR,
+    BORDER, BORDER_HOVER, BORDER_LIGHT, DANGER, DANGER_DARK, SKY, SUCCESS, TEXT_BLUE, TEXT_DIM,
+    TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, TYPE_CODE, TYPE_FLOAT, TYPE_HEX, TYPE_INT,
+    TYPE_NIBBLES, TYPE_RAW, TYPE_STRING, TYPE_ZERO,
 };
 use crate::widgets::{
     paint_disclosure_triangle, paint_icon, studio_compact_btn, studio_icon_btn, ButtonVariant,
@@ -200,6 +201,18 @@ fn is_latin_locale_str(locale: &str) -> bool {
     matches!(l.as_str(), "en-ph" | "en-id" | "en-gb" | "en-us" | "pt-br")
 }
 
+fn edf_kind_color(kind: Kind) -> Color32 {
+    match kind {
+        Kind::Code => TYPE_CODE,
+        Kind::Str | Kind::Text => TYPE_STRING,
+        Kind::F32 | Kind::F64 => TYPE_FLOAT,
+        Kind::Hex | Kind::Xeh => TYPE_HEX,
+        Kind::Nibbles => TYPE_NIBBLES,
+        Kind::Raw => TYPE_RAW,
+        Kind::I8 | Kind::U8 | Kind::I16 | Kind::U16 | Kind::I32 | Kind::U32 | Kind::U64 => TYPE_INT,
+    }
+}
+
 fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(
@@ -342,12 +355,13 @@ pub fn draw_grid(
     }
     let total_rows = table.count();
     let view_rows = table.view.len();
+    let hl = hairline(ui.ctx());
 
     // 0. Open Table Tab Bar (when 1+ tables are open)
     if !open_tabs.is_empty() {
         egui::Frame::new()
             .fill(BG_SIDEBAR)
-            .stroke(Stroke::new(1.0, BORDER))
+            .stroke(Stroke::new(hl, BORDER))
             .inner_margin(egui::Margin::symmetric(6, 3))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -485,7 +499,7 @@ pub fn draw_grid(
     // 1. Clean Structured Table Header + Action Bar + Filter Bar
     egui::Frame::new()
         .fill(BG_CARD)
-        .stroke(Stroke::new(1.0, BORDER))
+        .stroke(Stroke::new(hl, BORDER))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             // Row 1: Table Identity + Stats | Right: Format Switcher
@@ -503,13 +517,15 @@ pub fn draw_grid(
                         cols.len()
                     ))
                     .color(TEXT_MUTED)
-                    .size(11.0),
+                    .monospace()
+                    .size(10.5),
                 );
                 if table.changed_rows() > 0 {
                     ui.label(
-                        RichText::new(format!("({} modified)", table.changed_rows()))
+                        RichText::new(format!("({} modified)", format_count(table.changed_rows())))
                             .color(AMBER)
-                            .size(11.0),
+                            .monospace()
+                            .size(10.5),
                     );
                 }
 
@@ -905,7 +921,12 @@ pub fn draw_grid(
                 } else {
                     format!("{} / {} matched", format_count(view_rows), format_count(total_rows))
                 };
-                ui.label(RichText::new(match_lbl).color(TEXT_MUTED).size(10.5));
+                ui.label(
+                    RichText::new(match_lbl)
+                        .color(TEXT_MUTED)
+                        .monospace()
+                        .size(10.5),
+                );
 
                 if let Some((sc, desc)) = state.sort {
                     let col_name = cols
@@ -1206,10 +1227,17 @@ pub fn draw_grid(
                     CornerRadius::ZERO,
                     if row_selected { ACCENT_TINT } else { row_bg },
                 );
+                if row_selected {
+                    ui.painter().rect_filled(
+                        Rect::from_min_size(idx_rect.left_top(), vec2(2.0, idx_rect.height())),
+                        CornerRadius::ZERO,
+                        ACCENT,
+                    );
+                }
                 ui.painter().rect_stroke(
                     idx_rect,
                     CornerRadius::ZERO,
-                    Stroke::new(0.5, BORDER),
+                    Stroke::new(hl, BORDER.gamma_multiply(0.8)),
                     StrokeKind::Inside,
                 );
                 ui.painter().text(
@@ -1217,7 +1245,7 @@ pub fn draw_grid(
                     Align2::RIGHT_CENTER,
                     format!("{file_row}"),
                     FontId::monospace(10.5),
-                    if row_selected { ACCENT } else { TEXT_DIM },
+                    if row_selected { ACCENT_TEXT } else { TEXT_DIM },
                 );
                 let idx_resp = ui.interact(
                     idx_rect,
@@ -1299,19 +1327,25 @@ pub fn draw_grid(
                 pos2(frozen_left, header_top),
                 vec2(idx_col_w, header_h),
             );
-            ui.painter()
-                .rect_filled(idx_hrect, CornerRadius::ZERO, BG_CARD);
+            paint_vertical_gradient(ui.painter(), idx_hrect, BG_CARD, BG_PANEL_SUB);
+            ui.painter().line_segment(
+                [
+                    pos2(idx_hrect.left(), idx_hrect.top() + 0.5),
+                    pos2(idx_hrect.right(), idx_hrect.top() + 0.5),
+                ],
+                Stroke::new(hl, BEVEL_TOP),
+            );
             ui.painter().rect_stroke(
                 idx_hrect,
                 CornerRadius::ZERO,
-                Stroke::new(1.0, BORDER),
+                Stroke::new(hl, BORDER),
                 StrokeKind::Inside,
             );
             ui.painter().text(
                 idx_hrect.center(),
                 Align2::CENTER_CENTER,
                 "#",
-                FontId::proportional(11.0),
+                FontId::monospace(10.5),
                 TEXT_MUTED,
             );
 
@@ -1343,7 +1377,7 @@ pub fn draw_grid(
         .rect_filled(stats_rect, CornerRadius::ZERO, BG_CANVAS);
     ui.painter().line_segment(
         [stats_rect.left_top(), stats_rect.right_top()],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
     );
 
     let stats_text = compute_selection_stats(ws, table, joined, &cols, state);
@@ -1395,18 +1429,29 @@ fn draw_grid_header(
     } else if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let bg = if resp.hovered() {
-        BG_HOVER
+    let hl = hairline(ui.ctx());
+    let (bg_top, bg_bot) = if resp.hovered() {
+        (BG_HOVER, BG_CARD)
     } else if col.is_joined {
-        Color32::from_rgb(0x22, 0x26, 0x36)
+        (
+            Color32::from_rgb(0x23, 0x2A, 0x3C),
+            Color32::from_rgb(0x1B, 0x20, 0x2F),
+        )
     } else {
-        BG_CARD
+        (BG_CARD, BG_PANEL_SUB)
     };
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, bg);
+    paint_vertical_gradient(ui.painter(), rect, bg_top, bg_bot);
+    ui.painter().line_segment(
+        [
+            pos2(rect.left(), rect.top() + 0.5),
+            pos2(rect.right(), rect.top() + 0.5),
+        ],
+        Stroke::new(hl, BEVEL_TOP),
+    );
     ui.painter().rect_stroke(
         rect,
         CornerRadius::ZERO,
-        Stroke::new(1.0, BORDER),
+        Stroke::new(hl, BORDER),
         StrokeKind::Inside,
     );
 
@@ -1417,23 +1462,63 @@ fn draw_grid_header(
             badge_r,
             CornerRadius::same(3),
             ACCENT_TINT,
-            Stroke::new(1.0, ACCENT),
+            Stroke::new(hl, ACCENT),
             StrokeKind::Inside,
         );
         ui.painter().text(
             badge_r.center(),
             Align2::CENTER_CENTER,
             "ND",
-            FontId::proportional(8.5),
-            ACCENT,
+            FontId::monospace(8.5),
+            ACCENT_TEXT,
         );
         x += 24.0;
     }
 
-    let text_col = if col.is_joined { ACCENT } else { TEXT_PRIMARY };
+    let is_sorted = state.sort.is_some_and(|(sc, _)| sc == col.col_idx);
+    let mut right_reserve = if is_sorted { 18.0 } else { 8.0 };
+
+    if !col.type_label.is_empty() && rect.width() >= 118.0 {
+        let kind_col = if col.is_joined {
+            TYPE_STRING
+        } else {
+            edf_kind_color(col.kind)
+        };
+        let pill_g = ui.painter().layout_no_wrap(
+            col.type_label.clone(),
+            FontId::monospace(8.5),
+            kind_col,
+        );
+        let pill_w = pill_g.size().x + 8.0;
+        let pill_h = 14.0;
+        if rect.width() - (x - rect.left()) - right_reserve - pill_w >= 46.0 {
+            let pill_rect = Rect::from_min_size(
+                pos2(rect.right() - right_reserve - pill_w, rect.center().y - pill_h * 0.5),
+                vec2(pill_w, pill_h),
+            );
+            ui.painter().rect(
+                pill_rect,
+                CornerRadius::same(3),
+                BG_CANVAS,
+                Stroke::new(hl, kind_col.gamma_multiply(0.4)),
+                StrokeKind::Inside,
+            );
+            ui.painter().galley(
+                pos2(
+                    pill_rect.center().x - pill_g.size().x * 0.5,
+                    pill_rect.center().y - pill_g.size().y * 0.5,
+                ),
+                pill_g,
+                kind_col,
+            );
+            right_reserve += pill_w + 5.0;
+        }
+    }
+
+    let text_col = if col.is_joined { ACCENT_TEXT } else { TEXT_PRIMARY };
     let hdr_clip = ui.painter().with_clip_rect(Rect::from_min_max(
         pos2(x, rect.top()),
-        pos2((rect.right() - 16.0).max(x + 4.0), rect.bottom()),
+        pos2((rect.right() - right_reserve).max(x + 4.0), rect.bottom()),
     ));
     hdr_clip.text(
         pos2(x, rect.center().y),
@@ -1779,20 +1864,39 @@ fn draw_cell_popout_editor(
                                 .size(10.0),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(&col.type_label)
-                                    .color(TEXT_DIM)
-                                    .monospace()
-                                    .size(10.0),
-                            );
+                            let kind_col = if col.is_joined {
+                                TYPE_STRING
+                            } else {
+                                edf_kind_color(col.kind)
+                            };
+                            let hl = hairline(ui.ctx());
+                            egui::Frame::new()
+                                .fill(BG_CANVAS)
+                                .stroke(Stroke::new(hl, kind_col.gamma_multiply(0.5)))
+                                .corner_radius(CornerRadius::same(3))
+                                .inner_margin(egui::Margin::symmetric(6, 1))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(&col.type_label)
+                                            .color(kind_col)
+                                            .monospace()
+                                            .size(9.5),
+                                    );
+                                });
                             if col.is_joined {
                                 egui::Frame::new()
                                     .fill(ACCENT_TINT)
-                                    .stroke(Stroke::new(1.0, ACCENT))
+                                    .stroke(Stroke::new(hl, ACCENT))
                                     .corner_radius(CornerRadius::same(3))
                                     .inner_margin(egui::Margin::symmetric(5, 1))
                                     .show(ui, |ui| {
-                                        ui.label(RichText::new("ND").color(ACCENT).size(9.0).strong());
+                                        ui.label(
+                                            RichText::new("ND")
+                                                .color(ACCENT_TEXT)
+                                                .monospace()
+                                                .size(9.0)
+                                                .strong(),
+                                        );
                                     });
                             }
                         });
@@ -1974,6 +2078,8 @@ fn draw_grid_cell(
     flash_alpha: f32,
     is_latin_locale: bool,
 ) {
+    let hl = hairline(ui.ctx());
+    let row_selected = sel_bounds.is_some_and(|(r0, r1, _, _)| vr >= r0 && vr <= r1);
     let is_selected = sel_bounds.is_some_and(|(r0, r1, c0, c1)| {
         vr >= r0 && vr <= r1 && col_vis_idx >= c0 && col_vis_idx <= c1
     });
@@ -1984,6 +2090,8 @@ fn draw_grid_cell(
         ACCENT_TINT
     } else if is_selected {
         Color32::from_rgb(0x1f, 0x2f, 0x3a)
+    } else if row_selected {
+        Color32::from_rgb(0x19, 0x24, 0x2E)
     } else {
         row_bg
     };
@@ -1993,14 +2101,14 @@ fn draw_grid_cell(
         ui.painter()
             .rect_filled(rect, CornerRadius::ZERO, ACCENT.gamma_multiply(flash_alpha));
     }
-    // Subtle 1px vertical column hairline + horizontal row hairline
+    // Crisp hairline vertical column divider + horizontal row divider
     ui.painter().line_segment(
         [rect.right_top(), rect.right_bottom()],
-        Stroke::new(1.0, Color32::from_rgb(0x23, 0x29, 0x38)),
+        Stroke::new(hl, Color32::from_rgb(0x23, 0x29, 0x38)),
     );
     ui.painter().line_segment(
         [rect.left_bottom(), rect.right_bottom()],
-        Stroke::new(0.5, BORDER),
+        Stroke::new(hl, BORDER.gamma_multiply(0.75)),
     );
     if is_cursor {
         ui.painter().rect_stroke(

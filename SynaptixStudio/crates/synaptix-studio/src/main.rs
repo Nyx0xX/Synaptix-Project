@@ -2,8 +2,10 @@
 
 mod docs_potion_data;
 mod docs_view;
+mod emblems;
 mod parser_view;
 mod sprite_view;
+mod stage_3d;
 mod theme;
 mod widgets;
 
@@ -23,7 +25,7 @@ use widgets::{
     draw_about_modal, draw_alert_modal, draw_dev_access_modal, draw_dxt1_confirm_modal,
     draw_license_modal, draw_sidebar, draw_status_bar, draw_title_bar, handle_window_resize_edges,
     ActiveModule, AlertKind, AlertState, Dxt1ConfirmModal, Dxt1ModalDecision, LicenseLedState,
-    LicenseModalEvent, LicenseModalState, SidebarClick,
+    LicenseModalEvent, LicenseModalState, SidebarClick, TitleBarAction,
 };
 
 struct StartupLicenseCheck {
@@ -50,6 +52,8 @@ struct SynaptixStudioApp {
     docs_view: DocsStudioView,
 
     logo_tex: Option<TextureHandle>,
+    ui_scale: f32,
+    applied_ui_scale: f32,
     license_modal: LicenseModalState,
     about_open: bool,
     dev_modal_open: bool,
@@ -120,11 +124,26 @@ impl SynaptixStudioApp {
                 sprite_view.open_file(&p, &mut dummy_alert, &mut dummy_toast);
             }
         }
+        if std::env::var("SYNAPTIX_AUTOTEST_SPRITE_3D").as_deref() == Ok("1") {
+            sprite_view.set_autotest_stage_3d(true);
+        }
 
         let autotest_shot = std::env::var("SYNAPTIX_AUTOTEST_SCREENSHOT").is_ok();
         if autotest_shot {
             dev_unlocked.store(true, Ordering::Relaxed);
         }
+
+        let auto_modal = std::env::var("SYNAPTIX_AUTOTEST_MODAL")
+            .ok()
+            .map(|s| s.to_ascii_lowercase());
+        let mut license_modal = LicenseModalState::default();
+        let mut initial_lm = None;
+        if auto_modal.as_deref() == Some("license") {
+            let lm = LicenseManager::new();
+            license_modal.open_with(&lm, None);
+            initial_lm = Some(lm);
+        }
+        let about_open = auto_modal.as_deref() == Some("about");
 
         let active_module = match std::env::var("SYNAPTIX_AUTOTEST_MODULE")
             .ok()
@@ -141,7 +160,7 @@ impl SynaptixStudioApp {
         Self {
             paths,
             settings,
-            license_manager: None,
+            license_manager: initial_lm,
             startup_rx: Some(rx),
             last_license_result: None,
             licensed: autotest_shot,
@@ -161,8 +180,10 @@ impl SynaptixStudioApp {
             sprite_view,
             docs_view: DocsStudioView::new(),
             logo_tex,
-            license_modal: LicenseModalState::default(),
-            about_open: false,
+            ui_scale: 1.0,
+            applied_ui_scale: 1.0,
+            license_modal,
+            about_open,
             dev_modal_open: false,
             dev_code_input: String::new(),
             dev_code_err: String::new(),
@@ -260,15 +281,46 @@ impl SynaptixStudioApp {
                 self.apply_verify_result(res, true);
             }
         } else {
-            ctx.request_repaint();
+            emblems::request_anim_repaint(ctx, 50);
         }
     }
 }
 
 impl eframe::App for SynaptixStudioApp {
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.sprite_view.destroy_gl(gl);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        const UI_SCALE_MIN: f32 = 0.85;
+        const UI_SCALE_MAX: f32 = 1.50;
+
         let ctx = ui.ctx().clone();
         self.poll_startup_license(&ctx);
+
+        // Responsive HD / 4K UI zoom shortcuts: Ctrl + / Ctrl - / Ctrl 0
+        let (zoom_in, zoom_out, zoom_reset) = ctx.input_mut(|i| {
+            let cmd = egui::Modifiers::COMMAND;
+            let zin = i.consume_key(cmd, Key::Plus)
+                || i.consume_key(cmd, Key::Equals)
+                || i.consume_key(cmd | egui::Modifiers::SHIFT, Key::Equals);
+            let zout = i.consume_key(cmd, Key::Minus);
+            let zrst = i.consume_key(cmd, Key::Num0);
+            (zin, zout, zrst)
+        });
+        if zoom_in {
+            self.ui_scale =
+                ((self.ui_scale * 20.0).round() / 20.0 + 0.05).clamp(UI_SCALE_MIN, UI_SCALE_MAX);
+        } else if zoom_out {
+            self.ui_scale =
+                ((self.ui_scale * 20.0).round() / 20.0 - 0.05).clamp(UI_SCALE_MIN, UI_SCALE_MAX);
+        } else if zoom_reset {
+            self.ui_scale = 1.0;
+        }
+        if (self.ui_scale - self.applied_ui_scale).abs() > 0.001 {
+            ctx.set_zoom_factor(self.ui_scale);
+            self.applied_ui_scale = self.ui_scale;
+        }
 
         // Developer Bypass shortcut: F12
         if ctx.input(|i| i.key_pressed(Key::F12)) {
@@ -278,56 +330,91 @@ impl eframe::App for SynaptixStudioApp {
 
         handle_window_resize_edges(&ctx);
 
-        // Title Bar (34px) with Global Version Switcher
-        let mut switched_version = None;
+        // Command Navbar (42px): Hex Seal + Brand + Version Switcher + Command Palette + License Pill + Window Controls
+        let dev_unlocked_now = self.dev_unlocked.load(Ordering::Relaxed);
+        let mut title_action = TitleBarAction::None;
         egui::Panel::top("studio_titlebar")
-            .exact_size(34.0)
+            .exact_size(42.0)
             .show_separator_line(false)
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                switched_version =
-                    draw_title_bar(ui, self.logo_tex.as_ref(), self.paths.version);
+                title_action = draw_title_bar(
+                    ui,
+                    self.logo_tex.as_ref(),
+                    self.paths.version,
+                    self.led_state,
+                    dev_unlocked_now,
+                );
             });
-        if let Some(new_ver) = switched_version {
-            self.settings.set_studio_version(new_ver);
-            let _ = self.settings.save();
-            self.paths = self.paths.with_version(new_ver);
-            let _ = self.paths.ensure_directories();
-            self.parser_view.switch_version(&self.settings, &self.paths);
-            self.sprite_view.switch_version(&self.settings, &self.paths);
-            self.status_message = format!(
-                "Switched workspace to {} ({})",
-                new_ver.label(),
-                self.paths.base_dir.display()
-            );
+        match title_action {
+            TitleBarAction::SwitchVersion(new_ver) => {
+                self.settings.set_studio_version(new_ver);
+                let _ = self.settings.save();
+                self.paths = self.paths.with_version(new_ver);
+                let _ = self.paths.ensure_directories();
+                self.parser_view.switch_version(&self.settings, &self.paths);
+                self.sprite_view.switch_version(&self.settings, &self.paths);
+                self.status_message = format!(
+                    "Switched workspace to {} ({})",
+                    new_ver.label(),
+                    self.paths.base_dir.display()
+                );
+            }
+            TitleBarAction::OpenCommandPalette => {
+                self.active_module = ActiveModule::ParserStudio;
+                self.parser_view.open_command_palette();
+            }
+            TitleBarAction::OpenLicense => {
+                let lm = self
+                    .license_manager
+                    .get_or_insert_with(LicenseManager::new);
+                self.license_modal
+                    .open_with(lm, self.last_license_result.as_ref());
+            }
+            TitleBarAction::None => {}
         }
 
-        // Bottom Status Bar (28px)
+        // Bottom Status Bar (26px)
+        let mut clicked_scale = None;
         egui::Panel::bottom("studio_statusbar")
-            .exact_size(28.0)
+            .exact_size(26.0)
             .show_separator_line(false)
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                draw_status_bar(ui, self.led_state, &self.status_message);
+                clicked_scale = draw_status_bar(
+                    ui,
+                    self.led_state,
+                    &self.status_message,
+                    self.ui_scale,
+                );
             });
+        if let Some(next_scale) = clicked_scale {
+            self.ui_scale = next_scale.clamp(UI_SCALE_MIN, UI_SCALE_MAX);
+            if (self.ui_scale - self.applied_ui_scale).abs() > 0.001 {
+                ctx.set_zoom_factor(self.ui_scale);
+                self.applied_ui_scale = self.ui_scale;
+            }
+        }
 
-        // Left Sidebar (50px)
+        // Left Pro Studio Rail (62px)
         egui::Panel::left("studio_sidebar")
-            .exact_size(50.0)
+            .exact_size(62.0)
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| match draw_sidebar(ui, self.active_module) {
-                SidebarClick::Switch(m) => self.active_module = m,
-                SidebarClick::OpenLicense => {
-                    let lm = self
-                        .license_manager
-                        .get_or_insert_with(LicenseManager::new);
-                    self.license_modal
-                        .open_with(lm, self.last_license_result.as_ref());
+            .show(ui, |ui| {
+                match draw_sidebar(ui, self.active_module, self.led_state, dev_unlocked_now) {
+                    SidebarClick::Switch(m) => self.active_module = m,
+                    SidebarClick::OpenLicense => {
+                        let lm = self
+                            .license_manager
+                            .get_or_insert_with(LicenseManager::new);
+                        self.license_modal
+                            .open_with(lm, self.last_license_result.as_ref());
+                    }
+                    SidebarClick::OpenAbout => self.about_open = true,
+                    SidebarClick::None => {}
                 }
-                SidebarClick::OpenAbout => self.about_open = true,
-                SidebarClick::None => {}
             });
 
         // Main Workspace
@@ -394,7 +481,7 @@ impl eframe::App for SynaptixStudioApp {
         .rect_stroke(
             outer,
             CornerRadius::ZERO,
-            Stroke::new(1.0, theme::BORDER_LIGHT),
+            Stroke::new(emblems::hairline(&ctx).max(0.75), theme::BORDER_LIGHT),
             egui::StrokeKind::Inside,
         );
 
@@ -508,6 +595,65 @@ impl eframe::App for SynaptixStudioApp {
     }
 }
 
+/// Queries the primary monitor's usable work area (`rcWork`, excluding taskbar/docked bars)
+/// and system DPI so the frameless window always launches dead-center and never overlaps the taskbar.
+fn compute_centered_work_area_geometry() -> ([f32; 2], Option<[f32; 2]>, [f32; 2]) {
+    const TARGET_W: f32 = 1440.0;
+    const TARGET_H: f32 = 860.0;
+    const BASE_MIN_W: f32 = 960.0;
+    const BASE_MIN_H: f32 = 580.0;
+
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        #[derive(Default)]
+        struct WinRect {
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+        }
+
+        const SPI_GETWORKAREA: u32 = 0x0030;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn SystemParametersInfoW(
+                ui_action: u32,
+                ui_param: u32,
+                pv_param: *mut WinRect,
+                f_win_ini: u32,
+            ) -> i32;
+            fn GetDpiForSystem() -> u32;
+        }
+
+        let mut work = WinRect::default();
+        // SAFETY: `work` is a valid, aligned Win32 RECT buffer for `SPI_GETWORKAREA`.
+        let ok = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut work, 0) };
+        if ok != 0 {
+            let dpi = unsafe { GetDpiForSystem() };
+            let scale = if dpi >= 96 { dpi as f32 / 96.0 } else { 1.0 };
+            let work_l = work.left as f32 / scale;
+            let work_t = work.top as f32 / scale;
+            let work_w = ((work.right - work.left) as f32 / scale).max(640.0);
+            let work_h = ((work.bottom - work.top) as f32 / scale).max(480.0);
+
+            let max_w = (work_w * 0.90).floor().max(640.0);
+            let max_h = (work_h * 0.88).floor().max(480.0);
+            let min_w = BASE_MIN_W.min(max_w);
+            let min_h = BASE_MIN_H.min(max_h);
+            let win_w = TARGET_W.min(max_w).max(min_w);
+            let win_h = TARGET_H.min(max_h).max(min_h);
+
+            let pos_x = (work_l + ((work_w - win_w) * 0.5).max(0.0)).round();
+            let pos_y = (work_t + ((work_h - win_h) * 0.5).max(0.0)).round();
+            return ([win_w, win_h], Some([pos_x, pos_y]), [min_w, min_h]);
+        }
+    }
+
+    ([1380.0, 820.0], None, [BASE_MIN_W, BASE_MIN_H])
+}
+
 fn main() -> eframe::Result {
     let settings = AppSettings::load();
     let paths = WorkspacePaths::resolve(settings.studio_version());
@@ -516,16 +662,29 @@ fn main() -> eframe::Result {
     let dev_unlocked = Arc::new(AtomicBool::new(false));
     init_security_guard(Arc::clone(&dev_unlocked));
 
+    let (init_size, init_pos, min_size) = compute_centered_work_area_geometry();
     let mut viewport = egui::ViewportBuilder::default()
         .with_decorations(false)
-        .with_inner_size([1380.0, 840.0])
-        .with_min_inner_size([960.0, 580.0]);
+        .with_inner_size(init_size)
+        .with_min_inner_size(min_size);
+    if let Some(pos) = init_pos {
+        viewport = viewport.with_position(pos);
+    }
     if let Some(icon) = theme::load_app_icon_data() {
         viewport = viewport.with_icon(icon);
     }
 
     let options = eframe::NativeOptions {
         viewport,
+        centered: init_pos.is_none(),
+        multisampling: 4,
+        depth_buffer: 24,
+        stencil_buffer: 0,
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: true,
+            hardware_acceleration: eframe::egui_glow::HardwareAcceleration::Preferred,
+            ..Default::default()
+        },
         ..Default::default()
     };
 
