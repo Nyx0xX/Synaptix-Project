@@ -484,6 +484,164 @@ pub struct GitPublishOutcome {
     pub logs: Vec<String>,
 }
 
+pub fn is_missing_upstream_error(detail: &str) -> bool {
+    let lower = detail.to_ascii_lowercase();
+    lower.contains("has no upstream branch")
+        || lower.contains("set-upstream")
+        || lower.contains("no upstream configured")
+}
+
+pub fn resolve_push_branch(branch_opt: Option<&str>) -> String {
+    match branch_opt.map(str::trim) {
+        Some(b) if !b.is_empty() && b != "HEAD" => b.to_string(),
+        _ => "main".to_string(),
+    }
+}
+
+fn redact_potential_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_inclusive(char::is_whitespace) {
+        let lower = word.to_ascii_lowercase();
+        if lower.contains("ghp_")
+            || lower.contains("github_pat_")
+            || ((lower.starts_with("https://") || lower.starts_with("http://"))
+                && word
+                    .split_once("://")
+                    .and_then(|(_, rest)| rest.split('/').next())
+                    .map(|authority| authority.contains('@'))
+                    .unwrap_or(false))
+        {
+            out.push_str("<redacted-credential>");
+            if let Some(last) = word.chars().last() {
+                if last.is_whitespace() {
+                    out.push(last);
+                }
+            }
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
+}
+
+pub fn sanitize_git_branch(branch: &str) -> Result<String, String> {
+    let trimmed = branch.trim();
+    if trimmed.is_empty() {
+        return Ok("main".to_string());
+    }
+    if trimmed.starts_with('-')
+        || trimmed.starts_with('/')
+        || trimmed.ends_with('/')
+        || trimmed.ends_with('.')
+        || trimmed.contains("..")
+        || trimmed.contains("@{")
+        || trimmed.contains("//")
+        || trimmed.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
+    {
+        return Err(format!("Invalid Git branch name '{trimmed}'."));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_clean_git_remote_url(remote_url: &str) -> Result<String, String> {
+    let trimmed = remote_url.trim();
+    if trimmed.is_empty() {
+        return Err("Git remote URL cannot be empty.".to_string());
+    }
+    if trimmed.starts_with('-') || trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Git remote URL contains invalid characters or whitespace.".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("ghp_") || lower.contains("github_pat_") {
+        return Err(
+            "Security violation: Git remote URL must not contain embedded GitHub personal access tokens (ghp_ / github_pat_). Use a clean HTTPS or SSH URL instead."
+                .to_string(),
+        );
+    }
+
+    if let Some(rest) = trimmed.strip_prefix("https://") {
+        let authority = rest.split('/').next().unwrap_or("");
+        if authority.is_empty() {
+            return Err("HTTPS Git remote URL is missing a host name.".to_string());
+        }
+        if authority.contains('@') {
+            return Err(
+                "Security violation: HTTPS Git remote URL must not contain embedded credentials or userinfo ('https://user@host'). Use a clean HTTPS URL with Windows Git Credential Manager."
+                    .to_string(),
+            );
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    if let Some(rest) = trimmed.strip_prefix("git@") {
+        if let Some((host, path)) = rest.split_once(':') {
+            if !host.is_empty()
+                && !path.is_empty()
+                && !host.contains('@')
+                && !host.contains('/')
+                && !path.starts_with('/')
+            {
+                return Ok(trimmed.to_string());
+            }
+        }
+        return Err(
+            "Invalid SSH Git remote URL. Expected format: 'git@github.com:owner/repo.git'."
+                .to_string(),
+        );
+    }
+
+    Err(
+        "Unsupported Git remote URL. Only clean 'https://...' or 'git@<host>:<owner>/<repo>.git' SSH URLs without embedded credentials are allowed."
+            .to_string(),
+    )
+}
+
+pub fn setup_git_repository_dir(
+    repo_path: &Path,
+    branch: &str,
+    remote_url: &str,
+) -> Result<(), String> {
+    if repo_path.as_os_str().is_empty() {
+        return Err("Repository path cannot be empty.".to_string());
+    }
+
+    let clean_branch = sanitize_git_branch(branch)?;
+    let clean_remote = if remote_url.trim().is_empty() {
+        None
+    } else {
+        Some(validate_clean_git_remote_url(remote_url)?)
+    };
+
+    fs::create_dir_all(repo_path).map_err(|e| {
+        format!(
+            "Failed to create repository directory {}: {e}",
+            repo_path.display()
+        )
+    })?;
+
+    if !repo_path.join(".git").exists() {
+        if run_git_capture(repo_path, &["init", "-b", &clean_branch]).is_err() {
+            run_git_capture(repo_path, &["init"])?;
+            run_git_capture(repo_path, &["checkout", "-B", &clean_branch])?;
+        }
+    }
+
+    if let Some(url) = clean_remote {
+        let has_origin = run_git_capture(repo_path, &["remote", "get-url", "origin"]).is_ok();
+        if has_origin {
+            run_git_capture(repo_path, &["remote", "set-url", "origin", &url])?;
+        } else {
+            run_git_capture(repo_path, &["remote", "add", "origin", &url])?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn git_stage_commit_and_optional_push(
     repo_path: &Path,
     commit_message: &str,
@@ -576,10 +734,50 @@ pub fn git_stage_commit_and_optional_push(
                 .trim()
                 .to_string();
             let detail = if !stderr.is_empty() { stderr } else { stdout };
-            return Err(format!("git push failed: {detail}"));
+
+            if is_missing_upstream_error(&detail) {
+                let detected_branch =
+                    run_git_capture(repo_path, &["rev-parse", "--abbrev-ref", "HEAD"]).ok();
+                let branch = resolve_push_branch(detected_branch.as_deref());
+                logs.push(format!(
+                    "No upstream branch configured; retrying git push -u origin {branch}"
+                ));
+
+                let retry_out = new_git_command(repo_path)
+                    .args(["push", "-u", "origin", &branch])
+                    .output()
+                    .map_err(|e| format!("Failed to invoke git push -u origin {branch}: {e}"))?;
+                if !retry_out.status.success() {
+                    let retry_stderr = String::from_utf8_lossy(&retry_out.stderr)
+                        .trim()
+                        .to_string();
+                    let retry_stdout = String::from_utf8_lossy(&retry_out.stdout)
+                        .trim()
+                        .to_string();
+                    let retry_detail = if !retry_stderr.is_empty() {
+                        retry_stderr
+                    } else {
+                        retry_stdout
+                    };
+                    return Err(format!(
+                        "git push -u origin {branch} failed: {}",
+                        redact_potential_credentials(&retry_detail)
+                    ));
+                }
+                pushed = true;
+                logs.push(format!(
+                    "Pushed signed commit to origin/{branch} and configured upstream tracking."
+                ));
+            } else {
+                return Err(format!(
+                    "git push failed: {}",
+                    redact_potential_credentials(&detail)
+                ));
+            }
+        } else {
+            pushed = true;
+            logs.push("Pushed signed commit to configured Git remote.".to_string());
         }
-        pushed = true;
-        logs.push("Pushed signed commit to configured Git remote.".to_string());
     } else {
         logs.push("Push skipped (commit-only mode).".to_string());
     }

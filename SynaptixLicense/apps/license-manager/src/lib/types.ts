@@ -1,4 +1,5 @@
 export type LicenseStatus = 'active' | 'revoked' | 'suspended';
+export type TabId = 'studio' | 'customers' | 'publish';
 
 export interface AppConfigDto {
   repo_path: string;

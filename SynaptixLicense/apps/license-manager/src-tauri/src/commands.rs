@@ -24,7 +24,7 @@ use crate::models::{
 use crate::repo::{
     empty_studio_registry, ensure_repo_gitattributes, generate_master_key_file,
     git_stage_commit_and_optional_push, init_license_repo_dir, inspect_repo, inspect_signing_key,
-    load_disk_repo_state, read_seed_hex_from_file, DiskRepoState,
+    load_disk_repo_state, read_seed_hex_from_file, setup_git_repository_dir, DiskRepoState,
 };
 use crate::vault::{CustomerVaultRecord, OperatorVault, StudioVaultRecord};
 
@@ -166,6 +166,40 @@ impl LicenseManagerService {
         }
 
         Ok(status)
+    }
+
+    pub fn setup_git_repository(
+        &self,
+        repo_path: String,
+        branch: String,
+        remote_url: String,
+    ) -> Result<AppStateDto, String> {
+        let mut inner = self.lock_inner()?;
+        let repo_trimmed = repo_path.trim().to_string();
+        if repo_trimmed.is_empty() {
+            return Err("Repository path cannot be empty.".to_string());
+        }
+
+        let target_path = Path::new(&repo_trimmed);
+        ensure_path_outside_git_repo(
+            Path::new(&inner.config.signing_key_path),
+            Some(target_path),
+            "master signing key",
+        )?;
+        ensure_path_outside_git_repo(&inner.vault_path, Some(target_path), "operator vault")?;
+
+        setup_git_repository_dir(target_path, &branch, &remote_url)?;
+
+        let repo_changed = !same_path_str(&inner.config.repo_path, &repo_trimmed);
+        if repo_changed {
+            inner.config.repo_path = repo_trimmed;
+            inner.config.save(&inner.config_path)?;
+            inner.reload_from_disk();
+        } else if !inner.has_staged_changes() {
+            inner.reload_from_disk();
+        }
+
+        Ok(inner.build_app_state_dto())
     }
 
     pub fn create_studio_license(
@@ -1433,6 +1467,19 @@ pub async fn discard_staged_changes(svc: Svc<'_>) -> Result<AppStateDto, String>
     off_main(&svc, |s| s.discard_staged_changes()).await
 }
 
+#[tauri::command(rename_all = "snake_case")]
+pub async fn setup_git_repository(
+    svc: Svc<'_>,
+    repo_path: String,
+    branch: String,
+    remote_url: String,
+) -> Result<AppStateDto, String> {
+    off_main(&svc, move |s| {
+        s.setup_git_repository(repo_path, branch, remote_url)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1675,5 +1722,140 @@ mod tests {
         assert!(pub3.committed);
         assert!(!repo_dir.join("v1/customers/acme_rf.json").exists());
         assert!(!repo_dir.join("v1/customers/acme_rf.json.sig").exists());
+    }
+
+    #[test]
+    fn setup_git_repository_initializes_main_branch_and_rejects_credential_urls() {
+        let (_tmp, repo_dir, _key_path, svc) = setup_service();
+
+        // Reject embedded PATs and userinfo credentials before touching the repo.
+        for bad_url in [
+            "https://ghp_1234567890abcdef@github.com/Nyx0xX/synaptix-licenses.git",
+            "https://github_pat_secret123@github.com/Nyx0xX/synaptix-licenses.git",
+            "https://nyx0xx:secretpass@github.com/Nyx0xX/synaptix-licenses.git",
+            "https://user@github.com/Nyx0xX/synaptix-licenses.git",
+            "http://github.com/Nyx0xX/synaptix-licenses.git",
+        ] {
+            let err = svc
+                .setup_git_repository(
+                    repo_dir.to_string_lossy().into_owned(),
+                    "main".to_string(),
+                    bad_url.to_string(),
+                )
+                .expect_err("must reject credential/insecure remote URL");
+            assert!(
+                err.contains("Security violation") || err.contains("Unsupported Git remote URL"),
+                "unexpected error for {bad_url}: {err}"
+            );
+        }
+
+        // Clean HTTPS URL initializes repo on `main` and sets `origin`.
+        let clean_https = "https://github.com/Nyx0xX/synaptix-licenses.git";
+        let state = svc
+            .setup_git_repository(
+                repo_dir.to_string_lossy().into_owned(),
+                "  ".to_string(), // defaults to "main"
+                clean_https.to_string(),
+            )
+            .expect("setup_git_repository with clean HTTPS");
+        assert!(state.repo_status.exists);
+        assert!(state.repo_status.is_git_repo);
+        assert_eq!(state.repo_status.git_remote_url.as_deref(), Some(clean_https));
+
+        // Verify HEAD symbolic ref points to refs/heads/main even before first commit.
+        let sym_ref = Command::new("git")
+            .current_dir(&repo_dir)
+            .args(["symbolic-ref", "--short", "HEAD"])
+            .output()
+            .expect("git symbolic-ref");
+        assert!(sym_ref.status.success());
+        assert_eq!(String::from_utf8_lossy(&sym_ref.stdout).trim(), "main");
+
+        // Re-running with a clean SSH URL updates `origin` in place.
+        let clean_ssh = "git@github.com:Nyx0xX/synaptix-licenses.git";
+        let updated = svc
+            .setup_git_repository(
+                repo_dir.to_string_lossy().into_owned(),
+                "main".to_string(),
+                clean_ssh.to_string(),
+            )
+            .expect("setup_git_repository updates origin to clean SSH");
+        assert_eq!(
+            updated.repo_status.git_remote_url.as_deref(),
+            Some(clean_ssh)
+        );
+    }
+
+    #[test]
+    fn upstream_retry_detection_and_first_push_ergonomics() {
+        use crate::repo::{is_missing_upstream_error, resolve_push_branch};
+
+        // 1. Unit assertions on upstream detection & branch fallback helpers.
+        assert!(is_missing_upstream_error(
+            "fatal: The current branch main has no upstream branch."
+        ));
+        assert!(is_missing_upstream_error(
+            "To push the current branch and set the remote as upstream, use\n    git push --set-upstream origin main"
+        ));
+        assert!(is_missing_upstream_error(
+            "fatal: no upstream configured for branch 'main'"
+        ));
+        assert!(!is_missing_upstream_error(
+            "fatal: Authentication failed for 'https://github.com/Nyx0xX/synaptix-licenses.git'"
+        ));
+
+        assert_eq!(resolve_push_branch(Some("main")), "main");
+        assert_eq!(resolve_push_branch(Some("release/v1")), "release/v1");
+        assert_eq!(resolve_push_branch(Some("HEAD")), "main");
+        assert_eq!(resolve_push_branch(Some("   ")), "main");
+        assert_eq!(resolve_push_branch(None), "main");
+
+        // 2. End-to-end first-push retry against a local bare remote with no upstream configured.
+        let (tmp, repo_dir, _key_path, svc) = setup_service();
+        let bare_dir = tmp.path().join("origin-bare.git");
+        fs::create_dir_all(&bare_dir).expect("mkdir bare");
+        let bare_init = Command::new("git")
+            .current_dir(&bare_dir)
+            .args(["init", "--bare"])
+            .status()
+            .expect("git init --bare");
+        assert!(bare_init.success());
+
+        // Initialize repo on `main` and wire local bare origin directly for offline test.
+        svc.setup_git_repository(
+            repo_dir.to_string_lossy().into_owned(),
+            "main".to_string(),
+            String::new(),
+        )
+        .expect("setup local repo");
+        let add_remote = Command::new("git")
+            .current_dir(&repo_dir)
+            .args([
+                "remote",
+                "add",
+                "origin",
+                bare_dir.to_string_lossy().as_ref(),
+            ])
+            .status()
+            .expect("git remote add");
+        assert!(add_remote.success());
+
+        svc.generate_master_key().expect("keygen");
+        svc.init_license_repo(repo_dir.to_string_lossy().into_owned())
+            .expect("init license repo");
+
+        let pub_res = svc
+            .sign_and_publish("Initial signed publish with auto-upstream".to_string(), true)
+            .expect("first push should auto-retry with -u origin main");
+        assert!(pub_res.committed);
+        assert!(pub_res.pushed);
+        assert!(
+            pub_res
+                .logs
+                .iter()
+                .any(|l| l.contains("No upstream branch configured; retrying git push -u origin main")),
+            "expected upstream retry log, got: {:?}",
+            pub_res.logs
+        );
     }
 }

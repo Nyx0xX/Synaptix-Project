@@ -25,7 +25,8 @@ fn main() {
             commands::preview_publish,
             commands::dry_run_verify,
             commands::sign_and_publish,
-            commands::discard_staged_changes
+            commands::discard_staged_changes,
+            commands::setup_git_repository
         ])
         .run(tauri::generate_context!())
         .expect("error while running SynaptixLicenseManager");

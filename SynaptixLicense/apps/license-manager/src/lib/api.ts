@@ -23,6 +23,36 @@ async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Prom
   return invoke<T>(cmd, args);
 }
 
+/**
+ * Svelte 5 `$state` proxy-safe deep clone helper.
+ * NEVER use `structuredClone` here — reactive proxies throw `DataCloneError`.
+ */
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function cloneState(s: AppStateDto): AppStateDto {
+  const plain = cloneJson(s);
+  return {
+    ...plain,
+    config: { ...plain.config },
+    key_status: { ...plain.key_status },
+    repo_status: { ...plain.repo_status },
+    studio_entries: plain.studio_entries.map((entry) => ({
+      ...entry,
+      features: [...entry.features],
+    })),
+    customers: plain.customers.map((customer) => ({
+      ...customer,
+      server_hwid_hashes: [...customer.server_hwid_hashes],
+      plaintext_server_hwids: [...customer.plaintext_server_hwids],
+      extra_hwid_hashes: [...customer.extra_hwid_hashes],
+      guard_allowed_mods: [...customer.guard_allowed_mods],
+    })),
+    load_warnings: [...plain.load_warnings],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Public IPC API (1:1 with src-tauri/src/commands.rs)
 // ---------------------------------------------------------------------------
@@ -48,6 +78,19 @@ export async function generateMasterKey(): Promise<KeyStatusDto> {
 export async function initLicenseRepo(target_dir: string): Promise<RepoStatusDto> {
   if (!isTauri()) return mockInitLicenseRepo(target_dir);
   return tauriInvoke<RepoStatusDto>('init_license_repo', { target_dir });
+}
+
+export async function setupGitRepository(
+  repoPath: string,
+  branch: string,
+  remoteUrl: string
+): Promise<AppStateDto> {
+  if (!isTauri()) return mockSetupGitRepository(repoPath, branch, remoteUrl);
+  return tauriInvoke<AppStateDto>('setup_git_repository', {
+    repo_path: repoPath,
+    branch,
+    remote_url: remoteUrl,
+  });
 }
 
 export async function createStudioLicense(input: CreateStudioLicenseInput): Promise<AppStateDto> {
@@ -131,6 +174,21 @@ function maskPreviewHwid(raw: string): string {
   const clean = raw.trim().toUpperCase();
   if (clean.length <= 6) return '***';
   return `${clean.slice(0, 3)}***${clean.slice(-3)}`;
+}
+
+function validatePreviewRemoteUrl(rawUrl: string): string | null {
+  const url = rawUrl.trim();
+  if (!url) return null;
+  if (/ghp_|github_pat_/i.test(url)) {
+    return 'Refusing remote URL containing an embedded GitHub token. Use a clean HTTPS or SSH URL instead.';
+  }
+  if (/^https?:\/\/[^/\s]+@/i.test(url)) {
+    return 'Refusing HTTP(S) remote URL with embedded credentials (user@host). Use Windows Credential Manager or SSH.';
+  }
+  if (!/^(https:\/\/|git@)/i.test(url)) {
+    return 'Remote URL must start with https:// or git@ (SSH).';
+  }
+  return null;
 }
 
 interface MockStore {
@@ -227,7 +285,40 @@ function ensureMockStore(): MockStore {
     studio_revision: 1,
     studio_generated_at: now - 3600,
     studio_offline_grace_hours: 72,
-    studio_entries: [],
+    studio_entries: [
+      {
+        id: 'stu_preview01',
+        label: 'Aether Forge (Preview)',
+        status: 'active',
+        tier: 'pro',
+        salt: randomHex(16),
+        key_hash: randomHex(32),
+        hwid_hash: randomHex(32),
+        expires_at: now + 9 * 86400,
+        features: ['edf-editor', 'bsp-viewer', 'batch-export'],
+        plaintext_key: null,
+        plaintext_hwid: null,
+        masked_hwid: 'PRE***M01',
+        notes: 'Synthetic browser preview entry expiring within 14d.',
+        created_at: now - 21 * 86400,
+      },
+      {
+        id: 'stu_preview02',
+        label: 'Obsidian Labs (Preview)',
+        status: 'active',
+        tier: 'enterprise',
+        salt: randomHex(16),
+        key_hash: randomHex(32),
+        hwid_hash: randomHex(32),
+        expires_at: 0,
+        features: ['edf-editor', 'bsp-viewer', 'map-tools', 'plugin-sdk'],
+        plaintext_key: null,
+        plaintext_hwid: null,
+        masked_hwid: 'PRE***M02',
+        notes: 'Synthetic browser preview lifetime entry.',
+        created_at: now - 45 * 86400,
+      },
+    ],
     customers: [
       {
         customer_id: 'preview-realm',
@@ -246,7 +337,7 @@ function ensureMockStore(): MockStore {
         auth_enabled: true,
         auth_max_users: 1000,
         guard_enabled: true,
-        guard_allowed_mods: ['hd-textures', 'widescreen-hud'],
+        guard_allowed_mods: ['AutoLoot', 'MountSystem'],
         website_enabled: true,
         notes: 'Synthetic browser preview entry (not persisted).',
       },
@@ -334,10 +425,6 @@ function recomputeMockDiffs(store: MockStore): StagedFileDiffDto[] {
   return files;
 }
 
-function cloneState(s: AppStateDto): AppStateDto {
-  return JSON.parse(JSON.stringify(s)) as AppStateDto;
-}
-
 async function mockGetAppState(): Promise<AppStateDto> {
   const store = ensureMockStore();
   recomputeMockDiffs(store);
@@ -366,7 +453,7 @@ async function mockGenerateMasterKey(): Promise<KeyStatusDto> {
     fingerprint: pub.slice(0, 16).toUpperCase().match(/.{1,4}/g)?.join(':') ?? pub.slice(0, 16),
     error: null,
   };
-  return structuredClone(store.state.key_status);
+  return cloneJson(store.state.key_status);
 }
 
 async function mockInitLicenseRepo(target_dir: string): Promise<RepoStatusDto> {
@@ -381,7 +468,40 @@ async function mockInitLicenseRepo(target_dir: string): Promise<RepoStatusDto> {
     has_studio_file: true,
     error: null,
   };
-  return structuredClone(store.state.repo_status);
+  return cloneJson(store.state.repo_status);
+}
+
+async function mockSetupGitRepository(
+  repoPath: string,
+  branch: string,
+  remoteUrl: string
+): Promise<AppStateDto> {
+  const store = ensureMockStore();
+  const cleanPath = repoPath.trim();
+  if (!cleanPath) {
+    throw new Error('Repository directory path is required.');
+  }
+  const cleanBranch = branch.trim() || 'main';
+  if (!/^[A-Za-z0-9._/-]+$/.test(cleanBranch)) {
+    throw new Error('Invalid Git branch name.');
+  }
+  const cleanRemote = remoteUrl.trim();
+  if (cleanRemote) {
+    const err = validatePreviewRemoteUrl(cleanRemote);
+    if (err) throw new Error(err);
+  }
+  store.state.config.repo_path = cleanPath;
+  store.state.repo_status = {
+    ...store.state.repo_status,
+    path: cleanPath,
+    exists: true,
+    is_git_repo: true,
+    git_branch: cleanBranch,
+    git_remote_url: cleanRemote || store.state.repo_status.git_remote_url,
+    error: null,
+  };
+  recomputeMockDiffs(store);
+  return cloneState(store.state);
 }
 
 async function mockCreateStudioLicense(input: CreateStudioLicenseInput): Promise<AppStateDto> {
@@ -561,11 +681,14 @@ async function mockSignAndPublish(
   }
   recomputeMockDiffs(store);
   const hash = randomHex(4);
+  const branch = store.state.repo_status.git_branch || 'main';
   const logs = [
     `[mock] Signed ${written.length / 2} JSON file(s) with Ed25519 master key`,
     `[mock] Verified detached .sig files against embedded public key`,
     `[mock] git commit -m "${commit_message.trim() || 'Update Synaptix licenses'}" -> ${hash}`,
-    ...(push ? ['[mock] git push origin main -> OK'] : ['[mock] Push skipped (commit-only mode)']),
+    ...(push
+      ? [`[mock] git push -u origin ${branch} -> OK`]
+      : ['[mock] Push skipped (commit-only mode)']),
   ];
   return {
     success: true,

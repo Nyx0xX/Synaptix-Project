@@ -2,6 +2,7 @@ export type ExpiryPreset = '30d' | '90d' | '1y' | 'lifetime' | 'custom';
 
 export const MAX_AUTH_SERVER_USERS = 2532;
 export const CUSTOMER_SLUG_PATTERN = /^[a-z0-9_-]+$/;
+export const GITHUB_PAGES_BASE_URL = 'https://nyx0xx.github.io/synaptix-licenses';
 
 export function nowUnixSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -25,6 +26,21 @@ export function isExpired(expiresAt: number): boolean {
   return expiresAt > 0 && expiresAt <= nowUnixSeconds();
 }
 
+/** Returns days remaining until expiry (negative/0 if expired), or null for Lifetime (0). */
+export function daysUntilExpiry(expiresAt: number): number | null {
+  if (!expiresAt || expiresAt <= 0) return null;
+  const diffSec = expiresAt - nowUnixSeconds();
+  if (diffSec <= 0) return -Math.ceil(Math.abs(diffSec) / 86400);
+  return Math.ceil(diffSec / 86400);
+}
+
+/** True when license has a finite expiry that is not yet expired and within `windowDays` (default 14). */
+export function isExpiringSoon(expiresAt: number, windowDays = 14): boolean {
+  if (!expiresAt || expiresAt <= 0) return false;
+  const diffSec = expiresAt - nowUnixSeconds();
+  return diffSec > 0 && diffSec <= windowDays * 86400;
+}
+
 export function expiryCountdown(expiresAt: number): string {
   if (!expiresAt || expiresAt <= 0) return 'Never expires';
   const diffSec = expiresAt - nowUnixSeconds();
@@ -35,6 +51,31 @@ export function expiryCountdown(expiresAt: number): string {
     return `${hours}h remaining`;
   }
   return `${absDays}d remaining`;
+}
+
+/** Compact countdown badge label for tables and master-detail lists. */
+export function formatCountdown(expiresAt: number): string {
+  if (!expiresAt || expiresAt <= 0) return 'Lifetime';
+  const diffSec = expiresAt - nowUnixSeconds();
+  if (diffSec <= 0) {
+    const daysAgo = Math.max(1, Math.ceil(Math.abs(diffSec) / 86400));
+    return `Expired ${daysAgo}d ago`;
+  }
+  if (diffSec <= 86400) {
+    const hours = Math.max(1, Math.ceil(diffSec / 3600));
+    return `${hours}h left`;
+  }
+  const days = Math.ceil(diffSec / 86400);
+  return `${days}d left`;
+}
+
+export function customerEndpointUrl(customerId: string): string {
+  const slug = customerId.trim() || '<customer-slug>';
+  return `${GITHUB_PAGES_BASE_URL}/v1/customers/${slug}.json`;
+}
+
+export function studioEndpointUrl(): string {
+  return `${GITHUB_PAGES_BASE_URL}/v1/studio/licenses.json`;
 }
 
 export function computePresetExpiry(
@@ -112,9 +153,11 @@ export function errorText(err: unknown): string {
 export interface DiffLine {
   kind: 'ctx' | 'add' | 'del';
   text: string;
+  oldLine: number | null;
+  newLine: number | null;
 }
 
-/** Simple line-by-line unified diff for JSON preview readability. */
+/** Line-by-line unified diff with source/target line numbers for JSON preview readability. */
 export function buildUnifiedDiff(beforeText: string, afterText: string): DiffLine[] {
   const a = beforeText ? beforeText.replace(/\r\n/g, '\n').split('\n') : [];
   const b = afterText ? afterText.replace(/\r\n/g, '\n').split('\n') : [];
@@ -122,8 +165,8 @@ export function buildUnifiedDiff(beforeText: string, afterText: string): DiffLin
   // Guard huge inputs against O(N*M) blowup
   if (a.length * b.length > 250000) {
     return [
-      ...a.map((text): DiffLine => ({ kind: 'del', text })),
-      ...b.map((text): DiffLine => ({ kind: 'add', text })),
+      ...a.map((text, idx): DiffLine => ({ kind: 'del', text, oldLine: idx + 1, newLine: null })),
+      ...b.map((text, idx): DiffLine => ({ kind: 'add', text, oldLine: null, newLine: idx + 1 })),
     ];
   }
 
@@ -146,22 +189,24 @@ export function buildUnifiedDiff(beforeText: string, afterText: string): DiffLin
   let j = 0;
   while (i < m && j < n) {
     if (a[i] === b[j]) {
-      out.push({ kind: 'ctx', text: a[i] });
+      out.push({ kind: 'ctx', text: a[i], oldLine: i + 1, newLine: j + 1 });
       i++;
       j++;
     } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      out.push({ kind: 'del', text: a[i] });
+      out.push({ kind: 'del', text: a[i], oldLine: i + 1, newLine: null });
       i++;
     } else {
-      out.push({ kind: 'add', text: b[j] });
+      out.push({ kind: 'add', text: b[j], oldLine: null, newLine: j + 1 });
       j++;
     }
   }
   while (i < m) {
-    out.push({ kind: 'del', text: a[i++] });
+    out.push({ kind: 'del', text: a[i], oldLine: i + 1, newLine: null });
+    i++;
   }
   while (j < n) {
-    out.push({ kind: 'add', text: b[j++] });
+    out.push({ kind: 'add', text: b[j], oldLine: null, newLine: j + 1 });
+    j++;
   }
   return out;
 }
