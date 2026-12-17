@@ -13,7 +13,7 @@ import {
 } from '../shaders/icebergShader';
 import { createMirrorPool, type MirrorPoolHandle } from '../shaders/mirrorPool';
 
-export const ASSET_VERSION = 'sanctuary-v2';
+export const ASSET_VERSION = 'sanctuary-v3';
 
 export interface SanctuaryPortalDef {
   id: string;
@@ -175,8 +175,8 @@ function expDecay(current: number, target: number, lambda: number, dt: number): 
 }
 
 /**
- * Loads all 15 seamless/radial WebP textures for the Sanctuary PBR shaders with exact color-space
- * and wrapping configuration.
+ * Loads all 11 seamless/radial WebP textures (including 2 channel-packed mask/luma atlases)
+ * for the Sanctuary PBR shaders with exact color-space and wrapping configuration.
  */
 export async function loadSanctuaryTextures(
   loader: THREE.TextureLoader,
@@ -204,33 +204,25 @@ export async function loadSanctuaryTextures(
   const [
     glacialIceAlbedo,
     glacialIceNormal,
-    glacialIceRoughness,
     glacialIceCracksMask,
-    snowAlbedo,
     snowNormal,
     snowSparkleMask,
-    basaltAlbedo,
     basaltNormal,
-    basaltMagmaMask,
-    obsidianAlbedo,
     obsidianNormal,
-    brushedGoldRoughness,
+    terrainMasks,
+    albedoLuma,
     frostPoolMask,
     cloudNoiseFbm,
   ] = await Promise.all([
     loadTex('glacial_ice_albedo.webp', true),
     loadTex('glacial_ice_normal.webp', false),
-    loadTex('glacial_ice_roughness.webp', false),
     loadTex('glacial_ice_cracks_mask.webp', false),
-    loadTex('snow_albedo.webp', true),
     loadTex('snow_normal.webp', false),
     loadTex('snow_sparkle_mask.webp', false),
-    loadTex('basalt_albedo.webp', true),
     loadTex('basalt_normal.webp', false),
-    loadTex('basalt_magma_mask.webp', false),
-    loadTex('obsidian_albedo.webp', true),
     loadTex('obsidian_normal.webp', false),
-    loadTex('brushed_gold_roughness.webp', false),
+    loadTex('sanctuary_terrain_masks.webp', false),
+    loadTex('sanctuary_albedo_luma.webp', true),
     loadTex('frost_pool_mask.webp', false, true),
     loadTex('cloud_noise_fbm.webp', false),
   ]);
@@ -238,17 +230,13 @@ export async function loadSanctuaryTextures(
   return {
     glacialIceAlbedo,
     glacialIceNormal,
-    glacialIceRoughness,
     glacialIceCracksMask,
-    snowAlbedo,
     snowNormal,
     snowSparkleMask,
-    basaltAlbedo,
     basaltNormal,
-    basaltMagmaMask,
-    obsidianAlbedo,
     obsidianNormal,
-    brushedGoldRoughness,
+    terrainMasks,
+    albedoLuma,
     frostPoolMask,
     cloudNoiseFbm,
   };
@@ -879,21 +867,17 @@ export async function loadSanctuaryWorld(
     }
     ownedMaterials.length = 0;
 
-    // Dispose all 15 sanctuary textures cleanly
+    // Dispose all 11 sanctuary textures cleanly
     const texList: THREE.Texture[] = [
       textures.glacialIceAlbedo,
       textures.glacialIceNormal,
-      textures.glacialIceRoughness,
       textures.glacialIceCracksMask,
-      textures.snowAlbedo,
       textures.snowNormal,
       textures.snowSparkleMask,
-      textures.basaltAlbedo,
       textures.basaltNormal,
-      textures.basaltMagmaMask,
-      textures.obsidianAlbedo,
       textures.obsidianNormal,
-      textures.brushedGoldRoughness,
+      textures.terrainMasks,
+      textures.albedoLuma,
       textures.frostPoolMask,
       textures.cloudNoiseFbm,
     ];

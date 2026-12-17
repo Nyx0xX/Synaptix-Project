@@ -39,6 +39,19 @@ function resolveCouponStatus(coupon: AdminCoupon): { label: string; isGold: bool
   return { label: 'Active', isGold: true };
 }
 
+const PROMO_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
+
+function generateCryptographicPromoCode(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    // 32 divides 256 evenly (256 / 32 = 8), so bitwise mask (& 31) has zero modulo bias.
+    raw += PROMO_CODE_ALPHABET[bytes[i]! & 31]!;
+  }
+  return `NOVUS-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
 export function StaffCouponsSection({
   coupons,
   onFeedback,
@@ -57,8 +70,7 @@ export function StaffCouponsSection({
   const [pendingCreate, setPendingCreate] = useState<Record<string, unknown> | null>(null);
 
   const generatePromoCode = (): void => {
-    const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
-    setCode(`NOVUS-${suffix}`);
+    setCode(generateCryptographicPromoCode());
   };
 
   const handleToggleCoupon = async (coupon: AdminCoupon): Promise<void> => {
@@ -350,7 +362,7 @@ export function StaffCouponsSection({
             value={rewardItemCode}
             onChange={(nextCode) => setRewardItemCode(nextCode)}
             placeholder="Optional item code (leave blank for CC/Premium only)"
-            searchPlaceholder="Search 56,682 items for coupon drop..."
+            searchPlaceholder="Search AoP 4.15 catalog items for coupon drop..."
             required={false}
           />
 

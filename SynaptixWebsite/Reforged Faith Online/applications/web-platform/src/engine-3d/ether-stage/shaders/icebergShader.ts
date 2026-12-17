@@ -7,17 +7,15 @@ import * as THREE from 'three';
 export interface SanctuaryTextureSet {
   glacialIceAlbedo: THREE.Texture;
   glacialIceNormal: THREE.Texture;
-  glacialIceRoughness: THREE.Texture;
   glacialIceCracksMask: THREE.Texture;
-  snowAlbedo: THREE.Texture;
   snowNormal: THREE.Texture;
   snowSparkleMask: THREE.Texture;
-  basaltAlbedo: THREE.Texture;
   basaltNormal: THREE.Texture;
-  basaltMagmaMask: THREE.Texture;
-  obsidianAlbedo: THREE.Texture;
   obsidianNormal: THREE.Texture;
-  brushedGoldRoughness: THREE.Texture;
+  /** Packed linear masks (NoColorSpace): R = glacialIceRoughness, G = brushedGoldRoughness, B = basaltMagmaMask */
+  terrainMasks: THREE.Texture;
+  /** Packed sRGB scalar albedo luminance (SRGBColorSpace): R = snowAlbedoLuma, G = basaltAlbedoLuma, B = obsidianAlbedoLuma */
+  albedoLuma: THREE.Texture;
   frostPoolMask: THREE.Texture;
   cloudNoiseFbm: THREE.Texture;
 }
@@ -75,6 +73,21 @@ struct RfoBiplanar {
   int axisA;
   int axisB;
 };
+
+RfoBiplanar rfoEmptyBiplanar() {
+  RfoBiplanar bp;
+  bp.uvA = vec2( 0.0 );
+  bp.dAdx = vec2( 0.0 );
+  bp.dAdy = vec2( 0.0 );
+  bp.uvB = vec2( 0.0 );
+  bp.dBdx = vec2( 0.0 );
+  bp.dBdy = vec2( 0.0 );
+  bp.wA = 1.0;
+  bp.wB = 0.0;
+  bp.axisA = 1;
+  bp.axisB = 0;
+  return bp;
+}
 
 RfoBiplanar rfoMakeBiplanar( vec3 worldPos, vec3 worldNormal, float scale ) {
   vec3 sp = worldPos * scale;
@@ -213,10 +226,9 @@ export function createIcebergMaterial(
     envMapIntensity: isCrystal ? 1.35 : 0.96,
     map: textures.glacialIceAlbedo,
     normalMap: textures.glacialIceNormal,
-    roughnessMap: textures.glacialIceRoughness,
   });
 
-  material.customProgramCacheKey = () => (isCrystal ? 'rfo-crystal-v3' : 'rfo-iceberg-v3');
+  material.customProgramCacheKey = () => (isCrystal ? 'rfo-crystal-v4' : 'rfo-iceberg-v4');
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
@@ -231,12 +243,11 @@ export function createIcebergMaterial(
     shader.uniforms.uWalkableRadius = shared.uWalkableRadius;
 
     shader.uniforms.uIceCracksMask = { value: textures.glacialIceCracksMask };
-    shader.uniforms.uSnowAlbedo = { value: textures.snowAlbedo };
     shader.uniforms.uSnowNormal = { value: textures.snowNormal };
     shader.uniforms.uSnowSparkleMask = { value: textures.snowSparkleMask };
-    shader.uniforms.uBasaltAlbedo = { value: textures.basaltAlbedo };
     shader.uniforms.uBasaltNormal = { value: textures.basaltNormal };
-    shader.uniforms.uBasaltMagmaMask = { value: textures.basaltMagmaMask };
+    shader.uniforms.uTerrainMasks = { value: textures.terrainMasks };
+    shader.uniforms.uAlbedoLuma = { value: textures.albedoLuma };
     shader.uniforms.uCloudNoise = { value: textures.cloudNoiseFbm };
     shader.uniforms.uIsCrystal = { value: isCrystal ? 1.0 : 0.0 };
 
@@ -312,12 +323,11 @@ export function createIcebergMaterial(
         uniform float uIsCrystal;
 
         uniform sampler2D uIceCracksMask;
-        uniform sampler2D uSnowAlbedo;
         uniform sampler2D uSnowNormal;
         uniform sampler2D uSnowSparkleMask;
-        uniform sampler2D uBasaltAlbedo;
         uniform sampler2D uBasaltNormal;
-        uniform sampler2D uBasaltMagmaMask;
+        uniform sampler2D uTerrainMasks;
+        uniform sampler2D uAlbedoLuma;
         uniform sampler2D uCloudNoise;
 
         varying vec3 vRfoWorldPos;
@@ -338,12 +348,9 @@ export function createIcebergMaterial(
         float rfoTheme = clamp( uThemeMix, 0.0, 1.0 );
         float rfoCrystal = uIsCrystal;
 
-        // Multi-scale biplanar frames for glacier ice, basalt stone, and volumetric macro noise
-        float baseScale = mix( 0.16, 0.24, rfoCrystal );
-        RfoBiplanar bpIce = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, baseScale );
-        RfoBiplanar bpBasaltMacro = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.14 );
-        RfoBiplanar bpBasaltMicro = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.36 );
-        RfoBiplanar bpRockFbm = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.16 );
+        // Shared biplanar crack frame (used by v1 parallax layer 0 & v2 magma vein break)
+        float crackScale = mix( 0.21, 0.32, rfoCrystal );
+        RfoBiplanar bpCrack0 = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, crackScale );
 
         // True high-contrast multi-octave FBM wind-drift field warped diagonally along the prevailing wind axis
         vec2 windUvA = vec2( vRfoWorldPos.x * 0.045 + vRfoWorldPos.z * 0.018, vRfoWorldPos.z * 0.036 - vRfoWorldPos.x * 0.014 );
@@ -354,97 +361,126 @@ export function createIcebergMaterial(
         vec2 snowMacroUv = vRfoWorldPos.xz * 0.075 + vec2( vRfoWorldPos.z * 0.026, -vRfoWorldPos.x * 0.020 );
         vec2 snowMicroUv = vRfoWorldPos.xz * 0.36;
         vec3 snowMacroN = texture2D( uSnowNormal, snowMacroUv ).rgb;
-        vec3 snowMicroN = texture2D( uSnowNormal, snowMicroUv ).rgb;
-        vec3 snowTex = texture2D( uSnowAlbedo, vRfoWorldPos.xz * 0.22 ).rgb;
 
         float macroDrift = clamp( fbmDriftA.r * 0.56 + fbmDriftB.g * 0.32 + ( snowMacroN.r - 0.5 ) * 0.30 + fbmDriftB.b * 0.12, 0.0, 1.0 );
 
         // Slope-aware snow ledge weight — sharply cleared inside vMask.r canyons so sapphire crevices & magma veins cut deep
         float canyonCut = smoothstep( 0.14, 0.58, vMask.r );
-        float rawSnowWeight = smoothstep( 0.54, 0.82, rfoWorldN.y + ( vMask.g - 0.5 ) * 0.62 ) * ( 1.0 - canyonCut * 0.94 );
-        // Wind-scoured exposed glistening ice patches peek cleanly through snow across the plateau
-        float rfoIcePatch = smoothstep( 0.68, 0.86, macroDrift ) * ( 1.0 - vMask.r * 0.65 ) * rawSnowWeight;
-        float rfoSnowWeight = rawSnowWeight * mix( 1.0, 0.20, rfoCrystal ) * ( 1.0 - rfoIcePatch * 0.72 );
 
-        // --- 3-layer refracted parallax internal glacier fracture depth (ior = 1.31) ---
-        vec3 rfoRefracted = refract( -rfoVw, rfoWorldN, 1.0 / 1.31 );
-        if ( dot( rfoRefracted, rfoRefracted ) < 1e-4 ) {
-          rfoRefracted = -rfoVw;
-        }
-        float crackScale = mix( 0.21, 0.32, rfoCrystal );
-        RfoBiplanar bpCrack0 = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, crackScale );
-        RfoBiplanar bpCrack1 = rfoMakeBiplanar( vRfoWorldPos + rfoRefracted * 0.18, rfoWorldN, crackScale );
-        RfoBiplanar bpCrack2 = rfoMakeBiplanar( vRfoWorldPos + rfoRefracted * 0.38, rfoWorldN, crackScale );
+        // Theme-branched state (cleanly initialized so steady-state frames skip unused theme texture fetches)
+        RfoBiplanar bpIce = rfoEmptyBiplanar();
+        RfoBiplanar bpBasaltMacro = rfoEmptyBiplanar();
+        RfoBiplanar bpBasaltMicro = rfoEmptyBiplanar();
 
-        vec3 crackSample0 = rfoSampleBiplanar( uIceCracksMask, bpCrack0 ).rgb;
-        vec3 crackSample1 = rfoSampleBiplanar( uIceCracksMask, bpCrack1 ).rgb;
-        vec3 crackSample2 = rfoSampleBiplanar( uIceCracksMask, bpCrack2 ).rgb;
+        float rfoIcePatch = 0.0;
+        float rfoSnowWeight = 0.0;
+        float shallowCrack = 0.0;
+        float midHairline = 0.0;
+        float deepFissure = 0.0;
+        float rfoCrackCombined = 0.0;
 
-        float shallowCrack = crackSample0.r;
-        float midHairline = crackSample1.g;
-        float deepFissure = crackSample2.r;
-        float trappedBubbles = clamp( crackSample1.b * 0.65 + crackSample2.b * 0.55, 0.0, 1.0 );
-        float rfoCrackCombined = clamp( shallowCrack * 0.62 + midHairline * 0.45 + deepFissure * 0.38, 0.0, 1.0 );
-
-        // --- v1 Glacial Ice Albedo (deep translucent sapphire #041c30 -> glowing cyan #1bb8eb) ---
-        #ifdef USE_MAP
-          vec3 iceTex = rfoSampleBiplanar( map, bpIce ).rgb;
-        #else
-          vec3 iceTex = vec3( 0.20, 0.46, 0.64 );
-        #endif
         vec3 deepSapphire = vec3( 0.0018, 0.0155, 0.0420 ); // #041c30 linear
         vec3 glacialCyan  = vec3( 0.0140, 0.4750, 0.8250 ); // #1bb8eb linear
-        vec3 frostCrackTint = vec3( 0.34, 0.72, 0.90 );
+        vec3 v1Albedo = vec3( 0.0 );
 
-        vec3 iceBase = mix( deepSapphire, iceTex * vec3( 0.58, 0.84, 1.00 ), 0.72 );
-        iceBase = mix( iceBase, deepSapphire * 0.45, clamp( deepFissure * 0.60 + canyonCut * 0.52, 0.0, 0.88 ) );
-        iceBase += glacialCyan * ( midHairline * 0.28 + deepFissure * 0.16 + canyonCut * 0.12 );
-        iceBase = mix( iceBase, frostCrackTint, shallowCrack * 0.42 );
-        iceBase += vec3( 0.18, 0.42, 0.58 ) * trappedBubbles * ( 0.24 + 0.26 * rfoCrystal );
+        // --- v1 Ether of Heaven: Glacial Ice, 3-Layer Refracted Parallax Cracks & Sastrugi Snow ---
+        // Warp-coherent uniform branch skips all v1 glacial/snow/parallax fetches when uThemeMix == 1.0
+        if ( rfoTheme < 0.999 ) {
+          float baseScale = mix( 0.16, 0.24, rfoCrystal );
+          bpIce = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, baseScale );
 
-        if ( rfoCrystal > 0.5 ) {
-          iceBase = mix( iceBase, vec3( 0.10, 0.48, 0.76 ), 0.32 );
+          float rawSnowWeight = smoothstep( 0.54, 0.82, rfoWorldN.y + ( vMask.g - 0.5 ) * 0.62 ) * ( 1.0 - canyonCut * 0.94 );
+          // Wind-scoured exposed glistening ice patches peek cleanly through snow across the plateau
+          rfoIcePatch = smoothstep( 0.68, 0.86, macroDrift ) * ( 1.0 - vMask.r * 0.65 ) * rawSnowWeight;
+          rfoSnowWeight = rawSnowWeight * mix( 1.0, 0.20, rfoCrystal ) * ( 1.0 - rfoIcePatch * 0.72 );
+
+          // --- 3-layer refracted parallax internal glacier fracture depth (ior = 1.31) ---
+          vec3 rfoRefracted = refract( -rfoVw, rfoWorldN, 1.0 / 1.31 );
+          if ( dot( rfoRefracted, rfoRefracted ) < 1e-4 ) {
+            rfoRefracted = -rfoVw;
+          }
+          RfoBiplanar bpCrack1 = rfoMakeBiplanar( vRfoWorldPos + rfoRefracted * 0.18, rfoWorldN, crackScale );
+          RfoBiplanar bpCrack2 = rfoMakeBiplanar( vRfoWorldPos + rfoRefracted * 0.38, rfoWorldN, crackScale );
+
+          vec3 crackSample0 = rfoSampleBiplanar( uIceCracksMask, bpCrack0 ).rgb;
+          vec3 crackSample1 = rfoSampleBiplanar( uIceCracksMask, bpCrack1 ).rgb;
+          vec3 crackSample2 = rfoSampleBiplanar( uIceCracksMask, bpCrack2 ).rgb;
+
+          shallowCrack = crackSample0.r;
+          midHairline = crackSample1.g;
+          deepFissure = crackSample2.r;
+          float trappedBubbles = clamp( crackSample1.b * 0.65 + crackSample2.b * 0.55, 0.0, 1.0 );
+          rfoCrackCombined = clamp( shallowCrack * 0.62 + midHairline * 0.45 + deepFissure * 0.38, 0.0, 1.0 );
+
+          // --- v1 Glacial Ice Albedo (deep translucent sapphire #041c30 -> glowing cyan #1bb8eb) ---
+          #ifdef USE_MAP
+            vec3 iceTex = rfoSampleBiplanar( map, bpIce ).rgb;
+          #else
+            vec3 iceTex = vec3( 0.20, 0.46, 0.64 );
+          #endif
+          vec3 frostCrackTint = vec3( 0.34, 0.72, 0.90 );
+
+          vec3 iceBase = mix( deepSapphire, iceTex * vec3( 0.58, 0.84, 1.00 ), 0.72 );
+          iceBase = mix( iceBase, deepSapphire * 0.45, clamp( deepFissure * 0.60 + canyonCut * 0.52, 0.0, 0.88 ) );
+          iceBase += glacialCyan * ( midHairline * 0.28 + deepFissure * 0.16 + canyonCut * 0.12 );
+          iceBase = mix( iceBase, frostCrackTint, shallowCrack * 0.42 );
+          iceBase += vec3( 0.18, 0.42, 0.58 ) * trappedBubbles * ( 0.24 + 0.26 * rfoCrystal );
+
+          if ( rfoCrystal > 0.5 ) {
+            iceBase = mix( iceBase, vec3( 0.10, 0.48, 0.76 ), 0.32 );
+          }
+
+          // --- v1 Dramatic Wind-Carved Sastrugi Snow (#88a7c7 troughs vs #e6f0fa sunlit crests, < 0.89 luma) ---
+          float snowLuma = texture2D( uAlbedoLuma, vRfoWorldPos.xz * 0.22 ).r;
+          vec3 snowTroughBlue = vec3( 0.235, 0.375, 0.555 ); // #88a7c7 linear
+          vec3 snowCrestWhite = vec3( 0.765, 0.840, 0.885 ); // #e6f0fa linear-safe (< 0.89, zero bloom blowout)
+          float driftShade = smoothstep( 0.24, 0.78, macroDrift );
+          float microGrain = 0.88 + 0.18 * smoothstep( 0.52, 0.96, snowLuma ) + ( fbmDriftB.b - 0.5 ) * 0.08;
+          vec3 snowColor = mix( snowTroughBlue, snowCrestWhite, driftShade ) * microGrain;
+          // Sculpted lip shading along canyon walls
+          snowColor = mix( snowColor, snowTroughBlue * 0.76, smoothstep( 0.04, 0.24, vMask.r ) * 0.62 );
+
+          v1Albedo = mix( iceBase, snowColor, rfoSnowWeight );
         }
 
-        // --- v1 Dramatic Wind-Carved Sastrugi Snow (#88a7c7 troughs vs #e6f0fa sunlit crests, < 0.89 luma) ---
-        vec3 snowTroughBlue = vec3( 0.235, 0.375, 0.555 ); // #88a7c7 linear
-        vec3 snowCrestWhite = vec3( 0.765, 0.840, 0.885 ); // #e6f0fa linear-safe (< 0.89, zero bloom blowout)
-        float driftShade = smoothstep( 0.24, 0.78, macroDrift );
-        float microGrain = 0.88 + 0.18 * smoothstep( 0.52, 0.96, dot( snowTex, vec3( 0.333 ) ) ) + ( fbmDriftB.b - 0.5 ) * 0.08;
-        vec3 snowColor = mix( snowTroughBlue, snowCrestWhite, driftShade ) * microGrain;
-        // Sculpted lip shading along canyon walls
-        snowColor = mix( snowColor, snowTroughBlue * 0.76, smoothstep( 0.04, 0.24, vMask.r ) * 0.62 );
-
-        vec3 v1Albedo = mix( iceBase, snowColor, rfoSnowWeight );
-
         // --- v2 Neutral Pitch-Charcoal Fractured Volcanic Basalt + Drifted Organic Ash Pockets (~30-40%) ---
-        vec3 basaltMacroTex = rfoSampleBiplanar( uBasaltAlbedo, bpBasaltMacro ).rgb;
-        vec3 basaltMicroTex = rfoSampleBiplanar( uBasaltAlbedo, bpBasaltMicro ).rgb;
-        vec3 rockFbmTex = rfoSampleBiplanar( uCloudNoise, bpRockFbm ).rgb;
+        // Warp-coherent uniform branch skips all v2 basalt/ash fetches when uThemeMix == 0.0
+        float basaltStrata = 0.0;
+        float rfoAshWeight = 0.0;
+        vec3 v2Albedo = vec3( 0.0 );
+        if ( rfoTheme > 0.001 ) {
+          bpBasaltMacro = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.14 );
+          bpBasaltMicro = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.36 );
+          RfoBiplanar bpRockFbm = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.16 );
 
-        // Remap dark basalt textures to full contrast so rugged stone grain reads crisply on plateau AND cliffs!
-        float macroGrain = smoothstep( 0.03, 0.36, dot( basaltMacroTex, vec3( 0.333 ) ) );
-        float microGrainB = smoothstep( 0.03, 0.38, dot( basaltMicroTex, vec3( 0.333 ) ) );
-        float basaltStrata = clamp( macroGrain * 0.45 + microGrainB * 0.35 + rockFbmTex.r * 0.20, 0.0, 1.0 );
+          float basaltMacroLuma = rfoSampleBiplanar( uAlbedoLuma, bpBasaltMacro ).g;
+          float basaltMicroLuma = rfoSampleBiplanar( uAlbedoLuma, bpBasaltMicro ).g;
+          vec3 rockFbmTex = rfoSampleBiplanar( uCloudNoise, bpRockFbm ).rgb;
 
-        // Cold neutral pitch-charcoal obsidian-basalt (ZERO warm brown/rust clay tint!)
-        vec3 basaltDark = vec3( 0.0022, 0.0022, 0.0024 );
-        vec3 basaltMid  = vec3( 0.0150, 0.0145, 0.0140 );
-        vec3 basaltLight = vec3( 0.0300, 0.0290, 0.0285 );
-        vec3 basaltRock = mix( basaltDark, basaltMid, smoothstep( 0.12, 0.72, basaltStrata ) );
-        basaltRock = mix( basaltRock, basaltLight, smoothstep( 0.70, 0.96, basaltStrata ) * 0.65 );
-        // Keep v2 crystal spires dark cold smoky volcanic basalt-obsidian (zero rust-orange wash)
-        basaltRock *= mix( 1.0, 0.74, rfoCrystal );
-        // Charred black volcanic soot lining deep canyons
-        basaltRock *= mix( 1.0, 0.32, canyonCut * 0.78 );
+          // Remap dark basalt textures to full contrast so rugged stone grain reads crisply on plateau AND cliffs!
+          float macroGrain = smoothstep( 0.03, 0.36, basaltMacroLuma );
+          float microGrainB = smoothstep( 0.03, 0.38, basaltMicroLuma );
+          basaltStrata = clamp( macroGrain * 0.45 + microGrainB * 0.35 + rockFbmTex.r * 0.20, 0.0, 1.0 );
 
-        // Restrict pale-neutral volcanic ash strictly to drifted organic wind pockets (~30-40% of flat upper ledges)
-        float rfoAshWeight = smoothstep( 0.56, 0.82, macroDrift )
-                           * smoothstep( 0.76, 0.92, rfoWorldN.y )
-                           * ( 1.0 - canyonCut )
-                           * mix( 0.62, 0.0, rfoCrystal );
-        vec3 paleNeutralAsh = vec3( 0.095, 0.090, 0.086 ) * ( 0.78 + 0.44 * basaltStrata );
-        vec3 v2Albedo = mix( basaltRock, paleNeutralAsh, rfoAshWeight );
+          // Cold neutral pitch-charcoal obsidian-basalt (ZERO warm brown/rust clay tint!)
+          vec3 basaltDark = vec3( 0.0022, 0.0022, 0.0024 );
+          vec3 basaltMid  = vec3( 0.0150, 0.0145, 0.0140 );
+          vec3 basaltLight = vec3( 0.0300, 0.0290, 0.0285 );
+          vec3 basaltRock = mix( basaltDark, basaltMid, smoothstep( 0.12, 0.72, basaltStrata ) );
+          basaltRock = mix( basaltRock, basaltLight, smoothstep( 0.70, 0.96, basaltStrata ) * 0.65 );
+          // Keep v2 crystal spires dark cold smoky volcanic basalt-obsidian (zero rust-orange wash)
+          basaltRock *= mix( 1.0, 0.74, rfoCrystal );
+          // Charred black volcanic soot lining deep canyons
+          basaltRock *= mix( 1.0, 0.32, canyonCut * 0.78 );
+
+          // Restrict pale-neutral volcanic ash strictly to drifted organic wind pockets (~30-40% of flat upper ledges)
+          rfoAshWeight = smoothstep( 0.56, 0.82, macroDrift )
+                       * smoothstep( 0.76, 0.92, rfoWorldN.y )
+                       * ( 1.0 - canyonCut )
+                       * mix( 0.62, 0.0, rfoCrystal );
+          vec3 paleNeutralAsh = vec3( 0.095, 0.090, 0.086 ) * ( 0.78 + 0.44 * basaltStrata );
+          v2Albedo = mix( basaltRock, paleNeutralAsh, rfoAshWeight );
+        }
 
         vec3 finalAlbedo = mix( v1Albedo, v2Albedo, rfoTheme );
         diffuseColor.rgb = min( finalAlbedo, vec3( 0.89 ) );
@@ -460,41 +496,54 @@ export function createIcebergMaterial(
         '#include <roughnessmap_fragment>',
         /* glsl */ `
         float roughnessFactor = roughness;
-        #ifdef USE_ROUGHNESSMAP
-          float iceRoughTex = rfoSampleBiplanar( roughnessMap, bpIce ).g;
-        #else
-          float iceRoughTex = 0.28;
-        #endif
-        // Floor non-crystal ice roughness at 0.18 to eliminate blown-out single-corner specular hotspots
-        float iceRough = mix( clamp( iceRoughTex * 0.68 + shallowCrack * 0.18, 0.18, 0.62 ), 0.12, rfoCrystal );
-        float snowRough = mix( 0.86, 0.24, rfoIcePatch * 0.82 );
-        float v1Rough = mix( iceRough, snowRough, rfoSnowWeight );
+        float v1Rough = 0.28;
+        if ( rfoTheme < 0.999 ) {
+          float iceRoughTex = rfoSampleBiplanar( uTerrainMasks, bpIce ).r;
+          // Floor non-crystal ice roughness at 0.18 to eliminate blown-out single-corner specular hotspots
+          float iceRough = mix( clamp( iceRoughTex * 0.68 + shallowCrack * 0.18, 0.18, 0.62 ), 0.12, rfoCrystal );
+          float snowRough = mix( 0.86, 0.24, rfoIcePatch * 0.82 );
+          v1Rough = mix( iceRough, snowRough, rfoSnowWeight );
+        }
 
-        // Rugged high-contrast stone roughness (0.56..0.92) on basalt plateau, cliffs, and v2 basalt-obsidian spires
-        float basaltRough = mix( clamp( 0.56 + ( 1.0 - basaltStrata ) * 0.36, 0.56, 0.92 ), clamp( 0.48 + ( 1.0 - basaltStrata ) * 0.30, 0.48, 0.78 ), rfoCrystal );
-        float v2Rough = mix( basaltRough, 0.94, rfoAshWeight );
+        float v2Rough = 0.72;
+        if ( rfoTheme > 0.001 ) {
+          // Rugged high-contrast stone roughness (0.56..0.92) on basalt plateau, cliffs, and v2 basalt-obsidian spires
+          float basaltRough = mix( clamp( 0.56 + ( 1.0 - basaltStrata ) * 0.36, 0.56, 0.92 ), clamp( 0.48 + ( 1.0 - basaltStrata ) * 0.30, 0.48, 0.78 ), rfoCrystal );
+          v2Rough = mix( basaltRough, 0.94, rfoAshWeight );
+        }
         roughnessFactor = mix( v1Rough, v2Rough, rfoTheme );
         `,
       )
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
-        vec3 rfoIceNormW = rfoWorldN;
-        #ifdef USE_NORMALMAP
-          rfoIceNormW = rfoSampleBiplanarNormal( normalMap, bpIce, rfoWorldN, mix( 0.95, 0.58, rfoCrystal ) );
-        #endif
-        // Sculpted macro + micro wind-carved sastrugi normal relief visible in both Hero & Stratosphere!
-        vec2 snMacroTn = ( snowMacroN.xy * 2.0 - 1.0 ) * 1.85;
-        vec2 snMicroTn = ( snowMicroN.xy * 2.0 - 1.0 ) * 0.95;
-        vec2 fbmSlope = vec2( fbmDriftA.g - 0.5, fbmDriftA.b - 0.5 ) * 0.65;
-        vec2 snCombined = snMacroTn + snMicroTn + fbmSlope;
-        vec3 rfoSnowNormW = normalize( vec3( rfoWorldN.x + snCombined.x, rfoWorldN.y, rfoWorldN.z + snCombined.y ) );
-        vec3 rfoV1NormW = normalize( mix( rfoIceNormW, rfoSnowNormW, rfoSnowWeight ) );
+        // Sculpted macro + micro wind-carved sastrugi normal relief (skipped on bare v2 basalt cliffs)
+        vec3 rfoSnowNormW = rfoWorldN;
+        if ( rfoTheme < 0.999 || rfoAshWeight > 0.001 ) {
+          vec3 snowMicroN = texture2D( uSnowNormal, snowMicroUv ).rgb;
+          vec2 snMacroTn = ( snowMacroN.xy * 2.0 - 1.0 ) * 1.85;
+          vec2 snMicroTn = ( snowMicroN.xy * 2.0 - 1.0 ) * 0.95;
+          vec2 fbmSlope = vec2( fbmDriftA.g - 0.5, fbmDriftA.b - 0.5 ) * 0.65;
+          vec2 snCombined = snMacroTn + snMicroTn + fbmSlope;
+          rfoSnowNormW = normalize( vec3( rfoWorldN.x + snCombined.x, rfoWorldN.y, rfoWorldN.z + snCombined.y ) );
+        }
 
-        // Rugged multi-scale fractured volcanic basalt normal relief across plateau, cliffs, and spires
-        vec3 rfoBasaltMacroN = rfoSampleBiplanarNormal( uBasaltNormal, bpBasaltMacro, rfoWorldN, mix( 1.75, 1.15, rfoCrystal ) );
-        vec3 rfoBasaltMicroN = rfoSampleBiplanarNormal( uBasaltNormal, bpBasaltMicro, rfoBasaltMacroN, mix( 0.95, 0.62, rfoCrystal ) );
-        vec3 rfoV2NormW = normalize( mix( rfoBasaltMicroN, rfoSnowNormW, rfoAshWeight * 0.32 ) );
+        vec3 rfoV1NormW = rfoWorldN;
+        if ( rfoTheme < 0.999 ) {
+          vec3 rfoIceNormW = rfoWorldN;
+          #ifdef USE_NORMALMAP
+            rfoIceNormW = rfoSampleBiplanarNormal( normalMap, bpIce, rfoWorldN, mix( 0.95, 0.58, rfoCrystal ) );
+          #endif
+          rfoV1NormW = normalize( mix( rfoIceNormW, rfoSnowNormW, rfoSnowWeight ) );
+        }
+
+        vec3 rfoV2NormW = rfoWorldN;
+        if ( rfoTheme > 0.001 ) {
+          // Rugged multi-scale fractured volcanic basalt normal relief across plateau, cliffs, and spires
+          vec3 rfoBasaltMacroN = rfoSampleBiplanarNormal( uBasaltNormal, bpBasaltMacro, rfoWorldN, mix( 1.75, 1.15, rfoCrystal ) );
+          vec3 rfoBasaltMicroN = rfoSampleBiplanarNormal( uBasaltNormal, bpBasaltMicro, rfoBasaltMacroN, mix( 0.95, 0.62, rfoCrystal ) );
+          rfoV2NormW = normalize( mix( rfoBasaltMicroN, rfoSnowNormW, rfoAshWeight * 0.32 ) );
+        }
 
         vec3 rfoFinalNormW = normalize( mix( rfoV1NormW, rfoV2NormW, rfoTheme ) );
         normal = normalize( ( viewMatrix * vec4( rfoFinalNormW, 0.0 ) ).xyz );
@@ -508,41 +557,47 @@ export function createIcebergMaterial(
         float rfoNdotV = saturate( dot( rfoFinalNormW, rfoVw ) );
         float rfoFresnel = pow( 1.0 - rfoNdotV, 4.0 );
 
-        // --- 1. v1 Deep Translucent Sapphire-to-Cyan SSS & Canyon Crevice Glow ---
-        float wrapDiff = saturate( ( dot( rfoFinalNormW, rfoSunL ) + 0.55 ) / 1.55 );
-        float backScatter = pow( clamp( dot( -rfoVw, rfoSunL + rfoFinalNormW * 0.35 ), 0.0, 1.0 ), 3.0 );
-        float edgeThinness = clamp( vMask.b * 0.88 + canyonCut * 0.55 + rfoFresnel * 0.42 + rfoCrystal * 0.48, 0.0, 1.45 );
-        vec3 sssTint = mix( deepSapphire * 2.4, glacialCyan, saturate( backScatter * 0.85 + edgeThinness * 0.58 ) );
-        float sssMask = ( 1.0 - rfoSnowWeight * 0.90 ) * ( 1.0 - rfoTheme );
-        float sssPower = ( wrapDiff * 0.24 + backScatter * 0.72 + canyonCut * 0.28 ) * edgeThinness * mix( 0.68, 1.05, rfoCrystal );
-        vec3 v1Sss = sssTint * sssPower * sssMask;
-        v1Sss += glacialCyan * ( midHairline * 0.18 + deepFissure * 0.16 + canyonCut * 0.14 ) * ( 0.38 + 0.62 * backScatter ) * sssMask;
-        vec3 prismTint = mix( uAuroraTint, vec3( 0.26, 0.82, 1.0 ), rfoCrystal * 0.55 );
-        vec3 v1FresnelGlow = prismTint * rfoFresnel * mix( 0.18, 0.62, rfoCrystal ) * ( 1.0 - rfoSnowWeight * 0.80 ) * ( 1.0 - rfoTheme );
+        // --- 1 & 2. v1 Deep Translucent Sapphire-to-Cyan SSS, Fresnel & Snow Diamond Micro-Sparkle ---
+        vec3 v1Sss = vec3( 0.0 );
+        vec3 v1FresnelGlow = vec3( 0.0 );
+        vec3 snowGlitter = vec3( 0.0 );
+        if ( rfoTheme < 0.999 ) {
+          float wrapDiff = saturate( ( dot( rfoFinalNormW, rfoSunL ) + 0.55 ) / 1.55 );
+          float backScatter = pow( clamp( dot( -rfoVw, rfoSunL + rfoFinalNormW * 0.35 ), 0.0, 1.0 ), 3.0 );
+          float edgeThinness = clamp( vMask.b * 0.88 + canyonCut * 0.55 + rfoFresnel * 0.42 + rfoCrystal * 0.48, 0.0, 1.45 );
+          vec3 sssTint = mix( deepSapphire * 2.4, glacialCyan, saturate( backScatter * 0.85 + edgeThinness * 0.58 ) );
+          float sssMask = ( 1.0 - rfoSnowWeight * 0.90 ) * ( 1.0 - rfoTheme );
+          float sssPower = ( wrapDiff * 0.24 + backScatter * 0.72 + canyonCut * 0.28 ) * edgeThinness * mix( 0.68, 1.05, rfoCrystal );
+          v1Sss = sssTint * sssPower * sssMask;
+          v1Sss += glacialCyan * ( midHairline * 0.18 + deepFissure * 0.16 + canyonCut * 0.14 ) * ( 0.38 + 0.62 * backScatter ) * sssMask;
+          vec3 prismTint = mix( uAuroraTint, vec3( 0.26, 0.82, 1.0 ), rfoCrystal * 0.55 );
+          v1FresnelGlow = prismTint * rfoFresnel * mix( 0.18, 0.62, rfoCrystal ) * ( 1.0 - rfoSnowWeight * 0.80 ) * ( 1.0 - rfoTheme );
 
-        // --- 2. v1 View-Dependent Snow Diamond Micro-Sparkle ---
-        float rfoSparkle = 0.0;
-        if ( rfoSnowWeight > 0.05 && rfoTheme < 0.98 ) {
-          vec3 halfV = normalize( rfoVw + rfoSunL );
-          vec3 spN1 = normalize( texture2D( uSnowSparkleMask, vRfoWorldPos.xz * 2.35 ).rgb * 2.0 - 1.0 );
-          vec3 spN2 = normalize( texture2D( uSnowSparkleMask, vRfoWorldPos.xz * 4.60 + vec2( 0.37, 0.61 ) ).rgb * 2.0 - 1.0 );
-          float gl1 = pow( saturate( dot( spN1, halfV ) ), 56.0 );
-          float gl2 = pow( saturate( dot( spN2, halfV ) ), 72.0 );
-          float camDist = length( vRfoViewPos );
-          float distFade = exp( -camDist * 0.032 );
-          float sunGate = saturate( dot( rfoFinalNormW, rfoSunL ) + 0.35 );
-          rfoSparkle = ( gl1 * 0.78 + gl2 * 1.18 ) * rfoSnowWeight * ( 1.0 - rfoTheme ) * sunGate * distFade;
+          float rfoSparkle = 0.0;
+          if ( rfoSnowWeight > 0.05 && rfoTheme < 0.98 ) {
+            vec3 halfV = normalize( rfoVw + rfoSunL );
+            vec3 spN1 = normalize( texture2D( uSnowSparkleMask, vRfoWorldPos.xz * 2.35 ).rgb * 2.0 - 1.0 );
+            vec3 spN2 = normalize( texture2D( uSnowSparkleMask, vRfoWorldPos.xz * 4.60 + vec2( 0.37, 0.61 ) ).rgb * 2.0 - 1.0 );
+            float gl1 = pow( saturate( dot( spN1, halfV ) ), 56.0 );
+            float gl2 = pow( saturate( dot( spN2, halfV ) ), 72.0 );
+            float camDist = length( vRfoViewPos );
+            float distFade = exp( -camDist * 0.032 );
+            float sunGate = saturate( dot( rfoFinalNormW, rfoSunL ) + 0.35 );
+            rfoSparkle = ( gl1 * 0.78 + gl2 * 1.18 ) * rfoSnowWeight * ( 1.0 - rfoTheme ) * sunGate * distFade;
+          }
+          snowGlitter = vec3( 0.78, 0.92, 1.0 ) * min( rfoSparkle, 1.12 );
         }
-        vec3 snowGlitter = vec3( 0.78, 0.92, 1.0 ) * min( rfoSparkle, 1.12 );
 
         // --- 3. v2 Sharp Branching Molten Magma Cracks & Canyon Veins (Zero Cream-White Blowout!) ---
         vec3 v2Magma = vec3( 0.0 );
-        if ( rfoTheme > 0.01 ) {
-          float magmaMacro = rfoSampleBiplanar( uBasaltMagmaMask, bpBasaltMacro ).r;
-          float magmaMicro = rfoSampleBiplanar( uBasaltMagmaMask, bpBasaltMicro ).r;
+        float rfoNovaCrack = rfoCrackCombined;
+        if ( rfoTheme > 0.001 ) {
+          float magmaMacro = rfoSampleBiplanar( uTerrainMasks, bpBasaltMacro ).b;
+          float magmaMicro = rfoSampleBiplanar( uTerrainMasks, bpBasaltMicro ).b;
           float magmaVein = max( magmaMacro, magmaMicro * 0.88 );
-          float veinBreak = rfoSampleBiplanar( uIceCracksMask, bpCrack0 ).r;
+          float veinBreak = rfoTheme < 0.999 ? shallowCrack : rfoSampleBiplanar( uIceCracksMask, bpCrack0 ).r;
           float crackField = max( magmaVein, veinBreak * 0.82 );
+          rfoNovaCrack = mix( rfoCrackCombined, crackField, rfoTheme );
 
           float radialD = length( vRfoWorldPos.xz );
           float flowWave = 0.78 + 0.22 * sin( uTime * 1.35 - radialD * 0.42 + magmaMacro * 5.8 + vRfoWorldPos.y * 0.6 );
@@ -587,7 +642,7 @@ export function createIcebergMaterial(
         // --- 4. Shared World VFX (Ether Nova Sweep & Cliff-Edge Rune Barrier) ---
         vec3 worldVfx = rfoComputeWorldVfx(
           vRfoWorldPos,
-          rfoCrackCombined + vMask.r * 0.65,
+          rfoNovaCrack + vMask.r * 0.65,
           uTime,
           uThemeMix,
           uNovaOrigin,
@@ -657,11 +712,11 @@ export function createObsidianDaisMaterial(
     specularIntensity: 0.24,
     clearcoat: 0.0,
     envMapIntensity: 0.18,
-    map: textures.obsidianAlbedo,
+    map: textures.albedoLuma,
     normalMap: textures.obsidianNormal,
   });
 
-  material.customProgramCacheKey = () => 'rfo-obsidian-dais-v3';
+  material.customProgramCacheKey = () => 'rfo-obsidian-dais-v4';
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
@@ -673,7 +728,7 @@ export function createObsidianDaisMaterial(
     shader.uniforms.uHeroPos = shared.uHeroPos;
     shader.uniforms.uAuroraTint = shared.uAuroraTint;
     shader.uniforms.uWalkableRadius = shared.uWalkableRadius;
-    shader.uniforms.uBasaltMagmaMask = { value: textures.basaltMagmaMask };
+    shader.uniforms.uTerrainMasks = { value: textures.terrainMasks };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -721,7 +776,7 @@ export function createObsidianDaisMaterial(
         uniform vec3 uHeroPos;
         uniform vec3 uAuroraTint;
         uniform float uWalkableRadius;
-        uniform sampler2D uBasaltMagmaMask;
+        uniform sampler2D uTerrainMasks;
 
         varying vec3 vRfoWorldPos;
         varying vec3 vRfoWorldNormal;
@@ -737,13 +792,12 @@ export function createObsidianDaisMaterial(
         RfoBiplanar bpObs = rfoMakeBiplanar( vRfoWorldPos, rfoWorldN, 0.38 );
 
         #ifdef USE_MAP
-          vec3 obsTex = rfoSampleBiplanar( map, bpObs ).rgb;
+          float stoneLuma = rfoSampleBiplanar( map, bpObs ).b;
         #else
-          vec3 obsTex = vec3( 0.015 );
+          float stoneLuma = 0.015;
         #endif
 
         // Velvety pitch charcoal-obsidian in BOTH v1 and v2 matching Obelisk_Body (zero concrete-grey or blue wash!)
-        float stoneLuma = dot( obsTex, vec3( 0.333 ) );
         vec3 deepObsV1 = vec3( 0.0020, 0.0028, 0.0046 );
         vec3 deepObsV2 = vec3( 0.0022, 0.0020, 0.0020 );
         vec3 midObsV1  = vec3( 0.0095, 0.0120, 0.0170 );
@@ -790,8 +844,8 @@ export function createObsidianDaisMaterial(
 
         // Subtle molten hairline warmth on outermost basalt stairs in v2
         vec3 stairEmber = vec3( 0.0 );
-        if ( rfoTheme > 0.02 ) {
-          float mMask = rfoSampleBiplanar( uBasaltMagmaMask, bpObs ).r;
+        if ( rfoTheme > 0.001 ) {
+          float mMask = rfoSampleBiplanar( uTerrainMasks, bpObs ).b;
           float edgeCrevice = smoothstep( 0.68, 0.94, mMask ) * smoothstep( 10.2, 14.8, length( vRfoWorldPos.xz ) );
           float pulse = 0.8 + 0.2 * sin( uTime * 1.3 + vRfoWorldPos.x * 0.5 );
           stairEmber = vec3( 0.94, 0.22, 0.03 ) * edgeCrevice * pulse * 1.15 * rfoTheme;
@@ -834,14 +888,15 @@ export function createBrushedGoldMaterial(
     fog: false,
     metalness: 0.90,
     roughness: 1.0,
-    roughnessMap: textures.brushedGoldRoughness,
+    // Green channel of packed sanctuary_terrain_masks.webp holds brushed_gold_roughness for native Three.js roughnessMap sampling
+    roughnessMap: textures.terrainMasks,
     clearcoat: 0.04,
     clearcoatRoughness: 0.28,
     envMapIntensity: 1.05,
   });
 
   if (shared) {
-    material.customProgramCacheKey = () => 'rfo-brushed-gold-v3';
+    material.customProgramCacheKey = () => 'rfo-brushed-gold-v4';
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uThemeMix = shared.uThemeMix;
       shader.uniforms.uNovaOrigin = shared.uNovaOrigin;

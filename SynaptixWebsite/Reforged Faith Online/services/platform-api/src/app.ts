@@ -102,6 +102,17 @@ export function createPlatformApp(
 
   const app = express();
   app.set('trust proxy', parseTrustProxySetting(env.TRUST_PROXY, { nodeEnv: env.NODE_ENV }));
+  const connectSrc =
+    env.NODE_ENV === 'production'
+      ? ["'self'"]
+      : [
+          "'self'",
+          'http://localhost:4150',
+          'http://127.0.0.1:4150',
+          'http://localhost:5173',
+          'ws://localhost:5173',
+        ];
+
   app.use(
     helmet({
       crossOriginResourcePolicy: false,
@@ -115,13 +126,7 @@ export function createPlatformApp(
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: [
-            "'self'",
-            'http://localhost:4150',
-            'http://127.0.0.1:4150',
-            'http://localhost:5173',
-            'ws://localhost:5173',
-          ],
+          connectSrc,
           workerSrc: ["'self'", 'blob:'],
           frameAncestors: ["'none'"],
         },
@@ -205,7 +210,7 @@ export function createPlatformApp(
     ipFirewall,
   });
 
-  app.use('/api/v1', createHealthRouter({ env, gameGateway, decoder }));
+  app.use('/api/v1', createHealthRouter({ env, gameGateway, decoder, platformDb }));
   app.use('/api/v1/public/armory', armoryRateLimiter);
   app.use('/api/v1/public', publicRateLimiter, publicRouter);
   app.use(

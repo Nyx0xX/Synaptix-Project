@@ -23,7 +23,7 @@ import {
 } from '../etherTypes';
 import { buildGradeAniExtras, type GradeAniExtrasHandle } from '../vfx/sanctuaryVfx';
 
-export const HERO_ASSET_VERSION = 'absolut-zero-v1';
+export const HERO_ASSET_VERSION = 'absolut-zero-v2';
 
 const HERO_ASSET_URLS = {
   cora: `/models/absolut-zero/cora_character_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,

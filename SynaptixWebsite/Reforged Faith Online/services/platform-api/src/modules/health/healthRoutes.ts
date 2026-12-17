@@ -1,17 +1,29 @@
-import { Router } from 'express';
+import type { DatabaseSync } from 'node:sqlite';
+import { Router, type RequestHandler } from 'express';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
 import type { IGameWorldGateway } from '../../game-integration/gameWorldGateway.js';
 import type { ItemCodeDecoder } from '../../game-integration/itemCodeDecoder.js';
-import { sendSuccess } from '../../middlewares/responseEnvelope.js';
+import { createAuthMiddleware } from '../../middlewares/authentication.js';
+import { sendError, sendSuccess } from '../../middlewares/responseEnvelope.js';
 
 export function createHealthRouter(deps: {
   env: PlatformEnvironment;
   gameGateway: IGameWorldGateway;
   decoder: ItemCodeDecoder;
+  platformDb?: DatabaseSync;
 }) {
   const router = Router();
+  const isProduction = deps.env.NODE_ENV === 'production';
+  const optionalAuth: RequestHandler = deps.platformDb
+    ? createAuthMiddleware(deps.platformDb, deps.env).optionalAuth
+    : (_req, _res, next) => next();
 
   router.get('/health', (_req, res) => {
+    if (isProduction) {
+      sendSuccess(res, { status: 'ok' });
+      return;
+    }
+
     sendSuccess(res, {
       status: 'ok',
       service: '@reforged-faith/platform-api',
@@ -23,7 +35,12 @@ export function createHealthRouter(deps: {
     });
   });
 
-  router.get('/openapi.json', (_req, res) => {
+  router.get('/openapi.json', optionalAuth, (req, res) => {
+    if (isProduction && !req.auth?.staffRole) {
+      sendError(res, 404, 'NOT_FOUND', 'API endpoint not found.');
+      return;
+    }
+
     res.json({
       openapi: '3.0.3',
       info: {
@@ -35,7 +52,6 @@ export function createHealthRouter(deps: {
       servers: [{ url: '/api/v1' }],
       components: {
         securitySchemes: {
-          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
           cookieAuth: { type: 'apiKey', in: 'cookie', name: deps.env.COOKIE_NAME },
         },
       },

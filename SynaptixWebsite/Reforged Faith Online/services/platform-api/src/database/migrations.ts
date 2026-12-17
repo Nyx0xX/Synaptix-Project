@@ -197,7 +197,8 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       metadata_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL,
       prev_hash TEXT,
-      entry_hash TEXT
+      entry_hash TEXT,
+      hash_version INTEGER NOT NULL DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS idempotency_keys (
@@ -226,10 +227,22 @@ export function runPlatformMigrations(db: DatabaseSync): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_auth_sessions_account_id ON auth_sessions(account_id);
+    CREATE INDEX IF NOT EXISTS idx_auth_sessions_account_created ON auth_sessions(account_id, created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_store_orders_account_id ON store_orders(account_id);
+    CREATE INDEX IF NOT EXISTS idx_store_orders_account_created ON store_orders(account_id, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_store_orders_created_at ON store_orders(created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_support_tickets_account_id ON support_tickets(account_id);
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_account_updated ON support_tickets(account_id, updated_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_status_updated ON support_tickets(status, updated_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_updated ON support_tickets(updated_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_notifications_account_id ON notifications(account_id);
+    CREATE INDEX IF NOT EXISTS idx_notifications_account_created ON notifications(account_id, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_item_distributions_created_at ON item_distributions(created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_firewall_ip_blocks_expires ON firewall_ip_blocks(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_coupons_created_at ON coupons(created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_store_products_created_at ON store_products(created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at_desc ON audit_logs(created_at DESC, id DESC);
   `);
 
   const newsColumns = db.prepare('PRAGMA table_info(news_dispatches)').all() as Array<{
@@ -256,6 +269,7 @@ export function runPlatformMigrations(db: DatabaseSync): void {
   }
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_news_pub ON news_dispatches(status, pinned DESC, published_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_news_pub_order ON news_dispatches(status, pinned DESC, featured DESC, published_at DESC, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_news_cat ON news_dispatches(category, published_at DESC);
   `);
 
@@ -275,6 +289,10 @@ export function runPlatformMigrations(db: DatabaseSync): void {
   if (!ticketColSet.has('linked_discord_user_id')) {
     db.exec('ALTER TABLE support_tickets ADD COLUMN linked_discord_user_id TEXT');
   }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_support_tickets_discord_channel
+    ON support_tickets(discord_channel_id);
+  `);
 
   const msgColumns = db.prepare('PRAGMA table_info(support_messages)').all() as Array<{
     name: string;
@@ -287,6 +305,8 @@ export function runPlatformMigrations(db: DatabaseSync): void {
     db.exec("ALTER TABLE support_messages ADD COLUMN source TEXT NOT NULL DEFAULT 'web'");
   }
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_support_messages_ticket_created
+    ON support_messages(ticket_id, created_at ASC, id ASC);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_support_messages_discord_msg_id
     ON support_messages(ticket_id, discord_message_id)
     WHERE discord_message_id IS NOT NULL;
@@ -319,6 +339,9 @@ export function runPlatformMigrations(db: DatabaseSync): void {
   }
   if (!auditColSet.has('entry_hash')) {
     db.exec('ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT');
+  }
+  if (!auditColSet.has('hash_version')) {
+    db.exec('ALTER TABLE audit_logs ADD COLUMN hash_version INTEGER NOT NULL DEFAULT 1');
   }
 
   // Seal any pre-existing legacy rows lacking entry_hash into the Genesis SHA-256 chain
@@ -365,6 +388,11 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       runningPrev = computed;
     }
   }
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_logs_prev_hash_unique
+    ON audit_logs(prev_hash);
+  `);
 }
 
 export function runSandboxGameMigrations(db: DatabaseSync): void {

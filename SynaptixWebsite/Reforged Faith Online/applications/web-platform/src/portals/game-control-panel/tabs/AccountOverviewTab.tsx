@@ -179,7 +179,7 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
         type: 'success',
         text:
           res?.message ??
-          'Game & Web password updated and synced (Argon2id) to Synaptix-AuthServer.',
+          'Game & Web password updated and synced (PBKDF2-HMAC-SHA512) to SynaptixAuthServer.',
       });
     } catch (err) {
       if (!mountedRef.current) return;
@@ -480,7 +480,8 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
               </>
             ) : null}
             <p className="order-note" style={{ marginTop: '2px' }}>
-              Syncs Argon2id credentials directly to Synaptix-AuthServer for both Web &amp; Game.
+              Syncs PBKDF2-HMAC-SHA512 (SynaptixAuthServer) credentials directly for both Web &amp;
+              Game.
             </p>
             <button
               type="submit"

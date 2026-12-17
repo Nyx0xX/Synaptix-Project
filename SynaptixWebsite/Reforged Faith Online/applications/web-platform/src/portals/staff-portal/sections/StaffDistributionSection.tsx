@@ -28,9 +28,12 @@ export function StaffDistributionSection({
   const [distQuantity, setDistQuantity] = useState<number>(1);
   const [distUpgradeSlots, setDistUpgradeSlots] = useState<number>(7);
   const [distReason, setDistReason] = useState('');
+  const [catalogCount, setCatalogCount] = useState<number>(72_831);
   const [previewArchetype, setPreviewArchetype] = useState<
     'BELFEMALE' | 'BELMALE' | 'CORMALE' | 'CORFEMALE' | 'ACCRETIA'
   >('CORFEMALE');
+
+  const formattedCatalogCount = catalogCount.toLocaleString('en-US');
 
   const [currencyType, setCurrencyType] = useState<'CASH_POINTS' | 'VOTE_POINTS'>('CASH_POINTS');
   const [currencyDelta, setCurrencyDelta] = useState<number>(1000);
@@ -85,11 +88,12 @@ export function StaffDistributionSection({
             <CatalogItemAutocomplete
               id="dist-code"
               label="Item Code"
-              searchLabel="Live 56,682-Item Catalog Search"
+              searchLabel={`Live ${formattedCatalogCount}-Item Catalog Search`}
               value={distItemCode}
               onChange={(nextCode) => setDistItemCode(nextCode)}
+              onCatalogCountChange={setCatalogCount}
               placeholder="e.g. iwstf65"
-              searchPlaceholder="Search 56,682 AoP 4.15 items by name or code (min 2 chars)..."
+              searchPlaceholder={`Search ${formattedCatalogCount} AoP 4.15 items by name or code (min 2 chars)...`}
               required
             />
 

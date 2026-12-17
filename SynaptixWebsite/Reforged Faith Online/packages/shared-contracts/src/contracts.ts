@@ -57,18 +57,92 @@ export const PublicServerStatusSchema = z.object({
 
 export type PublicServerStatus = z.infer<typeof PublicServerStatusSchema>;
 
+export const SAFE_LOCAL_MEDIA_IMAGE_REGEX =
+  /^\/assets\/media\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpg|jpeg|avif)$/i;
+export const SAFE_REMOTE_IMAGE_PATH_REGEX =
+  /^\/[a-zA-Z0-9/._-]+\.(?:webp|png|jpg|jpeg|avif)$/i;
+
+/**
+ * Validates a news dispatch coverImageUrl against MED-05 requirements:
+ * - Allows empty string '' (to clear cover image)
+ * - Allows safe relative local media paths matching /assets/media/<path>.(webp|png|jpg|jpeg|avif) without traversal
+ * - Allows clean https:// image URLs ending in .(webp|png|jpg|jpeg|avif) with no credentials, query string, or fragment
+ * - Rejects javascript:, data:, http://, file://, protocol-relative //, path traversal (..), and tracking-pixel URLs
+ */
+export function isSafeNewsCoverImageUrl(
+  raw: string,
+  allowedHosts?: readonly string[],
+): boolean {
+  const value = raw.trim();
+  if (value.length === 0) {
+    return true;
+  }
+  if (value.length > 512) {
+    return false;
+  }
+  if (/[\s\x00-\x1F\x7F]/.test(value) || value.includes('..') || value.includes('\\')) {
+    return false;
+  }
+  if (value.startsWith('/')) {
+    if (value.startsWith('//') || value.includes('//')) {
+      return false;
+    }
+    return SAFE_LOCAL_MEDIA_IMAGE_REGEX.test(value);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') {
+    return false;
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    return false;
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    return false;
+  }
+  if (!parsed.hostname || parsed.hostname.includes('..')) {
+    return false;
+  }
+  if (allowedHosts && allowedHosts.length > 0) {
+    const normalizedHost = parsed.hostname.toLowerCase();
+    const matched = allowedHosts.some((host) => host.trim().toLowerCase() === normalizedHost);
+    if (!matched) {
+      return false;
+    }
+  }
+  if (parsed.pathname.includes('..') || parsed.pathname.includes('//')) {
+    return false;
+  }
+  return SAFE_REMOTE_IMAGE_PATH_REGEX.test(parsed.pathname);
+}
+
+export const NewsCoverImageUrlSchema = z
+  .string()
+  .trim()
+  .refine((val) => isSafeNewsCoverImageUrl(val), {
+    message:
+      'coverImageUrl must be empty, a safe /assets/media/*.{webp,png,jpg,jpeg,avif} path, or an https:// image URL without credentials or query parameters.',
+  });
+
+export const NewsCategorySchema = z.enum(['PATCH_NOTES', 'EVENT', 'ANNOUNCEMENT', 'DEV_BLOG']);
+export const NewsStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
+
 export const NewsArticleSchema = z.object({
   id: z.string(),
   slug: z.string(),
   title: z.string(),
-  category: z.enum(['PATCH_NOTES', 'EVENT', 'ANNOUNCEMENT', 'DEV_BLOG']),
+  category: NewsCategorySchema,
   summary: z.string(),
   contentMarkdown: z.string(),
   authorName: z.string(),
   publishedAt: z.string(),
   featured: z.boolean(),
-  coverImageUrl: z.string().optional(),
-  status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
+  coverImageUrl: NewsCoverImageUrlSchema.optional(),
+  status: NewsStatusSchema.optional(),
   pinned: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
   viewCount: z.number().int().nonnegative().optional(),
@@ -76,6 +150,42 @@ export const NewsArticleSchema = z.object({
 });
 
 export type NewsArticle = z.infer<typeof NewsArticleSchema>;
+
+export const CreateNewsDispatchSchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  slug: z.string().trim().max(120).optional(),
+  category: NewsCategorySchema,
+  summary: z.string().trim().min(10).max(500),
+  contentMarkdown: z.string().trim().min(20),
+  featured: z.boolean().default(false),
+  pinned: z.boolean().default(false),
+  status: NewsStatusSchema.default('PUBLISHED'),
+  coverImageUrl: NewsCoverImageUrlSchema.optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+});
+
+export type CreateNewsDispatchRequest = z.infer<typeof CreateNewsDispatchSchema>;
+
+export const UpdateNewsDispatchSchema = z.object({
+  title: z.string().trim().min(5).max(160).optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(3)
+    .max(120)
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
+  category: NewsCategorySchema.optional(),
+  summary: z.string().trim().min(10).max(500).optional(),
+  contentMarkdown: z.string().trim().min(20).optional(),
+  featured: z.boolean().optional(),
+  pinned: z.boolean().optional(),
+  status: NewsStatusSchema.optional(),
+  coverImageUrl: NewsCoverImageUrlSchema.nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+});
+
+export type UpdateNewsDispatchRequest = z.infer<typeof UpdateNewsDispatchSchema>;
 
 export const LeaderboardEntrySchema = z.object({
   rank: z.number().int().positive(),
@@ -457,6 +567,13 @@ export const CatalogSearchItemSchema = z.object({
 });
 
 export type CatalogSearchItem = z.infer<typeof CatalogSearchItemSchema>;
+
+export const CatalogItemSearchResponseSchema = z.object({
+  items: z.array(CatalogSearchItemSchema),
+  totalCatalogCount: z.number().int().nonnegative().optional(),
+});
+
+export type CatalogItemSearchResponse = z.infer<typeof CatalogItemSearchResponseSchema>;
 
 export const WorldZonePitBossSchema = z.object({
   name: z.string(),

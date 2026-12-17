@@ -7,6 +7,48 @@ import {
 } from '@reforged-faith/shared-contracts';
 import { mergeClassNames } from '../utilities/classNames.js';
 
+export function toSafeCssUrl(rawUrl: string): string | undefined {
+  if (typeof rawUrl !== 'string') {
+    return undefined;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('vbscript:')
+  ) {
+    return undefined;
+  }
+
+  const isSafeRelativePath = trimmed.startsWith('/') && !trimmed.startsWith('//');
+  let isSafeHttps = false;
+  if (!isSafeRelativePath) {
+    try {
+      const parsed = new URL(trimmed);
+      isSafeHttps = parsed.protocol === 'https:';
+    } catch {
+      isSafeHttps = false;
+    }
+  }
+
+  if (!isSafeRelativePath && !isSafeHttps) {
+    return undefined;
+  }
+
+  const escaped = trimmed
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\d ')
+    .replace(/\n/g, '\\a ');
+
+  return `url("${escaped}")`;
+}
+
 export interface ItemSlotProps {
   itemName?: string;
   itemCode?: string;
@@ -54,17 +96,20 @@ function ItemSlotComponent({
 
   let spriteStyle: React.CSSProperties | undefined;
   if (spriteIcon && spriteIcon.url && spriteIcon.columns > 0) {
-    const localIdx = Math.max(0, spriteIcon.iconIndex - spriteIcon.rangeStart);
-    const col = localIdx % spriteIcon.columns;
-    const row = Math.floor(localIdx / spriteIcon.columns);
-    spriteStyle = {
-      width: `${iconPx}px`,
-      height: `${iconPx}px`,
-      backgroundImage: `url(${spriteIcon.url})`,
-      backgroundRepeat: 'no-repeat',
-      backgroundSize: `${spriteIcon.columns * iconPx}px auto`,
-      backgroundPosition: `-${col * iconPx}px -${row * iconPx}px`,
-    };
+    const safeBackgroundUrl = toSafeCssUrl(spriteIcon.url);
+    if (safeBackgroundUrl) {
+      const localIdx = Math.max(0, spriteIcon.iconIndex - spriteIcon.rangeStart);
+      const col = localIdx % spriteIcon.columns;
+      const row = Math.floor(localIdx / spriteIcon.columns);
+      spriteStyle = {
+        width: `${iconPx}px`,
+        height: `${iconPx}px`,
+        backgroundImage: safeBackgroundUrl,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${spriteIcon.columns * iconPx}px auto`,
+        backgroundPosition: `-${col * iconPx}px -${row * iconPx}px`,
+      };
+    }
   }
 
   return (

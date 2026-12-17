@@ -117,9 +117,14 @@ function computeNextChipWarIso(): string {
   return tomorrow.toISOString();
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 export type PublicRouter = Router & {
   dispose: () => void;
   stopStreamBroadcaster: () => void;
+  flushNewsViewCounts: () => number;
 };
 
 export function createPublicRouter(deps: {
@@ -135,6 +140,54 @@ export function createPublicRouter(deps: {
   const MAX_LEADERBOARD_CACHE_ENTRIES = 64;
   const leaderboardCache = new Map<string, { data: LeaderboardEntry[]; expiresAt: number }>();
   const isLiveMode = deps.gameGateway.driverName !== 'sandbox' && Boolean(deps.authClient);
+
+  // 15-second batched view_count flusher to prevent synchronous WAL amplification on anonymous GETs
+  const NEWS_VIEW_FLUSH_INTERVAL_MS = 15_000;
+  const MAX_PENDING_NEWS_VIEW_ENTRIES = 10_000;
+  const pendingNewsViewCounts = new Map<string, number>();
+
+  const flushNewsViewCounts = (): number => {
+    if (pendingNewsViewCounts.size === 0) return 0;
+    const batch = Array.from(pendingNewsViewCounts.entries());
+    pendingNewsViewCounts.clear();
+    let totalFlushed = 0;
+    try {
+      deps.platformDb.exec('BEGIN IMMEDIATE');
+      try {
+        const updateStmt = deps.platformDb.prepare(
+          'UPDATE news_dispatches SET view_count = COALESCE(view_count, 0) + ? WHERE id = ?',
+        );
+        for (const [newsId, delta] of batch) {
+          if (delta > 0) {
+            updateStmt.run(delta, newsId);
+            totalFlushed += delta;
+          }
+        }
+        deps.platformDb.exec('COMMIT');
+      } catch (innerErr) {
+        try {
+          deps.platformDb.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure
+        }
+        throw innerErr;
+      }
+    } catch {
+      // Re-queue unflushed deltas if DB is transiently busy (dropped only if DB was closed on shutdown)
+      for (const [newsId, delta] of batch) {
+        if (pendingNewsViewCounts.size < MAX_PENDING_NEWS_VIEW_ENTRIES || pendingNewsViewCounts.has(newsId)) {
+          pendingNewsViewCounts.set(newsId, (pendingNewsViewCounts.get(newsId) ?? 0) + delta);
+        }
+      }
+      return 0;
+    }
+    return totalFlushed;
+  };
+
+  let viewCountFlushTimer: ReturnType<typeof setInterval> | null = setInterval(() => {
+    flushNewsViewCounts();
+  }, NEWS_VIEW_FLUSH_INTERVAL_MS);
+  viewCountFlushTimer.unref();
 
   const buildServerStatusAsync = async (): Promise<{
     status: PublicServerStatus & {
@@ -475,6 +528,11 @@ export function createPublicRouter(deps: {
   };
 
   const dispose = (): void => {
+    if (viewCountFlushTimer !== null) {
+      clearInterval(viewCountFlushTimer);
+      viewCountFlushTimer = null;
+    }
+    flushNewsViewCounts();
     stopStreamBroadcaster();
     for (const client of Array.from(sseClients)) {
       sseClients.delete(client);
@@ -740,7 +798,7 @@ export function createPublicRouter(deps: {
       : 9;
     const offset = (page - 1) * limit;
 
-    const whereClauses: string[] = ["COALESCE(status, 'PUBLISHED') = 'PUBLISHED'"];
+    const whereClauses: string[] = ["status = 'PUBLISHED'"];
     const whereParams: Array<string | number> = [];
 
     if (categoryFilter) {
@@ -751,9 +809,9 @@ export function createPublicRouter(deps: {
       whereClauses.push('featured = 1');
     }
     if (search) {
-      const likePattern = `%${search}%`;
+      const likePattern = `%${escapeLikePattern(search)}%`;
       whereClauses.push(
-        '(LOWER(title) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(COALESCE(tags_json, \'\')) LIKE ? OR LOWER(author_name) LIKE ?)',
+        "(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(summary) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\' OR LOWER(author_name) LIKE ? ESCAPE '\\')",
       );
       whereParams.push(likePattern, likePattern, likePattern, likePattern);
     }
@@ -772,7 +830,7 @@ export function createPublicRouter(deps: {
                 view_count, updated_at
          FROM news_dispatches
          WHERE ${whereSql}
-         ORDER BY COALESCE(pinned, 0) DESC, featured DESC, published_at ${sort}, created_at ${sort}
+         ORDER BY pinned DESC, featured DESC, published_at ${sort}, created_at ${sort}
          LIMIT ? OFFSET ?`,
       )
       .all(...whereParams, limit, offset) as unknown as NewsDispatchDbRow[];
@@ -781,7 +839,7 @@ export function createPublicRouter(deps: {
       .prepare(
         `SELECT (${NEWS_CATEGORY_SQL_EXPR}) AS norm_cat, COUNT(*) AS cnt
          FROM news_dispatches
-         WHERE COALESCE(status, 'PUBLISHED') = 'PUBLISHED'
+         WHERE status = 'PUBLISHED'
          GROUP BY norm_cat`,
       )
       .all() as Array<{ norm_cat: string; cnt: number }>;
@@ -801,7 +859,12 @@ export function createPublicRouter(deps: {
       categoryCounts.ALL += cnt;
     }
 
-    const articles: NewsArticle[] = rows.map(mapNewsDispatchRow);
+    const articles: NewsArticle[] = rows.map((r) => {
+      const pending = pendingNewsViewCounts.get(r.id) ?? 0;
+      return mapNewsDispatchRow(
+        pending > 0 ? { ...r, view_count: Number(r.view_count ?? 0) + pending } : r,
+      );
+    });
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const hasMore = page * limit < total;
 
@@ -823,7 +886,7 @@ export function createPublicRouter(deps: {
                 published_at, featured, cover_image_url, status, pinned, tags_json,
                 view_count, updated_at
          FROM news_dispatches
-         WHERE slug = ? AND COALESCE(status, 'PUBLISHED') = 'PUBLISHED'`,
+         WHERE slug = ? AND status = 'PUBLISHED'`,
       )
       .get(slug) as NewsDispatchDbRow | undefined;
 
@@ -832,13 +895,18 @@ export function createPublicRouter(deps: {
       return;
     }
 
-    deps.platformDb
-      .prepare('UPDATE news_dispatches SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?')
-      .run(row.id);
+    if (
+      !pendingNewsViewCounts.has(row.id) &&
+      pendingNewsViewCounts.size >= MAX_PENDING_NEWS_VIEW_ENTRIES
+    ) {
+      flushNewsViewCounts();
+    }
+    const nextPendingViews = (pendingNewsViewCounts.get(row.id) ?? 0) + 1;
+    pendingNewsViewCounts.set(row.id, nextPendingViews);
 
     const updatedRow: NewsDispatchDbRow = {
       ...row,
-      view_count: Number(row.view_count ?? 0) + 1,
+      view_count: Number(row.view_count ?? 0) + nextPendingViews,
     };
     const article = mapNewsDispatchRow(updatedRow);
 
@@ -848,15 +916,20 @@ export function createPublicRouter(deps: {
                 published_at, featured, cover_image_url, status, pinned, tags_json,
                 view_count, updated_at
          FROM news_dispatches
-         WHERE id != ?
-           AND COALESCE(status, 'PUBLISHED') = 'PUBLISHED'
+         WHERE status = 'PUBLISHED'
+           AND id != ?
            AND (${NEWS_CATEGORY_SQL_EXPR}) = ?
-         ORDER BY COALESCE(pinned, 0) DESC, featured DESC, published_at DESC
+         ORDER BY pinned DESC, featured DESC, published_at DESC, created_at DESC
          LIMIT 3`,
       )
       .all(row.id, article.category) as unknown as NewsDispatchDbRow[];
 
-    const relatedArticles: NewsArticle[] = relatedRows.map(mapNewsDispatchRow);
+    const relatedArticles: NewsArticle[] = relatedRows.map((r) => {
+      const pending = pendingNewsViewCounts.get(r.id) ?? 0;
+      return mapNewsDispatchRow(
+        pending > 0 ? { ...r, view_count: Number(r.view_count ?? 0) + pending } : r,
+      );
+    });
 
     sendSuccess(res, article, 200, { relatedArticles });
   });
@@ -979,5 +1052,6 @@ export function createPublicRouter(deps: {
   return Object.assign(router, {
     dispose,
     stopStreamBroadcaster,
+    flushNewsViewCounts,
   });
 }

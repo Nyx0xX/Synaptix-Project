@@ -21,6 +21,34 @@ const COVER_IMAGE_PRESETS: Array<{ label: string; url: string }> = [
   { label: 'Grade Ani · Inanna', url: '/assets/media/grade-ani-inanna.png' },
 ];
 
+const LOCAL_COVER_IMAGE_REGEX =
+  /^\/assets\/media\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpg|jpeg|avif)$/i;
+
+function validateNewsCoverImageUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.includes('..') || trimmed.startsWith('//')) {
+    return 'Cover image path cannot contain ".." or protocol-relative "//" URLs.';
+  }
+  if (trimmed.startsWith('/')) {
+    if (LOCAL_COVER_IMAGE_REGEX.test(trimmed)) {
+      return null;
+    }
+    return 'Local cover images must use a /assets/media/... path ending in .webp, .png, .jpg, .jpeg, or .avif.';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return null;
+    }
+  } catch {
+    // Fall through to invalid URL message
+  }
+  return 'Cover image URL must be a local /assets/media/... image path or an approved https:// image URL.';
+}
+
 function slugifyTitle(title: string): string {
   return title
     .toLowerCase()
@@ -218,6 +246,13 @@ export function StaffNewsSection({
   const handleSaveNews = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     onFeedback(null);
+
+    const coverValidationError = validateNewsCoverImageUrl(newsCoverImageUrl);
+    if (coverValidationError) {
+      onFeedback({ type: 'error', text: coverValidationError });
+      return;
+    }
+
     setSubmitting(true);
 
     const parsedTags = Array.from(
@@ -281,6 +316,16 @@ export function StaffNewsSection({
       onFeedback({ type: 'error', text: msg });
     }
   };
+
+  const coverImageError = useMemo(
+    () => validateNewsCoverImageUrl(newsCoverImageUrl),
+    [newsCoverImageUrl]
+  );
+
+  const safePreviewCoverUrl =
+    !coverImageError && newsCoverImageUrl.trim()
+      ? newsCoverImageUrl.trim()
+      : '/assets/media/ether-panorama.png';
 
   const statusCounts = useMemo(() => {
     const counts = { ALL: articles.length, PUBLISHED: 0, DRAFT: 0, ARCHIVED: 0 };
@@ -417,7 +462,27 @@ export function StaffNewsSection({
                 value={newsCoverImageUrl}
                 onChange={(e) => setNewsCoverImageUrl(e.target.value)}
                 placeholder="/assets/media/ether-panorama.png"
+                aria-invalid={Boolean(coverImageError)}
+                aria-describedby="cms-news-cover-hint"
+                style={
+                  coverImageError
+                    ? { borderColor: 'rgba(230, 106, 84, 0.85)' }
+                    : undefined
+                }
               />
+              <p
+                id="cms-news-cover-hint"
+                role={coverImageError ? 'alert' : undefined}
+                style={{
+                  margin: '6px 0 0',
+                  fontSize: '11.5px',
+                  lineHeight: 1.45,
+                  color: coverImageError ? '#f28b78' : 'var(--frost-400)',
+                }}
+              >
+                {coverImageError ??
+                  'Use a local /assets/media/... image path (.webp, .png, .jpg, .jpeg, .avif) or an approved https:// image URL.'}
+              </p>
             </div>
 
             <div>
@@ -564,9 +629,9 @@ export function StaffNewsSection({
                 minHeight: '210px',
               }}
             >
-              {newsCoverImageUrl ? (
+              {safePreviewCoverUrl ? (
                 <img
-                  src={newsCoverImageUrl}
+                  src={safePreviewCoverUrl}
                   alt={newsTitle || 'Cover preview'}
                   width={1254}
                   height={884}
@@ -599,7 +664,12 @@ export function StaffNewsSection({
           )}
 
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '18px' }}>
-            <button type="submit" className="cta" disabled={submitting} style={{ width: 'auto', marginTop: 0 }}>
+            <button
+              type="submit"
+              className="cta"
+              disabled={submitting || Boolean(coverImageError)}
+              style={{ width: 'auto', marginTop: 0 }}
+            >
               {submitting
                 ? 'Saving Dispatch…'
                 : editingId

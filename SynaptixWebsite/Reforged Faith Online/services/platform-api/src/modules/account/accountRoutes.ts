@@ -32,6 +32,7 @@ import {
 } from '../../game-integration/discordTicketBridgeClient.js';
 import {
   generateNextTicketId,
+  invalidateTicketSyncDebounce,
   mapSupportTicketRow,
   syncTicketWithDiscord,
   type SupportMessageRow,
@@ -71,6 +72,106 @@ function runImmediateTransaction<T>(db: DatabaseSync, work: () => T): T {
     db.exec('ROLLBACK');
     throw err;
   }
+}
+
+const COUPON_MAX_FAILED_ATTEMPTS = 8;
+const COUPON_FAILURE_WINDOW_MS = 15 * 60_000;
+const COUPON_LOCKOUT_MS = 15 * 60_000;
+const COUPON_TRACKER_MAX_ENTRIES = 10_000;
+
+interface CouponFailureState {
+  failures: number;
+  windowStartedAt: number;
+  lockedUntil: number;
+}
+
+function createCouponFailureTracker() {
+  const states = new Map<string, CouponFailureState>();
+
+  const sweepExpired = (now: number): void => {
+    for (const [key, state] of states) {
+      const lockExpired = state.lockedUntil === 0 || state.lockedUntil <= now;
+      const windowExpired = now - state.windowStartedAt > COUPON_FAILURE_WINDOW_MS;
+      if (lockExpired && windowExpired) {
+        states.delete(key);
+      }
+    }
+    while (states.size >= COUPON_TRACKER_MAX_ENTRIES) {
+      let evicted = false;
+      for (const [key, state] of states) {
+        if (state.lockedUntil <= now) {
+          states.delete(key);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) {
+        const oldestKey = states.keys().next().value;
+        if (oldestKey === undefined) break;
+        states.delete(oldestKey);
+      }
+    }
+  };
+
+  return {
+    checkCooldown(accountId: string): { blocked: boolean; retryAfterSeconds: number } {
+      const now = Date.now();
+      const state = states.get(accountId);
+      if (!state) return { blocked: false, retryAfterSeconds: 0 };
+      if (state.lockedUntil > now) {
+        return {
+          blocked: true,
+          retryAfterSeconds: Math.max(1, Math.ceil((state.lockedUntil - now) / 1000)),
+        };
+      }
+      if (state.lockedUntil > 0 && state.lockedUntil <= now) {
+        states.delete(accountId);
+      }
+      return { blocked: false, retryAfterSeconds: 0 };
+    },
+    recordFailure(accountId: string): void {
+      const now = Date.now();
+      const existing = states.get(accountId);
+      if (!existing || now - existing.windowStartedAt > COUPON_FAILURE_WINDOW_MS) {
+        if (!existing && states.size >= COUPON_TRACKER_MAX_ENTRIES) {
+          sweepExpired(now);
+        }
+        states.set(accountId, {
+          failures: 1,
+          windowStartedAt: now,
+          lockedUntil: 0,
+        });
+        return;
+      }
+      existing.failures += 1;
+      if (existing.failures >= COUPON_MAX_FAILED_ATTEMPTS) {
+        existing.lockedUntil = now + COUPON_LOCKOUT_MS;
+      }
+    },
+    clear(accountId: string): void {
+      states.delete(accountId);
+    },
+  };
+}
+
+function parseAccountPagination(
+  query: Record<string, unknown>,
+  defaultLimit = 25,
+  maxLimit = 100,
+): { limit: number; offset: number; page: number } {
+  const rawLimit = Number(query['limit']);
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(maxLimit, Math.max(1, Math.trunc(rawLimit)))
+      : defaultLimit;
+  const rawOffset = Number(query['offset']);
+  if (Number.isFinite(rawOffset) && rawOffset >= 0) {
+    const offset = Math.trunc(rawOffset);
+    return { limit, offset, page: Math.floor(offset / limit) + 1 };
+  }
+  const rawPage = Number(query['page']);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
+  return { limit, offset: (page - 1) * limit, page };
 }
 
 function isLiveWritesDisabledError(err: unknown): boolean {
@@ -121,6 +222,7 @@ export function createAccountRouter(deps: {
 }) {
   const router = Router();
   const loginFailureTracker = deps.loginFailureTracker ?? createLoginFailureTracker();
+  const couponFailureTracker = createCouponFailureTracker();
   const ticketRateLimiter: RequestHandler = deps.ticketRateLimiter ?? ((_req, _res, next) => next());
   const { requireAuth } = createAuthMiddleware(deps.platformDb, deps.env);
   const requireIdempotencyKey = createIdempotencyMiddleware(deps.platformDb);
@@ -572,14 +674,20 @@ export function createAccountRouter(deps: {
   router.get('/sessions', (req, res) => {
     const auth = req.auth!;
     const nowIso = new Date().toISOString();
+    const { limit, offset, page } = parseAccountPagination(
+      req.query as Record<string, unknown>,
+      25,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, ip_address, user_agent, created_at, expires_at
          FROM auth_sessions
          WHERE account_id = ? AND revoked_at IS NULL AND expires_at > ?
-         ORDER BY created_at DESC`,
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all(auth.accountId, nowIso) as Array<{
+      .all(auth.accountId, nowIso, limit, offset) as Array<{
       id: string;
       ip_address: string | null;
       user_agent: string | null;
@@ -598,7 +706,7 @@ export function createAccountRouter(deps: {
       }))
       .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
 
-    sendSuccess(res, sessions);
+    sendSuccess(res, sessions, 200, { total: sessions.length, limit, offset, page });
   });
 
   router.delete('/sessions/:sessionId', (req, res, next) => {
@@ -644,15 +752,21 @@ export function createAccountRouter(deps: {
 
   router.get('/store/orders', (req, res) => {
     const auth = req.auth!;
+    const { limit, offset, page } = parseAccountPagination(
+      req.query as Record<string, unknown>,
+      25,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, account_id, character_serial, character_name, product_id,
                 product_name, quantity, total_cash_points, status, created_at, delivered_at
          FROM store_orders
          WHERE account_id = ?
-         ORDER BY created_at DESC`,
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all(auth.accountId) as Array<{
+      .all(auth.accountId, limit, offset) as Array<{
       id: string;
       account_id: string;
       character_serial: number;
@@ -680,7 +794,7 @@ export function createAccountRouter(deps: {
       deliveredAt: r.delivered_at,
     }));
 
-    sendSuccess(res, orders, 200, { total: orders.length });
+    sendSuccess(res, orders, 200, { total: orders.length, limit, offset, page });
   });
 
   router.post('/store/orders', requireIdempotencyKey, async (req, res, next) => {
@@ -1114,6 +1228,18 @@ export function createAccountRouter(deps: {
   router.post('/coupons/redeem', requireIdempotencyKey, async (req, res, next) => {
     try {
       const auth = req.auth!;
+      const couponCooldown = couponFailureTracker.checkCooldown(auth.accountId);
+      if (couponCooldown.blocked) {
+        res.setHeader('Retry-After', String(couponCooldown.retryAfterSeconds));
+        sendError(
+          res,
+          429,
+          'COUPON_COOLDOWN',
+          'Too many invalid coupon attempts. Please wait before trying again.',
+        );
+        return;
+      }
+
       const parsed = CouponRedeemRequestSchema.safeParse(req.body);
       if (!parsed.success) {
         next(
@@ -1151,16 +1277,19 @@ export function createAccountRouter(deps: {
         | undefined;
 
       if (!coupon || coupon.active !== 1) {
+        couponFailureTracker.recordFailure(auth.accountId);
         next(new AppError(404, 'COUPON_NOT_FOUND', `Coupon '${code}' is invalid or inactive.`));
         return;
       }
 
       if (coupon.expires_at && Date.parse(coupon.expires_at) <= Date.now()) {
+        couponFailureTracker.recordFailure(auth.accountId);
         next(new AppError(410, 'COUPON_EXPIRED', `Coupon '${code}' has expired.`));
         return;
       }
 
       if (coupon.redemption_count >= coupon.max_redemptions) {
+        couponFailureTracker.recordFailure(auth.accountId);
         next(new AppError(409, 'COUPON_EXHAUSTED', `Coupon '${code}' reached max redemptions.`));
         return;
       }
@@ -1366,6 +1495,7 @@ export function createAccountRouter(deps: {
           return;
         }
 
+        couponFailureTracker.clear(auth.accountId);
         sendSuccess(res, {
           redeemed: true,
           couponCode: coupon.code,
@@ -1388,6 +1518,11 @@ export function createAccountRouter(deps: {
 
   router.get('/tickets', (req, res) => {
     const auth = req.auth!;
+    const { limit, offset, page } = parseAccountPagination(
+      req.query as Record<string, unknown>,
+      25,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, account_id, username, character_name, category, subject, description,
@@ -1396,12 +1531,13 @@ export function createAccountRouter(deps: {
                 created_at, updated_at
          FROM support_tickets
          WHERE account_id = ?
-         ORDER BY updated_at DESC`,
+         ORDER BY updated_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all(auth.accountId) as unknown as SupportTicketRow[];
+      .all(auth.accountId, limit, offset) as unknown as SupportTicketRow[];
 
     const tickets: SupportTicket[] = rows.map(mapSupportTicketRow);
-    sendSuccess(res, tickets);
+    sendSuccess(res, tickets, 200, { total: tickets.length, limit, offset, page });
   });
 
   router.post('/tickets', ticketRateLimiter, async (req, res, next) => {
@@ -1560,7 +1696,7 @@ export function createAccountRouter(deps: {
         .prepare(
           `SELECT id, ticket_id, sender_account_id, sender_username, sender_role, body,
                   discord_message_id, source, created_at
-           FROM support_messages WHERE ticket_id = ? ORDER BY created_at ASC`,
+           FROM support_messages WHERE ticket_id = ? ORDER BY created_at ASC, id ASC`,
         )
         .all(row.id) as unknown as SupportMessageRow[];
 
@@ -1645,6 +1781,8 @@ export function createAccountRouter(deps: {
         .prepare('UPDATE support_tickets SET updated_at = ? WHERE id = ?')
         .run(now, ticketId);
 
+      invalidateTicketSyncDebounce(deps.platformDb, ticketId);
+
       sendSuccess(
         res,
         {
@@ -1701,6 +1839,8 @@ export function createAccountRouter(deps: {
         .prepare("UPDATE support_tickets SET status = 'CLOSED', updated_at = ? WHERE id = ?")
         .run(now, ticketId);
 
+      invalidateTicketSyncDebounce(deps.platformDb, ticketId);
+
       sendSuccess(res, {
         id: ticketId,
         status: 'CLOSED' as const,
@@ -1714,12 +1854,20 @@ export function createAccountRouter(deps: {
 
   router.get('/notifications', (req, res) => {
     const auth = req.auth!;
+    const { limit, offset, page } = parseAccountPagination(
+      req.query as Record<string, unknown>,
+      25,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, title, message, category, is_read, created_at
-         FROM notifications WHERE account_id = ? ORDER BY created_at DESC`,
+         FROM notifications
+         WHERE account_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all(auth.accountId) as Array<{
+      .all(auth.accountId, limit, offset) as Array<{
       id: string;
       title: string;
       message: string;
@@ -1738,6 +1886,8 @@ export function createAccountRouter(deps: {
         isRead: r.is_read === 1,
         createdAt: r.created_at,
       })),
+      200,
+      { total: rows.length, limit, offset, page },
     );
   });
 

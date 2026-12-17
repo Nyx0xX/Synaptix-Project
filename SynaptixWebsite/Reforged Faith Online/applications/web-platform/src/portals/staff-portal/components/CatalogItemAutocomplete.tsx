@@ -25,11 +25,66 @@ export function formatCatalogCategory(category: ItemCategory | number | string):
     .join(' ');
 }
 
+const DEFAULT_CATALOG_COUNT = 72_831;
+
+type CatalogSearchResponse =
+  | CatalogSearchItem[]
+  | {
+      items?: CatalogSearchItem[];
+      totalCatalogCount?: number;
+    };
+
+export function toSafeCssUrl(rawUrl: string): string | undefined {
+  if (typeof rawUrl !== 'string') {
+    return undefined;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('vbscript:')
+  ) {
+    return undefined;
+  }
+
+  const isSafeRelativePath = trimmed.startsWith('/') && !trimmed.startsWith('//');
+  let isSafeHttps = false;
+  if (!isSafeRelativePath) {
+    try {
+      const parsed = new URL(trimmed);
+      isSafeHttps = parsed.protocol === 'https:';
+    } catch {
+      isSafeHttps = false;
+    }
+  }
+
+  if (!isSafeRelativePath && !isSafeHttps) {
+    return undefined;
+  }
+
+  const escaped = trimmed
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\d ')
+    .replace(/\n/g, '\\a ');
+
+  return `url("${escaped}")`;
+}
+
 function buildSpriteCropStyle(
   spriteIcon: ItemSpriteDescriptor | undefined,
   tilePx: number
 ): React.CSSProperties | null {
   if (!spriteIcon || !spriteIcon.url || spriteIcon.columns <= 0) {
+    return null;
+  }
+  const safeBackgroundUrl = toSafeCssUrl(spriteIcon.url);
+  if (!safeBackgroundUrl) {
     return null;
   }
   const localIdx = Math.max(0, spriteIcon.iconIndex - spriteIcon.rangeStart);
@@ -38,7 +93,7 @@ function buildSpriteCropStyle(
   return {
     width: `${tilePx}px`,
     height: `${tilePx}px`,
-    backgroundImage: `url(${spriteIcon.url})`,
+    backgroundImage: safeBackgroundUrl,
     backgroundRepeat: 'no-repeat',
     backgroundSize: `${spriteIcon.columns * tilePx}px auto`,
     backgroundPosition: `-${col * tilePx}px -${row * tilePx}px`,
@@ -88,6 +143,7 @@ export interface CatalogItemAutocompleteProps {
   searchLabel: string;
   value: string;
   onChange: (nextCode: string, selectedItem?: CatalogSearchItem) => void;
+  onCatalogCountChange?: (totalCatalogCount: number) => void;
   placeholder?: string;
   searchPlaceholder?: string;
   required?: boolean;
@@ -99,8 +155,9 @@ export function CatalogItemAutocomplete({
   searchLabel,
   value,
   onChange,
+  onCatalogCountChange,
   placeholder = 'e.g. iwstf65',
-  searchPlaceholder = 'Search 56,682 AoP 4.15 items by name or code (min 2 chars)...',
+  searchPlaceholder,
   required = false,
 }: CatalogItemAutocompleteProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -109,10 +166,16 @@ export function CatalogItemAutocomplete({
   const [searchTerm, setSearchTerm] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [results, setResults] = useState<CatalogSearchItem[]>([]);
+  const [totalCatalogCount, setTotalCatalogCount] = useState<number>(DEFAULT_CATALOG_COUNT);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [selectedItem, setSelectedItem] = useState<CatalogSearchItem | null>(null);
+
+  const formattedCatalogCount = totalCatalogCount.toLocaleString('en-US');
+  const resolvedSearchPlaceholder =
+    searchPlaceholder ??
+    `Search ${formattedCatalogCount} AoP 4.15 items by name or code (min 2 chars)...`;
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent): void => {
@@ -139,13 +202,35 @@ export function CatalogItemAutocomplete({
 
     const timer = window.setTimeout(async () => {
       try {
-        const items = await apiClient.get<CatalogSearchItem[]>('/administration/catalog/items', {
-          query: { q, limit: 12 },
-          signal: controller.signal,
-        });
+        const response = await apiClient.get<CatalogSearchResponse>(
+          '/administration/catalog/items',
+          {
+            query: { q, limit: 12 },
+            signal: controller.signal,
+          }
+        );
         if (requestSeqRef.current !== seq || controller.signal.aborted) return;
-        setResults(Array.isArray(items) ? items : []);
-        setHighlightedIndex(items.length > 0 ? 0 : -1);
+
+        let nextItems: CatalogSearchItem[] = [];
+        if (Array.isArray(response)) {
+          nextItems = response;
+        } else if (response && typeof response === 'object') {
+          if (Array.isArray(response.items)) {
+            nextItems = response.items;
+          }
+          if (
+            typeof response.totalCatalogCount === 'number' &&
+            Number.isFinite(response.totalCatalogCount) &&
+            response.totalCatalogCount > 0
+          ) {
+            const normalizedCount = Math.trunc(response.totalCatalogCount);
+            setTotalCatalogCount(normalizedCount);
+            onCatalogCountChange?.(normalizedCount);
+          }
+        }
+
+        setResults(nextItems);
+        setHighlightedIndex(nextItems.length > 0 ? 0 : -1);
         setOpen(true);
       } catch {
         if (requestSeqRef.current !== seq || controller.signal.aborted) return;
@@ -162,7 +247,7 @@ export function CatalogItemAutocomplete({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeQuery]);
+  }, [activeQuery, onCatalogCountChange]);
 
   const selectCatalogItem = (item: CatalogSearchItem): void => {
     onChange(item.code, item);
@@ -221,7 +306,7 @@ export function CatalogItemAutocomplete({
             color: 'var(--cora-gold)',
           }}
         >
-          {loading ? 'Searching…' : '56,682 Relics'}
+          {loading ? 'Searching…' : `${formattedCatalogCount} Relics`}
         </span>
       </div>
 
@@ -233,7 +318,7 @@ export function CatalogItemAutocomplete({
         aria-controls={listboxId}
         aria-autocomplete="list"
         value={searchTerm}
-        placeholder={searchPlaceholder}
+        placeholder={resolvedSearchPlaceholder}
         onChange={(e) => {
           const next = e.target.value;
           setSearchTerm(next);
@@ -328,7 +413,7 @@ export function CatalogItemAutocomplete({
         <div
           id={listboxId}
           role="listbox"
-          aria-label="56,682-Item Catalog Results"
+          aria-label={`${formattedCatalogCount}-Item Catalog Results`}
           style={{
             position: 'absolute',
             left: 0,

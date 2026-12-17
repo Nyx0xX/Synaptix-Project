@@ -29,6 +29,7 @@ import type { ItemCodeDecoder } from '../../game-integration/itemCodeDecoder.js'
 import type { SynaptixAuthClient } from '../../game-integration/synaptixAuthClient.js';
 import type { DiscordTicketBridgeClient } from '../../game-integration/discordTicketBridgeClient.js';
 import {
+  invalidateTicketSyncDebounce,
   mapSupportTicketRow,
   syncTicketWithDiscord,
   type SupportMessageRow,
@@ -51,6 +52,30 @@ import {
 
 const NewsStatusEnum = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
 const NewsCategoryEnum = z.enum(['PATCH_NOTES', 'EVENT', 'ANNOUNCEMENT', 'DEV_BLOG']);
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+function parseAdminPagination(
+  query: Record<string, unknown>,
+  defaultLimit = 50,
+  maxLimit = 100,
+): { limit: number; offset: number; page: number } {
+  const rawLimit = Number(query['limit']);
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(maxLimit, Math.max(1, Math.trunc(rawLimit)))
+      : defaultLimit;
+  const rawOffset = Number(query['offset']);
+  if (Number.isFinite(rawOffset) && rawOffset >= 0) {
+    const offset = Math.trunc(rawOffset);
+    return { limit, offset, page: Math.floor(offset / limit) + 1 };
+  }
+  const rawPage = Number(query['page']);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
+  return { limit, offset: (page - 1) * limit, page };
+}
 
 function runImmediateTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -327,6 +352,8 @@ export function createAdministrationRouter(deps: {
   router.get('/accounts', requirePermission('accounts:read'), async (req, res, next) => {
     try {
       const search = typeof req.query['search'] === 'string' ? req.query['search'].trim() : '';
+      const { limit, offset } = parseAdminPagination(req.query as Record<string, unknown>, 50, 100);
+      const escapedSearch = search ? `%${escapeLikePattern(search)}%` : '';
       const rows = search
         ? (deps.platformDb
             .prepare(
@@ -335,11 +362,11 @@ export function createAdministrationRouter(deps: {
                       u.created_at, r.role AS staff_role
                FROM platform_users u
                LEFT JOIN staff_role_assignments r ON r.account_id = u.id
-               WHERE u.username LIKE ? OR u.email LIKE ?
+               WHERE u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\'
                ORDER BY u.created_at DESC
-               LIMIT 50`,
+               LIMIT ? OFFSET ?`,
             )
-            .all(`%${search}%`, `%${search}%`) as Array<Record<string, unknown>>)
+            .all(escapedSearch, escapedSearch, limit, offset) as Array<Record<string, unknown>>)
         : (deps.platformDb
             .prepare(
               `SELECT u.id, u.username, u.email, u.account_serial, u.cash_points, u.vote_points,
@@ -348,9 +375,9 @@ export function createAdministrationRouter(deps: {
                FROM platform_users u
                LEFT JOIN staff_role_assignments r ON r.account_id = u.id
                ORDER BY u.created_at DESC
-               LIMIT 50`,
+               LIMIT ? OFFSET ?`,
             )
-            .all() as Array<Record<string, unknown>>);
+            .all(limit, offset) as Array<Record<string, unknown>>);
 
       if (isLiveMode && deps.authClient) {
         try {
@@ -772,18 +799,55 @@ export function createAdministrationRouter(deps: {
     },
   );
 
-  router.get('/tickets', requirePermission('tickets:read'), (_req, res) => {
-    const rows = deps.platformDb
-      .prepare(
-        `SELECT id, account_id, username, character_name, category, subject, description,
-                status, priority, assigned_staff_name,
-                discord_channel_id, discord_channel_name, linked_discord_user_id,
-                created_at, updated_at
-         FROM support_tickets ORDER BY updated_at DESC`,
-      )
-      .all() as unknown as SupportTicketRow[];
+  router.get('/tickets', requirePermission('tickets:read'), (req, res) => {
+    const { limit, offset, page } = parseAdminPagination(
+      req.query as Record<string, unknown>,
+      50,
+      100,
+    );
+    const rawStatus =
+      typeof req.query['status'] === 'string' ? req.query['status'].trim().toUpperCase() : '';
+    const statusFilter =
+      rawStatus === 'OPEN' ||
+      rawStatus === 'IN_PROGRESS' ||
+      rawStatus === 'RESOLVED' ||
+      rawStatus === 'CLOSED'
+        ? rawStatus
+        : null;
 
-    sendSuccess(res, rows.map(mapSupportTicketRow));
+    const rows = (
+      statusFilter
+        ? deps.platformDb
+            .prepare(
+              `SELECT id, account_id, username, character_name, category, subject, description,
+                      status, priority, assigned_staff_name,
+                      discord_channel_id, discord_channel_name, linked_discord_user_id,
+                      created_at, updated_at
+               FROM support_tickets
+               WHERE status = ?
+               ORDER BY updated_at DESC, id DESC
+               LIMIT ? OFFSET ?`,
+            )
+            .all(statusFilter, limit, offset)
+        : deps.platformDb
+            .prepare(
+              `SELECT id, account_id, username, character_name, category, subject, description,
+                      status, priority, assigned_staff_name,
+                      discord_channel_id, discord_channel_name, linked_discord_user_id,
+                      created_at, updated_at
+               FROM support_tickets
+               ORDER BY updated_at DESC, id DESC
+               LIMIT ? OFFSET ?`,
+            )
+            .all(limit, offset)
+    ) as unknown as SupportTicketRow[];
+
+    sendSuccess(res, rows.map(mapSupportTicketRow), 200, {
+      total: rows.length,
+      limit,
+      offset,
+      page,
+    });
   });
 
   router.get('/tickets/:id', requirePermission('tickets:read'), async (req, res, next) => {
@@ -809,7 +873,7 @@ export function createAdministrationRouter(deps: {
         .prepare(
           `SELECT id, ticket_id, sender_account_id, sender_username, sender_role, body,
                   discord_message_id, source, created_at
-           FROM support_messages WHERE ticket_id = ? ORDER BY created_at ASC`,
+           FROM support_messages WHERE ticket_id = ? ORDER BY created_at ASC, id ASC`,
         )
         .all(row.id) as unknown as SupportMessageRow[];
 
@@ -904,6 +968,8 @@ export function createAdministrationRouter(deps: {
           )
           .run(nextStatus, auth.username, now, ticketId);
 
+        invalidateTicketSyncDebounce(deps.platformDb, ticketId);
+
         recordAuditLog(deps.platformDb, {
           actorAccountId: auth.accountId,
           actorUsername: auth.username,
@@ -963,6 +1029,8 @@ export function createAdministrationRouter(deps: {
           .prepare('UPDATE support_tickets SET status = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.status, new Date().toISOString(), ticketId);
 
+        invalidateTicketSyncDebounce(deps.platformDb, ticketId);
+
         recordAuditLog(deps.platformDb, {
           actorAccountId: auth.accountId,
           actorUsername: auth.username,
@@ -996,11 +1064,16 @@ export function createAdministrationRouter(deps: {
     const search =
       typeof req.query['search'] === 'string' ? req.query['search'].trim().toLowerCase() : '';
 
+    const { limit, offset, page } = parseAdminPagination(
+      req.query as Record<string, unknown>,
+      50,
+      100,
+    );
     const whereClauses: string[] = [];
     const params: Array<string | number> = [];
 
     if (statusFilter) {
-      whereClauses.push("COALESCE(status, 'PUBLISHED') = ?");
+      whereClauses.push('status = ?');
       params.push(statusFilter);
     }
     if (categoryFilter) {
@@ -1008,9 +1081,9 @@ export function createAdministrationRouter(deps: {
       params.push(categoryFilter);
     }
     if (search) {
-      const like = `%${search}%`;
+      const like = `%${escapeLikePattern(search)}%`;
       whereClauses.push(
-        "(LOWER(title) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(slug) LIKE ? OR LOWER(COALESCE(tags_json, '')) LIKE ? OR LOWER(author_name) LIKE ?)",
+        "(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(summary) LIKE ? ESCAPE '\\' OR LOWER(slug) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\' OR LOWER(author_name) LIKE ? ESCAPE '\\')",
       );
       params.push(like, like, like, like, like);
     }
@@ -1023,13 +1096,14 @@ export function createAdministrationRouter(deps: {
                 view_count, updated_at
          FROM news_dispatches
          ${whereSql}
-         ORDER BY COALESCE(pinned, 0) DESC, COALESCE(updated_at, published_at) DESC, published_at DESC`,
+         ORDER BY pinned DESC, COALESCE(updated_at, published_at) DESC, published_at DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all(...params) as unknown as AdminNewsDbRow[];
+      .all(...params, limit, offset) as unknown as AdminNewsDbRow[];
 
     const statusRows = deps.platformDb
       .prepare(
-        `SELECT COALESCE(status, 'PUBLISHED') AS norm_status, COUNT(*) AS cnt
+        `SELECT status AS norm_status, COUNT(*) AS cnt
          FROM news_dispatches
          GROUP BY norm_status`,
       )
@@ -1048,7 +1122,13 @@ export function createAdministrationRouter(deps: {
     }
 
     const articles = rows.map(mapAdminNewsRow);
-    sendSuccess(res, articles, 200, { total: articles.length, statusCounts });
+    sendSuccess(res, articles, 200, {
+      total: articles.length,
+      limit,
+      offset,
+      page,
+      statusCounts,
+    });
   });
 
   router.post('/news', requirePermission('news:publish'), (req, res, next) => {
@@ -1308,11 +1388,16 @@ export function createAdministrationRouter(deps: {
     sendSuccess(res, { id: newsId, slug: existing.slug, deleted: true });
   });
 
-  router.get('/store/products', requirePermission('store:catalog:manage'), (_req, res) => {
+  router.get('/store/products', requirePermission('store:catalog:manage'), (req, res) => {
+    const { limit, offset, page } = parseAdminPagination(
+      req.query as Record<string, unknown>,
+      50,
+      100,
+    );
     const rows = deps.platformDb
-      .prepare('SELECT * FROM store_products ORDER BY created_at DESC')
-      .all();
-    sendSuccess(res, rows);
+      .prepare('SELECT * FROM store_products ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?')
+      .all(limit, offset);
+    sendSuccess(res, rows, 200, { total: rows.length, limit, offset, page });
   });
 
   router.post('/store/products', requirePermission('store:catalog:manage'), (req, res, next) => {
@@ -1374,7 +1459,10 @@ export function createAdministrationRouter(deps: {
     const requestedLimit = Math.trunc(Number(req.query['limit'] ?? 20)) || 20;
     const limit = Math.min(50, Math.max(1, requestedLimit));
     const items = deps.decoder.searchCatalogItems(query, limit);
-    sendSuccess(res, items, 200, { total: items.length });
+    sendSuccess(res, items, 200, {
+      total: items.length,
+      totalCatalogCount: deps.decoder.getCatalogTotalCount(),
+    });
   });
 
   router.get('/sessions', requirePermission('server:status:read'), async (req, res, next) => {
@@ -1439,16 +1527,22 @@ export function createAdministrationRouter(deps: {
     }
   });
 
-  router.get('/coupons', requirePermission('store:coupons:manage'), (_req, res) => {
+  router.get('/coupons', requirePermission('store:coupons:manage'), (req, res) => {
+    const { limit, offset, page } = parseAdminPagination(
+      req.query as Record<string, unknown>,
+      50,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, code, title, reward_cash_points, reward_premium_days,
                 reward_item_code, reward_item_quantity, max_redemptions,
                 redemption_count, expires_at, active, created_at
          FROM coupons
-         ORDER BY created_at DESC`,
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all() as Array<{
+      .all(limit, offset) as Array<{
       id: string;
       code: string;
       title: string;
@@ -1478,7 +1572,7 @@ export function createAdministrationRouter(deps: {
       createdAt: r.created_at,
     }));
 
-    sendSuccess(res, coupons, 200, { total: coupons.length });
+    sendSuccess(res, coupons, 200, { total: coupons.length, limit, offset, page });
   });
 
   router.post(
@@ -1700,14 +1794,21 @@ export function createAdministrationRouter(deps: {
     sendSuccess(res, updated);
   });
 
-  router.get('/audit-logs', requirePermission('audit:read'), (_req, res) => {
+  router.get('/audit-logs', requirePermission('audit:read'), (req, res) => {
+    const { limit, offset, page } = parseAdminPagination(
+      req.query as Record<string, unknown>,
+      50,
+      100,
+    );
     const rows = deps.platformDb
       .prepare(
         `SELECT id, actor_account_id, actor_username, actor_role, action,
                 target_type, target_id, reason, metadata_json, created_at
-         FROM audit_logs ORDER BY created_at DESC LIMIT 100`,
+         FROM audit_logs
+         ORDER BY created_at DESC, id DESC
+         LIMIT ? OFFSET ?`,
       )
-      .all() as Array<{
+      .all(limit, offset) as Array<{
       id: string;
       actor_account_id: string;
       actor_username: string;
@@ -1733,7 +1834,7 @@ export function createAdministrationRouter(deps: {
       createdAt: r.created_at,
     }));
 
-    sendSuccess(res, entries);
+    sendSuccess(res, entries, 200, { total: entries.length, limit, offset, page });
   });
 
   router.get('/staff', requirePermission('staff:roles:manage'), (_req, res) => {

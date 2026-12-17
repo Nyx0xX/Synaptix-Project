@@ -80,104 +80,113 @@ void main() {
   float h = clamp( elevFromLimb, 0.0, 1.0 );
   float belowH = clamp( -elevFromLimb, 0.0, 1.0 );
 
+  float limbGlowCore = exp( -pow( elevFromLimb / 0.016, 2.0 ) );
+
   // =========================================================================
   // v1 ETHER OF HEAVEN: Crisp tight horizon band -> crystal-clear velvety starry pitch-indigo
+  // Warp-coherent uniform branch skips all v1 sky/cirrus fetches when uThemeMix == 1.0
   // =========================================================================
-  vec3 v1Zenith  = vec3( 0.0007, 0.0019, 0.0058 ); // near-black midnight indigo
-  vec3 v1Upper   = vec3( 0.0024, 0.0090, 0.0260 ); // deep sapphire
-  vec3 v1Band    = vec3( 0.0100, 0.0380, 0.0950 ); // tight twilight transition
-  vec3 v1Horizon = vec3( 0.2000, 0.3600, 0.5600 ); // crisp sunlit arctic horizon
-  vec3 v1Lower   = vec3( 0.1400, 0.2400, 0.3800 ); // sunlit cloud-sea mist below limb
+  vec3 skyV1 = vec3( 0.0 );
+  if ( theme < 0.999 ) {
+    vec3 v1Zenith  = vec3( 0.0007, 0.0019, 0.0058 ); // near-black midnight indigo
+    vec3 v1Upper   = vec3( 0.0024, 0.0090, 0.0260 ); // deep sapphire
+    vec3 v1Band    = vec3( 0.0100, 0.0380, 0.0950 ); // tight twilight transition
+    vec3 v1Horizon = vec3( 0.2000, 0.3600, 0.5600 ); // crisp sunlit arctic horizon
+    vec3 v1Lower   = vec3( 0.1400, 0.2400, 0.3800 ); // sunlit cloud-sea mist below limb
 
-  vec3 skyV1 = mix( v1Horizon, v1Band, smoothstep( 0.0, 0.058, h ) );
-  skyV1 = mix( skyV1, v1Upper, smoothstep( 0.042, 0.135, h ) );
-  skyV1 = mix( skyV1, v1Zenith, smoothstep( 0.125, 0.32, h ) );
-  skyV1 = mix( skyV1, v1Lower, smoothstep( 0.0, 0.12, belowH ) );
+    skyV1 = mix( v1Horizon, v1Band, smoothstep( 0.0, 0.058, h ) );
+    skyV1 = mix( skyV1, v1Upper, smoothstep( 0.042, 0.135, h ) );
+    skyV1 = mix( skyV1, v1Zenith, smoothstep( 0.125, 0.32, h ) );
+    skyV1 = mix( skyV1, v1Lower, smoothstep( 0.0, 0.12, belowH ) );
 
-  // Sleek low central sunrise glow tucked right along the -Z horizon (NO fuzzy giant white orb!)
-  vec3 centralSunriseDir = normalize( vec3( 0.0, 0.05, -1.0 ) );
-  float sunriseCos = max( dot( dir, centralSunriseDir ), 0.0 );
-  float centralHorizonGlow = pow( sunriseCos, 10.0 ) * exp( -pow( elevFromLimb / 0.048, 2.0 ) );
-  float centralHorizonCore = pow( sunriseCos, 42.0 ) * exp( -pow( elevFromLimb / 0.022, 2.0 ) );
-  skyV1 += vec3( 0.42, 0.62, 0.80 ) * centralHorizonGlow * 0.42
-         + vec3( 0.82, 0.88, 0.94 ) * centralHorizonCore * 0.52;
+    // Sleek low central sunrise glow tucked right along the -Z horizon (NO fuzzy giant white orb!)
+    vec3 centralSunriseDir = normalize( vec3( 0.0, 0.05, -1.0 ) );
+    float sunriseCos = max( dot( dir, centralSunriseDir ), 0.0 );
+    float centralHorizonGlow = pow( sunriseCos, 10.0 ) * exp( -pow( elevFromLimb / 0.048, 2.0 ) );
+    float centralHorizonCore = pow( sunriseCos, 42.0 ) * exp( -pow( elevFromLimb / 0.022, 2.0 ) );
+    skyV1 += vec3( 0.42, 0.62, 0.80 ) * centralHorizonGlow * 0.42
+           + vec3( 0.82, 0.88, 0.94 ) * centralHorizonCore * 0.52;
 
-  // Razor-crisp luminous curved Planet Novus Rayleigh atmospheric halo along limbArch
-  float limbGlowCore = exp( -pow( elevFromLimb / 0.016, 2.0 ) );
-  float limbGlowSoft = exp( -pow( max( elevFromLimb, 0.0 ) / 0.052, 2.0 ) ) * smoothstep( -0.028, 0.008, elevFromLimb );
-  float centralAzBoost = 0.58 + 0.55 * pow( max( -dir.z, 0.0 ), 2.5 );
-  vec3 novusLimbV1 = vec3( 0.34, 0.70, 0.98 ) * limbGlowCore * 0.72 * centralAzBoost
-                   + vec3( 0.12, 0.40, 0.78 ) * limbGlowSoft * 0.32;
-  skyV1 += novusLimbV1;
+    // Razor-crisp luminous curved Planet Novus Rayleigh atmospheric halo along limbArch
+    float limbGlowSoft = exp( -pow( max( elevFromLimb, 0.0 ) / 0.052, 2.0 ) ) * smoothstep( -0.028, 0.008, elevFromLimb );
+    float centralAzBoost = 0.58 + 0.55 * pow( max( -dir.z, 0.0 ), 2.5 );
+    vec3 novusLimbV1 = vec3( 0.34, 0.70, 0.98 ) * limbGlowCore * 0.72 * centralAzBoost
+                     + vec3( 0.12, 0.40, 0.78 ) * limbGlowSoft * 0.32;
+    skyV1 += novusLimbV1;
 
-  // Whisper-delicate backlit stratospheric cirrus wisps (restrained 0.08 alpha so starry indigo stays crystal-clear)
-  if ( elevFromLimb > -0.01 && elevFromLimb < 0.28 ) {
-    vec2 wispUv = dir.xz / max( elevFromLimb + 0.24, 0.14 ) * 0.32 + vec2( uMotionTime * 0.0022, -uMotionTime * 0.0012 );
-    vec3 wispN = texture2D( uCloudNoise, wispUv ).rgb;
-    float wispBand = smoothstep( 0.01, 0.07, elevFromLimb ) * ( 1.0 - smoothstep( 0.12, 0.26, elevFromLimb ) );
-    float wispMask = smoothstep( 0.56, 0.88, wispN.g * 0.65 + wispN.b * 0.35 ) * wispBand;
-    skyV1 += vec3( 0.24, 0.42, 0.62 ) * wispMask * 0.08;
+    // Whisper-delicate backlit stratospheric cirrus wisps (restrained 0.08 alpha so starry indigo stays crystal-clear)
+    if ( elevFromLimb > -0.01 && elevFromLimb < 0.28 ) {
+      vec2 wispUv = dir.xz / max( elevFromLimb + 0.24, 0.14 ) * 0.32 + vec2( uMotionTime * 0.0022, -uMotionTime * 0.0012 );
+      vec3 wispN = texture2D( uCloudNoise, wispUv ).rgb;
+      float wispBand = smoothstep( 0.01, 0.07, elevFromLimb ) * ( 1.0 - smoothstep( 0.12, 0.26, elevFromLimb ) );
+      float wispMask = smoothstep( 0.56, 0.88, wispN.g * 0.65 + wispN.b * 0.35 ) * wispBand;
+      skyV1 += vec3( 0.24, 0.42, 0.62 ) * wispMask * 0.08;
+    }
   }
 
   // =========================================================================
   // v2 CAULDRON OF ASH: 82% brooding pitch-charcoal storm clouds + tight upper-right amber-gold break
+  // Warp-coherent uniform branch skips all v2 storm cloud fetches & lightning when uThemeMix == 0.0
   // =========================================================================
-  vec3 v2Zenith   = vec3( 0.0010, 0.0007, 0.0006 );
-  vec3 v2Upper    = vec3( 0.0055, 0.0034, 0.0024 );
-  vec3 v2Horizon  = vec3( 0.1700, 0.1180, 0.0740 );
-  vec3 v2Lower    = vec3( 0.1100, 0.0880, 0.0680 );
+  vec3 skyV2 = vec3( 0.0 );
+  if ( theme > 0.001 ) {
+    vec3 v2Zenith   = vec3( 0.0010, 0.0007, 0.0006 );
+    vec3 v2Upper    = vec3( 0.0055, 0.0034, 0.0024 );
+    vec3 v2Horizon  = vec3( 0.1700, 0.1180, 0.0740 );
+    vec3 v2Lower    = vec3( 0.1100, 0.0880, 0.0680 );
 
-  vec3 skyV2 = mix( v2Horizon, v2Upper, smoothstep( 0.0, 0.075, h ) );
-  skyV2 = mix( skyV2, v2Zenith, smoothstep( 0.07, 0.26, h ) );
-  skyV2 = mix( skyV2, v2Lower, smoothstep( 0.0, 0.12, belowH ) );
+    skyV2 = mix( v2Horizon, v2Upper, smoothstep( 0.0, 0.075, h ) );
+    skyV2 = mix( skyV2, v2Zenith, smoothstep( 0.07, 0.26, h ) );
+    skyV2 = mix( skyV2, v2Lower, smoothstep( 0.0, 0.12, belowH ) );
 
-  // Tight dramatic warm amber-gold crepuscular sunbreak in the upper-right corner (matches lookdev_v2!)
-  vec3 sunBreakDir = normalize( vec3( 0.58, 0.25, -0.77 ) );
-  float breakCos = max( dot( dir, sunBreakDir ), 0.0 );
-  float breakCore = pow( breakCos, 72.0 );
-  float breakWide = pow( breakCos, 22.0 );
+    // Tight dramatic warm amber-gold crepuscular sunbreak in the upper-right corner (matches lookdev_v2!)
+    vec3 sunBreakDir = normalize( vec3( 0.58, 0.25, -0.77 ) );
+    float breakCos = max( dot( dir, sunBreakDir ), 0.0 );
+    float breakCore = pow( breakCos, 72.0 );
+    float breakWide = pow( breakCos, 22.0 );
 
-  // Brooding pitch-charcoal billowing volcanic storm clouds descending right down to the horizon!
-  if ( dir.y > -0.05 ) {
-    float projY = max( dir.y + 0.16, 0.12 );
-    vec2 stormUvA = dir.xz / projY * 0.44 + vec2( uMotionTime * 0.0042, uMotionTime * 0.0020 );
-    vec2 stormUvB = dir.xz / projY * 0.92 + vec2( -uMotionTime * 0.0030, uMotionTime * 0.0044 );
-    vec3 sA = texture2D( uCloudNoise, stormUvA ).rgb;
-    vec3 sB = texture2D( uCloudNoise, stormUvB ).rgb;
+    // Brooding pitch-charcoal billowing volcanic storm clouds descending right down to the horizon!
+    if ( dir.y > -0.05 ) {
+      float projY = max( dir.y + 0.16, 0.12 );
+      vec2 stormUvA = dir.xz / projY * 0.44 + vec2( uMotionTime * 0.0042, uMotionTime * 0.0020 );
+      vec2 stormUvB = dir.xz / projY * 0.92 + vec2( -uMotionTime * 0.0030, uMotionTime * 0.0044 );
+      vec3 sA = texture2D( uCloudNoise, stormUvA ).rgb;
+      vec3 sB = texture2D( uCloudNoise, stormUvB ).rgb;
 
-    float stormDensity = clamp( sA.r * 0.54 + sB.g * 0.30 + sB.b * 0.16, 0.0, 1.0 );
-    float stormCover = smoothstep( 0.005, 0.082, elevFromLimb );
+      float stormDensity = clamp( sA.r * 0.54 + sB.g * 0.30 + sB.b * 0.16, 0.0, 1.0 );
+      float stormCover = smoothstep( 0.005, 0.082, elevFromLimb );
 
-    float breakCarve = smoothstep( 0.22, 0.85, breakCore * 1.45 + ( 1.0 - stormDensity ) * breakWide * 0.78 );
-    vec3 darkStormCol = mix( vec3( 0.0012, 0.0008, 0.0007 ), vec3( 0.0150, 0.0095, 0.0068 ), smoothstep( 0.20, 0.80, stormDensity ) );
+      float breakCarve = smoothstep( 0.22, 0.85, breakCore * 1.45 + ( 1.0 - stormDensity ) * breakWide * 0.78 );
+      vec3 darkStormCol = mix( vec3( 0.0012, 0.0008, 0.0007 ), vec3( 0.0150, 0.0095, 0.0068 ), smoothstep( 0.20, 0.80, stormDensity ) );
 
-    float cloudRim = smoothstep( 0.34, 0.68, stormDensity ) * ( 1.0 - smoothstep( 0.66, 0.92, stormDensity ) );
-    vec3 amberGold = vec3( 0.96, 0.52, 0.14 );
-    vec3 hotCore   = vec3( 1.00, 0.74, 0.34 );
+      float cloudRim = smoothstep( 0.34, 0.68, stormDensity ) * ( 1.0 - smoothstep( 0.66, 0.92, stormDensity ) );
+      vec3 amberGold = vec3( 0.96, 0.52, 0.14 );
+      vec3 hotCore   = vec3( 1.00, 0.74, 0.34 );
 
-    vec3 stormLit = darkStormCol
-                  + amberGold * ( cloudRim * ( 0.04 + 0.72 * breakWide ) + breakWide * 0.07 )
-                  + hotCore * breakCarve * 0.86;
+      vec3 stormLit = darkStormCol
+                    + amberGold * ( cloudRim * ( 0.04 + 0.72 * breakWide ) + breakWide * 0.07 )
+                    + hotCore * breakCarve * 0.86;
 
-    skyV2 = mix( skyV2, stormLit, stormCover * ( 0.88 + 0.12 * stormDensity ) );
+      skyV2 = mix( skyV2, stormLit, stormCover * ( 0.88 + 0.12 * stormDensity ) );
 
-    // Subtle pulsing distant orange sheet-lightning flicker in the upper-left storm bank
-    vec3 lightningDir = normalize( vec3( -0.46, 0.19, -0.86 ) );
-    float lSpot = pow( max( dot( dir, lightningDir ), 0.0 ), 24.0 );
-    float lGlowBase = lSpot * smoothstep( 0.34, 0.82, sB.r ) * 0.34;
-    float lFlicker = 0.0;
-    if ( uReducedMotion < 0.5 ) {
-      float cell = floor( uTime * 0.52 );
-      float fracT = fract( uTime * 0.52 );
-      float trig = step( 0.58, hash31( vec3( cell, 4.7, 9.2 ) ) );
-      float pulseEnv = trig * exp( -fracT * 11.0 ) * ( 0.6 + 0.4 * sin( fracT * 38.0 ) );
-      lFlicker = lSpot * ( 0.45 + 0.55 * sB.g ) * pulseEnv * 1.15;
+      // Subtle pulsing distant orange sheet-lightning flicker in the upper-left storm bank
+      vec3 lightningDir = normalize( vec3( -0.46, 0.19, -0.86 ) );
+      float lSpot = pow( max( dot( dir, lightningDir ), 0.0 ), 24.0 );
+      float lGlowBase = lSpot * smoothstep( 0.34, 0.82, sB.r ) * 0.34;
+      float lFlicker = 0.0;
+      if ( uReducedMotion < 0.5 ) {
+        float cell = floor( uTime * 0.52 );
+        float fracT = fract( uTime * 0.52 );
+        float trig = step( 0.58, hash31( vec3( cell, 4.7, 9.2 ) ) );
+        float pulseEnv = trig * exp( -fracT * 11.0 ) * ( 0.6 + 0.4 * sin( fracT * 38.0 ) );
+        lFlicker = lSpot * ( 0.45 + 0.55 * sB.g ) * pulseEnv * 1.15;
+      }
+      skyV2 += vec3( 0.96, 0.34, 0.08 ) * ( lGlowBase + lFlicker ) * stormCover;
     }
-    skyV2 += vec3( 0.96, 0.34, 0.08 ) * ( lGlowBase + lFlicker ) * stormCover;
-  }
 
-  // Subtle smoky warm horizon rim in v2
-  skyV2 += vec3( 0.48, 0.26, 0.12 ) * limbGlowCore * 0.24;
+    // Subtle smoky warm horizon rim in v2
+    skyV2 += vec3( 0.48, 0.26, 0.12 ) * limbGlowCore * 0.24;
+  }
 
   vec3 skyColor = mix( skyV1, skyV2, theme );
 
@@ -239,13 +248,19 @@ void main() {
 
   float cloudBand = smoothstep( 0.30, 0.78, n1.r * 0.62 + n2.g * 0.38 );
 
-  vec3 oceanCol = mix( vec3( 0.015, 0.052, 0.115 ), vec3( 0.065, 0.165, 0.310 ), terminator );
-  vec3 cloudColV1 = mix( vec3( 0.14, 0.25, 0.39 ), vec3( 0.60, 0.72, 0.84 ), terminator );
-  vec3 surfaceV1 = mix( oceanCol, cloudColV1, cloudBand * 0.82 );
+  vec3 surfaceV1 = vec3( 0.0 );
+  if ( theme < 0.999 ) {
+    vec3 oceanCol = mix( vec3( 0.015, 0.052, 0.115 ), vec3( 0.065, 0.165, 0.310 ), terminator );
+    vec3 cloudColV1 = mix( vec3( 0.14, 0.25, 0.39 ), vec3( 0.60, 0.72, 0.84 ), terminator );
+    surfaceV1 = mix( oceanCol, cloudColV1, cloudBand * 0.82 );
+  }
 
-  vec3 crustCol = mix( vec3( 0.014, 0.010, 0.009 ), vec3( 0.055, 0.036, 0.025 ), terminator );
-  vec3 ashCloud = mix( vec3( 0.038, 0.028, 0.022 ), vec3( 0.18, 0.13, 0.095 ), terminator );
-  vec3 surfaceV2 = mix( crustCol, ashCloud, cloudBand * 0.76 );
+  vec3 surfaceV2 = vec3( 0.0 );
+  if ( theme > 0.001 ) {
+    vec3 crustCol = mix( vec3( 0.014, 0.010, 0.009 ), vec3( 0.055, 0.036, 0.025 ), terminator );
+    vec3 ashCloud = mix( vec3( 0.038, 0.028, 0.022 ), vec3( 0.18, 0.13, 0.095 ), terminator );
+    surfaceV2 = mix( crustCol, ashCloud, cloudBand * 0.76 );
+  }
 
   vec3 surfaceCol = mix( surfaceV1, surfaceV2, theme );
 
@@ -316,24 +331,30 @@ void main() {
   float forwardScatter = pow( max( cosTheta, 0.0 ), 4.5 );
 
   // --- v1 Luminous Arctic Cloud Banks merging cleanly into crisp horizon ---
-  vec3 v1Shadow  = vec3( 0.135, 0.240, 0.385 );
-  vec3 v1Mid     = vec3( 0.360, 0.500, 0.650 );
-  vec3 v1Top     = vec3( 0.680, 0.780, 0.880 );
   vec3 v1Horizon = vec3( 0.240, 0.400, 0.580 );
+  vec3 colV1 = vec3( 0.0 );
+  if ( theme < 0.999 ) {
+    vec3 v1Shadow = vec3( 0.135, 0.240, 0.385 );
+    vec3 v1Mid    = vec3( 0.360, 0.500, 0.650 );
+    vec3 v1Top    = vec3( 0.680, 0.780, 0.880 );
 
-  vec3 colV1 = mix( v1Shadow, v1Mid, smoothstep( 0.10, 0.58, topHighlight ) );
-  colV1 = mix( colV1, v1Top, smoothstep( 0.52, 0.94, topHighlight ) );
-  colV1 += vec3( 0.30, 0.38, 0.46 ) * forwardScatter * ( 0.28 + 0.40 * puff );
+    colV1 = mix( v1Shadow, v1Mid, smoothstep( 0.10, 0.58, topHighlight ) );
+    colV1 = mix( colV1, v1Top, smoothstep( 0.52, 0.94, topHighlight ) );
+    colV1 += vec3( 0.30, 0.38, 0.46 ) * forwardScatter * ( 0.28 + 0.40 * puff );
+  }
 
   // --- v2 Sunlit Volcanic Cloud Sea: smoky taupe shadows -> warm silver-cream crests ---
-  vec3 v2Shadow  = vec3( 0.032, 0.024, 0.020 );
-  vec3 v2Mid     = vec3( 0.145, 0.115, 0.092 );
-  vec3 v2Top     = vec3( 0.480, 0.415, 0.335 );
   vec3 v2Horizon = vec3( 0.200, 0.145, 0.100 );
+  vec3 colV2 = vec3( 0.0 );
+  if ( theme > 0.001 ) {
+    vec3 v2Shadow = vec3( 0.032, 0.024, 0.020 );
+    vec3 v2Mid    = vec3( 0.145, 0.115, 0.092 );
+    vec3 v2Top    = vec3( 0.480, 0.415, 0.335 );
 
-  vec3 colV2 = mix( v2Shadow, v2Mid, smoothstep( 0.12, 0.58, topHighlight ) );
-  colV2 = mix( colV2, v2Top, smoothstep( 0.50, 0.94, topHighlight ) );
-  colV2 += vec3( 0.40, 0.24, 0.10 ) * forwardScatter * ( 0.30 + 0.42 * puff );
+    colV2 = mix( v2Shadow, v2Mid, smoothstep( 0.12, 0.58, topHighlight ) );
+    colV2 = mix( colV2, v2Top, smoothstep( 0.50, 0.94, topHighlight ) );
+    colV2 += vec3( 0.40, 0.24, 0.10 ) * forwardScatter * ( 0.30 + 0.42 * puff );
+  }
 
   vec3 cloudColor = mix( colV1, colV2, theme );
   vec3 horizonBlendCol = mix( v1Horizon, v2Horizon, theme );
@@ -419,21 +440,29 @@ void main() {
   float coreBand = smoothstep( 0.08, 0.26, vUv.y ) * smoothstep( 0.68, 0.22, vUv.y );
 
   // Ethereal jewel-like v1 Aurora palette (linear RGB): crisp emerald-teal hem -> glacial-cyan -> subtle Decem-violet tips
-  vec3 emeraldHem   = vec3( 0.055, 0.760, 0.420 );
-  vec3 glacialCyan  = vec3( 0.080, 0.520, 0.920 );
-  vec3 decemViolet  = vec3( 0.320, 0.145, 0.680 );
+  float v1Energy = 0.0;
+  vec3 v1Final = vec3( 0.0 );
+  if ( theme < 0.999 ) {
+    vec3 emeraldHem   = vec3( 0.055, 0.760, 0.420 );
+    vec3 glacialCyan  = vec3( 0.080, 0.520, 0.920 );
+    vec3 decemViolet  = vec3( 0.320, 0.145, 0.680 );
 
-  vec3 auroraCol = mix( emeraldHem, glacialCyan, smoothstep( 0.22, 0.56, vUv.y + ( nA.g - 0.5 ) * 0.18 ) );
-  auroraCol = mix( auroraCol, decemViolet, smoothstep( 0.48, 0.84, vUv.y ) );
+    vec3 auroraCol = mix( emeraldHem, glacialCyan, smoothstep( 0.22, 0.56, vUv.y + ( nA.g - 0.5 ) * 0.18 ) );
+    auroraCol = mix( auroraCol, decemViolet, smoothstep( 0.48, 0.84, vUv.y ) );
 
-  // Ethereal jewel-like radiance (0.38..1.40 core — crisp & glowing, zero neon green fog!)
-  float v1Energy = ( 0.38 + 1.02 * coreBand ) * verticalSilk * curtainGap * edgeX * edgeY * max( uAuroraIntensity, 0.0 );
-  vec3 v1Final = auroraCol * v1Energy * ( 1.0 - theme );
+    // Ethereal jewel-like radiance (0.38..1.40 core — crisp & glowing, zero neon green fog!)
+    v1Energy = ( 0.38 + 1.02 * coreBand ) * verticalSilk * curtainGap * edgeX * edgeY * max( uAuroraIntensity, 0.0 );
+    v1Final = auroraCol * v1Energy * ( 1.0 - theme );
+  }
 
   // v2 Smooth morph into ultra-subtle ember wisps (keeps v2 pitch-charcoal storm sky clean)
-  vec3 emberWispCol = mix( vec3( 0.58, 0.12, 0.02 ), vec3( 0.88, 0.36, 0.08 ), coreBand );
-  float v2Energy = ( 0.06 + 0.14 * coreBand ) * verticalSilk * curtainGap * edgeX * edgeY * 0.22 * theme;
-  vec3 v2Final = emberWispCol * v2Energy;
+  float v2Energy = 0.0;
+  vec3 v2Final = vec3( 0.0 );
+  if ( theme > 0.001 ) {
+    vec3 emberWispCol = mix( vec3( 0.58, 0.12, 0.02 ), vec3( 0.88, 0.36, 0.08 ), coreBand );
+    v2Energy = ( 0.06 + 0.14 * coreBand ) * verticalSilk * curtainGap * edgeX * edgeY * 0.22 * theme;
+    v2Final = emberWispCol * v2Energy;
+  }
 
   vec3 finalColor = v1Final + v2Final;
   float alpha = clamp( ( v1Energy * ( 1.0 - theme ) + v2Energy ) * 0.68, 0.0, 1.0 );
