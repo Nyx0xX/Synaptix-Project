@@ -31,6 +31,14 @@ static std::set<SOCKET> g_ClientSockets;
 static CRITICAL_SECTION g_SocketCS;
 static bool g_SocketCSInit = false;
 
+namespace SynaptixNetworkBridgeState {
+using TranslateAcceptedFn = bool (*)(SOCKET acceptedSock, struct sockaddr *addr,
+                                     int *addrlen);
+using CloseSocketObserverFn = void (*)(SOCKET s);
+static std::atomic<TranslateAcceptedFn> g_TranslateAccepted{nullptr};
+static std::atomic<CloseSocketObserverFn> g_CloseSocketObserver{nullptr};
+} // namespace SynaptixNetworkBridgeState
+
 static void RegisterClientSocket(SOCKET s) {
   if (!g_SocketCSInit) {
     return;
@@ -50,6 +58,10 @@ static void UnregisterClientSocket(SOCKET s) {
 }
 
 static int WSAAPI Detour_closesocket(SOCKET s) {
+  if (auto fn = SynaptixNetworkBridgeState::g_CloseSocketObserver.load(
+          std::memory_order_acquire)) {
+    fn(s);
+  }
   UnregisterClientSocket(s);
   return fpCloseSocket ? fpCloseSocket(s) : closesocket(s);
 }
@@ -58,6 +70,10 @@ static SOCKET WSAAPI Detour_accept(SOCKET s, struct sockaddr *addr,
                                    int *addrlen) {
   SOCKET client = fpAccept ? fpAccept(s, addr, addrlen) : INVALID_SOCKET;
   if (client != INVALID_SOCKET) {
+    if (auto fn = SynaptixNetworkBridgeState::g_TranslateAccepted.load(
+            std::memory_order_acquire)) {
+      fn(client, addr, addrlen);
+    }
     RegisterClientSocket(client);
     SynaptixNetwork::ConfigureHighRttSocket(client);
   }
@@ -126,6 +142,10 @@ SOCKET WSAAPI Detour_WSAAccept(SOCKET s, struct sockaddr *addr, LPINT addrlen,
                       ? fpWSAAccept(s, addr, addrlen, lpfnCondition, dwCallbackData)
                       : INVALID_SOCKET;
   if (client != INVALID_SOCKET) {
+    if (auto fn = SynaptixNetworkBridgeState::g_TranslateAccepted.load(
+            std::memory_order_acquire)) {
+      fn(client, addr, addrlen);
+    }
     RegisterClientSocket(client);
     SynaptixNetwork::ConfigureHighRttSocket(client);
   }
@@ -202,6 +222,10 @@ void SynaptixNetwork::InstallHooks() {
 }
 
 void SynaptixNetwork::UninstallHooks() {
+  SynaptixNetworkBridgeState::g_TranslateAccepted.store(
+      nullptr, std::memory_order_release);
+  SynaptixNetworkBridgeState::g_CloseSocketObserver.store(
+      nullptr, std::memory_order_release);
   g_WorkerRunning = false;
   ZoneEngine::Shutdown();
   Opt_DQSPerformance::Shutdown();
@@ -260,3 +284,22 @@ void SynaptixNetwork::SendToClient(DWORD dwClientIndex, const char *msg) {
   }
   InjectPacket(dwClientIndex, 0x1102, msg, static_cast<WORD>(strlen(msg) + 1));
 }
+
+namespace SynaptixNetworkBridge {
+
+void SetTranslateAcceptedObserver(
+    bool (*fn)(SOCKET acceptedSock, struct sockaddr *addr, int *addrlen)) {
+  SynaptixNetworkBridgeState::g_TranslateAccepted.store(
+      fn, std::memory_order_release);
+}
+
+void SetCloseSocketObserver(void (*fn)(SOCKET s)) {
+  SynaptixNetworkBridgeState::g_CloseSocketObserver.store(
+      fn, std::memory_order_release);
+}
+
+int CallOriginalCloseSocket(SOCKET s) {
+  return fpCloseSocket ? fpCloseSocket(s) : ::closesocket(s);
+}
+
+} // namespace SynaptixNetworkBridge

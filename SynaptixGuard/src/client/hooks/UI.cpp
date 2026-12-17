@@ -3,6 +3,8 @@
 #include "core/Logger.h"
 #include "addresses/UI.h"
 #include "MinHook.h"
+#include <cstring>
+#include <mutex>
 #include <vector>
 
 namespace Hooks {
@@ -267,6 +269,90 @@ void Init() {
 } // namespace IconBlit
 
 // ─────────────────────────────────────────────────────────────────────────────
+// LayerFlush dispatcher — CGUIContainer::Draw (0x005E6A20 / 0x005E6AB0)
+// and CGUIMouse::Draw (0x005FC650)
+// ─────────────────────────────────────────────────────────────────────────────
+namespace LayerFlush {
+
+static std::vector<Callback> g_Callbacks;
+
+typedef int(__thiscall* tContainerDraw)(void* pThis, int a2);
+static tContainerDraw oContainerDraw = nullptr;
+
+typedef int(__thiscall* tContainerDrawClipped)(void* pThis, RECT* pClip, int a3);
+static tContainerDrawClipped oContainerDrawClipped = nullptr;
+
+typedef int(__thiscall* tMouseDraw)(void* pThis, int a2);
+static tMouseDraw oMouseDraw = nullptr;
+
+static void DispatchLayerFlushGuarded() {
+    const size_t count = g_Callbacks.size();
+    size_t startIdx = 0;
+    while (startIdx < count) {
+        volatile size_t currentIdx = startIdx;
+        __try {
+            for (size_t i = startIdx; i < count; ++i) {
+                currentIdx = i;
+                g_Callbacks[i]();
+            }
+            return;
+        } __except(1) {
+            startIdx = currentIdx + 1;
+        }
+    }
+}
+
+static int __fastcall hkContainerDraw(void* pThis, void* edx, int a2) {
+    if (!g_Callbacks.empty()) {
+        DispatchLayerFlushGuarded();
+    }
+    int ret = oContainerDraw ? oContainerDraw(pThis, a2) : 0;
+    if (!g_Callbacks.empty()) {
+        DispatchLayerFlushGuarded();
+    }
+    return ret;
+}
+
+static int __fastcall hkContainerDrawClipped(void* pThis, void* edx, RECT* pClip, int a3) {
+    if (!g_Callbacks.empty()) {
+        DispatchLayerFlushGuarded();
+    }
+    int ret = oContainerDrawClipped ? oContainerDrawClipped(pThis, pClip, a3) : 0;
+    if (!g_Callbacks.empty()) {
+        DispatchLayerFlushGuarded();
+    }
+    return ret;
+}
+
+static int __fastcall hkMouseDraw(void* pThis, void* edx, int a2) {
+    if (!g_Callbacks.empty()) {
+        DispatchLayerFlushGuarded();
+    }
+    return oMouseDraw ? oMouseDraw(pThis, a2) : 0;
+}
+
+void Subscribe(Callback cb) {
+    g_Callbacks.push_back(std::move(cb));
+}
+
+void Init() {
+    if (MH_CreateHook((LPVOID)RVA_CGUICONTAINER_DRAW, &hkContainerDraw,
+                      (LPVOID*)&oContainerDraw) == MH_OK) {
+        MH_EnableHook((LPVOID)RVA_CGUICONTAINER_DRAW);
+    }
+    if (MH_CreateHook((LPVOID)RVA_CGUICONTAINER_DRAW_CLIPPED, &hkContainerDrawClipped,
+                      (LPVOID*)&oContainerDrawClipped) == MH_OK) {
+        MH_EnableHook((LPVOID)RVA_CGUICONTAINER_DRAW_CLIPPED);
+    }
+    if (MH_CreateHook((LPVOID)RVA_CGUIMOUSE_DRAW, &hkMouseDraw,
+                      (LPVOID*)&oMouseDraw) == MH_OK) {
+        MH_EnableHook((LPVOID)RVA_CGUIMOUSE_DRAW);
+    }
+}
+
+} // namespace LayerFlush
+
+// ─────────────────────────────────────────────────────────────────────────────
 // SetSlotItem dispatcher — 0x005F48E0
 // void __thiscall sub_5F48E0(CGUIItem* this, CGUIItem* src)
 // Called whenever a slot visual is copied from another CGUIItem.
@@ -432,6 +518,75 @@ void Init() {
 }
 
 } // namespace DestroySlot
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ChatCommand dispatcher — 0x00438CE0 (sub_438CE0)
+// ─────────────────────────────────────────────────────────────────────────────
+namespace ChatCommand {
+
+static std::mutex g_Mutex;
+static std::vector<Callback> g_Callbacks;
+static bool g_Installed = false;
+
+typedef int(__thiscall* tChatCommand)(void* pThis, char* line);
+static tChatCommand oChatCommand = nullptr;
+
+// Verified 24B prologue in RF_Online_415.bin & prebuilt/client/RF_Online.bin
+static constexpr uint8_t kExpectedPrologue[24] = {
+    0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x8C, 0x03, 0x00,
+    0x00, 0xA1, 0x90, 0x1D, 0xBD, 0x00, 0x33, 0xC5,
+    0x89, 0x45, 0xFC, 0x53, 0x56, 0x57, 0x89, 0x4D
+};
+
+static bool InvokeChatCallbackGuarded(const Callback& cb, const char* line) {
+    __try {
+        return cb(line);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+static int __fastcall hkChatCommand(void* pThis, void* /*edx*/, char* line) {
+    if (line && line[0] != '\0') {
+        std::vector<Callback> snapshot;
+        {
+            std::lock_guard<std::mutex> lock(g_Mutex);
+            snapshot = g_Callbacks;
+        }
+        for (const auto& cb : snapshot) {
+            if (cb && InvokeChatCallbackGuarded(cb, line)) {
+                return 1;
+            }
+        }
+    }
+    return oChatCommand ? oChatCommand(pThis, line) : 0;
+}
+
+void Subscribe(Callback cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lock(g_Mutex);
+    g_Callbacks.push_back(std::move(cb));
+}
+
+void Init() {
+    if (g_Installed) return;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    if (!base) return;
+    const uintptr_t target = base + (RVA_CHAT_COMMAND_DISPATCH - 0x00400000u);
+    if (SafeRead::IsBad(reinterpret_cast<const void*>(target), sizeof(kExpectedPrologue)) ||
+        std::memcmp(reinterpret_cast<const void*>(target), kExpectedPrologue, sizeof(kExpectedPrologue)) != 0) {
+        Core::Log("[ChatCommand] Unexpected bytes at sub_438CE0 - hook skipped");
+        return;
+    }
+    if (MH_CreateHook(reinterpret_cast<LPVOID>(target), reinterpret_cast<LPVOID>(&hkChatCommand),
+                      reinterpret_cast<LPVOID*>(&oChatCommand)) == MH_OK) {
+        if (MH_EnableHook(reinterpret_cast<LPVOID>(target)) == MH_OK) {
+            g_Installed = true;
+        }
+    }
+}
+
+} // namespace ChatCommand
 
 } // namespace UI
 } // namespace Hooks

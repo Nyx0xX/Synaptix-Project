@@ -6,10 +6,14 @@
 #include "core/Globals.h"
 #include "core/LicenseManager.h"
 #include "hooks/Hooks.h"
+#include "mods/AuctionHouse.h"
 #include "mods/AutoLoot.h"
+#include "mods/BuffExtension.h"
+#include "mods/ItemCollection.h"
 #include "mods/ItemLock.h"
 #include "mods/MountItem455Bridge.h"
 #include "mods/MountSystem.h"
+#include "mods/PartySizeExpansion.h"
 #include "lua/LuaManager.h"
 #include "net/Network.h"
 #include "lua/Player.h"
@@ -411,6 +415,7 @@ void SynaptixCore::ReapplyRates() {
   }
   SynaptixHooks::RefreshCachedRates();
   Mods::AutoLoot::ReloadConfig();
+  Mods::PartySizeExpansion::ReloadConfig();
 }
 
 // Player tracking
@@ -570,7 +575,9 @@ void SynaptixCore::OnMainLoopTick() {
   SetTickUnixTime(static_cast<uint32_t>(time(nullptr)));
   MountSystem::OnMainLoopTick();
   Mods::ItemLock::OnMainLoopTick();
-  SynaptixHooks::ProcessAsyncContEffects();
+  Mods::BuffExtension::OnMainLoopTick();
+  Mods::ItemCollection::OnMainLoopTick();
+  Mods::AuctionHouse::OnMainLoopTick();
 }
 
 uint32_t SynaptixCore::GetTickUnixTime() {

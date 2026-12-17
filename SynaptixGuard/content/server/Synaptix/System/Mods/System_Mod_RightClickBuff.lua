@@ -74,12 +74,14 @@ System_Mod_RightClickBuff = {
             end
         end
 
-        -- 3. Union UnremoveableList from ContEffect (nil-safe chain)
-        local unremoveable = (_G.System_Mod_ContEffect and _G.System_Mod_ContEffect.Config and _G.System_Mod_ContEffect.Config.UnremoveableList)
+        -- 3. Union UnremoveableList from BuffExtension (preferred) with fallback to legacy ContEffect
+        local unremoveable = (_G.System_Mod_BuffExtension and _G.System_Mod_BuffExtension.Config and _G.System_Mod_BuffExtension.Config.UnremoveableList)
+                          or (_G.Mod_BuffExtension and _G.Mod_BuffExtension.UnremoveableList)
+                          or (_G.System_Mod_ContEffect and _G.System_Mod_ContEffect.Config and _G.System_Mod_ContEffect.Config.UnremoveableList)
                           or (_G.Mod_ContEffect and _G.Mod_ContEffect.UnremoveableList)
                           or {}
-        for _, skillId in ipairs(unremoveable) do
-            local numId = tonumber(skillId)
+        for k, v in pairs(unremoveable) do
+            local numId = (v == true) and tonumber(k) or tonumber(v)
             if numId then
                 System_Mod_RightClickBuff.Config.DenySkillIndex[numId] = true
             end

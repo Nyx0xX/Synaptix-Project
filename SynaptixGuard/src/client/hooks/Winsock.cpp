@@ -60,6 +60,22 @@ t_WSASend fpWSASend = nullptr;
 t_closesocket fpClosesocket = nullptr;
 t_WSAConnect fpWSAConnect = nullptr;
 
+// Optional observer hooks for in-process client transport bridges (e.g. AutoReconnect).
+// All pointers default to nullptr -> zero behaviour change when disabled.
+namespace {
+using RedirectConnectFn = bool (*)(SOCKET s, const struct sockaddr_in *origDst,
+                                   struct sockaddr_in *outLoopbackDst);
+using NotifyConnectResultFn = void (*)(SOCKET s,
+                                       const struct sockaddr_in *origDst,
+                                       int connectRet, int lastError);
+using NotifyCloseSocketFn = void (*)(SOCKET s);
+
+std::atomic<RedirectConnectFn> g_RedirectConnect{nullptr};
+std::atomic<NotifyConnectResultFn> g_NotifyConnectResult{nullptr};
+std::atomic<NotifyCloseSocketFn> g_NotifyCloseSocket{nullptr};
+thread_local int t_BridgeBypassDepth = 0;
+} // namespace
+
 // [SYNAPTIX TUNNEL] Packet Structure
 #pragma pack(push, 1)
 struct SynaptixPacketHeader {
@@ -152,6 +168,9 @@ bool EnqueueGameSend(const void *data, int len) {
 }
 
 void Shutdown(bool waitForThread) {
+  g_RedirectConnect.store(nullptr, std::memory_order_release);
+  g_NotifyConnectResult.store(nullptr, std::memory_order_release);
+  g_NotifyCloseSocket.store(nullptr, std::memory_order_release);
   s_SenderStop.store(true, std::memory_order_release);
   s_SendQueueCv.notify_all();
   if (s_SendThread.joinable()) {
@@ -270,9 +289,17 @@ void ProcessBuffer(SOCKET s, char *buf, int &len) {
 // -------------------------------------------------------------
 
 int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
+  if (t_BridgeBypassDepth > 0) {
+    return fpConnect(s, name, namelen);
+  }
+  struct sockaddr_in loopbackDst{};
+  struct sockaddr_in origDstCopy{};
+  bool redirected = false;
   if (name != nullptr && namelen >= static_cast<int>(sizeof(sockaddr_in)) &&
       name->sa_family == AF_INET) {
-    struct sockaddr_in *sin = (struct sockaddr_in *)name;
+    const struct sockaddr_in *sin =
+        reinterpret_cast<const struct sockaddr_in *>(name);
+    origDstCopy = *sin;
     int port = ntohs(sin->sin_port);
 
     // RF Online Server Filter (Zone + Login)
@@ -300,6 +327,21 @@ int WSAAPI HookedConnect(SOCKET s, const struct sockaddr *name, int namelen) {
         g_bHandshakeSent = true;
       }
     }
+
+    if (auto fn = g_RedirectConnect.load(std::memory_order_acquire)) {
+      redirected = fn(s, &origDstCopy, &loopbackDst);
+    }
+  }
+
+  if (redirected) {
+    const int ret = fpConnect(s, reinterpret_cast<const struct sockaddr *>(&loopbackDst),
+                              sizeof(loopbackDst));
+    const int err = WSAGetLastError();
+    if (auto cb = g_NotifyConnectResult.load(std::memory_order_acquire)) {
+      cb(s, &origDstCopy, ret, err);
+    }
+    WSASetLastError(err);
+    return ret;
   }
 
   return fpConnect(s, name, namelen);
@@ -325,9 +367,18 @@ int WSAAPI HookedRecv(SOCKET s, char *buf, int len, int flags) {
 int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
                             LPWSABUF lpCallerData, LPWSABUF lpCalleeData,
                             LPQOS lpSQOS, LPQOS lpGQOS) {
+  if (t_BridgeBypassDepth > 0) {
+    return fpWSAConnect(s, name, namelen, lpCallerData, lpCalleeData, lpSQOS,
+                        lpGQOS);
+  }
+  struct sockaddr_in loopbackDst{};
+  struct sockaddr_in origDstCopy{};
+  bool redirected = false;
   if (name != nullptr && namelen >= static_cast<int>(sizeof(sockaddr_in)) &&
       name->sa_family == AF_INET) {
-    struct sockaddr_in *sin = (struct sockaddr_in *)name;
+    const struct sockaddr_in *sin =
+        reinterpret_cast<const struct sockaddr_in *>(name);
+    origDstCopy = *sin;
     int port = ntohs(sin->sin_port);
 
     if ((port >= 27000 && port <= 29000) || port == 10001) {
@@ -346,6 +397,22 @@ int WSAAPI HookedWSAConnect(SOCKET s, const struct sockaddr *name, int namelen,
         g_GameSocket.store(s, std::memory_order_release);
       }
     }
+
+    if (auto fn = g_RedirectConnect.load(std::memory_order_acquire)) {
+      redirected = fn(s, &origDstCopy, &loopbackDst);
+    }
+  }
+
+  if (redirected) {
+    const int ret = fpWSAConnect(
+        s, reinterpret_cast<const struct sockaddr *>(&loopbackDst),
+        sizeof(loopbackDst), lpCallerData, lpCalleeData, lpSQOS, lpGQOS);
+    const int err = WSAGetLastError();
+    if (auto cb = g_NotifyConnectResult.load(std::memory_order_acquire)) {
+      cb(s, &origDstCopy, ret, err);
+    }
+    WSASetLastError(err);
+    return ret;
   }
 
   return fpWSAConnect(s, name, namelen, lpCallerData, lpCalleeData, lpSQOS,
@@ -408,6 +475,12 @@ int WSAAPI HookedWSASend(
 }
 
 int WSAAPI HookedClosesocket(SOCKET s) {
+  if (t_BridgeBypassDepth > 0) {
+    return fpClosesocket(s);
+  }
+  if (auto cb = g_NotifyCloseSocket.load(std::memory_order_acquire)) {
+    cb(s);
+  }
   if (s == g_GameSocket.load(std::memory_order_acquire)) {
     g_GameSocket.store(INVALID_SOCKET, std::memory_order_release);
     g_bHookVerified = false;
@@ -440,4 +513,39 @@ void Init() {
 }
 
 } // namespace Winsock
+
+namespace WinsockBridge {
+
+void SetRedirectConnectObserver(
+    bool (*fn)(SOCKET s, const struct sockaddr_in *origDst,
+               struct sockaddr_in *outLoopbackDst)) {
+  Winsock::g_RedirectConnect.store(fn, std::memory_order_release);
+}
+
+void SetNotifyConnectResultObserver(
+    void (*fn)(SOCKET s, const struct sockaddr_in *origDst, int connectRet,
+               int lastError)) {
+  Winsock::g_NotifyConnectResult.store(fn, std::memory_order_release);
+}
+
+void SetNotifyCloseSocketObserver(void (*fn)(SOCKET s)) {
+  Winsock::g_NotifyCloseSocket.store(fn, std::memory_order_release);
+}
+
+void BeginBridgeBypass() { ++Winsock::t_BridgeBypassDepth; }
+void EndBridgeBypass() {
+  if (Winsock::t_BridgeBypassDepth > 0)
+    --Winsock::t_BridgeBypassDepth;
+}
+
+int CallOriginalConnect(SOCKET s, const struct sockaddr *name, int namelen) {
+  return Winsock::fpConnect ? Winsock::fpConnect(s, name, namelen)
+                            : ::connect(s, name, namelen);
+}
+
+int CallOriginalCloseSocket(SOCKET s) {
+  return Winsock::fpClosesocket ? Winsock::fpClosesocket(s) : ::closesocket(s);
+}
+
+} // namespace WinsockBridge
 } // namespace Hooks

@@ -140,3 +140,20 @@
 // Setter warna bingkai jendela UI
 // IDA Name: sub_632800
 #define RVA_SET_BORDER_COLOR 0x00632800
+
+// Native UI Z-order container & cursor draw boundaries (RF_Online_415.bin.c)
+// IDA Name: sub_5E6A20 — int __thiscall CGUIContainer::Draw(void* this, int a2)
+#define RVA_CGUICONTAINER_DRAW 0x005E6A20
+
+// IDA Name: sub_5E6AB0 — int __thiscall CGUIContainer::Draw(void* this, RECT* pClip, int a3)
+#define RVA_CGUICONTAINER_DRAW_CLIPPED 0x005E6AB0
+
+// IDA Name: sub_5FC650 — int __thiscall CGUIMouse::Draw(void* this, int a2)
+#define RVA_CGUIMOUSE_DRAW 0x005FC650
+
+// NPC dialogue button action dispatcher (sub_4613A0) & CGUINpcSelectWindow* global
+#define RVA_NPC_SELECT_ACTION 0x004613A0
+#define ADDR_NPC_SELECT_WINDOW 0x027BBA78
+
+// Client slash-command chat dispatcher (sub_438CE0: int __thiscall(void* this, char* Str))
+#define RVA_CHAT_COMMAND_DISPATCH 0x00438CE0

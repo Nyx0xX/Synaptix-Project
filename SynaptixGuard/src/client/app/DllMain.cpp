@@ -32,14 +32,24 @@
 #include "mods/MapLimitPatch.h"
 #include "mods/StatUncap.h"
 #include "mods/ItemLock.h"
+#include "mods/BuffExtension.h"
+#include "mods/NpcBuffer.h"
+#include "mods/ItemCollection.h"
+#include "mods/AuctionHouse.h"
+#include "mods/PartySizeExpansion.h"
+#include "mods/AutoReconnect.h"
 #include "hooks/D3D.h"
 #include "hooks/Grade.h"
 #include "hooks/Input.h"
+#include "hooks/NpcButtonHook.h"
+#include "hooks/UI.h"
 #include "hooks/Winsock.h"
 #include "nativefix/CloakTooltipType.h"
 #include "nativefix/HTTP.h"
 #include "nativefix/PatternListUncap.h"
 #include "nativefix/WarRenderOptimizer.h"
+#include "ui/EtherAtlas.h"
+#include "ui/NativeIconProvider.h"
 #include "MinHook.h"
 
 // =========================================================
@@ -115,7 +125,10 @@ static void RunCleanShutdown(bool waitForThreads) {
   }
   NativeFix::WarRenderOptimizer::Shutdown();
   Hooks::Winsock::Shutdown(waitForThreads);
+  Hooks::NpcButtonHook::Shutdown();
   ModRegistry::Get().ShutdownAll();
+  UI::EtherAtlas::Shutdown();
+  UI::NativeIconProvider::Shutdown();
   Core::ThreadOptimizer::Shutdown();
 }
 
@@ -244,6 +257,12 @@ DWORD WINAPI InitSynaptixClient(LPVOID lpParam) {
   registry.Register(&s_modMapLimitPatch);
   registry.Register(&s_modStatUncap);
   registry.Register(&Mods::ModItemLock::Get());
+  registry.Register(&Mods::ModBuffExtension::Get());
+  registry.Register(&Mods::NpcBuffer::Get());
+  registry.Register(&Mods::ModItemCollection::Get());
+  registry.Register(&Mods::ModAuctionHouse::Get());
+  registry.Register(&Mods::ModPartySizeExpansion::Get());
+  registry.Register(&Mods::AutoReconnect::Get()); // After HUD/Credits so Severed Signal renders on top
   registry.Register(&s_modThreadOptimizer);
 
   // 3. Init Modules
@@ -260,6 +279,20 @@ DWORD WINAPI InitSynaptixClient(LPVOID lpParam) {
   // [INFRASTRUCTURE] These are NOT mods — they are core D3D/Input pipeline
   Hooks::Input::Init();      // Hook WndProc for Cursor/Input Logic
   Hooks::Winsock::Init();    // Safe socket capture on connect/WSAConnect
+  Hooks::NpcButtonHook::Init(); // sub_4613A0 router (156..255 custom NPC buttons)
+  Hooks::UI::ChatCommand::Subscribe([](const char *line) -> bool {
+    return Mods::ModAuctionHouse::Get().HandleChatCommand(line);
+  });
+  Hooks::UI::ChatCommand::Subscribe([](const char *line) -> bool {
+    return Mods::ModItemCollection::Get().HandleChatCommand(line);
+  });
+  Hooks::UI::ChatCommand::Subscribe([](const char *line) -> bool {
+    if (Mods::NpcBuffer::Get().IsEnabled() && Mods::NpcBuffer::IsSlashBufferCommand(line)) {
+      return Mods::NpcBuffer::Get().OpenSlashTest();
+    }
+    return false;
+  });
+  Hooks::UI::ChatCommand::Init(); // Single shared sub_438CE0 slash-command hook
 
   // [NATIVE ENGINE FIXES]
   NativeFix::CloakTooltipType::Init(); // Fix native CCR CloakItem Type ("Upper" -> "Cloak")
@@ -285,6 +318,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call,
     CreateThread(nullptr, 0, InitSynaptixClient, nullptr, 0, nullptr);
     break;
   case DLL_PROCESS_DETACH:
+    Mods::AutoReconnect::Get().SignalShutdown(); // Signal-only, safe under loader lock
     if (lpReserved == nullptr) {
       RunCleanShutdown(false);
     } else {

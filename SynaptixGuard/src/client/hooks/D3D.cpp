@@ -24,6 +24,10 @@
 #include "ui/RecreateCharacterCreation.h"
 #include "ui/RecreateHudGauges.h"
 #include "ui/RecreateWindowChrome.h"
+#include "ui/EtherAtlas.h"
+#include "ui/NativeIconProvider.h"
+#include "ui/NpcBufferWindow.h"
+#include "ui/ItemCollectionWindow.h"
 #include "mods/CooldownTimer.h"
 #include "mods/BorderGradeIcon.h"
 // #include "mods/OreWindow.h"
@@ -556,6 +560,8 @@ HRESULT APIENTRY hkReset(IDirect3DDevice9 *pDevice,
   Diagnostics::EngineReference::Parameters("reset-before", S_OK, pPresentationParameters, false);
   // 1. Notify features of device loss
   Features::CooldownTimer::OnDeviceLost();
+  UI::EtherAtlas::OnLostDevice();
+  UI::NativeIconProvider::OnDeviceLost();
   Mods::RecreateLobby::DeviceReady(false);
   Mods::RecreateCharacterSelection::DeviceReady(false);
   Mods::RecreateCharacterCreation::DeviceReady(false);
@@ -599,6 +605,8 @@ HRESULT APIENTRY hkReset(IDirect3DDevice9 *pDevice,
       ImGui_ImplDX9_CreateDeviceObjects();
     }
     Features::CooldownTimer::OnDeviceReset();
+    UI::EtherAtlas::OnResetDevice(pDevice);
+    UI::NativeIconProvider::OnDeviceReset();
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
     Mods::RecreateCharacterCreation::DeviceReady(true);
@@ -684,6 +692,8 @@ HRESULT APIENTRY hkPresent(IDirect3DDevice9 *pDevice,
     ImGui::NewFrame();
 
     ModRegistry::Get().UpdateAll(currentState);
+    UI::EtherAtlas::EnsureLoaded(pDevice);
+    UI::NativeIconProvider::ObserveGameState(currentState);
     ModRegistry::Get().RenderAll(currentState);
 
     Features::CooldownTimer::OnEndScene();
@@ -843,6 +853,8 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     UI::RecreateCharacterCreation::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
     UI::RecreateHudGauges::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
     UI::RecreateWindowChrome::BindFonts(io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
+    UI::NpcBufferWindow::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
+    UI::ItemCollectionWindow::BindFonts(lobbyTitle, io.Fonts->Fonts.Size ? io.Fonts->Fonts[0] : nullptr);
     Mods::GameCredits::BindTitleFont(lobbyTitle);
 
     ImGui_ImplWin32_Init(hFocusWindow);
@@ -854,6 +866,8 @@ HRESULT APIENTRY hkCreateDevice(IDirect3D9 *pD3D, UINT Adapter,
     // inside ImGui_ImplDX11_RenderDrawData::PSSetShaderResources.
     d3d11ImGuiReady = false;
     ImGui_ImplDX9_Init(pDevice);
+    UI::EtherAtlas::Init(pDevice);
+    UI::NativeIconProvider::OnDeviceReset();
     Mods::RecreateLobby::DeviceReady(true);
     Mods::RecreateCharacterSelection::DeviceReady(true);
     Mods::RecreateCharacterCreation::DeviceReady(true);

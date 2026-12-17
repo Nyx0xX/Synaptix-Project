@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Standalone test project (NOT part of Synaptix.sln). Compiles the SAME production sources that ship in
+     Synaptix.Client.vcxproj (Win32) and Synaptix.Server.vcxproj (x64).
+       msbuild tests\autoreconnect\AutoReconnectTests.vcxproj /p:Configuration=Release /p:Platform=Win32
+       msbuild tests\autoreconnect\AutoReconnectTests.vcxproj /p:Configuration=Release /p:Platform=x64
+       build\bin\AutoReconnectTests\Release_Win32\AutoReconnectTests.exe  [protocol|core|tls|bridge]
+     Test certificates are ephemeral in-memory objects; no key material is written to disk. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>AutoReconnectTests</ProjectName>
+    <RepoRoot>$(MSBuildThisFileDirectory)..\..\</RepoRoot>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(RepoRoot)build\bin\AutoReconnectTests\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>$(RepoRoot)build\obj\AutoReconnectTests\$(Configuration)_$(Platform)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);$(RepoRoot)src\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>ws2_32.lib;secur32.lib;crypt32.lib;bcrypt.lib;ncrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="TestMain.cpp" />
+    <ClCompile Include="ProtocolTests.cpp" />
+    <ClCompile Include="CoreTests.cpp" />
+    <ClCompile Include="TlsTests.cpp" />
+    <ClCompile Include="BridgeTests.cpp" />
+    <!-- Production sources under test. The shared transport object files MUST be distinct from the feature
+         AutoReconnect.obj used by Mods::AutoReconnect (see wiring manifest). -->
+    <ClCompile Include="..\..\src\shared\net\AutoReconnect.cpp"><ObjectFileName>$(IntDir)AutoReconnectTransport.obj</ObjectFileName></ClCompile>
+    <ClCompile Include="..\..\src\shared\net\AutoReconnectTls.cpp" />
+    <ClCompile Include="..\..\src\shared\net\AutoReconnectBridge.cpp" />
+    <ClInclude Include="TestSuites.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

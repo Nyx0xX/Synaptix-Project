@@ -26,6 +26,12 @@ namespace ModNames {
     constexpr const char* MaxStackSize             = "MaxStackSize";
     constexpr const char* StatUncap                = "StatUncap";
     constexpr const char* ItemLock                 = "ItemLock";
+    constexpr const char* BuffExtension            = "BuffExtension";
+    constexpr const char* NpcBuffer                = "NpcBuffer";
+    constexpr const char* ItemCollection           = "ItemCollection";
+    constexpr const char* AuctionHouse             = "AuctionHouse";
+    constexpr const char* PartySizeExpansion       = "PartySizeExpansion";
+    constexpr const char* AutoReconnect            = "AutoReconnect";
 
     // Client Mods (type 1)
     constexpr const char* NativeFont               = "NativeFont";

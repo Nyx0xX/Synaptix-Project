@@ -33,6 +33,7 @@
 #include "hooks/Hooks.h"
 #include "hooks/Patches.h"
 #include "lua/Player.h"
+#include "mods/AutoReconnect.h"
 #include "res/resource.h"
 
 // LuaJIT
@@ -51,8 +52,9 @@ extern "C" {
 // Ignore conflicting static runtime libraries (Fix LNK4098)
 #pragma comment(linker, "/NODEFAULTLIB:LIBCMT")
 
-// CRT STUB FUNCTIONS (Fix Linker Errors LNK2001)
+// CRT STUB FUNCTIONS (Fix Linker Errors LNK2001 in Release builds)
 // =========================================================
+#ifndef _DEBUG
 extern "C" {
 // Suppress "inconsistent dll linkage" warning because we are overriding DLL
 // functions
@@ -78,6 +80,7 @@ int __cdecl _CrtDbgReport(int reportType, const char *filename, int linenumber,
 }
 #pragma warning(pop)
 }
+#endif
 
 // =========================================================
 // GLOBAL VARIABLES
@@ -429,6 +432,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call,
     break;
   case DLL_PROCESS_DETACH:
     timeEndPeriod(1);
+    Mods::AutoReconnect::SignalShutdown();
     Synaptix::LicenseManager::Shutdown();
     SynaptixNetwork::UninstallHooks();
     SynaptixLogger::Shutdown();

@@ -1,8 +1,15 @@
 #include "mods/WarSimulationBots.h"
+#include "mods/AuctionHouse.h"
+#include "mods/BuffExtension.h"
+#include "mods/ItemCollection.h"
+#include "mods/NpcBuffer.h"
+#include "mods/PartySizeExpansion.h"
 #include "addresses/RVA.h"
 #include "core/Core.h"
 #include "core/Globals.h"
+#include "core/LicenseManager.h"
 #include "lua/Player.h"
+#include "protocol/ModNames.h"
 #include "protocol/StatUncapProtocol.h"
 #include "MinHook.h"
 
@@ -1720,11 +1727,43 @@ static char __fastcall hkOtherShapeRequest(void* pThis, int n, void* pBuf) {
 }
 
 static char __fastcall hkProcessCheatCommand(void* pOne, char* pwszCommand) {
-    if (pwszCommand && g_Policy.enabled) {
+    if (pwszCommand) {
         const char* p = pwszCommand;
         while (*p == ' ' || *p == '\t') ++p;
-        if (_strnicmp(p, "bot", 3) == 0 && (p[3] == '\0' || p[3] == ' ' || p[3] == '\t')) {
-            ExecuteBotCommand(pOne, p);
+        const char* noPct = (*p == '%') ? (p + 1) : p;
+        auto isWordEnd = [](char c) {
+            return c == '\0' || c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        };
+        if (g_Policy.enabled &&
+            Synaptix::LicenseManager::IsModAllowed(ModNames::WarSimulationBots) &&
+            _strnicmp(noPct, "bot", 3) == 0 && isWordEnd(noPct[3])) {
+            ExecuteBotCommand(pOne, noPct);
+            return 1;
+        }
+        if (Synaptix::LicenseManager::IsModAllowed(ModNames::BuffExtension) &&
+            Mods::BuffExtension::HandleGmCommand(pOne, p)) {
+            return 1;
+        }
+        if (Synaptix::LicenseManager::IsModAllowed(ModNames::ItemCollection) &&
+            Mods::ItemCollection::HandleGmCommand(pOne, p)) {
+            return 1;
+        }
+        char prefixed[512] = {};
+        const char* withPct = p;
+        if (*p != '%') {
+            snprintf(prefixed, sizeof(prefixed), "%%%s", p);
+            withPct = prefixed;
+        }
+        if (Synaptix::LicenseManager::IsModAllowed(ModNames::NpcBuffer) &&
+            Mods::NpcBuffer::HandleGmCommand(pOne, withPct)) {
+            return 1;
+        }
+        if (Synaptix::LicenseManager::IsModAllowed(ModNames::AuctionHouse) &&
+            Mods::AuctionHouse::HandleGmCommand(pOne, withPct)) {
+            return 1;
+        }
+        if (Synaptix::LicenseManager::IsModAllowed(ModNames::PartySizeExpansion) &&
+            Mods::PartySizeExpansion::HandleGmCommand(pOne, withPct)) {
             return 1;
         }
     }
@@ -1886,7 +1925,30 @@ int Lua_BotCommand(lua_State* L) {
     return 1;
 }
 
+static bool g_GmDispatcherInstalled = false;
+
+void InstallGmDispatcher() {
+    if (g_GmDispatcherInstalled) return;
+    uintptr_t baseExe = ExeBase();
+    if (!baseExe) return;
+
+    MH_STATUS st = MH_CreateHook(
+        reinterpret_cast<LPVOID>(baseExe + RVA::ProcessCheatCommand),
+        reinterpret_cast<void*>(&hkProcessCheatCommand),
+        reinterpret_cast<void**>(&OriginalProcessCheatCommand));
+    if (st == MH_OK) {
+        st = MH_EnableHook(reinterpret_cast<LPVOID>(baseExe + RVA::ProcessCheatCommand));
+    }
+    if (st != MH_OK) {
+        printf("[WarSimulationBots] FAILED to hook ProcessCheatCommand @ %p (status=%d)\n",
+               reinterpret_cast<void*>(baseExe + RVA::ProcessCheatCommand), static_cast<int>(st));
+        return;
+    }
+    g_GmDispatcherInstalled = true;
+}
+
 void Install() {
+    InstallGmDispatcher();
     if (g_HooksInstalled) return;
     uintptr_t baseExe = ExeBase();
     if (!baseExe) return;
@@ -1902,7 +1964,6 @@ void Install() {
     };
 
     installHook(baseExe + RVA::OtherShapeRequest,   reinterpret_cast<void*>(&hkOtherShapeRequest),   reinterpret_cast<void**>(&OriginalOtherShapeRequest),   "OtherShapeRequest");
-    installHook(baseExe + RVA::ProcessCheatCommand, reinterpret_cast<void*>(&hkProcessCheatCommand), reinterpret_cast<void**>(&OriginalProcessCheatCommand), "ProcessCheatCommand");
     installHook(baseExe + RVA::MainThread_OnRun,    reinterpret_cast<void*>(&hkMainThreadOnRun),     reinterpret_cast<void**>(&OriginalMainThreadOnRun),     "CMainThread::OnRun");
 
     g_HooksInstalled = true;

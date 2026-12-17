@@ -79,6 +79,16 @@ namespace IconBlit {
     void Init();
 }
 
+// ── LayerFlush ──────────────────────────────────────────────────────────────
+// Hooks of native UI container and cursor draw boundaries:
+//   CGUIContainer::Draw (0x005E6A20, 0x005E6AB0) — flushes before and after original
+//   CGUIMouse::Draw (0x005FC650)                 — flushes before original
+namespace LayerFlush {
+    using Callback = std::function<void()>;
+    void Subscribe(Callback cb);
+    void Init();
+}
+
 // ── SetSlotItem ──────────────────────────────────────────────────────────────
 // Fires when a slot widget is populated from another CGUIItem instance (sub_5F48E0 CGUIItem::SetData).
 // Propagates grade between CGUIItem instances.
@@ -116,6 +126,15 @@ namespace ClearSlot {
 // pointers are purged before allocator reuse.
 namespace DestroySlot {
     using Callback = std::function<void(void* pSlot)>;
+    void Subscribe(Callback cb);
+    void Init();
+}
+
+// -- ChatCommand -------------------------------------------------------------
+// Single shared hook of sub_438CE0 (0x00438CE0: int __thiscall(void*, char*)).
+// Subscribers return true if they handled the slash command (swallows chat).
+namespace ChatCommand {
+    using Callback = std::function<bool(const char* line)>;
     void Subscribe(Callback cb);
     void Init();
 }

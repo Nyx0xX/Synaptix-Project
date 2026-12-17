@@ -3,7 +3,14 @@
 #include "protocol/ModNames.h"
 #include "protocol/UIConfigProtocol.h"
 #include "core/Core.h"
+#include "mods/AuctionHouse.h"
+#include "mods/BuffExtension.h"
+#include "mods/ItemCollection.h"
 #include "mods/MaxStackSize.h"
+#include "mods/PartySizeExpansion.h"
+#include "protocol/BuffExtensionProtocol.h"
+#include "protocol/Opcodes.h"
+#include "protocol/PartySizeExpansionProtocol.h"
 #include <asio.hpp>
 #include <cstring>
 #include <iostream>
@@ -416,6 +423,85 @@ private:
         outBuf.append((char *)&res, sizeof(res));
       }
       DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::ItemCollectionCatalogRequest)) {
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::ItemCollectionCatalogReply);
+      const bool entitled =
+          ModSyncServer::Get().IsFeatureEntitled(ModNames::ItemCollection);
+      const std::vector<char> payload =
+          Mods::ItemCollection::HandleTcpCatalogRequest(
+              reinterpret_cast<const uint8_t *>(body_.data()), body_.size(),
+              entitled);
+      res.length = static_cast<uint32_t>(payload.size());
+      std::string outBuf(reinterpret_cast<const char *>(&res), sizeof(res));
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
+      }
+      DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::NpcBufferConfigRequest)) {
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::NpcBufferConfigReply);
+      res.length = 0;
+      std::string outBuf(reinterpret_cast<const char *>(&res), sizeof(res));
+      DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::AuctionHouseConfigRequest)) {
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::AuctionHouseConfigReply);
+      std::vector<char> payload;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::AuctionHouse)) {
+        payload = Mods::AuctionHouse::BuildSyncConfigPayload();
+      }
+      res.length = static_cast<uint32_t>(payload.size());
+      std::string outBuf(reinterpret_cast<const char *>(&res), sizeof(res));
+      if (!payload.empty()) {
+        outBuf.append(payload.data(), payload.size());
+      }
+      DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::PartySizeConfigRequest)) {
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::PartySizeConfigReply);
+      std::string outBuf;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::PartySizeExpansion)) {
+        const auto reply = Mods::PartySizeExpansion::BuildControlConfigReply();
+        res.length = sizeof(reply);
+        outBuf.append(reinterpret_cast<const char *>(&res), sizeof(res));
+        outBuf.append(reinterpret_cast<const char *>(&reply), sizeof(reply));
+      } else {
+        res.length = 0;
+        outBuf.append(reinterpret_cast<const char *>(&res), sizeof(res));
+      }
+      DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::BuffExtensionConfigRequest)) {
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::BuffExtensionConfigReply);
+      std::string outBuf;
+      if (ModSyncServer::Get().IsFeatureEntitled(ModNames::BuffExtension) &&
+          Mods::BuffExtension::IsEnabled()) {
+        BuffExtensionProtocol::ConfigReply cfg{};
+        cfg.version = BuffExtensionProtocol::ProtocolVersion;
+        cfg.maxHelpSlots = Mods::BuffExtension::GetMaxHelpSlots();
+        cfg.maxDmgSlots = Mods::BuffExtension::GetMaxDmgSlots();
+        res.length = sizeof(cfg);
+        outBuf.append(reinterpret_cast<const char *>(&res), sizeof(res));
+        outBuf.append(reinterpret_cast<const char *>(&cfg), sizeof(cfg));
+      } else {
+        res.length = 0;
+        outBuf.append(reinterpret_cast<const char *>(&res), sizeof(res));
+      }
+      DoWrite(outBuf);
+    } else if (header_.opcode == static_cast<uint16_t>(Opcode::AutoReconnectConfigRequest)) {
+      // AutoReconnect intentionally never transmits secrets over plaintext TCP 10005.
+      SynPacketHeader res{};
+      res.magic = SYN_PACKET_MAGIC;
+      res.opcode = static_cast<uint16_t>(Opcode::AutoReconnectConfigReply);
+      res.length = 0;
+      std::string outBuf(reinterpret_cast<const char *>(&res), sizeof(res));
+      DoWrite(outBuf);
     } else {
       // Ignore unknown opcode, keep reading
       DoRead();
@@ -613,6 +699,12 @@ std::vector<char> ModSyncServer::BuildDisabledClientConfigPayload() {
       ModNames::GradeVisuals,
       ModNames::OreWindow,
       ModNames::ThreadOptimizer,
+      ModNames::BuffExtension,
+      ModNames::NpcBuffer,
+      ModNames::ItemCollection,
+      ModNames::AuctionHouse,
+      ModNames::PartySizeExpansion,
+      ModNames::AutoReconnect,
   };
 
   constexpr int count =

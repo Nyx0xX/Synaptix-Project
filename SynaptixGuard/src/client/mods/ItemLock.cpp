@@ -1,8 +1,15 @@
 #include "core/Globals.h"
 #include "core/FlatDwordMap.h"
+#include "core/ModRegistry.h"
 #include "core/SafeRead.h"
 #include "mods/ItemLock.h"
+#include "mods/NpcBuffer.h"
+#include "mods/ItemCollection.h"
+#include "mods/AuctionHouse.h"
+#include "mods/PartySizeExpansion.h"
 #include "mods/GradeVisuals.h"
+#include "protocol/ItemCollectionProtocol.h"
+#include "protocol/AuctionHouseProtocol.h"
 #include "addresses/Global.h"
 #include "addresses/Logic.h"
 #include "addresses/UI.h"
@@ -41,6 +48,9 @@ typedef int (__thiscall *tSendNetMessage)(void* pThis, int nChannel, unsigned ch
 static tSendNetMessage oSendNetMessage = nullptr;
 
 static int __fastcall Detour_SendNetMessage(void* pThis, void* edx, int nChannel, unsigned char* pHdr2, char* pPayload, int nSize, int nUnused) {
+    if (Mods::NpcBuffer::Get().OnOutgoingPacket(nChannel, pHdr2, pPayload, nSize)) {
+        return 1;
+    }
     return oSendNetMessage ? oSendNetMessage(pThis, nChannel, pHdr2, pPayload, nSize, nUnused) : 0;
 }
 
@@ -69,11 +79,38 @@ static char __fastcall Detour_sub_553FA0(void* pThis, void* edx, int a2, int a3,
             }
             return 1; // Always swallow custom packet so native engine doesn't report unknown msg
         }
+        // NpcBuffer S2C [17, 116]
+        if (Mods::NpcBuffer::Get().OnIncomingPacket(byType0, byType1, Src, static_cast<int>(*a4) - 4)) {
+            return 1;
+        }
+        // ItemCollection S2C [85, 18] (0x1255)
+        if (byType0 == ItemCollectionProtocol::PacketType0 && byType1 == ItemCollectionProtocol::PacketType1) {
+            uint16_t size = *a4;
+            int payloadSize = static_cast<int>(size) - 4;
+            if (payloadSize > 0 && Src) {
+                ModRegistry::Get().OnPacketAll(ItemCollectionProtocol::MessageType, Src, payloadSize);
+            }
+            return 1;
+        }
+        // AuctionHouse S2C [85, 19] (0x1355)
+        if (byType0 == AuctionHouseProtocol::PacketType0 && byType1 == AuctionHouseProtocol::PacketType1) {
+            uint16_t size = *a4;
+            int payloadSize = static_cast<int>(size) - 4;
+            if (payloadSize > 0 && Src) {
+                ModRegistry::Get().OnPacketAll(AuctionHouseProtocol::PacketWireType, Src, payloadSize);
+            }
+            return 1;
+        }
+        // PartySizeExpansion S2C [85, 20] (0x1455)
+        if (Mods::ModPartySizeExpansion::HandleIncomingPacket(byType0, byType1, Src, static_cast<int>(*a4) - 4)) {
+            return 1;
+        }
         // Session teardown / fresh character base download: clear all locks & UI caches (IL-H06)
         if ((byType0 == 1 && byType1 == 7)    // MoveLobbyResult
             || (byType0 == 3 && byType1 == 4) // BaseDownloadResult
             || (byType0 == 3 && byType1 == 42)) { // ExitWorldResult
             ModItemLock::Get().ClearAllLocks();
+            Mods::ModItemCollection::Get().ResetSessionState();
             return o_sub_553FA0(pThis, a2, a3, a4, Src);
         }
         if (byType0 == 3 && byType1 == 2) {
@@ -81,6 +118,9 @@ static char __fastcall Detour_sub_553FA0(void* pThis, void* edx, int a2, int a3,
             char ret = o_sub_553FA0(pThis, a2, a3, a4, Src);
             if (Src && (Src[0] == 0 || Src[0] == 9) && ModItemLock::Get().IsEnabled()) {
                 ModItemLock::Get().QueryServerState();
+            }
+            if (Src && (Src[0] == 0 || Src[0] == 9) && Mods::ModItemCollection::Get().IsEnabled()) {
+                Mods::ModItemCollection::Get().OnWorldEntered();
             }
             return ret;
         }
@@ -601,9 +641,10 @@ ModItemLock& ModItemLock::Get() {
     return s_instance;
 }
 
-// ── Rendering Hook (Deferred Batched Padlock Badge) ────────────────────────────
-static inline void DrawPadlockBadge(int x, int y, int w, int h, bool isUnlocking) {
-    Mods::GradeVisuals::Get().QueuePadlockBadge(x, y, w, h, isUnlocking);
+// ── Rendering Hook (Layer-Flushed Batched Padlock Badge) ──────────────────────
+static inline void DrawPadlockBadge(int x, int y, int w, int h, bool isUnlocking,
+                                    const RECT* pClipRect = nullptr) {
+    Mods::GradeVisuals::Get().QueuePadlockBadge(x, y, w, h, isUnlocking, pClipRect);
 }
 
 // ── Universal Visual -> Serial Tracker ────────────────────────────────────────
@@ -837,18 +878,21 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
         if (*(DWORD*)pWidget != VT_GUI_ITEM) return;
         if (*(DWORD*)((BYTE*)pWidget + 92) == 0xFFFFFFFF) return; // Empty slot
 
-        int x = 0, y = 0, w = 0, h = 0;
-        if (!isClipped || !pClippedRect) {
-            x = *(int*)((BYTE*)pWidget + 4);
-            y = *(int*)((BYTE*)pWidget + 8);
-            w = *(int*)((BYTE*)pWidget + 12);
-            h = *(int*)((BYTE*)pWidget + 16);
-        } else {
-            x = pClippedRect->left;
-            y = pClippedRect->top;
-            w = pClippedRect->right - pClippedRect->left;
-            h = pClippedRect->bottom - pClippedRect->top;
+        const RECT* clipRect = nullptr;
+        if (isClipped && pClippedRect) {
+            if (pClippedRect->right <= pClippedRect->left ||
+                pClippedRect->bottom <= pClippedRect->top) {
+                return;
+            }
+            clipRect = pClippedRect;
         }
+
+        // Always read full unclipped widget bounds (+4, +8 = x, y; +12, +16 = WIDTH, HEIGHT)
+        // so GradeVisuals clips padlock geometry cleanly against clipRect.
+        const int x = *(int*)((BYTE*)pWidget + 4);
+        const int y = *(int*)((BYTE*)pWidget + 8);
+        const int w = *(int*)((BYTE*)pWidget + 12);
+        const int h = *(int*)((BYTE*)pWidget + 16);
 
         if (w < 16 || h < 16) return;
 
@@ -875,7 +919,7 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
                 ModItemLock::Get().RequestExpirySyncIfDue();
             }
             if (isUnlocking || isLocked) {
-                DrawPadlockBadge(x, y, w, h, isUnlocking);
+                DrawPadlockBadge(x, y, w, h, isUnlocking, clipRect);
             }
             return;
         }
@@ -888,7 +932,7 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
                 ModItemLock::Get().RequestExpirySyncIfDue();
             }
             if (isUnlocking || isLocked) {
-                DrawPadlockBadge(x, y, w, h, isUnlocking);
+                DrawPadlockBadge(x, y, w, h, isUnlocking, clipRect);
             }
             return;
         }
@@ -902,7 +946,7 @@ static void OnIconBlit(void* pWidget, const RECT* pClippedRect, bool isClipped) 
                 if (isUnlocking && remainSec == 0) {
                     ModItemLock::Get().RequestExpirySyncIfDue();
                 }
-                DrawPadlockBadge(x, y, w, h, isUnlocking);
+                DrawPadlockBadge(x, y, w, h, isUnlocking, clipRect);
             }
         }
     } __except (1) {

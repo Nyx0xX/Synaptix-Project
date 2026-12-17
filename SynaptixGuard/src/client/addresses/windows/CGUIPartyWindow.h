@@ -13,11 +13,13 @@ inline constexpr ::Mods::Windows::VtableEntry kVtables[] = {
 
 inline constexpr uintptr_t MemberArrayOffset = 664;
 inline constexpr uintptr_t MemberStride = 0x4888;
-inline constexpr int MaxMembers = 7;
+inline constexpr int NativeMaxMembers = 7;
+inline constexpr int MaxMembers = 11;
 
 inline constexpr uintptr_t MemberGaugeBaseOffset = 360;
 inline constexpr uintptr_t MemberGaugeStride = 108;
 inline constexpr int GaugesPerMember = 3;
+inline constexpr int MaxGauges = MaxMembers * GaugesPerMember;
 inline constexpr float GaugeTrackWidth = 47.0f;
 
 } } }

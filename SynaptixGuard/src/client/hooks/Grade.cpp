@@ -20,6 +20,7 @@ void Init() {
     Hooks::UI::DestroySlot::Init();
     Hooks::UI::MapChange::Init();
     Hooks::UI::IconBlit::Init();
+    Hooks::UI::LayerFlush::Init();
 
     // 1. Tooltip Logic
     Features::BorderGradeTooltip::Init();

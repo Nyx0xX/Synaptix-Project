@@ -1,6 +1,7 @@
 #include "core/Globals.h"
 #include "core/SafeRead.h"
 #include "mods/RecreateWindowChrome.h"
+#include "mods/GradeVisuals.h"
 #include "mods/OreWindow.h"
 #include "mods/windows/WindowModule.h"
 #include "mods/windows/WindowRegistry.h"
@@ -4021,6 +4022,7 @@ int __fastcall HookChrome(void* self, void*, int argument) {
     const double start = kProbeEnabled ? QpcMicros() : FrameTimeMicros();
     bool chromed = false;
     if (!t->nativeFlag.load()) {
+        Mods::GradeVisuals::Get().FlushBorders();
         if (PresentGuarded(Pass::Backdrop, window, start, t)) {
             chromed = ApplyHidden();
             if (!chromed) RestoreHidden();
@@ -4068,6 +4070,7 @@ int __fastcall HookChrome(void* self, void*, int argument) {
         CopyChatLineGuarded(window,chatCopyY.load());
     if (chromed) {
         if (t->vtableRva == A::RadarVtableRva) { eventHubOccluded.store(false); eventHubRadarDrawn.store(true); }
+        Mods::GradeVisuals::Get().FlushBorders();
         if (PresentGuarded(Pass::Frame, window, start, t)) ++t->chromed;
     }
     if (eventHubRadarDrawn.load() && t->vtableRva != A::RadarVtableRva && window != eventHubOwner && renderDepth == 0) {

@@ -50,18 +50,18 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;NOMINMAX;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);$(SolutionDir)third_party\luajit\include;$(SolutionDir)third_party\minhook\include;$(SolutionDir)third_party\mimalloc\include;$(SolutionDir)third_party\asio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;secur32.lib;crypt32.lib;bcrypt.lib;ncrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)build\rust\$(Platform)\$(Configuration);$(SolutionDir)third_party\luajit\lib;$(SolutionDir)third_party\minhook\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <DelayLoadDLLs>lua51.dll</DelayLoadDLLs>
       <AdditionalOptions>/IGNORE:4286 %(AdditionalOptions)</AdditionalOptions>
@@ -73,7 +73,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;SYNAPTIXCORE_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions);_CRT_SECURE_NO_WARNINGS;USE_MIMALLOC;WIN32_LEAN_AND_MEAN;NOMINMAX;_WINSOCKAPI_;_WINSOCK_DEPRECATED_NO_WARNINGS</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);$(SolutionDir)third_party\luajit\include;$(SolutionDir)third_party\minhook\include;$(SolutionDir)third_party\mimalloc\include;$(SolutionDir)third_party\asio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -85,14 +85,16 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>synaptix_engine.lib;kernel32.lib;ntdll.lib;userenv.lib;ws2_32.lib;dbghelp.lib;lua51.lib;libMinHook.x64.lib;secur32.lib;crypt32.lib;bcrypt.lib;ncrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)build\rust\$(Platform)\$(Configuration);$(SolutionDir)third_party\luajit\lib;$(SolutionDir)third_party\minhook\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <DelayLoadDLLs>lua51.dll</DelayLoadDLLs>
       <AdditionalOptions>/IGNORE:4286 %(AdditionalOptions)</AdditionalOptions>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\third_party\mimalloc\src\static.c" />
+    <ClCompile Include="..\..\third_party\mimalloc\src\static.c">
+      <ObjectFileName>$(IntDir)mimalloc_static.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="app\DllMain.cpp" />
     <ClCompile Include="core\Core.cpp" />
     <ClCompile Include="core\Globals.cpp" />
@@ -115,7 +117,24 @@
     <ClCompile Include="mods\MasterSkillForce.cpp" />
     <ClCompile Include="mods\UpgradeRateAndProtection.cpp" />
     <ClCompile Include="mods\MoneyLimit.cpp" />
-    <ClCompile Include="mods\ContEffect.cpp" />
+    <ClCompile Include="mods\BuffExtension.cpp" />
+    <ClCompile Include="mods\NpcBuffer.cpp" />
+    <ClCompile Include="mods\ItemCollection.cpp" />
+    <ClCompile Include="mods\AuctionHouse.cpp" />
+    <ClCompile Include="mods\PartySizeExpansion.cpp" />
+    <ClCompile Include="mods\AutoReconnect.cpp" />
+    <ClCompile Include="..\shared\catalog\ItemCollectionCatalog.cpp">
+      <ObjectFileName>$(IntDir)ItemCollectionCatalog.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\net\AutoReconnect.cpp">
+      <ObjectFileName>$(IntDir)AutoReconnectTransport.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\net\AutoReconnectTls.cpp">
+      <ObjectFileName>$(IntDir)AutoReconnectTls.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\shared\net\AutoReconnectBridge.cpp">
+      <ObjectFileName>$(IntDir)AutoReconnectBridge.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="mods\MountItem455Bridge.cpp" />
     <ClCompile Include="mods\MountSystem.cpp" />
     <ClCompile Include="mods\ClassEvolution.cpp" />
@@ -155,7 +174,22 @@
     <ClInclude Include="mods\MasterSkillForce.h" />
     <ClInclude Include="mods\UpgradeRateAndProtection.h" />
     <ClInclude Include="mods\MoneyLimit.h" />
-    <ClInclude Include="mods\ContEffect.h" />
+    <ClInclude Include="mods\BuffExtension.h" />
+    <ClInclude Include="mods\NpcBuffer.h" />
+    <ClInclude Include="mods\ItemCollection.h" />
+    <ClInclude Include="mods\AuctionHouse.h" />
+    <ClInclude Include="mods\PartySizeExpansion.h" />
+    <ClInclude Include="mods\AutoReconnect.h" />
+    <ClInclude Include="..\shared\catalog\ItemCollectionCatalog.h" />
+    <ClInclude Include="..\shared\net\AutoReconnect.h" />
+    <ClInclude Include="..\shared\net\AutoReconnectTls.h" />
+    <ClInclude Include="..\shared\net\AutoReconnectBridge.h" />
+    <ClInclude Include="..\shared\protocol\BuffExtensionProtocol.h" />
+    <ClInclude Include="..\shared\protocol\NpcBufferProtocol.h" />
+    <ClInclude Include="..\shared\protocol\ItemCollectionProtocol.h" />
+    <ClInclude Include="..\shared\protocol\AuctionHouseProtocol.h" />
+    <ClInclude Include="..\shared\protocol\PartySizeExpansionProtocol.h" />
+    <ClInclude Include="..\shared\protocol\AutoReconnectProtocol.h" />
     <ClInclude Include="mods\MountItem455Bridge.h" />
     <ClInclude Include="mods\MountSystem.h" />
     <ClInclude Include="..\shared\protocol\MountSystemProtocol.h" />

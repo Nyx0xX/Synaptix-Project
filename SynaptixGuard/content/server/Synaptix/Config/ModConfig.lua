@@ -30,6 +30,12 @@ _G.ModConfig = {
     StatUncap          = { mode = "enable", type = 2 }, -- Extended Stat Limits & 32-bit Wire Protocol (HP/FP/SP/DP/Atk/Def)
     ItemLock           = { mode = "enable", type = 2 }, -- Item Lock / Seal System (Server Validation & Client UI)
     CameraUnlock       = { mode = "enable", type = 2 }, -- Camera Max Zoom-Out Unlock (Server-Driven Config & Client CCamera Hook)
+    BuffExtension      = { mode = "enable", type = 2 }, -- Extended Continuous Effect Capacity (up to 16 Help / 8..16 Harmful slots)
+    NpcBuffer          = { mode = "enable", type = 2 }, -- Sanctuary NPC Buffer (Button 156, native [17,115]/[17,116], Ether of Heaven UI)
+    ItemCollection     = { mode = "enable", type = 2 }, -- Item Collection Codex (RF 4.55 -> AoP 4.15, [85,18] + TCP 1300/1301, Ctrl+J / /collection / NPC 158)
+    AuctionHouse       = { mode = "enable", type = 2 }, -- Cross-Race Auction House (Gold/Racial/Cash, Zero-Tax, Portable Ctrl+H / /ah / NPC Btn 157)
+    PartySizeExpansion = { mode = "enable", type = 2 }, -- 12-Player Party Expansion (Server + Client)
+    AutoReconnect      = { mode = "disable", type = 2 }, -- In-Process Resumable TLS Transport (shipped disabled until TLS cert thumbprint & SPKI pin are provisioned)
 
 
     -- ── Server only (type 0) ──────────────────────────────────────────────
@@ -37,7 +43,7 @@ _G.ModConfig = {
     FontOverride     = { mode = "enable",  type = 0 }, -- Custom GDI font for server console
     GMCommand        = { mode = "enable",  type = 0 }, -- Native GM command interface
     ClassEvolution   = { mode = "enable",  type = 0 }, -- 3rd Class Level Expansion Mod
-    ContEffect       = { mode = "disable", type = 0 }, -- 13-Slot Buff Expansion Mod
+    ContEffect       = { mode = "disable", type = 0 }, -- [RETIRED] Superseded by BuffExtension (type 2); kept disabled for Track 5 additive compatibility
     PlayerMoneyLimit = { mode = "enable",  type = 0 }, -- Player Inventory Currency Limit Mod
     MasterSkillForce = { mode = "enable", type = 0 }, -- Master Skill & Force Bypass Mod
     AutoLoot         = { mode = "enable", type = 0 }, -- Auto-loot monster drops to inventory

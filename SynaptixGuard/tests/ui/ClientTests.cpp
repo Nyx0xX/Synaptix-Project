@@ -5,6 +5,16 @@
 #include "nativefix/SynaptixThreadPool.h"
 #include "nativefix/RfsAsyncCache.h"
 #include "CodecTests.h"
+#include "NpcButtonHookTests.h"
+#include "BuffExtensionTests.h"
+#include "NpcBufferTests.h"
+#include "EtherAtlasTests.h"
+#define SYNAPTIX_ITEMCOLLECTION_CLIENT_UI_TESTS
+#include "ItemCollectionTests.h"
+#define SYNAPTIX_AUCTIONHOUSE_CLIENT_UI_TESTS
+#include "AuctionHouseTests.h"
+#include "PartySizeExpansionTests.h"
+#include "mods/ItemLock.h"
 #include "mods/GradeVisuals.h"
 #include "mods/ItemFormat455Codec.h"
 #include "net/UIConfig.h"
@@ -54,6 +64,22 @@
 #include <chrono>
 #include <algorithm>
 namespace Core { void Log(const char*,...) {} }
+namespace Hooks {
+namespace NpcButtonHook {
+bool RegisterHandler(uint32_t, Callback) { return true; }
+void UnregisterHandler(uint32_t) {}
+} // namespace NpcButtonHook
+} // namespace Hooks
+namespace Mods {
+ModItemLock& ModItemLock::Get() { static ModItemLock inst; return inst; }
+void ModItemLock::Init() {}
+void ModItemLock::Shutdown() {}
+void ModItemLock::OnPacket(unsigned short, const char*, int) {}
+bool ModItemLock::IsSlotLocked(uint8_t, uint8_t) const { return false; }
+bool ModItemLock::IsSlotUnlocking(uint8_t, uint8_t, uint32_t&) const { return false; }
+bool ModItemLock::IsSerialLocked(uint32_t) const { return false; }
+bool ModItemLock::IsSerialUnlocking(uint32_t, uint32_t&) const { return false; }
+} // namespace Mods
 struct Peer {
     SOCKET listener=INVALID_SOCKET;unsigned short port=0;std::thread worker;
     template<class F> explicit Peer(F reply) {
@@ -797,7 +823,150 @@ static void RunGradeVisualsTests() {
         Check(tl == expected[4] && tr == expected[4] && br == expected[4] && bl == expected[4], "Non-shimmer corners stay static");
     }
 
-    std::cout << "PASS GradeVisualsTests: palette 0..11, fallback >=12, display/shimmer guards, 3-stop dual-comet bounds & periodicity\n";
+    // LerpColorArgb & ClipAxisAlignedQuad: CPU quad clipping + bilinear ARGB interpolation.
+    {
+        auto nearEq = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+
+        // 1. LerpColorArgb boundary clamping and mid-channel interpolation.
+        const D3DCOLOR cA = D3DCOLOR_ARGB(0xFF, 0x00, 0x40, 0x80);
+        const D3DCOLOR cB = D3DCOLOR_ARGB(0x00, 0xFF, 0x80, 0x40);
+        Check(GV::LerpColorArgb(cA, cB, -0.5f) == cA, "LerpColorArgb clamps t < 0 to c0");
+        Check(GV::LerpColorArgb(cA, cB, 0.0f) == cA, "LerpColorArgb t == 0 returns c0");
+        Check(GV::LerpColorArgb(cA, cB, 1.0f) == cB, "LerpColorArgb t == 1 returns c1");
+        Check(GV::LerpColorArgb(cA, cB, 1.5f) == cB, "LerpColorArgb clamps t > 1 to c1");
+        Check(GV::LerpColorArgb(cA, cB, 0.5f) == D3DCOLOR_ARGB(0x80, 0x80, 0x60, 0x60),
+              "LerpColorArgb t == 0.5 interpolates A, R, G, B cleanly");
+        Check(GV::LerpColorArgb(D3DCOLOR_ARGB(0xFF, 0x10, 0x20, 0x30),
+                                D3DCOLOR_ARGB(0x00, 0x10, 0x20, 0x30), 0.25f) ==
+                  D3DCOLOR_ARGB(0xBF, 0x10, 0x20, 0x30),
+              "LerpColorArgb t == 0.25 alpha fade precision");
+
+        // 2. Unclipped passthrough (pClipRect == nullptr).
+        GV::ClippedQuad q{};
+        const D3DCOLOR kTL = D3DCOLOR_ARGB(0xFF, 0xFF, 0x24, 0x00);
+        const D3DCOLOR kTR = D3DCOLOR_ARGB(0x80, 0xFF, 0x7A, 0x00);
+        const D3DCOLOR kBL = D3DCOLOR_ARGB(0x40, 0x00, 0x55, 0xFF);
+        const D3DCOLOR kBR = D3DCOLOR_ARGB(0x00, 0x88, 0xE8, 0xFF);
+        Check(GV::ClipAxisAlignedQuad(10.5f, 20.5f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, nullptr, q),
+              "ClipAxisAlignedQuad unclipped passthrough succeeds");
+        Check(nearEq(q.x, 10.5f) && nearEq(q.y, 20.5f) && nearEq(q.w, 32.0f) && nearEq(q.h, 32.0f),
+              "ClipAxisAlignedQuad unclipped preserves exact geometry");
+        Check(q.cTL == kTL && q.cTR == kTR && q.cBL == kBL && q.cBR == kBR,
+              "ClipAxisAlignedQuad unclipped preserves exact corner colors");
+
+        // 3. Fully inside clip rect preserves exact geometry and colors.
+        const RECT enclosingClip{0, 0, 100, 100};
+        Check(GV::ClipAxisAlignedQuad(10.5f, 20.5f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &enclosingClip, q),
+              "ClipAxisAlignedQuad fully inside clip succeeds");
+        Check(nearEq(q.x, 10.5f) && nearEq(q.y, 20.5f) && nearEq(q.w, 32.0f) && nearEq(q.h, 32.0f) &&
+              q.cTL == kTL && q.cTR == kTR && q.cBL == kBL && q.cBR == kBR,
+              "ClipAxisAlignedQuad fully inside clip preserves exact rect and colors");
+
+        // 4. Fully outside clip rect (all 4 sides + touching edge) culled.
+        const RECT outsideLeft{0, 0, 10, 100};
+        const RECT outsideRight{60, 0, 100, 100};
+        const RECT outsideTop{0, 0, 100, 20};
+        const RECT outsideBottom{0, 60, 100, 100};
+        const RECT touchingEdge{0, 0, 100, 20};
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 20.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &outsideLeft, q),
+              "ClipAxisAlignedQuad culls quad outside right of clip");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 20.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &outsideRight, q),
+              "ClipAxisAlignedQuad culls quad outside left of clip");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 20.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &outsideTop, q),
+              "ClipAxisAlignedQuad culls quad below clip");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 20.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &outsideBottom, q),
+              "ClipAxisAlignedQuad culls quad above clip");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 20.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &touchingEdge, q),
+              "ClipAxisAlignedQuad culls zero-area edge touch");
+
+        // 5. Degenerate / inverted clip rects & zero/negative quads rejected.
+        const RECT zeroClip{10, 10, 10, 40};
+        const RECT invertedXClip{50, 10, 20, 40};
+        const RECT invertedYClip{10, 50, 40, 20};
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 10.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &zeroClip, q),
+              "ClipAxisAlignedQuad rejects zero-width clip rect");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 10.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &invertedXClip, q),
+              "ClipAxisAlignedQuad rejects inverted-X clip rect");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 10.0f, 32.0f, 32.0f, kTL, kTR, kBL, kBR, &invertedYClip, q),
+              "ClipAxisAlignedQuad rejects inverted-Y clip rect");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 10.0f, 0.0f, 32.0f, kTL, kTR, kBL, kBR, nullptr, q),
+              "ClipAxisAlignedQuad rejects zero-width quad");
+        Check(!GV::ClipAxisAlignedQuad(10.0f, 10.0f, 32.0f, -2.0f, kTL, kTR, kBL, kBR, nullptr, q),
+              "ClipAxisAlignedQuad rejects negative-height quad");
+
+        // 6. Half-clipped Top, Bottom, Left, Right with exact diagonal-alpha interpolation (0xFF -> 0x00 at 50% == 0x80).
+        const D3DCOLOR solid = D3DCOLOR_ARGB(0xFF, 0xFF, 0x24, 0x00);
+        const D3DCOLOR clear = D3DCOLOR_ARGB(0x00, 0xFF, 0x24, 0x00);
+        const D3DCOLOR halfA = D3DCOLOR_ARGB(0x80, 0xFF, 0x24, 0x00);
+
+        // Top half clipped off (y=[100..140], clip top=120 -> keeps [120..140]).
+        const RECT clipTop{90, 120, 150, 160};
+        Check(GV::ClipAxisAlignedQuad(100.0f, 100.0f, 40.0f, 40.0f, solid, solid, clear, clear, &clipTop, q),
+              "ClipAxisAlignedQuad top-half clip succeeds");
+        Check(nearEq(q.x, 100.0f) && nearEq(q.y, 120.0f) && nearEq(q.w, 40.0f) && nearEq(q.h, 20.0f),
+              "ClipAxisAlignedQuad top-half clamps y and h");
+        Check(q.cTL == halfA && q.cTR == halfA && q.cBL == clear && q.cBR == clear,
+              "ClipAxisAlignedQuad top-half interpolates top edge alpha to 0x80");
+
+        // Bottom half clipped off (y=[100..140], clip bottom=120 -> keeps [100..120]).
+        const RECT clipBottom{90, 90, 150, 120};
+        Check(GV::ClipAxisAlignedQuad(100.0f, 100.0f, 40.0f, 40.0f, solid, solid, clear, clear, &clipBottom, q),
+              "ClipAxisAlignedQuad bottom-half clip succeeds");
+        Check(nearEq(q.x, 100.0f) && nearEq(q.y, 100.0f) && nearEq(q.w, 40.0f) && nearEq(q.h, 20.0f),
+              "ClipAxisAlignedQuad bottom-half clamps h");
+        Check(q.cTL == solid && q.cTR == solid && q.cBL == halfA && q.cBR == halfA,
+              "ClipAxisAlignedQuad bottom-half interpolates bottom edge alpha to 0x80");
+
+        // Left half clipped off (x=[100..140], clip left=120 -> keeps [120..140]).
+        const RECT clipLeft{120, 90, 160, 150};
+        Check(GV::ClipAxisAlignedQuad(100.0f, 100.0f, 40.0f, 40.0f, solid, clear, solid, clear, &clipLeft, q),
+              "ClipAxisAlignedQuad left-half clip succeeds");
+        Check(nearEq(q.x, 120.0f) && nearEq(q.y, 100.0f) && nearEq(q.w, 20.0f) && nearEq(q.h, 40.0f),
+              "ClipAxisAlignedQuad left-half clamps x and w");
+        Check(q.cTL == halfA && q.cBL == halfA && q.cTR == clear && q.cBR == clear,
+              "ClipAxisAlignedQuad left-half interpolates left edge alpha to 0x80");
+
+        // Right half clipped off (x=[100..140], clip right=120 -> keeps [100..120]).
+        const RECT clipRight{90, 90, 120, 150};
+        Check(GV::ClipAxisAlignedQuad(100.0f, 100.0f, 40.0f, 40.0f, solid, clear, solid, clear, &clipRight, q),
+              "ClipAxisAlignedQuad right-half clip succeeds");
+        Check(nearEq(q.x, 100.0f) && nearEq(q.y, 100.0f) && nearEq(q.w, 20.0f) && nearEq(q.h, 40.0f),
+              "ClipAxisAlignedQuad right-half clamps w");
+        Check(q.cTL == solid && q.cBL == solid && q.cTR == halfA && q.cBR == halfA,
+              "ClipAxisAlignedQuad right-half interpolates right edge alpha to 0x80");
+
+        // 7. Simultaneous 2D clip (bilinear RGB + Alpha across X and Y) + Forged Energy Frame bounds check.
+        const RECT clip2D{110, 110, 130, 130}; // center [0.25..0.75] x [0.25..0.75] of [100..140]
+        const D3DCOLOR bTL = D3DCOLOR_ARGB(0xFF, 0x00, 0x00, 0x00);
+        const D3DCOLOR bTR = D3DCOLOR_ARGB(0xFF, 0xFF, 0x00, 0x00);
+        const D3DCOLOR bBL = D3DCOLOR_ARGB(0x00, 0x00, 0xFF, 0x00);
+        const D3DCOLOR bBR = D3DCOLOR_ARGB(0x00, 0xFF, 0xFF, 0x00);
+        Check(GV::ClipAxisAlignedQuad(100.0f, 100.0f, 40.0f, 40.0f, bTL, bTR, bBL, bBR, &clip2D, q),
+              "ClipAxisAlignedQuad 2D clip succeeds");
+        Check(nearEq(q.x, 110.0f) && nearEq(q.y, 110.0f) && nearEq(q.w, 20.0f) && nearEq(q.h, 20.0f),
+              "ClipAxisAlignedQuad 2D clip clamps all 4 edges");
+        Check(q.cTL == D3DCOLOR_ARGB(0xBF, 0x40, 0x40, 0x00) &&
+              q.cTR == D3DCOLOR_ARGB(0xBF, 0xBF, 0x40, 0x00) &&
+              q.cBL == D3DCOLOR_ARGB(0x40, 0x40, 0xBF, 0x00) &&
+              q.cBR == D3DCOLOR_ARGB(0x40, 0xBF, 0xBF, 0x00),
+              "ClipAxisAlignedQuad 2D bilinear ARGB interpolation exact");
+
+        // Shimmer comet strip clipped at scroll boundary stays within 3-stop RGB bounds and clip bounds.
+        D3DCOLOR pts11[8]{};
+        GV::EvaluateShimmerPerimeter8(11, 225, pts11);
+        const RECT scrollClip{200, 300, 234, 318};
+        Check(GV::ClipAxisAlignedQuad(200.5f, 300.5f, 2.0f, 32.0f, pts11[0], pts11[0], pts11[6], pts11[6], &scrollClip, q),
+              "ClipAxisAlignedQuad clips Grade 11 Forged Energy Frame edge at scroll boundary");
+        Check(q.x >= scrollClip.left && q.y >= scrollClip.top &&
+              (q.x + q.w) <= scrollClip.right && (q.y + q.h) <= scrollClip.bottom,
+              "Clipped shimmer quad stays strictly inside scroll clip rect");
+        checkChannelBounds3(q.cTL, GV::kShimmerMythicTrough, GV::kShimmerMythicMid, GV::kShimmerMythicPeak,
+                            "Clipped Grade 11 cTL stays in 3-stop RGB bounds");
+        checkChannelBounds3(q.cBL, GV::kShimmerMythicTrough, GV::kShimmerMythicMid, GV::kShimmerMythicPeak,
+                            "Clipped Grade 11 cBL stays in 3-stop RGB bounds");
+    }
+
+    std::cout << "PASS GradeVisualsTests: palette 0..11, fallback >=12, display/shimmer guards, 3-stop dual-comet bounds & periodicity, CPU quad clipping\n";
 }
 int main(int argc,char**argv) {
  try {
@@ -2429,6 +2598,20 @@ int main(int argc,char**argv) {
 
       std::cout << "PASS ModernizationUnitTests: ComputeDisplayScale, WarFrameGovernor, Frustum, FlatDwordMap, SRC1/SRC2, SynaptixThreadPool, FrameArena, RfsCache\n";
     }
+    // --- Wave 2 Seven-Mod Client Suites ---
+    EtherAtlasTests::RunEtherAtlasAndIconTests(io, [](bool cond, const char* label) { Check(cond, label); });
+    std::cout << "PASS EtherAtlas & NativeIconProvider: 11 regions/gutters, 9-slice math, 31-quad 1-draw-call batch, UV/sheets/bijection (0 UserCallbacks)\n";
+    RunNpcButtonHookTests();
+    RunBuffExtensionTests();
+    RunNpcBufferTests(io, [](bool cond, const char* label) { Check(cond, label); });
+    std::cout << "PASS NpcBuffer: protocol, clamp/parse, formatting, tooltip/HUD-safe anchor 720p-4K, Ether UI (0 UserCallbacks)\n";
+    ItemCollectionTests::RunItemCollectionSharedTests(argv[2], [](bool cond, const char* label) { Check(cond, label); });
+    ItemCollectionTests::RunItemCollectionClientTests(io, argv[2], [](bool cond, const char* label) { Check(cond, label); });
+    std::cout << "PASS ItemCollection (Client): catalog determinism, CRC32, drag-drop, modal scrim/layering, key isolation, 2238-row clipper (0 UserCallbacks)\n";
+    Check(AuctionHouseTests::RunAuctionHouseTests() == 0, "AuctionHouseTests");
+    AuctionHouseTests::RunAuctionHouseClientUiTests(io, [](bool cond, const char* label) { Check(cond, label); });
+    std::cout << "PASS AuctionHouse (Client UI): CGUIVendingWindows layout/atlas, portable clamp/link/hotkey, 64-bit currency formatting (0 UserCallbacks)\n";
+    RunPartySizeExpansionTests();
     ImGui::DestroyContext();WSACleanup();return 0;
  }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}
 }

@@ -224,29 +224,64 @@ void GradeVisuals::SetBorderColor(void *pWindow, D3DCOLOR color) {
   ((tSet)RVA_SET_BORDER_COLOR)(pWindow, color);
 }
 
-void GradeVisuals::QueueBorder(int x, int y, int w, int h, BYTE byGrade) {
+void GradeVisuals::QueueBorder(int x, int y, int w, int h, BYTE byGrade,
+                               const RECT *pClipRect) {
   if (w <= 0 || h <= 0)
+    return;
+  if (pClipRect && (pClipRect->right <= pClipRect->left ||
+                    pClipRect->bottom <= pClipRect->top))
     return;
   if (m_queuedBorders.size() < 2048) {
-    m_queuedBorders.push_back({x, y, w, h, byGrade});
+    QueuedBorder qb{};
+    qb.x = x;
+    qb.y = y;
+    qb.w = w;
+    qb.h = h;
+    qb.grade = byGrade;
+    if (pClipRect) {
+      qb.hasClip = true;
+      qb.clipRect = *pClipRect;
+    }
+    m_queuedBorders.push_back(qb);
   }
 }
 
-void GradeVisuals::QueuePadlockBadge(int x, int y, int w, int h, bool isUnlocking) {
+void GradeVisuals::QueuePadlockBadge(int x, int y, int w, int h,
+                                     bool isUnlocking,
+                                     const RECT *pClipRect) {
   if (w <= 0 || h <= 0)
     return;
+  if (pClipRect && (pClipRect->right <= pClipRect->left ||
+                    pClipRect->bottom <= pClipRect->top))
+    return;
   if (m_queuedPadlocks.size() < 512) {
-    m_queuedPadlocks.push_back({x, y, w, h, isUnlocking});
+    QueuedPadlock qp{};
+    qp.x = x;
+    qp.y = y;
+    qp.w = w;
+    qp.h = h;
+    qp.isUnlocking = isUnlocking;
+    if (pClipRect) {
+      qp.hasClip = true;
+      qp.clipRect = *pClipRect;
+    }
+    m_queuedPadlocks.push_back(qp);
   }
 }
 
-static void AppendQuadTriList(std::vector<D3D_CUSTOMVERTEX> &out, float x,
-                              float y, float w, float h, D3DCOLOR cTL,
-                              D3DCOLOR cTR, D3DCOLOR cBL, D3DCOLOR cBR) {
-  const D3D_CUSTOMVERTEX tl{x, y, 0.0f, 1.0f, cTL};
-  const D3D_CUSTOMVERTEX tr{x + w, y, 0.0f, 1.0f, cTR};
-  const D3D_CUSTOMVERTEX bl{x, y + h, 0.0f, 1.0f, cBL};
-  const D3D_CUSTOMVERTEX br{x + w, y + h, 0.0f, 1.0f, cBR};
+static void AppendClippedQuadTriList(std::vector<D3D_CUSTOMVERTEX> &out,
+                                     float x, float y, float w, float h,
+                                     D3DCOLOR cTL, D3DCOLOR cTR, D3DCOLOR cBL,
+                                     D3DCOLOR cBR, const RECT *pClipRect) {
+  GradeVisuals::ClippedQuad q{};
+  if (!GradeVisuals::ClipAxisAlignedQuad(x, y, w, h, cTL, cTR, cBL, cBR,
+                                         pClipRect, q)) {
+    return;
+  }
+  const D3D_CUSTOMVERTEX tl{q.x, q.y, 0.0f, 1.0f, q.cTL};
+  const D3D_CUSTOMVERTEX tr{q.x + q.w, q.y, 0.0f, 1.0f, q.cTR};
+  const D3D_CUSTOMVERTEX bl{q.x, q.y + q.h, 0.0f, 1.0f, q.cBL};
+  const D3D_CUSTOMVERTEX br{q.x + q.w, q.y + q.h, 0.0f, 1.0f, q.cBR};
   out.push_back(tl);
   out.push_back(tr);
   out.push_back(bl);
@@ -285,6 +320,8 @@ void GradeVisuals::FlushBorders() {
     if (fw <= 0.0f || fh <= 0.0f)
       continue;
 
+    const RECT *pClip = b.hasClip ? &b.clipRect : nullptr;
+
     if (HasShimmerBorder(b.grade)) {
       // Forged Energy Frame (Grades 10 & 11):
       // 2px outer frame with 2 opposing high-speed comets (8 perimeter samples) +
@@ -299,17 +336,17 @@ void GradeVisuals::FlushBorders() {
 
       // Layer 1: 2px outer forged perimeter (8 half-edge segments = 48 verts)
       // Top: TL(0) -> TM(1) -> TR(2)
-      AppendQuadTriList(s_batchVerts, fx, fy, halfW, outerT, p[0], p[1], p[0], p[1]);
-      AppendQuadTriList(s_batchVerts, fx + halfW, fy, halfW, outerT, p[1], p[2], p[1], p[2]);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy, halfW, outerT, p[0], p[1], p[0], p[1], pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx + halfW, fy, halfW, outerT, p[1], p[2], p[1], p[2], pClip);
       // Bottom: BL(6) -> BM(5) -> BR(4)
-      AppendQuadTriList(s_batchVerts, fx, fy + fh - outerT, halfW, outerT, p[6], p[5], p[6], p[5]);
-      AppendQuadTriList(s_batchVerts, fx + halfW, fy + fh - outerT, halfW, outerT, p[5], p[4], p[5], p[4]);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy + fh - outerT, halfW, outerT, p[6], p[5], p[6], p[5], pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx + halfW, fy + fh - outerT, halfW, outerT, p[5], p[4], p[5], p[4], pClip);
       // Left: TL(0) -> ML(7) -> BL(6)
-      AppendQuadTriList(s_batchVerts, fx, fy, outerT, halfH, p[0], p[0], p[7], p[7]);
-      AppendQuadTriList(s_batchVerts, fx, fy + halfH, outerT, halfH, p[7], p[7], p[6], p[6]);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy, outerT, halfH, p[0], p[0], p[7], p[7], pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy + halfH, outerT, halfH, p[7], p[7], p[6], p[6], pClip);
       // Right: TR(2) -> MR(3) -> BR(4)
-      AppendQuadTriList(s_batchVerts, fx + fw - outerT, fy, outerT, halfH, p[2], p[2], p[3], p[3]);
-      AppendQuadTriList(s_batchVerts, fx + fw - outerT, fy + halfH, outerT, halfH, p[3], p[3], p[4], p[4]);
+      AppendClippedQuadTriList(s_batchVerts, fx + fw - outerT, fy, outerT, halfH, p[2], p[2], p[3], p[3], pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx + fw - outerT, fy + halfH, outerT, halfH, p[3], p[3], p[4], p[4], pClip);
 
       // Layer 2: 1px inner luminous bevel rim (24 verts)
       const float iw = fw - outerT * 2.0f;
@@ -321,10 +358,10 @@ void GradeVisuals::FlushBorders() {
         const D3DCOLOR iTR = WithAlpha(p[2], 135);
         const D3DCOLOR iBR = WithAlpha(p[4], 135);
         const D3DCOLOR iBL = WithAlpha(p[6], 135);
-        AppendQuadTriList(s_batchVerts, ix, iy, iw, 1.0f, iTL, iTR, iTL, iTR);
-        AppendQuadTriList(s_batchVerts, ix, iy + ih - 1.0f, iw, 1.0f, iBL, iBR, iBL, iBR);
-        AppendQuadTriList(s_batchVerts, ix, iy, 1.0f, ih, iTL, iTL, iBL, iBL);
-        AppendQuadTriList(s_batchVerts, ix + iw - 1.0f, iy, 1.0f, ih, iTR, iTR, iBR, iBR);
+        AppendClippedQuadTriList(s_batchVerts, ix, iy, iw, 1.0f, iTL, iTR, iTL, iTR, pClip);
+        AppendClippedQuadTriList(s_batchVerts, ix, iy + ih - 1.0f, iw, 1.0f, iBL, iBR, iBL, iBR, pClip);
+        AppendClippedQuadTriList(s_batchVerts, ix, iy, 1.0f, ih, iTL, iTL, iBL, iBL, pClip);
+        AppendClippedQuadTriList(s_batchVerts, ix + iw - 1.0f, iy, 1.0f, ih, iTR, iTR, iBR, iBR, pClip);
       }
 
       // Layer 3: 4 sharp pulsing corner fangs / L-brackets (48 verts)
@@ -345,17 +382,17 @@ void GradeVisuals::FlushBorders() {
         const D3DCOLOR fBL0 = WithAlpha(fBL, 0);
 
         // Top-Left L-fang
-        AppendQuadTriList(s_batchVerts, fx, fy, fangLen, fangT, fTL, fTL0, fTL, fTL0);
-        AppendQuadTriList(s_batchVerts, fx, fy, fangT, fangLen, fTL, fTL, fTL0, fTL0);
+        AppendClippedQuadTriList(s_batchVerts, fx, fy, fangLen, fangT, fTL, fTL0, fTL, fTL0, pClip);
+        AppendClippedQuadTriList(s_batchVerts, fx, fy, fangT, fangLen, fTL, fTL, fTL0, fTL0, pClip);
         // Top-Right L-fang
-        AppendQuadTriList(s_batchVerts, fx + fw - fangLen, fy, fangLen, fangT, fTR0, fTR, fTR0, fTR);
-        AppendQuadTriList(s_batchVerts, fx + fw - fangT, fy, fangT, fangLen, fTR, fTR, fTR0, fTR0);
+        AppendClippedQuadTriList(s_batchVerts, fx + fw - fangLen, fy, fangLen, fangT, fTR0, fTR, fTR0, fTR, pClip);
+        AppendClippedQuadTriList(s_batchVerts, fx + fw - fangT, fy, fangT, fangLen, fTR, fTR, fTR0, fTR0, pClip);
         // Bottom-Right L-fang
-        AppendQuadTriList(s_batchVerts, fx + fw - fangLen, fy + fh - fangT, fangLen, fangT, fBR0, fBR, fBR0, fBR);
-        AppendQuadTriList(s_batchVerts, fx + fw - fangT, fy + fh - fangLen, fangT, fangLen, fBR0, fBR0, fBR, fBR);
+        AppendClippedQuadTriList(s_batchVerts, fx + fw - fangLen, fy + fh - fangT, fangLen, fangT, fBR0, fBR, fBR0, fBR, pClip);
+        AppendClippedQuadTriList(s_batchVerts, fx + fw - fangT, fy + fh - fangLen, fangT, fangLen, fBR0, fBR0, fBR, fBR, pClip);
         // Bottom-Left L-fang
-        AppendQuadTriList(s_batchVerts, fx, fy + fh - fangT, fangLen, fangT, fBL, fBL0, fBL, fBL0);
-        AppendQuadTriList(s_batchVerts, fx, fy + fh - fangLen, fangT, fangLen, fBL0, fBL0, fBL, fBL);
+        AppendClippedQuadTriList(s_batchVerts, fx, fy + fh - fangT, fangLen, fangT, fBL, fBL0, fBL, fBL0, pClip);
+        AppendClippedQuadTriList(s_batchVerts, fx, fy + fh - fangLen, fangT, fangLen, fBL0, fBL0, fBL, fBL, pClip);
       }
     } else {
       const D3DCOLOR color = GetGradeColor(b.grade);
@@ -368,10 +405,10 @@ void GradeVisuals::FlushBorders() {
       const D3DCOLOR c0 = D3DCOLOR_ARGB(0, r, g, bl); // Transparent
 
       // Top, Bottom, Left, Right static 1px diagonal-alpha inset strips
-      AppendQuadTriList(s_batchVerts, fx, fy, fw, t, c1, c0, c1, c0);
-      AppendQuadTriList(s_batchVerts, fx, fy + fh - t, fw, t, c0, c1, c0, c1);
-      AppendQuadTriList(s_batchVerts, fx, fy, t, fh, c1, c1, c0, c0);
-      AppendQuadTriList(s_batchVerts, fx + fw - t, fy, t, fh, c0, c0, c1, c1);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy, fw, t, c1, c0, c1, c0, pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy + fh - t, fw, t, c0, c1, c0, c1, pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx, fy, t, fh, c1, c1, c0, c0, pClip);
+      AppendClippedQuadTriList(s_batchVerts, fx + fw - t, fy, t, fh, c0, c0, c1, c1, pClip);
     }
   }
 
@@ -381,6 +418,8 @@ void GradeVisuals::FlushBorders() {
     const float pw = 10.0f;
     const float ph = 12.0f;
 
+    const RECT *pClip = p.hasClip ? &p.clipRect : nullptr;
+
     const D3DCOLOR bodyCol = p.isUnlocking ? D3DCOLOR_ARGB(245, 255, 140, 0)
                                            : D3DCOLOR_ARGB(245, 255, 205, 10);
     const D3DCOLOR shackleCol = p.isUnlocking ? D3DCOLOR_ARGB(255, 255, 220, 160)
@@ -389,25 +428,25 @@ void GradeVisuals::FlushBorders() {
     const D3DCOLOR keyholeCol = D3DCOLOR_ARGB(255, 20, 20, 20);
 
     // 1. Drop shadow plate
-    AppendQuadTriList(s_batchVerts, px - 1.0f, py - 1.0f, pw + 2.0f, ph + 2.0f,
-                      shadowCol, shadowCol, shadowCol, shadowCol);
+    AppendClippedQuadTriList(s_batchVerts, px - 1.0f, py - 1.0f, pw + 2.0f, ph + 2.0f,
+                             shadowCol, shadowCol, shadowCol, shadowCol, pClip);
     // 2. Metallic Shackle
-    AppendQuadTriList(s_batchVerts, px + 2.0f, py + 1.0f, 2.0f, 4.0f,
-                      shackleCol, shackleCol, shackleCol, shackleCol);
-    AppendQuadTriList(s_batchVerts, px + pw - 4.0f, py + 1.0f, 2.0f, 4.0f,
-                      shackleCol, shackleCol, shackleCol, shackleCol);
-    AppendQuadTriList(s_batchVerts, px + 2.0f, py + 0.5f, pw - 4.0f, 1.5f,
-                      shackleCol, shackleCol, shackleCol, shackleCol);
-    AppendQuadTriList(s_batchVerts, px + 4.0f, py + 2.0f, pw - 8.0f, 2.0f,
-                      shadowCol, shadowCol, shadowCol, shadowCol);
+    AppendClippedQuadTriList(s_batchVerts, px + 2.0f, py + 1.0f, 2.0f, 4.0f,
+                             shackleCol, shackleCol, shackleCol, shackleCol, pClip);
+    AppendClippedQuadTriList(s_batchVerts, px + pw - 4.0f, py + 1.0f, 2.0f, 4.0f,
+                             shackleCol, shackleCol, shackleCol, shackleCol, pClip);
+    AppendClippedQuadTriList(s_batchVerts, px + 2.0f, py + 0.5f, pw - 4.0f, 1.5f,
+                             shackleCol, shackleCol, shackleCol, shackleCol, pClip);
+    AppendClippedQuadTriList(s_batchVerts, px + 4.0f, py + 2.0f, pw - 8.0f, 2.0f,
+                             shadowCol, shadowCol, shadowCol, shadowCol, pClip);
     // 3. Lock Body
-    AppendQuadTriList(s_batchVerts, px, py + 4.5f, pw, ph - 4.5f,
-                      bodyCol, bodyCol, bodyCol, bodyCol);
+    AppendClippedQuadTriList(s_batchVerts, px, py + 4.5f, pw, ph - 4.5f,
+                             bodyCol, bodyCol, bodyCol, bodyCol, pClip);
     // 4. Keyhole
-    AppendQuadTriList(s_batchVerts, px + 4.0f, py + 6.5f, 2.0f, 2.0f,
-                      keyholeCol, keyholeCol, keyholeCol, keyholeCol);
-    AppendQuadTriList(s_batchVerts, px + 4.5f, py + 8.0f, 1.0f, 2.0f,
-                      keyholeCol, keyholeCol, keyholeCol, keyholeCol);
+    AppendClippedQuadTriList(s_batchVerts, px + 4.0f, py + 6.5f, 2.0f, 2.0f,
+                             keyholeCol, keyholeCol, keyholeCol, keyholeCol, pClip);
+    AppendClippedQuadTriList(s_batchVerts, px + 4.5f, py + 8.0f, 1.0f, 2.0f,
+                             keyholeCol, keyholeCol, keyholeCol, keyholeCol, pClip);
   }
 
   m_queuedBorders.clear();
@@ -415,28 +454,44 @@ void GradeVisuals::FlushBorders() {
   if (s_batchVerts.empty())
     return;
 
-  DWORD oldAlpha = 0, oldSrc = 0, oldDest = 0, oldZ = 0, oldCull = 0;
-  DWORD oldLight = 0, oldFog = 0, oldStencil = 0, oldFVF = 0;
+  // Hardened mid-native-UI D3D9/D3D11 state save & restore so flushing inside
+  // CGUIScreen/CGUIContainer/CGUITooltip never leaks pipeline state.
+  DWORD oldAlpha = 0, oldSrc = 0, oldDest = 0, oldBlendOp = 0, oldSepAlpha = 0;
+  DWORD oldAlphaTest = 0, oldZ = 0, oldZWrite = 0, oldCull = 0;
+  DWORD oldLight = 0, oldFog = 0, oldStencil = 0, oldScissor = 0,
+        oldColorWrite = 0, oldFVF = 0;
   DWORD oldColorOp0 = 0, oldColorArg10 = 0, oldAlphaOp0 = 0, oldAlphaArg10 = 0,
-        oldColorOp1 = 0;
+        oldColorOp1 = 0, oldAlphaOp1 = 0;
   IDirect3DBaseTexture9 *oldTex = nullptr;
   IDirect3DPixelShader9 *oldPS = nullptr;
   IDirect3DVertexShader9 *oldVS = nullptr;
+  IDirect3DVertexDeclaration9 *oldDecl = nullptr;
+  IDirect3DVertexBuffer9 *oldVB = nullptr;
+  UINT oldVbOffset = 0, oldVbStride = 0;
 
   pDevice->GetRenderState(D3DRS_ALPHABLENDENABLE, &oldAlpha);
   pDevice->GetRenderState(D3DRS_SRCBLEND, &oldSrc);
   pDevice->GetRenderState(D3DRS_DESTBLEND, &oldDest);
+  pDevice->GetRenderState(D3DRS_BLENDOP, &oldBlendOp);
+  pDevice->GetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, &oldSepAlpha);
+  pDevice->GetRenderState(D3DRS_ALPHATESTENABLE, &oldAlphaTest);
   pDevice->GetRenderState(D3DRS_ZENABLE, &oldZ);
+  pDevice->GetRenderState(D3DRS_ZWRITEENABLE, &oldZWrite);
   pDevice->GetRenderState(D3DRS_CULLMODE, &oldCull);
   pDevice->GetRenderState(D3DRS_LIGHTING, &oldLight);
   pDevice->GetRenderState(D3DRS_FOGENABLE, &oldFog);
   pDevice->GetRenderState(D3DRS_STENCILENABLE, &oldStencil);
+  pDevice->GetRenderState(D3DRS_SCISSORTESTENABLE, &oldScissor);
+  pDevice->GetRenderState(D3DRS_COLORWRITEENABLE, &oldColorWrite);
   pDevice->GetTextureStageState(0, D3DTSS_COLOROP, &oldColorOp0);
   pDevice->GetTextureStageState(0, D3DTSS_COLORARG1, &oldColorArg10);
   pDevice->GetTextureStageState(0, D3DTSS_ALPHAOP, &oldAlphaOp0);
   pDevice->GetTextureStageState(0, D3DTSS_ALPHAARG1, &oldAlphaArg10);
   pDevice->GetTextureStageState(1, D3DTSS_COLOROP, &oldColorOp1);
+  pDevice->GetTextureStageState(1, D3DTSS_ALPHAOP, &oldAlphaOp1);
   pDevice->GetFVF(&oldFVF);
+  pDevice->GetVertexDeclaration(&oldDecl);
+  pDevice->GetStreamSource(0, &oldVB, &oldVbOffset, &oldVbStride);
   pDevice->GetTexture(0, &oldTex);
   pDevice->GetPixelShader(&oldPS);
   pDevice->GetVertexShader(&oldVS);
@@ -444,16 +499,23 @@ void GradeVisuals::FlushBorders() {
   pDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
   pDevice->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
   pDevice->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+  pDevice->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+  pDevice->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+  pDevice->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
   pDevice->SetRenderState(D3DRS_ZENABLE, FALSE);
+  pDevice->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
   pDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
   pDevice->SetRenderState(D3DRS_LIGHTING, FALSE);
   pDevice->SetRenderState(D3DRS_FOGENABLE, FALSE);
   pDevice->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+  pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+  pDevice->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0Fu);
   pDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
   pDevice->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
   pDevice->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
   pDevice->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
   pDevice->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+  pDevice->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
   pDevice->SetPixelShader(NULL);
   pDevice->SetVertexShader(NULL);
   pDevice->SetFVF(D3DFVF_CUSTOMVERTEX);
@@ -466,17 +528,31 @@ void GradeVisuals::FlushBorders() {
   pDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, oldAlpha);
   pDevice->SetRenderState(D3DRS_SRCBLEND, oldSrc);
   pDevice->SetRenderState(D3DRS_DESTBLEND, oldDest);
+  pDevice->SetRenderState(D3DRS_BLENDOP, oldBlendOp);
+  pDevice->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, oldSepAlpha);
+  pDevice->SetRenderState(D3DRS_ALPHATESTENABLE, oldAlphaTest);
   pDevice->SetRenderState(D3DRS_ZENABLE, oldZ);
+  pDevice->SetRenderState(D3DRS_ZWRITEENABLE, oldZWrite);
   pDevice->SetRenderState(D3DRS_CULLMODE, oldCull);
   pDevice->SetRenderState(D3DRS_LIGHTING, oldLight);
   pDevice->SetRenderState(D3DRS_FOGENABLE, oldFog);
   pDevice->SetRenderState(D3DRS_STENCILENABLE, oldStencil);
+  pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, oldScissor);
+  pDevice->SetRenderState(D3DRS_COLORWRITEENABLE, oldColorWrite);
   pDevice->SetTextureStageState(0, D3DTSS_COLOROP, oldColorOp0);
   pDevice->SetTextureStageState(0, D3DTSS_COLORARG1, oldColorArg10);
   pDevice->SetTextureStageState(0, D3DTSS_ALPHAOP, oldAlphaOp0);
   pDevice->SetTextureStageState(0, D3DTSS_ALPHAARG1, oldAlphaArg10);
   pDevice->SetTextureStageState(1, D3DTSS_COLOROP, oldColorOp1);
-  pDevice->SetFVF(oldFVF);
+  pDevice->SetTextureStageState(1, D3DTSS_ALPHAOP, oldAlphaOp1);
+  if (oldDecl) {
+    pDevice->SetVertexDeclaration(oldDecl);
+    oldDecl->Release();
+  } else {
+    pDevice->SetFVF(oldFVF);
+  }
+  pDevice->SetStreamSource(0, oldVB, oldVbOffset, oldVbStride);
+  if (oldVB) oldVB->Release();
   pDevice->SetTexture(0, oldTex);
   if (oldTex) oldTex->Release();
   pDevice->SetPixelShader(oldPS);

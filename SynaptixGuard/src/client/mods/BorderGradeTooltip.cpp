@@ -70,6 +70,11 @@ int g_TooltipFrameX1 = 0;
 int g_TooltipFrameY1 = 0;
 int g_TooltipFrameX2 = 0;
 int g_TooltipFrameY2 = 0;
+bool g_HasEquippedBadgeBounds = false;
+int g_EquippedBadgeX1 = 0;
+int g_EquippedBadgeY1 = 0;
+int g_EquippedBadgeX2 = 0;
+int g_EquippedBadgeY2 = 0;
 ULONGLONG g_TooltipRenderNowMs = 0;
 
 // Engine's per-window tooltip index (IDA byte_27C0CFC). The preparer sets this
@@ -194,36 +199,45 @@ bool __fastcall hkTooltipIsActive(void *pThis, void *edx, unsigned char index) {
   if (g_InTooltipScope) {
     if (active && index < 3) {
       if (g_ActiveRenderIndex != static_cast<int>(index)) {
+        // Flush previous tooltip window's icon borders strictly below the next tooltip window.
+        Mods::GradeVisuals::Get().FlushBorders();
         g_HasTooltipFrameBounds = false;
+        g_HasEquippedBadgeBounds = false;
       }
       g_ActiveRenderIndex = static_cast<int>(index);
     } else if (!active && index == g_ActiveRenderIndex) {
       g_ActiveRenderIndex = -1;
       g_HasTooltipFrameBounds = false;
+      g_HasEquippedBadgeBounds = false;
     }
   }
   return active;
 }
 
 int __fastcall hkTooltipRender(void *pThis, void *edx) {
-  if (!g_bEnableBorderGradeTooltip)
-    return oTooltipRender(pThis, edx);
+  // Flush dragged cursor item and any prior UI strictly below Tooltip 0.
+  Mods::GradeVisuals::Get().FlushBorders();
+  if (!g_bEnableBorderGradeTooltip) {
+    int result = oTooltipRender(pThis, edx);
+    Features::BorderGradeIcon::FlushTooltipBorders(true);
+    return result;
+  }
   // [Aether] Bugfix Tooltip Preview Race:
   // Initialize render index cleanly at scope entry and clear on exit.
   g_ActiveRenderIndex = 0;
   g_ActiveTooltipMgr = pThis;
   g_HasTooltipFrameBounds = false;
+  g_HasEquippedBadgeBounds = false;
   g_TooltipRenderNowMs = GetTickCount64();
   g_InTooltipScope = true;
   int result = oTooltipRender(pThis, edx);
   g_InTooltipScope = false;
   g_HasTooltipFrameBounds = false;
+  g_HasEquippedBadgeBounds = false;
   g_TooltipRenderNowMs = 0;
   g_ActiveTooltipMgr = nullptr;
   g_ActiveRenderIndex = -1;
-  // Tooltip render done: window grades finalized. Paint the recorded
-  // preview-icon borders, keyed to the same render index as the (correct) name
-  // color.
+  // Tooltip render done: flush the final tooltip's borders strictly below the mouse cursor.
   Features::BorderGradeIcon::FlushTooltipBorders(true);
   return result;
 }
@@ -280,12 +294,14 @@ void __cdecl hkTextOut(int x, int y, const char *text, int color, int size,
   oTextOut(x, y, text, color, size, alpha);
 }
 
-static float InferBorderEdgePhase(int x1, int y1, int x2, int y2) {
+static float InferBorderEdgePhaseForBounds(int x1, int y1, int x2, int y2,
+                                           bool hasBounds, int bx1, int by1,
+                                           int bx2, int by2) {
   const int w = x2 - x1;
   const int h = y2 - y1;
-  if (g_HasTooltipFrameBounds) {
-    const int midX = (g_TooltipFrameX1 + g_TooltipFrameX2) / 2;
-    const int midY = (g_TooltipFrameY1 + g_TooltipFrameY2) / 2;
+  if (hasBounds) {
+    const int midX = (bx1 + bx2) / 2;
+    const int midY = (by1 + by2) / 2;
     if (h <= 2 && w > 2) {
       return (y1 <= midY) ? 0.0f : Mods::GradeVisuals::kPi;
     }
@@ -297,18 +313,39 @@ static float InferBorderEdgePhase(int x1, int y1, int x2, int y2) {
   return 0.0f;
 }
 
+static float InferBorderEdgePhase(int x1, int y1, int x2, int y2) {
+  return InferBorderEdgePhaseForBounds(x1, y1, x2, y2, g_HasTooltipFrameBounds,
+                                       g_TooltipFrameX1, g_TooltipFrameY1,
+                                       g_TooltipFrameX2, g_TooltipFrameY2);
+}
+
 int __cdecl hkDrawRect(int x1, int y1, int x2, int y2, int color) {
   if (!g_bEnableBorderGradeTooltip)
     return oDrawRect(x1, y1, x2, y2, color);
   if (g_InTooltipScope && g_ActiveRenderIndex >= 0 && g_ActiveRenderIndex < 3) {
     const bool isTooltipBorder =
         (color == -595954259 || (color & 0x00FFFFFF) == 0x007A75AD);
-    if (!isTooltipBorder && (x2 - x1) > 4 && (y2 - y1) > 4) {
-      g_TooltipFrameX1 = x1;
-      g_TooltipFrameY1 = y1;
-      g_TooltipFrameX2 = x2;
-      g_TooltipFrameY2 = y2;
-      g_HasTooltipFrameBounds = true;
+    const bool isEquippedBadgeBorder =
+        (color == -5846288 || (color & 0x00FFFFFF) == 0x00A6CAD0);
+    if (!isTooltipBorder && !isEquippedBadgeBorder) {
+      const int rectW = x2 - x1;
+      const int rectH = y2 - y1;
+      // Capture main tooltip frame bounds ONLY ONCE per window so the small inline
+      // "Equipped" badge background never overwrites the main tooltip's shimmer bounds.
+      if (!g_HasTooltipFrameBounds && rectW > 40 && rectH > 28) {
+        g_TooltipFrameX1 = x1;
+        g_TooltipFrameY1 = y1;
+        g_TooltipFrameX2 = x2;
+        g_TooltipFrameY2 = y2;
+        g_HasTooltipFrameBounds = true;
+      } else if (g_ActiveRenderIndex >= 1 && rectH >= 14 && rectH <= 24 &&
+                 rectW > 20) {
+        g_EquippedBadgeX1 = x1;
+        g_EquippedBadgeY1 = y1;
+        g_EquippedBadgeX2 = x2;
+        g_EquippedBadgeY2 = y2;
+        g_HasEquippedBadgeBounds = true;
+      }
     }
     unsigned int activeColor = g_TooltipSlotColors[g_ActiveRenderIndex];
     if (activeColor != 0 && isTooltipBorder) {
@@ -346,6 +383,22 @@ int __cdecl hkDrawRect(int x1, int y1, int x2, int y2, int color) {
         }
         return res;
       }
+      return oDrawRect(x1, y1, x2, y2, static_cast<int>(activeColor));
+    }
+    if (activeColor != 0 && isEquippedBadgeBorder && g_ActiveRenderIndex >= 1) {
+      const unsigned char activeGrade =
+          g_TooltipSlotGrades[g_ActiveRenderIndex];
+      if (Mods::GradeVisuals::HasShimmerBorder(activeGrade)) {
+        const ULONGLONG nowMs =
+            g_TooltipRenderNowMs ? g_TooltipRenderNowMs : GetTickCount64();
+        const float edgePhase = InferBorderEdgePhaseForBounds(
+            x1, y1, x2, y2, g_HasEquippedBadgeBounds, g_EquippedBadgeX1,
+            g_EquippedBadgeY1, g_EquippedBadgeX2, g_EquippedBadgeY2);
+        activeColor = static_cast<unsigned int>(
+            Mods::GradeVisuals::EvaluateShimmerColor(activeGrade, nowMs,
+                                                     edgePhase));
+      }
+      // 1px crisp border on the compact 20px "Equipped" badge.
       return oDrawRect(x1, y1, x2, y2, static_cast<int>(activeColor));
     }
   }

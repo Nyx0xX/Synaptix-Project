@@ -33,6 +33,10 @@
     <Filter Include="ui\windows"><UniqueIdentifier>{55555555-6666-7777-8888-999999999901}</UniqueIdentifier></Filter>
     <Filter Include="mods\windows"><UniqueIdentifier>{11111111-2222-3333-4444-555555555501}</UniqueIdentifier></Filter>
     <Filter Include="addresses\windows"><UniqueIdentifier>{44444444-5555-6666-7777-888888888801}</UniqueIdentifier></Filter>
+    <Filter Include="shared"><UniqueIdentifier>{77777777-8888-9999-AAAA-BBBBBBBBBBB0}</UniqueIdentifier></Filter>
+    <Filter Include="shared\protocol"><UniqueIdentifier>{77777777-8888-9999-AAAA-BBBBBBBBBBB1}</UniqueIdentifier></Filter>
+    <Filter Include="shared\catalog"><UniqueIdentifier>{77777777-8888-9999-AAAA-BBBBBBBBBBB2}</UniqueIdentifier></Filter>
+    <Filter Include="shared\net"><UniqueIdentifier>{77777777-8888-9999-AAAA-BBBBBBBBBBB3}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="app\DllMain.cpp"><Filter>app</Filter></ClCompile>
@@ -303,5 +307,41 @@
     <ClInclude Include="ui\windows\CGUISystemWindows.h"><Filter>ui\windows</Filter></ClInclude>
     <ClInclude Include="mods\windows\CGUISystemWindows.h"><Filter>mods\windows</Filter></ClInclude>
     <ClInclude Include="addresses\windows\CGUISystemWindows.h"><Filter>addresses\windows</Filter></ClInclude>
+    <ClCompile Include="hooks\NpcButtonHook.cpp"><Filter>hooks</Filter></ClCompile>
+    <ClInclude Include="hooks\NpcButtonHook.h"><Filter>hooks</Filter></ClInclude>
+    <ClCompile Include="mods\AuctionHouse.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\AuctionHouse.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="mods\AutoReconnect.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\AutoReconnect.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="mods\BuffExtension.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\BuffExtension.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="mods\ItemCollection.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\ItemCollection.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="mods\NpcBuffer.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\NpcBuffer.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="mods\PartySizeExpansion.cpp"><Filter>mods</Filter></ClCompile>
+    <ClInclude Include="mods\PartySizeExpansion.h"><Filter>mods</Filter></ClInclude>
+    <ClCompile Include="ui\EtherAtlas.cpp"><Filter>ui</Filter></ClCompile>
+    <ClInclude Include="ui\EtherAtlas.h"><Filter>ui</Filter></ClInclude>
+    <ClCompile Include="ui\ItemCollectionWindow.cpp"><Filter>ui</Filter></ClCompile>
+    <ClInclude Include="ui\ItemCollectionWindow.h"><Filter>ui</Filter></ClInclude>
+    <ClCompile Include="ui\NativeIconProvider.cpp"><Filter>ui</Filter></ClCompile>
+    <ClInclude Include="ui\NativeIconProvider.h"><Filter>ui</Filter></ClInclude>
+    <ClCompile Include="ui\NpcBufferWindow.cpp"><Filter>ui</Filter></ClCompile>
+    <ClInclude Include="ui\NpcBufferWindow.h"><Filter>ui</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\AuctionHouseProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\AutoReconnectProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\BuffExtensionProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\ItemCollectionProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\NpcBufferProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClInclude Include="..\shared\protocol\PartySizeExpansionProtocol.h"><Filter>shared\protocol</Filter></ClInclude>
+    <ClCompile Include="..\shared\catalog\ItemCollectionCatalog.cpp"><Filter>shared\catalog</Filter></ClCompile>
+    <ClInclude Include="..\shared\catalog\ItemCollectionCatalog.h"><Filter>shared\catalog</Filter></ClInclude>
+    <ClCompile Include="..\shared\net\AutoReconnect.cpp"><Filter>shared\net</Filter></ClCompile>
+    <ClInclude Include="..\shared\net\AutoReconnect.h"><Filter>shared\net</Filter></ClInclude>
+    <ClCompile Include="..\shared\net\AutoReconnectTls.cpp"><Filter>shared\net</Filter></ClCompile>
+    <ClInclude Include="..\shared\net\AutoReconnectTls.h"><Filter>shared\net</Filter></ClInclude>
+    <ClCompile Include="..\shared\net\AutoReconnectBridge.cpp"><Filter>shared\net</Filter></ClCompile>
+    <ClInclude Include="..\shared\net\AutoReconnectBridge.h"><Filter>shared\net</Filter></ClInclude>
   </ItemGroup>
 </Project>

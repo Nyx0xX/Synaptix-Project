@@ -31,6 +31,23 @@ extern "C" {
 extern lua_State *L_Main;
 extern std::recursive_mutex g_LuaMutex;
 
+// Lightweight observer callbacks for coordinated server mods (e.g. AutoReconnect).
+// All pointers default to nullptr -> zero behaviour change when unused.
+namespace ZoneEngineObservers {
+using OnLoopFn = void (*)(void *pNetProc);
+using PostRecvDispatchFn = void (*)(void *pNetProc, uint16_t socketIndex,
+                                    uint16_t wireBytes);
+using PostLoadSendMsgFn = void (*)(void *pNetProc, uint32_t clientIndex,
+                                   uint8_t byType0, uint8_t byType1,
+                                   const uint8_t *payload, uint16_t nLen,
+                                   int32_t result);
+
+static std::atomic<OnLoopFn> g_PreOnLoop{nullptr};
+static std::atomic<OnLoopFn> g_PostOnLoop{nullptr};
+static std::atomic<PostRecvDispatchFn> g_PostRecvDispatch{nullptr};
+static std::atomic<PostLoadSendMsgFn> g_PostLoadSendMsg{nullptr};
+} // namespace ZoneEngineObservers
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -1253,6 +1270,10 @@ static void __fastcall Detour_CNetProcess_PopRecvMsg(void *pNetProc,
     }
 
     *reinterpret_cast<uint32_t *>(pSocket + OFF_Socket_LastRecvTime) = dwCurTime;
+    if (auto fn = ZoneEngineObservers::g_PostRecvDispatch.load(
+            std::memory_order_acquire)) {
+      fn(pNetProc, wSocketIndex, wTotalSize);
+    }
     if (++analysisCount > msgLimit) {
       return;
     }
@@ -1296,6 +1317,11 @@ static void __fastcall ZoneEngine_NetProcessOnLoop(
 
   auto *base = static_cast<uint8_t *>(pNetProc);
   *reinterpret_cast<uint32_t *>(base + OFF_CNetProcess_CurTime) = timeGetTime();
+
+  if (auto fn =
+          ZoneEngineObservers::g_PreOnLoop.load(std::memory_order_acquire)) {
+    fn(pNetProc);
+  }
 
   Native_NetSocketOnLoop(base + 8);
   Native_Receipt(pNetProc);
@@ -1344,6 +1370,11 @@ static void __fastcall ZoneEngine_NetProcessOnLoop(
   }
 
   Native_CompleteAsync(pNetProc);
+
+  if (auto fn =
+          ZoneEngineObservers::g_PostOnLoop.load(std::memory_order_acquire)) {
+    fn(pNetProc);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1609,6 +1640,12 @@ static int __fastcall Detour_LoadSendMsgRaw(void *pThis, uint32_t dwClientIndex,
   }
   if (pThis == g_ClientNetProcess && res > 0) {
     MarkSendDirty(dwClientIndex);
+  }
+  if (auto fn = ZoneEngineObservers::g_PostLoadSendMsg.load(
+          std::memory_order_acquire)) {
+    fn(pThis, dwClientIndex, pbyType ? pbyType[0] : 0u,
+       pbyType ? pbyType[1] : 0u, reinterpret_cast<const uint8_t *>(szMsg),
+       nLen, res);
   }
   return res;
 }
@@ -2976,12 +3013,77 @@ void ZoneEngine::Install(uintptr_t baseAddr) {
 }
 
 void ZoneEngine::Shutdown() {
+  ZoneEngineObservers::g_PreOnLoop.store(nullptr, std::memory_order_release);
+  ZoneEngineObservers::g_PostOnLoop.store(nullptr, std::memory_order_release);
+  ZoneEngineObservers::g_PostRecvDispatch.store(nullptr,
+                                                std::memory_order_release);
+  ZoneEngineObservers::g_PostLoadSendMsg.store(nullptr,
+                                               std::memory_order_release);
   g_ShuttingDown.store(true, std::memory_order_release);
   SynaptixCore::SetNetLoopOverride(nullptr);
   StopShardedSendWorkers();
   synaptix_engine_shutdown();
   timeEndPeriod(1);
 }
+
+namespace ZoneEngineObservers {
+
+void SetPreOnLoopObserver(OnLoopFn fn) {
+  g_PreOnLoop.store(fn, std::memory_order_release);
+}
+
+void SetPostOnLoopObserver(OnLoopFn fn) {
+  g_PostOnLoop.store(fn, std::memory_order_release);
+}
+
+void SetPostRecvDispatchObserver(PostRecvDispatchFn fn) {
+  g_PostRecvDispatch.store(fn, std::memory_order_release);
+}
+
+void SetPostLoadSendMsgObserver(PostLoadSendMsgFn fn) {
+  g_PostLoadSendMsg.store(fn, std::memory_order_release);
+}
+
+bool ReadSendRingPosition(void *pNetProc, uint16_t socketIndex,
+                          uint32_t &outMaxSize, uint32_t &outPushRot,
+                          uint32_t &outPushPnt) {
+  if (!pNetProc) {
+    return false;
+  }
+  auto *base = static_cast<uint8_t *>(pNetProc);
+  const uint16_t maxSock =
+      *reinterpret_cast<const uint16_t *>(base + OFF_CNetProcess_SocketMax);
+  if (socketIndex >= maxSock) {
+    return false;
+  }
+  auto *pSendArr =
+      *reinterpret_cast<uint8_t **>(base + OFF_CNetProcess_SendBufArr);
+  if (!pSendArr) {
+    return false;
+  }
+  uint8_t *pNB = pSendArr + static_cast<size_t>(socketIndex) * OFF_NB_Stride;
+  auto *csPush = reinterpret_cast<LPCRITICAL_SECTION>(pNB + OFF_NB_CsPush);
+  EnterCriticalSection(csPush);
+  outMaxSize = *reinterpret_cast<const uint32_t *>(pNB + OFF_NB_MaxSize);
+  outPushRot = *reinterpret_cast<const uint32_t *>(pNB + OFF_NB_PushRot);
+  outPushPnt = *reinterpret_cast<const uint32_t *>(pNB + OFF_NB_PushPnt);
+  LeaveCriticalSection(csPush);
+  return outMaxSize > 0;
+}
+
+bool ReadProcessUseCrypt(void *pNetProc, bool &outUseCrypt) {
+  if (!pNetProc) {
+    return false;
+  }
+  auto *base = static_cast<uint8_t *>(pNetProc);
+  void *pCryptor =
+      *reinterpret_cast<void **>(base + OFF_CNetProcess_CryptorPtr);
+  outUseCrypt =
+      (pCryptor != nullptr && *(base + OFF_CNetProcess_UseCrypt) != 0);
+  return true;
+}
+
+} // namespace ZoneEngineObservers
 
 void ZoneEngine::LogPeriodicStatsIfDue() {
   if (!g_Config.Enabled || g_Config.StatsIntervalSeconds <= 0) {

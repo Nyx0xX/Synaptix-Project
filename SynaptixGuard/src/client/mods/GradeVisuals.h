@@ -1,6 +1,7 @@
 #pragma once
 #include "core/Globals.h"
 #include <d3d9.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -171,6 +172,89 @@ public:
         return D3DCOLOR_ARGB(0xFF, r, g, b);
     }
 
+    static inline D3DCOLOR LerpColorArgb(D3DCOLOR c0, D3DCOLOR c1, float t) {
+        if (t <= 0.0f) return c0;
+        if (t >= 1.0f) return c1;
+        const float a0 = static_cast<float>((c0 >> 24) & 0xFFu);
+        const float r0 = static_cast<float>((c0 >> 16) & 0xFFu);
+        const float g0 = static_cast<float>((c0 >> 8) & 0xFFu);
+        const float b0 = static_cast<float>(c0 & 0xFFu);
+        const float a1 = static_cast<float>((c1 >> 24) & 0xFFu);
+        const float r1 = static_cast<float>((c1 >> 16) & 0xFFu);
+        const float g1 = static_cast<float>((c1 >> 8) & 0xFFu);
+        const float b1 = static_cast<float>(c1 & 0xFFu);
+        const BYTE a = static_cast<BYTE>(a0 + (a1 - a0) * t + 0.5f);
+        const BYTE r = static_cast<BYTE>(r0 + (r1 - r0) * t + 0.5f);
+        const BYTE g = static_cast<BYTE>(g0 + (g1 - g0) * t + 0.5f);
+        const BYTE b = static_cast<BYTE>(b0 + (b1 - b0) * t + 0.5f);
+        return D3DCOLOR_ARGB(a, r, g, b);
+    }
+
+    struct ClippedQuad {
+        float x, y, w, h;
+        D3DCOLOR cTL, cTR, cBL, cBR;
+    };
+
+    static inline bool ClipAxisAlignedQuad(
+        float x, float y, float w, float h,
+        D3DCOLOR cTL, D3DCOLOR cTR, D3DCOLOR cBL, D3DCOLOR cBR,
+        const RECT* pClipRect, ClippedQuad& out) {
+        if (w <= 0.0f || h <= 0.0f) {
+            return false;
+        }
+        if (!pClipRect) {
+            out = {x, y, w, h, cTL, cTR, cBL, cBR};
+            return true;
+        }
+        if (pClipRect->right <= pClipRect->left || pClipRect->bottom <= pClipRect->top) {
+            return false;
+        }
+
+        const float x0 = x;
+        const float y0 = y;
+        const float x1 = x + w;
+        const float y1 = y + h;
+
+        const float clipL = static_cast<float>(pClipRect->left);
+        const float clipT = static_cast<float>(pClipRect->top);
+        const float clipR = static_cast<float>(pClipRect->right);
+        const float clipB = static_cast<float>(pClipRect->bottom);
+
+        const float nx0 = (std::max)(x0, clipL);
+        const float ny0 = (std::max)(y0, clipT);
+        const float nx1 = (std::min)(x1, clipR);
+        const float ny1 = (std::min)(y1, clipB);
+
+        if (nx1 <= nx0 || ny1 <= ny0) {
+            return false;
+        }
+
+        if (nx0 == x0 && ny0 == y0 && nx1 == x1 && ny1 == y1) {
+            out = {x, y, w, h, cTL, cTR, cBL, cBR};
+            return true;
+        }
+
+        const float u0 = (nx0 - x0) / w;
+        const float u1 = (nx1 - x0) / w;
+        const float v0 = (ny0 - y0) / h;
+        const float v1 = (ny1 - y0) / h;
+
+        const D3DCOLOR topL = LerpColorArgb(cTL, cTR, u0);
+        const D3DCOLOR topR = LerpColorArgb(cTL, cTR, u1);
+        const D3DCOLOR botL = LerpColorArgb(cBL, cBR, u0);
+        const D3DCOLOR botR = LerpColorArgb(cBL, cBR, u1);
+
+        out.x = nx0;
+        out.y = ny0;
+        out.w = nx1 - nx0;
+        out.h = ny1 - ny0;
+        out.cTL = LerpColorArgb(topL, botL, v0);
+        out.cTR = LerpColorArgb(topR, botR, v0);
+        out.cBL = LerpColorArgb(topL, botL, v1);
+        out.cBR = LerpColorArgb(topR, botR, v1);
+        return true;
+    }
+
     // Draw a standalone gradient border (pCustomMgr = context manager)
     void DrawGradientBorder(void* pCustomMgr, int x, int y, int width, int height, D3DCOLOR color);
 
@@ -180,17 +264,22 @@ public:
     // Draw a gradient border around a UI item object
     void DrawBorder(void* pUIObject, int nGrade);
 
-    // Batched border + padlock overlay rendering (single DrawPrimitiveUP per frame)
+    // Batched border + padlock overlay rendering (flushed per UI layer boundary)
     struct QueuedBorder {
         int x, y, w, h;
         BYTE grade;
+        bool hasClip = false;
+        RECT clipRect{};
     };
     struct QueuedPadlock {
         int x, y, w, h;
         bool isUnlocking;
+        bool hasClip = false;
+        RECT clipRect{};
     };
-    void QueueBorder(int x, int y, int w, int h, BYTE byGrade);
-    void QueuePadlockBadge(int x, int y, int w, int h, bool isUnlocking);
+    void QueueBorder(int x, int y, int w, int h, BYTE byGrade, const RECT* pClipRect = nullptr);
+    void QueuePadlockBadge(int x, int y, int w, int h, bool isUnlocking, const RECT* pClipRect = nullptr);
+    bool HasQueuedOverlays() const { return !m_queuedBorders.empty() || !m_queuedPadlocks.empty(); }
     void FlushBorders();
 
     // Set & Get active grade for rendering

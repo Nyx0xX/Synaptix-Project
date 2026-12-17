@@ -8,6 +8,10 @@ namespace WarSimulationBots {
 /// Installs CMainThread::OnRun, CNetworkEX::OtherShapeRequest, and ProcessCheatCommand hooks.
 void Install();
 
+/// Installs ONLY the shared ProcessCheatCommand (0x20DB80) GM dispatcher hook
+/// so licensed GM-command mods operate even when WarSimulationBots is not entitled.
+void InstallGmDispatcher();
+
 /// Reads System_Mod_WarSimulationBots.Config from Lua and updates the C++ runtime policy.
 int Lua_ApplyWarSimulationBotsPolicy(lua_State* L);
 

@@ -1,9 +1,17 @@
 #include "mods/RightClickBuff.h"
+#include "mods/AuctionHouse.h"
+#include "mods/AutoReconnect.h"
+#include "mods/BuffExtension.h"
+#include "mods/ItemCollection.h"
 #include "mods/ItemLock.h"
+#include "mods/NpcBuffer.h"
+#include "mods/PartySizeExpansion.h"
 #include "addresses/RVA.h"
 #include "core/Core.h"
 #include "core/Globals.h"
+#include "core/LicenseManager.h"
 #include "MinHook.h"
+#include "protocol/ModNames.h"
 #include "protocol/Protocol.h"
 #include <cstdio>
 #include <cstring>
@@ -248,18 +256,126 @@ static void HandleCancelRequest(unsigned int n, _MSG_HEADER* pMsgHeader, const _
             }
         }
     }
+
+    // 5. Scan BuffExtension shadow slots (8..15) if active
+    if (Mods::BuffExtension::IsEnabled()) {
+        const uint8_t contOrder[2] = {
+            req->byContType,
+            static_cast<uint8_t>(1u - req->byContType)
+        };
+        for (uint8_t ct : contOrder) {
+            const int maxSlots = (ct == 1)
+                ? static_cast<int>(Mods::BuffExtension::GetMaxHelpSlots())
+                : static_cast<int>(Mods::BuffExtension::GetMaxDmgSlots());
+            const int shadowCount = (maxSlots > 8) ? (maxSlots - 8) : 0;
+            for (int shadowIdx = 0; shadowIdx < shadowCount; ++shadowIdx) {
+                Mods::BuffExtension::ShadowSlotView sv{};
+                if (!Mods::BuffExtension::GetShadowSlot(reinterpret_cast<void*>(pPlayer), ct, shadowIdx, sv)) {
+                    continue;
+                }
+                const uint8_t  sEffectCode  = sv.effectCode;
+                const uint16_t sEffectIndex = sv.effectIndex;
+                const uint16_t packed       = static_cast<uint16_t>(sEffectIndex | (static_cast<uint16_t>(sEffectCode) << 12));
+
+                uint32_t parsedCode  = 0;
+                uint16_t parsedLow16 = 0;
+                if (fnGetRecord && sEffectCode < 4) {
+                    void* pTbl = reinterpret_cast<void*>(baseExe + RVA::EffectRecordTables + static_cast<uintptr_t>(sEffectCode) * RVA::RecordDataStride);
+                    _BASE_FLD* pFld = fnGetRecord(pTbl, static_cast<int>(sEffectIndex));
+                    if (pFld && !IsBadReadPtr(pFld, sizeof(_BASE_FLD))) {
+                        char recordCode[sizeof(pFld->m_strCode) + 1] = {};
+                        memcpy(recordCode, pFld->m_strCode, sizeof(pFld->m_strCode));
+                        parsedCode  = static_cast<uint32_t>(strtoul(recordCode, nullptr, 16));
+                        parsedLow16 = static_cast<uint16_t>(parsedCode);
+                    }
+                }
+
+                bool isMatch = false;
+                if (dwRaw != 0 && parsedCode != 0 && parsedCode == dwRaw) {
+                    isMatch = true;
+                } else if (parsedLow16 != 0 && parsedLow16 == req->wEffectCode) {
+                    isMatch = true;
+                } else if (parsedCode != 0 && (parsedCode & 0xFFFu) == reqIndex && (reqEff == 0xFu || reqEff == ((parsedCode >> 12) & 0xFu))) {
+                    isMatch = true;
+                } else if (packed == req->wEffectCode) {
+                    isMatch = true;
+                } else if (sEffectIndex == reqIndex && (reqEff == 0xFu || reqEff == sEffectCode)) {
+                    isMatch = true;
+                }
+
+                if (isMatch) {
+                    if (IsCancellable(ct, packed, sEffectCode, sEffectIndex)) {
+                        Mods::BuffExtension::RemoveShadow(reinterpret_cast<void*>(pPlayer), ct, shadowIdx);
+                    }
+                    return;
+                }
+            }
+        }
+    }
 }
 
 static char __fastcall Detour_ClientLineAnalysis(void *pThis, unsigned int n, _MSG_HEADER *pMsgHeader, void *pMsg) {
-    if (pMsgHeader && pMsgHeader->m_byType[0] == 17 && pMsgHeader->m_byType[1] == 110) {
-        if (pMsg) {
-            HandleCancelRequest(n, pMsgHeader, (_effect_cancel_request_zocl*)pMsg);
-        }
-        return 1;
-    }
+    if (pMsgHeader) {
+        const uint8_t t0 = pMsgHeader->m_byType[0];
+        const uint8_t t1 = pMsgHeader->m_byType[1];
 
-    if (pMsgHeader && Mods::ItemLock::OnClientPacket(n, pMsgHeader, pMsg)) {
-        return 1;
+        // Non-consuming traffic observer for AutoReconnect session tracking
+        Mods::AutoReconnect::ObserveClientLinePacket(n, t0, t1);
+
+        if (t0 == 17 && t1 == 110) {
+            if (pMsg && Synaptix::LicenseManager::IsModAllowed(ModNames::RightClickBuff)) {
+                HandleCancelRequest(n, pMsgHeader, (_effect_cancel_request_zocl*)pMsg);
+            }
+            return 1;
+        }
+
+        if (Mods::ItemLock::OnClientPacket(n, pMsgHeader, pMsg)) {
+            return 1;
+        }
+
+        if (t0 == 17 && t1 == 115) {
+            if (Synaptix::LicenseManager::IsModAllowed(ModNames::NpcBuffer) &&
+                Mods::NpcBuffer::OnClientPacket(n, pMsgHeader, pMsg)) {
+                return 1;
+            }
+            return 1;
+        }
+
+        if (t0 == 85 && t1 == 18) {
+            if (Synaptix::LicenseManager::IsModAllowed(ModNames::ItemCollection)) {
+                Mods::ItemCollection::OnClientPacketRaw(n, pMsgHeader, pMsg);
+            }
+            return 1;
+        }
+        if (t0 == 3 && (t1 == 1 || t1 == 3 || t1 == 5)) {
+            if (Synaptix::LicenseManager::IsModAllowed(ModNames::ItemCollection)) {
+                Mods::ItemCollection::OnClientPacketRaw(n, pMsgHeader, pMsg);
+            }
+        }
+
+        if (t0 == 30 || (t0 == 85 && (t1 == 19 || t1 == 20))) {
+            const uint32_t bodyLen = (pMsgHeader->m_wSize >= 4)
+                ? static_cast<uint32_t>(pMsgHeader->m_wSize - 4)
+                : 0u;
+            const uintptr_t baseExe = SynaptixCore::GetExeBase();
+            void* pPlr = (baseExe && n < 2532u)
+                ? reinterpret_cast<void*>(baseExe + RVA::g_Player + static_cast<uintptr_t>(n) * 0xC6E0u)
+                : nullptr;
+            if (t0 == 30 || (t0 == 85 && t1 == 19)) {
+                if (Synaptix::LicenseManager::IsModAllowed(ModNames::AuctionHouse) &&
+                    Mods::AuctionHouse::OnClientPacket(pPlr, t0, t1, reinterpret_cast<const uint8_t*>(pMsg), bodyLen)) {
+                    return 1;
+                }
+                if (t0 == 85 && t1 == 19) {
+                    return 1;
+                }
+            } else if (t0 == 85 && t1 == 20) {
+                if (Synaptix::LicenseManager::IsModAllowed(ModNames::PartySizeExpansion)) {
+                    Mods::PartySizeExpansion::OnClientPacket(pPlr, t0, t1, reinterpret_cast<const uint8_t*>(pMsg), bodyLen);
+                }
+                return 1;
+            }
+        }
     }
 
     return OriginalClientLineAnalysis(pThis, n, pMsgHeader, pMsg);

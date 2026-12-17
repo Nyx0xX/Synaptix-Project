@@ -1,11 +1,15 @@
 #include "lua/LuaManager.h"
 #include "lua/UIConfig.h"
 #include "protocol/UIConfigProtocol.h"
-#include "mods/ContEffect.h"
 #include "mods/UpgradeRateAndProtection.h"
 #include "mods/RightClickBuff.h"
 #include "mods/ItemLock.h"
 #include "mods/WarSimulationBots.h"
+#include "mods/BuffExtension.h"
+#include "mods/NpcBuffer.h"
+#include "mods/ItemCollection.h"
+#include "mods/AuctionHouse.h"
+#include "mods/AutoReconnect.h"
 #include "core/Core.h"
 #include "core/Globals.h"
 #include "core/LicenseManager.h"
@@ -224,6 +228,12 @@ void LuaManager::Init() {
   lua_register(L, "apply_item_lock_policy", Mods::ItemLock::Lua_ApplyItemLockPolicy);
   lua_register(L, "apply_war_simulation_bots_policy", Mods::WarSimulationBots::Lua_ApplyWarSimulationBotsPolicy);
   lua_register(L, "synaptix_bot_command", Mods::WarSimulationBots::Lua_BotCommand);
+  lua_register(L, "apply_buff_extension_policy", Mods::BuffExtension::Lua_ApplyBuffExtensionPolicy);
+  lua_register(L, "apply_npc_buffer_policy", Mods::NpcBuffer::Lua_ApplyNpcBufferPolicy);
+  lua_register(L, "npc_buffer_command", Mods::NpcBuffer::Lua_NpcBufferCommand);
+  lua_register(L, "apply_item_collection_policy", Mods::ItemCollection::Lua_ApplyItemCollectionPolicy);
+  lua_register(L, "apply_auction_house_policy", Mods::AuctionHouse::Lua_ApplyAuctionHousePolicy);
+  lua_register(L, "apply_auto_reconnect_policy", Mods::AutoReconnect::Lua_ApplyAutoReconnectPolicy);
 }
 
 void LuaManager::Shutdown() {

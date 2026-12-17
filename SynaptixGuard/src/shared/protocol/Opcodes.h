@@ -37,11 +37,29 @@ enum class Opcode : uint16_t {
     CameraConfigRequest  = 1000,
     CameraConfigReply    = 1001,
 
-    MaxStackConfigRequest = 1100,
-    UIConfigRequest      = 1200,
-    UIConfigReply        = 1201,
+    MaxStackConfigRequest        = 1100,
+    UIConfigRequest              = 1200,
+    UIConfigReply                = 1201,
 
-    MaxStackConfigReply   = 1101
+    MaxStackConfigReply          = 1101,
+
+    ItemCollectionCatalogRequest = 1300,
+    ItemCollectionCatalogReply   = 1301,
+
+    NpcBufferConfigRequest       = 1400,
+    NpcBufferConfigReply         = 1401,
+
+    AuctionHouseConfigRequest    = 1500,
+    AuctionHouseConfigReply      = 1501,
+
+    PartySizeConfigRequest       = 1600,
+    PartySizeConfigReply         = 1601,
+
+    BuffExtensionConfigRequest   = 1700,
+    BuffExtensionConfigReply     = 1701,
+
+    AutoReconnectConfigRequest   = 1800,
+    AutoReconnectConfigReply     = 1801
 };
 
 // Compatibility aliases for legacy SynOpcode names

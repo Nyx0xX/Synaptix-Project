@@ -6,6 +6,10 @@
 #include "mods/MountSystem.h"
 #include "mods/UpgradeRateAndProtection.h"
 #include "CodecTests.h"
+#include "BuffExtensionTests.h"
+#include "ItemCollectionTests.h"
+#include "AuctionHouseTests.h"
+#include "PartySizeExpansionTests.h"
 #include "protocol/ModNames.h"
 #include "protocol/MountItem455.h"
 #include "lua/UIConfig.h"
@@ -17,6 +21,34 @@ lua_State* L_Main=nullptr;
 std::recursive_mutex g_LuaMutex;
 bool SynaptixCore::IsDebugMode(){return false;}
 namespace SynaptixMaxStackSize { uint8_t GetMaxStack(){return 255;} }
+namespace Mods {
+namespace BuffExtension {
+bool IsEnabled() { return true; }
+uint8_t GetMaxHelpSlots() { return 16; }
+uint8_t GetMaxDmgSlots() { return 16; }
+} // namespace BuffExtension
+namespace ItemCollection {
+std::vector<char> HandleTcpCatalogRequest(const uint8_t*, size_t, bool entitled) {
+  if (!entitled) return {};
+  return {1, 0, 0, 0};
+}
+} // namespace ItemCollection
+namespace AuctionHouse {
+std::vector<char> BuildSyncConfigPayload() {
+  return std::vector<char>(sizeof(AuctionHouseProtocol::ConfigPayload), 0);
+}
+} // namespace AuctionHouse
+namespace PartySizeExpansion {
+PartySizeExpansionProtocol::ControlConfigReply BuildControlConfigReply() {
+  PartySizeExpansionProtocol::ControlConfigReply r{};
+  r.enabled = 1;
+  r.maxPartyMembers = 12;
+  r.requireClientCap = 1;
+  r.flags = PartySizeExpansionProtocol::FlagModEnabled;
+  return r;
+}
+} // namespace PartySizeExpansion
+} // namespace Mods
 int main(int argc,char**argv) {
  try {
     {
@@ -562,6 +594,15 @@ int main(int argc,char**argv) {
           Check(sendGeneralReq(sock, 900, 901).size() == 5, "Wildcard allows 900 DiscordRPC");
           Check(sendGeneralReq(sock, 1000, 1001).size() == sizeof(float), "Wildcard allows 1000 CameraConfig");
           Check(sendGeneralReq(sock, 1100, 1101).size() == 1, "Wildcard allows 1100 MaxStackConfig");
+          Check(sendGeneralReq(sock, 1300, 1301).size() == 4, "Wildcard allows 1300 ItemCollectionCatalog");
+          Check(sendGeneralReq(sock, 1400, 1401).empty(), "1400 NpcBufferConfig replies framing-compliant empty");
+          Check(sendGeneralReq(sock, 1500, 1501).size() == sizeof(AuctionHouseProtocol::ConfigPayload),
+                "Wildcard allows 1500 AuctionHouseConfig");
+          Check(sendGeneralReq(sock, 1600, 1601).size() == sizeof(PartySizeExpansionProtocol::ControlConfigReply),
+                "Wildcard allows 1600 PartySizeConfig");
+          Check(sendGeneralReq(sock, 1700, 1701).size() == sizeof(BuffExtensionProtocol::ConfigReply),
+                "Wildcard allows 1700 BuffExtensionConfig");
+          Check(sendGeneralReq(sock, 1800, 1801).empty(), "1800 AutoReconnectConfig replies framing-compliant empty");
           const auto uiBody = requestUIConfig();
           UIConfigProtocol::LobbyText decodedUi;
           Check(UIConfigProtocol::Decode(uiBody.data(), uiBody.size(), decodedUi),
@@ -603,6 +644,15 @@ int main(int argc,char**argv) {
       Check(ClampNativeUpgradeGrade(static_cast<char>(18)) == 10, "ClampNativeUpgradeGrade(18) -> 10");
       Check(ClampNativeUpgradeGrade(static_cast<char>(127)) == 10, "ClampNativeUpgradeGrade(127) -> 10");
       std::cout << "PASS Server UpgradeRateAndProtection Grade 0..11 table & native OOB clamp\n";
+    }
+    {
+      // 8. Wave 1-2 Server Mod Unit Suites (BuffExtension, ItemCollection, AuctionHouse, PartySizeExpansion)
+      RunBuffExtensionTests();
+      const std::string repoRoot = (argc > 2 && argv[2] && argv[2][0] != '\0') ? argv[2] : ".";
+      ItemCollectionTests::RunItemCollectionSharedTests(repoRoot, Check);
+      std::cout << "PASS Server ItemCollection: shared catalog/protocol/upgrade/36-effect tests\n";
+      Check(AuctionHouseTests::RunAuctionHouseTests() == 0, "AuctionHouse unit tests");
+      RunPartySizeExpansionTests();
     }
     return 0;
  }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}

@@ -161,13 +161,10 @@ public:
   static int Lua_SetFontOverride(lua_State *L);
   static int Lua_AddNativeGMCommand(lua_State *L);
   static int Lua_ExecuteNative(lua_State *L);
-  static int Lua_ContEffectAsyncLoad(lua_State *L);
-  static int Lua_ContEffectAsyncSave(lua_State *L);
   static void DiscoverNationContext();
 
-  // Cached Hot-Path Rates & Async ContEffect Tick Drain
+  // Cached Hot-Path Rates
   static void RefreshCachedRates();
-  static void ProcessAsyncContEffects();
 
   // Universal Bridge (Native -> Synaptix -> Lua)
   static __int64 __fastcall NativeGMCommandBridge(void *pPlayer);

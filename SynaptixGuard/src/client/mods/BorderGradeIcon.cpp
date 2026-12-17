@@ -411,21 +411,23 @@ static void OnIconBlit(void* widget, const RECT* pClippedRect, bool isClipped) {
     // [Aether] Bugfix ControlPlane Shadowing / Dynamic Toggle:
     // Gate rendering on live ::g_bEnableBorderGradeIcon so runtime ModConfig updates take effect immediately.
     if (!g_bEnableBorderGradeIcon || !widget) return;
+    if (SafeRead::IsBad(widget, 20)) return;
 
-    int x = 0, y = 0, w = 0, h = 0;
-    if (!isClipped || !pClippedRect) {
-        // Unclipped: +4, +8 = x, y; +12, +16 = WIDTH, HEIGHT
-        x = *(int*)((BYTE*)widget + 4);
-        y = *(int*)((BYTE*)widget + 8);
-        w = *(int*)((BYTE*)widget + 12);
-        h = *(int*)((BYTE*)widget + 16);
-    } else {
-        // Clipped: final rect in screen coordinates
-        x = pClippedRect->left;
-        y = pClippedRect->top;
-        w = pClippedRect->right - pClippedRect->left;
-        h = pClippedRect->bottom - pClippedRect->top;
+    const RECT* clipRect = nullptr;
+    if (isClipped && pClippedRect) {
+        if (pClippedRect->right <= pClippedRect->left ||
+            pClippedRect->bottom <= pClippedRect->top) {
+            return;
+        }
+        clipRect = pClippedRect;
     }
+
+    // Always read full widget bounds (+4, +8 = x, y; +12, +16 = WIDTH, HEIGHT)
+    // so GradeVisuals performs true CPU quad clipping against clipRect without fake cut edges.
+    const int x = *(int*)((BYTE*)widget + 4);
+    const int y = *(int*)((BYTE*)widget + 8);
+    const int w = *(int*)((BYTE*)widget + 12);
+    const int h = *(int*)((BYTE*)widget + 16);
 
     // Filter slot ukuran valid (mengizinkan icon mini 16x16 seperti Buff/Debuff & Potion Buff)
     if (w <= 1 || h <= 1) return;
@@ -433,8 +435,7 @@ static void OnIconBlit(void* widget, const RECT* pClippedRect, bool isClipped) {
     BYTE g = 0;
     if (!ResolveGrade(widget, g)) return;
 
-    // Queue into single batched EndScene draw call (1 DrawPrimitiveUP per frame for all borders + padlocks).
-    Mods::GradeVisuals::Get().QueueBorder(x, y, w, h, g);
+    Mods::GradeVisuals::Get().QueueBorder(x, y, w, h, g, clipRect);
 }
 
 // ── Public Interface ──────────────────────────────────────────────────────
@@ -454,6 +455,7 @@ void Init() {
     Hooks::UI::DestroySlot::Subscribe(OnClear);
     Hooks::UI::MapChange::Subscribe(OnMapChange);
     Hooks::UI::IconBlit::Subscribe(OnIconBlit);
+    Hooks::UI::LayerFlush::Subscribe([]() { Mods::GradeVisuals::Get().FlushBorders(); });
 
     // Core::Log("[BorderGradeIcon] Initialized 4.55-style universal grade border system.\n");
 }
@@ -463,7 +465,9 @@ void RecordTooltipSlot(void* pSlot, int windowIndex) {
 }
 
 void FlushTooltipBorders(bool paint) {
-    // Retained as no-op stub for BorderGradeTooltip compatibility
+    if (paint) {
+        Mods::GradeVisuals::Get().FlushBorders();
+    }
 }
 
 } // namespace BorderGradeIcon

@@ -1,9 +1,12 @@
 #include "hooks/Hooks.h"
 #include "MinHook.h"
+#include "mods/AuctionHouse.h"
 #include "mods/AutoLoot.h"
-#include "mods/ContEffect.h"
+#include "mods/BuffExtension.h"
+#include "mods/ItemCollection.h"
 #include "mods/ItemLock.h"
 #include "mods/MountSystem.h"
+#include "mods/PartySizeExpansion.h"
 #include "protocol/MountSystemProtocol.h"
 #include "addresses/RVA.h"
 #include "lua/Animus.h"
@@ -352,7 +355,13 @@ void __fastcall Detour_CalcExp(void *pPlayer, void *pMonster, int nDam,
   }
 
   SynaptixContext::ScopedRate ctx(rate);
-  OriginalCalcExp(pPlayer, pMonster, nDam, kPartyExpNotify);
+  if (Mods::PartySizeExpansion::IsInstalled() &&
+      Mods::PartySizeExpansion::IsEnabled()) {
+    Mods::PartySizeExpansion::CalcExp12(pPlayer, pMonster, nDam, kPartyExpNotify,
+                                        OriginalCalcExp);
+  } else {
+    OriginalCalcExp(pPlayer, pMonster, nDam, kPartyExpNotify);
+  }
 }
 
 // 5. AlterExp (Verified 4.15 AoP via IDA)
@@ -1736,14 +1745,17 @@ static void __fastcall Detour_MountPlayerLoop(void* player) {
 
 static void __fastcall Detour_MountBaseDownload(void* player) {
   OriginalMountBaseDownload(player);
+  size_t slot = 0;
+  const bool hasSlot = TryGetMountSlot(player, slot);
   if (PlayerMountData *pData = FindMountData(player)) {
     SendMountState(player, *pData);
-  } else {
-    size_t slot = 0;
-    if (TryGetMountSlot(player, slot)) {
-      SendMountState(player, PlayerMountData{});
-    }
+  } else if (hasSlot) {
+    SendMountState(player, PlayerMountData{});
   }
+  if (hasSlot) {
+    Mods::ItemCollection::OnPlayerEnterWorld(static_cast<unsigned int>(slot), 0u);
+  }
+  Mods::AuctionHouse::OnPlayerEnterWorld(player);
 }
 
 static bool MountUIDInNativeStorage(void* player, const char* item) {
@@ -1773,6 +1785,7 @@ static char __fastcall Detour_MountPlayerLoad(void* player, void* user, bool fir
   bool validSlot = TryGetMountSlot(player, slot);
   if (validSlot) {
     g_MountTable.ClearSlot(slot); // A player array entry can belong to a new character.
+    Mods::PartySizeExpansion::OnPlayerEnterWorld(static_cast<uint16_t>(slot));
   }
   char result = OriginalMountPlayerLoad(player, user, first);
   if (!result) return result;
@@ -2201,6 +2214,10 @@ void __fastcall Detour_SendMsg_LinkBoardDownloadResult(void *pPlayer) {
 void __fastcall Detour_NetClose(void *pPlayer, bool bMoveOutLobby) {
   if (pPlayer) {
     Mods::ItemLock::OnPlayerNetClose(pPlayer);
+    Mods::BuffExtension::OnPlayerNetClose(pPlayer);
+    Mods::ItemCollection::OnPlayerNetClose(pPlayer);
+    Mods::AuctionHouse::OnPlayerLeaveWorld(pPlayer);
+    Mods::PartySizeExpansion::OnPlayerNetClose(pPlayer);
     uintptr_t B = (uintptr_t)GetModuleHandle(NULL);
     PlayerMountData *pData = FindMountData(pPlayer);
     if (pData && pData->hasMount) {
@@ -2228,246 +2245,6 @@ void __fastcall Detour_ExitUpdateDataToWorld(void *pPlayer) {
   OriginalExitUpdateDataToWorld(pPlayer);
 }
 
-namespace {
-struct ContEffectLoadResult {
-  uint32_t serial = 0;
-  uint16_t clientIndex = 0;
-  bool hasRow = false;
-  uint32_t hcf[5]{};
-  uint32_t dcf[5]{};
-};
-
-Synaptix::BoundedMpscQueue<ContEffectLoadResult, 2048> g_ContEffectResults;
-
-bool CheckContEffectOdbcDiag(SQLHSTMT stmt) {
-  SQLCHAR state[8]{};
-  SQLCHAR msg[512]{};
-  SQLINTEGER native = 0;
-  SQLSMALLINT msgLen = 0;
-  bool connLost = false;
-  for (SQLSMALLINT i = 1;; ++i) {
-    SQLRETURN r = SQLGetDiagRecA(SQL_HANDLE_STMT, stmt, i, state, &native,
-                                 msg, sizeof(msg), &msgLen);
-    if (r == SQL_NO_DATA || !SQL_SUCCEEDED(r))
-      break;
-    if ((strcmp(reinterpret_cast<const char *>(state), "01000") == 0 &&
-         native == 0) ||
-        strcmp(reinterpret_cast<const char *>(state), "01003") == 0) {
-      continue;
-    }
-    if (strncmp(reinterpret_cast<const char *>(state), "08", 2) == 0) {
-      connLost = true;
-    }
-    char buf[640];
-    sprintf_s(buf, "[ContEffect::AsyncDB] SQLSTATE=%s native=%ld: %s",
-              reinterpret_cast<const char *>(state), (long)native,
-              reinterpret_cast<const char *>(msg));
-    SynaptixLog(buf);
-  }
-  return connLost;
-}
-} // namespace
-
-int SynaptixHooks::Lua_ContEffectAsyncLoad(lua_State *L) {
-  SynaptixPlayer *p = SynaptixPlayer::Check(L, 1);
-  if (!p || !p->m_pPlayer) {
-    lua_pushboolean(L, false);
-    return 1;
-  }
-
-  size_t slot = 0;
-  if (!TryGetMountSlot(p->m_pPlayer, slot)) {
-    lua_pushboolean(L, false);
-    return 1;
-  }
-
-  uint32_t serial = 0;
-  memcpy(&serial, reinterpret_cast<const char *>(p->m_pPlayer) + 0x14,
-         sizeof(serial));
-  if (serial == 0 || serial == 0xFFFFFFFF) {
-    lua_pushboolean(L, false);
-    return 1;
-  }
-
-  uint16_t clientIndex = static_cast<uint16_t>(slot);
-  bool queued = SynaptixCore::SubmitAsyncDbTask(
-      [serial, clientIndex](void *rawHdbc) {
-        ContEffectLoadResult res{};
-        res.serial = serial;
-        res.clientIndex = clientIndex;
-        if (!rawHdbc) {
-          g_ContEffectResults.TryPush(res);
-          return;
-        }
-        SQLHDBC hdbc = static_cast<SQLHDBC>(rawHdbc);
-        SQLHSTMT stmt = SQL_NULL_HSTMT;
-        if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, hdbc, &stmt))) {
-          g_ContEffectResults.TryPush(res);
-          return;
-        }
-        SQLSetStmtAttr(stmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)5, 0);
-
-        char sql[256];
-        sprintf_s(sql,
-                  "SELECT HCF8,HCF9,HCF10,HCF11,HCF12,DCF8,DCF9,DCF10,DCF11,"
-                  "DCF12 FROM dbo.tbl_Synaptix_DB_ModContEffect WITH (NOLOCK) "
-                  "WHERE Serial=%d",
-                  static_cast<int32_t>(serial));
-        SQLRETURN ret = SQLExecDirectA(
-            stmt, reinterpret_cast<SQLCHAR *>(sql), SQL_NTS);
-        bool resetConn = false;
-        if (!SQL_SUCCEEDED(ret) && ret != SQL_NO_DATA) {
-          resetConn = CheckContEffectOdbcDiag(stmt);
-        } else if (SQL_SUCCEEDED(ret) && SQL_SUCCEEDED(SQLFetch(stmt))) {
-          res.hasRow = true;
-          for (int i = 0; i < 5; ++i) {
-            SQLLEN ind = 0;
-            uint32_t val = 0;
-            if (SQL_SUCCEEDED(SQLGetData(stmt, (SQLUSMALLINT)(1 + i),
-                                         SQL_C_ULONG, &val, sizeof(val),
-                                         &ind)) &&
-                ind != SQL_NULL_DATA) {
-              res.hcf[i] = val;
-            }
-          }
-          for (int i = 0; i < 5; ++i) {
-            SQLLEN ind = 0;
-            uint32_t val = 0;
-            if (SQL_SUCCEEDED(SQLGetData(stmt, (SQLUSMALLINT)(6 + i),
-                                         SQL_C_ULONG, &val, sizeof(val),
-                                         &ind)) &&
-                ind != SQL_NULL_DATA) {
-              res.dcf[i] = val;
-            }
-          }
-        }
-        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
-        if (resetConn) {
-          SynaptixCore::ResetAsyncDbConnection();
-        }
-        g_ContEffectResults.TryPush(res);
-      });
-
-  lua_pushboolean(L, queued);
-  return 1;
-}
-
-int SynaptixHooks::Lua_ContEffectAsyncSave(lua_State *L) {
-  uint32_t serial = static_cast<uint32_t>(luaL_checkinteger(L, 1));
-  if (serial == 0 || serial == 0xFFFFFFFF) {
-    lua_pushboolean(L, false);
-    return 1;
-  }
-
-  uint32_t hcf[5]{};
-  uint32_t dcf[5]{};
-  for (int i = 0; i < 5; ++i) {
-    hcf[i] = static_cast<uint32_t>(luaL_optinteger(L, 2 + i, 0));
-    dcf[i] = static_cast<uint32_t>(luaL_optinteger(L, 7 + i, 0));
-  }
-
-  bool queued = SynaptixCore::SubmitAsyncDbTask(
-      [serial, hcf, dcf](void *rawHdbc) {
-        if (!rawHdbc) {
-          SynaptixLog("[ContEffect::AsyncDB] Save skipped: DB disconnected.");
-          return;
-        }
-        SQLHDBC hdbc = static_cast<SQLHDBC>(rawHdbc);
-        SQLHSTMT stmt = SQL_NULL_HSTMT;
-        if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, hdbc, &stmt))) {
-          return;
-        }
-        SQLSetStmtAttr(stmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)5, 0);
-
-        int32_t sSerial = static_cast<int32_t>(serial);
-        std::ostringstream sql;
-        sql << "IF EXISTS (SELECT 1 FROM dbo.tbl_Synaptix_DB_ModContEffect WHERE Serial="
-            << sSerial << ") "
-            << "UPDATE dbo.tbl_Synaptix_DB_ModContEffect SET "
-            << "HCF8=" << hcf[0] << ",HCF9=" << hcf[1] << ",HCF10=" << hcf[2]
-            << ",HCF11=" << hcf[3] << ",HCF12=" << hcf[4]
-            << ",DCF8=" << dcf[0] << ",DCF9=" << dcf[1] << ",DCF10=" << dcf[2]
-            << ",DCF11=" << dcf[3] << ",DCF12=" << dcf[4]
-            << ",UpdateDate=GETDATE() WHERE Serial=" << sSerial
-            << " ELSE INSERT INTO dbo.tbl_Synaptix_DB_ModContEffect "
-               "(Serial,HCF8,HCF9,HCF10,HCF11,HCF12,DCF8,DCF9,DCF10,DCF11,DCF12) "
-               "VALUES ("
-            << sSerial << "," << hcf[0] << "," << hcf[1] << "," << hcf[2] << ","
-            << hcf[3] << "," << hcf[4] << "," << dcf[0] << "," << dcf[1] << ","
-            << dcf[2] << "," << dcf[3] << "," << dcf[4] << ")";
-
-        std::string queryStr = sql.str();
-        SQLRETURN ret = SQLExecDirectA(
-            stmt, reinterpret_cast<SQLCHAR *>(const_cast<char *>(queryStr.c_str())),
-            SQL_NTS);
-        bool resetConn = false;
-        if (!SQL_SUCCEEDED(ret) && ret != SQL_NO_DATA) {
-          resetConn = CheckContEffectOdbcDiag(stmt);
-        }
-        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
-        if (resetConn) {
-          SynaptixCore::ResetAsyncDbConnection();
-        }
-      });
-
-  lua_pushboolean(L, queued);
-  return 1;
-}
-
-void SynaptixHooks::ProcessAsyncContEffects() {
-  if (g_ContEffectResults.Empty())
-    return;
-
-  std::vector<ContEffectLoadResult> results;
-  results.reserve(32);
-  g_ContEffectResults.Drain(results, 64);
-  if (results.empty() || !L_Main)
-    return;
-
-  uintptr_t base = SynaptixCore::GetExeBase();
-  if (!base)
-    return;
-
-  std::lock_guard<std::recursive_mutex> lock(g_LuaMutex);
-  if (!L_Main)
-    return;
-
-  for (const auto &res : results) {
-    if (!res.hasRow || res.clientIndex >= 2532)
-      continue;
-    void *pPlayer = reinterpret_cast<void *>(
-        base + RVA::g_Player +
-        static_cast<uintptr_t>(res.clientIndex) * kMountPlayerStride);
-    if (*reinterpret_cast<const uint8_t *>(reinterpret_cast<const char *>(pPlayer) + 0x750) == 0)
-      continue;
-    uint32_t liveSerial = 0;
-    memcpy(&liveSerial, reinterpret_cast<const char *>(pPlayer) + 0x14,
-           sizeof(liveSerial));
-    if (liveSerial != res.serial)
-      continue;
-
-    int top = lua_gettop(L_Main);
-    lua_getglobal(L_Main, "Synaptix_ContEffect_ApplyLoaded");
-    if (lua_isfunction(L_Main, -1)) {
-      SynaptixPlayer *pLua = static_cast<SynaptixPlayer *>(
-          lua_newuserdata(L_Main, sizeof(SynaptixPlayer)));
-      pLua->m_pPlayer = static_cast<CPlayer *>(pPlayer);
-      luaL_getmetatable(L_Main, SynaptixPlayer::className);
-      lua_setmetatable(L_Main, -2);
-      for (int i = 0; i < 5; ++i)
-        lua_pushinteger(L_Main, static_cast<lua_Integer>(res.hcf[i]));
-      for (int i = 0; i < 5; ++i)
-        lua_pushinteger(L_Main, static_cast<lua_Integer>(res.dcf[i]));
-      if (lua_pcall(L_Main, 11, 0, 0) != 0) {
-        const char *err = lua_tostring(L_Main, -1);
-        printf("[Lua Error] Synaptix_ContEffect_ApplyLoaded: %s\n",
-               err ? err : "unknown");
-      }
-    }
-    lua_settop(L_Main, top);
-  }
-}
-
 void SynaptixHooks::Register(lua_State *L) {
   if (!L)
     return;
@@ -2482,13 +2259,9 @@ void SynaptixHooks::Register(lua_State *L) {
       {"SetFontOverride", SynaptixHooks::Lua_SetFontOverride},
       {"AddNativeGMCommand", SynaptixHooks::Lua_AddNativeGMCommand},
       {"ExecuteNative", SynaptixHooks::Lua_ExecuteNative},
-      {"ContEffectAsyncLoad", SynaptixHooks::Lua_ContEffectAsyncLoad},
-      {"ContEffectAsyncSave", SynaptixHooks::Lua_ContEffectAsyncSave},
       {NULL, NULL}};
   luaL_register(L, NULL, hooks_funcs);
   lua_pop(L, 1);
-
-  // Synaptix::SynaptixContEffect::Register(L);
 }
 
 void SynaptixHooks::Install() {

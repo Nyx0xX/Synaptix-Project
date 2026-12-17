@@ -18,6 +18,19 @@ void DrawPartyGauge(ImDrawList* d, const Gauge& gauge, ImU32 color, bool frame) 
                 color,color,low,low);
     if (width >= 3) d->AddLine({r.x+1,r.y+1},{r.x+width,r.y+1},Ether::Frost100(0.35f));
 }
+
+void DrawMemberCardBackdrop(ImDrawList* d, const Rect& r) {
+    if (r.w <= 8 || r.h <= 8) return;
+    d->AddRectFilled({r.x,r.y},{r.x+r.w,r.y+r.h},Ether::Ink800(0.78f),2);
+    d->AddRectFilled({r.x+1,r.y+1},{r.x+r.w-1,r.y+16},Ether::Ink600(0.40f),2);
+    d->AddLine({r.x+1,r.y+2},{r.x+1,r.y+r.h-2},Ether::Gold(0.65f));
+}
+
+void DrawMemberCardFrame(ImDrawList* d, const Rect& r) {
+    if (r.w > 8 && r.h > 8) {
+        d->AddRect({r.x+0.5f,r.y+0.5f},{r.x+r.w-0.5f,r.y+r.h-0.5f},Ether::Frost600(0.48f),2);
+    }
+}
 }
 
 void DrawBackdrop(ImDrawList* d, const Params& p) {
@@ -32,16 +45,22 @@ void DrawBackdrop(ImDrawList* d, const Params& p) {
     }
     auto standard = c;
     standard.drawWindowShell = false;
-    standard.boardCount = p.memberStart;
-    DrawStandardBackdrop(d, standard);
-    for (int i = 0; i < p.memberCount; ++i) {
-        const auto& r = p.chrome.boards[p.memberStart+i];
-        if (r.w <= 8 || r.h <= 8) continue;
-        d->AddRectFilled({r.x,r.y},{r.x+r.w,r.y+r.h},Ether::Ink800(0.78f),2);
-        d->AddRectFilled({r.x+1,r.y+1},{r.x+r.w-1,r.y+16},Ether::Ink600(0.40f),2);
-        d->AddLine({r.x+1,r.y+2},{r.x+1,r.y+r.h-2},Ether::Gold(0.65f));
+    if (p.memberBoardCount <= 0) {
+        standard.boardCount = p.memberStart;
     }
-    for (int i = 0; i < p.extraGaugeCount; ++i) {
+    DrawStandardBackdrop(d, standard);
+    if (p.memberBoardCount > 0) {
+        const int count = p.memberBoardCount < kMaxMembers ? p.memberBoardCount : kMaxMembers;
+        for (int i = 0; i < count; ++i) {
+            DrawMemberCardBackdrop(d, p.memberBoards[i]);
+        }
+    } else {
+        for (int i = 0; i < p.memberCount && (p.memberStart + i) < 16; ++i) {
+            DrawMemberCardBackdrop(d, p.chrome.boards[p.memberStart + i]);
+        }
+    }
+    const int gaugeCount = p.extraGaugeCount < kMaxExtraGauges ? p.extraGaugeCount : kMaxExtraGauges;
+    for (int i = 0; i < gaugeCount; ++i) {
         DrawPartyGauge(d, p.extraGauges[i], p.extraGaugeColors[i], false);
     }
 }
@@ -55,14 +74,22 @@ void DrawFrame(ImDrawList* d, const Params& p, ImFont* font) {
     }
     auto standard = c;
     standard.drawWindowShell = false;
-    standard.boardCount = p.memberStart;
-    DrawStandardFrame(d, standard, font);
-    for (int i = 0; i < p.memberCount; ++i) {
-        const auto& r = p.chrome.boards[p.memberStart+i];
-        if (r.w > 8 && r.h > 8)
-            d->AddRect({r.x+0.5f,r.y+0.5f},{r.x+r.w-0.5f,r.y+r.h-0.5f},Ether::Frost600(0.48f),2);
+    if (p.memberBoardCount <= 0) {
+        standard.boardCount = p.memberStart;
     }
-    for (int i = 0; i < p.extraGaugeCount; ++i) {
+    DrawStandardFrame(d, standard, font);
+    if (p.memberBoardCount > 0) {
+        const int count = p.memberBoardCount < kMaxMembers ? p.memberBoardCount : kMaxMembers;
+        for (int i = 0; i < count; ++i) {
+            DrawMemberCardFrame(d, p.memberBoards[i]);
+        }
+    } else {
+        for (int i = 0; i < p.memberCount && (p.memberStart + i) < 16; ++i) {
+            DrawMemberCardFrame(d, p.chrome.boards[p.memberStart + i]);
+        }
+    }
+    const int gaugeCount = p.extraGaugeCount < kMaxExtraGauges ? p.extraGaugeCount : kMaxExtraGauges;
+    for (int i = 0; i < gaugeCount; ++i) {
         DrawPartyGauge(d, p.extraGauges[i], p.extraGaugeColors[i], true);
     }
 }

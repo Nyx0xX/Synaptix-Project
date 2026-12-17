@@ -6,6 +6,6 @@
 <PropertyGroup Label="Configuration"><ConfigurationType>Application</ConfigurationType><PlatformToolset>v143</PlatformToolset></PropertyGroup>
 <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
 <ItemDefinitionGroup><ClCompile><LanguageStandard>stdcpp17</LanguageStandard><WarningLevel>Level3</WarningLevel><ExceptionHandling>Sync</ExceptionHandling><DebugInformationFormat>None</DebugInformationFormat><ObjectFileName>$(IntDir)%(Filename).obj</ObjectFileName><DisableSpecificWarnings>4996;4005</DisableSpecificWarnings><AdditionalIncludeDirectories>$(MSBuildProjectDirectory);$(RepoRoot)src\server;$(RepoRoot)src\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile><Link><GenerateDebugInformation>false</GenerateDebugInformation><LinkIncremental>false</LinkIncremental><AdditionalDependencies>ws2_32.lib;user32.lib;lua51.lib;%(AdditionalDependencies)</AdditionalDependencies></Link></ItemDefinitionGroup>
-<ItemGroup><ClCompile Include="ServerTests.cpp" /><ClCompile Include="..\..\src\server\lua\UIConfig.cpp" /></ItemGroup>
+<ItemGroup><ClCompile Include="ServerTests.cpp" /><ClCompile Include="..\..\src\server\lua\UIConfig.cpp" /><ClCompile Include="..\..\src\shared\catalog\ItemCollectionCatalog.cpp" /></ItemGroup>
 <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

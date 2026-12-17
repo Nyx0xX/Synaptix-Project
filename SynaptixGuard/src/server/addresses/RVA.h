@@ -375,6 +375,36 @@ constexpr uintptr_t pc_AllUserMsgInform = 0x18A940; // CMainThread::pc_AllUserMs
 constexpr uintptr_t g_MapOper           = 0xE09EB0; // CMapOperation g_MapOper
 constexpr uintptr_t MapOper_GetMapIdx   = 0x1381E0; // CMapOperation::GetMap(CMapData*)
 constexpr uintptr_t MapData_IsMapIn     = 0x128960; // CMapData::IsMapIn(float* fPos)
+
+// ---------------------------------------------------------
+// BuffExtension RVAs (Verified x64 ZoneServer 4.15)
+// ---------------------------------------------------------
+constexpr uintptr_t RemoveAllContinousEffectGroup = 0x11B4F0; // CCharacter::RemoveAllContinousEffectGroup
+constexpr uintptr_t SFCont_Add                    = 0x2AE10;  // CPlayer::SFCont_Add
+constexpr uintptr_t SFCont_Del                    = 0x2B0B0;  // CPlayer::SFCont_Del
+constexpr uintptr_t SetEff_Plus_All               = 0x4EA30;  // _effect_parameter::SetEff_Plus (float)
+constexpr uintptr_t SetEff_Rate_All               = 0x4EA00;  // _effect_parameter::SetEff_Rate (float)
+constexpr uintptr_t SendMsg_DelEffect             = 0xA44B0;  // CPlayer::SendMsg_DelEffect [17,11]
+constexpr uintptr_t UserDB_Update_SFContInsert    = 0xD0DF0;  // CUserDB::Update_SFContInsert
+constexpr uintptr_t UserDB_Update_SFContDelete    = 0xD0E90;  // CUserDB::Update_SFContDelete
+constexpr uintptr_t UserDB_Update_SFContUpdate    = 0xD0F20;  // CUserDB::Update_SFContUpdate
+constexpr uintptr_t Character_Destroy             = 0x119700; // CCharacter::Destroy
+constexpr uintptr_t Character_UpdateSFCont        = 0x11B800; // CCharacter::UpdateSFCont
+
+// ---------------------------------------------------------
+// NpcBuffer RVAs (Verified x64 ZoneServer 4.15)
+// ---------------------------------------------------------
+constexpr uintptr_t g_StoreList                   = 0x3A95AA38; // CItemStore* g_StoreList
+constexpr uintptr_t g_StoreListNum                = 0x3A95AA30; // int g_StoreListNum
+constexpr uintptr_t Player_AlterDalant            = 0x35B20;    // CPlayer::AlterDalant
+constexpr uintptr_t Player_AlterGold              = 0x35BE0;    // CPlayer::AlterGold
+constexpr uintptr_t Player_SendMsg_AlterMoney     = 0x99BA0;    // CPlayer::SendMsg_AlterMoneyInform
+
+// ---------------------------------------------------------
+// AutoReconnect RVAs (Verified x64 ZoneServer 4.15)
+// ---------------------------------------------------------
+constexpr uintptr_t MainThread_pc_NewPosStart     = 0x18B2A0; // CMainThread::pc_NewPosStart
+constexpr uintptr_t MainThread_pc_MoveoutUser     = 0x18B5D0; // CMainThread::pc_MoveoutUser
 } // namespace RVA
 
 // Byte/Size Constants

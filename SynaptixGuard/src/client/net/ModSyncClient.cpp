@@ -6,8 +6,10 @@
 #include <mutex>
 #include "Protocol.h"
 #include "ModNames.h"
+#include "protocol/ItemCollectionProtocol.h"
 #include "mods/ClientStrings.h"
 #include "mods/GradeVisuals.h"
+#include "mods/ItemCollection.h"
 #include "core/ModRegistry.h"
 #include <cstring>
 #include <windows.h>
@@ -73,12 +75,23 @@ bool SendCommand(int type, long long /*value*/, std::vector<char>* dataInOut) {
   switch (static_cast<Opcode>(type)) {
     case Opcode::CreditsRequest: case Opcode::StringsRequest: case Opcode::MapCountRequest:
     case Opcode::AnimusRankRequest: case Opcode::ClientConfigRequest: case Opcode::HideLootNameRequest:
-    case Opcode::DiscordRpcRequest: case Opcode::CameraConfigRequest: case Opcode::MaxStackConfigRequest: break;
+    case Opcode::DiscordRpcRequest: case Opcode::CameraConfigRequest: case Opcode::MaxStackConfigRequest:
+    case Opcode::ItemCollectionCatalogRequest: case Opcode::AuctionHouseConfigRequest:
+    case Opcode::PartySizeConfigRequest: case Opcode::BuffExtensionConfigRequest: break;
     default: return false;
   }
+  const bool sendRequestBody =
+      (type == static_cast<int>(Opcode::ItemCollectionCatalogRequest)) &&
+      dataInOut != nullptr && !dataInOut->empty() && dataInOut->size() <= 64u;
+  if (sendRequestBody) {
+    head.length = static_cast<uint32_t>(dataInOut->size());
+  }
   SynPacketHeader response{};
-  bool ok = SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&head), sizeof(head), true, deadline) &&
-    SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&response), sizeof(response), false, deadline);
+  bool ok = SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&head), sizeof(head), true, deadline);
+  if (ok && sendRequestBody) {
+    ok = SocketIO::Transfer(g_AuthSocket, dataInOut->data(), dataInOut->size(), true, deadline);
+  }
+  ok = ok && SocketIO::Transfer(g_AuthSocket, reinterpret_cast<char*>(&response), sizeof(response), false, deadline);
   ok = ok && response.magic == SYN_PACKET_MAGIC && response.opcode == type + 1 && response.length <= 1024u * 1024u;
   std::vector<char> body;
   if (ok) {
@@ -140,6 +153,17 @@ bool Start() {
         }
       }
     }
+    // BuffExtension: Fetch extended buff slot limits FIRST (TCP 1700/1701) so the
+    // single-byte CSFCont capacity patch at 0x004472D6 lands before CMyCharacter exists.
+    auto *pBuffExt = ModRegistry::Get().FindByName(ModNames::BuffExtension);
+    if (pBuffExt && pBuffExt->IsEnabled()) {
+      std::vector<char> buffExtBuffer;
+      if (SendCommand(static_cast<int>(Opcode::BuffExtensionConfigRequest), 0, &buffExtBuffer) &&
+          !buffExtBuffer.empty()) {
+        pBuffExt->OnPacket(static_cast<uint16_t>(Opcode::BuffExtensionConfigReply),
+                           buffExtBuffer.data(), static_cast<int>(buffExtBuffer.size()));
+      }
+    }
     std::vector<char> stringBuffer;
     if (SendCommand(static_cast<int>(Opcode::StringsRequest), 0, &stringBuffer))
       if (!stringBuffer.empty())
@@ -192,6 +216,44 @@ bool Start() {
       if (SendCommand(static_cast<int>(Opcode::MaxStackConfigRequest), 0, &stackBuffer) && !stackBuffer.empty())
         pMaxStack->OnPacket(static_cast<uint16_t>(Opcode::MaxStackConfigReply), stackBuffer.data(),
                             (int)stackBuffer.size());
+    }
+
+    // AuctionHouse: Request currency/tax/portable config from server (TCP 1500/1501)
+    auto *pAuctionHouse = ModRegistry::Get().FindByName(ModNames::AuctionHouse);
+    if (pAuctionHouse && pAuctionHouse->IsEnabled()) {
+      std::vector<char> ahBuffer;
+      if (SendCommand(static_cast<int>(Opcode::AuctionHouseConfigRequest), 0, &ahBuffer) &&
+          !ahBuffer.empty()) {
+        pAuctionHouse->OnPacket(static_cast<uint16_t>(Opcode::AuctionHouseConfigReply),
+                                ahBuffer.data(), static_cast<int>(ahBuffer.size()));
+      }
+    }
+
+    // PartySizeExpansion: Request max party size config from server (TCP 1600/1601)
+    auto *pPartySize = ModRegistry::Get().FindByName(ModNames::PartySizeExpansion);
+    if (pPartySize && pPartySize->IsEnabled()) {
+      std::vector<char> partyBuf;
+      if (SendCommand(static_cast<int>(Opcode::PartySizeConfigRequest), 0, &partyBuf) &&
+          !partyBuf.empty()) {
+        pPartySize->OnPacket(static_cast<uint16_t>(Opcode::PartySizeConfigReply),
+                             partyBuf.data(), static_cast<int>(partyBuf.size()));
+      }
+    }
+
+    // ItemCollection: Request read-only catalog sync from server (TCP 1300/1301, 8B TcpCatalogRequest)
+    auto *pItemCollection = ModRegistry::Get().FindByName(ModNames::ItemCollection);
+    if (pItemCollection && pItemCollection->IsEnabled()) {
+      ItemCollectionProtocol::TcpCatalogRequest req{};
+      req.version = 1u;
+      req.flags = 0u;
+      req.clientCrc32 = Mods::ModItemCollection::Get().GetCatalogCrc32();
+      std::vector<char> icBuffer(sizeof(req));
+      memcpy(icBuffer.data(), &req, sizeof(req));
+      if (SendCommand(static_cast<int>(Opcode::ItemCollectionCatalogRequest), 0, &icBuffer) &&
+          !icBuffer.empty()) {
+        Mods::ModItemCollection::Get().OnCatalogPayload(icBuffer.data(),
+                                                        static_cast<int>(icBuffer.size()));
+      }
     }
 
     char host[128]; int port;
