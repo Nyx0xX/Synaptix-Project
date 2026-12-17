@@ -2,11 +2,40 @@
 owner: synaptix-master
 status: verified
 last_verified_commit: af4ae26
-last_verified_date: 2026-12-16
+last_verified_date: 2026-12-17
 source_paths: []
 ---
 
 # Skill Changelog
+
+## `2026-12-17` — Merge `.Aether - UI Dev` HolyBook 100% Static Completion Delta (4/4 HolyBooks Complete, `625af67`)
+
+- Independently verified `UI Reference/tools/verify_ui_holybook.py` (`PASS`, `38/38` required files, `994` links `0` broken, `356` classes, `1,037` vtables, `318/318` `.spr`, `17` states, `30` Visual Ref dirs / `38/38` SHA-256, `0` failures) and merged verified `SKILL DELTA` into `domains/aether-holybook/vault-map.md`, `domains/synaptix-guard/client/mods-hooks/hooks-and-nativefix.md`, updated `CTR-017`, and opened `CTR-018` (D3D11/Reset `postProcess*` & `data.Textures = nullptr` defects + `UI.h`/`Window.h` address traps).
+- Protected Track 5 findings (`27` omitted windows in `IDA_267_CGUI_MAP.md`, `en-ph` `Tahoma` font, `CGUISkillForceQueue`, `CItemUpgradeBoard`, `common/dungeon.spr`) held for owner approval / Track 5 routing without modifying `.agents/skills/synaptix-client-rebuild/`.
+
+## `2026-12-17` — Merge `.Aether - Engine` HolyBook 100% Static Completion Delta (`625af67`)
+
+- Independently verified `Engine Reference/tools/verify_holybook.py` (`12/12 PASS`, `44` top-level `.md`, `1,128` links) and `verify_reference.py` (`898/898 PASS`), and merged verified `SKILL DELTA` into `domains/aether-holybook/vault-map.md`, `domains/synaptix-guard/client/mods-hooks/hooks-and-nativefix.md` (`LIBCMT 8.0` heap boundary), and opened `CTR-016` (5 critical live `SynaptixGuard` hazards: `D3DCREATE_MULTITHREADED` vs single-threaded D3D11 bridge, `WindowWatchdog` shutdown race, `0x0044FEE0` 8-bit ABI bug in `MountSystem.cpp`, 3 hook/vtable collisions) and `CTR-017` (5 confirmed cross-HolyBook contradictions `XBOOK-01,02,10,11,12`).
+
+## `2026-12-17` — Merge `.Aether - Assets` HolyBook 100% Static Completion Delta (`625af67`)
+
+- Verified `Assets Reference/tools/verify_holybook.py --no-write-report` (`PASS`, `21` `.md`, `804` links, `15/15` pure-stdlib tools, `17/17` handoff self-tests, `0` errors) and merged verified `SKILL DELTA` into `domains/aether-holybook/vault-map.md` (fixed `Vesper Regalia` as universal 3-race custom mount `012`/`0x00C`), `domains/studio/sprite-codec.md` (native 4.15 `.SPR` `< 16` sections & 5 `D3DFORMAT` limits), `contracts/studio-datatables/edf-415-455-parity.md` (mixed 4.55/4.15 `DataTable/` state, `MountItem455Bridge.cpp:428` `m_nFixPart = 200`, `item-1-40.png` unmapped in `compile_game_catalog.py`), updated `CTR-005`, and opened `CTR-015` (`Particle.ini` `3071/3072` cap, Manta-only `ResolveMantaMaterial`, `hkPlaySound` arg1 mismatch, 4 `VesperRegaliaAtelier` `plume.dds` headers).
+
+## `2026-12-17` — Merge `.Aether - World & Map` HolyBook 100% Static Completion Delta (`625af67`)
+
+- Verified `verify_holybook.py` (`PASS`, `53` files, `41` direct `.md`, `0` errors/warnings, `15/15` `RT-01..15` runbook gates) and merged `SD-01`..`SD-06` into `domains/aether-holybook/vault-map.md`, `domains/studio/{parser-schemas,sprite-codec}.md`, `contracts/studio-datatables/edf-415-455-parity.md`, and opened `CTR-013` (Studio `Map.edf` `blob32` regression + `ru-ru/NDMap.edf` desync) & `CTR-014` (Guard `WarSimulationBots.cpp:53`, `RecreateWindowChrome.cpp:614-617`, `RadarBakeRenderer.py:109`).
+- Protected Track 5 deltas (`SD-07`, `SD-08`) and sibling HolyBook deltas (`SD-09`) logged for owner-approved routing without modifying `.agents/skills/synaptix-client-rebuild/`.
+
+## `2026-12-17` — Reorganize `.aether/` HolyBook Vault & Onboard 4 Aether Chats (`a7ee9fa`)
+
+- Cleaned `.aether/` per owner-approved plan (`aether_cleanup_plan.md`): deleted 3 stale June-2026 root files & 8 legacy non-`Specs/` folders, moved 14 completed specs to `Specs/_archive/Done/` and 6 researched specs to `Specs/Backlog/`, consolidated 7 empty stubs into `Specs/Backlog/IDEAS.md`, added `.aether/README.md`, and preserved 100% of all `4.95 GB` across the 4 HolyBook folders (`Engine`, `World & Map`, `Assets`, `UI`) & Track 5 protocol refs.
+- Registered the 4 `.Aether [HolyBook]` chats under Synaptix Master in `governance/ownership-matrix.md` and updated `governance/source-of-truth.md`.
+- Added thin progressive-disclosure sub-domain bridge `domains/aether-holybook/{INDEX,vault-map,handoff-and-workflow}.md` (no redundant top-level skill) plus scoped glob rule `.agents/rules/synaptix-aether.md` (`globs: ".aether/**"`).
+
+## `2026-12-17` — Merge Track 4 (`SynaptixStudio` 4K/3D Workbench) & Track 6 (`SynaptixLicenseManager` Obsidian-Gold Craft) Deltas (`a7ee9fa`)
+
+- Updated `domains/studio/workspace-crates.md` with `multisampling: 4`, `emblems.rs` (HiDPI hairlines, procedural Hex Seal & spinning Ether Crest), and `stage_3d.rs` (`egui_glow` 3D Lit Preview Stage + software mesh fallback).
+- Updated `domains/licensing/overview-and-stack.md` with `13` IPC commands (incl. `setup_git_repository`), `PerMonitorV2` + `requireAdministrator` manifest (`src-tauri/app.manifest`), `BrandEmblem.svelte`, and `toast.svelte.ts`.
 
 ## `2026-12-16` — Add Modular UI Craft Standard & Versioned Theme Registry (`f55aed9`)
 

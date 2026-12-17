@@ -6,7 +6,7 @@
 |---|---|---|
 | [language-and-style.md](./language-and-style.md) | Checking owner-facing vs. engineering artifact language and tone rules | ~30 lines |
 | [git-and-identity.md](./git-and-identity.md) | Committing, pushing, checking submodules, Git LFS, or `.gitattributes` | ~38 lines |
-| [ownership-matrix.md](./ownership-matrix.md) | Checking write-ownership boundaries across the 5 dev tracks and Master | ~26 lines |
+| [ownership-matrix.md](./ownership-matrix.md) | Checking write-ownership boundaries across Tracks 1–6, the 4 Aether Specialist chats, and Master | ~42 lines |
 | [gitignore-and-secrets.md](./gitignore-and-secrets.md) | Checking what is tracked vs. local-only or handling secret blocklists | ~48 lines |
 | [source-of-truth.md](./source-of-truth.md) | Resolving conflicting claims across code, skills, IDA, and `.aether/` | ~36 lines |
 | [release-and-deploy-guardrails.md](./release-and-deploy-guardrails.md) | Deploying to `RFO_AoP_415/`, handling `DataTable/*`, or touching live servers | ~38 lines |

@@ -2,7 +2,7 @@
 owner: studio
 status: verified
 last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_date: 2026-12-17
 source_paths:
   - SynaptixStudio/crates/synaptix-parser/schemas
   - SynaptixStudio/crates/synaptix-parser/build.rs
@@ -27,7 +27,8 @@ source_paths:
 
 ## Parser Safety Invariants & Remaining Donor Paths
 
-- `NDMap` cap `MAX_NDMAP_ENTRIES = 65_536` (`nested.rs`); `Map.edf` parent tables (`Map`, `Minimap`, `Detail`) and `NDMap` `Map` are `nested::fixed` (insert/delete blocked in `doc.rs`); `write_minimap` normalizes `row[17]` (`PointCountByte`) to `u8::MAX` and clamps `blob16` to `u16::MAX`.
+- `NDMap` cap `MAX_NDMAP_ENTRIES = 65_536` (`nested.rs`); `Map.edf` parent tables (`Map`, `Minimap`, `Detail`) and `NDMap` `Map` are `nested::fixed` (insert/delete blocked in `doc.rs:462-465`, bypass paths `:125,146,431,488-536`).
+- **Active `Map.edf` parser regressions (`CTR-013`):** Consolidation into `SynaptixStudio` lost `blob32` DWORD-RLE & `append_map_bundle`: `nested.rs:271` writes `g.len().min(u8::MAX as usize) as u8` (corrupting live `lab_room`/`terrain_lab` RLE tails on save; `localization_and_map_test.rs:80-93` exempts `Map.edf`), `schemas/aop/map.json:498-585` swaps `Width`/`Height` vs `sub_74A8C0` and mislabels Portal `_44` as `Angle`, and `localize.rs:350-351` has no write-protection guard on `RFO_AoP_415/Client/DataTable`.
 - `formula::Parser` depth cap `MAX_FORMULA_DEPTH = 64` (`formula.rs`); derived-rule chain recursion capped at `6` (`links.rs`); `ffi.rs` enforces null-pointer + `offs_cap`/`dirty_cap` checked arithmetic.
 - `item_importer.rs` has **0** hardcoded absolute paths; remaining `.is_dir()`-guarded paths live in `localize.rs` (`TW 455` + `RFO_AoP_415/Client/DataTable`), `importer_ui.rs`, and `parser_view/mod.rs` (`TW 455`).
 - 4.15 ↔ 4.55 format parity: see [../../contracts/studio-datatables/edf-415-455-parity.md](../../contracts/studio-datatables/edf-415-455-parity.md).

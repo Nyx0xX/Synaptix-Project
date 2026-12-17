@@ -10,3 +10,4 @@
 | [studio/INDEX.md](./studio/INDEX.md) | 4. Synaptix Studio | `SynaptixStudio/` | ~11 lines |
 | [client-rebuild/INDEX.md](./client-rebuild/INDEX.md) | 5. Client Rebuild (bridge) | `Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/` | ~9 lines |
 | [licensing/INDEX.md](./licensing/INDEX.md) | 6. Synaptix Licensing | `SynaptixLicense/` | ~8 lines |
+| [aether-holybook/INDEX.md](./aether-holybook/INDEX.md) | Aether HolyBook (4 R&D chats) | `.aether/Specs/{Engine,World & Map,Assets,UI}/` | ~9 lines |

@@ -18,6 +18,7 @@ SynaptixAuthServer/Initialize/launcher_ed25519.key
 SynaptixAuthServer/Initialize/firewall_rules.json
 SynaptixAuthServer/Initialize/launcher_remote.json
 SynaptixAuthServer/Initialize/launcher_remote.json.sig
+SynaptixAuthServer/Initialize/license_cache/
 Docs/Synaptix_Database_Credentials.md
 
 # ==============================================================================
@@ -28,6 +29,7 @@ Docs/Synaptix_Database_Credentials.md
 /.aether/
 /Tools/
 /backup/
+/Backups/
 /.agents/*
 !/.agents/rules/
 !/.agents/skills/

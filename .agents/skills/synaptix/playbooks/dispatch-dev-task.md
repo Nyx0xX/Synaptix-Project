@@ -8,7 +8,7 @@ source_paths: []
 
 # Playbook: Dispatching a Dev Task
 
-1. **Identify owner track:** Check [../governance/ownership-matrix.md](../governance/ownership-matrix.md). Never split a single file across two dev chats.
+1. **Identify owner track / specialist:** Check [../governance/ownership-matrix.md](../governance/ownership-matrix.md) (and [../domains/aether-holybook/handoff-and-workflow.md](../domains/aether-holybook/handoff-and-workflow.md) for specialist maps, skins/mounts/weapons, DX11/4K/120FPS engine, or in-game UI tasks). Never split a single file across two active dev chats.
 2. **Load minimal context:** Open only the target domain leaf(s) and any touched contract leaf(s) under `contracts/`.
 3. **Check open drift/state:** Scan [../state/open-contracts.md](../state/open-contracts.md) and [../state/current-snapshot.md](../state/current-snapshot.md) if relevant.
 4. **Draft brief in International Game-Development English** using [../templates/dev-task-brief.md](../templates/dev-task-brief.md):
