@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { Router, type RequestHandler } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import type {
   LeaderboardEntry,
   NewsArticle,
@@ -15,6 +15,7 @@ import type {
 } from '../../game-integration/gameWorldGateway.js';
 import type { ServerDisplayReader } from '../../game-integration/serverDisplayReader.js';
 import type { SynaptixAuthClient } from '../../game-integration/synaptixAuthClient.js';
+import type { IpFirewall } from '../../middlewares/ipFirewall.js';
 import { AppError, sendSuccess } from '../../middlewares/responseEnvelope.js';
 import { applyPopulationDisplay, getPopulationDisplayConfig } from './populationDisplay.js';
 
@@ -116,6 +117,11 @@ function computeNextChipWarIso(): string {
   return tomorrow.toISOString();
 }
 
+export type PublicRouter = Router & {
+  dispose: () => void;
+  stopStreamBroadcaster: () => void;
+};
+
 export function createPublicRouter(deps: {
   platformDb: DatabaseSync;
   env: PlatformEnvironment;
@@ -123,13 +129,14 @@ export function createPublicRouter(deps: {
   serverDisplayReader: ServerDisplayReader;
   authClient?: SynaptixAuthClient;
   sseLimiter?: RequestHandler;
-}) {
+  ipFirewall?: IpFirewall;
+}): PublicRouter {
   const router = Router();
   const MAX_LEADERBOARD_CACHE_ENTRIES = 64;
   const leaderboardCache = new Map<string, { data: LeaderboardEntry[]; expiresAt: number }>();
   const isLiveMode = deps.gameGateway.driverName !== 'sandbox' && Boolean(deps.authClient);
 
-  const buildServerStatus = async (): Promise<{
+  const buildServerStatusAsync = async (): Promise<{
     status: PublicServerStatus & {
       raceDistribution: {
         bellatoPercent: number;
@@ -144,8 +151,10 @@ export function createPublicRouter(deps: {
     maps: ReturnType<ServerDisplayReader['read']>['maps'];
     iniAvailable: boolean;
   }> => {
-    const telemetry = await deps.gameGateway.getTelemetry();
-    const ini = deps.serverDisplayReader.read();
+    const [telemetry, ini] = await Promise.all([
+      deps.gameGateway.getTelemetry(),
+      deps.serverDisplayReader.readAsync(),
+    ]);
     const popConfig = getPopulationDisplayConfig(deps.platformDb, deps.env);
     const boosted = applyPopulationDisplay(
       telemetry.raceCounts,
@@ -199,7 +208,7 @@ export function createPublicRouter(deps: {
 
   router.get('/server-status', async (_req, res, next) => {
     try {
-      const payload = await buildServerStatus();
+      const payload = await buildServerStatusAsync();
       sendSuccess(res, payload.status, 200, {
         raceDistribution: payload.raceDistribution,
         maps: payload.maps,
@@ -342,6 +351,149 @@ export function createPublicRouter(deps: {
     }
   });
 
+  // Singleton shared 5-second async SSE broadcaster (eliminates O(N) per-client timers & disk storms)
+  const SSE_BROADCAST_INTERVAL_MS = 5_000;
+  const SSE_HEARTBEAT_EVERY_TICKS = 5; // 5 * 5s = 25s
+  const SSE_FRAME_CACHE_TTL_MS = 2_000;
+  const sseClients = new Set<Response>();
+  let broadcastTimer: ReturnType<typeof setInterval> | null = null;
+  let broadcastTickCount = 0;
+  let broadcastInFlight = false;
+  let lastSerializedFrame: string | null = null;
+  let lastFrameAtMs = 0;
+  let inFlightFramePromise: Promise<string | null> | null = null;
+
+  const buildSerializedStatusFrame = async (forceRefresh = false): Promise<string | null> => {
+    const now = Date.now();
+    if (
+      !forceRefresh &&
+      lastSerializedFrame !== null &&
+      now - lastFrameAtMs < SSE_FRAME_CACHE_TTL_MS
+    ) {
+      return lastSerializedFrame;
+    }
+
+    if (inFlightFramePromise) {
+      return inFlightFramePromise;
+    }
+
+    inFlightFramePromise = (async () => {
+      try {
+        const payload = await buildServerStatusAsync();
+        const frame = `event: status\ndata: ${JSON.stringify({
+          data: payload.status,
+          status: payload.status,
+          raceDistribution: payload.raceDistribution,
+          maps: payload.maps,
+          iniAvailable: payload.iniAvailable,
+        })}\n\n`;
+        lastSerializedFrame = frame;
+        lastFrameAtMs = Date.now();
+        return frame;
+      } catch {
+        return null;
+      } finally {
+        inFlightFramePromise = null;
+      }
+    })();
+
+    return inFlightFramePromise;
+  };
+
+  const stopStreamBroadcaster = (): void => {
+    if (broadcastTimer !== null) {
+      clearInterval(broadcastTimer);
+      broadcastTimer = null;
+    }
+    broadcastTickCount = 0;
+    broadcastInFlight = false;
+  };
+
+  const removeSseClient = (client: Response): void => {
+    if (sseClients.delete(client)) {
+      deps.ipFirewall?.unregisterSseStream(client);
+    }
+    if (sseClients.size === 0) {
+      stopStreamBroadcaster();
+    }
+  };
+
+  const writeChunkToClient = (client: Response, chunk: string): boolean => {
+    if (client.writableEnded || client.destroyed) {
+      removeSseClient(client);
+      return false;
+    }
+    try {
+      client.write(chunk);
+      return true;
+    } catch {
+      removeSseClient(client);
+      return false;
+    }
+  };
+
+  const runBroadcastTick = async (): Promise<void> => {
+    if (sseClients.size === 0) {
+      stopStreamBroadcaster();
+      return;
+    }
+    if (broadcastInFlight) return;
+    broadcastInFlight = true;
+    broadcastTickCount += 1;
+
+    try {
+      const frame = await buildSerializedStatusFrame(true);
+      const sendHeartbeat = broadcastTickCount % SSE_HEARTBEAT_EVERY_TICKS === 0;
+      const chunk =
+        frame !== null
+          ? sendHeartbeat
+            ? `${frame}: heartbeat\n\n`
+            : frame
+          : sendHeartbeat
+            ? ': heartbeat\n\n'
+            : null;
+
+      if (chunk !== null) {
+        for (const client of Array.from(sseClients)) {
+          writeChunkToClient(client, chunk);
+        }
+      }
+    } finally {
+      broadcastInFlight = false;
+      if (sseClients.size === 0) {
+        stopStreamBroadcaster();
+      }
+    }
+  };
+
+  const ensureBroadcasterStarted = (): void => {
+    if (broadcastTimer !== null) return;
+    broadcastTimer = setInterval(() => {
+      void runBroadcastTick();
+    }, SSE_BROADCAST_INTERVAL_MS);
+    broadcastTimer.unref();
+  };
+
+  const dispose = (): void => {
+    stopStreamBroadcaster();
+    for (const client of Array.from(sseClients)) {
+      sseClients.delete(client);
+      deps.ipFirewall?.unregisterSseStream(client);
+      try {
+        if (!client.writableEnded) {
+          client.end();
+        }
+      } catch {
+        // Ignore stream shutdown errors
+      }
+      try {
+        client.socket?.destroy();
+      } catch {
+        // Ignore socket shutdown errors
+      }
+    }
+  };
+
   router.get(
     '/stream',
     ...(deps.sseLimiter ? [deps.sseLimiter] : []),
@@ -349,28 +501,33 @@ export function createPublicRouter(deps: {
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
 
-      let closed = false;
-      const pushTelemetry = async () => {
-        if (closed) return;
-        try {
-          const payload = await buildServerStatus();
-          res.write(`event: telemetry\ndata: ${JSON.stringify(payload)}\n\n`);
-        } catch {
-          // Keep SSE stream alive on transient telemetry errors
-        }
+      const clientIp = req.ip || req.socket.remoteAddress || '';
+      deps.ipFirewall?.registerSseStream(clientIp, res);
+      if (res.writableEnded || res.destroyed) {
+        deps.ipFirewall?.unregisterSseStream(res);
+        return;
+      }
+
+      sseClients.add(res);
+      ensureBroadcasterStarted();
+
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        removeSseClient(res);
       };
 
-      await pushTelemetry();
-      const timer = setInterval(() => {
-        void pushTelemetry();
-      }, 5_000);
+      req.on('close', cleanup);
+      res.on('close', cleanup);
 
-      req.on('close', () => {
-        closed = true;
-        clearInterval(timer);
-      });
+      const initialFrame = await buildSerializedStatusFrame(false);
+      if (!cleanedUp && initialFrame !== null) {
+        writeChunkToClient(res, initialFrame);
+      }
     },
   );
 
@@ -400,8 +557,9 @@ export function createPublicRouter(deps: {
     }
   });
 
-  router.get('/world-atlas', (_req, res) => {
-    const ini = deps.serverDisplayReader.read();
+  router.get('/world-atlas', async (_req, res, next) => {
+    try {
+      const ini = await deps.serverDisplayReader.readAsync();
     const mapCount = (...keys: string[]): number =>
       keys.reduce((sum, key) => sum + Math.max(0, Number(ini.maps[key] ?? 0)), 0);
 
@@ -556,7 +714,10 @@ export function createPublicRouter(deps: {
       },
     ];
 
-    sendSuccess(res, zones, 200, { total: zones.length, iniAvailable: ini.available });
+      sendSuccess(res, zones, 200, { total: zones.length, iniAvailable: ini.available });
+    } catch (err) {
+      next(err);
+    }
   });
 
   router.get('/news', (req, res) => {
@@ -815,5 +976,8 @@ export function createPublicRouter(deps: {
     sendSuccess(res, products, 200, { total: products.length });
   });
 
-  return router;
+  return Object.assign(router, {
+    dispose,
+    stopStreamBroadcaster,
+  });
 }

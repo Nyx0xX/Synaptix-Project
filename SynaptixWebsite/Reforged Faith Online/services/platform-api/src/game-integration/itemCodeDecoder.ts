@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CharacterArchetype,
   ItemCategory,
@@ -14,6 +15,11 @@ import type {
   ItemSpriteDescriptor,
   TrunkItem,
 } from '@reforged-faith/shared-contracts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export const DEFAULT_CATALOG_DIR = path.resolve(__dirname, '..', '..', 'data', 'catalog');
 
 export interface CatalogItemRecord {
   id: number;
@@ -291,18 +297,463 @@ export interface RawEquipmentSource {
   mountU?: number;
 }
 
+const CATEGORY_LOWER_NAMES: readonly string[] = Array.from({ length: 37 }, (_, code) => {
+  const enumName = ItemCategory[code];
+  return typeof enumName === 'string' ? enumName.toLowerCase() : 'booty';
+});
+
+const CATEGORY_NAME_TO_CODE = new Map<string, number>();
+for (let code = 0; code < CATEGORY_LOWER_NAMES.length; code += 1) {
+  const lower = CATEGORY_LOWER_NAMES[code]!;
+  CATEGORY_NAME_TO_CODE.set(lower, code);
+  CATEGORY_NAME_TO_CODE.set(lower.replace(/_/g, ' '), code);
+  CATEGORY_NAME_TO_CODE.set(lower.replace(/_/g, '-'), code);
+}
+
+function normalizeCategoryCode(rawCategory: number): number {
+  return rawCategory >= 0 && rawCategory <= 36 ? Math.trunc(rawCategory) : ItemCategory.BOOTY;
+}
+
+function parseCategoryFilter(category: number | string | null | undefined): number | null {
+  if (category === undefined || category === null) return null;
+  if (typeof category === 'number') {
+    if (!Number.isFinite(category)) return null;
+    const truncated = Math.trunc(category);
+    return truncated >= 0 && truncated <= 36 ? truncated : -1;
+  }
+  const normalized = category.trim().toLowerCase();
+  if (!normalized || normalized === 'all') return null;
+  if (/^\d+$/.test(normalized)) {
+    const parsed = Number.parseInt(normalized, 10);
+    return parsed >= 0 && parsed <= 36 ? parsed : -1;
+  }
+  return CATEGORY_NAME_TO_CODE.get(normalized) ?? -1;
+}
+
+interface CatalogIndexState {
+  itemsById: Map<number, CatalogItemRecord>;
+  itemsByCode: Map<string, CatalogItemRecord>;
+  ordinalByCode: Map<string, number>;
+  classesByCode: Map<string, CatalogClassRecord>;
+  mapsById: Map<number, CatalogMapRecord>;
+  sheetsByCategory: Map<number, SpriteSheetEntry[]>;
+  defaultSpriteUrl: string;
+  records: CatalogItemRecord[];
+  lowerCodes: string[];
+  lowerNames: string[];
+  lowerCategories: string[];
+  categoryCodes: Uint8Array;
+  trigramIndex: Map<string, Uint32Array>;
+  codePrefix1: Map<string, Uint32Array>;
+  codePrefix2: Map<string, Uint32Array>;
+  namePrefix1: Map<string, Uint32Array>;
+  namePrefix2: Map<string, Uint32Array>;
+  categoryBuckets: Map<number, Uint32Array>;
+}
+
+function pushDeduplicatedPosting(
+  buckets: Map<string, number[]>,
+  key: string,
+  ordinal: number,
+): void {
+  const list = buckets.get(key);
+  if (list) {
+    if (list[list.length - 1] !== ordinal) {
+      list.push(ordinal);
+    }
+  } else {
+    buckets.set(key, [ordinal]);
+  }
+}
+
+function finalizePostingMap(buckets: Map<string, number[]>): Map<string, Uint32Array> {
+  const result = new Map<string, Uint32Array>();
+  for (const [key, list] of buckets.entries()) {
+    result.set(key, Uint32Array.from(list));
+  }
+  return result;
+}
+
+function indexTrigramsForText(
+  buckets: Map<string, number[]>,
+  text: string,
+  ordinal: number,
+): void {
+  const end = text.length - 2;
+  for (let i = 0; i < end; i += 1) {
+    pushDeduplicatedPosting(buckets, text.slice(i, i + 3), ordinal);
+  }
+}
+
+function gallopLowerBound(arr: Uint32Array, target: number, start: number): number {
+  const len = arr.length;
+  if (start >= len || arr[start]! >= target) return start;
+  let step = 1;
+  let lo = start;
+  let hi = start + step;
+  while (hi < len && arr[hi]! < target) {
+    lo = hi;
+    step <<= 1;
+    hi = lo + step;
+  }
+  if (hi > len) hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid]! < target) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+/**
+ * Lazily streams the intersection of pre-sorted `Uint32Array` posting lists
+ * (ordered by ascending length) with zero intermediate array allocations,
+ * terminating as soon as `visitor` returns `false`.
+ */
+function forEachIntersection(
+  lists: readonly Uint32Array[],
+  visitor: (ordinal: number) => boolean,
+): void {
+  const k = lists.length;
+  if (k === 0) return;
+  const shortest = lists[0]!;
+  if (k === 1) {
+    for (let i = 0; i < shortest.length; i += 1) {
+      if (!visitor(shortest[i]!)) return;
+    }
+    return;
+  }
+
+  const cursors = new Int32Array(k);
+  for (let i = 0; i < shortest.length; i += 1) {
+    const candidate = shortest[i]!;
+    let matched = true;
+    for (let j = 1; j < k; j += 1) {
+      const list = lists[j]!;
+      const pos = gallopLowerBound(list, candidate, cursors[j]!);
+      cursors[j] = pos;
+      if (pos >= list.length) {
+        return;
+      }
+      if (list[pos] !== candidate) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      if (!visitor(candidate)) return;
+    }
+  }
+}
+
+function buildCatalogIndexState(rawFiles: {
+  itemsRaw: string | null;
+  classesRaw: string | null;
+  mapsRaw: string | null;
+  spritesRaw: string | null;
+}): CatalogIndexState {
+  const itemsById = new Map<number, CatalogItemRecord>();
+  const itemsByCode = new Map<string, CatalogItemRecord>();
+  const classesByCode = new Map<string, CatalogClassRecord>();
+  const mapsById = new Map<number, CatalogMapRecord>();
+  const sheetsByCategory = new Map<number, SpriteSheetEntry[]>();
+  let defaultSpriteUrl = '/assets/item-sprites/item-1-12.png';
+
+  if (rawFiles.itemsRaw) {
+    try {
+      const raw = JSON.parse(rawFiles.itemsRaw) as Record<string, CatalogItemRecord>;
+      for (const item of Object.values(raw)) {
+        if (typeof item.id === 'number') {
+          itemsById.set(item.id, item);
+        }
+        if (typeof item.code === 'string') {
+          itemsByCode.set(item.code.toLowerCase(), item);
+        }
+      }
+    } catch {
+      // Gracefully fall back to empty catalog if JSON is malformed
+    }
+  }
+
+  if (rawFiles.classesRaw) {
+    try {
+      const raw = JSON.parse(rawFiles.classesRaw) as Record<string, CatalogClassRecord>;
+      for (const cls of Object.values(raw)) {
+        if (typeof cls.code === 'string') {
+          classesByCode.set(cls.code.toUpperCase(), cls);
+        }
+      }
+    } catch {
+      // Ignore malformed class catalog
+    }
+  }
+
+  if (rawFiles.mapsRaw) {
+    try {
+      const raw = JSON.parse(rawFiles.mapsRaw) as Record<string, CatalogMapRecord>;
+      for (const mapRec of Object.values(raw)) {
+        if (typeof mapRec.id === 'number') {
+          mapsById.set(mapRec.id, mapRec);
+        }
+      }
+    } catch {
+      // Ignore malformed map catalog
+    }
+  }
+
+  if (rawFiles.spritesRaw) {
+    try {
+      const raw = JSON.parse(rawFiles.spritesRaw) as CatalogSpritesFile;
+      if (raw.defaultSprite?.url && !raw.defaultSprite.url.includes('unknown_sprite')) {
+        defaultSpriteUrl = raw.defaultSprite.url;
+      }
+      if (Array.isArray(raw.sheets)) {
+        for (const sheet of raw.sheets) {
+          const list = sheetsByCategory.get(sheet.category);
+          if (list) {
+            list.push(sheet);
+          } else {
+            sheetsByCategory.set(sheet.category, [sheet]);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed sprites catalog
+    }
+  }
+
+  // Sort once by (level DESC, id ASC) so every posting list is pre-sorted in final rank order
+  const records = Array.from(itemsById.values());
+  records.sort((a, b) => {
+    const lvDiff = (b.level ?? 0) - (a.level ?? 0);
+    if (lvDiff !== 0) return lvDiff;
+    return a.id - b.id;
+  });
+
+  const count = records.length;
+  const lowerCodes = new Array<string>(count);
+  const lowerNames = new Array<string>(count);
+  const lowerCategories = new Array<string>(count);
+  const categoryCodes = new Uint8Array(count);
+  const ordinalByCode = new Map<string, number>();
+
+  const trigramTemp = new Map<string, number[]>();
+  const codePrefix1Temp = new Map<string, number[]>();
+  const codePrefix2Temp = new Map<string, number[]>();
+  const namePrefix1Temp = new Map<string, number[]>();
+  const namePrefix2Temp = new Map<string, number[]>();
+  const categoryTemp = new Map<number, number[]>();
+
+  for (let idx = 0; idx < count; idx += 1) {
+    const record = records[idx]!;
+    const codeLower = typeof record.code === 'string' ? record.code.toLowerCase() : '';
+    const nameLower = typeof record.name === 'string' ? record.name.toLowerCase() : '';
+    const catCode = normalizeCategoryCode(record.category);
+
+    lowerCodes[idx] = codeLower;
+    lowerNames[idx] = nameLower;
+    categoryCodes[idx] = catCode;
+    lowerCategories[idx] = CATEGORY_LOWER_NAMES[catCode] ?? 'booty';
+
+    if (codeLower && !ordinalByCode.has(codeLower)) {
+      ordinalByCode.set(codeLower, idx);
+    }
+
+    const catList = categoryTemp.get(catCode);
+    if (catList) {
+      catList.push(idx);
+    } else {
+      categoryTemp.set(catCode, [idx]);
+    }
+
+    if (codeLower.length >= 1) {
+      pushDeduplicatedPosting(codePrefix1Temp, codeLower.slice(0, 1), idx);
+      if (codeLower.length >= 2) {
+        pushDeduplicatedPosting(codePrefix2Temp, codeLower.slice(0, 2), idx);
+      }
+      if (codeLower.length >= 3) {
+        indexTrigramsForText(trigramTemp, codeLower, idx);
+      }
+    }
+
+    if (nameLower.length >= 1) {
+      pushDeduplicatedPosting(namePrefix1Temp, nameLower.slice(0, 1), idx);
+      if (nameLower.length >= 2) {
+        pushDeduplicatedPosting(namePrefix2Temp, nameLower.slice(0, 2), idx);
+      }
+      if (nameLower.length >= 3) {
+        indexTrigramsForText(trigramTemp, nameLower, idx);
+      }
+    }
+  }
+
+  const categoryBuckets = new Map<number, Uint32Array>();
+  for (const [catCode, list] of categoryTemp.entries()) {
+    categoryBuckets.set(catCode, Uint32Array.from(list));
+  }
+
+  return {
+    itemsById,
+    itemsByCode,
+    ordinalByCode,
+    classesByCode,
+    mapsById,
+    sheetsByCategory,
+    defaultSpriteUrl,
+    records,
+    lowerCodes,
+    lowerNames,
+    lowerCategories,
+    categoryCodes,
+    trigramIndex: finalizePostingMap(trigramTemp),
+    codePrefix1: finalizePostingMap(codePrefix1Temp),
+    codePrefix2: finalizePostingMap(codePrefix2Temp),
+    namePrefix1: finalizePostingMap(namePrefix1Temp),
+    namePrefix2: finalizePostingMap(namePrefix2Temp),
+    categoryBuckets,
+  };
+}
+
+async function readOptionalFileAsync(filePath: string): Promise<string | null> {
+  try {
+    return await fs.promises.readFile(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function readOptionalFileSync(filePath: string): string | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+async function loadCatalogStateAsync(catalogDir: string): Promise<CatalogIndexState> {
+  const [itemsRaw, classesRaw, mapsRaw, spritesRaw] = await Promise.all([
+    readOptionalFileAsync(path.join(catalogDir, 'items.json')),
+    readOptionalFileAsync(path.join(catalogDir, 'classes.json')),
+    readOptionalFileAsync(path.join(catalogDir, 'maps.json')),
+    readOptionalFileAsync(path.join(catalogDir, 'sprites.json')),
+  ]);
+  return buildCatalogIndexState({ itemsRaw, classesRaw, mapsRaw, spritesRaw });
+}
+
+function loadCatalogStateSync(catalogDir: string): CatalogIndexState {
+  return buildCatalogIndexState({
+    itemsRaw: readOptionalFileSync(path.join(catalogDir, 'items.json')),
+    classesRaw: readOptionalFileSync(path.join(catalogDir, 'classes.json')),
+    mapsRaw: readOptionalFileSync(path.join(catalogDir, 'maps.json')),
+    spritesRaw: readOptionalFileSync(path.join(catalogDir, 'sprites.json')),
+  });
+}
+
+let defaultCatalogState: CatalogIndexState | null = null;
+let defaultCatalogWarmupPromise: Promise<CatalogIndexState> | null = null;
+
+/**
+ * Asynchronously warms the pre-lowercased trigram + prefix inverted index for `items.json`
+ * using non-blocking `fs.promises.readFile`. Safe to await multiple times; concurrent calls
+ * coalesce onto the same in-flight load.
+ */
+export async function warmCatalogIndexAsync(catalogDir = DEFAULT_CATALOG_DIR): Promise<void> {
+  const resolved = path.resolve(catalogDir);
+  if (resolved === DEFAULT_CATALOG_DIR) {
+    if (defaultCatalogState) return;
+    if (!defaultCatalogWarmupPromise) {
+      defaultCatalogWarmupPromise = loadCatalogStateAsync(resolved)
+        .then((state) => {
+          if (!defaultCatalogState) {
+            defaultCatalogState = state;
+          }
+          return defaultCatalogState;
+        })
+        .finally(() => {
+          defaultCatalogWarmupPromise = null;
+        });
+    }
+    await defaultCatalogWarmupPromise;
+    return;
+  }
+
+  await loadCatalogStateAsync(resolved);
+}
+
+/**
+ * Returns the exact live count of items in the catalog (e.g. `72,831` for the AoP 4.15 catalog).
+ */
+export function getCatalogTotalCount(catalogDir = DEFAULT_CATALOG_DIR): number {
+  const resolved = path.resolve(catalogDir);
+  if (resolved === DEFAULT_CATALOG_DIR) {
+    if (!defaultCatalogState) {
+      defaultCatalogState = loadCatalogStateSync(resolved);
+    }
+    return defaultCatalogState.records.length;
+  }
+  return loadCatalogStateSync(resolved).records.length;
+}
+
+// Kick off non-blocking boot warmup for the default catalog on first module load.
+if (fs.existsSync(path.join(DEFAULT_CATALOG_DIR, 'items.json'))) {
+  void warmCatalogIndexAsync(DEFAULT_CATALOG_DIR).catch(() => {
+    // Synchronous fallback will recover if async boot warmup fails.
+  });
+}
+
 export class ItemCodeDecoder {
   private readonly catalogDir: string;
-  private loaded = false;
-  private itemsById = new Map<number, CatalogItemRecord>();
-  private itemsByCode = new Map<string, CatalogItemRecord>();
-  private classesByCode = new Map<string, CatalogClassRecord>();
-  private mapsById = new Map<number, CatalogMapRecord>();
-  private sheetsByCategory = new Map<number, SpriteSheetEntry[]>();
-  private defaultSpriteUrl = '/assets/item-sprites/item-1-12.png';
+  private readonly resolvedCatalogDir: string;
+  private state: CatalogIndexState | null = null;
+  private instanceWarmupPromise: Promise<CatalogIndexState> | null = null;
 
   constructor(catalogDir: string) {
     this.catalogDir = catalogDir;
+    this.resolvedCatalogDir = path.resolve(catalogDir);
+    if (this.resolvedCatalogDir === DEFAULT_CATALOG_DIR && defaultCatalogState) {
+      this.state = defaultCatalogState;
+    }
+  }
+
+  public async warmCatalogIndexAsync(): Promise<void> {
+    if (this.state) return;
+    if (this.resolvedCatalogDir === DEFAULT_CATALOG_DIR) {
+      await warmCatalogIndexAsync(DEFAULT_CATALOG_DIR);
+      if (defaultCatalogState) {
+        this.state = defaultCatalogState;
+        return;
+      }
+    }
+    if (!this.instanceWarmupPromise) {
+      this.instanceWarmupPromise = loadCatalogStateAsync(this.resolvedCatalogDir)
+        .then((loaded) => {
+          if (!this.state) {
+            this.state = loaded;
+          }
+          return this.state;
+        })
+        .finally(() => {
+          this.instanceWarmupPromise = null;
+        });
+    }
+    await this.instanceWarmupPromise;
+  }
+
+  private ensureLoaded(): CatalogIndexState {
+    if (this.state) return this.state;
+    if (this.resolvedCatalogDir === DEFAULT_CATALOG_DIR) {
+      if (!defaultCatalogState) {
+        defaultCatalogState = loadCatalogStateSync(this.resolvedCatalogDir);
+      }
+      this.state = defaultCatalogState;
+      return this.state;
+    }
+    this.state = loadCatalogStateSync(this.resolvedCatalogDir);
+    return this.state;
   }
 
   private sanitizeOptionalSpriteUrl(url: string | undefined | null): string | undefined {
@@ -313,10 +764,11 @@ export class ItemCodeDecoder {
   }
 
   private resolveSpriteSheet(
+    state: CatalogIndexState,
     category: number,
     iconIndex?: number,
   ): SpriteSheetEntry | undefined {
-    const sheets = this.sheetsByCategory.get(category);
+    const sheets = state.sheetsByCategory.get(category);
     if (!sheets || sheets.length === 0) {
       return undefined;
     }
@@ -354,11 +806,14 @@ export class ItemCodeDecoder {
   }
 
   private buildSpriteIcon(
+    state: CatalogIndexState,
     category: number,
     iconIndex?: number,
     isMount = false,
   ): ItemSpriteDescriptor | undefined {
-    const sheet = isMount ? MOUNT_SPRITE_SHEET : this.resolveSpriteSheet(category, iconIndex);
+    const sheet = isMount
+      ? MOUNT_SPRITE_SHEET
+      : this.resolveSpriteSheet(state, category, iconIndex);
     const url = this.sanitizeOptionalSpriteUrl(sheet?.url);
     if (!sheet || !url) {
       return undefined;
@@ -380,106 +835,29 @@ export class ItemCodeDecoder {
     };
   }
 
-  private ensureLoaded(): void {
-    if (this.loaded) return;
-    this.loaded = true;
-
-    const itemsPath = path.join(this.catalogDir, 'items.json');
-    if (fs.existsSync(itemsPath)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(itemsPath, 'utf8')) as Record<
-          string,
-          CatalogItemRecord
-        >;
-        for (const item of Object.values(raw)) {
-          if (typeof item.id === 'number') {
-            this.itemsById.set(item.id, item);
-          }
-          if (typeof item.code === 'string') {
-            this.itemsByCode.set(item.code.toLowerCase(), item);
-          }
-        }
-      } catch {
-        // Gracefully fall back to empty catalog if JSON is malformed
-      }
-    }
-
-    const classesPath = path.join(this.catalogDir, 'classes.json');
-    if (fs.existsSync(classesPath)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(classesPath, 'utf8')) as Record<
-          string,
-          CatalogClassRecord
-        >;
-        for (const cls of Object.values(raw)) {
-          if (typeof cls.code === 'string') {
-            this.classesByCode.set(cls.code.toUpperCase(), cls);
-          }
-        }
-      } catch {
-        // Ignore malformed class catalog
-      }
-    }
-
-    const mapsPath = path.join(this.catalogDir, 'maps.json');
-    if (fs.existsSync(mapsPath)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(mapsPath, 'utf8')) as Record<
-          string,
-          CatalogMapRecord
-        >;
-        for (const mapRec of Object.values(raw)) {
-          if (typeof mapRec.id === 'number') {
-            this.mapsById.set(mapRec.id, mapRec);
-          }
-        }
-      } catch {
-        // Ignore malformed map catalog
-      }
-    }
-
-    const spritesPath = path.join(this.catalogDir, 'sprites.json');
-    if (fs.existsSync(spritesPath)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(spritesPath, 'utf8')) as CatalogSpritesFile;
-        if (raw.defaultSprite?.url && !raw.defaultSprite.url.includes('unknown_sprite')) {
-          this.defaultSpriteUrl = raw.defaultSprite.url;
-        }
-        if (Array.isArray(raw.sheets)) {
-          for (const sheet of raw.sheets) {
-            const list = this.sheetsByCategory.get(sheet.category);
-            if (list) {
-              list.push(sheet);
-            } else {
-              this.sheetsByCategory.set(sheet.category, [sheet]);
-            }
-          }
-        }
-      } catch {
-        // Ignore malformed sprites catalog
-      }
-    }
+  public getCatalogTotalCount(): number {
+    return this.ensureLoaded().records.length;
   }
 
   public getCatalogStats(): { items: number; classes: number; maps: number } {
-    this.ensureLoaded();
+    const state = this.ensureLoaded();
     return {
-      items: this.itemsById.size,
-      classes: this.classesByCode.size,
-      maps: this.mapsById.size,
+      items: state.itemsById.size,
+      classes: state.classesByCode.size,
+      maps: state.mapsById.size,
     };
   }
 
   public resolveClassName(classCode: string): string {
-    this.ensureLoaded();
-    const hit = this.classesByCode.get(classCode.trim().toUpperCase());
+    const state = this.ensureLoaded();
+    const hit = state.classesByCode.get(classCode.trim().toUpperCase());
     if (hit) return hit.name;
     return classCode || 'Adventurer';
   }
 
   public resolveMapName(mapId: number): string {
-    this.ensureLoaded();
-    const hit = this.mapsById.get(mapId);
+    const state = this.ensureLoaded();
+    const hit = state.mapsById.get(mapId);
     if (hit) return hit.name;
     return `Zone #${mapId}`;
   }
@@ -492,14 +870,14 @@ export class ItemCodeDecoder {
     spriteIcon: ItemSpriteDescriptor | undefined;
     itemGrade: number | undefined;
   } {
-    this.ensureLoaded();
+    const state = this.ensureLoaded();
 
     let record: CatalogItemRecord | undefined;
     if (typeof itemK === 'number' && itemK >= 0) {
-      record = this.itemsById.get(itemK);
+      record = state.itemsById.get(itemK);
     }
     if (!record && itemCode) {
-      record = this.itemsByCode.get(itemCode.trim().toLowerCase());
+      record = state.itemsByCode.get(itemCode.trim().toLowerCase());
     }
 
     if (record) {
@@ -508,6 +886,7 @@ export class ItemCodeDecoder {
           ? (record.category as ItemCategory)
           : ItemCategory.BOOTY;
       const spriteIcon = this.buildSpriteIcon(
+        state,
         category,
         record.iconIndex,
         isMountCatalogRecord(record),
@@ -549,7 +928,7 @@ export class ItemCodeDecoder {
   }
 
   public decodeEquipment(source: RawEquipmentSource): EquippedSlot[] {
-    this.ensureLoaded();
+    const state = this.ensureLoaded();
     const slots: EquippedSlot[] = [];
 
     const resolveGeneralFallbackCategory = (generalIndex: number): ItemCategory => {
@@ -563,7 +942,7 @@ export class ItemCodeDecoder {
       const u = source.baseU[def.index] ?? NO_UPGRADE_BITMASK;
       if (k < 0 || k === 0xffffffff) continue;
 
-      const hit = this.itemsById.get(k);
+      const hit = state.itemsById.get(k);
       const resolved = hit ? this.resolveItem(k) : null;
       const itemIndex = k & 0xffff;
       const { upgradeSlots, talics } = decodeTalicBitmask(u);
@@ -587,7 +966,7 @@ export class ItemCodeDecoder {
       const u = source.generalU[def.index] ?? NO_UPGRADE_BITMASK;
       if (k < 0 || k === 0xffffffff) continue;
 
-      const hit = this.itemsById.get(k);
+      const hit = state.itemsById.get(k);
       const resolved = hit ? this.resolveItem(k) : null;
       const itemIndex = k & 0xffff;
       const { upgradeSlots, talics } = decodeTalicBitmask(u);
@@ -606,7 +985,7 @@ export class ItemCodeDecoder {
     }
 
     if (source.supplementK6 !== undefined && source.supplementK6 >= 0) {
-      const hit = this.itemsById.get(source.supplementK6);
+      const hit = state.itemsById.get(source.supplementK6);
       const resolved = hit ? this.resolveItem(source.supplementK6) : null;
       const itemIndex = source.supplementK6 & 0xffff;
       const { upgradeSlots, talics } = decodeTalicBitmask(
@@ -627,10 +1006,10 @@ export class ItemCodeDecoder {
     }
 
     if (source.mountK !== undefined && source.mountK >= 0) {
-      const hit = this.itemsById.get(source.mountK);
+      const hit = state.itemsById.get(source.mountK);
       const resolved = hit ? this.resolveItem(source.mountK) : null;
       const mountSpriteIcon = hit
-        ? this.buildSpriteIcon(ItemCategory.CLOAK, hit.iconIndex, true)
+        ? this.buildSpriteIcon(state, ItemCategory.CLOAK, hit.iconIndex, true)
         : resolved?.spriteIcon;
       const itemIndex = source.mountK & 0xffff;
       const { upgradeSlots, talics } = decodeTalicBitmask(
@@ -698,87 +1077,252 @@ export class ItemCodeDecoder {
   }
 
   public findCatalogItemByCode(code: string): CatalogItemRecord | undefined {
-    this.ensureLoaded();
-    return this.itemsByCode.get(code.trim().toLowerCase());
+    const state = this.ensureLoaded();
+    return state.itemsByCode.get(code.trim().toLowerCase());
   }
 
-  public searchCatalogItems(query: string, limit = 20): CatalogSearchItem[] {
-    this.ensureLoaded();
-    const safeLimit = Math.max(1, Math.min(50, Math.trunc(limit) || 20));
+  private toSearchItem(state: CatalogIndexState, record: CatalogItemRecord): CatalogSearchItem {
+    const category =
+      record.category >= 0 && record.category <= 36
+        ? (record.category as ItemCategory)
+        : ItemCategory.BOOTY;
+    const spriteIcon = this.buildSpriteIcon(
+      state,
+      category,
+      record.iconIndex,
+      isMountCatalogRecord(record),
+    );
+    const itemGrade =
+      typeof record.grade === 'number' &&
+      Number.isInteger(record.grade) &&
+      record.grade >= 0 &&
+      record.grade <= 11
+        ? record.grade
+        : 0;
+    return {
+      id: record.id,
+      code: record.code,
+      name: record.name,
+      category,
+      level: record.level ?? 0,
+      raceCode: record.raceCode ?? null,
+      spriteUrl: spriteIcon?.url ?? state.defaultSpriteUrl,
+      ...(spriteIcon ? { spriteIcon } : {}),
+      itemGrade,
+    };
+  }
+
+  public searchCatalogItems(query: string, limit?: number): CatalogSearchItem[];
+  public searchCatalogItems(
+    query: string,
+    category: number | string | null | undefined,
+    limit?: number,
+  ): CatalogSearchItem[];
+  public searchCatalogItems(
+    query: string,
+    categoryOrLimit?: number | string | null,
+    maybeLimit?: number,
+  ): CatalogSearchItem[] {
+    const state = this.ensureLoaded();
+
+    let categoryFilter: number | null = null;
+    let rawLimit: number | undefined;
+    if (
+      maybeLimit !== undefined ||
+      typeof categoryOrLimit === 'string' ||
+      categoryOrLimit === null
+    ) {
+      categoryFilter = parseCategoryFilter(categoryOrLimit);
+      rawLimit = maybeLimit;
+    } else {
+      rawLimit = categoryOrLimit;
+    }
+
+    if (categoryFilter === -1) {
+      return [];
+    }
+
+    const safeLimit = Math.max(1, Math.min(50, Math.trunc(rawLimit ?? 20) || 20));
     const q = query.trim().toLowerCase();
 
-    const toSearchItem = (record: CatalogItemRecord): CatalogSearchItem => {
-      const category =
-        record.category >= 0 && record.category <= 36
-          ? (record.category as ItemCategory)
-          : ItemCategory.BOOTY;
-      const spriteIcon = this.buildSpriteIcon(
-        category,
-        record.iconIndex,
-        isMountCatalogRecord(record),
-      );
-      const itemGrade =
-        typeof record.grade === 'number' &&
-        Number.isInteger(record.grade) &&
-        record.grade >= 0 &&
-        record.grade <= 11
-          ? record.grade
-          : 0;
-      return {
-        id: record.id,
-        code: record.code,
-        name: record.name,
-        category,
-        level: record.level ?? 0,
-        raceCode: record.raceCode ?? null,
-        spriteUrl: spriteIcon?.url ?? this.defaultSpriteUrl,
-        ...(spriteIcon ? { spriteIcon } : {}),
-        itemGrade,
-      };
-    };
-
     if (!q) {
-      const initial: CatalogSearchItem[] = [];
-      for (const item of this.itemsById.values()) {
-        initial.push(toSearchItem(item));
-        if (initial.length >= safeLimit) break;
-      }
-      return initial;
-    }
-
-    const scored: Array<{ score: number; record: CatalogItemRecord }> = [];
-    for (const record of this.itemsById.values()) {
-      const codeLower = record.code.toLowerCase();
-      const nameLower = record.name.toLowerCase();
-
-      let score = -1;
-      if (codeLower === q) {
-        score = 0;
-      } else if (codeLower.startsWith(q)) {
-        score = 1;
-      } else if (nameLower.startsWith(q)) {
-        score = 2;
-      } else if (codeLower.includes(q) || nameLower.includes(q)) {
-        score = 3;
-      }
-
-      if (score >= 0) {
-        if (scored.length >= 400 && score === 3) {
-          // Avoid unbounded intermediate array when query is a very short common substring
-          continue;
+      const results: CatalogSearchItem[] = [];
+      if (categoryFilter !== null) {
+        const bucket = state.categoryBuckets.get(categoryFilter);
+        if (!bucket) return results;
+        const cap = Math.min(safeLimit, bucket.length);
+        for (let i = 0; i < cap; i += 1) {
+          results.push(this.toSearchItem(state, state.records[bucket[i]!]!));
         }
-        scored.push({ score, record });
+        return results;
+      }
+      const cap = Math.min(safeLimit, state.records.length);
+      for (let i = 0; i < cap; i += 1) {
+        results.push(this.toSearchItem(state, state.records[i]!));
+      }
+      return results;
+    }
+
+    const tier0: number[] = [];
+    const tier1: number[] = [];
+    const tier2: number[] = [];
+    const tier3: number[] = [];
+
+    const exactOrdinal = state.ordinalByCode.get(q);
+    let exactMatchedOrdinal = -1;
+    if (
+      exactOrdinal !== undefined &&
+      (categoryFilter === null || state.categoryCodes[exactOrdinal] === categoryFilter)
+    ) {
+      tier0.push(exactOrdinal);
+      exactMatchedOrdinal = exactOrdinal;
+    }
+
+    if (q.length <= 2) {
+      const codeBucket = (q.length === 1 ? state.codePrefix1 : state.codePrefix2).get(q);
+      if (codeBucket) {
+        for (let i = 0; i < codeBucket.length; i += 1) {
+          const idx = codeBucket[i]!;
+          if (idx === exactMatchedOrdinal) continue;
+          if (categoryFilter !== null && state.categoryCodes[idx] !== categoryFilter) continue;
+          tier1.push(idx);
+          if (tier0.length + tier1.length >= safeLimit) break;
+        }
+      }
+
+      if (tier0.length + tier1.length < safeLimit) {
+        const seen = new Set<number>([...tier0, ...tier1]);
+        const nameBucket = (q.length === 1 ? state.namePrefix1 : state.namePrefix2).get(q);
+        if (nameBucket) {
+          for (let i = 0; i < nameBucket.length; i += 1) {
+            const idx = nameBucket[i]!;
+            if (seen.has(idx)) continue;
+            if (categoryFilter !== null && state.categoryCodes[idx] !== categoryFilter) continue;
+            seen.add(idx);
+            tier2.push(idx);
+            if (tier0.length + tier1.length + tier2.length >= safeLimit) break;
+          }
+        }
+
+        if (tier0.length + tier1.length + tier2.length < safeLimit) {
+          const scanList =
+            categoryFilter !== null ? state.categoryBuckets.get(categoryFilter) : undefined;
+          if (categoryFilter !== null) {
+            if (scanList) {
+              for (let i = 0; i < scanList.length; i += 1) {
+                const idx = scanList[i]!;
+                if (seen.has(idx)) continue;
+                if (
+                  state.lowerCodes[idx]!.includes(q) ||
+                  state.lowerNames[idx]!.includes(q)
+                ) {
+                  tier3.push(idx);
+                  if (tier0.length + tier1.length + tier2.length + tier3.length >= safeLimit) {
+                    break;
+                  }
+                }
+              }
+            }
+          } else {
+            for (let idx = 0; idx < state.records.length; idx += 1) {
+              if (seen.has(idx)) continue;
+              if (
+                state.lowerCodes[idx]!.includes(q) ||
+                state.lowerNames[idx]!.includes(q)
+              ) {
+                tier3.push(idx);
+                if (tier0.length + tier1.length + tier2.length + tier3.length >= safeLimit) {
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    } else {
+      // 3+ char query: lazily intersect pre-sorted Uint32Array trigram + prefix posting lists
+      const baseLists: Uint32Array[] = [];
+      const seenTrigrams = new Set<string>();
+      const end = q.length - 2;
+      for (let i = 0; i < end; i += 1) {
+        const tri = q.slice(i, i + 3);
+        if (seenTrigrams.has(tri)) continue;
+        seenTrigrams.add(tri);
+        const list = state.trigramIndex.get(tri);
+        if (!list || list.length === 0) {
+          return [];
+        }
+        baseLists.push(list);
+      }
+
+      if (categoryFilter !== null) {
+        const catBucket = state.categoryBuckets.get(categoryFilter);
+        if (!catBucket || catBucket.length === 0) {
+          return [];
+        }
+        baseLists.push(catBucket);
+      }
+
+      const prefix2 = q.slice(0, 2);
+      const seen = new Set<number>(tier0);
+
+      // Phase 1: code prefix matches (tier1) — skips entirely if no codes start with prefix2
+      if (tier0.length < safeLimit) {
+        const codeP2 = state.codePrefix2.get(prefix2);
+        if (codeP2 && codeP2.length > 0) {
+          const lists1 = [...baseLists, codeP2].sort((a, b) => a.length - b.length);
+          forEachIntersection(lists1, (idx) => {
+            if (seen.has(idx)) return true;
+            if (state.lowerCodes[idx]!.startsWith(q)) {
+              seen.add(idx);
+              tier1.push(idx);
+              return tier0.length + tier1.length < safeLimit;
+            }
+            return true;
+          });
+        }
+      }
+
+      // Phase 2: name prefix matches (tier2) — skips entirely if no names start with prefix2
+      if (tier0.length + tier1.length < safeLimit) {
+        const nameP2 = state.namePrefix2.get(prefix2);
+        if (nameP2 && nameP2.length > 0) {
+          const lists2 = [...baseLists, nameP2].sort((a, b) => a.length - b.length);
+          forEachIntersection(lists2, (idx) => {
+            if (seen.has(idx)) return true;
+            if (state.lowerNames[idx]!.startsWith(q)) {
+              seen.add(idx);
+              tier2.push(idx);
+              return tier0.length + tier1.length + tier2.length < safeLimit;
+            }
+            return true;
+          });
+        }
+      }
+
+      // Phase 3: substring matches (tier3) — stops immediately once safeLimit items are gathered
+      if (tier0.length + tier1.length + tier2.length < safeLimit) {
+        const lists3 = [...baseLists].sort((a, b) => a.length - b.length);
+        forEachIntersection(lists3, (idx) => {
+          if (seen.has(idx)) return true;
+          if (state.lowerCodes[idx]!.includes(q) || state.lowerNames[idx]!.includes(q)) {
+            seen.add(idx);
+            tier3.push(idx);
+            return tier0.length + tier1.length + tier2.length + tier3.length < safeLimit;
+          }
+          return true;
+        });
       }
     }
 
-    scored.sort((a, b) => {
-      if (a.score !== b.score) return a.score - b.score;
-      const lvDiff = (b.record.level ?? 0) - (a.record.level ?? 0);
-      if (lvDiff !== 0) return lvDiff;
-      return a.record.id - b.record.id;
-    });
-
-    return scored.slice(0, safeLimit).map((entry) => toSearchItem(entry.record));
+    const out: CatalogSearchItem[] = [];
+    for (const bucket of [tier0, tier1, tier2, tier3]) {
+      for (let i = 0; i < bucket.length && out.length < safeLimit; i += 1) {
+        out.push(this.toSearchItem(state, state.records[bucket[i]!]!));
+      }
+      if (out.length >= safeLimit) break;
+    }
+    return out;
   }
 
   private formatFallbackItemName(code: string): string {

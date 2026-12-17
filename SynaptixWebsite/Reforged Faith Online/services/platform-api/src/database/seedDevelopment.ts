@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { ItemCategory, RaceCode, TalicType } from '@reforged-faith/shared-contracts';
 import { encodeTalicBitmask, NO_UPGRADE_BITMASK } from '../game-integration/itemCodeDecoder.js';
-import { hashPassword } from './passwordHashing.js';
+import { hashPasswordSync } from './passwordHashing.js';
 
 const MIN_SEED_PASSWORD_LENGTH = 8;
 
@@ -191,7 +191,7 @@ export function ensureDevelopmentPlatformStaffAndCatalog(
   const now = new Date().toISOString();
   const thirtyDaysLater = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   const ninetyDaysLater = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
-  const staffPassHash = hashPassword(staffPassword);
+  const staffPassHash = hashPasswordSync(staffPassword);
 
   const staffAccounts: Array<{
     id: string;
@@ -382,8 +382,8 @@ export function seedDevelopmentDataIfEmpty(
   const thirtyDaysLater = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   const ninetyDaysLater = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
-  const playerPassHash = hashPassword(passwords.player);
-  const staffPassHash = hashPassword(passwords.staff);
+  const playerPassHash = hashPasswordSync(passwords.player);
+  const staffPassHash = hashPasswordSync(passwords.staff);
 
   // 1. Platform Users (Player + 5 Staff Roles)
   const insertUser = platformDb.prepare(`

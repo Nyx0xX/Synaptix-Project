@@ -67,26 +67,37 @@ async function startTestServer(overrides: Partial<Record<string, string | undefi
   };
 }
 
-async function loginAs(baseUrl: string, username: string, password: string): Promise<string> {
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface TestSession {
+  cookie: string;
+  csrfToken: string;
+}
+
+async function loginAs(baseUrl: string, username: string, password: string): Promise<TestSession> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify({ username, password }),
   });
   assert.equal(res.status, 200);
-  const body = (await res.json()) as JsonEnvelope<{ token: string }>;
-  return body.data.token;
+  const body = (await res.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
+  assert.equal('token' in body.data, false);
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  return { cookie, csrfToken: body.data.csrfToken };
 }
 
 async function postJson(
   baseUrl: string,
   path: string,
-  token: string,
+  session: TestSession,
   body: unknown,
   idempotencyKey?: string,
 ): Promise<{ status: number; json: JsonEnvelope<any>; headers: Headers }> {
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${token}`,
+    Cookie: session.cookie,
+    Origin: TEST_ORIGIN,
+    'X-CSRF-Token': session.csrfToken,
     'Content-Type': 'application/json',
   };
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
@@ -390,7 +401,7 @@ test('7. Concurrent redemptions of a single-use coupon by two accounts yield exa
 
     const registerRes = await fetch(`${srv.baseUrl}/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({
         username: 'racer02',
         email: 'racer02@reforgedfaith.online',
@@ -398,8 +409,15 @@ test('7. Concurrent redemptions of a single-use coupon by two accounts yield exa
       }),
     });
     assert.equal(registerRes.status, 201);
-    const registered = (await registerRes.json()) as JsonEnvelope<{ token: string }>;
-    const playerTwo = registered.data.token;
+    const registered = (await registerRes.json()) as JsonEnvelope<{
+      csrfToken: string;
+      token?: unknown;
+    }>;
+    assert.equal('token' in registered.data, false);
+    const playerTwo: TestSession = {
+      cookie: (registerRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '',
+      csrfToken: registered.data.csrfToken,
+    };
     const racerRow = srv.ctx.platformDb
       .prepare('SELECT account_serial FROM platform_users WHERE username = ?')
       .get('racer02') as { account_serial: number };
@@ -478,7 +496,7 @@ test('8. Coupon creation requires store:coupons:manage, typed confirmation, idem
     assert.equal(forbidden.status, 403);
 
     const editorList = await fetch(`${srv.baseUrl}/administration/coupons`, {
-      headers: { Authorization: `Bearer ${editor}` },
+      headers: { Cookie: editor.cookie },
     });
     assert.equal(editorList.status, 403);
 
@@ -535,7 +553,7 @@ test('9. Password recovery request never returns a preview token', async () => {
   try {
     const res = await fetch(`${srv.baseUrl}/auth/password-recovery/request`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({ email: 'vanguard01@reforgedfaith.online' }),
     });
     assert.equal(res.status, 200);

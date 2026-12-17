@@ -15,8 +15,7 @@ import {
 } from '@reforged-faith/shared-contracts';
 import {
   apiClient,
-  clearStoredAuthToken,
-  setStoredAuthToken,
+  setCsrfToken,
   setUnauthorizedHandler,
 } from '../configuration/apiClient.js';
 import { clearQueryCache } from '../configuration/queryCache.js';
@@ -167,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     setUnauthorizedHandler(() => {
       if (!sessionRef.current) return;
       sessionRef.current = null;
-      clearStoredAuthToken();
+      setCsrfToken(null);
       clearQueryCache();
       setSession(null);
       setAuthNotice('Your session expired. Please sign in again.');
@@ -187,16 +186,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         session: AuthSession | null;
       }>('/auth/session');
       const me = payload?.session ?? null;
-      if (me?.token) {
-        setStoredAuthToken(me.token);
-      } else if (!me) {
-        clearStoredAuthToken();
-      }
+      setCsrfToken(me?.csrfToken ?? null);
       setSession(me);
       setError(null);
       return me;
     } catch {
-      clearStoredAuthToken();
+      setCsrfToken(null);
       setSession(null);
       return null;
     } finally {
@@ -218,9 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         password,
         ...(trimmedTotp ? { totpCode: trimmedTotp } : {}),
       });
-      if (result?.token) {
-        setStoredAuthToken(result.token);
-      }
+      setCsrfToken(result?.csrfToken ?? null);
       clearQueryCache();
       setSession(result);
       return result;
@@ -236,9 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         email: email.trim(),
         password,
       });
-      if (result?.token) {
-        setStoredAuthToken(result.token);
-      }
+      setCsrfToken(result?.csrfToken ?? null);
       clearQueryCache();
       setSession(result);
       return result;
@@ -252,7 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     } catch {
       // Clear local session even if server session already expired.
     } finally {
-      clearStoredAuthToken();
+      setCsrfToken(null);
       clearQueryCache();
       setSession(null);
     }
@@ -289,7 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         newPassword: payload.newPassword,
       });
       sessionRef.current = null;
-      clearStoredAuthToken();
+      setCsrfToken(null);
       clearQueryCache();
       setSession(null);
       return result;

@@ -91,20 +91,45 @@ async function startTestServer() {
   };
 }
 
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface AuthSessionCookies {
+  cookie: string;
+  csrfToken: string;
+  headers: () => Record<string, string>;
+  mutatingHeaders: (extra?: Record<string, string>) => Record<string, string>;
+}
+
 async function loginAs(
   baseUrl: string,
   username: string,
   password: string,
-): Promise<{ token: string }> {
+): Promise<AuthSessionCookies> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify({ username, password }),
   });
   assert.equal(res.status, 200);
-  const body = (await res.json()) as JsonEnvelope<{ token: string }>;
+  const body = (await res.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
   assert.equal(body.success, true);
-  return { token: body.data.token };
+  assert.equal('token' in body.data, false);
+  assert.ok(typeof body.data.csrfToken === 'string' && body.data.csrfToken.length >= 16);
+  const setCookie = res.headers.get('set-cookie') ?? '';
+  const cookie = setCookie.split(';')[0] ?? '';
+  assert.ok(cookie.includes('rfo_session='));
+  const csrfToken = body.data.csrfToken;
+  return {
+    cookie,
+    csrfToken,
+    headers: () => ({ Cookie: cookie }),
+    mutatingHeaders: (extra = {}) => ({
+      Cookie: cookie,
+      Origin: TEST_ORIGIN,
+      'X-CSRF-Token': csrfToken,
+      ...extra,
+    }),
+  };
 }
 
 test('ItemCodeDecoder computes exact spriteIcon (col, row), iconSize=64, and multi-sheet category 20 ranges', () => {
@@ -376,9 +401,9 @@ test('migrations.ts idempotently upgrades legacy news_dispatches table with CMS 
 test('Character details include trunkDalant, trunkGold, trunkSlotCount, bagCount, and spriteIcon', async () => {
   const srv = await startTestServer();
   try {
-    const { token } = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
+    const player = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
     const res = await fetch(`${srv.baseUrl}/account/characters/2001`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.headers(),
     });
     assert.equal(res.status, 200);
     const json = (await res.json()) as JsonEnvelope<CharacterFullDetails>;
@@ -392,7 +417,7 @@ test('Character details include trunkDalant, trunkGold, trunkSlotCount, bagCount
     // Admin catalog items endpoint returns spriteIcon
     const admin = await loginAs(srv.baseUrl, 'admin_synaptix', 'StaffEther#2026');
     const catRes = await fetch(`${srv.baseUrl}/administration/catalog/items?q=potion&limit=5`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(catRes.status, 200);
     const catJson = (await catRes.json()) as JsonEnvelope<CatalogSearchItem[]>;
@@ -414,22 +439,19 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
 
     // RBAC: player and customer_support denied on /administration/news
     const playerDenied = await fetch(`${srv.baseUrl}/administration/news`, {
-      headers: { Authorization: `Bearer ${player.token}` },
+      headers: player.headers(),
     });
     assert.equal(playerDenied.status, 403);
 
     const supportDenied = await fetch(`${srv.baseUrl}/administration/news`, {
-      headers: { Authorization: `Bearer ${support.token}` },
+      headers: support.headers(),
     });
     assert.equal(supportDenied.status, 403);
 
     // 1. Create a DRAFT article (content_manager has news:publish)
     const draftRes = await fetch(`${srv.baseUrl}/administration/news`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: editor.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         title: 'Upcoming Patch 4.15 Balance Preview',
         category: 'PATCH_NOTES',
@@ -455,10 +477,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
     // 2. Create a PUBLISHED pinned article with duplicate slug request -> auto-unique slug
     const pub1Res = await fetch(`${srv.baseUrl}/administration/news`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: editor.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         title: 'Chip War Championship Season One',
         slug: 'chip-war-season-one',
@@ -479,10 +498,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
 
     const dupSlugRes = await fetch(`${srv.baseUrl}/administration/news`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: editor.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         title: 'Chip War Championship Season One Rules',
         slug: 'chip-war-season-one',
@@ -502,10 +518,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
     // 3. Create an ARCHIVED article -> hidden from public
     const archRes = await fetch(`${srv.baseUrl}/administration/news`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: editor.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         title: 'Archived Alpha Maintenance Notice',
         slug: 'archived-alpha-notice',
@@ -520,7 +533,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
 
     // 4. GET /administration/news sees all statuses & supports filters
     const adminAllRes = await fetch(`${srv.baseUrl}/administration/news`, {
-      headers: { Authorization: `Bearer ${editor.token}` },
+      headers: editor.headers(),
     });
     assert.equal(adminAllRes.status, 200);
     const adminAllJson = (await adminAllRes.json()) as JsonEnvelope<NewsArticle[]>;
@@ -529,7 +542,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
     assert.ok(adminAllJson.data.some((a) => a.id === pub1.id));
 
     const adminDraftsRes = await fetch(`${srv.baseUrl}/administration/news?status=DRAFT`, {
-      headers: { Authorization: `Bearer ${editor.token}` },
+      headers: editor.headers(),
     });
     assert.equal(adminDraftsRes.status, 200);
     const adminDraftsJson = (await adminDraftsRes.json()) as JsonEnvelope<NewsArticle[]>;
@@ -593,10 +606,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
     // 7. PATCH /administration/news/:id publishes draft & updates title/tags
     const patchRes = await fetch(`${srv.baseUrl}/administration/news/${draftJson.data.id}`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: editor.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         title: 'Patch 4.15 Balance Notes — Final',
         status: 'PUBLISHED',
@@ -616,7 +626,7 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
     // 8. DELETE /administration/news/:id removes article cleanly
     const delRes = await fetch(`${srv.baseUrl}/administration/news/${archived.id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${editor.token}` },
+      headers: editor.mutatingHeaders(),
     });
     assert.equal(delRes.status, 200);
     const delJson = (await delRes.json()) as JsonEnvelope<{ id: string; deleted: boolean }>;
@@ -624,13 +634,13 @@ test('News CMS CRUD, RBAC, SHA-256 audit chain, SQL pagination, view_count & rel
 
     const delAgainRes = await fetch(`${srv.baseUrl}/administration/news/${archived.id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${editor.token}` },
+      headers: editor.mutatingHeaders(),
     });
     assert.equal(delAgainRes.status, 404);
 
     // 9. Verify SHA-256 audit log chain includes all News CMS mutations and remains valid
     const verifyRes = await fetch(`${srv.baseUrl}/administration/audit-logs/verify`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(verifyRes.status, 200);
     const verifyJson = (await verifyRes.json()) as JsonEnvelope<AuditVerifyResult>;

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -36,6 +37,85 @@ const booleanFromString = z
     if (typeof value === 'boolean') return value;
     return value.trim().toLowerCase() === 'true';
   });
+
+const NAMED_TRUST_PROXY_VALUES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+function isValidProxyToken(token: string): boolean {
+  const lower = token.toLowerCase();
+  if (NAMED_TRUST_PROXY_VALUES.has(lower)) {
+    return true;
+  }
+  if (net.isIP(token) !== 0) {
+    return true;
+  }
+  const slashIndex = token.indexOf('/');
+  if (slashIndex > 0 && slashIndex === token.lastIndexOf('/')) {
+    const ipPart = token.slice(0, slashIndex).trim();
+    const prefixRaw = token.slice(slashIndex + 1).trim();
+    if (!/^\d+$/.test(prefixRaw)) return false;
+    const prefix = Number.parseInt(prefixRaw, 10);
+    const family = net.isIP(ipPart);
+    if (family === 4) return prefix >= 0 && prefix <= 32;
+    if (family === 6) return prefix >= 0 && prefix <= 128;
+  }
+  return false;
+}
+
+export function parseTrustProxySetting(
+  raw: string,
+  options?: { nodeEnv?: string },
+): boolean | number | string | string[] {
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return false;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false' || trimmed === '0') {
+    return false;
+  }
+
+  if (lower === 'true') {
+    if (options?.nodeEnv === 'production') {
+      throw new Error(
+        'Refusing unsafe TRUST_PROXY=true in production. Configure TRUST_PROXY=false, an explicit hop count (e.g. 1), or a trusted proxy IP/CIDR list (e.g. loopback, 10.0.0.0/8).',
+      );
+    }
+    if (options?.nodeEnv !== 'test') {
+      console.warn(
+        '[platform-api] WARNING: TRUST_PROXY=true is unsafe (allows leftmost X-Forwarded-For spoofing); coercing to 1 hop. Configure an explicit hop count or trusted proxy CIDR.',
+      );
+    }
+    return 1;
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number.parseInt(trimmed, 10);
+    if (!Number.isSafeInteger(hops) || hops < 0) {
+      throw new Error(`Invalid TRUST_PROXY hop count: "${raw}".`);
+    }
+    return hops === 0 ? false : hops;
+  }
+
+  const tokens = trimmed
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  if (tokens.length === 0) {
+    return false;
+  }
+
+  for (const token of tokens) {
+    if (!isValidProxyToken(token)) {
+      throw new Error(
+        `Invalid TRUST_PROXY entry "${token}". Expected "false", an integer hop count, named preset (loopback/linklocal/uniquelocal), IP, or CIDR.`,
+      );
+    }
+  }
+
+  return tokens.length === 1 ? tokens[0]! : tokens;
+}
 
 export function isLoopbackHost(host: string): boolean {
   const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -219,7 +299,10 @@ const RawEnvironmentSchema = z.object({
       .default('customer_support'),
   ),
   STAFF_BOOTSTRAP_ADMIN_USERNAMES: z.string().default(''),
-  TRUST_PROXY: z.string().default(''),
+  TRUST_PROXY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default('false'),
+  ),
   SEED_DEV_DATA: z.preprocess(
     emptyStringToUndefined,
     booleanFromString.default(false),
@@ -297,8 +380,17 @@ export function loadEnvironment(
     }
   }
 
+  // Validate TRUST_PROXY eagerly (rejects unsafe TRUST_PROXY=true in production and malformed values)
+  parseTrustProxySetting(parsed.TRUST_PROXY, { nodeEnv: parsed.NODE_ENV });
+
+  const resolvedCookieName =
+    parsed.NODE_ENV === 'production' && parsed.COOKIE_NAME === 'rfo_session'
+      ? '__Host-rfo_session'
+      : parsed.COOKIE_NAME;
+
   return {
     ...parsed,
+    COOKIE_NAME: resolvedCookieName,
     JWT_SECRET: resolvedJwtSecret,
   };
 }

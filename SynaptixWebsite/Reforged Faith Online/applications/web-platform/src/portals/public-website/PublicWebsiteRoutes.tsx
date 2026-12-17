@@ -1,13 +1,27 @@
 import React, { Suspense } from 'react';
 import { PortalLoadingFallback } from '../../shared-interface/PortalLoadingFallback.js';
-import { HomePage } from './HomePage.js';
-import { AboutAndGuidesPage } from './AboutAndGuidesPage.js';
-import { WorldAtlasPage } from './WorldAtlasPage.js';
-import { ServerStatusPage } from './ServerStatusPage.js';
-import { LeaderboardsPage } from './LeaderboardsPage.js';
-import { WebStorePage } from './WebStorePage.js';
-import { DownloadPage } from './DownloadPage.js';
 
+const LazyHomePage = React.lazy(() =>
+  import('./HomePage.js').then((module) => ({ default: module.HomePage }))
+);
+const LazyAboutAndGuidesPage = React.lazy(() =>
+  import('./AboutAndGuidesPage.js').then((module) => ({ default: module.AboutAndGuidesPage }))
+);
+const LazyWorldAtlasPage = React.lazy(() =>
+  import('./WorldAtlasPage.js').then((module) => ({ default: module.WorldAtlasPage }))
+);
+const LazyServerStatusPage = React.lazy(() =>
+  import('./ServerStatusPage.js').then((module) => ({ default: module.ServerStatusPage }))
+);
+const LazyLeaderboardsPage = React.lazy(() =>
+  import('./LeaderboardsPage.js').then((module) => ({ default: module.LeaderboardsPage }))
+);
+const LazyWebStorePage = React.lazy(() =>
+  import('./WebStorePage.js').then((module) => ({ default: module.WebStorePage }))
+);
+const LazyDownloadPage = React.lazy(() =>
+  import('./DownloadPage.js').then((module) => ({ default: module.DownloadPage }))
+);
 const LazyNewsPage = React.lazy(() =>
   import('./NewsPage.js').then((module) => ({ default: module.NewsPage }))
 );
@@ -20,6 +34,62 @@ const LazyArmoryProfilePage = React.lazy(() =>
 const LazyMediaGalleryPage = React.lazy(() =>
   import('./MediaGalleryPage.js').then((module) => ({ default: module.MediaGalleryPage }))
 );
+
+function HomePage(props: React.ComponentProps<typeof LazyHomePage>): React.ReactElement {
+  return (
+    <Suspense fallback={null}>
+      <LazyHomePage {...props} />
+    </Suspense>
+  );
+}
+
+function AboutAndGuidesPage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyAboutAndGuidesPage />
+    </Suspense>
+  );
+}
+
+function WorldAtlasPage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyWorldAtlasPage />
+    </Suspense>
+  );
+}
+
+function ServerStatusPage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyServerStatusPage />
+    </Suspense>
+  );
+}
+
+function LeaderboardsPage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyLeaderboardsPage />
+    </Suspense>
+  );
+}
+
+function WebStorePage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyWebStorePage />
+    </Suspense>
+  );
+}
+
+function DownloadPage(): React.ReactElement {
+  return (
+    <Suspense fallback={<PortalLoadingFallback />}>
+      <LazyDownloadPage />
+    </Suspense>
+  );
+}
 
 function NewsPage(): React.ReactElement {
   return (

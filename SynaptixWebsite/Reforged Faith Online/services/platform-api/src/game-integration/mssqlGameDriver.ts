@@ -47,6 +47,73 @@ const execFileAsync = promisify(execFile);
 
 const SAFE_SQL_IDENTIFIER_REGEX = /^[A-Za-z0-9_]+$/;
 
+export const SQLCMD_TIMEOUT_MS = 5_000;
+export const SQLCMD_MAX_BUFFER_BYTES = 2 * 1024 * 1024;
+export const SQLCMD_MAX_CONCURRENT = 6;
+export const SQLCMD_MAX_QUEUE = 32;
+export const MSSQL_POOL_MAX = 24;
+export const MSSQL_REQUEST_TIMEOUT_MS = 5_000;
+export const MSSQL_CONNECTION_TIMEOUT_MS = 5_000;
+
+/**
+ * Bounded FIFO async concurrency semaphore used to cap simultaneous `sqlcmd.exe`
+ * subprocess spawns and shed excess load cleanly with HTTP 503 (`GAME_DB_BUSY`).
+ */
+export class BoundedAsyncSemaphore {
+  private active = 0;
+  private readonly queue: Array<() => void> = [];
+
+  constructor(
+    private readonly maxConcurrent: number = SQLCMD_MAX_CONCURRENT,
+    private readonly maxQueue: number = SQLCMD_MAX_QUEUE,
+  ) {}
+
+  public getActiveCount(): number {
+    return this.active;
+  }
+
+  public getQueuedCount(): number {
+    return this.queue.length;
+  }
+
+  public async run<T>(fn: () => Promise<T>): Promise<T> {
+    await this.acquire();
+    try {
+      return await fn();
+    } finally {
+      this.release();
+    }
+  }
+
+  private acquire(): Promise<void> {
+    if (this.active < this.maxConcurrent) {
+      this.active += 1;
+      return Promise.resolve();
+    }
+    if (this.queue.length >= this.maxQueue) {
+      return Promise.reject(
+        new AppError(
+          503,
+          'GAME_DB_BUSY',
+          'Game database query queue is temporarily saturated. Please retry shortly.',
+        ),
+      );
+    }
+    return new Promise<void>((resolve) => {
+      this.queue.push(resolve);
+    });
+  }
+
+  private release(): void {
+    const next = this.queue.shift();
+    if (next) {
+      next();
+    } else {
+      this.active = Math.max(0, this.active - 1);
+    }
+  }
+}
+
 export class LiveWritesDisabledError extends Error {
   public readonly code = 'LIVE_WRITES_DISABLED';
 
@@ -135,6 +202,114 @@ export function buildSqlcmdItemChargeInsertSql(
   );
 }
 
+/**
+ * Builds a single consolidated T-SQL query that retrieves base/general/equipment/PvP,
+ * inventory bags, account trunk, and optional mount equipment in ONE round-trip using
+ * `FOR JSON PATH, WITHOUT_ARRAY_WRAPPER` (strictly parameterized with `@serial` and
+ * `@accountSerial` finite integers).
+ */
+export function buildCharacterDetailsConsolidatedSql(
+  worldDb: string,
+  includeMountTable = true,
+): string {
+  if (!SAFE_SQL_IDENTIFIER_REGEX.test(worldDb)) {
+    throw new Error(`Invalid RF_DB_WORLD identifier '${worldDb}'.`);
+  }
+  const mountSubquery = includeMountTable
+    ? `,
+      JSON_QUERY((
+        SELECT TOP 1 TableCode, ItemIndex, Upgrade
+        FROM [${worldDb}].[dbo].[tbl_Synaptix_DB_ModMountSystem]
+        WHERE Serial = @serial
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+      )) AS mount`
+    : '';
+
+  return `SELECT (
+    SELECT
+      JSON_QUERY((
+        SELECT TOP 1 b.*,
+               g.Map, g.BagNum, g.PvpPoint AS PvPPoint, g.TotalPlayMin, g.Exp,
+               g.EK0 AS GEK0, g.EK1 AS GEK1, g.EK2 AS GEK2,
+               g.EK3 AS GEK3, g.EK4 AS GEK4, g.EK5 AS GEK5,
+               s.EK6 AS SEK6,
+               pv.PvpPoint AS CptPoint, pv.[Kill] AS KillCnt, pv.[Death] AS DeathCnt,
+               gd.id AS GuildName
+        FROM [${worldDb}].[dbo].[tbl_base] b
+        LEFT JOIN [${worldDb}].[dbo].[tbl_general] g ON g.Serial = b.Serial
+        LEFT JOIN [${worldDb}].[dbo].[tbl_supplement] s ON s.Serial = b.Serial
+        LEFT JOIN [${worldDb}].[dbo].[tbl_pvporderview] pv ON pv.serial = b.Serial
+        LEFT JOIN [${worldDb}].[dbo].[tbl_Guild] gd ON gd.Serial = g.GuildSerial
+        WHERE b.Serial = @serial AND b.AccountSerial = @accountSerial AND b.DCK = 0
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+      )) AS base,
+      JSON_QUERY((
+        SELECT TOP 1 *
+        FROM [${worldDb}].[dbo].[tbl_inven]
+        WHERE Serial = @serial
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+      )) AS inven,
+      JSON_QUERY((
+        SELECT TOP 1 *
+        FROM [${worldDb}].[dbo].[tbl_AccountTrunk]
+        WHERE AccountSerial = @accountSerial
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+      )) AS trunk${mountSubquery}
+    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+  ) AS result`;
+}
+
+/**
+ * Builds a SARGable Armory lookup query against `tbl_base` using `CAST(0x<hex> AS VARCHAR(64))`
+ * so SQL Server can seek on `b.Name` under its default case-insensitive collation
+ * (`SQL_Latin1_General_CP1_CI_AS`) without non-SARGable `LOWER(LTRIM(RTRIM(...)))` wrappers.
+ */
+export function buildPublicArmoryLookupSql(worldDb: string, characterName: string): string {
+  if (!SAFE_SQL_IDENTIFIER_REGEX.test(worldDb)) {
+    throw new Error(`Invalid RF_DB_WORLD identifier '${worldDb}'.`);
+  }
+  const trimmed = characterName.trim();
+  if (!trimmed || trimmed.length > 32) {
+    throw new Error('Invalid character name for Armory lookup.');
+  }
+  // Hex-encode name bytes (`[0-9a-f]+`) so `CAST(0x... AS VARCHAR(64))` is 100% SQL-injection safe
+  // and compares literal `[` / `]` brackets cleanly in SQL Server.
+  const nameHex = Buffer.from(trimmed, 'utf8').toString('hex');
+  return `SELECT TOP 1 b.Serial, b.Name, b.Race, b.Class, b.Lv, b.BaseShape,
+                 b.EK0, b.EK1, b.EK2, b.EK3, b.EK4, b.EK5, b.EK6, b.EK7,
+                 b.EU0, b.EU1, b.EU2, b.EU3, b.EU4, b.EU5, b.EU6, b.EU7,
+                 g.Map, g.PvpPoint AS PvPPoint,
+                 g.EK0 AS GEK0, g.EK1 AS GEK1, g.EK2 AS GEK2,
+                 g.EK3 AS GEK3, g.EK4 AS GEK4, g.EK5 AS GEK5,
+                 s.EK6 AS SEK6,
+                 pv.PvpPoint AS CptPoint, pv.[Kill] AS KillCnt, pv.[Death] AS DeathCnt,
+                 gd.id AS GuildName
+          FROM [${worldDb}].[dbo].[tbl_base] b
+          LEFT JOIN [${worldDb}].[dbo].[tbl_general] g ON g.Serial = b.Serial
+          LEFT JOIN [${worldDb}].[dbo].[tbl_supplement] s ON s.Serial = b.Serial
+          LEFT JOIN [${worldDb}].[dbo].[tbl_pvporderview] pv ON pv.serial = b.Serial
+          LEFT JOIN [${worldDb}].[dbo].[tbl_Guild] gd ON gd.Serial = g.GuildSerial
+          WHERE b.DCK = 0
+            AND b.Name = CAST(0x${nameHex} AS VARCHAR(64))`;
+}
+
+interface ConsolidatedCharacterDetailsPayload {
+  base?: Record<string, unknown> | Array<Record<string, unknown>> | null;
+  inven?: Record<string, unknown> | Array<Record<string, unknown>> | null;
+  trunk?: Record<string, unknown> | Array<Record<string, unknown>> | null;
+  mount?: Record<string, unknown> | Array<Record<string, unknown>> | null;
+}
+
+function unwrapSingleJsonRecord(
+  value: Record<string, unknown> | Array<Record<string, unknown>> | null | undefined,
+): Record<string, unknown> | undefined {
+  if (!value) return undefined;
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return value;
+}
+
 interface CachedValue<T> {
   value: T;
   expiresAt: number;
@@ -160,6 +335,11 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
   private telemetryCache: CachedValue<GameTelemetrySummary> | null = null;
   private sessionsCache: CachedValue<SynaptixSessionSnapshot[]> | null = null;
   private readonly unstuckCooldowns = new Map<number, number>();
+  private readonly sqlcmdSemaphore = new BoundedAsyncSemaphore(
+    SQLCMD_MAX_CONCURRENT,
+    SQLCMD_MAX_QUEUE,
+  );
+  private readonly sqlcmdPath = 'sqlcmd';
 
   constructor(
     env: PlatformEnvironment,
@@ -227,6 +407,13 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
         user: this.env.RF_MSSQL_USER,
         password: this.env.RF_MSSQL_PASSWORD,
         database: worldDb,
+        connectionTimeout: MSSQL_CONNECTION_TIMEOUT_MS,
+        requestTimeout: MSSQL_REQUEST_TIMEOUT_MS,
+        pool: {
+          max: MSSQL_POOL_MAX,
+          min: 0,
+          idleTimeoutMillis: 30_000,
+        },
         options: {
           encrypt: this.env.RF_MSSQL_ENCRYPT,
           trustServerCertificate: this.env.RF_MSSQL_TRUST_SERVER_CERTIFICATE,
@@ -252,6 +439,33 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
 
   private isWindowsAuth(): boolean {
     return !this.env.RF_MSSQL_PASSWORD;
+  }
+
+  private async execSqlcmd(args: string[]): Promise<string> {
+    return this.sqlcmdSemaphore.run(async () => {
+      const { stdout } = await execFileAsync(this.sqlcmdPath, args, {
+        timeout: SQLCMD_TIMEOUT_MS,
+        maxBuffer: SQLCMD_MAX_BUFFER_BYTES,
+        windowsHide: true,
+      });
+      return stdout;
+    });
+  }
+
+  private renderValidatedIntParams(
+    querySql: string,
+    intParams: Record<string, number>,
+  ): string {
+    for (const [key, val] of Object.entries(intParams)) {
+      if (!Number.isInteger(val)) {
+        throw new Error(`Invalid integer parameter '${key}' for RF_WORLD query.`);
+      }
+    }
+    let renderedSql = querySql;
+    for (const [key, val] of Object.entries(intParams)) {
+      renderedSql = renderedSql.replace(new RegExp(`@${key}\\b`, 'g'), String(val));
+    }
+    return renderedSql;
   }
 
   /**
@@ -281,23 +495,89 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       return result.recordset as Array<Record<string, unknown>>;
     }
 
-    let renderedSql = querySql;
-    for (const [key, val] of Object.entries(intParams)) {
-      renderedSql = renderedSql.replace(new RegExp(`@${key}\\b`, 'g'), String(val));
-    }
-
+    const renderedSql = this.renderValidatedIntParams(querySql, intParams);
     const wrappedSql = `SET NOCOUNT ON; SELECT q.* FROM (${renderedSql}) AS q FOR JSON PATH`;
     const serverTarget =
       this.env.RF_MSSQL_HOST === '127.0.0.1' ? 'localhost' : this.env.RF_MSSQL_HOST;
-    const { stdout } = await execFileAsync(
-      'sqlcmd',
-      ['-S', serverTarget, '-E', '-d', worldDb, '-y', '0', '-Q', wrappedSql],
-      { maxBuffer: 16 * 1024 * 1024 },
-    );
+    const stdout = await this.execSqlcmd([
+      '-S',
+      serverTarget,
+      '-E',
+      '-d',
+      worldDb,
+      '-h',
+      '-1',
+      '-y',
+      '0',
+      '-Q',
+      wrappedSql,
+    ]);
 
     const trimmed = stdout.replace(/\r?\n/g, '').trim();
     if (!trimmed) return [];
     return JSON.parse(trimmed) as Array<Record<string, unknown>>;
+  }
+
+  /**
+   * Executes a single consolidated `SELECT (...) AS result` JSON query in one round-trip
+   * (1 pooled `mssql` request or 1 bounded `sqlcmd.exe` spawn).
+   */
+  private async queryWorldJsonResult<T>(
+    querySql: string,
+    intParams: Record<string, number> = {},
+  ): Promise<T | null> {
+    const worldDb = this.getValidatedWorldDbName();
+
+    for (const [key, val] of Object.entries(intParams)) {
+      if (!Number.isInteger(val)) {
+        throw new Error(`Invalid integer parameter '${key}' for RF_WORLD query.`);
+      }
+    }
+
+    if (!this.isWindowsAuth()) {
+      const pool = await this.getPool();
+      const req = pool.request();
+      for (const [key, val] of Object.entries(intParams)) {
+        req.input(key, sql.Int, val);
+      }
+      const result = await req.query(querySql);
+      const firstRow = result.recordset[0] as Record<string, unknown> | undefined;
+      if (!firstRow) return null;
+      const rawJson =
+        typeof firstRow['result'] === 'string'
+          ? firstRow['result']
+          : result.recordset
+              .map((r) => {
+                const firstVal = Object.values(r as Record<string, unknown>)[0];
+                return typeof firstVal === 'string' ? firstVal : '';
+              })
+              .join('');
+      const trimmed = rawJson.trim();
+      if (!trimmed) return null;
+      return JSON.parse(trimmed) as T;
+    }
+
+    const renderedSql = this.renderValidatedIntParams(querySql, intParams);
+    const batchSql = `SET NOCOUNT ON; ${renderedSql}`;
+    const serverTarget =
+      this.env.RF_MSSQL_HOST === '127.0.0.1' ? 'localhost' : this.env.RF_MSSQL_HOST;
+    const stdout = await this.execSqlcmd([
+      '-S',
+      serverTarget,
+      '-E',
+      '-d',
+      worldDb,
+      '-h',
+      '-1',
+      '-y',
+      '0',
+      '-Q',
+      batchSql,
+    ]);
+
+    const trimmed = stdout.replace(/\r?\n/g, '').trim();
+    if (!trimmed || trimmed.toUpperCase() === 'NULL') return null;
+    return JSON.parse(trimmed) as T;
   }
 
   private async getCachedSessions(): Promise<SynaptixSessionSnapshot[]> {
@@ -455,43 +735,37 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     characterSerial: number,
   ): Promise<CharacterFullDetails | null> {
     const worldDb = this.getValidatedWorldDbName();
-    const [baseRows, sessions] = await Promise.all([
-      this.queryWorldRows(
-        `SELECT TOP 1 b.*,
-                g.Map, g.BagNum, g.PvpPoint AS PvPPoint, g.TotalPlayMin, g.Exp,
-                g.EK0 AS GEK0, g.EK1 AS GEK1, g.EK2 AS GEK2,
-                g.EK3 AS GEK3, g.EK4 AS GEK4, g.EK5 AS GEK5,
-                s.EK6 AS SEK6,
-                pv.PvpPoint AS CptPoint, pv.[Kill] AS KillCnt, pv.[Death] AS DeathCnt,
-                gd.id AS GuildName
-         FROM [${worldDb}].[dbo].[tbl_base] b
-         LEFT JOIN [${worldDb}].[dbo].[tbl_general] g ON g.Serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_supplement] s ON s.Serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_pvporderview] pv ON pv.serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_Guild] gd ON gd.Serial = g.GuildSerial
-         WHERE b.Serial = @serial AND b.AccountSerial = @accountSerial AND b.DCK = 0`,
-        { serial: characterSerial, accountSerial },
-      ),
+    const fetchConsolidated = async (): Promise<ConsolidatedCharacterDetailsPayload | null> => {
+      const params = { serial: characterSerial, accountSerial };
+      try {
+        return await this.queryWorldJsonResult<ConsolidatedCharacterDetailsPayload>(
+          buildCharacterDetailsConsolidatedSql(worldDb, true),
+          params,
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.includes('tbl_Synaptix_DB_ModMountSystem')) {
+          return await this.queryWorldJsonResult<ConsolidatedCharacterDetailsPayload>(
+            buildCharacterDetailsConsolidatedSql(worldDb, false),
+            params,
+          );
+        }
+        throw err;
+      }
+    };
+
+    const [payload, sessions] = await Promise.all([
+      fetchConsolidated(),
       this.getCachedSessions(),
     ]);
 
-    const row = baseRows[0];
+    const row = unwrapSingleJsonRecord(payload?.base);
     if (!row) return null;
 
-    const [invenRows, trunkRows, mountRows] = await Promise.all([
-      this.queryWorldRows(
-        `SELECT TOP 1 * FROM [${worldDb}].[dbo].[tbl_inven] WHERE Serial = @serial`,
-        { serial: characterSerial },
-      ),
-      this.queryWorldRows(
-        `SELECT TOP 1 * FROM [${worldDb}].[dbo].[tbl_AccountTrunk] WHERE AccountSerial = @accountSerial`,
-        { accountSerial },
-      ),
-      this.queryWorldRows(
-        `SELECT TOP 1 TableCode, ItemIndex, Upgrade FROM [${worldDb}].[dbo].[tbl_Synaptix_DB_ModMountSystem] WHERE Serial = @serial`,
-        { serial: characterSerial },
-      ).catch(() => []),
-    ]);
+    const invenRow = unwrapSingleJsonRecord(payload?.inven);
+    const trunkRow = unwrapSingleJsonRecord(payload?.trunk);
+    const mountRow = unwrapSingleJsonRecord(payload?.mount);
+    const mountRows = mountRow ? [mountRow] : [];
 
     const classCode = String(row['Class'] ?? '');
     const charName = String(row['Name'] ?? '');
@@ -520,7 +794,6 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     });
 
     const bagCount = Math.min(5, Math.max(1, Math.trunc(Number(row['BagNum']) || 5)));
-    const invenRow = invenRows[0];
     const rawInventory: RawInventoryRow[] = [];
     if (invenRow) {
       const bagLimit = bagCount * 20;
@@ -553,7 +826,6 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       return Math.max(0, Math.trunc(num));
     };
 
-    const trunkRow = trunkRows[0];
     const trunkSlotCount = Math.min(
       100,
       Math.max(20, Math.trunc(Number(trunkRow?.['EstSlot']) || 100)),
@@ -621,29 +893,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     }
 
     const worldDb = this.getValidatedWorldDbName();
-    // Hex-encode name bytes (`[0-9a-f]+`) so `CONVERT(varchar(64), 0x...)` is 100% SQL-injection safe
-    // and compares literal `[` / `]` brackets cleanly in SQL Server.
-    const nameHex = Buffer.from(trimmed, 'utf8').toString('hex');
 
     const [rows, sessions] = await Promise.all([
-      this.queryWorldRows(
-        `SELECT TOP 1 b.Serial, b.Name, b.Race, b.Class, b.Lv, b.BaseShape,
-                b.EK0, b.EK1, b.EK2, b.EK3, b.EK4, b.EK5, b.EK6, b.EK7,
-                b.EU0, b.EU1, b.EU2, b.EU3, b.EU4, b.EU5, b.EU6, b.EU7,
-                g.Map, g.PvpPoint AS PvPPoint,
-                g.EK0 AS GEK0, g.EK1 AS GEK1, g.EK2 AS GEK2,
-                g.EK3 AS GEK3, g.EK4 AS GEK4, g.EK5 AS GEK5,
-                s.EK6 AS SEK6,
-                pv.PvpPoint AS CptPoint, pv.[Kill] AS KillCnt, pv.[Death] AS DeathCnt,
-                gd.id AS GuildName
-         FROM [${worldDb}].[dbo].[tbl_base] b
-         LEFT JOIN [${worldDb}].[dbo].[tbl_general] g ON g.Serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_supplement] s ON s.Serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_pvporderview] pv ON pv.serial = b.Serial
-         LEFT JOIN [${worldDb}].[dbo].[tbl_Guild] gd ON gd.Serial = g.GuildSerial
-         WHERE b.DCK = 0
-           AND LOWER(LTRIM(RTRIM(b.Name))) = LOWER(CONVERT(varchar(64), 0x${nameHex}))`,
-      ),
+      this.queryWorldRows(buildPublicArmoryLookupSql(worldDb, trimmed)),
       this.getCachedSessions(),
     ]);
 
@@ -779,7 +1031,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       const updateSql = `SET NOCOUNT ON; UPDATE [${worldDb}].[dbo].[tbl_general] SET [Map] = ${safeMap} WHERE [Serial] = ${safeSerial}`;
       const serverTarget =
         this.env.RF_MSSQL_HOST === '127.0.0.1' ? 'localhost' : this.env.RF_MSSQL_HOST;
-      await execFileAsync('sqlcmd', ['-S', serverTarget, '-E', '-d', worldDb, '-Q', updateSql]);
+      await this.execSqlcmd(['-S', serverTarget, '-E', '-d', worldDb, '-Q', updateSql]);
     }
 
     this.unstuckCooldowns.set(characterSerial, now + 30 * 60_000);
@@ -925,12 +1177,14 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       const insertSql = buildSqlcmdItemChargeInsertSql(worldDb, chargeRows);
       const serverTarget =
         this.env.RF_MSSQL_HOST === '127.0.0.1' ? 'localhost' : this.env.RF_MSSQL_HOST;
-      const { stdout } = await execFileAsync('sqlcmd', [
+      const stdout = await this.execSqlcmd([
         '-S',
         serverTarget,
         '-E',
         '-d',
         worldDb,
+        '-h',
+        '-1',
         '-y',
         '0',
         '-Q',

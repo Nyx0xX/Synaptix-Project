@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RACE_TO_FACTION,
   RaceCode,
@@ -10,14 +10,15 @@ import {
 import { ItemSlot, ItemTooltip } from '@reforged-faith/design-system';
 import { apiClient, ApiClientError } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
-import {
-  getCachedQuery,
-  prefetchArchetypeGlbs,
-  setCachedQuery,
-} from '../../configuration/queryCache.js';
+import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.js';
 import { applySeoMeta } from '../../configuration/seoMeta.js';
 import { useAuth } from '../../contexts/AuthContext.js';
-import { CharacterStudioCanvas } from '../../engine-3d/index.js';
+
+const LazyCharacterStudioCanvas = React.lazy(() =>
+  import('../../engine-3d/character-viewer/CharacterStudioCanvas.js').then((module) => ({
+    default: module.CharacterStudioCanvas,
+  }))
+);
 
 export type { PublicArmoryProfile };
 
@@ -55,7 +56,7 @@ const PAPERDOLL_BOTTOM_SLOTS = [
   { label: 'Cloak / Booster', slotIndices: [7, 14] },
 ] as const;
 
-const MemoCharacterStudioCanvas = React.memo(CharacterStudioCanvas);
+const MemoCharacterStudioCanvas = React.memo(LazyCharacterStudioCanvas);
 
 export interface ArmoryProfilePageProps {
   characterName?: string;
@@ -102,11 +103,6 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    prefetchArchetypeGlbs();
-  }, [isAuthenticated]);
 
   useEffect(() => {
     setSearchInput(normalizedTarget);
@@ -773,16 +769,35 @@ export function ArmoryProfilePage({ characterName }: ArmoryProfilePageProps): Re
 
                 <div className="cp-paperdoll-center">
                   <div className="cp-paperdoll-stage">
-                    <MemoCharacterStudioCanvas
-                      archetype={archetypeModel}
-                      baseAppearance={profile.baseAppearance}
-                      weaponUpgradeTier={weaponUpgradeTier}
-                      armorUpgradeTier={armorUpgradeTier}
-                      cameraPreset={cameraPreset}
-                      autoRotate={autoRotate}
-                      animatePose={animatePose}
-                      className="h-full w-full"
-                    />
+                    <Suspense
+                      fallback={
+                        <div
+                          className="h-full w-full"
+                          style={{
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: 'rgba(4, 7, 13, 0.72)',
+                            color: 'var(--frost-400)',
+                            fontSize: '12px',
+                            letterSpacing: '0.16em',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          Initializing 3D Rig…
+                        </div>
+                      }
+                    >
+                      <MemoCharacterStudioCanvas
+                        archetype={archetypeModel}
+                        baseAppearance={profile.baseAppearance}
+                        weaponUpgradeTier={weaponUpgradeTier}
+                        armorUpgradeTier={armorUpgradeTier}
+                        cameraPreset={cameraPreset}
+                        autoRotate={autoRotate}
+                        animatePose={animatePose}
+                        className="h-full w-full"
+                      />
+                    </Suspense>
                     <div
                       style={{
                         position: 'absolute',

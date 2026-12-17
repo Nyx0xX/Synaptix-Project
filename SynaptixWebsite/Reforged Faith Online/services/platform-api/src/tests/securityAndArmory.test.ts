@@ -77,25 +77,47 @@ async function startTestServer(
   };
 }
 
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface AuthSessionCookies {
+  cookie: string;
+  csrfToken: string;
+  headers: () => Record<string, string>;
+  mutatingHeaders: (extra?: Record<string, string>) => Record<string, string>;
+}
+
 async function loginAs(
   baseUrl: string,
   username: string,
   password: string,
-): Promise<{ token: string; cookie: string }> {
+): Promise<AuthSessionCookies> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-RFO-Request': '1',
+      Origin: TEST_ORIGIN,
     },
     body: JSON.stringify({ username, password }),
   });
   assert.equal(res.status, 200);
-  const body = (await res.json()) as JsonEnvelope<{ token: string }>;
+  const body = (await res.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
   assert.equal(body.success, true);
+  assert.equal('token' in body.data, false);
+  assert.ok(typeof body.data.csrfToken === 'string' && body.data.csrfToken.length >= 16);
   const setCookie = res.headers.get('set-cookie') ?? '';
   const cookie = setCookie.split(';')[0] ?? '';
-  return { token: body.data.token, cookie };
+  const csrfToken = body.data.csrfToken;
+  return {
+    cookie,
+    csrfToken,
+    headers: () => ({ Cookie: cookie }),
+    mutatingHeaders: (extra = {}) => ({
+      Cookie: cookie,
+      Origin: TEST_ORIGIN,
+      'X-CSRF-Token': csrfToken,
+      ...extra,
+    }),
+  };
 }
 
 test('1. CSRF origin check rejects cross-origin POST with 403 CSRF_ORIGIN_MISMATCH', async () => {
@@ -106,7 +128,6 @@ test('1. CSRF origin check rejects cross-origin POST with 403 CSRF_ORIGIN_MISMAT
       headers: {
         'Content-Type': 'application/json',
         Origin: 'https://evil.attacker',
-        'X-RFO-Request': '1',
       },
       body: JSON.stringify({ username: 'vanguard01', password: 'EtherFaith#2026' }),
     });
@@ -114,12 +135,22 @@ test('1. CSRF origin check rejects cross-origin POST with 403 CSRF_ORIGIN_MISMAT
     const evilJson = (await evilRes.json()) as JsonEnvelope<null>;
     assert.equal(evilJson.error?.code, 'CSRF_ORIGIN_MISMATCH');
 
+    const missingOriginRes = await fetch(`${srv.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: 'vanguard01', password: 'EtherFaith#2026' }),
+    });
+    assert.equal(missingOriginRes.status, 403);
+    const missingOriginJson = (await missingOriginRes.json()) as JsonEnvelope<null>;
+    assert.equal(missingOriginJson.error?.code, 'CSRF_ORIGIN_MISSING');
+
     const allowedOriginRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Origin: 'http://localhost:5173',
-        'X-RFO-Request': '1',
+        Origin: TEST_ORIGIN,
       },
       body: JSON.stringify({ username: 'vanguard01', password: 'EtherFaith#2026' }),
     });
@@ -129,7 +160,7 @@ test('1. CSRF origin check rejects cross-origin POST with 403 CSRF_ORIGIN_MISMAT
   }
 });
 
-test('2. Cookie-authenticated POST requires X-RFO-Request: 1 and Web Session Management works', async () => {
+test('2. Cookie-authenticated POST requires Origin + session-bound X-CSRF-Token and Web Session Management works', async () => {
   const srv = await startTestServer();
   try {
     // Anonymous GET /auth/session returns 200 { authenticated: false, session: null } (zero 401 console noise)
@@ -145,45 +176,69 @@ test('2. Cookie-authenticated POST requires X-RFO-Request: 1 and Web Session Man
     const firstLogin = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
     const secondLogin = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
 
-    // Cookie-authenticated GET /auth/session returns 200 { authenticated: true, session }
+    // Cookie-authenticated GET /auth/session returns 200 { authenticated: true, session } with csrfToken & no raw token
     const authedSessionRes = await fetch(`${srv.baseUrl}/auth/session`, {
-      headers: { Cookie: secondLogin.cookie },
+      headers: secondLogin.headers(),
     });
     assert.equal(authedSessionRes.status, 200);
     const authedSessionJson = (await authedSessionRes.json()) as JsonEnvelope<{
       authenticated: boolean;
-      session: { username: string } | null;
+      session: { username: string; csrfToken?: string; token?: unknown } | null;
     }>;
     assert.equal(authedSessionJson.data.authenticated, true);
     assert.equal(authedSessionJson.data.session?.username, 'vanguard01');
+    assert.equal(authedSessionJson.data.session?.csrfToken, secondLogin.csrfToken);
+    assert.equal('token' in (authedSessionJson.data.session ?? {}), false);
 
-    // Cookie POST without X-RFO-Request: 1 must be blocked with 403 CSRF_HEADER_MISSING
-    const missingHeaderRes = await fetch(`${srv.baseUrl}/account/sessions/revoke-others`, {
+    // Cookie POST without Origin/Referer must be blocked with 403 CSRF_ORIGIN_MISSING
+    const missingOriginRes = await fetch(`${srv.baseUrl}/account/sessions/revoke-others`, {
       method: 'POST',
       headers: {
         Cookie: secondLogin.cookie,
       },
     });
-    assert.equal(missingHeaderRes.status, 403);
-    const missingJson = (await missingHeaderRes.json()) as JsonEnvelope<null>;
-    assert.equal(missingJson.error?.code, 'CSRF_HEADER_MISSING');
+    assert.equal(missingOriginRes.status, 403);
+    const missingOriginJson = (await missingOriginRes.json()) as JsonEnvelope<null>;
+    assert.equal(missingOriginJson.error?.code, 'CSRF_ORIGIN_MISSING');
+
+    // Cookie POST with Origin but without X-CSRF-Token must be blocked with 403 CSRF_TOKEN_INVALID
+    const missingCsrfRes = await fetch(`${srv.baseUrl}/account/sessions/revoke-others`, {
+      method: 'POST',
+      headers: {
+        Cookie: secondLogin.cookie,
+        Origin: TEST_ORIGIN,
+      },
+    });
+    assert.equal(missingCsrfRes.status, 403);
+    const missingCsrfJson = (await missingCsrfRes.json()) as JsonEnvelope<null>;
+    assert.equal(missingCsrfJson.error?.code, 'CSRF_TOKEN_INVALID');
+
+    // Cookie POST with another session's X-CSRF-Token must be blocked with 403 CSRF_TOKEN_INVALID
+    const wrongCsrfRes = await fetch(`${srv.baseUrl}/account/sessions/revoke-others`, {
+      method: 'POST',
+      headers: {
+        Cookie: secondLogin.cookie,
+        Origin: TEST_ORIGIN,
+        'X-CSRF-Token': firstLogin.csrfToken,
+      },
+    });
+    assert.equal(wrongCsrfRes.status, 403);
+    const wrongCsrfJson = (await wrongCsrfRes.json()) as JsonEnvelope<null>;
+    assert.equal(wrongCsrfJson.error?.code, 'CSRF_TOKEN_INVALID');
 
     // Active sessions list includes both active sessions and marks current session
     const listRes = await fetch(`${srv.baseUrl}/account/sessions`, {
-      headers: { Cookie: secondLogin.cookie },
+      headers: secondLogin.headers(),
     });
     assert.equal(listRes.status, 200);
     const listJson = (await listRes.json()) as JsonEnvelope<WebSessionInfo[]>;
     assert.equal(listJson.data.length, 2);
     assert.equal(listJson.data[0]?.isCurrent, true);
 
-    // Cookie POST with X-RFO-Request: 1 succeeds
+    // Cookie POST with Origin + matching session-bound X-CSRF-Token succeeds
     const revokeOthersRes = await fetch(`${srv.baseUrl}/account/sessions/revoke-others`, {
       method: 'POST',
-      headers: {
-        Cookie: secondLogin.cookie,
-        'X-RFO-Request': '1',
-      },
+      headers: secondLogin.mutatingHeaders(),
     });
     assert.equal(revokeOthersRes.status, 200);
     const revokeOthersJson = (await revokeOthersRes.json()) as JsonEnvelope<{
@@ -191,9 +246,9 @@ test('2. Cookie-authenticated POST requires X-RFO-Request: 1 and Web Session Man
     }>;
     assert.equal(revokeOthersJson.data.revokedCount, 1);
 
-    // First session token is now revoked (401)
+    // First session cookie is now revoked (401)
     const oldMeRes = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${firstLogin.token}` },
+      headers: firstLogin.headers(),
     });
     assert.equal(oldMeRes.status, 401);
   } finally {
@@ -207,7 +262,7 @@ test('3. Login brute-force cooldown and tier rate limiter return 429 with Retry-
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       const badRes = await fetch(`${srv.baseUrl}/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
         body: JSON.stringify({ username: 'vanguard01', password: 'WrongPassword!99' }),
       });
       assert.equal(badRes.status, 401);
@@ -216,7 +271,7 @@ test('3. Login brute-force cooldown and tier rate limiter return 429 with Retry-
     // 6th attempt within 5 minutes hits 60s ACCOUNT_COOLDOWN (429 + Retry-After)
     const cooldownRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({ username: 'vanguard01', password: 'EtherFaith#2026' }),
     });
     assert.equal(cooldownRes.status, 429);
@@ -336,10 +391,10 @@ test('5. Public Armory strictly strips private wealth/inventory, World Atlas & H
     assert.ok(atlasJson.data.every((z) => z.imageUrl.startsWith('/assets/media/')));
 
     // Emergency HQ Unstuck: online character (2001 Aurelia) -> 409 CHARACTER_ONLINE
-    const { token } = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
+    const player = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
     const onlineUnstuckRes = await fetch(`${srv.baseUrl}/account/characters/2001/unstuck`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.mutatingHeaders(),
     });
     assert.equal(onlineUnstuckRes.status, 409);
     const onlineErr = (await onlineUnstuckRes.json()) as JsonEnvelope<null>;
@@ -348,7 +403,7 @@ test('5. Public Armory strictly strips private wealth/inventory, World Atlas & H
     // Offline character (2004 Lyra in Crag Mine Field) -> relocated to Bellato HQ + 30m cooldown
     const offlineUnstuckRes = await fetch(`${srv.baseUrl}/account/characters/2004/unstuck`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.mutatingHeaders(),
     });
     assert.equal(offlineUnstuckRes.status, 200);
     const unstuckJson = (await offlineUnstuckRes.json()) as JsonEnvelope<CharacterUnstuckResult>;
@@ -357,7 +412,7 @@ test('5. Public Armory strictly strips private wealth/inventory, World Atlas & H
 
     const repeatUnstuckRes = await fetch(`${srv.baseUrl}/account/characters/2004/unstuck`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.mutatingHeaders(),
     });
     assert.equal(repeatUnstuckRes.status, 429);
   } finally {
@@ -491,7 +546,7 @@ test('7. Tamper-evident SHA-256 audit log chain + Staff Coupon Studio & Catalog 
     // Catalog search endpoint returns matching items with sprites
     const searchRes = await fetch(
       `${srv.baseUrl}/administration/catalog/items?q=potion&limit=10`,
-      { headers: { Authorization: `Bearer ${admin.token}` } },
+      { headers: admin.headers() },
     );
     assert.equal(searchRes.status, 200);
     const searchJson = (await searchRes.json()) as JsonEnvelope<CatalogSearchItem[]>;
@@ -500,11 +555,10 @@ test('7. Tamper-evident SHA-256 audit log chain + Staff Coupon Studio & Catalog 
     // Create & toggle promo coupon via Staff Studio (generates 2 chained audit log entries)
     const createCouponRes = await fetch(`${srv.baseUrl}/administration/coupons`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
+      headers: admin.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'coupon-create-wave2-sec-test',
-      },
+      }),
       body: JSON.stringify({
         code: 'WAVE2-SEC-TEST',
         title: 'Wave 2 Security Verification Drop',
@@ -523,10 +577,9 @@ test('7. Tamper-evident SHA-256 audit log chain + Staff Coupon Studio & Catalog 
       `${srv.baseUrl}/administration/coupons/${createdCoupon.id}/toggle`,
       {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${admin.token}`,
+        headers: admin.mutatingHeaders({
           'Content-Type': 'application/json',
-        },
+        }),
         body: JSON.stringify({}),
       },
     );
@@ -536,7 +589,7 @@ test('7. Tamper-evident SHA-256 audit log chain + Staff Coupon Studio & Catalog 
 
     // Verify audit chain is valid via HTTP endpoint & direct helper
     const verifyRes = await fetch(`${srv.baseUrl}/administration/audit-logs/verify`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(verifyRes.status, 200);
     const verifyJson = (await verifyRes.json()) as JsonEnvelope<AuditVerifyResult>;
@@ -616,7 +669,7 @@ test('8. Live synaptix mode supports local dev staff fallback and assigned_at SS
     // 1) Local seeded staff fallback (`admin_synaptix`) succeeds when AuthServer returns 401
     const fallbackRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({ username: 'admin_synaptix', password: 'StaffEther#2026' }),
     });
     assert.equal(fallbackRes.status, 200);
@@ -630,7 +683,7 @@ test('8. Live synaptix mode supports local dev staff fallback and assigned_at SS
     // 2) Live Synaptix SSO staff account (`!livegm`) inserts `assigned_at` cleanly without 500
     const ssoRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({ username: '!livegm', password: 'LiveStaffPassword#1' }),
     });
     assert.equal(ssoRes.status, 200);

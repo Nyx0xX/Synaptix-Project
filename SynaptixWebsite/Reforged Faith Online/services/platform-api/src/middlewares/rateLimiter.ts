@@ -1,3 +1,4 @@
+import net from 'node:net';
 import type { NextFunction, Request, Response } from 'express';
 import { sendError } from './responseEnvelope.js';
 
@@ -8,20 +9,129 @@ interface Bucket {
 
 const DEFAULT_MAX_ENTRIES = 10_000;
 
+function expandIpv6Hextets(rawIpv6: string): string[] | null {
+  let addr = rawIpv6.toLowerCase();
+  const zoneIdx = addr.indexOf('%');
+  if (zoneIdx !== -1) {
+    addr = addr.slice(0, zoneIdx);
+  }
+
+  const lastColon = addr.lastIndexOf(':');
+  if (lastColon !== -1 && addr.slice(lastColon + 1).includes('.')) {
+    const ipv4Part = addr.slice(lastColon + 1);
+    if (!net.isIPv4(ipv4Part)) return null;
+    const octets = ipv4Part.split('.').map((o) => Number.parseInt(o, 10));
+    if (octets.length !== 4 || octets.some((o) => Number.isNaN(o) || o < 0 || o > 255)) {
+      return null;
+    }
+    const hi = ((octets[0]! << 8) | octets[1]!).toString(16).padStart(4, '0');
+    const lo = ((octets[2]! << 8) | octets[3]!).toString(16).padStart(4, '0');
+    addr = `${addr.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+
+  const doubleColonParts = addr.split('::');
+  if (doubleColonParts.length > 2) return null;
+
+  const left =
+    doubleColonParts[0] && doubleColonParts[0].length > 0
+      ? doubleColonParts[0].split(':')
+      : [];
+  const right =
+    doubleColonParts.length === 2 && doubleColonParts[1] && doubleColonParts[1].length > 0
+      ? doubleColonParts[1].split(':')
+      : [];
+
+  let groups: string[];
+  if (doubleColonParts.length === 2) {
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    groups = [...left, ...Array<string>(missing).fill('0000'), ...right];
+  } else {
+    if (left.length !== 8) return null;
+    groups = left;
+  }
+
+  if (groups.length !== 8) return null;
+  const padded: string[] = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    padded.push(g.padStart(4, '0'));
+  }
+  return padded;
+}
+
+export function normalizeRateLimitIp(rawIp: string): string {
+  let cleaned = rawIp.trim().replace(/^\[|\]$/g, '');
+  const zoneIdx = cleaned.indexOf('%');
+  if (zoneIdx !== -1) {
+    cleaned = cleaned.slice(0, zoneIdx);
+  }
+  if (!cleaned) {
+    return 'unknown';
+  }
+
+  if (cleaned.toLowerCase().startsWith('::ffff:')) {
+    const mappedV4 = cleaned.slice(7);
+    if (net.isIPv4(mappedV4)) {
+      return mappedV4;
+    }
+  }
+
+  if (net.isIPv4(cleaned)) {
+    return cleaned;
+  }
+
+  if (net.isIPv6(cleaned)) {
+    const hextets = expandIpv6Hextets(cleaned);
+    if (hextets) {
+      const isMappedV4 =
+        hextets[0] === '0000' &&
+        hextets[1] === '0000' &&
+        hextets[2] === '0000' &&
+        hextets[3] === '0000' &&
+        hextets[4] === '0000' &&
+        hextets[5] === 'ffff';
+      if (isMappedV4) {
+        const hi = Number.parseInt(hextets[6]!, 16);
+        const lo = Number.parseInt(hextets[7]!, 16);
+        return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      }
+      return `${hextets[0]}:${hextets[1]}:${hextets[2]}:${hextets[3]}::/64`;
+    }
+  }
+
+  return cleaned;
+}
+
 function sweepBoundedMap<T>(
   map: Map<string, T>,
   maxEntries: number,
   isExpired: (entry: T, now: number) => boolean,
   now: number,
+  isPenalized?: (entry: T, now: number) => boolean,
 ): void {
   if (map.size < maxEntries) return;
 
+  // 1. Always purge expired entries first before touching active entries.
   for (const [key, entry] of map.entries()) {
     if (isExpired(entry, now)) {
       map.delete(key);
     }
   }
 
+  if (map.size < maxEntries) return;
+
+  // 2. Evict oldest non-penalized entries first so active rate limits/lockouts survive IP floods.
+  if (isPenalized) {
+    for (const [key, entry] of map.entries()) {
+      if (map.size < maxEntries) break;
+      if (!isPenalized(entry, now)) {
+        map.delete(key);
+      }
+    }
+  }
+
+  // 3. Last resort only when every remaining entry is actively penalized.
   while (map.size >= maxEntries) {
     const oldestKey = map.keys().next().value;
     if (oldestKey === undefined) break;
@@ -41,8 +151,10 @@ export function createRateLimiter(options: {
   let opsSinceSweep = 0;
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const ip = options.keyFn ? options.keyFn(req) : req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${options.keyPrefix ?? 'global'}:${ip}`;
+    const rawKey = options.keyFn
+      ? options.keyFn(req)
+      : normalizeRateLimitIp(req.ip || req.socket.remoteAddress || 'unknown');
+    const key = `${options.keyPrefix ?? 'global'}:${rawKey}`;
     const now = Date.now();
 
     opsSinceSweep += 1;
@@ -58,7 +170,13 @@ export function createRateLimiter(options: {
     const existing = buckets.get(key);
 
     if (!existing || existing.resetAt <= now) {
-      sweepBoundedMap(buckets, maxEntries, (b, t) => b.resetAt <= t, now);
+      sweepBoundedMap(
+        buckets,
+        maxEntries,
+        (b, t) => b.resetAt <= t,
+        now,
+        (b, t) => b.count >= options.maxRequests && b.resetAt > t,
+      );
       buckets.set(key, { count: 1, resetAt: now + options.windowMs });
       next();
       return;
@@ -104,7 +222,7 @@ export function createLoginFailureTracker(options?: {
   const tracker = new Map<string, LoginFailureEntry>();
 
   const normalizeKey = (username: string, ip: string): string =>
-    `${username.trim().toLowerCase()}|${ip}`;
+    `${username.trim().toLowerCase()}|${normalizeRateLimitIp(ip)}`;
 
   return {
     checkCooldown(username: string, ip: string) {
@@ -140,6 +258,7 @@ export function createLoginFailureTracker(options?: {
           maxEntries,
           (e, t) => e.windowResetAt <= t && e.cooldownUntil <= t,
           now,
+          (e, t) => e.cooldownUntil > t || e.failures >= maxFailures,
         );
         const cooldownUntil = maxFailures <= 1 ? now + cooldownMs : 0;
         tracker.set(key, {
@@ -180,7 +299,7 @@ export function createSseConnectionLimiter(options?: {
   const activeByIp = new Map<string, number>();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const ip = normalizeRateLimitIp(req.ip || req.socket.remoteAddress || 'unknown');
     const current = activeByIp.get(ip) ?? 0;
 
     if (current >= maxConcurrent) {
@@ -195,10 +314,13 @@ export function createSseConnectionLimiter(options?: {
     }
 
     if (!activeByIp.has(ip) && activeByIp.size >= maxEntries) {
-      const oldestKey = activeByIp.keys().next().value;
-      if (oldestKey !== undefined) {
-        activeByIp.delete(oldestKey);
-      }
+      sweepBoundedMap(
+        activeByIp,
+        maxEntries,
+        (count) => count <= 0,
+        Date.now(),
+        (count) => count >= maxConcurrent,
+      );
     }
 
     activeByIp.set(ip, current + 1);

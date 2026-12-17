@@ -39,6 +39,7 @@ import {
   createIdempotencyMiddleware,
   validateConfirmationPhrase,
 } from '../../middlewares/idempotency.js';
+import type { IpFirewall } from '../../middlewares/ipFirewall.js';
 import { requirePermission } from '../../middlewares/rbac.js';
 import { AppError, sendSuccess } from '../../middlewares/responseEnvelope.js';
 import { recordAuditLog, verifyAuditLogChain } from '../auditHelper.js';
@@ -278,6 +279,7 @@ export function createAdministrationRouter(deps: {
   decoder: ItemCodeDecoder;
   authClient?: SynaptixAuthClient;
   discordBridge?: DiscordTicketBridgeClient;
+  ipFirewall?: IpFirewall;
 }) {
   const router = Router();
   const { requireAuth } = createAuthMiddleware(deps.platformDb, deps.env);
@@ -2029,6 +2031,17 @@ export function createAdministrationRouter(deps: {
           expiresAt: created.expires_at ?? null,
           createdAt: created.created_at,
         };
+        // Mirror live block into platformDb so HTTP/SSE ipFirewall enforces it immediately
+        deps.platformDb
+          .prepare(
+            `INSERT INTO firewall_ip_blocks (ip_cidr, reason, expires_at, created_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(ip_cidr) DO UPDATE SET
+               reason = excluded.reason,
+               expires_at = excluded.expires_at,
+               created_at = excluded.created_at`,
+          )
+          .run(entry.ipCidr, entry.reason, entry.expiresAt, entry.createdAt);
       } else {
         const nowMs = Date.now();
         const nowIso = new Date(nowMs).toISOString();
@@ -2068,6 +2081,8 @@ export function createAdministrationRouter(deps: {
           createdAt: row.created_at,
         };
       }
+
+      deps.ipFirewall?.reload();
 
       recordAuditLog(deps.platformDb, {
         actorAccountId: auth.accountId,
@@ -2129,12 +2144,17 @@ export function createAdministrationRouter(deps: {
           }
           const delRes = await deps.authClient.removeDbIpBlock(normalizedCidr);
           removed = Boolean(delRes.removed);
+          deps.platformDb
+            .prepare('DELETE FROM firewall_ip_blocks WHERE ip_cidr = ? OR ip_cidr = ?')
+            .run(normalizedCidr, rawCidr);
         } else {
           const delRes = deps.platformDb
             .prepare('DELETE FROM firewall_ip_blocks WHERE ip_cidr = ? OR ip_cidr = ?')
             .run(normalizedCidr, rawCidr);
           removed = Number(delRes.changes ?? 0) > 0;
         }
+
+        deps.ipFirewall?.reload();
 
         const auditId = recordAuditLog(deps.platformDb, {
           actorAccountId: auth.accountId,

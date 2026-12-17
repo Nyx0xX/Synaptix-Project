@@ -15,7 +15,11 @@ import {
   type WebSessionInfo,
 } from '@reforged-faith/shared-contracts';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
-import { hashPassword, verifyPassword } from '../../database/passwordHashing.js';
+import {
+  EXTERNAL_AUTH_PASSWORD_SENTINEL,
+  hashPassword,
+  verifyPassword,
+} from '../../database/passwordHashing.js';
 import type { IGameWorldGateway } from '../../game-integration/gameWorldGateway.js';
 import {
   SynaptixAuthError,
@@ -333,7 +337,7 @@ export function createAccountRouter(deps: {
           .get(auth.accountId) as { password_hash: string } | undefined;
         if (
           !currentUser ||
-          !verifyPassword(parsed.data.currentPassword, currentUser.password_hash)
+          !(await verifyPassword(parsed.data.currentPassword, currentUser.password_hash))
         ) {
           rejectInvalidPassword();
           return;
@@ -341,10 +345,13 @@ export function createAccountRouter(deps: {
       }
 
       loginFailureTracker.clear(auth.username, clientIp);
+      const nextPasswordHash = isLiveMode
+        ? EXTERNAL_AUTH_PASSWORD_SENTINEL
+        : await hashPassword(parsed.data.newPassword);
       const now = new Date().toISOString();
       deps.platformDb
         .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
-        .run(hashPassword(parsed.data.newPassword), now, auth.accountId);
+        .run(nextPasswordHash, now, auth.accountId);
 
       const revoked = deps.platformDb
         .prepare(
@@ -472,7 +479,7 @@ export function createAccountRouter(deps: {
           throw err;
         }
       } else {
-        if (!verifyPassword(parsed.data.password, user.password_hash)) {
+        if (!(await verifyPassword(parsed.data.password, user.password_hash))) {
           loginFailureTracker.recordFailure(auth.username, clientIp);
           next(new AppError(401, 'INVALID_PASSWORD', 'Current account password is incorrect.'));
           return;

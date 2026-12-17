@@ -150,12 +150,12 @@ export const StaffRoleSchema = z.enum([
 ]);
 
 export const AuthSessionSchema = z.object({
-  token: z.string(),
   accountId: z.string(),
   username: z.string(),
   email: z.string().email(),
   staffRole: StaffRoleSchema.nullable(),
   expiresAt: z.string(),
+  csrfToken: z.string().min(16).optional(),
 });
 
 export type AuthSession = Omit<z.infer<typeof AuthSessionSchema>, 'staffRole'> & {

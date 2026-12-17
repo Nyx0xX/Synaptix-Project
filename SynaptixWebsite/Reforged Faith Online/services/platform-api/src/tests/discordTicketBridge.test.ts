@@ -161,21 +161,28 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
 
   try {
     // 1. Login as sandbox player
+    const testOrigin = 'http://localhost:5173';
     const loginRes = await fetch(`${apiBase}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({ username: 'vanguard01', password: 'EtherFaith#2026' }),
     });
     assert.equal(loginRes.status, 200);
-    const loginJson = (await loginRes.json()) as JsonEnvelope<{ token: string }>;
-    const playerToken = loginJson.data.token;
+    const loginJson = (await loginRes.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
+    assert.equal('token' in loginJson.data, false);
+    const playerCookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const playerCsrf = loginJson.data.csrfToken;
+    assert.ok(playerCookie.includes('rfo_session='));
+    assert.ok(playerCsrf.length >= 16);
 
     // 2. Create ticket -> should invoke POST /internal/tickets on Discord bridge
     const createRes = await fetch(`${apiBase}/account/tickets`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${playerToken}`,
+        Cookie: playerCookie,
+        Origin: testOrigin,
+        'X-CSRF-Token': playerCsrf,
       },
       body: JSON.stringify({
         category: 'BUG_REPORT',
@@ -206,7 +213,9 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${playerToken}`,
+        Cookie: playerCookie,
+        Origin: testOrigin,
+        'X-CSRF-Token': playerCsrf,
       },
       body: JSON.stringify({ body: 'Attaching coordinates: Ether Platform North.' }),
     });
@@ -217,7 +226,7 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
 
     // 5. Fetch ticket thread twice -> GM reply imported ONCE (idempotent), bot echoes skipped, status -> IN_PROGRESS
     const get1 = await fetch(`${apiBase}/account/tickets/${ticket.id}`, {
-      headers: { Authorization: `Bearer ${playerToken}` },
+      headers: { Cookie: playerCookie },
     });
     assert.equal(get1.status, 200);
     const thread1 = (await get1.json()) as JsonEnvelope<{
@@ -237,7 +246,7 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
 
     // Second fetch must not duplicate any message
     const get2 = await fetch(`${apiBase}/account/tickets/${ticket.id}`, {
-      headers: { Authorization: `Bearer ${playerToken}` },
+      headers: { Cookie: playerCookie },
     });
     const thread2 = (await get2.json()) as JsonEnvelope<{ messages: unknown[] }>;
     assert.equal(thread2.data.messages.length, 3);
@@ -247,7 +256,9 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${playerToken}`,
+        Cookie: playerCookie,
+        Origin: testOrigin,
+        'X-CSRF-Token': playerCsrf,
       },
       body: JSON.stringify({}),
     });
@@ -265,7 +276,9 @@ test('Web <-> Discord Ticket Bridge end-to-end: create, reply, live sync dedup, 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${playerToken}`,
+        Cookie: playerCookie,
+        Origin: testOrigin,
+        'X-CSRF-Token': playerCsrf,
       },
       body: JSON.stringify({ body: 'Trying to reply after close' }),
     });

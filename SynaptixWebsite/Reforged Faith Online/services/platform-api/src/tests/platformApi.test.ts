@@ -70,22 +70,48 @@ async function startTestServer() {
   };
 }
 
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface AuthSessionCookies {
+  cookie: string;
+  cookieToken: string;
+  csrfToken: string;
+  headers: () => Record<string, string>;
+  mutatingHeaders: (extra?: Record<string, string>) => Record<string, string>;
+}
+
 async function loginAs(
   baseUrl: string,
   username: string,
   password: string,
-): Promise<{ token: string; cookie: string }> {
+): Promise<AuthSessionCookies> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify({ username, password }),
   });
   assert.equal(res.status, 200);
-  const body = (await res.json()) as JsonEnvelope<{ token: string }>;
+  const body = (await res.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
   assert.equal(body.success, true);
+  assert.equal('token' in body.data, false);
+  assert.ok(typeof body.data.csrfToken === 'string' && body.data.csrfToken.length >= 16);
   const setCookie = res.headers.get('set-cookie') ?? '';
   const cookie = setCookie.split(';')[0] ?? '';
-  return { token: body.data.token, cookie };
+  const eqIdx = cookie.indexOf('=');
+  const cookieToken = eqIdx > 0 ? decodeURIComponent(cookie.slice(eqIdx + 1)) : '';
+  const csrfToken = body.data.csrfToken;
+  return {
+    cookie,
+    cookieToken,
+    csrfToken,
+    headers: () => ({ Cookie: cookie }),
+    mutatingHeaders: (extra = {}) => ({
+      Cookie: cookie,
+      Origin: TEST_ORIGIN,
+      'X-CSRF-Token': csrfToken,
+      ...extra,
+    }),
+  };
 }
 
 test('ItemCodeDecoder decodes Talic bitmask accurately', () => {
@@ -130,12 +156,12 @@ test('MssqlAoP415GameDriver enforces RF_ALLOW_LIVE_WRITES=false lock', async () 
   );
 });
 
-test('Auth register, login, /me, and /refresh work with Bearer and HttpOnly cookie', async () => {
+test('Auth register, login, /me, and /refresh work strictly via HttpOnly cookie + CSRF token (no raw token in JSON)', async () => {
   const srv = await startTestServer();
   try {
     const regRes = await fetch(`${srv.baseUrl}/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({
         username: 'newpilot01',
         email: 'newpilot01@reforgedfaith.online',
@@ -143,14 +169,26 @@ test('Auth register, login, /me, and /refresh work with Bearer and HttpOnly cook
       }),
     });
     assert.equal(regRes.status, 201);
-    const regJson = (await regRes.json()) as JsonEnvelope<{ token: string; username: string }>;
+    const regJson = (await regRes.json()) as JsonEnvelope<{
+      username: string;
+      csrfToken: string;
+      token?: unknown;
+    }>;
     assert.equal(regJson.data.username, 'newpilot01');
+    assert.equal('token' in regJson.data, false);
+    assert.ok(regJson.data.csrfToken.length >= 16);
 
-    const { token, cookie } = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
-    assert.ok(cookie.includes('rfo_session='));
+    const session = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
+    assert.ok(session.cookie.includes('rfo_session='));
+
+    // Authorization: Bearer must be rejected for user sessions (HIGH-01)
+    const bearerRes = await fetch(`${srv.baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${session.cookieToken}` },
+    });
+    assert.equal(bearerRes.status, 401);
 
     const meRes = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: session.headers(),
     });
     assert.equal(meRes.status, 200);
     const meJson = (await meRes.json()) as JsonEnvelope<{
@@ -162,11 +200,16 @@ test('Auth register, login, /me, and /refresh work with Bearer and HttpOnly cook
 
     const refreshRes = await fetch(`${srv.baseUrl}/auth/refresh`, {
       method: 'POST',
-      headers: { Cookie: cookie, 'X-RFO-Request': '1' },
+      headers: session.mutatingHeaders(),
     });
     assert.equal(refreshRes.status, 200);
-    const refreshJson = (await refreshRes.json()) as JsonEnvelope<{ token: string }>;
-    assert.ok(refreshJson.data.token.length > 20);
+    const refreshJson = (await refreshRes.json()) as JsonEnvelope<{
+      csrfToken: string;
+      token?: unknown;
+    }>;
+    assert.equal('token' in refreshJson.data, false);
+    assert.ok(refreshJson.data.csrfToken.length >= 16);
+    assert.notEqual(refreshJson.data.csrfToken, session.csrfToken);
   } finally {
     await srv.close();
   }
@@ -175,10 +218,10 @@ test('Auth register, login, /me, and /refresh work with Bearer and HttpOnly cook
 test('Game CP returns all 5 archetypes, decoded equipment, inventory, and Account Trunk', async () => {
   const srv = await startTestServer();
   try {
-    const { token } = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
+    const player = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
 
     const listRes = await fetch(`${srv.baseUrl}/account/characters`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.headers(),
     });
     assert.equal(listRes.status, 200);
     const listJson = (await listRes.json()) as JsonEnvelope<
@@ -199,7 +242,7 @@ test('Game CP returns all 5 archetypes, decoded equipment, inventory, and Accoun
     );
 
     const aureliaRes = await fetch(`${srv.baseUrl}/account/characters/2001`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: player.headers(),
     });
     assert.equal(aureliaRes.status, 200);
     const aureliaJson = (await aureliaRes.json()) as JsonEnvelope<{
@@ -224,26 +267,24 @@ test('Game CP returns all 5 archetypes, decoded equipment, inventory, and Accoun
 test('Coupon redemption succeeds once and blocks duplicate with 409', async () => {
   const srv = await startTestServer();
   try {
-    const { token } = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
+    const player = await loginAs(srv.baseUrl, 'vanguard01', 'EtherFaith#2026');
 
     const firstRes = await fetch(`${srv.baseUrl}/account/coupons/redeem`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+      headers: player.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'redeem-welcome-1',
-      },
+      }),
       body: JSON.stringify({ code: 'ETHER-WELCOME-2026', characterSerial: 2001 }),
     });
     assert.equal(firstRes.status, 200);
 
     const dupRes = await fetch(`${srv.baseUrl}/account/coupons/redeem`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+      headers: player.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'redeem-welcome-2',
-      },
+      }),
       body: JSON.stringify({ code: 'ETHER-WELCOME-2026', characterSerial: 2002 }),
     });
     assert.equal(dupRes.status, 409);
@@ -264,11 +305,10 @@ test('Admin item distribution enforces Idempotency-Key and RBAC 403', async () =
     // customer_support blocked from currency adjust (403)
     const supportCurrencyRes = await fetch(`${srv.baseUrl}/administration/accounts/currency`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${support.token}`,
+      headers: support.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'key-support-1',
-      },
+      }),
       body: JSON.stringify({
         accountId: 'usr_vanguard01',
         currencyType: 'CASH_POINTS',
@@ -282,11 +322,10 @@ test('Admin item distribution enforces Idempotency-Key and RBAC 403', async () =
     // content_manager blocked from item distribution (403)
     const editorItemRes = await fetch(`${srv.baseUrl}/administration/characters/items`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${editor.token}`,
+      headers: editor.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'key-editor-1',
-      },
+      }),
       body: JSON.stringify({
         characterSerial: 2001,
         itemCode: 'tlkeen01',
@@ -300,10 +339,9 @@ test('Admin item distribution enforces Idempotency-Key and RBAC 403', async () =
     // Missing Idempotency-Key returns 400
     const missingKeyRes = await fetch(`${srv.baseUrl}/administration/characters/items`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
+      headers: admin.mutatingHeaders({
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify({
         characterSerial: 2001,
         itemCode: 'tlkeen01',
@@ -326,11 +364,10 @@ test('Admin item distribution enforces Idempotency-Key and RBAC 403', async () =
     };
     const grantRes = await fetch(`${srv.baseUrl}/administration/characters/items`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
+      headers: admin.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'admin-grant-2001-1',
-      },
+      }),
       body: JSON.stringify(payload),
     });
     assert.equal(grantRes.status, 201);
@@ -343,11 +380,10 @@ test('Admin item distribution enforces Idempotency-Key and RBAC 403', async () =
     // Replay with same key returns cached response
     const replayRes = await fetch(`${srv.baseUrl}/administration/characters/items`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
+      headers: admin.mutatingHeaders({
         'Content-Type': 'application/json',
         'Idempotency-Key': 'admin-grant-2001-1',
-      },
+      }),
       body: JSON.stringify(payload),
     });
     assert.equal(replayRes.status, 201);
@@ -490,10 +526,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
     // 1. Self-Service Fireguard PIN Reset (UILock)
     const badPinRes = await fetch(`${srv.baseUrl}/account/reset-pin`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${player.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: player.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ password: 'WrongPassword!123' }),
     });
     assert.equal(badPinRes.status, 401);
@@ -502,10 +535,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
 
     const okPinRes = await fetch(`${srv.baseUrl}/account/reset-pin`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${player.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: player.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ password: 'EtherFaith#2026' }),
     });
     assert.equal(okPinRes.status, 200);
@@ -538,20 +568,14 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
     // 3. Staff In-Game GM Notice Broadcast (RBAC + audit)
     const forbiddenAnnounce = await fetch(`${srv.baseUrl}/administration/worlds/0/announce`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${support.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: support.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ message: '[GM] Unauthorized test' }),
     });
     assert.equal(forbiddenAnnounce.status, 403);
 
     const okAnnounce = await fetch(`${srv.baseUrl}/administration/worlds/0/announce`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: admin.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ message: '[GM] Crag Mine Chip War begins in 10 minutes!' }),
     });
     assert.equal(okAnnounce.status, 200);
@@ -567,10 +591,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
     // 4. Persistent IP Blocklist (loopback protection + CRUD + RBAC)
     const loopbackBlock = await fetch(`${srv.baseUrl}/administration/firewall/blocks`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: admin.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ ipCidr: '127.0.0.1', reason: 'Self-lockout test' }),
     });
     assert.equal(loopbackBlock.status, 400);
@@ -579,10 +600,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
 
     const createBlock = await fetch(`${srv.baseUrl}/administration/firewall/blocks`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: admin.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         ipCidr: '203.0.113.42',
         reason: 'Automated credential stuffing',
@@ -599,7 +617,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
     assert.ok(createBlockJson.data.expiresAt);
 
     const listBlocks = await fetch(`${srv.baseUrl}/administration/firewall/blocks`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(listBlocks.status, 200);
     const listBlocksJson = (await listBlocks.json()) as JsonEnvelope<Array<{ ipCidr: string }>>;
@@ -610,10 +628,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
       `${srv.baseUrl}/administration/firewall/blocks?ip_cidr=${encodeURIComponent('203.0.113.42/32')}`,
       {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${admin.token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: admin.mutatingHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ ipCidr: '203.0.113.42/32' }),
       },
     );
@@ -622,7 +637,7 @@ test('Wave 2 AuthServer Sync: Fireguard PIN reset, Population History, GM Notice
     assert.equal(deleteBlockJson.data.removed, true);
 
     const verifyAudit = await fetch(`${srv.baseUrl}/administration/audit-logs/verify`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(verifyAudit.status, 200);
     const verifyAuditJson = (await verifyAudit.json()) as JsonEnvelope<{ valid: boolean }>;
@@ -752,10 +767,7 @@ test('Population Display Boost config updates public server-status, history, and
 
     const updateRes = await fetch(`${srv.baseUrl}/administration/settings/population-display`, {
       method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${admin.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: admin.mutatingHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         enabled: true,
         dummyBase: 500,
@@ -793,7 +805,7 @@ test('Population Display Boost config updates public server-status, history, and
     assert.equal(latest.avgUsers, statusJson.data.populationCount);
 
     const verifyAudit = await fetch(`${srv.baseUrl}/administration/audit-logs/verify`, {
-      headers: { Authorization: `Bearer ${admin.token}` },
+      headers: admin.headers(),
     });
     assert.equal(verifyAudit.status, 200);
     const verifyJson = (await verifyAudit.json()) as JsonEnvelope<{ valid: boolean }>;

@@ -47,14 +47,36 @@ async function startApp(envOverrides: Record<string, string> = {}) {
   };
 }
 
-async function login(baseUrl: string, username: string, password: string, totpCode?: string) {
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface LoginResult {
+  status: number;
+  cookie: string;
+  csrfToken: string;
+  json: JsonEnvelope<{ csrfToken: string; accountId: string; token?: unknown }>;
+}
+
+async function login(
+  baseUrl: string,
+  username: string,
+  password: string,
+  totpCode?: string,
+): Promise<LoginResult> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify(totpCode ? { username, password, totpCode } : { username, password }),
   });
-  const json = (await res.json()) as JsonEnvelope<{ token: string; user: { id: string } }>;
-  return { status: res.status, json };
+  const json = (await res.json()) as JsonEnvelope<{
+    csrfToken: string;
+    accountId: string;
+    token?: unknown;
+  }>;
+  if (res.status === 200) {
+    assert.equal('token' in json.data, false);
+  }
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  return { status: res.status, cookie, csrfToken: json.data?.csrfToken ?? '', json };
 }
 
 test('buildSqlcmdItemChargeInsertSql uses table variable before FOR JSON PATH', () => {
@@ -105,7 +127,6 @@ test('SUSPENDED account rejected by resolveAuth & login; BAN/SUSPEND revokes all
   try {
     const playerLogin = await login(app.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
     assert.equal(playerLogin.status, 200);
-    const playerToken = playerLogin.json.data.token;
     const playerRow = app.ctx.platformDb
       .prepare('SELECT id FROM platform_users WHERE username = ?')
       .get('vanguard01') as { id: string };
@@ -120,14 +141,15 @@ test('SUSPENDED account rejected by resolveAuth & login; BAN/SUSPEND revokes all
       .get() as { username: string };
     const staffLogin = await login(app.baseUrl, staffRow.username, TEST_STAFF_PASSWORD);
     assert.equal(staffLogin.status, 200);
-    const staffToken = staffLogin.json.data.token;
 
     // Suspend the player via admin moderation endpoint
     const suspendRes = await fetch(`${app.baseUrl}/administration/accounts/moderate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${staffToken}`,
+        Cookie: staffLogin.cookie,
+        Origin: TEST_ORIGIN,
+        'X-CSRF-Token': staffLogin.csrfToken,
         'Idempotency-Key': 'audit-suspend-test-1',
       },
       body: JSON.stringify({
@@ -146,9 +168,9 @@ test('SUSPENDED account rejected by resolveAuth & login; BAN/SUSPEND revokes all
       .get(playerId) as { cnt: number };
     assert.equal(activeSessions.cnt, 0);
 
-    // Existing bearer token must be rejected by resolveAuth
+    // Existing session cookie must be rejected by resolveAuth
     const meRes = await fetch(`${app.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${playerToken}` },
+      headers: { Cookie: playerLogin.cookie },
     });
     assert.equal(meRes.status, 401);
 
@@ -166,7 +188,6 @@ test('POST /api/v1/internal/discord-tickets/events enforces DISCORD_BRIDGE_TOKEN
   try {
     const playerLogin = await login(app.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
     assert.equal(playerLogin.status, 200);
-    const playerToken = playerLogin.json.data.token;
 
     // Create two tickets
     const createTicket = async (subject: string) => {
@@ -174,7 +195,9 @@ test('POST /api/v1/internal/discord-tickets/events enforces DISCORD_BRIDGE_TOKEN
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${playerToken}`,
+          Cookie: playerLogin.cookie,
+          Origin: TEST_ORIGIN,
+          'X-CSRF-Token': playerLogin.csrfToken,
         },
         body: JSON.stringify({
           category: 'TECHNICAL',
@@ -246,7 +269,6 @@ test('Coupon multi-reward partial failure preserves coupon_redemptions when an i
   try {
     const playerLogin = await login(app.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
     assert.equal(playerLogin.status, 200);
-    const playerToken = playerLogin.json.data.token;
 
     const now = new Date().toISOString();
     app.ctx.platformDb
@@ -273,7 +295,7 @@ test('Coupon multi-reward partial failure preserves coupon_redemptions when an i
       );
 
     const charsRes = await fetch(`${app.baseUrl}/account/characters`, {
-      headers: { Authorization: `Bearer ${playerToken}` },
+      headers: { Cookie: playerLogin.cookie },
     });
     assert.equal(charsRes.status, 200);
     const charsJson = (await charsRes.json()) as JsonEnvelope<Array<{ serial: number }>>;
@@ -290,7 +312,9 @@ test('Coupon multi-reward partial failure preserves coupon_redemptions when an i
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${playerToken}`,
+          Cookie: playerLogin.cookie,
+          Origin: TEST_ORIGIN,
+          'X-CSRF-Token': playerLogin.csrfToken,
           'Idempotency-Key': 'coupon-partial-fail-key-1',
         },
         body: JSON.stringify({ code: 'PARTIALFAIL2026', characterSerial: charSerial }),
@@ -411,14 +435,15 @@ test('Live mode: MUTE/UNMUTE returns 403 LIVE_WRITES_DISABLED with no fake audit
       '123456',
     );
     assert.equal(loginWith2fa.status, 200);
-    const liveToken = loginWith2fa.json.data.token;
 
     // 3. 2FA PIN reset: without totpCode -> 401 2FA_REQUIRED
     const pinNo2fa = await fetch(`${appWriteEnabled.baseUrl}/account/reset-pin`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${liveToken}`,
+        Cookie: loginWith2fa.cookie,
+        Origin: TEST_ORIGIN,
+        'X-CSRF-Token': loginWith2fa.csrfToken,
       },
       body: JSON.stringify({ password: 'LivePass#2026' }),
     });
@@ -431,7 +456,9 @@ test('Live mode: MUTE/UNMUTE returns 403 LIVE_WRITES_DISABLED with no fake audit
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${liveToken}`,
+        Cookie: loginWith2fa.cookie,
+        Origin: TEST_ORIGIN,
+        'X-CSRF-Token': loginWith2fa.csrfToken,
       },
       body: JSON.stringify({ password: 'LivePass#2026', totpCode: '123456' }),
     });
@@ -454,7 +481,6 @@ test('Live mode: MUTE/UNMUTE returns 403 LIVE_WRITES_DISABLED with no fake audit
       .get() as { username: string };
     const staffLogin = await login(appReadOnly.baseUrl, staffRow.username, TEST_STAFF_PASSWORD);
     assert.equal(staffLogin.status, 200);
-    const staffToken = staffLogin.json.data.token;
 
     const beforeAudit = appReadOnly.ctx.platformDb
       .prepare("SELECT COUNT(*) AS cnt FROM audit_logs WHERE action IN ('ACCOUNT_MUTE', 'ACCOUNT_UNMUTE')")
@@ -465,7 +491,9 @@ test('Live mode: MUTE/UNMUTE returns 403 LIVE_WRITES_DISABLED with no fake audit
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
+          Cookie: staffLogin.cookie,
+          Origin: TEST_ORIGIN,
+          'X-CSRF-Token': staffLogin.csrfToken,
           'Idempotency-Key': `audit-live-mute-${action}`,
         },
         body: JSON.stringify({

@@ -3,42 +3,96 @@ import { ThemeProvider, useTheme } from '@reforged-faith/design-system';
 import { navigateTo, ROUTES } from './configuration/navigation.js';
 import { applyRouteSeoMeta } from './configuration/seoMeta.js';
 import { AuthProvider, useAuth } from './contexts/AuthContext.js';
-import {
-  EtherAudioEngine,
-  EtherStageCanvas,
-  type AnimusKey,
-  type CameraMode,
-  type EtherStageHandle,
-  type ExploreHudSnapshot,
-  type ExplorePortalPrompt,
-  type PhotoModeSettings,
-  type PhotoPresetId,
-  type PortalNavigateEvent,
-  type QualityMode,
-  type ShardCollectedEvent,
-  type StageMode,
-} from './engine-3d/index.js';
+import type { EtherAudioEngine } from './engine-3d/audio-synthesizer/EtherAudioEngine.js';
+import type {
+  AnimusKey,
+  CameraMode,
+  EtherStageHandle,
+  ExploreHudSnapshot,
+  ExplorePortalPrompt,
+  PhotoModeSettings,
+  PhotoPresetId,
+  PortalNavigateEvent,
+  QualityMode,
+  ShardCollectedEvent,
+  StageMode,
+} from './engine-3d/ether-stage/etherTypes.js';
 import { AppErrorBoundary } from './shared-interface/AppErrorBoundary.js';
 import { PortalLoadingFallback } from './shared-interface/PortalLoadingFallback.js';
-import { AuthModal } from './shared-interface/AuthModal.js';
-import { EntranceCurtain } from './shared-interface/EntranceCurtain.js';
-import { ExploreHud } from './shared-interface/ExploreHud.js';
 import { Masthead } from './shared-interface/Masthead.js';
-import { PhotoModePanel } from './shared-interface/PhotoModePanel.js';
-import { UtilityRow } from './shared-interface/UtilityRow.js';
-import {
-  AboutAndGuidesPage,
-  ArmoryProfilePage,
-  DownloadPage,
-  HomePage,
-  LeaderboardsPage,
-  MediaGalleryPage,
-  NewsArticlePage,
-  NewsPage,
-  ServerStatusPage,
-  WebStorePage,
-  WorldAtlasPage,
-} from './portals/public-website/PublicWebsiteRoutes.js';
+
+const AuthModal = React.lazy(() =>
+  import('./shared-interface/AuthModal.js').then((module) => ({ default: module.AuthModal }))
+);
+const EntranceCurtain = React.lazy(() =>
+  import('./shared-interface/EntranceCurtain.js').then((module) => ({
+    default: module.EntranceCurtain,
+  }))
+);
+const UtilityRow = React.lazy(() =>
+  import('./shared-interface/UtilityRow.js').then((module) => ({ default: module.UtilityRow }))
+);
+const EtherStageCanvas = React.lazy(() => import('./engine-3d/ether-stage/EtherStageCanvas.js'));
+const ExploreHud = React.lazy(() =>
+  import('./shared-interface/ExploreHud.js').then((module) => ({ default: module.ExploreHud }))
+);
+const PhotoModePanel = React.lazy(() =>
+  import('./shared-interface/PhotoModePanel.js').then((module) => ({
+    default: module.PhotoModePanel,
+  }))
+);
+
+const HomePage = React.lazy(() =>
+  import('./portals/public-website/HomePage.js').then((module) => ({ default: module.HomePage }))
+);
+const AboutAndGuidesPage = React.lazy(() =>
+  import('./portals/public-website/AboutAndGuidesPage.js').then((module) => ({
+    default: module.AboutAndGuidesPage,
+  }))
+);
+const WorldAtlasPage = React.lazy(() =>
+  import('./portals/public-website/WorldAtlasPage.js').then((module) => ({
+    default: module.WorldAtlasPage,
+  }))
+);
+const ServerStatusPage = React.lazy(() =>
+  import('./portals/public-website/ServerStatusPage.js').then((module) => ({
+    default: module.ServerStatusPage,
+  }))
+);
+const LeaderboardsPage = React.lazy(() =>
+  import('./portals/public-website/LeaderboardsPage.js').then((module) => ({
+    default: module.LeaderboardsPage,
+  }))
+);
+const WebStorePage = React.lazy(() =>
+  import('./portals/public-website/WebStorePage.js').then((module) => ({
+    default: module.WebStorePage,
+  }))
+);
+const DownloadPage = React.lazy(() =>
+  import('./portals/public-website/DownloadPage.js').then((module) => ({
+    default: module.DownloadPage,
+  }))
+);
+const NewsPage = React.lazy(() =>
+  import('./portals/public-website/NewsPage.js').then((module) => ({ default: module.NewsPage }))
+);
+const NewsArticlePage = React.lazy(() =>
+  import('./portals/public-website/NewsArticlePage.js').then((module) => ({
+    default: module.NewsArticlePage,
+  }))
+);
+const ArmoryProfilePage = React.lazy(() =>
+  import('./portals/public-website/ArmoryProfilePage.js').then((module) => ({
+    default: module.ArmoryProfilePage,
+  }))
+);
+const MediaGalleryPage = React.lazy(() =>
+  import('./portals/public-website/MediaGalleryPage.js').then((module) => ({
+    default: module.MediaGalleryPage,
+  }))
+);
 
 const QUALITY_STORAGE_KEY = 'rfo-quality';
 const VALID_QUALITIES: ReadonlyArray<QualityMode> = ['auto', 'performance', 'high', 'ultra'];
@@ -156,9 +210,29 @@ function readResetPasswordQueryParams(): { accountId: string; recoveryCode: stri
   return { accountId, recoveryCode };
 }
 
+const ETHER_ENTERED_SESSION_KEY = 'rfo-ether-entered';
+
+function readSessionEntered(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(ETHER_ENTERED_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markSessionEntered(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(ETHER_ENTERED_SESSION_KEY, '1');
+  } catch {
+    // Ignore storage write errors in restricted environments.
+  }
+}
+
 function AppRouter(): React.ReactElement {
   const { themeId, setThemeId } = useTheme();
-  const { isAuthenticated, isStaff, openAuthModal } = useAuth();
+  const { isAuthenticated, isStaff, authModalOpen, openAuthModal } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(() => resolveCurrentPath());
 
   const [entered, setEntered] = useState<boolean>(() => {
@@ -166,11 +240,12 @@ function AppRouter(): React.ReactElement {
     const initialPath = resolveCurrentPath();
     const normalizedInitial = initialPath === '/' ? '/' : initialPath.replace(/\/+$/, '');
     if (normalizedInitial !== ROUTES.home) {
-      window.sessionStorage.setItem('rfo-ether-entered', '1');
+      markSessionEntered();
       return true;
     }
-    return window.sessionStorage.getItem('rfo-ether-entered') === '1';
+    return readSessionEntered();
   });
+  const [curtainMounted, setCurtainMounted] = useState<boolean>(() => !entered);
 
   const [stageReady, setStageReady] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -202,6 +277,8 @@ function AppRouter(): React.ReactElement {
   const photoReturnModeRef = useRef<'showcase' | 'explore'>('showcase');
 
   const audioRef = useRef<EtherAudioEngine | null>(null);
+  const audioLoadRef = useRef<Promise<EtherAudioEngine | null> | null>(null);
+  const mountedRef = useRef(true);
   const [audioEngine, setAudioEngineState] = useState<EtherAudioEngine | null>(null);
   const announceTimerRef = useRef<number | null>(null);
   const announceRafRef = useRef<number | null>(null);
@@ -272,12 +349,35 @@ function AppRouter(): React.ReactElement {
     }
   }, [normalizedPath, openAuthModal]);
 
+  const ensureAudioEngine = useCallback((): Promise<EtherAudioEngine | null> => {
+    if (audioRef.current) {
+      return Promise.resolve(audioRef.current);
+    }
+    if (audioLoadRef.current) {
+      return audioLoadRef.current;
+    }
+    const pending = import('./engine-3d/audio-synthesizer/EtherAudioEngine.js')
+      .then((module) => {
+        if (!mountedRef.current) return null;
+        const engine = new module.EtherAudioEngine();
+        audioRef.current = engine;
+        setAudioEngineState(engine);
+        return engine;
+      })
+      .catch(() => {
+        audioLoadRef.current = null;
+        return null;
+      });
+    audioLoadRef.current = pending;
+    return pending;
+  }, []);
+
   useEffect(() => {
-    const engine = new EtherAudioEngine();
-    audioRef.current = engine;
-    setAudioEngineState(engine);
+    mountedRef.current = true;
     const onVisibilityChange = (): void => {
-      if (document.hidden) {
+      const engine = audioRef.current;
+      if (!engine) return;
+      if (document.hidden || stageStateRef.current.hasPage) {
         engine.suspend();
       } else {
         engine.resume();
@@ -285,6 +385,7 @@ function AppRouter(): React.ReactElement {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      mountedRef.current = false;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       setAudioEngineState(null);
       if (announceTimerRef.current !== null) {
@@ -307,10 +408,41 @@ function AppRouter(): React.ReactElement {
         window.clearTimeout(portalFlashClearTimerRef.current);
         portalFlashClearTimerRef.current = null;
       }
-      engine.dispose();
+      audioRef.current?.dispose();
       audioRef.current = null;
+      audioLoadRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (hasPage) {
+      audioRef.current?.suspend();
+      setStageReady(false);
+      setProgress(0);
+      setFailedMessage(null);
+      if (!entered) {
+        setEntered(true);
+        setCurtainMounted(false);
+        markSessionEntered();
+      }
+      return;
+    }
+
+    void ensureAudioEngine().then((engine) => {
+      if (!engine || !mountedRef.current || stageStateRef.current.hasPage) return;
+      if (!document.hidden && engine.isEnabled) {
+        engine.resume();
+      }
+    });
+  }, [hasPage, entered, ensureAudioEngine]);
+
+  useEffect(() => {
+    if (!entered || !curtainMounted) return;
+    const timer = window.setTimeout(() => {
+      setCurtainMounted(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [entered, curtainMounted]);
 
   useEffect(() => {
     if (hasPage && stageMode !== 'showcase') {
@@ -592,15 +724,28 @@ function AppRouter(): React.ReactElement {
   }, []);
 
   const handleToggleAudio = useCallback(() => {
-    const engine = audioRef.current;
-    if (!engine) return;
-    const next = engine.toggle();
-    setAudioEnabled(next);
-    if (next) {
-      engine.setMode(cameraMode, true);
-      engine.playPress();
+    if (stageStateRef.current.hasPage) {
+      if (audioRef.current?.isEnabled) {
+        const next = audioRef.current.toggle();
+        setAudioEnabled(next);
+      }
+      return;
     }
-  }, [cameraMode]);
+    const applyToggle = (engine: EtherAudioEngine | null): void => {
+      if (!engine || !mountedRef.current || stageStateRef.current.hasPage) return;
+      const next = engine.toggle();
+      setAudioEnabled(next);
+      if (next) {
+        engine.setMode(cameraMode, true);
+        engine.playPress();
+      }
+    };
+    if (audioRef.current) {
+      applyToggle(audioRef.current);
+      return;
+    }
+    void ensureAudioEngine().then(applyToggle);
+  }, [cameraMode, ensureAudioEngine]);
 
   const handleToggleFullscreen = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -613,9 +758,7 @@ function AppRouter(): React.ReactElement {
 
   const handleEnter = useCallback(() => {
     setEntered(true);
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.setItem('rfo-ether-entered', '1');
-    }
+    markSessionEntered();
     audioRef.current?.playPress();
     triggerAnnouncement();
   }, [triggerAnnouncement]);
@@ -681,55 +824,101 @@ function AppRouter(): React.ReactElement {
   const renderRoute = (): React.ReactElement => {
     if (normalizedPath === ROUTES.home) {
       return (
-        <HomePage
-          entered={entered}
-          activeAnimus={activeAnimus}
-          cameraMode={cameraMode}
-          stageMode={stageMode}
-          themeId={themeId}
-          dossierOpen={dossierOpen}
-          dossierSwapKey={dossierSwapKey}
-          announceVisible={announceVisible}
-          onSelectAnimus={handleSelectAnimus}
-          onCameraMode={handleCameraMode}
-          onEnterExplore={handleEnterExplore}
-        />
+        <Suspense fallback={null}>
+          <HomePage
+            entered={entered}
+            activeAnimus={activeAnimus}
+            cameraMode={cameraMode}
+            stageMode={stageMode}
+            themeId={themeId}
+            dossierOpen={dossierOpen}
+            dossierSwapKey={dossierSwapKey}
+            announceVisible={announceVisible}
+            onSelectAnimus={handleSelectAnimus}
+            onCameraMode={handleCameraMode}
+            onEnterExplore={handleEnterExplore}
+          />
+        </Suspense>
       );
     }
     if (normalizedPath === ROUTES.news) {
-      return <NewsPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <NewsPage />
+        </Suspense>
+      );
     }
     if (normalizedPath.startsWith(`${ROUTES.news}/`)) {
       const slug = safeDecodeUriSegment(normalizedPath.slice(ROUTES.news.length + 1));
-      return <NewsArticlePage slug={slug} />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <NewsArticlePage slug={slug} />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.guides) {
-      return <AboutAndGuidesPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <AboutAndGuidesPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.world || normalizedPath === '/atlas') {
-      return <WorldAtlasPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <WorldAtlasPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.armory) {
-      return <ArmoryProfilePage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <ArmoryProfilePage />
+        </Suspense>
+      );
     }
     if (normalizedPath.startsWith(`${ROUTES.armory}/`)) {
       const characterName = safeDecodeUriSegment(normalizedPath.slice(ROUTES.armory.length + 1));
-      return <ArmoryProfilePage characterName={characterName} />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <ArmoryProfilePage characterName={characterName} />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.media) {
-      return <MediaGalleryPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <MediaGalleryPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.status) {
-      return <ServerStatusPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <ServerStatusPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.leaderboards) {
-      return <LeaderboardsPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <LeaderboardsPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.store) {
-      return <WebStorePage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <WebStorePage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.download) {
-      return <DownloadPage />;
+      return (
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <DownloadPage />
+        </Suspense>
+      );
     }
     if (normalizedPath === ROUTES.account || normalizedPath.startsWith(`${ROUTES.account}/`)) {
       const subPath = normalizedPath.slice(ROUTES.account.length).replace(/^\/+/, '');
@@ -795,31 +984,44 @@ function AppRouter(): React.ReactElement {
 
   return (
     <>
-      {/* Persistent WebGL Stage + Atmospheric Overlays */}
-      <div id="stage">
-        <EtherStageCanvas
-          ref={stageRef}
-          activeAnimus={activeAnimus}
-          cameraMode={cameraMode}
-          stageMode={hasPage ? 'showcase' : stageMode}
-          themeId={themeId}
-          quality={quality}
-          photoSettings={photoSettings}
-          entered={entered}
-          backgroundMode={hasPage}
-          audioEngine={audioEngine}
-          onSelectAnimus={handleSelectAnimus}
-          onRequestExitExplore={handleExitExplore}
-          onRequestTogglePhoto={handleTogglePhotoMode}
-          onExploreSnapshot={handleExploreSnapshot}
-          onPortalPromptUpdate={handlePortalPromptUpdate}
-          onPortalNavigate={handlePortalNavigate}
-          onShardCollected={handleShardCollected}
-          onProgress={handleStageProgress}
-          onReady={handleStageReady}
-          onError={handleStageError}
-        />
-      </div>
+      {/* Route-Scoped WebGL Stage (mounted exclusively on '/' so <= 1 WebGL2 context is ever active) */}
+      {!hasPage ? (
+        <div id="stage">
+          <Suspense
+            fallback={
+              <div
+                className={`relative w-full h-full overflow-hidden ${
+                  themeId === 'cauldron-of-ash' ? 'bg-[#0a0605]' : 'bg-[#04070d]'
+                }`}
+                aria-hidden="true"
+              />
+            }
+          >
+            <EtherStageCanvas
+              ref={stageRef}
+              activeAnimus={activeAnimus}
+              cameraMode={cameraMode}
+              stageMode={stageMode}
+              themeId={themeId}
+              quality={quality}
+              photoSettings={photoSettings}
+              entered={entered}
+              backgroundMode={false}
+              audioEngine={audioEngine}
+              onSelectAnimus={handleSelectAnimus}
+              onRequestExitExplore={handleExitExplore}
+              onRequestTogglePhoto={handleTogglePhotoMode}
+              onExploreSnapshot={handleExploreSnapshot}
+              onPortalPromptUpdate={handlePortalPromptUpdate}
+              onPortalNavigate={handlePortalNavigate}
+              onShardCollected={handleShardCollected}
+              onProgress={handleStageProgress}
+              onReady={handleStageReady}
+              onError={handleStageError}
+            />
+          </Suspense>
+        </div>
+      ) : null}
       <div id="atmos" />
       <div id="frost" />
       <div id="grain" />
@@ -832,79 +1034,91 @@ function AppRouter(): React.ReactElement {
       <AppErrorBoundary resetKey={normalizedPath}>{renderRoute()}</AppErrorBoundary>
 
       {entered && !hasPage && stageMode === 'explore' ? (
-        <ExploreHud
-          snapshot={exploreSnapshot}
-          activeAnimus={activeAnimus}
-          audioEnabled={audioEnabled}
-          shardToast={shardToast}
-          portalPromptRef={portalPromptRef}
-          portalLabelRef={portalLabelRef}
-          portalSubtitleRef={portalSubtitleRef}
-          onRequestPointerLock={handleRequestPointerLock}
-          onEnterPhotoMode={handleEnterPhotoMode}
-          onToggleAudio={handleToggleAudio}
-          onExitExplore={handleExitExplore}
-          onSelectAnimus={handleSelectAnimus}
-          onVirtualMove={handleVirtualMove}
-          onVirtualJump={handleVirtualJump}
-          onVirtualDash={handleVirtualDash}
-          onVirtualNova={handleVirtualNova}
-          onVirtualInteract={handleVirtualInteract}
-        />
+        <Suspense fallback={null}>
+          <ExploreHud
+            snapshot={exploreSnapshot}
+            activeAnimus={activeAnimus}
+            audioEnabled={audioEnabled}
+            shardToast={shardToast}
+            portalPromptRef={portalPromptRef}
+            portalLabelRef={portalLabelRef}
+            portalSubtitleRef={portalSubtitleRef}
+            onRequestPointerLock={handleRequestPointerLock}
+            onEnterPhotoMode={handleEnterPhotoMode}
+            onToggleAudio={handleToggleAudio}
+            onExitExplore={handleExitExplore}
+            onSelectAnimus={handleSelectAnimus}
+            onVirtualMove={handleVirtualMove}
+            onVirtualJump={handleVirtualJump}
+            onVirtualDash={handleVirtualDash}
+            onVirtualNova={handleVirtualNova}
+            onVirtualInteract={handleVirtualInteract}
+          />
+        </Suspense>
       ) : null}
 
       {entered && !hasPage && stageMode === 'photo' ? (
-        <PhotoModePanel
-          themeId={themeId}
-          activePreset={photoPreset}
-          settings={photoSettings}
-          uiHidden={photoUiHidden}
-          capturing={capturingPhoto}
-          onSelectPreset={handleSelectPhotoPreset}
-          onUpdateSettings={handleUpdatePhotoSettings}
-          onToggleTheme={handleToggleTheme}
-          onToggleUiHidden={handleTogglePhotoUiHidden}
-          onCapture4k={handleCapture4k}
-          onExit={handleExitPhotoMode}
-        />
+        <Suspense fallback={null}>
+          <PhotoModePanel
+            themeId={themeId}
+            activePreset={photoPreset}
+            settings={photoSettings}
+            uiHidden={photoUiHidden}
+            capturing={capturingPhoto}
+            onSelectPreset={handleSelectPhotoPreset}
+            onUpdateSettings={handleUpdatePhotoSettings}
+            onToggleTheme={handleToggleTheme}
+            onToggleUiHidden={handleTogglePhotoUiHidden}
+            onCapture4k={handleCapture4k}
+            onExit={handleExitPhotoMode}
+          />
+        </Suspense>
       ) : null}
 
       {portalFlash ? <div className="portal-flash-overlay" aria-hidden="true" /> : null}
 
       {entered || hasPage ? (
-        <UtilityRow
-          showPhotoButton={!hasPage}
-          hasPage={hasPage}
-          currentPath={normalizedPath}
-          themeId={themeId}
-          quality={quality}
-          audioEnabled={audioEnabled}
-          dossierOpen={!hasPage && dossierOpen}
-          onToggleTheme={handleToggleTheme}
-          onSelectQuality={handleSelectQuality}
-          onEnterPhotoMode={handleEnterPhotoMode}
-          onToggleAudio={handleToggleAudio}
-          onToggleFullscreen={handleToggleFullscreen}
-          onToggleDossier={handleToggleDossier}
-        />
+        <Suspense fallback={null}>
+          <UtilityRow
+            showPhotoButton={!hasPage}
+            hasPage={hasPage}
+            currentPath={normalizedPath}
+            themeId={themeId}
+            quality={quality}
+            audioEnabled={audioEnabled}
+            dossierOpen={!hasPage && dossierOpen}
+            onToggleTheme={handleToggleTheme}
+            onSelectQuality={handleSelectQuality}
+            onEnterPhotoMode={handleEnterPhotoMode}
+            onToggleAudio={handleToggleAudio}
+            onToggleFullscreen={handleToggleFullscreen}
+            onToggleDossier={handleToggleDossier}
+          />
+        </Suspense>
       ) : null}
 
-      {!hasPage ? (
-        <EntranceCurtain
-          progress={progress}
-          stageLabel={stageLabel}
-          loreLine={loreLine}
-          ready={stageReady}
-          entered={entered}
-          failedMessage={failedMessage}
-          audioEnabled={audioEnabled}
-          onEnter={handleEnter}
-          onToggleAudio={handleToggleAudio}
-          onRetry={handleRetryStage}
-        />
+      {!hasPage && curtainMounted ? (
+        <Suspense fallback={null}>
+          <EntranceCurtain
+            progress={progress}
+            stageLabel={stageLabel}
+            loreLine={loreLine}
+            ready={stageReady}
+            entered={entered}
+            failedMessage={failedMessage}
+            audioEnabled={audioEnabled}
+            onEnter={handleEnter}
+            onToggleAudio={handleToggleAudio}
+            onRetry={handleRetryStage}
+          />
+        </Suspense>
       ) : null}
 
-      <AuthModal />
+      {authModalOpen ? (
+        <Suspense fallback={null}>
+          <AuthModal />
+        </Suspense>
+      ) : null}
     </>
   );
 }

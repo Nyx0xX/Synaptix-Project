@@ -55,38 +55,57 @@ async function startTestServer(overrides: Partial<Record<string, string | undefi
   };
 }
 
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface TestSession {
+  cookie: string;
+  csrfToken: string;
+}
+
 async function login(
   baseUrl: string,
   username: string,
   password: string,
-): Promise<{ status: number; token: string; json: JsonEnvelope<any> }> {
+): Promise<{ status: number; session: TestSession; json: JsonEnvelope<any> }> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify({ username, password }),
   });
   const json = (await res.json()) as JsonEnvelope<any>;
-  return { status: res.status, token: json.data?.token ?? '', json };
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  if (res.status === 200) {
+    assert.equal('token' in json.data, false);
+  }
+  return {
+    status: res.status,
+    session: { cookie, csrfToken: json.data?.csrfToken ?? '' },
+    json,
+  };
 }
 
-async function loginAs(baseUrl: string, username: string, password: string): Promise<string> {
+async function loginAs(baseUrl: string, username: string, password: string): Promise<TestSession> {
   const res = await login(baseUrl, username, password);
   assert.equal(res.status, 200);
-  return res.token;
+  return res.session;
 }
 
 async function send(
   baseUrl: string,
   method: string,
   path: string,
-  token: string,
+  session: TestSession,
   body?: unknown,
   idempotencyKey?: string,
 ): Promise<{ status: number; json: JsonEnvelope<any>; headers: Headers }> {
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${token}`,
+    Cookie: session.cookie,
     'Content-Type': 'application/json',
   };
+  if (method.toUpperCase() !== 'GET' && method.toUpperCase() !== 'HEAD') {
+    headers['Origin'] = TEST_ORIGIN;
+    headers['X-CSRF-Token'] = session.csrfToken;
+  }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   const res = await fetch(`${baseUrl}${path}`, {
     method,
@@ -304,14 +323,14 @@ test('3. Synaptix SSO staff roles are mapped from is_staff, bootstrap list and a
 test('4. Unhandled errors never leak internal text and unsafe request ids are not echoed', async () => {
   const srv = await startTestServer();
   try {
-    const token = await loginAs(srv.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
+    const session = await loginAs(srv.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
     const gateway = srv.ctx.gameGateway as unknown as Record<string, unknown>;
     gateway['getCharactersByAccount'] = async () => {
       throw new Error('LEAK C:\\secret\\path');
     };
     try {
       const res = await fetch(`${srv.baseUrl}/account/characters`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Cookie: session.cookie },
       });
       assert.equal(res.status, 500);
       const raw = await res.text();

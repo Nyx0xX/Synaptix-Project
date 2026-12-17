@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   RACE_TO_FACTION,
   RaceCode,
@@ -11,10 +11,14 @@ import {
 import { ItemSlot, ItemTooltip } from '@reforged-faith/design-system';
 import { navigateTo } from '../../../configuration/navigation.js';
 import { useAuth } from '../../../contexts/AuthContext.js';
-import { CharacterStudioCanvas } from '../../../engine-3d/index.js';
 import type { PortalFeedback } from '../types.js';
 
-const MemoCharacterStudioCanvas = React.memo(CharacterStudioCanvas);
+const LazyCharacterStudioCanvas = React.lazy(() =>
+  import('../../../engine-3d/character-viewer/CharacterStudioCanvas.js').then((module) => ({
+    default: module.CharacterStudioCanvas,
+  }))
+);
+const MemoCharacterStudioCanvas = React.memo(LazyCharacterStudioCanvas);
 const SLOT_OFFSETS = Array.from({ length: 20 }, (_, i) => i);
 
 export type ArchetypeModelId = 'BELFEMALE' | 'BELMALE' | 'CORMALE' | 'CORFEMALE' | 'ACCRETIA';
@@ -638,16 +642,35 @@ export function CharacterEquipmentInspector({
                 {/* Center Column: 3D Basic Model + Weapon / Shield / Cloak */}
                 <div className="cp-paperdoll-center">
                   <div className="cp-paperdoll-stage">
-                    <MemoCharacterStudioCanvas
-                      archetype={archetypeModel}
-                      baseAppearance={character.baseAppearance}
-                      weaponUpgradeTier={weaponUpgradeTier}
-                      armorUpgradeTier={armorUpgradeTier}
-                      cameraPreset="stance"
-                      autoRotate={autoRotate}
-                      animatePose={animatePose}
-                      className="h-full w-full"
-                    />
+                    <Suspense
+                      fallback={
+                        <div
+                          className="h-full w-full"
+                          style={{
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: 'rgba(4, 7, 13, 0.72)',
+                            color: 'var(--frost-400)',
+                            fontSize: '12px',
+                            letterSpacing: '0.16em',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          Initializing 3D Rig…
+                        </div>
+                      }
+                    >
+                      <MemoCharacterStudioCanvas
+                        archetype={archetypeModel}
+                        baseAppearance={character.baseAppearance}
+                        weaponUpgradeTier={weaponUpgradeTier}
+                        armorUpgradeTier={armorUpgradeTier}
+                        cameraPreset="stance"
+                        autoRotate={autoRotate}
+                        animatePose={animatePose}
+                        className="h-full w-full"
+                      />
+                    </Suspense>
                     <div
                       style={{
                         position: 'absolute',

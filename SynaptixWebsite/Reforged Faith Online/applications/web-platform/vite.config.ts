@@ -71,8 +71,33 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !/\/(three|postfx|ether-stage|character-viewer)-[^/]+\.js$/i.test(dep) &&
+            !/^(assets\/)?(three|postfx|ether-stage|character-viewer)-/i.test(dep),
+        );
+      },
+    },
     rollupOptions: {
+      treeshake: {
+        moduleSideEffects(id) {
+          if (
+            id.includes('packages/shared-contracts') ||
+            id.includes('packages\\shared-contracts') ||
+            id.includes('packages/design-system') ||
+            id.includes('packages\\design-system') ||
+            id.includes('node_modules/zod') ||
+            id.includes('node_modules\\zod')
+          ) {
+            return false;
+          }
+          return true;
+        },
+      },
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id: string): string | undefined {
           if (id.includes('node_modules/three') || id.includes('node_modules\\three')) {
             return 'three';

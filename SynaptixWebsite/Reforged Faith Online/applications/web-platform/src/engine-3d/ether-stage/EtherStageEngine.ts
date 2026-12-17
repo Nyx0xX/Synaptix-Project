@@ -230,8 +230,11 @@ export class EtherStageEngine {
   private lastMetricsAt = 0;
   private shadowFrameCounter = 0;
 
-  // Loop & event bindings
+  // Loop, idle preload & event bindings
   private rafId: number | null = null;
+  private animusPreloadTriggered = false;
+  private animusPreloadIdleId: number | null = null;
+  private animusPreloadTimerId: number | null = null;
   private lastFrameTs = 0;
   private simElapsed = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -242,14 +245,20 @@ export class EtherStageEngine {
   };
 
   private readonly onVisibilityChange = (): void => {
-    if (this.disposed || !this.ready) return;
+    if (this.disposed) return;
     if (document.hidden) {
       this.stopLoop();
-      this.publishTelemetry(false);
-    } else if (!this.backgroundMode && !this.contextLost) {
+      this.cancelAnimusPreload();
+      this.audioEngine?.suspend();
+      if (this.ready) {
+        this.publishTelemetry(false);
+      }
+    } else if (this.ready && !this.backgroundMode && !this.contextLost) {
+      this.audioEngine?.resume();
       this.lastFrameTs = 0;
       this.renderer.shadowMap.needsUpdate = true;
       this.startLoop();
+      this.scheduleAnimusPreload();
     }
   };
 
@@ -569,13 +578,13 @@ export class EtherStageEngine {
       this.callbacks.onProgress?.(100, 'Sanctuary ready');
       this.callbacks.onReady?.();
 
-      // Progressive background preload for Paimon, Hecate & Inanna
-      heroAndAnimus.preloadRemainingAnimus();
-
+      // Progressive background preload for Paimon, Hecate & Inanna (strictly gated on active foreground idle)
       if (!this.backgroundMode && !document.hidden && !this.contextLost) {
         this.lastFrameTs = 0;
         this.startLoop();
+        this.scheduleAnimusPreload();
       } else {
+        this.audioEngine?.suspend();
         this.publishTelemetry(false);
       }
     } catch (err) {
@@ -590,8 +599,11 @@ export class EtherStageEngine {
     this.disposed = true;
     this.ready = false;
 
+    this.cancelAnimusPreload();
     this.stopLoop();
     this.unbindLifecycleListeners();
+    this.audioEngine?.suspend();
+    this.audioEngine = null;
     clearWebGLMetrics('ether-stage');
 
     this.controller?.dispose();
@@ -621,6 +633,8 @@ export class EtherStageEngine {
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
+
+    clearWebGLMetrics('ether-stage');
   }
 
   // ---------------------------------------------------------------------------
@@ -808,20 +822,26 @@ export class EtherStageEngine {
     this.backgroundMode = background;
     this.controller?.setPaused(background);
 
-    if (!this.ready) return;
-
     if (background) {
+      this.cancelAnimusPreload();
+      this.stopLoop();
+      this.audioEngine?.suspend();
+      if (!this.ready) return;
       if (!prev && !this.contextLost) {
-        // Render 1 clean static frame behind content pages, then hibernate completely
+        // Render 1 clean static frame behind content pages, then hibernate completely at 0 Hz
         this.renderer.shadowMap.needsUpdate = true;
         this.renderFrame(0);
       }
-      this.stopLoop();
       this.publishTelemetry(false);
-    } else if (!document.hidden && !this.contextLost) {
-      this.lastFrameTs = 0;
-      this.renderer.shadowMap.needsUpdate = true;
-      this.startLoop();
+    } else {
+      if (!this.ready) return;
+      if (!document.hidden && !this.contextLost) {
+        this.audioEngine?.resume();
+        this.lastFrameTs = 0;
+        this.renderer.shadowMap.needsUpdate = true;
+        this.startLoop();
+        this.scheduleAnimusPreload();
+      }
     }
   }
 
@@ -830,6 +850,9 @@ export class EtherStageEngine {
     if (audio) {
       audio.setTheme(this.themeId, true);
       audio.setCameraMode(this.cameraMode, true);
+      if (this.backgroundMode || document.hidden) {
+        audio.suspend();
+      }
     }
   }
 
@@ -1163,6 +1186,53 @@ export class EtherStageEngine {
     this.resizeObserver = null;
   }
 
+  private scheduleAnimusPreload(): void {
+    if (
+      this.disposed ||
+      this.backgroundMode ||
+      document.hidden ||
+      !this.ready ||
+      !this.heroAndAnimus ||
+      this.animusPreloadTriggered ||
+      this.animusPreloadIdleId !== null ||
+      this.animusPreloadTimerId !== null
+    ) {
+      return;
+    }
+
+    const runPreload = (): void => {
+      this.animusPreloadIdleId = null;
+      this.animusPreloadTimerId = null;
+      if (this.disposed || this.backgroundMode || document.hidden || !this.heroAndAnimus) {
+        return;
+      }
+      this.animusPreloadTriggered = true;
+      this.heroAndAnimus.preloadRemainingAnimus();
+    };
+
+    const idleWin = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idleWin.requestIdleCallback === 'function') {
+      this.animusPreloadIdleId = idleWin.requestIdleCallback(runPreload, { timeout: 2500 });
+    } else {
+      this.animusPreloadTimerId = window.setTimeout(runPreload, 1800);
+    }
+  }
+
+  private cancelAnimusPreload(): void {
+    if (this.animusPreloadIdleId !== null) {
+      const idleWin = window as Window & { cancelIdleCallback?: (id: number) => void };
+      idleWin.cancelIdleCallback?.(this.animusPreloadIdleId);
+      this.animusPreloadIdleId = null;
+    }
+    if (this.animusPreloadTimerId !== null) {
+      window.clearTimeout(this.animusPreloadTimerId);
+      this.animusPreloadTimerId = null;
+    }
+  }
+
   private startLoop(): void {
     if (this.rafId !== null || this.disposed) return;
     this.rafId = window.requestAnimationFrame(this.tick);
@@ -1375,6 +1445,7 @@ export class EtherStageEngine {
   }
 
   private publishTelemetry(active: boolean): void {
+    if (this.disposed) return;
     const info = this.renderer.info;
     const avgMs = Math.max(0.1, this.emaFrameMs);
     publishWebGLMetrics({

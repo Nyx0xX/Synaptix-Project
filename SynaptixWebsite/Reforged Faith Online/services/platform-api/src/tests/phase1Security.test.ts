@@ -617,12 +617,13 @@ test('CRIT-01: password-recovery/confirm enforces per-account cooldown, revokes 
     RATE_LIMIT_AUTH_MAX: '100',
   });
 
+  const testOrigin = 'http://localhost:5173';
   try {
     // 1. Trigger per-account loginFailureTracker cooldown with 5 invalid recovery attempts
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const bad = await fetch(`${srv.baseUrl}/auth/password-recovery/confirm`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+        headers: { 'Content-Type': 'application/json', Origin: testOrigin },
         body: JSON.stringify({
           accountId: 'cooldownuser',
           code: `WRONG-${attempt}`,
@@ -635,7 +636,7 @@ test('CRIT-01: password-recovery/confirm enforces per-account cooldown, revokes 
     const hitsBeforeBlocked = mock.hits.resetPassword;
     const blocked = await fetch(`${srv.baseUrl}/auth/password-recovery/confirm`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({
         accountId: 'COOLDOWNUSER',
         code: 'WRONG-6',
@@ -653,17 +654,22 @@ test('CRIT-01: password-recovery/confirm enforces per-account cooldown, revokes 
     // 2. Log in live user twice to establish 2 active auth_sessions rows + cookie
     const login1 = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({ username: 'livehero', password: MOCK_ACCOUNT_PASSWORD }),
     });
     assert.equal(login1.status, 200);
-    const login1Json = (await login1.json()) as JsonEnvelope<{ token: string; accountId: string }>;
-    const token1 = login1Json.data.token;
+    const login1Json = (await login1.json()) as JsonEnvelope<{
+      csrfToken: string;
+      accountId: string;
+      token?: unknown;
+    }>;
+    assert.equal('token' in login1Json.data, false);
+    const cookie1 = (login1.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     const accountId = login1Json.data.accountId;
 
     const login2 = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({ username: 'livehero', password: MOCK_ACCOUNT_PASSWORD }),
     });
     assert.equal(login2.status, 200);
@@ -683,8 +689,8 @@ test('CRIT-01: password-recovery/confirm enforces per-account cooldown, revokes 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-RFO-Request': '1',
-        Cookie: `${srv.ctx.env.COOKIE_NAME}=${token1}`,
+        Origin: testOrigin,
+        Cookie: cookie1,
       },
       body: JSON.stringify({
         accountId: 'livehero',
@@ -720,9 +726,9 @@ test('CRIT-01: password-recovery/confirm enforces per-account cooldown, revokes 
       .get(accountId) as { password_hash: string };
     assert.equal(userRow.password_hash, EXTERNAL_SENTINEL);
 
-    // Previously issued session JWT must now be rejected with 401
+    // Previously issued session cookie must now be rejected with 401
     const revokedCheck = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${token1}` },
+      headers: { Cookie: cookie1 },
     });
     assert.equal(revokedCheck.status, 401);
   } finally {
@@ -766,15 +772,22 @@ test('CRIT-02: withAccountWalletLock serializes concurrent same-account purchase
 
   // End-to-end concurrent distinct-key store checkout serialization: wallet can afford only 1 order
   const srv = await startTestServer();
+  const testOrigin = 'http://localhost:5173';
   try {
     const loginRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({ username: 'vanguard01', password: TEST_PLAYER_PASSWORD }),
     });
     assert.equal(loginRes.status, 200);
-    const loginJson = (await loginRes.json()) as JsonEnvelope<{ token: string; accountId: string }>;
-    const token = loginJson.data.token;
+    const loginJson = (await loginRes.json()) as JsonEnvelope<{
+      csrfToken: string;
+      accountId: string;
+      token?: unknown;
+    }>;
+    assert.equal('token' in loginJson.data, false);
+    const cookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const csrfToken = loginJson.data.csrfToken;
     const accountId = loginJson.data.accountId;
 
     // Set exact balance for 1x prod_prem_1d (250 CC)
@@ -783,7 +796,7 @@ test('CRIT-02: withAccountWalletLock serializes concurrent same-account purchase
       .run(accountId);
 
     const charsRes = await fetch(`${srv.baseUrl}/account/characters`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Cookie: cookie },
     });
     const charsJson = (await charsRes.json()) as JsonEnvelope<Array<{ serial: number }>>;
     const characterSerial = charsJson.data[0]!.serial;
@@ -792,7 +805,9 @@ test('CRIT-02: withAccountWalletLock serializes concurrent same-account purchase
       fetch(`${srv.baseUrl}/account/store/orders`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
+          Cookie: cookie,
+          Origin: testOrigin,
+          'X-CSRF-Token': csrfToken,
           'Content-Type': 'application/json',
           'Idempotency-Key': 'crit02-concurrent-key-a',
         },
@@ -801,7 +816,9 @@ test('CRIT-02: withAccountWalletLock serializes concurrent same-account purchase
       fetch(`${srv.baseUrl}/account/store/orders`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
+          Cookie: cookie,
+          Origin: testOrigin,
+          'X-CSRF-Token': csrfToken,
           'Content-Type': 'application/json',
           'Idempotency-Key': 'crit02-concurrent-key-b',
         },
@@ -1003,15 +1020,21 @@ test('CRIT-02: stale (>120s) PENDING order no longer freezes hasPendingStoreOrde
   // Avoid real MSSQL queries in unit test while keeping live AuthServer billing sync intact
   srv.ctx.gameGateway.getCharactersByAccount = async () => [];
 
+  const testOrigin = 'http://localhost:5173';
   try {
     const loginRes = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+      headers: { 'Content-Type': 'application/json', Origin: testOrigin },
       body: JSON.stringify({ username: 'livehero', password: MOCK_ACCOUNT_PASSWORD }),
     });
     assert.equal(loginRes.status, 200);
-    const loginJson = (await loginRes.json()) as JsonEnvelope<{ token: string; accountId: string }>;
-    const token = loginJson.data.token;
+    const loginJson = (await loginRes.json()) as JsonEnvelope<{
+      csrfToken: string;
+      accountId: string;
+      token?: unknown;
+    }>;
+    assert.equal('token' in loginJson.data, false);
+    const cookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     const accountId = loginJson.data.accountId;
 
     // Set stale cached balance and insert a stale (>120s) PENDING order
@@ -1033,7 +1056,7 @@ test('CRIT-02: stale (>120s) PENDING order no longer freezes hasPendingStoreOrde
 
     // GET /auth/me must sync upstream cash_balance=9999 instead of freezing at 100
     const meRes = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Cookie: cookie },
     });
     assert.equal(meRes.status, 200);
     const meJson = (await meRes.json()) as JsonEnvelope<{ overview: { cashPoints: number } }>;
@@ -1058,7 +1081,7 @@ test('CRIT-02: stale (>120s) PENDING order no longer freezes hasPendingStoreOrde
     assert.equal(hasActiveStoreSaga(srv.ctx.platformDb, accountId), true);
 
     const meDuringLease = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Cookie: cookie },
     });
     assert.equal(meDuringLease.status, 200);
     const leaseJson = (await meDuringLease.json()) as JsonEnvelope<{

@@ -46,24 +46,69 @@ const DEFAULT_SNAPSHOT = (sourcePath: string): ServerDisplaySnapshot => ({
   maps: {},
 });
 
+const SNAPSHOT_CACHE_TTL_MS = 2_000;
+
 export class ServerDisplayReader {
   private readonly iniPath: string;
+  private cachedSnapshot: ServerDisplaySnapshot | null = null;
+  private cachedAtMs = 0;
+  private inFlightRead: Promise<ServerDisplaySnapshot> | null = null;
 
   constructor(iniPath: string) {
     this.iniPath = iniPath;
   }
 
   public read(): ServerDisplaySnapshot {
-    if (!fs.existsSync(this.iniPath)) {
+    if (!this.iniPath || !fs.existsSync(this.iniPath)) {
       return DEFAULT_SNAPSHOT(this.iniPath);
     }
 
     try {
       const content = fs.readFileSync(this.iniPath, 'utf8');
-      return this.parseIni(content);
+      const snapshot = this.parseIni(content);
+      this.cachedSnapshot = snapshot;
+      this.cachedAtMs = Date.now();
+      return snapshot;
     } catch {
       return DEFAULT_SNAPSHOT(this.iniPath);
     }
+  }
+
+  public async readAsync(): Promise<ServerDisplaySnapshot> {
+    const now = Date.now();
+    if (this.cachedSnapshot && now - this.cachedAtMs < SNAPSHOT_CACHE_TTL_MS) {
+      return this.cachedSnapshot;
+    }
+
+    if (this.inFlightRead) {
+      return this.inFlightRead;
+    }
+
+    if (!this.iniPath) {
+      const fallback = DEFAULT_SNAPSHOT(this.iniPath);
+      this.cachedSnapshot = fallback;
+      this.cachedAtMs = now;
+      return fallback;
+    }
+
+    this.inFlightRead = (async () => {
+      try {
+        const content = await fs.promises.readFile(this.iniPath, 'utf8');
+        const snapshot = this.parseIni(content);
+        this.cachedSnapshot = snapshot;
+        this.cachedAtMs = Date.now();
+        return snapshot;
+      } catch {
+        const fallback = DEFAULT_SNAPSHOT(this.iniPath);
+        this.cachedSnapshot = fallback;
+        this.cachedAtMs = Date.now();
+        return fallback;
+      } finally {
+        this.inFlightRead = null;
+      }
+    })();
+
+    return this.inFlightRead;
   }
 
   private parseIni(content: string): ServerDisplaySnapshot {

@@ -171,6 +171,7 @@ export const EtherStageCanvas = memo(
       );
 
       engineRef.current = engine;
+      engine.setBackgroundMode(propsRef.current.backgroundMode);
       void engine.init();
 
       return () => {
@@ -289,3 +290,5 @@ export const EtherStageCanvas = memo(
     );
   }),
 );
+
+export default EtherStageCanvas;

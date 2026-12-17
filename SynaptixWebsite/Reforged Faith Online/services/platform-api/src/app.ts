@@ -4,6 +4,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import {
   loadEnvironment,
+  parseTrustProxySetting,
   type PlatformEnvironment,
 } from './configuration/environment.js';
 import {
@@ -24,6 +25,7 @@ import { SynaptixAuthClient } from './game-integration/synaptixAuthClient.js';
 import { DiscordTicketBridgeClient } from './game-integration/discordTicketBridgeClient.js';
 import { createCsrfProtection } from './middlewares/csrfProtection.js';
 import { pruneIdempotencyKeys } from './middlewares/idempotency.js';
+import { createIpFirewall, type IpFirewall } from './middlewares/ipFirewall.js';
 import {
   createLoginFailureTracker,
   createRateLimiter,
@@ -52,6 +54,7 @@ export interface PlatformAppContext {
   platformDb: DatabaseSync;
   gameDb: DatabaseSync | null;
   gameGateway: IGameWorldGateway;
+  ipFirewall: IpFirewall;
   storeSagaReconciler: StoreSagaReconciler;
   reconcileStoreSagas: () => Promise<StoreSagaReconcileSummary>;
   close: () => Promise<void>;
@@ -98,13 +101,7 @@ export function createPlatformApp(
   }
 
   const app = express();
-  if (env.TRUST_PROXY) {
-    const raw = env.TRUST_PROXY.trim();
-    app.set(
-      'trust proxy',
-      raw === 'true' ? true : raw === 'false' ? false : /^\d+$/.test(raw) ? Number(raw) : raw,
-    );
-  }
+  app.set('trust proxy', parseTrustProxySetting(env.TRUST_PROXY, { nodeEnv: env.NODE_ENV }));
   app.use(
     helmet({
       crossOriginResourcePolicy: false,
@@ -132,6 +129,10 @@ export function createPlatformApp(
     }),
   );
 
+  const ipFirewall = createIpFirewall(platformDb);
+  app.use(attachRequestId);
+  app.use(ipFirewall.middleware);
+
   const allowedOrigins = env.CORS_ORIGIN.split(',')
     .map((s) => s.trim())
     .filter(Boolean);
@@ -142,7 +143,6 @@ export function createPlatformApp(
     }),
   );
   app.use(express.json({ limit: '1mb' }));
-  app.use(attachRequestId);
   const csrfProtection = createCsrfProtection(env);
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/v1/internal/')) {
@@ -195,20 +195,19 @@ export function createPlatformApp(
     maxConcurrentPerIp: env.SSE_MAX_CONCURRENT_PER_IP,
   });
 
+  const publicRouter = createPublicRouter({
+    platformDb,
+    env,
+    gameGateway,
+    serverDisplayReader,
+    authClient,
+    sseLimiter,
+    ipFirewall,
+  });
+
   app.use('/api/v1', createHealthRouter({ env, gameGateway, decoder }));
   app.use('/api/v1/public/armory', armoryRateLimiter);
-  app.use(
-    '/api/v1/public',
-    publicRateLimiter,
-    createPublicRouter({
-      platformDb,
-      env,
-      gameGateway,
-      serverDisplayReader,
-      authClient,
-      sseLimiter,
-    }),
-  );
+  app.use('/api/v1/public', publicRateLimiter, publicRouter);
   app.use(
     '/api/v1/auth',
     authRateLimiter,
@@ -248,6 +247,7 @@ export function createPlatformApp(
       decoder,
       authClient,
       discordBridge,
+      ipFirewall,
     }),
   );
   app.use('/api/v1/internal', createInternalDiscordTicketsRouter({ platformDb, env }));
@@ -274,11 +274,13 @@ export function createPlatformApp(
     platformDb,
     gameDb,
     gameGateway,
+    ipFirewall,
     storeSagaReconciler,
     reconcileStoreSagas: () => storeSagaReconciler.reconcileOnce(),
     close: async () => {
       if (closed) return;
       closed = true;
+      publicRouter.dispose();
       try {
         await storeSagaReconciler.stop();
       } finally {

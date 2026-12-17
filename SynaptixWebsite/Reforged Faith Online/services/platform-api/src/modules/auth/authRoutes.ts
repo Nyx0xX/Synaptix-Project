@@ -14,7 +14,9 @@ import {
 } from '@reforged-faith/shared-contracts';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
 import {
+  EXTERNAL_AUTH_PASSWORD_SENTINEL,
   hashPassword,
+  hashPasswordSync,
   sha256Hex,
   verifyPassword,
 } from '../../database/passwordHashing.js';
@@ -26,6 +28,7 @@ import {
 } from '../../game-integration/synaptixAuthClient.js';
 import { createAuthMiddleware } from '../../middlewares/authentication.js';
 import { extractClientIpv4 } from '../../middlewares/clientIp.js';
+import { deriveCsrfToken } from '../../middlewares/csrfProtection.js';
 import {
   createLoginFailureTracker,
   type LoginFailureTracker,
@@ -111,8 +114,7 @@ function parseJwtExpiresInMs(raw: string | undefined): number {
   }
 }
 
-const DUMMY_HASH = hashPassword(crypto.randomUUID());
-const EXTERNAL_AUTH_PASSWORD_SENTINEL = '$external$synaptix-auth$v1';
+const DUMMY_HASH = hashPasswordSync(crypto.randomUUID());
 const PENDING_ORDER_LEASE_WINDOW_MS = 120_000;
 
 function buildClearCookieOptions(env: PlatformEnvironment) {
@@ -157,7 +159,7 @@ function issueSession(
   },
   ipAddress: string | undefined,
   userAgent: string | undefined,
-): AuthSession {
+): { cookieToken: string; session: AuthSession } {
   const sessionId = `ses_${crypto.randomUUID()}`;
   const expiresAt = new Date(Date.now() + parseJwtExpiresInMs(env.JWT_EXPIRES_IN)).toISOString();
 
@@ -189,12 +191,15 @@ function issueSession(
     );
 
   return {
-    token,
-    accountId: user.id,
-    username: user.username,
-    email: user.email,
-    staffRole: user.staff_role,
-    expiresAt,
+    cookieToken: token,
+    session: {
+      accountId: user.id,
+      username: user.username,
+      email: user.email,
+      staffRole: user.staff_role,
+      expiresAt,
+      csrfToken: deriveCsrfToken(env.JWT_SECRET, sessionId),
+    },
   };
 }
 
@@ -273,7 +278,9 @@ export function createAuthRouter(deps: {
 
       const id = `usr_${crypto.randomUUID()}`;
       const now = new Date().toISOString();
-      const passwordHash = hashPassword(password);
+      const passwordHash = isLiveMode
+        ? EXTERNAL_AUTH_PASSWORD_SENTINEL
+        : await hashPassword(password);
 
       deps.platformDb
         .prepare(
@@ -294,7 +301,7 @@ export function createAuthRouter(deps: {
           .run(nextSerial, username, email);
       }
 
-      const session = issueSession(
+      const { cookieToken, session } = issueSession(
         deps.platformDb,
         deps.env,
         {
@@ -308,7 +315,7 @@ export function createAuthRouter(deps: {
         req.header('user-agent'),
       );
 
-      setSessionCookie(res, deps.env, session.token);
+      setSessionCookie(res, deps.env, cookieToken);
       sendSuccess(res, session, 201);
     } catch (err) {
       next(err);
@@ -408,7 +415,7 @@ export function createAuthRouter(deps: {
                   }
                 | undefined;
 
-              if (localStaff && verifyPassword(password, localStaff.password_hash)) {
+              if (localStaff && (await verifyPassword(password, localStaff.password_hash))) {
                 if (localStaff.account_status !== 'ACTIVE') {
                   const isBanned = localStaff.account_status === 'BANNED';
                   next(
@@ -430,14 +437,14 @@ export function createAuthRouter(deps: {
                   )
                   .run(now, now, localStaff.id);
 
-                const session = issueSession(
+                const { cookieToken, session } = issueSession(
                   deps.platformDb,
                   deps.env,
                   localStaff,
                   req.ip,
                   req.header('user-agent'),
                 );
-                setSessionCookie(res, deps.env, session.token);
+                setSessionCookie(res, deps.env, cookieToken);
                 sendSuccess(res, session);
                 return;
               }
@@ -507,7 +514,7 @@ export function createAuthRouter(deps: {
               userId,
               loginRes.account_id,
               userEmail,
-              hashPassword(password),
+              EXTERNAL_AUTH_PASSWORD_SENTINEL,
               loginRes.account_serial,
               loginRes.cash_balance,
               now,
@@ -558,7 +565,7 @@ export function createAuthRouter(deps: {
           .prepare('SELECT role FROM staff_role_assignments WHERE account_id = ?')
           .get(userId) as { role: StaffRole } | undefined;
 
-        const session = issueSession(
+        const { cookieToken, session } = issueSession(
           deps.platformDb,
           deps.env,
           {
@@ -572,7 +579,7 @@ export function createAuthRouter(deps: {
           req.header('user-agent'),
         );
 
-        setSessionCookie(res, deps.env, session.token);
+        setSessionCookie(res, deps.env, cookieToken);
         sendSuccess(res, session);
         return;
       }
@@ -598,7 +605,7 @@ export function createAuthRouter(deps: {
           }
         | undefined;
 
-      const passwordValid = verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
+      const passwordValid = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
       if (!user || !passwordValid) {
         loginTracker.recordFailure(username, clientIp);
         next(new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username or password.'));
@@ -625,7 +632,7 @@ export function createAuthRouter(deps: {
         .prepare('UPDATE platform_users SET last_login_at = ?, updated_at = ? WHERE id = ?')
         .run(now, now, user.id);
 
-      const session = issueSession(
+      const { cookieToken, session } = issueSession(
         deps.platformDb,
         deps.env,
         user,
@@ -633,7 +640,7 @@ export function createAuthRouter(deps: {
         req.header('user-agent'),
       );
 
-      setSessionCookie(res, deps.env, session.token);
+      setSessionCookie(res, deps.env, cookieToken);
       sendSuccess(res, session);
     } catch (err) {
       next(err);
@@ -656,7 +663,7 @@ export function createAuthRouter(deps: {
       .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE id = ?')
       .run(new Date().toISOString(), auth.sessionId);
 
-    const session = issueSession(
+    const { cookieToken, session } = issueSession(
       deps.platformDb,
       deps.env,
       {
@@ -670,7 +677,7 @@ export function createAuthRouter(deps: {
       req.header('user-agent'),
     );
 
-    setSessionCookie(res, deps.env, session.token);
+    setSessionCookie(res, deps.env, cookieToken);
     sendSuccess(res, session);
   });
 
@@ -694,6 +701,7 @@ export function createAuthRouter(deps: {
         email: auth.email,
         staffRole: auth.staffRole,
         expiresAt: sessionRow?.expires_at ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        csrfToken: deriveCsrfToken(deps.env.JWT_SECRET, auth.sessionId),
       },
     });
   });
@@ -984,6 +992,7 @@ export function createAuthRouter(deps: {
         }
       }
 
+      const newPasswordHash = await hashPassword(parsed.data.newPassword);
       const now = new Date().toISOString();
       deps.platformDb.exec('BEGIN IMMEDIATE');
       try {
@@ -1004,7 +1013,7 @@ export function createAuthRouter(deps: {
 
         deps.platformDb
           .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
-          .run(hashPassword(parsed.data.newPassword), now, record.account_id);
+          .run(newPasswordHash, now, record.account_id);
         deps.platformDb
           .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL')
           .run(now, record.account_id);

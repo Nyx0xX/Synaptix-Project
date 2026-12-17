@@ -49,12 +49,6 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
 }
 
 function extractToken(req: Request, cookieName: string): string | null {
-  const authHeader = req.header('authorization');
-  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
-    const bearer = authHeader.slice(7).trim();
-    if (bearer.length > 0) return bearer;
-  }
-
   const cookies = parseCookies(req.header('cookie'));
   const cookieToken = cookies[cookieName];
   return cookieToken && cookieToken.length > 0 ? cookieToken : null;

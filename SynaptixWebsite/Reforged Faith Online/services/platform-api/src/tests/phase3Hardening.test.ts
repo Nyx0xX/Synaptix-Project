@@ -57,26 +57,47 @@ async function startTestServer(overrides: Partial<Record<string, string | undefi
   };
 }
 
-async function loginAs(baseUrl: string, username: string, password: string): Promise<string> {
+const TEST_ORIGIN = 'http://localhost:5173';
+
+interface TestSession {
+  cookie: string;
+  csrfToken: string;
+  cookieToken: string;
+}
+
+async function loginAs(baseUrl: string, username: string, password: string): Promise<TestSession> {
   const res = await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RFO-Request': '1' },
+    headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
     body: JSON.stringify({ username, password }),
   });
   assert.equal(res.status, 200);
-  return ((await res.json()) as JsonEnvelope<{ token: string }>).data.token;
+  const body = (await res.json()) as JsonEnvelope<{ csrfToken: string; token?: unknown }>;
+  assert.equal('token' in body.data, false);
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  const eqIdx = cookie.indexOf('=');
+  const cookieToken = eqIdx > 0 ? decodeURIComponent(cookie.slice(eqIdx + 1)) : '';
+  return { cookie, csrfToken: body.data.csrfToken, cookieToken };
 }
 
 async function send(
   baseUrl: string,
   method: string,
   path: string,
-  token: string | null,
+  session: TestSession | null,
   body?: unknown,
   idempotencyKey?: string,
 ): Promise<{ status: number; json: JsonEnvelope<any>; headers: Headers }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (session) {
+    headers['Cookie'] = session.cookie;
+    if (method.toUpperCase() !== 'GET' && method.toUpperCase() !== 'HEAD') {
+      headers['Origin'] = TEST_ORIGIN;
+      headers['X-CSRF-Token'] = session.csrfToken;
+    }
+  } else if (method.toUpperCase() !== 'GET' && method.toUpperCase() !== 'HEAD') {
+    headers['Origin'] = TEST_ORIGIN;
+  }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   const res = await fetch(`${baseUrl}${path}`, {
     method,
@@ -260,8 +281,8 @@ test('5. Discord text is sanitised before it reaches the bridge, stored text is 
 test('6. Tokens signed with a different algorithm are rejected', async () => {
   const srv = await startTestServer();
   try {
-    const token = await loginAs(srv.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
-    const claims = jwt.decode(token) as { sub: string; serial: number; username: string; sid: string };
+    const session = await loginAs(srv.baseUrl, 'vanguard01', TEST_PLAYER_PASSWORD);
+    const claims = jwt.decode(session.cookieToken) as { sub: string; serial: number; username: string; sid: string };
     const forged = jwt.sign(
       { sub: claims.sub, serial: claims.serial, username: claims.username, sid: claims.sid },
       TEST_JWT_SECRET,
@@ -271,7 +292,11 @@ test('6. Tokens signed with a different algorithm are rejected', async () => {
       .prepare('UPDATE auth_sessions SET token_hash = ? WHERE id = ?')
       .run(sha256Hex(forged), claims.sid);
 
-    const res = await send(srv.baseUrl, 'GET', '/auth/me', forged);
+    const res = await send(srv.baseUrl, 'GET', '/auth/me', {
+      cookie: `${srv.ctx.env.COOKIE_NAME}=${forged}`,
+      csrfToken: session.csrfToken,
+      cookieToken: forged,
+    });
     assert.equal(res.status, 401);
   } finally {
     await srv.close();

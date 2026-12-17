@@ -2,12 +2,13 @@ import type { ApiErrorDetail, ApiResponse } from '@reforged-faith/shared-contrac
 
 const API_BASE_URL = '/api/v1';
 const LEGACY_TOKEN_STORAGE_KEY = 'rfo-auth-token';
+const STATE_MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * Ephemeral in-memory fallback token (never persisted to localStorage or sessionStorage).
- * Primary browser session persistence relies on the HttpOnly `rfo_session` cookie.
+ * Ephemeral in-memory session-bound CSRF token (HMAC derived from sessionId).
+ * Browser authentication itself relies exclusively on the HttpOnly session cookie.
  */
-let memoryAuthToken: string | null = null;
+let csrfToken: string | null = null;
 
 if (typeof window !== 'undefined') {
   try {
@@ -77,23 +78,12 @@ export function createIdempotencyKey(): string {
   return `rfo-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
-export function getStoredAuthToken(): string | null {
-  return memoryAuthToken;
+export function getCsrfToken(): string | null {
+  return csrfToken;
 }
 
-export function setStoredAuthToken(token: string): void {
-  memoryAuthToken = token || null;
-}
-
-export function clearStoredAuthToken(): void {
-  memoryAuthToken = null;
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors.
-    }
-  }
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token && token.trim().length > 0 ? token.trim() : null;
 }
 
 function buildUrl(
@@ -130,11 +120,13 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 
   const headers = new Headers(customHeaders);
   headers.set('Accept', 'application/json');
-  headers.set('X-RFO-Request', '1');
 
-  const token = getStoredAuthToken();
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
+  if (
+    STATE_MUTATING_METHODS.has(method.toUpperCase()) &&
+    csrfToken &&
+    !headers.has('X-CSRF-Token')
+  ) {
+    headers.set('X-CSRF-Token', csrfToken);
   }
 
   if (idempotencyKey) {
