@@ -3,11 +3,14 @@ import type { PopulationHistoryPoint } from '@reforged-faith/shared-contracts';
 import { apiClient } from '../../configuration/apiClient.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
 import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.js';
+import { useAuth } from '../../contexts/AuthContext.js';
 import {
   ANIMUS_KEYS,
   ANIMUS_REGISTRY,
   type AnimusKey,
   type CameraMode,
+  type StageMode,
+  type StageThemeId,
 } from '../../engine-3d/index.js';
 import { PopulationHistoryChart } from './PopulationHistoryChart.js';
 
@@ -69,15 +72,14 @@ export interface HomePageProps {
   entered?: boolean;
   activeAnimus?: AnimusKey;
   cameraMode?: CameraMode;
+  stageMode?: StageMode;
+  themeId?: StageThemeId;
   dossierOpen?: boolean;
   dossierSwapKey?: number;
   announceVisible?: boolean;
-  photoMode?: boolean;
-  photoControlsHidden?: boolean;
   onSelectAnimus?: (key: AnimusKey) => void;
   onCameraMode?: (mode: CameraMode) => void;
-  onExitPhotoMode?: () => void;
-  onHidePhotoControls?: () => void;
+  onEnterExplore?: () => void;
 }
 
 const noop = (): void => undefined;
@@ -86,16 +88,16 @@ export const HomePage = React.memo(function HomePage({
   entered = true,
   activeAnimus = 'isis',
   cameraMode = 'hero',
+  stageMode = 'showcase',
+  themeId = 'ether-of-heaven',
   dossierOpen = true,
   dossierSwapKey = 0,
   announceVisible = false,
-  photoMode = false,
-  photoControlsHidden = false,
   onSelectAnimus = noop,
   onCameraMode = noop,
-  onExitPhotoMode = noop,
-  onHidePhotoControls = noop,
+  onEnterExplore = noop,
 }: HomePageProps): React.ReactElement {
+  const { isAuthenticated, openAuthModal } = useAuth();
   const currentAnimus = ANIMUS_REGISTRY[activeAnimus];
   const currentStats = CHARACTER_EDF_81[activeAnimus];
   const cachedPulse = getCachedQuery<PopulationHistoryPoint[]>('/public/population-history');
@@ -103,9 +105,24 @@ export const HomePage = React.memo(function HomePage({
     cachedPulse?.data ?? []
   );
 
+  const isShowcase = stageMode === 'showcase';
+  const isCauldron = themeId === 'cauldron-of-ash';
+
   const handleOpenStatus = useCallback(() => {
     navigateTo(ROUTES.status);
   }, []);
+
+  const handleDownloadClick = useCallback(() => {
+    navigateTo(ROUTES.download);
+  }, []);
+
+  const handleAccountAction = useCallback(() => {
+    if (isAuthenticated) {
+      navigateTo(ROUTES.account);
+    } else {
+      openAuthModal('register');
+    }
+  }, [isAuthenticated, openAuthModal]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,14 +161,72 @@ export const HomePage = React.memo(function HomePage({
         </div>
       </div>
 
-      {/* Weather Caption */}
-      <div className="weather-caption">
-        Ether of Heaven · 10,420 m
-        <br />
-        Stratosphere blizzard · −48.6°C
+      {/* Left Sanctuary Action Rail — clear of Cora + Animus + mirror pool */}
+      <div
+        className={`hero-cta-cluster pointer${entered && isShowcase ? ' is-visible' : ''}`}
+        aria-hidden={!entered || !isShowcase}
+      >
+        <button
+          type="button"
+          className="hero-explore-btn"
+          id="exploreSanctuaryBtn"
+          onClick={onEnterExplore}
+        >
+          <svg
+            className="hero-explore-crest"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.65"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2.2 14.8 9.2 21.8 12 14.8 14.8 12 21.8 9.2 14.8 2.2 12 9.2 9.2Z"
+              fill="currentColor"
+              fillOpacity="0.22"
+              strokeLinejoin="round"
+            />
+            <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+          </svg>
+          <span>Explore 3D</span>
+        </button>
+
+        <div className="hero-secondary-row">
+          <button
+            type="button"
+            className="hero-ghost-btn"
+            onClick={handleDownloadClick}
+          >
+            Play / Download
+          </button>
+          <button
+            type="button"
+            className="hero-ghost-btn"
+            onClick={handleAccountAction}
+          >
+            {isAuthenticated ? 'Game CP' : 'Register'}
+          </button>
+        </div>
       </div>
 
-      {entered && !photoMode && pulsePoints.length > 0 ? (
+      {/* Weather Caption */}
+      <div className="weather-caption">
+        {isCauldron ? (
+          <>
+            Cauldron of Ash · 10,420 m
+            <br />
+            Volcanic sanctuary · 842°C
+          </>
+        ) : (
+          <>
+            Ether of Heaven · 10,420 m
+            <br />
+            Glacial sanctuary · −48.6°C
+          </>
+        )}
+      </div>
+
+      {entered && isShowcase && pulsePoints.length > 0 ? (
         <PopulationHistoryChart
           points={pulsePoints}
           compact
@@ -160,7 +235,7 @@ export const HomePage = React.memo(function HomePage({
       ) : null}
 
       {/* UI Shell */}
-      <div id="ui" className={entered ? 'ready' : ''} aria-hidden={!entered}>
+      <div id="ui" className={entered ? 'ready' : ''} aria-hidden={!entered || !isShowcase}>
         <div style={{ height: '75px' }} aria-hidden="true" />
 
         {/* Middle Band: Right Animus Dossier */}
@@ -316,21 +391,6 @@ export const HomePage = React.memo(function HomePage({
             <span className="hint">Drag to look · scroll to breathe · P for photo mode</span>
           </div>
         </footer>
-      </div>
-
-      {/* Photo Mode Floating Bar */}
-      <div id="photoControls" hidden={!photoMode || photoControlsHidden}>
-        <button id="exitPhotoMode" type="button" onClick={onExitPhotoMode}>
-          ← Return to Ether <span>ESC</span>
-        </button>
-        <span>Photo mode · Drag to look · Scroll to frame</span>
-        <button
-          id="hidePhotoControls"
-          type="button"
-          onClick={onHidePhotoControls}
-        >
-          Hide controls
-        </button>
       </div>
     </>
   );

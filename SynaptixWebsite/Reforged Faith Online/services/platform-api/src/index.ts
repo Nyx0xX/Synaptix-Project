@@ -15,9 +15,9 @@ async function bootstrap(): Promise<void> {
 
   const ctx = createPlatformApp();
 
-  const server = ctx.app.listen(ctx.env.PORT, () => {
+  const server = ctx.app.listen(ctx.env.PORT, ctx.env.HOST, () => {
     console.log(
-      `[platform-api] Listening on http://localhost:${ctx.env.PORT} (driver=${ctx.gameGateway.driverName}, readOnly=${ctx.gameGateway.isReadOnly()})`,
+      `[platform-api] Listening on http://${ctx.env.HOST}:${ctx.env.PORT} (driver=${ctx.gameGateway.driverName}, readOnly=${ctx.gameGateway.isReadOnly()})`,
     );
   });
 
@@ -33,7 +33,9 @@ async function bootstrap(): Promise<void> {
 
     server.close(async () => {
       try {
-        await ctx.close();
+        await ctx.close?.();
+      } catch (err) {
+        console.error('[platform-api] Error during graceful shutdown:', err);
       } finally {
         process.exit(exitCode);
       }

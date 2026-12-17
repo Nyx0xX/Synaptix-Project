@@ -14,15 +14,17 @@
     "@reforged-faith/shared-contracts": "*",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
+    "n8ao": "2.1.1",
+    "postprocessing": "6.39.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tailwind-merge": "^2.6.0",
-    "three": "^0.170.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@types/three": "^0.170.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",

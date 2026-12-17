@@ -40,15 +40,47 @@ export const OFFICIAL_COMMUNITY_LINKS = {
   patchNotes: ROUTES.news,
 } as const;
 
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (updateCallback: () => void) => { finished: Promise<void> };
+};
+
+function resetPageScroll(behavior: ScrollBehavior): void {
+  if (typeof window === 'undefined') return;
+  const contentPage = document.getElementById('contentPage');
+  if (contentPage) {
+    contentPage.scrollTo({ top: 0, behavior });
+  }
+  window.scrollTo({ top: 0, behavior });
+}
+
 export function navigateTo(path: string): void {
   if (typeof window === 'undefined') return;
   if (window.location.pathname === path) {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    resetPageScroll('smooth');
     return;
   }
-  window.history.pushState({}, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-  window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+
+  const commitNavigation = (): void => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    resetPageScroll('instant' as ScrollBehavior);
+    window.requestAnimationFrame(() => {
+      resetPageScroll('instant' as ScrollBehavior);
+    });
+  };
+
+  const doc = document as ViewTransitionDocument;
+  const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  if (typeof doc.startViewTransition === 'function' && !prefersReducedMotion) {
+    try {
+      doc.startViewTransition(commitNavigation);
+      return;
+    } catch {
+      // Fall back to direct state update if view transition is interrupted.
+    }
+  }
+
+  commitNavigation();
 }
 
 export function isPathActive(currentPath: string, itemPath: string): boolean {

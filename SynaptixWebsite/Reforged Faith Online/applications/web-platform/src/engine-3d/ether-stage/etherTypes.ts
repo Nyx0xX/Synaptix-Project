@@ -1,8 +1,55 @@
 import type { EtherAudioEngine } from '../audio-synthesizer/EtherAudioEngine';
+import type {
+  ExploreHudSnapshot,
+  ExplorePortalPrompt,
+  PhotoPresetId,
+  StageMode,
+} from './playable/sanctuaryController';
+
+export type {
+  ExploreHudSnapshot,
+  ExplorePortalPrompt,
+  PhotoPresetId,
+  StageMode,
+};
 
 export type AnimusKey = 'isis' | 'paimon' | 'hecate' | 'inanna';
 export type CameraMode = 'hero' | 'aerial';
-export type QualityMode = 'auto' | 'ultra' | 'balanced' | 'mobile';
+export type QualityMode = 'auto' | 'performance' | 'high' | 'ultra';
+export type StageThemeId = 'ether-of-heaven' | 'cauldron-of-ash';
+
+export interface PhotoModeSettings {
+  fov: number;
+  auroraIntensity: number;
+  bloomIntensity: number;
+  frozen: boolean;
+}
+
+export interface ShardCollectedEvent {
+  id: number;
+  title: string;
+  lore: string;
+  totalCollected: number;
+  totalShards: number;
+}
+
+export interface PortalNavigateEvent {
+  id: string;
+  label: string;
+  route: string;
+}
+
+export interface EtherStageHandle {
+  captureSnapshot(width?: number, height?: number): Promise<Blob | null>;
+  setPhotoPreset(preset: PhotoPresetId): void;
+  resetToShowcase(): void;
+  requestPointerLock(): void;
+  setVirtualMove(dx: number, dz: number): void;
+  triggerVirtualJump(held: boolean): void;
+  triggerVirtualDash(): void;
+  triggerVirtualNova(): void;
+  triggerVirtualInteract(): void;
+}
 
 export interface AnimusDefinition {
   index: string;
@@ -129,18 +176,33 @@ export interface EtherStageEngineCallbacks {
   onReady?: () => void;
   onError?: (error: Error) => void;
   onSelectAnimus?: (animus: AnimusKey) => void;
+  onRequestExitExplore?: () => void;
+  onRequestTogglePhoto?: () => void;
+  onExploreSnapshot?: (snapshot: ExploreHudSnapshot) => void;
+  onPortalPromptUpdate?: (prompt: ExplorePortalPrompt | null) => void;
+  onPortalNavigate?: (event: PortalNavigateEvent) => void;
+  onShardCollected?: (event: ShardCollectedEvent) => void;
 }
 
 export interface EtherStageCanvasProps {
   activeAnimus?: AnimusKey | null;
   cameraMode?: CameraMode;
+  stageMode?: StageMode;
+  themeId?: StageThemeId;
   quality?: QualityMode;
+  photoSettings?: PhotoModeSettings;
   entered?: boolean;
   backgroundMode?: boolean;
   audioEngine?: EtherAudioEngine | null;
-  onSelectAnimus?: (animus: AnimusKey) => void;
+  onProgress?: (percent: number, stage: string) => void;
   onReady?: () => void;
   onError?: (error: Error) => void;
-  onProgress?: (percent: number, stage: string) => void;
+  onSelectAnimus?: (animus: AnimusKey) => void;
+  onRequestExitExplore?: () => void;
+  onRequestTogglePhoto?: () => void;
+  onExploreSnapshot?: (snapshot: ExploreHudSnapshot) => void;
+  onPortalPromptUpdate?: (prompt: ExplorePortalPrompt | null) => void;
+  onPortalNavigate?: (event: PortalNavigateEvent) => void;
+  onShardCollected?: (event: ShardCollectedEvent) => void;
   className?: string;
 }

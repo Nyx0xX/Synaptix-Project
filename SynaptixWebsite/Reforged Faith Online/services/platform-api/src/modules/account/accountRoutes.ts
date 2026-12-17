@@ -41,6 +41,21 @@ import {
   type LoginFailureTracker,
 } from '../../middlewares/rateLimiter.js';
 import { AppError, sendError, sendSuccess } from '../../middlewares/responseEnvelope.js';
+import { recordAuditLog } from '../auditHelper.js';
+import {
+  hasActiveStoreSaga,
+  mapStoreSagaStatusToPublicStatus,
+  withAccountWalletLock,
+} from './storeSagaReconciler.js';
+
+function isUniqueActiveStoreOrderError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /unique constraint/i.test(message);
+}
+
+function truncateFailureReason(value: string, maxLen = 240): string {
+  return value.length <= maxLen ? value : `${value.slice(0, maxLen - 3)}...`;
+}
 
 function runImmediateTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -147,18 +162,13 @@ export function createAccountRouter(deps: {
       if (isLiveMode && deps.authClient) {
         try {
           const billing = await deps.authClient.getBilling(user.account_serial);
-          const pendingOrder = deps.platformDb
-            .prepare(
-              `SELECT 1 AS has_pending FROM store_orders
-               WHERE account_id = ? AND status = 'PENDING' LIMIT 1`,
-            )
-            .get(user.id) as { has_pending: number } | undefined;
+          const hasActiveOrder = hasActiveStoreSaga(deps.platformDb, user.id);
 
           votePoints = Number(billing.profile.votes ?? votePoints);
           premiumActiveUntil = billing.profile.premium_end_at ?? null;
           cashTransactions = billing.transactions ?? [];
 
-          if (pendingOrder) {
+          if (hasActiveOrder) {
             deps.platformDb
               .prepare(
                 `UPDATE platform_users
@@ -644,7 +654,7 @@ export function createAccountRouter(deps: {
       product_name: string;
       quantity: number;
       total_cash_points: number;
-      status: StoreOrder['status'];
+      status: string;
       created_at: string;
       delivered_at: string | null;
     }>;
@@ -658,7 +668,7 @@ export function createAccountRouter(deps: {
       productName: r.product_name,
       quantity: r.quantity,
       totalCashPoints: r.total_cash_points,
-      status: r.status,
+      status: mapStoreSagaStatusToPublicStatus(r.status),
       createdAt: r.created_at,
       deliveredAt: r.delivered_at,
     }));
@@ -718,15 +728,6 @@ export function createAccountRouter(deps: {
         return;
       }
 
-      const user = deps.platformDb
-        .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
-        .get(auth.accountId) as { cash_points: number } | undefined;
-
-      if (!user) {
-        next(new AppError(404, 'ACCOUNT_NOT_FOUND', 'Account not found.'));
-        return;
-      }
-
       const quantity = parsed.data.quantity;
       const totalCost = product.price_cash_points * quantity;
       const characters = await deps.gameGateway.getCharactersByAccount(auth.accountSerial);
@@ -763,214 +764,341 @@ export function createAccountRouter(deps: {
         return;
       }
 
-      const now = new Date().toISOString();
-      const orderId = `ord_${crypto.randomUUID()}`;
-      const orderCharacterSerial = targetCharacter?.serial ?? 0;
-      const orderCharacterName = targetCharacter?.name ?? auth.username;
+      await withAccountWalletLock(auth.accountId, async () => {
+        const user = deps.platformDb
+          .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
+          .get(auth.accountId) as { cash_points: number } | undefined;
 
-      let walletDebited = false;
-      if (isLiveMode) {
-        runImmediateTransaction(deps.platformDb, () => {
-          deps.platformDb
-            .prepare(
-              `INSERT INTO store_orders (
-                id, account_id, character_serial, character_name, product_id,
-                product_name, quantity, total_cash_points, status, created_at, delivered_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, NULL)`,
-            )
-            .run(
-              orderId,
-              auth.accountId,
-              orderCharacterSerial,
-              orderCharacterName,
-              product.id,
-              product.name,
-              quantity,
-              totalCost,
-              now,
-            );
-        });
-      } else {
-        const reserved = runImmediateTransaction(deps.platformDb, () => {
-          const debit = deps.platformDb
-            .prepare(
-              `UPDATE platform_users SET cash_points = cash_points - ?, updated_at = ?
-               WHERE id = ? AND cash_points >= ?`,
-            )
-            .run(totalCost, now, auth.accountId, totalCost);
-          if (Number(debit.changes) !== 1) return false;
-
-          deps.platformDb
-            .prepare(
-              `INSERT INTO store_orders (
-                id, account_id, character_serial, character_name, product_id,
-                product_name, quantity, total_cash_points, status, created_at, delivered_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, NULL)`,
-            )
-            .run(
-              orderId,
-              auth.accountId,
-              orderCharacterSerial,
-              orderCharacterName,
-              product.id,
-              product.name,
-              quantity,
-              totalCost,
-              now,
-            );
-          return true;
-        });
-
-        if (!reserved) {
-          const current = deps.platformDb
-            .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
-            .get(auth.accountId) as { cash_points: number } | undefined;
-          next(
-            new AppError(
-              400,
-              'INSUFFICIENT_CASH_POINTS',
-              `Requires ${totalCost} Cash Points (balance: ${current?.cash_points ?? user.cash_points}).`,
-            ),
-          );
+        if (!user) {
+          next(new AppError(404, 'ACCOUNT_NOT_FOUND', 'Account not found.'));
           return;
         }
-      }
 
-      try {
-        const authoritativeBalance = await deps.gameGateway.adjustCashPoints(
-          auth.accountSerial,
-          -totalCost,
-          {
-            referenceId: orderId,
-            txType: 'PURCHASE',
-            characterName: targetCharacter?.name,
-            itemCode: product.item_code,
-          },
-        );
-        walletDebited = true;
+        const now = new Date().toISOString();
+        const orderId = `ord_${crypto.randomUUID()}`;
+        const orderCharacterSerial = targetCharacter?.serial ?? 0;
+        const orderCharacterName = targetCharacter?.name ?? auth.username;
 
+        let walletDebited = false;
         if (isLiveMode) {
-          deps.platformDb
-            .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
-            .run(authoritativeBalance, new Date().toISOString(), auth.accountId);
-        }
-
-        if (product.product_kind === 'PREMIUM') {
-          const days = (product.duration_days ?? 1) * quantity;
-          const nextExpiry = await deps.gameGateway.grantPremiumDays(auth.accountSerial, days);
-          deps.platformDb
-            .prepare('UPDATE platform_users SET premium_active_until = ? WHERE id = ?')
-            .run(nextExpiry, auth.accountId);
+          try {
+            runImmediateTransaction(deps.platformDb, () => {
+              deps.platformDb
+                .prepare(
+                  `INSERT INTO store_orders (
+                    id, account_id, character_serial, character_name, product_id,
+                    product_name, quantity, total_cash_points, status, created_at,
+                    delivered_at, updated_at, failure_reason
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'INITIATED', ?, NULL, ?, NULL)`,
+                )
+                .run(
+                  orderId,
+                  auth.accountId,
+                  orderCharacterSerial,
+                  orderCharacterName,
+                  product.id,
+                  product.name,
+                  quantity,
+                  totalCost,
+                  now,
+                  now,
+                );
+            });
+          } catch (err) {
+            if (isUniqueActiveStoreOrderError(err)) {
+              next(
+                new AppError(
+                  409,
+                  'STORE_ORDER_IN_PROGRESS',
+                  'Another store purchase is already in progress for this account. Please wait a moment and try again.',
+                ),
+              );
+              return;
+            }
+            throw err;
+          }
         } else {
-          await deps.gameGateway.distributeItem({
-            characterSerial: targetCharacter!.serial,
-            itemCode: product.item_code,
-            quantity: product.stack_quantity * quantity,
-            upgradeSlots: 0,
-            talics: [],
-          });
+          let reserved: boolean;
+          try {
+            reserved = runImmediateTransaction(deps.platformDb, () => {
+              const debit = deps.platformDb
+                .prepare(
+                  `UPDATE platform_users SET cash_points = cash_points - ?, updated_at = ?
+                   WHERE id = ? AND cash_points >= ?`,
+                )
+                .run(totalCost, now, auth.accountId, totalCost);
+              if (Number(debit.changes) !== 1) return false;
+
+              deps.platformDb
+                .prepare(
+                  `INSERT INTO store_orders (
+                    id, account_id, character_serial, character_name, product_id,
+                    product_name, quantity, total_cash_points, status, created_at,
+                    delivered_at, updated_at, failure_reason
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'INITIATED', ?, NULL, ?, NULL)`,
+                )
+                .run(
+                  orderId,
+                  auth.accountId,
+                  orderCharacterSerial,
+                  orderCharacterName,
+                  product.id,
+                  product.name,
+                  quantity,
+                  totalCost,
+                  now,
+                  now,
+                );
+              return true;
+            });
+          } catch (err) {
+            if (isUniqueActiveStoreOrderError(err)) {
+              next(
+                new AppError(
+                  409,
+                  'STORE_ORDER_IN_PROGRESS',
+                  'Another store purchase is already in progress for this account. Please wait a moment and try again.',
+                ),
+              );
+              return;
+            }
+            throw err;
+          }
+
+          if (!reserved) {
+            const current = deps.platformDb
+              .prepare('SELECT cash_points FROM platform_users WHERE id = ?')
+              .get(auth.accountId) as { cash_points: number } | undefined;
+            next(
+              new AppError(
+                400,
+                'INSUFFICIENT_CASH_POINTS',
+                `Requires ${totalCost} Cash Points (balance: ${current?.cash_points ?? user.cash_points}).`,
+              ),
+            );
+            return;
+          }
         }
-      } catch (err) {
-        let refundFailed = false;
-        if (isLiveMode) {
-          if (walletDebited) {
-            try {
-              const refundedBalance = await deps.gameGateway.adjustCashPoints(
-                auth.accountSerial,
-                totalCost,
-                {
+
+        try {
+          const authoritativeBalance = await deps.gameGateway.adjustCashPoints(
+            auth.accountSerial,
+            -totalCost,
+            {
+              referenceId: orderId,
+              txType: 'PURCHASE',
+              characterName: targetCharacter?.name,
+              itemCode: product.item_code,
+            },
+          );
+          walletDebited = true;
+
+          const debitedAt = new Date().toISOString();
+          runImmediateTransaction(deps.platformDb, () => {
+            deps.platformDb
+              .prepare("UPDATE store_orders SET status = 'DEBITED', updated_at = ? WHERE id = ?")
+              .run(debitedAt, orderId);
+            if (isLiveMode) {
+              deps.platformDb
+                .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+                .run(authoritativeBalance, debitedAt, auth.accountId);
+            }
+          });
+
+          if (product.product_kind === 'PREMIUM') {
+            const days = (product.duration_days ?? 1) * quantity;
+            const nextExpiry = await deps.gameGateway.grantPremiumDays(auth.accountSerial, days);
+            deps.platformDb
+              .prepare('UPDATE platform_users SET premium_active_until = ? WHERE id = ?')
+              .run(nextExpiry, auth.accountId);
+          } else {
+            await deps.gameGateway.distributeItem({
+              characterSerial: targetCharacter!.serial,
+              itemCode: product.item_code,
+              quantity: product.stack_quantity * quantity,
+              upgradeSlots: 0,
+              talics: [],
+            });
+          }
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          let refundFailed = false;
+          if (isLiveMode) {
+            if (walletDebited) {
+              try {
+                const refundedBalance = await deps.gameGateway.adjustCashPoints(
+                  auth.accountSerial,
+                  totalCost,
+                  {
+                    referenceId: `${orderId}:refund`,
+                    txType: 'TOPUP',
+                    characterName: targetCharacter?.name,
+                    itemCode: product.item_code,
+                  },
+                );
+                const refundedAt = new Date().toISOString();
+                runImmediateTransaction(deps.platformDb, () => {
+                  deps.platformDb
+                    .prepare(
+                      'UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?',
+                    )
+                    .run(refundedBalance, refundedAt, auth.accountId);
+                  deps.platformDb
+                    .prepare(
+                      `UPDATE store_orders
+                       SET status = 'REFUNDED', updated_at = ?, failure_reason = ?
+                       WHERE id = ?`,
+                    )
+                    .run(
+                      refundedAt,
+                      truncateFailureReason(`DELIVERY_FAILED_REFUNDED: ${errMsg}`),
+                      orderId,
+                    );
+                });
+              } catch (refundErr) {
+                refundFailed = true;
+                const refundErrMsg =
+                  refundErr instanceof Error ? refundErr.message : String(refundErr);
+                const failedAt = new Date().toISOString();
+                runImmediateTransaction(deps.platformDb, () => {
+                  deps.platformDb
+                    .prepare(
+                      `UPDATE store_orders
+                       SET status = 'RECONCILE_REQUIRED', updated_at = ?, failure_reason = ?
+                       WHERE id = ?`,
+                    )
+                    .run(
+                      failedAt,
+                      truncateFailureReason(`REFUND_FAILED: ${refundErrMsg}`),
+                      orderId,
+                    );
+                  recordAuditLog(deps.platformDb, {
+                    actorAccountId: 'system:store-saga',
+                    actorUsername: 'system',
+                    actorRole: 'administrator',
+                    action: 'STORE_ORDER_RECONCILE_REQUIRED',
+                    targetType: 'STORE',
+                    targetId: orderId,
+                    reason: `Live store order refund failed after debit for account ${auth.accountId}`,
+                    metadata: {
+                      accountId: auth.accountId,
+                      accountSerial: auth.accountSerial,
+                      productId: product.id,
+                      totalCashPoints: totalCost,
+                      deliveryError: errMsg,
+                      refundError: refundErrMsg,
+                    },
+                  });
+                });
+              }
+            } else {
+              const failedAt = new Date().toISOString();
+              deps.platformDb
+                .prepare(
+                  `UPDATE store_orders
+                   SET status = 'FAILED', updated_at = ?, failure_reason = ?
+                   WHERE id = ?`,
+                )
+                .run(failedAt, truncateFailureReason(`DEBIT_FAILED: ${errMsg}`), orderId);
+            }
+          } else {
+            const refundedAt = new Date().toISOString();
+            deps.platformDb
+              .prepare(
+                'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
+              )
+              .run(totalCost, refundedAt, auth.accountId);
+
+            if (walletDebited) {
+              try {
+                await deps.gameGateway.adjustCashPoints(auth.accountSerial, totalCost, {
                   referenceId: `${orderId}:refund`,
                   txType: 'TOPUP',
                   characterName: targetCharacter?.name,
                   itemCode: product.item_code,
-                },
+                });
+              } catch {
+                refundFailed = true;
+              }
+            }
+
+            deps.platformDb
+              .prepare(
+                `UPDATE store_orders
+                 SET status = ?, updated_at = ?, failure_reason = ?
+                 WHERE id = ?`,
+              )
+              .run(
+                refundFailed ? 'RECONCILE_REQUIRED' : 'FAILED',
+                refundedAt,
+                truncateFailureReason(
+                  refundFailed ? `SANDBOX_REFUND_FAILED: ${errMsg}` : `DELIVERY_FAILED: ${errMsg}`,
+                ),
+                orderId,
               );
-              deps.platformDb
-                .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
-                .run(refundedBalance, new Date().toISOString(), auth.accountId);
-            } catch {
-              refundFailed = true;
-            }
           }
-        } else {
-          deps.platformDb
-            .prepare(
-              'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
-            )
-            .run(totalCost, new Date().toISOString(), auth.accountId);
 
-          if (walletDebited) {
-            try {
-              await deps.gameGateway.adjustCashPoints(auth.accountSerial, totalCost, {
-                referenceId: `${orderId}:refund`,
-                txType: 'TOPUP',
-                characterName: targetCharacter?.name,
-                itemCode: product.item_code,
-              });
-            } catch {
-              refundFailed = true;
-            }
+          if (refundFailed) {
+            console.error(
+              `[platform-api] Store order ${orderId} RECONCILE_REQUIRED for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
+            );
           }
-        }
 
-        deps.platformDb
-          .prepare('UPDATE store_orders SET status = ? WHERE id = ?')
-          .run(refundFailed ? 'REFUND_FAILED' : 'FAILED', orderId);
-
-        if (refundFailed) {
-          console.error(
-            `[platform-api] Store order ${orderId} REFUND_FAILED for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
-          );
-        }
-
-        if (isLiveWritesDisabledError(err)) throw err;
-        if (
-          isLiveMode &&
-          !walletDebited &&
-          err instanceof SynaptixAuthError &&
-          (err.status === 400 || err.status === 402 || err.code.toLowerCase().includes('insufficient'))
-        ) {
+          if (isLiveWritesDisabledError(err)) throw err;
+          if (
+            isLiveMode &&
+            !walletDebited &&
+            err instanceof SynaptixAuthError &&
+            (err.status === 400 ||
+              err.status === 402 ||
+              err.code.toLowerCase().includes('insufficient'))
+          ) {
+            next(
+              new AppError(
+                400,
+                'INSUFFICIENT_CASH_POINTS',
+                err.message || `Requires ${totalCost} Cash Points.`,
+              ),
+            );
+            return;
+          }
           next(
             new AppError(
-              400,
-              'INSUFFICIENT_CASH_POINTS',
-              err.message || `Requires ${totalCost} Cash Points.`,
+              502,
+              'ORDER_DELIVERY_FAILED',
+              refundFailed
+                ? 'The purchase could not be completed. Support has been notified to restore your balance.'
+                : 'The purchase could not be completed. Your Cash Points were refunded.',
             ),
           );
           return;
         }
-        next(
-          new AppError(
-            502,
-            'ORDER_DELIVERY_FAILED',
-            refundFailed
-              ? 'The purchase could not be completed. Support has been notified to restore your balance.'
-              : 'The purchase could not be completed. Your Cash Points were refunded.',
-          ),
-        );
-        return;
-      }
 
-      const deliveredAt = new Date().toISOString();
-      deps.platformDb
-        .prepare("UPDATE store_orders SET status = 'DELIVERED', delivered_at = ? WHERE id = ?")
-        .run(deliveredAt, orderId);
+        const deliveredAt = new Date().toISOString();
+        deps.platformDb
+          .prepare(
+            `UPDATE store_orders
+             SET status = 'DELIVERED', delivered_at = ?, updated_at = ?, failure_reason = NULL
+             WHERE id = ?`,
+          )
+          .run(deliveredAt, deliveredAt, orderId);
 
-      const order: StoreOrder = {
-        id: orderId,
-        accountId: auth.accountId,
-        characterSerial: orderCharacterSerial,
-        characterName: orderCharacterName,
-        productId: product.id,
-        productName: product.name,
-        quantity,
-        totalCashPoints: totalCost,
-        status: 'DELIVERED',
-        createdAt: now,
-        deliveredAt,
-      };
+        const order: StoreOrder = {
+          id: orderId,
+          accountId: auth.accountId,
+          characterSerial: orderCharacterSerial,
+          characterName: orderCharacterName,
+          productId: product.id,
+          productName: product.name,
+          quantity,
+          totalCashPoints: totalCost,
+          status: 'DELIVERED',
+          createdAt: now,
+          deliveredAt,
+        };
 
-      sendSuccess(res, order, 201);
+        sendSuccess(res, order, 201);
+      });
     } catch (err) {
       next(err);
     }
@@ -1043,204 +1171,208 @@ export function createAccountRouter(deps: {
         return;
       }
 
-      const existingRedemption = deps.platformDb
-        .prepare(
-          'SELECT id FROM coupon_redemptions WHERE coupon_id = ? AND account_serial = ?',
-        )
-        .get(coupon.id, auth.accountSerial) as { id: string } | undefined;
+      await withAccountWalletLock(auth.accountId, async () => {
+        const existingRedemption = deps.platformDb
+          .prepare(
+            'SELECT id FROM coupon_redemptions WHERE coupon_id = ? AND account_serial = ?',
+          )
+          .get(coupon.id, auth.accountSerial) as { id: string } | undefined;
 
-      if (existingRedemption) {
-        next(
-          new AppError(
-            409,
-            'COUPON_ALREADY_REDEEMED',
-            `Coupon '${code}' has already been redeemed on this account.`,
-          ),
-        );
-        return;
-      }
-
-      const now = new Date().toISOString();
-      const redemptionId = `red_${crypto.randomUUID()}`;
-      let reservation: 'RESERVED' | 'EXHAUSTED';
-      try {
-        reservation = runImmediateTransaction(deps.platformDb, () => {
-          const bump = deps.platformDb
-            .prepare(
-              `UPDATE coupons SET redemption_count = redemption_count + 1
-               WHERE id = ? AND redemption_count < max_redemptions`,
-            )
-            .run(coupon.id);
-          if (Number(bump.changes) !== 1) return 'EXHAUSTED';
-
-          deps.platformDb
-            .prepare(
-              `INSERT INTO coupon_redemptions (id, coupon_id, account_serial, account_id, character_serial, redeemed_at)
-               VALUES (?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
-              redemptionId,
-              coupon.id,
-              auth.accountSerial,
-              auth.accountId,
-              character.serial,
-              now,
-            );
-          return 'RESERVED';
-        });
-      } catch (err) {
-        if (!/constraint/i.test(err instanceof Error ? err.message : String(err))) throw err;
-        next(
-          new AppError(
-            409,
-            'COUPON_ALREADY_REDEEMED',
-            `Coupon '${code}' has already been redeemed on this account.`,
-          ),
-        );
-        return;
-      }
-
-      if (reservation === 'EXHAUSTED') {
-        next(new AppError(409, 'COUPON_EXHAUSTED', `Coupon '${code}' reached max redemptions.`));
-        return;
-      }
-
-      let cashGranted = false;
-      let walletCredited = false;
-      let irreversibleGranted = false;
-      try {
-        if (coupon.reward_item_code) {
-          await deps.gameGateway.distributeItem({
-            characterSerial: character.serial,
-            itemCode: coupon.reward_item_code,
-            quantity: coupon.reward_item_quantity,
-            upgradeSlots: 0,
-            talics: [],
-          });
-          irreversibleGranted = true;
+        if (existingRedemption) {
+          next(
+            new AppError(
+              409,
+              'COUPON_ALREADY_REDEEMED',
+              `Coupon '${code}' has already been redeemed on this account.`,
+            ),
+          );
+          return;
         }
 
-        if (coupon.reward_premium_days > 0) {
-          const nextExpiry = await deps.gameGateway.grantPremiumDays(
-            auth.accountSerial,
-            coupon.reward_premium_days,
-          );
-          irreversibleGranted = true;
-          deps.platformDb
-            .prepare('UPDATE platform_users SET premium_active_until = ? WHERE id = ?')
-            .run(nextExpiry, auth.accountId);
-        }
+        const now = new Date().toISOString();
+        const redemptionId = `red_${crypto.randomUUID()}`;
+        let reservation: 'RESERVED' | 'EXHAUSTED';
+        try {
+          reservation = runImmediateTransaction(deps.platformDb, () => {
+            const bump = deps.platformDb
+              .prepare(
+                `UPDATE coupons SET redemption_count = redemption_count + 1
+                 WHERE id = ? AND redemption_count < max_redemptions`,
+              )
+              .run(coupon.id);
+            if (Number(bump.changes) !== 1) return 'EXHAUSTED';
 
-        if (coupon.reward_cash_points > 0) {
-          const liveBalance = await deps.gameGateway.adjustCashPoints(
-            auth.accountSerial,
-            coupon.reward_cash_points,
-            {
-              referenceId: redemptionId,
-              txType: 'COUPON',
-              characterName: character.name,
-            },
-          );
-          walletCredited = true;
-          if (isLiveMode) {
-            deps.platformDb
-              .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
-              .run(liveBalance, now, auth.accountId);
-          } else {
             deps.platformDb
               .prepare(
-                'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
+                `INSERT INTO coupon_redemptions (id, coupon_id, account_serial, account_id, character_serial, redeemed_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
               )
-              .run(coupon.reward_cash_points, now, auth.accountId);
-          }
-          cashGranted = true;
+              .run(
+                redemptionId,
+                coupon.id,
+                auth.accountSerial,
+                auth.accountId,
+                character.serial,
+                now,
+              );
+            return 'RESERVED';
+          });
+        } catch (err) {
+          if (!/constraint/i.test(err instanceof Error ? err.message : String(err))) throw err;
+          next(
+            new AppError(
+              409,
+              'COUPON_ALREADY_REDEEMED',
+              `Coupon '${code}' has already been redeemed on this account.`,
+            ),
+          );
+          return;
         }
-      } catch (err) {
-        if (walletCredited) {
-          try {
-            const reversedBalance = await deps.gameGateway.adjustCashPoints(
+
+        if (reservation === 'EXHAUSTED') {
+          next(new AppError(409, 'COUPON_EXHAUSTED', `Coupon '${code}' reached max redemptions.`));
+          return;
+        }
+
+        let cashGranted = false;
+        let walletCredited = false;
+        let irreversibleGranted = false;
+        try {
+          if (coupon.reward_item_code) {
+            await deps.gameGateway.distributeItem({
+              characterSerial: character.serial,
+              itemCode: coupon.reward_item_code,
+              quantity: coupon.reward_item_quantity,
+              upgradeSlots: 0,
+              talics: [],
+            });
+            irreversibleGranted = true;
+          }
+
+          if (coupon.reward_premium_days > 0) {
+            const nextExpiry = await deps.gameGateway.grantPremiumDays(
               auth.accountSerial,
-              -coupon.reward_cash_points,
+              coupon.reward_premium_days,
+            );
+            irreversibleGranted = true;
+            deps.platformDb
+              .prepare('UPDATE platform_users SET premium_active_until = ? WHERE id = ?')
+              .run(nextExpiry, auth.accountId);
+          }
+
+          if (coupon.reward_cash_points > 0) {
+            const liveBalance = await deps.gameGateway.adjustCashPoints(
+              auth.accountSerial,
+              coupon.reward_cash_points,
               {
-                referenceId: `${redemptionId}:reversal`,
+                referenceId: redemptionId,
                 txType: 'COUPON',
                 characterName: character.name,
               },
             );
-            if (cashGranted) {
-              if (isLiveMode) {
-                deps.platformDb
-                  .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
-                  .run(reversedBalance, new Date().toISOString(), auth.accountId);
-              } else {
-                deps.platformDb
-                  .prepare(
-                    'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
-                  )
-                  .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
-              }
+            walletCredited = true;
+            if (isLiveMode) {
+              deps.platformDb
+                .prepare('UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?')
+                .run(liveBalance, now, auth.accountId);
+            } else {
+              deps.platformDb
+                .prepare(
+                  'UPDATE platform_users SET cash_points = cash_points + ?, updated_at = ? WHERE id = ?',
+                )
+                .run(coupon.reward_cash_points, now, auth.accountId);
             }
-          } catch {
-            irreversibleGranted = true;
-            console.error(
-              `[platform-api] Coupon redemption ${redemptionId} cash reversal failed for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
-            );
+            cashGranted = true;
           }
-        } else if (cashGranted) {
-          deps.platformDb
-            .prepare(
-              'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
-            )
-            .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
-        }
-
-        if (irreversibleGranted) {
-          console.error(
-            `[platform-api] Coupon redemption ${redemptionId} partially delivered; manual reconciliation required.`,
-          );
-        } else {
-          runImmediateTransaction(deps.platformDb, () => {
-            deps.platformDb
-              .prepare('DELETE FROM coupon_redemptions WHERE id = ?')
-              .run(redemptionId);
+        } catch (err) {
+          if (walletCredited) {
+            try {
+              const reversedBalance = await deps.gameGateway.adjustCashPoints(
+                auth.accountSerial,
+                -coupon.reward_cash_points,
+                {
+                  referenceId: `${redemptionId}:reversal`,
+                  txType: 'COUPON',
+                  characterName: character.name,
+                },
+              );
+              if (cashGranted) {
+                if (isLiveMode) {
+                  deps.platformDb
+                    .prepare(
+                      'UPDATE platform_users SET cash_points = ?, updated_at = ? WHERE id = ?',
+                    )
+                    .run(reversedBalance, new Date().toISOString(), auth.accountId);
+                } else {
+                  deps.platformDb
+                    .prepare(
+                      'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
+                    )
+                    .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
+                }
+              }
+            } catch {
+              irreversibleGranted = true;
+              console.error(
+                `[platform-api] Coupon redemption ${redemptionId} cash reversal failed for account serial ${auth.accountSerial}; manual wallet reconciliation required.`,
+              );
+            }
+          } else if (cashGranted) {
             deps.platformDb
               .prepare(
-                'UPDATE coupons SET redemption_count = MAX(redemption_count - 1, 0) WHERE id = ?',
+                'UPDATE platform_users SET cash_points = MAX(cash_points - ?, 0), updated_at = ? WHERE id = ?',
               )
-              .run(coupon.id);
-          });
+              .run(coupon.reward_cash_points, new Date().toISOString(), auth.accountId);
+          }
+
+          if (irreversibleGranted) {
+            console.error(
+              `[platform-api] Coupon redemption ${redemptionId} partially delivered; manual reconciliation required.`,
+            );
+          } else {
+            runImmediateTransaction(deps.platformDb, () => {
+              deps.platformDb
+                .prepare('DELETE FROM coupon_redemptions WHERE id = ?')
+                .run(redemptionId);
+              deps.platformDb
+                .prepare(
+                  'UPDATE coupons SET redemption_count = MAX(redemption_count - 1, 0) WHERE id = ?',
+                )
+                .run(coupon.id);
+            });
+          }
+
+          if (isLiveWritesDisabledError(err)) throw err;
+          next(
+            irreversibleGranted
+              ? new AppError(
+                  502,
+                  'COUPON_REWARD_PARTIAL',
+                  'Part of the coupon reward could not be delivered. Support has been notified.',
+                )
+              : new AppError(
+                  502,
+                  'COUPON_REWARD_FAILED',
+                  'The coupon reward could not be delivered. The coupon was not consumed; please try again.',
+                ),
+          );
+          return;
         }
 
-        if (isLiveWritesDisabledError(err)) throw err;
-        next(
-          irreversibleGranted
-            ? new AppError(
-                502,
-                'COUPON_REWARD_PARTIAL',
-                'Part of the coupon reward could not be delivered. Support has been notified.',
-              )
-            : new AppError(
-                502,
-                'COUPON_REWARD_FAILED',
-                'The coupon reward could not be delivered. The coupon was not consumed; please try again.',
-              ),
-        );
-        return;
-      }
-
-      sendSuccess(res, {
-        redeemed: true,
-        couponCode: coupon.code,
-        title: coupon.title,
-        characterSerial: character.serial,
-        characterName: character.name,
-        rewards: {
-          cashPoints: coupon.reward_cash_points,
-          premiumDays: coupon.reward_premium_days,
-          itemCode: coupon.reward_item_code,
-          itemQuantity: coupon.reward_item_code ? coupon.reward_item_quantity : 0,
-        },
-        redeemedAt: now,
+        sendSuccess(res, {
+          redeemed: true,
+          couponCode: coupon.code,
+          title: coupon.title,
+          characterSerial: character.serial,
+          characterName: character.name,
+          rewards: {
+            cashPoints: coupon.reward_cash_points,
+            premiumDays: coupon.reward_premium_days,
+            itemCode: coupon.reward_item_code,
+            itemQuantity: coupon.reward_item_code ? coupon.reward_item_quantity : 0,
+          },
+          redeemedAt: now,
+        });
       });
     } catch (err) {
       next(err);

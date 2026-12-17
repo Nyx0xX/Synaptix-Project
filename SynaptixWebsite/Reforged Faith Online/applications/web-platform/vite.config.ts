@@ -35,10 +35,12 @@ function rfoStaticAssetCachePlugin(): Plugin {
   };
 }
 
+const devHost = process.env.VITE_HOST || '127.0.0.1';
+
 export default defineConfig({
   plugins: [react(), rfoStaticAssetCachePlugin()],
   server: {
-    host: true,
+    host: devHost,
     port: 5173,
     strictPort: true,
     headers: {
@@ -52,7 +54,7 @@ export default defineConfig({
     },
   },
   preview: {
-    host: true,
+    host: devHost,
     port: 5173,
     headers: {
       'X-Content-Type-Options': 'nosniff',
@@ -74,6 +76,14 @@ export default defineConfig({
         manualChunks(id: string): string | undefined {
           if (id.includes('node_modules/three') || id.includes('node_modules\\three')) {
             return 'three';
+          }
+          if (
+            id.includes('node_modules/postprocessing') ||
+            id.includes('node_modules\\postprocessing') ||
+            id.includes('node_modules/n8ao') ||
+            id.includes('node_modules\\n8ao')
+          ) {
+            return 'postfx';
           }
           if (
             id.includes('/src/engine-3d/ether-stage/') ||

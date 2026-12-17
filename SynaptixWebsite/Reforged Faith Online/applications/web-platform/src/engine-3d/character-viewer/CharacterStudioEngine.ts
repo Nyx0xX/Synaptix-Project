@@ -314,7 +314,7 @@ export class CharacterStudioEngine {
   private lastY = 0;
 
   private readonly resizeObserver: ResizeObserver;
-  private readonly clock = new THREE.Clock();
+  private lastDeltaTimestamp = 0;
   private elapsed = 0;
   private shadowUpdatedAt = -1;
   private rafId = 0;
@@ -357,7 +357,7 @@ export class CharacterStudioEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.info.autoReset = false;
@@ -644,7 +644,7 @@ export class CharacterStudioEngine {
           );
     this.intersectionObserver?.observe(this.container);
 
-    this.clock.start();
+    this.lastDeltaTimestamp = performance.now();
     this.tick();
   }
 
@@ -685,7 +685,7 @@ export class CharacterStudioEngine {
       return;
     }
     if (this.disposed || this.contextLost) return;
-    this.clock.getDelta();
+    this.lastDeltaTimestamp = performance.now();
     this.lastFrameTimestamp = 0;
     this.invalidate();
     this.startLoop();
@@ -704,7 +704,7 @@ export class CharacterStudioEngine {
   private onContextRestored = (): void => {
     if (this.disposed) return;
     this.contextLost = false;
-    this.clock.getDelta();
+    this.lastDeltaTimestamp = performance.now();
     this.lastFrameTimestamp = 0;
     this.rebuildStudioEnvironment(this.envAccentHex);
     this.renderer.shadowMap.needsUpdate = true;
@@ -1087,7 +1087,7 @@ export class CharacterStudioEngine {
     if (this.disposed || this.contextLost || !this.inView) return;
     this.rafId = requestAnimationFrame(this.tick);
     if (document.hidden) {
-      this.clock.getDelta();
+      this.lastDeltaTimestamp = 0;
       this.lastFrameTimestamp = 0;
       return;
     }
@@ -1099,7 +1099,11 @@ export class CharacterStudioEngine {
     }
     this.lastFrameTimestamp = nowMs;
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const dt =
+      this.lastDeltaTimestamp > 0
+        ? Math.min(Math.max((nowMs - this.lastDeltaTimestamp) / 1000, 0), 0.05)
+        : 0;
+    this.lastDeltaTimestamp = nowMs;
     this.elapsed += dt;
     const t = this.elapsed;
     const motionActive = this.animationEnabled && !this.reducedMotion;

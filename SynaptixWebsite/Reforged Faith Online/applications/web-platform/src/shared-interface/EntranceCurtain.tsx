@@ -26,9 +26,13 @@ function EntranceCurtainComponent({
   onToggleAudio,
   onRetry,
 }: EntranceCurtainProps): React.ReactElement {
-  const { theme } = useTheme();
+  const { theme, themeId } = useTheme();
   const clampedPct = Math.max(0, Math.min(100, Math.round(progress)));
   const fillScale = clampedPct / 100;
+  const sanctuarySubtitle =
+    themeId === 'cauldron-of-ash'
+      ? 'Volcanic Obsidian Sanctuary · 10,420 metres above Planet Novus'
+      : 'Floating Glacial Sanctuary · 10,420 metres above Planet Novus';
 
   return (
     <div
@@ -68,7 +72,7 @@ function EntranceCurtainComponent({
 
         <p className="curtain-brand">Reforged Faith Online</p>
         <h2 className="curtain-title">{theme.name.toUpperCase()}</h2>
-        <p className="curtain-sub">Stratospheric Platform · 10,420 metres above Planet Novus</p>
+        <p className="curtain-sub">{sanctuarySubtitle}</p>
 
         <div
           className="loadbar"
@@ -84,7 +88,7 @@ function EntranceCurtainComponent({
 
         <div className="load-meta">
           <span id="loadStage" role="status" aria-live="polite">
-            {failedMessage ? 'Unable to enter Ether' : stageLabel}
+            {failedMessage ? 'Unable to enter Sanctuary' : stageLabel}
           </span>
           <b id="loadPct">{clampedPct}%</b>
         </div>

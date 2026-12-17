@@ -96,7 +96,7 @@ export function createIdempotencyMiddleware(platformDb: DatabaseSync) {
       return;
     }
 
-    let finalized = false;
+    let responseCaptured = false;
     const releaseReservation = (): void => {
       try {
         platformDb
@@ -109,8 +109,8 @@ export function createIdempotencyMiddleware(platformDb: DatabaseSync) {
 
     const originalJson = res.json.bind(res);
     res.json = ((body: unknown) => {
-      if (!finalized) {
-        finalized = true;
+      if (!responseCaptured) {
+        responseCaptured = true;
         if (res.statusCode >= 200 && res.statusCode < 300) {
           try {
             platformDb
@@ -128,9 +128,9 @@ export function createIdempotencyMiddleware(platformDb: DatabaseSync) {
       return originalJson(body);
     }) as Response['json'];
 
-    res.on('close', () => {
-      if (!finalized) {
-        finalized = true;
+    res.on('finish', () => {
+      if (!responseCaptured && res.statusCode >= 400) {
+        responseCaptured = true;
         releaseReservation();
       }
     });

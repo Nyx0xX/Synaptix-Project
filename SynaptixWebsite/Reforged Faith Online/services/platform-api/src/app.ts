@@ -35,6 +35,11 @@ import {
   sendError,
 } from './middlewares/responseEnvelope.js';
 import { createAccountRouter } from './modules/account/accountRoutes.js';
+import {
+  createStoreSagaReconciler,
+  type StoreSagaReconcileSummary,
+  type StoreSagaReconciler,
+} from './modules/account/storeSagaReconciler.js';
 import { createAdministrationRouter } from './modules/administration/administrationRoutes.js';
 import { createAuthRouter } from './modules/auth/authRoutes.js';
 import { createHealthRouter } from './modules/health/healthRoutes.js';
@@ -47,6 +52,8 @@ export interface PlatformAppContext {
   platformDb: DatabaseSync;
   gameDb: DatabaseSync | null;
   gameGateway: IGameWorldGateway;
+  storeSagaReconciler: StoreSagaReconciler;
+  reconcileStoreSagas: () => Promise<StoreSagaReconcileSummary>;
   close: () => Promise<void>;
 }
 
@@ -250,6 +257,16 @@ export function createPlatformApp(
   });
   app.use(errorHandler);
 
+  const storeSagaReconciler = createStoreSagaReconciler({
+    platformDb,
+    authClient,
+    env,
+    gameGateway,
+  });
+  if (env.NODE_ENV !== 'test') {
+    storeSagaReconciler.start();
+  }
+
   let closed = false;
   return {
     app,
@@ -257,14 +274,20 @@ export function createPlatformApp(
     platformDb,
     gameDb,
     gameGateway,
+    storeSagaReconciler,
+    reconcileStoreSagas: () => storeSagaReconciler.reconcileOnce(),
     close: async () => {
       if (closed) return;
       closed = true;
       try {
-        await gameGateway.close?.();
+        await storeSagaReconciler.stop();
       } finally {
-        platformDb.close();
-        gameDb?.close();
+        try {
+          await gameGateway.close?.();
+        } finally {
+          platformDb.close();
+          gameDb?.close();
+        }
       }
     },
   };

@@ -112,15 +112,37 @@ function parseJwtExpiresInMs(raw: string | undefined): number {
 }
 
 const DUMMY_HASH = hashPassword(crypto.randomUUID());
+const EXTERNAL_AUTH_PASSWORD_SENTINEL = '$external$synaptix-auth$v1';
+const PENDING_ORDER_LEASE_WINDOW_MS = 120_000;
+
+function buildClearCookieOptions(env: PlatformEnvironment) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: env.NODE_ENV === 'production',
+    path: '/',
+  };
+}
 
 function setSessionCookie(res: Response, env: PlatformEnvironment, token: string): void {
   res.cookie(env.COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    ...buildClearCookieOptions(env),
     maxAge: parseJwtExpiresInMs(env.JWT_EXPIRES_IN),
-    path: '/',
   });
+}
+
+function hasPendingStoreOrder(platformDb: DatabaseSync, accountId: string): boolean {
+  const leaseCutoffIso = new Date(Date.now() - PENDING_ORDER_LEASE_WINDOW_MS).toISOString();
+  const row = platformDb
+    .prepare(
+      `SELECT 1 AS has_pending FROM store_orders
+       WHERE account_id = ?
+         AND status IN ('PENDING', 'INITIATED', 'DEBITED')
+         AND created_at >= ?
+       LIMIT 1`,
+    )
+    .get(accountId, leaseCutoffIso) as { has_pending: number } | undefined;
+  return Boolean(row);
 }
 
 function issueSession(
@@ -624,7 +646,7 @@ export function createAuthRouter(deps: {
       .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE id = ?')
       .run(new Date().toISOString(), auth.sessionId);
 
-    res.clearCookie(deps.env.COOKIE_NAME, { path: '/' });
+    res.clearCookie(deps.env.COOKIE_NAME, buildClearCookieOptions(deps.env));
     sendSuccess(res, { loggedOut: true });
   });
 
@@ -714,12 +736,7 @@ export function createAuthRouter(deps: {
       if (isLiveMode && deps.authClient) {
         try {
           const billing = await deps.authClient.getBilling(user.account_serial);
-          const pendingOrder = deps.platformDb
-            .prepare(
-              `SELECT 1 AS has_pending FROM store_orders
-               WHERE account_id = ? AND status = 'PENDING' LIMIT 1`,
-            )
-            .get(user.id) as { has_pending: number } | undefined;
+          const pendingOrder = hasPendingStoreOrder(deps.platformDb, user.id);
 
           votePoints = Number(billing.profile.votes ?? votePoints);
           premiumActiveUntil = billing.profile.premium_end_at ?? null;
@@ -855,24 +872,84 @@ export function createAuthRouter(deps: {
       }
 
       const recoveryCode = parsed.data.code ?? parsed.data.token!;
+      const accountId = parsed.data.accountId?.trim();
+
+      if (isLiveMode && deps.authClient && !accountId) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'accountId is required to confirm password recovery in live mode.',
+          ),
+        );
+        return;
+      }
+
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const recoveryKey = accountId
+        ? `recovery:${accountId.toLowerCase()}`
+        : `recovery:ip:${clientIp}`;
+      const recoveryScope = accountId ? 'account' : clientIp;
+
+      const cooldown = loginTracker.checkCooldown(recoveryKey, recoveryScope);
+      if (cooldown.blocked && cooldown.retryAfterSeconds > 0) {
+        res.setHeader('Retry-After', String(cooldown.retryAfterSeconds));
+        next(
+          new AppError(
+            429,
+            'RATE_LIMITED',
+            'Too many recovery attempts for this account. Please wait before trying again.',
+          ),
+        );
+        return;
+      }
 
       if (isLiveMode && deps.authClient) {
-        if (!parsed.data.accountId) {
-          next(
-            new AppError(
-              400,
-              'VALIDATION_ERROR',
-              'accountId is required to confirm password recovery in live mode.',
-            ),
+        try {
+          await deps.authClient.clientResetPassword(
+            accountId!,
+            recoveryCode,
+            parsed.data.newPassword,
+            extractClientIpv4(req.ip),
           );
-          return;
+        } catch (err) {
+          loginTracker.recordFailure(recoveryKey, recoveryScope);
+          if (
+            err instanceof SynaptixAuthError &&
+            (err.status === 400 || err.status === 401 || err.status === 429)
+          ) {
+            next(new AppError(err.status, err.code || 'INVALID_RECOVERY_CODE', err.message));
+            return;
+          }
+          throw err;
         }
-        await deps.authClient.clientResetPassword(
-          parsed.data.accountId,
-          recoveryCode,
-          parsed.data.newPassword,
-          extractClientIpv4(req.ip),
-        );
+
+        loginTracker.clear(recoveryKey, recoveryScope);
+
+        const nowIso = new Date().toISOString();
+        const targetUser = deps.platformDb
+          .prepare('SELECT id FROM platform_users WHERE username = ? COLLATE NOCASE')
+          .get(accountId!) as { id: string } | undefined;
+
+        if (targetUser) {
+          deps.platformDb.exec('BEGIN IMMEDIATE');
+          try {
+            deps.platformDb
+              .prepare(
+                'UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL',
+              )
+              .run(nowIso, targetUser.id);
+            deps.platformDb
+              .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
+              .run(EXTERNAL_AUTH_PASSWORD_SENTINEL, nowIso, targetUser.id);
+            deps.platformDb.exec('COMMIT');
+          } catch (txErr) {
+            deps.platformDb.exec('ROLLBACK');
+            throw txErr;
+          }
+        }
+
+        res.clearCookie(deps.env.COOKIE_NAME, buildClearCookieOptions(deps.env));
         sendSuccess(res, { reset: true });
         return;
       }
@@ -888,31 +965,57 @@ export function createAuthRouter(deps: {
         | undefined;
 
       if (!record || record.used_at !== null || Date.parse(record.expires_at) <= Date.now()) {
+        loginTracker.recordFailure(recoveryKey, recoveryScope);
         next(new AppError(400, 'INVALID_RECOVERY_TOKEN', 'Recovery token is invalid or expired.'));
         return;
+      }
+
+      if (accountId) {
+        const expectedUser = deps.platformDb
+          .prepare(
+            `SELECT id FROM platform_users
+             WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE OR id = ?`,
+          )
+          .get(accountId, accountId, accountId) as { id: string } | undefined;
+        if (!expectedUser || expectedUser.id !== record.account_id) {
+          loginTracker.recordFailure(recoveryKey, recoveryScope);
+          next(new AppError(400, 'INVALID_RECOVERY_TOKEN', 'Recovery token is invalid or expired.'));
+          return;
+        }
       }
 
       const now = new Date().toISOString();
-      const claimResult = deps.platformDb
-        .prepare(
-          `UPDATE password_recovery_tokens
-           SET used_at = ?
-           WHERE id = ? AND used_at IS NULL AND expires_at > ?`,
-        )
-        .run(now, record.id, now);
+      deps.platformDb.exec('BEGIN IMMEDIATE');
+      try {
+        const claimResult = deps.platformDb
+          .prepare(
+            `UPDATE password_recovery_tokens
+             SET used_at = ?
+             WHERE id = ? AND used_at IS NULL AND expires_at > ?`,
+          )
+          .run(now, record.id, now);
 
-      if (Number(claimResult.changes) === 0) {
-        next(new AppError(400, 'INVALID_RECOVERY_TOKEN', 'Recovery token is invalid or expired.'));
-        return;
+        if (Number(claimResult.changes) === 0) {
+          deps.platformDb.exec('ROLLBACK');
+          loginTracker.recordFailure(recoveryKey, recoveryScope);
+          next(new AppError(400, 'INVALID_RECOVERY_TOKEN', 'Recovery token is invalid or expired.'));
+          return;
+        }
+
+        deps.platformDb
+          .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
+          .run(hashPassword(parsed.data.newPassword), now, record.account_id);
+        deps.platformDb
+          .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL')
+          .run(now, record.account_id);
+        deps.platformDb.exec('COMMIT');
+      } catch (txErr) {
+        deps.platformDb.exec('ROLLBACK');
+        throw txErr;
       }
 
-      deps.platformDb
-        .prepare('UPDATE platform_users SET password_hash = ?, updated_at = ? WHERE id = ?')
-        .run(hashPassword(parsed.data.newPassword), now, record.account_id);
-      deps.platformDb
-        .prepare('UPDATE auth_sessions SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL')
-        .run(now, record.account_id);
-
+      loginTracker.clear(recoveryKey, recoveryScope);
+      res.clearCookie(deps.env.COOKIE_NAME, buildClearCookieOptions(deps.env));
       sendSuccess(res, { reset: true });
     } catch (err) {
       next(err);

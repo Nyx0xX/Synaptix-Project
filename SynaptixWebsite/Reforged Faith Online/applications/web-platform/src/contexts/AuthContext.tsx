@@ -22,6 +22,27 @@ import {
 import { clearQueryCache } from '../configuration/queryCache.js';
 
 export type AuthModalTab = 'login' | 'register' | 'recovery';
+export type PasswordRecoveryStep = 'request' | 'confirm';
+
+export interface PasswordRecoveryPrefill {
+  step?: PasswordRecoveryStep;
+  accountId?: string;
+  recoveryCode?: string;
+}
+
+export type RequestPasswordRecoveryPayload =
+  | string
+  | {
+      accountId?: string;
+      email?: string;
+      identifier?: string;
+    };
+
+export interface ConfirmPasswordRecoveryPayload {
+  accountId: string;
+  recoveryCode: string;
+  newPassword: string;
+}
 
 export interface DevSandboxAccount {
   label: string;
@@ -100,15 +121,18 @@ export interface AuthContextValue {
   authModalOpen: boolean;
   authModalTab: AuthModalTab;
   authNotice: string | null;
+  recoveryPrefill: PasswordRecoveryPrefill | null;
   clearAuthNotice: () => void;
-  openAuthModal: (tab?: AuthModalTab) => void;
+  clearRecoveryPrefill: () => void;
+  openAuthModal: (tab?: AuthModalTab, recoveryOptions?: PasswordRecoveryPrefill) => void;
   closeAuthModal: () => void;
   setAuthModalTab: (tab: AuthModalTab) => void;
   login: (usernameOrEmail: string, password: string, totpCode?: string) => Promise<AuthSession>;
   register: (username: string, email: string, password: string) => Promise<AuthSession>;
   logout: () => Promise<void>;
   refresh: () => Promise<AuthSession | null>;
-  requestPasswordRecovery: (email: string) => Promise<{ message: string }>;
+  requestPasswordRecovery: (payload: RequestPasswordRecoveryPayload) => Promise<{ message: string }>;
+  confirmPasswordRecovery: (payload: ConfirmPasswordRecoveryPayload) => Promise<{ reset: boolean }>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
@@ -126,6 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('login');
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [recoveryPrefill, setRecoveryPrefill] = useState<PasswordRecoveryPrefill | null>(null);
   const sessionRef = useRef<AuthSession | null>(null);
   const wasAuthenticatedRef = useRef(false);
 
@@ -153,6 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const clearAuthNotice = useCallback(() => setAuthNotice(null), []);
+  const clearRecoveryPrefill = useCallback(() => setRecoveryPrefill(null), []);
 
   const refresh = useCallback(async (): Promise<AuthSession | null> => {
     try {
@@ -232,11 +258,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     }
   }, []);
 
-  const requestPasswordRecovery = useCallback(async (email: string): Promise<{ message: string }> => {
-    return apiClient.post<{ message: string }>('/auth/password-recovery/request', {
-      email: email.trim(),
-    });
-  }, []);
+  const requestPasswordRecovery = useCallback(
+    async (payload: RequestPasswordRecoveryPayload): Promise<{ message: string }> => {
+      if (typeof payload === 'string') {
+        const trimmed = payload.trim();
+        const isEmail = trimmed.includes('@');
+        return apiClient.post<{ message: string }>('/auth/password-recovery/request', {
+          ...(isEmail ? { email: trimmed } : {}),
+          identifier: trimmed,
+        });
+      }
+      const trimmedEmail = payload.email?.trim() || undefined;
+      const trimmedAccountId = payload.accountId?.trim() || undefined;
+      const trimmedIdentifier = payload.identifier?.trim() || trimmedAccountId || trimmedEmail;
+      return apiClient.post<{ message: string }>('/auth/password-recovery/request', {
+        ...(trimmedEmail ? { email: trimmedEmail } : {}),
+        ...(trimmedIdentifier ? { identifier: trimmedIdentifier } : {}),
+      });
+    },
+    []
+  );
+
+  const confirmPasswordRecovery = useCallback(
+    async (payload: ConfirmPasswordRecoveryPayload): Promise<{ reset: boolean }> => {
+      const trimmedAccountId = payload.accountId.trim();
+      const trimmedCode = payload.recoveryCode.trim();
+      const result = await apiClient.post<{ reset: boolean }>('/auth/password-recovery/confirm', {
+        ...(trimmedAccountId ? { accountId: trimmedAccountId } : {}),
+        code: trimmedCode,
+        newPassword: payload.newPassword,
+      });
+      sessionRef.current = null;
+      clearStoredAuthToken();
+      clearQueryCache();
+      setSession(null);
+      return result;
+    },
+    []
+  );
 
   const changePassword = useCallback(
     async (
@@ -254,10 +313,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     []
   );
 
-  const openAuthModal = useCallback((tab: AuthModalTab = 'login') => {
-    setAuthModalTab(tab);
-    setAuthModalOpen(true);
-  }, []);
+  const openAuthModal = useCallback(
+    (tab: AuthModalTab = 'login', recoveryOptions?: PasswordRecoveryPrefill) => {
+      setAuthModalTab(tab);
+      if (tab === 'recovery' && recoveryOptions) {
+        setRecoveryPrefill(recoveryOptions);
+      } else {
+        setRecoveryPrefill(null);
+      }
+      setAuthModalOpen(true);
+    },
+    []
+  );
 
   const closeAuthModal = useCallback(() => {
     setAuthModalOpen(false);
@@ -278,7 +345,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       authModalOpen,
       authModalTab,
       authNotice,
+      recoveryPrefill,
       clearAuthNotice,
+      clearRecoveryPrefill,
       openAuthModal,
       closeAuthModal,
       setAuthModalTab,
@@ -287,6 +356,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       logout,
       refresh,
       requestPasswordRecovery,
+      confirmPasswordRecovery,
       changePassword,
       hasStaffPermission,
     }),
@@ -297,7 +367,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       authModalOpen,
       authModalTab,
       authNotice,
+      recoveryPrefill,
       clearAuthNotice,
+      clearRecoveryPrefill,
       openAuthModal,
       closeAuthModal,
       login,
@@ -305,6 +377,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       logout,
       refresh,
       requestPasswordRecovery,
+      confirmPasswordRecovery,
       changePassword,
       hasStaffPermission,
     ]

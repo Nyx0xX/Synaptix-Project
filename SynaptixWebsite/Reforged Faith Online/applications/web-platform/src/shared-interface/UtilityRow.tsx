@@ -1,15 +1,32 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ROUTES } from '../configuration/navigation.js';
+import type { QualityMode, StageThemeId } from '../engine-3d/index.js';
 
 const DISCORD_INVITE_URL = 'https://discord.com/invite/gQM3JyNbcU';
 const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@SynaptixLab.0xX';
+
+const QUALITY_OPTIONS: ReadonlyArray<{
+  value: QualityMode;
+  shortLabel: string;
+  title: string;
+  detail: string;
+}> = [
+  { value: 'auto', shortLabel: 'Auto', title: 'Auto · Adaptive', detail: 'Dynamic DPR & balanced AO' },
+  { value: 'performance', shortLabel: 'Perf', title: 'Performance', detail: '60+ FPS priority · low load' },
+  { value: 'high', shortLabel: 'High', title: 'High Sanctuary', detail: '2K shadows & crisp mirror' },
+  { value: 'ultra', shortLabel: '4K', title: 'Ultra 4K', detail: 'Native DPR & full post-FX' },
+];
 
 export interface UtilityRowProps {
   showPhotoButton?: boolean;
   hasPage?: boolean;
   currentPath?: string;
+  themeId: StageThemeId;
+  quality: QualityMode;
   audioEnabled: boolean;
   dossierOpen: boolean;
+  onToggleTheme: () => void;
+  onSelectQuality: (quality: QualityMode) => void;
   onEnterPhotoMode: () => void;
   onToggleAudio: () => void;
   onToggleFullscreen: () => void;
@@ -20,13 +37,45 @@ function UtilityRowComponent({
   showPhotoButton = true,
   hasPage = false,
   currentPath: _currentPath = ROUTES.home,
+  themeId,
+  quality,
   audioEnabled,
   dossierOpen,
+  onToggleTheme,
+  onSelectQuality,
   onEnterPhotoMode,
   onToggleAudio,
   onToggleFullscreen,
   onToggleDossier,
 }: UtilityRowProps): React.ReactElement {
+  const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
+  const qualityWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!qualityMenuOpen) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (qualityWrapRef.current && !qualityWrapRef.current.contains(event.target as Node)) {
+        setQualityMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setQualityMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [qualityMenuOpen]);
+
+  const isCauldron = themeId === 'cauldron-of-ash';
+  const currentQualityOption =
+    QUALITY_OPTIONS.find((item) => item.value === quality) ?? QUALITY_OPTIONS[0]!;
+
   return (
     <div className={`utility-row${hasPage ? ' is-page' : ''}`}>
       <div className="studio-dock-wrap pointer">
@@ -57,6 +106,109 @@ function UtilityRowComponent({
           <span className="studio-dock-sep" aria-hidden="true" />
 
           <span className="studio-brand-label">Synaptix Lab</span>
+
+          <span className="studio-dock-sep" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={`studio-dock-btn studio-dock-chip${isCauldron ? ' is-active' : ''}`}
+            id="themeToggleBtn"
+            aria-pressed={isCauldron}
+            data-tip={isCauldron ? 'Realm · Cauldron of Ash (V2)' : 'Realm · Ether of Heaven (V1)'}
+            aria-label={
+              isCauldron
+                ? 'Switch realm atmosphere to Ether of Heaven V1'
+                : 'Switch realm atmosphere to Cauldron of Ash V2'
+            }
+            onClick={onToggleTheme}
+          >
+            {isCauldron ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3c2.4 3.4 5.5 6.1 5.5 10.2a5.5 5.5 0 1 1-11 0C6.5 9.1 9.6 6.4 12 3Z" />
+                <path d="M12 10.2c1.1 1.6 2.2 2.9 2.2 4.6a2.2 2.2 0 1 1-4.4 0c0-1.7 1.1-3 2.2-4.6Z" />
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" />
+                <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+              </svg>
+            )}
+            <span className="studio-chip-code">{isCauldron ? 'V2' : 'V1'}</span>
+          </button>
+
+          <div className="quality-menu-wrap" ref={qualityWrapRef}>
+            <button
+              type="button"
+              className={`studio-dock-btn studio-dock-chip${qualityMenuOpen || quality === 'ultra' ? ' is-active' : ''}`}
+              id="qualityBtn"
+              aria-haspopup="menu"
+              aria-expanded={qualityMenuOpen}
+              aria-controls="qualityPopover"
+              data-tip={qualityMenuOpen ? undefined : `Render · ${currentQualityOption.title}`}
+              aria-label={`Render quality: ${currentQualityOption.title}`}
+              onClick={() => setQualityMenuOpen((prev) => !prev)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" />
+                <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" opacity="0.72" />
+              </svg>
+              <span className="studio-chip-code">{currentQualityOption.shortLabel}</span>
+            </button>
+
+            {qualityMenuOpen ? (
+              <div
+                id="qualityPopover"
+                className="quality-popover"
+                role="menu"
+                aria-label="Sanctuary render quality"
+              >
+                <div className="quality-popover-head">Render Preset</div>
+                {QUALITY_OPTIONS.map((option) => {
+                  const selected = option.value === quality;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      className={`quality-option${selected ? ' is-selected' : ''}`}
+                      onClick={() => {
+                        onSelectQuality(option.value);
+                        setQualityMenuOpen(false);
+                      }}
+                    >
+                      <span className="quality-option-top">
+                        <strong>{option.title}</strong>
+                        <span className="quality-option-tag">{option.shortLabel}</span>
+                      </span>
+                      <span className="quality-option-detail">{option.detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
 
           <span className="studio-dock-sep" aria-hidden="true" />
 

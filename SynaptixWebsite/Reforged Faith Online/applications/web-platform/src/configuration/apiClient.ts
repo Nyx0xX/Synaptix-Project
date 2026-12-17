@@ -21,13 +21,21 @@ export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly field?: string;
+  public readonly retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, code = 'API_ERROR', field?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code = 'API_ERROR',
+    field?: string,
+    retryAfterSeconds?: number
+  ) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code;
     this.field = field;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -169,11 +177,20 @@ async function request<T>(path: string, options: ApiRequestOptions = {}): Promis
 
   if (!response.ok || (payload && !payload.success)) {
     const errorDetail: ApiErrorDetail | null = payload?.error ?? null;
+    const retryAfterRaw = response.headers.get('retry-after');
+    let retryAfterSeconds: number | undefined;
+    if (retryAfterRaw) {
+      const parsedRetry = Number(retryAfterRaw.trim());
+      if (Number.isFinite(parsedRetry) && parsedRetry > 0) {
+        retryAfterSeconds = Math.ceil(parsedRetry);
+      }
+    }
     throw new ApiClientError(
       errorDetail?.message || `Request failed with status ${response.status}`,
       response.status,
       errorDetail?.code || `HTTP_${response.status}`,
-      errorDetail?.field
+      errorDetail?.field,
+      retryAfterSeconds
     );
   }
 

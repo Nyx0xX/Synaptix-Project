@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 /** Nodes left by the RF converter that must never reach the rendered frame. */
 export const JUNK_NODE_PATTERN = /^(cube|000_collision|dummy|damage\d*)|_mesh[\d.]*$/i;
@@ -25,12 +27,12 @@ export interface SurfaceOptions {
 
 export const SURFACE_PRESETS = {
   world: { roughness: 0.84, metalness: 0.08, env: 0.78, tint: 0.95, uniformSurface: true },
-  armour: { roughness: 0.34, metalness: 0.36, env: 1.38, tint: 1.03, selfLit: 0.07 },
-  spirit: { roughness: 0.42, metalness: 0.22, env: 1.52, tint: 1.08, selfLit: 0.18 },
-  relic: { roughness: 0.20, metalness: 0.76, env: 1.82, tint: 1.10, selfLit: 0.14 },
+  armour: { roughness: 0.32, metalness: 0.38, env: 1.42, tint: 1.04, selfLit: 0.09 },
+  spirit: { roughness: 0.40, metalness: 0.24, env: 1.56, tint: 1.09, selfLit: 0.20 },
+  relic: { roughness: 0.18, metalness: 0.78, env: 1.88, tint: 1.12, selfLit: 0.16 },
 } as const satisfies Record<string, SurfaceOptions>;
 
-export type ProceduralIBLPreset = 'ether' | 'studio';
+export type ProceduralIBLPreset = 'ether' | 'cauldron' | 'studio';
 
 export interface WebGLEngineTelemetry {
   engine: 'ether-stage' | 'character-studio';
@@ -221,6 +223,54 @@ export function createProceduralIBL(
     addPanel(0xffdda4, 5.2, [4, 26, -6], [11, 11, 1]);
     // Broad soft horizon snow-bounce fill so shadowed armor planes retain sculptural detail
     addPanel(0x7ca0c4, 1.65, [0, -14, -10], [28, 18, 1]);
+  } else if (preset === 'cauldron') {
+    // Brooding volcanic obsidian dome (#0a0504 -> #24120c -> #5c2e1c) for Cauldron of Ash (v2)
+    const domeMat = trackMat(
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uZenith: { value: new THREE.Color(0x0a0504) },
+          uMidSky: { value: new THREE.Color(0x24120c) },
+          uHorizon: { value: new THREE.Color(0x5c2e1c) },
+          uGround: { value: new THREE.Color(0x160906) },
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uZenith, uMidSky, uHorizon, uGround;
+          varying vec3 vDir;
+          void main() {
+            float y = vDir.y;
+            vec3 col;
+            if (y >= 0.0) {
+              float hBand = pow(1.0 - y, 2.2);
+              col = mix(uZenith, uMidSky, smoothstep(0.0, 0.72, 1.0 - y));
+              col = mix(col, uHorizon, hBand * 0.94);
+            } else {
+              col = mix(uHorizon * 0.72, uGround, smoothstep(0.0, 0.65, -y));
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      }),
+    );
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    const rimTint = accentHex ?? 0xe86a48;
+    // Dramatic warm molten-gold key panel
+    addPanel(0xffb978, 15.0, [-18, 13, -15], [9.5, 6.2, 1]);
+    // Restrained ember-crimson rim strip for volcanic silhouette edge separation
+    addPanel(rimTint, 9.5, [18, 9, 17], [10.5, 6.5, 1]);
+    // Dark smoky charcoal-amber overhead fill so horizontal v2 basalt & obsidian never wash out
+    addPanel(0x261d19, 1.15, [0, 24, 2], [12.0, 8.5, 1]);
+    // Warm lava-glow floor bounce illuminating underside of armor and wings
+    addPanel(0xc94a22, 2.4, [0, -14, -6], [26.0, 18.0, 1]);
   } else {
     // Character Studio: high-contrast obsidian cyclorama with calibrated 3-point HDR softboxes
     const domeMat = trackMat(
@@ -275,6 +325,15 @@ export function createProceduralIBL(
   return target;
 }
 
+/** Translucent crystal & ice-wing materials authored with glTF alphaMode: "BLEND". */
+const TRANSLUCENT_BLEND_PATTERN = /(AZ_Wings_IceCrystal|AZ_Wings_Core_Metal|AZ_Staff_Crown_Crystal)/i;
+/** Skin surfaces that must never receive fallback self-illumination. */
+const SKIN_SURFACE_PATTERN = /skin/i;
+/** Absolut Zero weapon/staff surfaces calibrated for crisp Frost Relic bloom. */
+const AZ_STAFF_SURFACE_PATTERN = /AZ_Staff_/i;
+/** Absolut Zero ice wing surfaces calibrated for delicate glacial emissive glow. */
+const AZ_WING_SURFACE_PATTERN = /AZ_Wings?_/i;
+
 export function conditionMaterial(
   mat: THREE.Material | null | undefined,
   meshName: string,
@@ -316,11 +375,25 @@ export function conditionMaterial(
       stdMat.emissiveIntensity = 1.0;
     }
   } else {
-    const isTwoSided = TWO_SIDED_PATTERN.test(matName) || TWO_SIDED_PATTERN.test(meshName);
-    mat.transparent = false;
-    mat.alphaTest = 0.42;
-    mat.depthWrite = true;
-    mat.side = isTwoSided ? THREE.DoubleSide : THREE.FrontSide;
+    const isTranslucentBlend = TRANSLUCENT_BLEND_PATTERN.test(combinedName);
+    const isTwoSided =
+      isTranslucentBlend ||
+      mat.side === THREE.DoubleSide ||
+      TWO_SIDED_PATTERN.test(matName) ||
+      TWO_SIDED_PATTERN.test(meshName);
+
+    if (isTranslucentBlend) {
+      // Preserve authored glTF alphaMode: "BLEND" on Absolut Zero ice wings & staff crystal orb
+      mat.transparent = true;
+      mat.alphaTest = 0;
+      mat.depthWrite = false;
+      mat.side = THREE.DoubleSide;
+    } else {
+      mat.transparent = false;
+      mat.alphaTest = 0.42;
+      mat.depthWrite = true;
+      mat.side = isTwoSided ? THREE.DoubleSide : THREE.FrontSide;
+    }
 
     if (
       mat instanceof THREE.MeshStandardMaterial ||
@@ -337,8 +410,10 @@ export function conditionMaterial(
           metalness = Math.min(metalness, 0.05);
           envIntensity *= 0.72;
         } else if (CRYSTAL_SURFACE_PATTERN.test(combinedName)) {
-          roughness = Math.min(roughness, 0.24);
-          metalness = Math.max(metalness, 0.34);
+          roughness = Math.min(roughness, isTranslucentBlend ? 0.18 : 0.24);
+          metalness = isTranslucentBlend
+            ? Math.min(metalness, 0.36)
+            : Math.max(metalness, 0.34);
           envIntensity *= 1.18;
         } else if (METAL_TRIM_PATTERN.test(combinedName)) {
           roughness = Math.max(0.16, roughness * 0.82);
@@ -351,7 +426,27 @@ export function conditionMaterial(
       mat.metalness = metalness;
       mat.envMapIntensity = envIntensity;
       if (mat.color) mat.color.multiplyScalar(opts.tint);
-      if (opts.selfLit && mat.map) {
+
+      const isSkinSurface = SKIN_SURFACE_PATTERN.test(matName) || SKIN_SURFACE_PATTERN.test(meshName);
+      if (mat.emissiveMap) {
+        // Preserve authored dedicated emissiveMap & emissiveFactor (e.g. Absolut Zero frost runes, staff & ice wings)
+        mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+        mat.emissiveMap.anisotropy = clampedAniso;
+        mat.emissiveMap.needsUpdate = true;
+        if (!mat.emissive || (mat.emissive.r === 0 && mat.emissive.g === 0 && mat.emissive.b === 0)) {
+          mat.emissive = new THREE.Color(0xffffff);
+        }
+        if (AZ_STAFF_SURFACE_PATTERN.test(combinedName)) {
+          mat.emissiveIntensity = 1.35;
+        } else if (AZ_WING_SURFACE_PATTERN.test(combinedName)) {
+          mat.emissiveIntensity = 1.15;
+        } else {
+          mat.emissiveIntensity = 1.15;
+        }
+      } else if (isSkinSurface) {
+        // Skin materials without dedicated emissiveMap must never self-illuminate
+        mat.emissiveIntensity = 0;
+      } else if (opts.selfLit && mat.map) {
         mat.emissiveMap = mat.map;
         mat.emissive = new THREE.Color(0xffffff);
         mat.emissiveIntensity = opts.selfLit;
@@ -545,4 +640,128 @@ export function isWebGLAvailable(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Creates a GLTFLoader pre-configured with the self-hosted MeshoptDecoder
+ * so Meshopt-compressed sanctuary GLBs decode cleanly without external CDN fetches.
+ */
+export function createConfiguredGLTFLoader(manager?: THREE.LoadingManager): GLTFLoader {
+  const loader = new GLTFLoader(manager);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  return loader;
+}
+
+/**
+ * Smooth radial soft dark contact shadow disc resting at y = 0.015 with polygonOffset
+ * so grounded characters & Animus sit naturally on the reflective mirror pool without z-fighting.
+ */
+export function createSoftContactShadow(
+  radius: number,
+  opacity = 0.78,
+): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  if (g) {
+    const grd = g.createRadialGradient(64, 64, 3, 64, 64, 62);
+    grd.addColorStop(0.0, 'rgba(3, 6, 12, 0.76)');
+    grd.addColorStop(0.38, 'rgba(4, 8, 16, 0.44)');
+    grd.addColorStop(0.72, 'rgba(4, 8, 16, 0.14)');
+    grd.addColorStop(1.0, 'rgba(4, 8, 16, 0.0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    fog: false,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.015;
+  mesh.renderOrder = 2;
+  mesh.name = 'SoftContactShadow';
+  return mesh;
+}
+
+/**
+ * Injects subtle physical grazing Fresnel rim lighting into MeshStandardMaterial / MeshPhysicalMaterial
+ * meshes under `root`, driven by shared uniforms so Cora & Animus adapt dynamically between
+ * Ether of Heaven (icy-gold aurora) and Cauldron of Ash (molten amber) without material rebuilds.
+ * Chains safely with existing `onBeforeCompile` hooks (e.g. Animus dissolve shader).
+ */
+export function applyThemeRimFresnel(
+  root: THREE.Object3D,
+  rimColorUniform: { value: THREE.Color },
+  rimStrengthUniform: { value: number },
+): void {
+  const patched = new Set<THREE.Material>();
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh && !(obj as THREE.SkinnedMesh).isSkinnedMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+
+    for (const mat of mats) {
+      if (!mat || patched.has(mat) || mat.userData.__rfThemeRim) continue;
+      if (mat.blending === THREE.AdditiveBlending) continue;
+      if (
+        !(mat instanceof THREE.MeshStandardMaterial) &&
+        !(mat instanceof THREE.MeshPhysicalMaterial)
+      ) {
+        continue;
+      }
+
+      patched.add(mat);
+      mat.userData.__rfThemeRim = true;
+
+      const prevCacheKey = mat.customProgramCacheKey?.bind(mat);
+      mat.customProgramCacheKey = () => {
+        const base = prevCacheKey ? prevCacheKey() : '';
+        return base ? `${base}|rf-theme-rim-v1` : 'rf-theme-rim-v1';
+      };
+
+      const prevOnBeforeCompile = mat.onBeforeCompile;
+      mat.onBeforeCompile = (shader, renderer) => {
+        if (prevOnBeforeCompile) {
+          prevOnBeforeCompile.call(mat, shader, renderer);
+        }
+        shader.uniforms.uRfRimColor = rimColorUniform;
+        shader.uniforms.uRfRimStrength = rimStrengthUniform;
+
+        if (!shader.fragmentShader.includes('uniform vec3 uRfRimColor;')) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <common>',
+            '#include <common>\nuniform vec3 uRfRimColor;\nuniform float uRfRimStrength;',
+          );
+        }
+
+        if (
+          !shader.fragmentShader.includes('_rfRimTerm') &&
+          shader.fragmentShader.includes('#include <emissivemap_fragment>')
+        ) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            vec3 _rfRimViewDir = normalize( vViewPosition );
+            float _rfRimNdotV = clamp( abs( dot( normalize( normal ), _rfRimViewDir ) ), 0.0, 1.0 );
+            float _rfRimTerm = pow( 1.0 - _rfRimNdotV, 3.2 );
+            totalEmissiveRadiance += uRfRimColor * ( _rfRimTerm * uRfRimStrength );`,
+          );
+        }
+      };
+
+      mat.needsUpdate = true;
+    }
+  });
 }

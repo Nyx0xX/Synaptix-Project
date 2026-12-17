@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ThemeProvider } from '@reforged-faith/design-system';
+import { ThemeProvider, useTheme } from '@reforged-faith/design-system';
 import { navigateTo, ROUTES } from './configuration/navigation.js';
 import { applyRouteSeoMeta } from './configuration/seoMeta.js';
 import { AuthProvider, useAuth } from './contexts/AuthContext.js';
@@ -8,12 +8,23 @@ import {
   EtherStageCanvas,
   type AnimusKey,
   type CameraMode,
+  type EtherStageHandle,
+  type ExploreHudSnapshot,
+  type ExplorePortalPrompt,
+  type PhotoModeSettings,
+  type PhotoPresetId,
+  type PortalNavigateEvent,
+  type QualityMode,
+  type ShardCollectedEvent,
+  type StageMode,
 } from './engine-3d/index.js';
 import { AppErrorBoundary } from './shared-interface/AppErrorBoundary.js';
 import { PortalLoadingFallback } from './shared-interface/PortalLoadingFallback.js';
 import { AuthModal } from './shared-interface/AuthModal.js';
 import { EntranceCurtain } from './shared-interface/EntranceCurtain.js';
+import { ExploreHud } from './shared-interface/ExploreHud.js';
 import { Masthead } from './shared-interface/Masthead.js';
+import { PhotoModePanel } from './shared-interface/PhotoModePanel.js';
 import { UtilityRow } from './shared-interface/UtilityRow.js';
 import {
   AboutAndGuidesPage,
@@ -29,7 +40,28 @@ import {
   WorldAtlasPage,
 } from './portals/public-website/PublicWebsiteRoutes.js';
 
-const MemoEtherStageCanvas = React.memo(EtherStageCanvas);
+const QUALITY_STORAGE_KEY = 'rfo-quality';
+const VALID_QUALITIES: ReadonlyArray<QualityMode> = ['auto', 'performance', 'high', 'ultra'];
+
+const DEFAULT_PHOTO_SETTINGS: PhotoModeSettings = {
+  fov: 36,
+  auroraIntensity: 1.0,
+  bloomIntensity: 0.52,
+  frozen: false,
+};
+
+function readStoredQuality(): QualityMode {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    if (raw && (VALID_QUALITIES as readonly string[]).includes(raw)) {
+      return raw as QualityMode;
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+  return 'auto';
+}
 
 function safeDecodeUriSegment(segment: string): string {
   try {
@@ -80,24 +112,53 @@ const StaffPortalPage = React.lazy(() =>
   }))
 );
 
-const LORE_LINES = [
-  'The blizzard never stops at this altitude.',
-  'Platform01 transit rings lock against the stratospheric gale.',
+const ETHER_LORE_LINES = [
+  'Glacial monoliths drift in silence above Planet Novus.',
+  'Mirror ice holds the aurora across the floating sanctuary dais.',
   'Decem’s covenant binds four Grade Ani to the Cora Grazier.',
-  'The Belcor Relic resonates at 10,420 metres above Novus.',
+  'Runestone portals bridge the archipelago to every Novus archive.',
 ];
+
+const CAULDRON_LORE_LINES = [
+  'Obsidian spires glow above the volcanic caldera of Novus.',
+  'Molten fissures mirror ember storms across the high sanctuary.',
+  'Decem’s covenant holds fast beneath ash and golden cinders.',
+  'Runestone portals bridge the sanctuary to every Novus archive.',
+];
+
+const RESET_PASSWORD_ROUTE = '/reset-password';
 
 function resolveCurrentPath(): string {
   if (typeof window === 'undefined') return ROUTES.home;
   const hash = window.location.hash;
   if (hash && hash.startsWith('#/')) {
-    return hash.slice(1);
+    const hashPath = hash.slice(1).split('?')[0];
+    return hashPath || ROUTES.home;
   }
   return window.location.pathname || ROUTES.home;
 }
 
+function readResetPasswordQueryParams(): { accountId: string; recoveryCode: string } {
+  if (typeof window === 'undefined') {
+    return { accountId: '', recoveryCode: '' };
+  }
+  const hash = window.location.hash;
+  let search = window.location.search;
+  if (hash && hash.startsWith('#/')) {
+    const queryIdx = hash.indexOf('?');
+    if (queryIdx >= 0) {
+      search = hash.slice(queryIdx);
+    }
+  }
+  const params = new URLSearchParams(search);
+  const accountId = (params.get('account') ?? params.get('accountId') ?? '').trim();
+  const recoveryCode = (params.get('code') ?? params.get('token') ?? '').trim();
+  return { accountId, recoveryCode };
+}
+
 function AppRouter(): React.ReactElement {
-  const { isAuthenticated, isStaff } = useAuth();
+  const { themeId, setThemeId } = useTheme();
+  const { isAuthenticated, isStaff, openAuthModal } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(() => resolveCurrentPath());
 
   const [entered, setEntered] = useState<boolean>(() => {
@@ -113,23 +174,41 @@ function AppRouter(): React.ReactElement {
 
   const [stageReady, setStageReady] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [stageLabel, setStageLabel] = useState('Preparing Ether of Heaven');
+  const [stageLabel, setStageLabel] = useState('Preparing Floating Sanctuary');
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
 
   const [activeAnimus, setActiveAnimus] = useState<AnimusKey>('isis');
   const [cameraMode, setCameraMode] = useState<CameraMode>('hero');
+  const [stageMode, setStageMode] = useState<StageMode>('showcase');
+  const [quality, setQualityState] = useState<QualityMode>(() => readStoredQuality());
+  const [photoPreset, setPhotoPreset] = useState<PhotoPresetId>('hero');
+  const [photoSettings, setPhotoSettings] = useState<PhotoModeSettings>(DEFAULT_PHOTO_SETTINGS);
+  const [photoUiHidden, setPhotoUiHidden] = useState(false);
+  const [capturingPhoto, setCapturingPhoto] = useState(false);
+
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [dossierOpen, setDossierOpen] = useState(true);
   const [dossierSwapKey, setDossierSwapKey] = useState(0);
   const [announceVisible, setAnnounceVisible] = useState(false);
-  const [photoMode, setPhotoMode] = useState(false);
-  const [photoControlsHidden, setPhotoControlsHidden] = useState(false);
+
+  const [exploreSnapshot, setExploreSnapshot] = useState<ExploreHudSnapshot | null>(null);
+  const [shardToast, setShardToast] = useState<ShardCollectedEvent | null>(null);
+  const [portalFlash, setPortalFlash] = useState(false);
+
+  const stageRef = useRef<EtherStageHandle | null>(null);
+  const portalPromptRef = useRef<HTMLDivElement | null>(null);
+  const portalLabelRef = useRef<HTMLSpanElement | null>(null);
+  const portalSubtitleRef = useRef<HTMLSpanElement | null>(null);
+  const photoReturnModeRef = useRef<'showcase' | 'explore'>('showcase');
 
   const audioRef = useRef<EtherAudioEngine | null>(null);
   const [audioEngine, setAudioEngineState] = useState<EtherAudioEngine | null>(null);
   const announceTimerRef = useRef<number | null>(null);
   const announceRafRef = useRef<number | null>(null);
-  const stageStateRef = useRef({ entered: false, hasPage: false });
+  const shardToastTimerRef = useRef<number | null>(null);
+  const portalFlashNavTimerRef = useRef<number | null>(null);
+  const portalFlashClearTimerRef = useRef<number | null>(null);
+  const stageStateRef = useRef({ entered: false, hasPage: false, stageMode: 'showcase' as StageMode });
 
   useEffect(() => {
     const syncPath = (): void => {
@@ -171,10 +250,27 @@ function AppRouter(): React.ReactElement {
   const hasPage = normalizedPath !== ROUTES.home;
   stageStateRef.current.entered = entered;
   stageStateRef.current.hasPage = hasPage;
+  stageStateRef.current.stageMode = stageMode;
 
   useEffect(() => {
     applyRouteSeoMeta(normalizedPath);
   }, [normalizedPath]);
+
+  useEffect(() => {
+    if (normalizedPath !== RESET_PASSWORD_ROUTE) return;
+    const { accountId, recoveryCode } = readResetPasswordQueryParams();
+    openAuthModal('recovery', {
+      step: 'confirm',
+      accountId,
+      recoveryCode,
+    });
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.search || window.location.hash.includes('?'))
+    ) {
+      window.history.replaceState({}, '', RESET_PASSWORD_ROUTE);
+    }
+  }, [normalizedPath, openAuthModal]);
 
   useEffect(() => {
     const engine = new EtherAudioEngine();
@@ -199,29 +295,48 @@ function AppRouter(): React.ReactElement {
         window.cancelAnimationFrame(announceRafRef.current);
         announceRafRef.current = null;
       }
+      if (shardToastTimerRef.current !== null) {
+        window.clearTimeout(shardToastTimerRef.current);
+        shardToastTimerRef.current = null;
+      }
+      if (portalFlashNavTimerRef.current !== null) {
+        window.clearTimeout(portalFlashNavTimerRef.current);
+        portalFlashNavTimerRef.current = null;
+      }
+      if (portalFlashClearTimerRef.current !== null) {
+        window.clearTimeout(portalFlashClearTimerRef.current);
+        portalFlashClearTimerRef.current = null;
+      }
       engine.dispose();
       audioRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (hasPage && photoMode) {
-      setPhotoMode(false);
+    if (hasPage && stageMode !== 'showcase') {
+      setStageMode('showcase');
     }
-  }, [hasPage, photoMode]);
+  }, [hasPage, stageMode]);
 
   useEffect(() => {
+    const isExplore = !hasPage && stageMode === 'explore';
+    const isPhoto = !hasPage && stageMode === 'photo';
     document.body.classList.toggle('entered', entered);
     document.body.classList.toggle('has-page', hasPage);
-    document.body.classList.toggle('photo-mode', photoMode && !hasPage);
-    if (!photoMode) {
-      setPhotoControlsHidden(false);
+    document.body.classList.toggle('explore-mode', isExplore);
+    document.body.classList.toggle('photo-mode', isPhoto);
+    if (!isPhoto) {
+      setPhotoUiHidden(false);
     }
-  }, [entered, hasPage, photoMode]);
+    if (!isExplore && portalPromptRef.current) {
+      portalPromptRef.current.style.opacity = '0';
+      portalPromptRef.current.style.transform = 'translate3d(-9999px, -9999px, 0)';
+    }
+  }, [entered, hasPage, stageMode]);
 
   useEffect(() => {
     return () => {
-      document.body.classList.remove('entered', 'has-page', 'photo-mode');
+      document.body.classList.remove('entered', 'has-page', 'explore-mode', 'photo-mode');
     };
   }, []);
 
@@ -249,7 +364,11 @@ function AppRouter(): React.ReactElement {
     (key: AnimusKey) => {
       setActiveAnimus(key);
       setDossierSwapKey((prev) => prev + 1);
-      if (stageStateRef.current.entered && !stageStateRef.current.hasPage) {
+      if (
+        stageStateRef.current.entered &&
+        !stageStateRef.current.hasPage &&
+        stageStateRef.current.stageMode === 'showcase'
+      ) {
         triggerAnnouncement();
       }
     },
@@ -270,9 +389,193 @@ function AppRouter(): React.ReactElement {
     setFailedMessage(err.message);
   }, []);
 
-  const handleExitPhotoMode = useCallback(() => setPhotoMode(false), []);
-  const handleHidePhotoControls = useCallback(() => setPhotoControlsHidden(true), []);
-  const handleEnterPhotoMode = useCallback(() => setPhotoMode(true), []);
+  const handleToggleTheme = useCallback(() => {
+    setThemeId(themeId === 'cauldron-of-ash' ? 'ether-of-heaven' : 'cauldron-of-ash');
+    audioRef.current?.playTick();
+  }, [themeId, setThemeId]);
+
+  const handleSelectQuality = useCallback((next: QualityMode) => {
+    setQualityState(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(QUALITY_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write errors.
+      }
+    }
+    audioRef.current?.playTick();
+  }, []);
+
+  const handleEnterExplore = useCallback(() => {
+    photoReturnModeRef.current = 'explore';
+    setStageMode('explore');
+    audioRef.current?.playPress();
+  }, []);
+
+  const handleExitExplore = useCallback(() => {
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    photoReturnModeRef.current = 'showcase';
+    setStageMode('showcase');
+    stageRef.current?.resetToShowcase();
+    audioRef.current?.playTick();
+  }, []);
+
+  const handleEnterPhotoMode = useCallback(() => {
+    const current = stageStateRef.current.stageMode;
+    if (current !== 'photo') {
+      photoReturnModeRef.current = current === 'explore' ? 'explore' : 'showcase';
+    }
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    setPhotoUiHidden(false);
+    setStageMode('photo');
+    audioRef.current?.playTick();
+  }, []);
+
+  const handleExitPhotoMode = useCallback(() => {
+    const returnTo = photoReturnModeRef.current;
+    setPhotoUiHidden(false);
+    setStageMode(returnTo);
+    if (returnTo === 'showcase') {
+      stageRef.current?.resetToShowcase();
+    }
+    audioRef.current?.playTick();
+  }, []);
+
+  const handleTogglePhotoMode = useCallback(() => {
+    if (stageStateRef.current.stageMode === 'photo') {
+      handleExitPhotoMode();
+    } else {
+      handleEnterPhotoMode();
+    }
+  }, [handleEnterPhotoMode, handleExitPhotoMode]);
+
+  const handleSelectPhotoPreset = useCallback((preset: PhotoPresetId) => {
+    setPhotoPreset(preset);
+    stageRef.current?.setPhotoPreset(preset);
+    audioRef.current?.playTick();
+  }, []);
+
+  const handleUpdatePhotoSettings = useCallback((patch: Partial<PhotoModeSettings>) => {
+    setPhotoSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleTogglePhotoUiHidden = useCallback(() => {
+    setPhotoUiHidden((prev) => !prev);
+  }, []);
+
+  const handleCapture4k = useCallback(async () => {
+    if (capturingPhoto) return;
+    const handle = stageRef.current;
+    if (!handle) return;
+    setCapturingPhoto(true);
+    audioRef.current?.playPress();
+    try {
+      const blob = await handle.captureSnapshot(3840, 2160);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `reforged-faith-${themeId}-${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1500);
+    } finally {
+      setCapturingPhoto(false);
+    }
+  }, [capturingPhoto, themeId]);
+
+  const handleExploreSnapshot = useCallback((snapshot: ExploreHudSnapshot) => {
+    setExploreSnapshot(snapshot);
+  }, []);
+
+  const handlePortalPromptUpdate = useCallback((prompt: ExplorePortalPrompt | null) => {
+    const el = portalPromptRef.current;
+    if (!el) return;
+    if (!prompt || !prompt.visible) {
+      el.style.opacity = '0';
+      el.style.transform = 'translate3d(-9999px, -9999px, 0)';
+      return;
+    }
+    const x = Math.round(prompt.screenX);
+    const y = Math.round(prompt.screenY);
+    el.style.transform = `translate3d(${x}px, ${y}px, 0) translate3d(-50%, -100%, 0)`;
+    el.style.opacity = '1';
+    if (portalLabelRef.current && portalLabelRef.current.textContent !== prompt.label) {
+      portalLabelRef.current.textContent = prompt.label;
+    }
+    if (portalSubtitleRef.current && portalSubtitleRef.current.textContent !== prompt.subtitle) {
+      portalSubtitleRef.current.textContent = prompt.subtitle;
+    }
+  }, []);
+
+  const handleShardCollected = useCallback((event: ShardCollectedEvent) => {
+    setShardToast(event);
+    if (shardToastTimerRef.current !== null) {
+      window.clearTimeout(shardToastTimerRef.current);
+    }
+    shardToastTimerRef.current = window.setTimeout(() => {
+      shardToastTimerRef.current = null;
+      setShardToast(null);
+    }, 4800);
+  }, []);
+
+  const handlePortalNavigate = useCallback((event: PortalNavigateEvent) => {
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    audioRef.current?.playPress();
+    setPortalFlash(true);
+
+    if (portalFlashNavTimerRef.current !== null) {
+      window.clearTimeout(portalFlashNavTimerRef.current);
+    }
+    if (portalFlashClearTimerRef.current !== null) {
+      window.clearTimeout(portalFlashClearTimerRef.current);
+    }
+
+    portalFlashNavTimerRef.current = window.setTimeout(() => {
+      portalFlashNavTimerRef.current = null;
+      setStageMode('showcase');
+      navigateTo(event.route);
+    }, 180);
+
+    portalFlashClearTimerRef.current = window.setTimeout(() => {
+      portalFlashClearTimerRef.current = null;
+      setPortalFlash(false);
+    }, 420);
+  }, []);
+
+  const handleRequestPointerLock = useCallback(() => {
+    stageRef.current?.requestPointerLock();
+  }, []);
+
+  const handleVirtualMove = useCallback((dx: number, dz: number) => {
+    stageRef.current?.setVirtualMove(dx, dz);
+  }, []);
+
+  const handleVirtualJump = useCallback((held: boolean) => {
+    stageRef.current?.triggerVirtualJump(held);
+  }, []);
+
+  const handleVirtualDash = useCallback(() => {
+    stageRef.current?.triggerVirtualDash();
+  }, []);
+
+  const handleVirtualNova = useCallback(() => {
+    stageRef.current?.triggerVirtualNova();
+  }, []);
+
+  const handleVirtualInteract = useCallback(() => {
+    stageRef.current?.triggerVirtualInteract();
+  }, []);
+
   const handleToggleDossier = useCallback(() => {
     if (stageStateRef.current.hasPage) {
       navigateTo(ROUTES.home);
@@ -323,22 +626,30 @@ function AppRouter(): React.ReactElement {
       const editable =
         Boolean(target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) ||
         Boolean(target?.isContentEditable);
+      const anyDialogOpen = Boolean(document.querySelector('dialog[open]'));
 
-      if (photoMode && event.key === 'Escape') {
-        event.preventDefault();
-        setPhotoMode(false);
-        return;
+      if (event.key === 'Escape' && !anyDialogOpen && !hasPage) {
+        if (stageMode === 'photo') {
+          event.preventDefault();
+          handleExitPhotoMode();
+          return;
+        }
+        if (stageMode === 'explore' && !document.pointerLockElement) {
+          event.preventDefault();
+          handleExitExplore();
+          return;
+        }
       }
 
-      if (editable || !entered || hasPage) return;
+      if (editable || !entered || hasPage || anyDialogOpen) return;
 
       const lower = event.key.toLowerCase();
       if (lower === 'p') {
-        const anyDialogOpen = Boolean(document.querySelector('dialog[open]'));
-        if (!anyDialogOpen) {
-          event.preventDefault();
-          setPhotoMode((prev) => !prev);
-        }
+        event.preventDefault();
+        handleTogglePhotoMode();
+      } else if (lower === 'h' && stageMode === 'photo') {
+        event.preventDefault();
+        setPhotoUiHidden((prev) => !prev);
       } else if (event.key === '1') {
         handleSelectAnimus('isis');
       } else if (event.key === '2') {
@@ -351,12 +662,21 @@ function AppRouter(): React.ReactElement {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [entered, hasPage, photoMode, handleSelectAnimus]);
+  }, [
+    entered,
+    hasPage,
+    stageMode,
+    handleSelectAnimus,
+    handleExitExplore,
+    handleExitPhotoMode,
+    handleTogglePhotoMode,
+  ]);
 
   const loreLine = useMemo(() => {
-    const idx = Math.min(LORE_LINES.length - 1, Math.floor((progress / 100) * LORE_LINES.length));
-    return LORE_LINES[idx] ?? LORE_LINES[0]!;
-  }, [progress]);
+    const lines = themeId === 'cauldron-of-ash' ? CAULDRON_LORE_LINES : ETHER_LORE_LINES;
+    const idx = Math.min(lines.length - 1, Math.floor((progress / 100) * lines.length));
+    return lines[idx] ?? lines[0]!;
+  }, [progress, themeId]);
 
   const renderRoute = (): React.ReactElement => {
     if (normalizedPath === ROUTES.home) {
@@ -365,15 +685,14 @@ function AppRouter(): React.ReactElement {
           entered={entered}
           activeAnimus={activeAnimus}
           cameraMode={cameraMode}
+          stageMode={stageMode}
+          themeId={themeId}
           dossierOpen={dossierOpen}
           dossierSwapKey={dossierSwapKey}
           announceVisible={announceVisible}
-          photoMode={photoMode}
-          photoControlsHidden={photoControlsHidden}
           onSelectAnimus={handleSelectAnimus}
           onCameraMode={handleCameraMode}
-          onExitPhotoMode={handleExitPhotoMode}
-          onHidePhotoControls={handleHidePhotoControls}
+          onEnterExplore={handleEnterExplore}
         />
       );
     }
@@ -428,13 +747,39 @@ function AppRouter(): React.ReactElement {
         </Suspense>
       );
     }
+    if (normalizedPath === RESET_PASSWORD_ROUTE) {
+      return (
+        <main id="contentPage" className="commerce-page pointer" tabIndex={-1}>
+          <div className="page-topline">
+            <span className="eyebrow">Account Recovery</span>
+            <button type="button" className="back-home" onClick={() => navigateTo(ROUTES.home)}>
+              ← Return to Sanctuary
+            </button>
+          </div>
+          <div className="page-intro">
+            <h2>Password Recovery</h2>
+            <p>
+              Confirm your recovery code and choose a new password to restore access to your
+              Reforged Faith Online account.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="cta"
+            onClick={() => openAuthModal('recovery', { step: 'confirm' })}
+          >
+            Open Password Reset Form
+          </button>
+        </main>
+      );
+    }
 
     return (
       <main id="contentPage" className="commerce-page pointer" tabIndex={-1}>
         <div className="page-topline">
           <span className="eyebrow">404 · Uncharted Sector</span>
           <button type="button" className="back-home" onClick={() => navigateTo(ROUTES.home)}>
-            ← Return to Ether
+            ← Return to Sanctuary
           </button>
         </div>
         <div className="page-intro">
@@ -442,7 +787,7 @@ function AppRouter(): React.ReactElement {
           <p>The requested route ({normalizedPath}) does not exist on the Novus network.</p>
         </div>
         <button type="button" className="cta" onClick={() => navigateTo(ROUTES.home)}>
-          Return to Ether Stage
+          Return to Sanctuary Stage
         </button>
       </main>
     );
@@ -452,14 +797,24 @@ function AppRouter(): React.ReactElement {
     <>
       {/* Persistent WebGL Stage + Atmospheric Overlays */}
       <div id="stage">
-        <MemoEtherStageCanvas
+        <EtherStageCanvas
+          ref={stageRef}
           activeAnimus={activeAnimus}
           cameraMode={cameraMode}
-          quality="auto"
+          stageMode={hasPage ? 'showcase' : stageMode}
+          themeId={themeId}
+          quality={quality}
+          photoSettings={photoSettings}
           entered={entered}
           backgroundMode={hasPage}
           audioEngine={audioEngine}
           onSelectAnimus={handleSelectAnimus}
+          onRequestExitExplore={handleExitExplore}
+          onRequestTogglePhoto={handleTogglePhotoMode}
+          onExploreSnapshot={handleExploreSnapshot}
+          onPortalPromptUpdate={handlePortalPromptUpdate}
+          onPortalNavigate={handlePortalNavigate}
+          onShardCollected={handleShardCollected}
           onProgress={handleStageProgress}
           onReady={handleStageReady}
           onError={handleStageError}
@@ -476,13 +831,57 @@ function AppRouter(): React.ReactElement {
       />
       <AppErrorBoundary resetKey={normalizedPath}>{renderRoute()}</AppErrorBoundary>
 
+      {entered && !hasPage && stageMode === 'explore' ? (
+        <ExploreHud
+          snapshot={exploreSnapshot}
+          activeAnimus={activeAnimus}
+          audioEnabled={audioEnabled}
+          shardToast={shardToast}
+          portalPromptRef={portalPromptRef}
+          portalLabelRef={portalLabelRef}
+          portalSubtitleRef={portalSubtitleRef}
+          onRequestPointerLock={handleRequestPointerLock}
+          onEnterPhotoMode={handleEnterPhotoMode}
+          onToggleAudio={handleToggleAudio}
+          onExitExplore={handleExitExplore}
+          onSelectAnimus={handleSelectAnimus}
+          onVirtualMove={handleVirtualMove}
+          onVirtualJump={handleVirtualJump}
+          onVirtualDash={handleVirtualDash}
+          onVirtualNova={handleVirtualNova}
+          onVirtualInteract={handleVirtualInteract}
+        />
+      ) : null}
+
+      {entered && !hasPage && stageMode === 'photo' ? (
+        <PhotoModePanel
+          themeId={themeId}
+          activePreset={photoPreset}
+          settings={photoSettings}
+          uiHidden={photoUiHidden}
+          capturing={capturingPhoto}
+          onSelectPreset={handleSelectPhotoPreset}
+          onUpdateSettings={handleUpdatePhotoSettings}
+          onToggleTheme={handleToggleTheme}
+          onToggleUiHidden={handleTogglePhotoUiHidden}
+          onCapture4k={handleCapture4k}
+          onExit={handleExitPhotoMode}
+        />
+      ) : null}
+
+      {portalFlash ? <div className="portal-flash-overlay" aria-hidden="true" /> : null}
+
       {entered || hasPage ? (
         <UtilityRow
           showPhotoButton={!hasPage}
           hasPage={hasPage}
           currentPath={normalizedPath}
+          themeId={themeId}
+          quality={quality}
           audioEnabled={audioEnabled}
           dossierOpen={!hasPage && dossierOpen}
+          onToggleTheme={handleToggleTheme}
+          onSelectQuality={handleSelectQuality}
           onEnterPhotoMode={handleEnterPhotoMode}
           onToggleAudio={handleToggleAudio}
           onToggleFullscreen={handleToggleFullscreen}

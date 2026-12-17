@@ -100,6 +100,8 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       status TEXT NOT NULL,
       created_at TEXT NOT NULL,
       delivered_at TEXT,
+      updated_at TEXT,
+      failure_reason TEXT,
       FOREIGN KEY (account_id) REFERENCES platform_users(id) ON DELETE CASCADE,
       FOREIGN KEY (product_id) REFERENCES store_products(id)
     );
@@ -288,6 +290,24 @@ export function runPlatformMigrations(db: DatabaseSync): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_support_messages_discord_msg_id
     ON support_messages(ticket_id, discord_message_id)
     WHERE discord_message_id IS NOT NULL;
+  `);
+
+  const storeOrderColumns = db.prepare('PRAGMA table_info(store_orders)').all() as Array<{
+    name: string;
+  }>;
+  const storeOrderColSet = new Set(storeOrderColumns.map((c) => c.name));
+  if (!storeOrderColSet.has('updated_at')) {
+    db.exec('ALTER TABLE store_orders ADD COLUMN updated_at TEXT');
+  }
+  if (!storeOrderColSet.has('failure_reason')) {
+    db.exec('ALTER TABLE store_orders ADD COLUMN failure_reason TEXT');
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_active_account
+    ON store_orders(account_id)
+    WHERE status IN ('INITIATED', 'DEBITED');
+    CREATE INDEX IF NOT EXISTS idx_store_orders_status_created_at
+    ON store_orders(status, created_at);
   `);
 
   const auditColumns = db.prepare('PRAGMA table_info(audit_logs)').all() as Array<{

@@ -14,10 +14,7 @@ import {
   type WorldZoneAtlasEntry,
 } from '@reforged-faith/shared-contracts';
 import { createPlatformApp } from '../app.js';
-import {
-  DEFAULT_DEV_JWT_SECRET,
-  loadEnvironment,
-} from '../configuration/environment.js';
+import { loadEnvironment } from '../configuration/environment.js';
 import {
   isStackableItemCategory,
   ItemCodeDecoder,
@@ -253,7 +250,15 @@ test('4. Security headers (CSP, X-Frame-Options, nosniff) and production JWT_SEC
     () =>
       loadEnvironment({
         NODE_ENV: 'production',
-        JWT_SECRET: DEFAULT_DEV_JWT_SECRET,
+        JWT_SECRET: undefined,
+      }),
+    /JWT_SECRET/,
+  );
+  assert.throws(
+    () =>
+      loadEnvironment({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'short-but-not-32-chars',
       }),
     /JWT_SECRET/,
   );

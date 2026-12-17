@@ -9,6 +9,7 @@ import {
   isSandboxEnvironment,
   useAuth,
   type AuthModalTab,
+  type PasswordRecoveryStep,
 } from '../contexts/AuthContext.js';
 import { handleTabListKeyDown } from './tabKeyboardNavigation.js';
 
@@ -23,8 +24,11 @@ export function AuthModal(): React.ReactElement {
     login,
     register,
     requestPasswordRecovery,
+    confirmPasswordRecovery,
     authNotice,
     clearAuthNotice,
+    recoveryPrefill,
+    clearRecoveryPrefill,
   } = useAuth();
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -35,7 +39,17 @@ export function AuthModal(): React.ReactElement {
   const [totpCode, setTotpCode] = useState('');
   const [totpRequired, setTotpRequired] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryStep, setRecoveryStep] = useState<PasswordRecoveryStep>('request');
+  const [recoveryAccountId, setRecoveryAccountId] = useState('');
   const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('');
+  const [showRecoveryPassword, setShowRecoveryPassword] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoveryCooldownSeconds, setRecoveryCooldownSeconds] = useState(0);
+  const [recoveryCompleted, setRecoveryCompleted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -50,6 +64,32 @@ export function AuthModal(): React.ReactElement {
   }, [authModalOpen, authNotice, clearAuthNotice]);
 
   useEffect(() => {
+    if (!authModalOpen || !recoveryPrefill) return;
+    if (recoveryPrefill.step) {
+      setRecoveryStep(recoveryPrefill.step);
+    }
+    if (recoveryPrefill.accountId !== undefined) {
+      setRecoveryAccountId(recoveryPrefill.accountId);
+    }
+    if (recoveryPrefill.recoveryCode !== undefined) {
+      setRecoveryCode(recoveryPrefill.recoveryCode);
+    }
+    setRecoveryCompleted(false);
+    setRecoveryError(null);
+    setRecoveryNotice(null);
+    setStatusMessage(null);
+    clearRecoveryPrefill();
+  }, [authModalOpen, recoveryPrefill, clearRecoveryPrefill]);
+
+  useEffect(() => {
+    if (recoveryCooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setRecoveryCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recoveryCooldownSeconds]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (authModalOpen && !dialog.open) {
@@ -60,6 +100,15 @@ export function AuthModal(): React.ReactElement {
     if (!authModalOpen) {
       setTotpCode('');
       setTotpRequired(false);
+      setRecoveryStep('request');
+      setRecoveryCode('');
+      setRecoveryNewPassword('');
+      setRecoveryConfirmPassword('');
+      setShowRecoveryPassword(false);
+      setRecoveryNotice(null);
+      setRecoveryError(null);
+      setRecoveryCooldownSeconds(0);
+      setRecoveryCompleted(false);
     }
   }, [authModalOpen]);
 
@@ -68,6 +117,13 @@ export function AuthModal(): React.ReactElement {
     setStatusMessage(null);
     setTotpCode('');
     setTotpRequired(false);
+    setRecoveryError(null);
+    setRecoveryNotice(null);
+    setRecoveryCompleted(false);
+    if (nextTab !== 'recovery') {
+      setRecoveryStep('request');
+      setRecoveryCooldownSeconds(0);
+    }
   };
 
   const handleLoginSubmit = async (event: React.FormEvent): Promise<void> => {
@@ -129,21 +185,127 @@ export function AuthModal(): React.ReactElement {
     }
   };
 
-  const handleRecoverySubmit = async (event: React.FormEvent): Promise<void> => {
+  const handleRecoveryRequestSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     setStatusMessage(null);
+    setRecoveryError(null);
+    setRecoveryNotice(null);
+
+    const trimmedAccountId = recoveryAccountId.trim();
+    const trimmedEmail = recoveryEmail.trim();
+    if (!trimmedAccountId && !trimmedEmail) {
+      setRecoveryError('Please enter your Account ID or registered email address.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await requestPasswordRecovery(recoveryEmail);
-      setStatusMessage(res?.message || 'If that email exists, a recovery dispatch was issued.');
+      const res = await requestPasswordRecovery({
+        accountId: trimmedAccountId || undefined,
+        email: trimmedEmail || undefined,
+      });
+      setRecoveryNotice(
+        res?.message || 'If an account matches that identifier, a recovery code has been issued.'
+      );
+      setRecoveryCompleted(false);
+      setRecoveryStep('confirm');
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError ? err.message : 'Unable to process recovery request.';
-      setStatusMessage(msg);
+      if (err instanceof ApiClientError && err.status === 429) {
+        if (err.retryAfterSeconds) {
+          setRecoveryCooldownSeconds(err.retryAfterSeconds);
+        }
+        setRecoveryError(err.message);
+      } else {
+        const msg =
+          err instanceof ApiClientError ? err.message : 'Unable to process recovery request.';
+        setRecoveryError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
   };
+
+  const handleRecoveryConfirmSubmit = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    setStatusMessage(null);
+    setRecoveryError(null);
+
+    const trimmedAccountId = recoveryAccountId.trim();
+    const trimmedCode = recoveryCode.trim();
+
+    if (!trimmedAccountId) {
+      setRecoveryError('Account ID is required to confirm password recovery.');
+      return;
+    }
+    if (!trimmedCode) {
+      setRecoveryError('Please enter the recovery code you received.');
+      return;
+    }
+    if (!PRINTABLE_ASCII_PASSWORD_REGEX.test(recoveryNewPassword)) {
+      setRecoveryError('Password must be 8-64 printable ASCII characters with no spaces.');
+      return;
+    }
+    if (recoveryNewPassword !== recoveryConfirmPassword) {
+      setRecoveryError('New passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await confirmPasswordRecovery({
+        accountId: trimmedAccountId,
+        recoveryCode: trimmedCode,
+        newPassword: recoveryNewPassword,
+      });
+      setRecoveryCode('');
+      setRecoveryNewPassword('');
+      setRecoveryConfirmPassword('');
+      setRecoveryNotice(null);
+      setRecoveryError(null);
+      setRecoveryCooldownSeconds(0);
+      setRecoveryCompleted(true);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 429) {
+        const retrySecs = err.retryAfterSeconds ?? 60;
+        setRecoveryCooldownSeconds(retrySecs);
+        setRecoveryError(
+          err.message || 'Too many recovery attempts for this account. Please wait before trying again.'
+        );
+      } else {
+        const msg =
+          err instanceof ApiClientError ? err.message : 'Unable to confirm password recovery.';
+        setRecoveryError(msg);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReturnToSignIn = (): void => {
+    const prefillAccount = recoveryAccountId.trim();
+    if (prefillAccount) {
+      setUsernameOrEmail(prefillAccount);
+    }
+    setPassword('');
+    setRecoveryCode('');
+    setRecoveryNewPassword('');
+    setRecoveryConfirmPassword('');
+    setRecoveryCompleted(false);
+    setRecoveryError(null);
+    setRecoveryNotice(null);
+    setRecoveryStep('request');
+    setAuthModalTab('login');
+    setStatusMessage('Password updated. Sign in with your new password.');
+  };
+
+  const dialogTitle =
+    authModalTab === 'register'
+      ? 'Create Account'
+      : authModalTab === 'recovery'
+        ? recoveryStep === 'confirm'
+          ? 'Confirm New Password'
+          : 'Account Recovery'
+        : 'Welcome back';
 
   return (
     <dialog
@@ -171,7 +333,7 @@ export function AuthModal(): React.ReactElement {
         ×
       </button>
       <p className="eyebrow">Reforged Faith Online</p>
-      <h2 id="authDialogTitle">Welcome back</h2>
+      <h2 id="authDialogTitle">{dialogTitle}</h2>
 
       <div className="site-panel-body">
         <div
@@ -465,30 +627,271 @@ export function AuthModal(): React.ReactElement {
         ) : null}
 
         {authModalTab === 'recovery' ? (
-          <>
-            <p className="login-help">
-              Enter your registered email address to request a password recovery token.
-            </p>
-            <form className="login-form" onSubmit={(e) => void handleRecoverySubmit(e)}>
-              <label htmlFor="recEmail">Registered Email address</label>
-              <input
-                id="recEmail"
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={recoveryEmail}
-                onChange={(e) => setRecoveryEmail(e.target.value)}
-              />
-              <button className="cta login-submit" type="submit" disabled={submitting}>
-                {submitting ? 'Dispatching...' : 'Dispatch Recovery Token'}
-              </button>
-            </form>
-            {statusMessage ? (
-              <p className="login-status" role="status" aria-live="polite">
-                {statusMessage}
+          recoveryStep === 'request' ? (
+            <>
+              <p className="login-help">
+                Enter your Account ID and/or registered email address to request a password
+                recovery code.
               </p>
-            ) : null}
-          </>
+              <form className="login-form" onSubmit={(e) => void handleRecoveryRequestSubmit(e)}>
+                <label htmlFor="recAccountId">Account ID</label>
+                <input
+                  id="recAccountId"
+                  type="text"
+                  autoComplete="username"
+                  maxLength={64}
+                  placeholder="In-game Account ID (e.g. vanguard01)"
+                  value={recoveryAccountId}
+                  onChange={(e) => setRecoveryAccountId(e.target.value)}
+                />
+
+                <label htmlFor="recEmail">Registered Email address</label>
+                <input
+                  id="recEmail"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={recoveryEmail}
+                  onChange={(e) => setRecoveryEmail(e.target.value)}
+                />
+
+                <button className="cta login-submit" type="submit" disabled={submitting}>
+                  {submitting ? 'Dispatching...' : 'Dispatch Recovery Code'}
+                </button>
+              </form>
+
+              {recoveryError ? (
+                <p
+                  className="login-status"
+                  role="alert"
+                  aria-live="assertive"
+                  style={{
+                    padding: '10px 12px',
+                    border: '1px solid rgba(224, 96, 96, 0.45)',
+                    background: 'rgba(180, 48, 48, 0.12)',
+                    color: '#f5b8b8',
+                  }}
+                >
+                  {recoveryError}
+                  {recoveryCooldownSeconds > 0
+                    ? ` Retry available in ${recoveryCooldownSeconds}s.`
+                    : ''}
+                </p>
+              ) : null}
+
+              <div
+                style={{
+                  marginTop: '18px',
+                  paddingTop: '14px',
+                  borderTop: '1px solid var(--rule)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span className="login-help">Already received a code?</span>
+                <button
+                  type="button"
+                  className="back-home"
+                  style={{ padding: '4px 0', color: 'var(--cora-gold)' }}
+                  onClick={() => {
+                    setRecoveryError(null);
+                    setRecoveryNotice(null);
+                    setRecoveryCompleted(false);
+                    setRecoveryStep('confirm');
+                  }}
+                >
+                  Already have a recovery code?
+                </button>
+              </div>
+            </>
+          ) : recoveryCompleted ? (
+            <>
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: '16px 18px',
+                  border: '1px solid var(--cora-gold-dim)',
+                  background: 'rgba(216, 176, 101, 0.08)',
+                  marginBottom: '18px',
+                }}
+              >
+                <p
+                  style={{
+                    margin: '0 0 6px',
+                    fontFamily: 'var(--tech)',
+                    fontSize: '13px',
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: 'var(--cora-gold)',
+                  }}
+                >
+                  Password Reset Complete
+                </p>
+                <p className="login-help" style={{ margin: 0, color: 'var(--frost-200)' }}>
+                  Your password has been updated and all previous web sessions have been revoked
+                  for security.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="cta login-submit"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={handleReturnToSignIn}
+              >
+                Return to Sign In
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="login-help">
+                Enter your Account ID, recovery code, and new password to complete account
+                recovery.
+              </p>
+
+              {recoveryNotice ? (
+                <p className="login-status" role="status" aria-live="polite">
+                  {recoveryNotice}
+                </p>
+              ) : null}
+
+              {recoveryError ? (
+                <p
+                  className="login-status"
+                  role="alert"
+                  aria-live="assertive"
+                  style={{
+                    padding: '10px 12px',
+                    border: '1px solid rgba(224, 96, 96, 0.45)',
+                    background: 'rgba(180, 48, 48, 0.12)',
+                    color: '#f5b8b8',
+                  }}
+                >
+                  {recoveryError}
+                  {recoveryCooldownSeconds > 0
+                    ? ` Please wait ${recoveryCooldownSeconds}s before retrying.`
+                    : ''}
+                </p>
+              ) : null}
+
+              <form className="login-form" onSubmit={(e) => void handleRecoveryConfirmSubmit(e)}>
+                <label htmlFor="recConfirmAccountId">Account ID</label>
+                <input
+                  id="recConfirmAccountId"
+                  type="text"
+                  required
+                  maxLength={64}
+                  autoComplete="username"
+                  placeholder="In-game Account ID"
+                  value={recoveryAccountId}
+                  onChange={(e) => setRecoveryAccountId(e.target.value)}
+                />
+
+                <label htmlFor="recConfirmCode">Recovery Code</label>
+                <input
+                  id="recConfirmCode"
+                  type="text"
+                  required
+                  maxLength={256}
+                  autoComplete="one-time-code"
+                  placeholder="Paste recovery code"
+                  value={recoveryCode}
+                  onChange={(e) => setRecoveryCode(e.target.value)}
+                />
+
+                <label htmlFor="recNewPassword">New Password</label>
+                <div className="password-field">
+                  <input
+                    id="recNewPassword"
+                    type={showRecoveryPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    maxLength={64}
+                    autoComplete="new-password"
+                    placeholder="8-64 printable ASCII characters"
+                    value={recoveryNewPassword}
+                    onChange={(e) => setRecoveryNewPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showRecoveryPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showRecoveryPassword}
+                    onClick={() => setShowRecoveryPassword((prev) => !prev)}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      aria-hidden="true"
+                    >
+                      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+
+                <label htmlFor="recConfirmNewPassword">Confirm New Password</label>
+                <input
+                  id="recConfirmNewPassword"
+                  type={showRecoveryPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  maxLength={64}
+                  autoComplete="new-password"
+                  placeholder="Re-enter new password"
+                  value={recoveryConfirmPassword}
+                  onChange={(e) => setRecoveryConfirmPassword(e.target.value)}
+                />
+
+                <button
+                  className="cta login-submit"
+                  type="submit"
+                  disabled={submitting || recoveryCooldownSeconds > 0}
+                >
+                  {submitting
+                    ? 'Resetting Password...'
+                    : recoveryCooldownSeconds > 0
+                      ? `Cooldown (${recoveryCooldownSeconds}s)`
+                      : 'Confirm New Password'}
+                </button>
+              </form>
+
+              <div
+                style={{
+                  marginTop: '18px',
+                  paddingTop: '14px',
+                  borderTop: '1px solid var(--rule)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <button
+                  type="button"
+                  className="back-home"
+                  style={{ padding: '4px 0' }}
+                  onClick={() => {
+                    setRecoveryError(null);
+                    setRecoveryNotice(null);
+                    setRecoveryStep('request');
+                  }}
+                >
+                  ← Request New Code
+                </button>
+                <button
+                  type="button"
+                  className="back-home"
+                  style={{ padding: '4px 0', color: 'var(--cora-gold)' }}
+                  onClick={() => handleTabChange('login')}
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </>
+          )
         ) : null}
       </div>
     </dialog>

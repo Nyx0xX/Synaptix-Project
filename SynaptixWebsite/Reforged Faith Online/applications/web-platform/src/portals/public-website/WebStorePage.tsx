@@ -39,6 +39,44 @@ const PREMIUM_OPTIONS: readonly PremiumOption[] = [
   { id: 'premium-30', days: 30, title: 'Premium 30D', priceCashPoints: 7500 },
 ];
 
+const IN_FLIGHT_CONFLICT_CODES = new Set([
+  'IDEMPOTENCY_IN_PROGRESS',
+  'STORE_ORDER_IN_PROGRESS',
+]);
+
+function shouldReleaseOrderKeyOnError(err: unknown): boolean {
+  if (!(err instanceof ApiClientError)) {
+    return false;
+  }
+  if (
+    err.status === 400 ||
+    err.status === 401 ||
+    err.status === 403 ||
+    err.status === 404 ||
+    err.status === 422
+  ) {
+    return true;
+  }
+  if (err.status === 409 && !IN_FLIGHT_CONFLICT_CODES.has(err.code)) {
+    return true;
+  }
+  return false;
+}
+
+function formatOrderErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiClientError)) {
+    return 'Connection interrupted before the server confirmed your order. Retry safely — your order key is preserved so you will not be double-charged.';
+  }
+  if (err.status === 409 && IN_FLIGHT_CONFLICT_CODES.has(err.code)) {
+    return 'Your previous order request is still being processed. Wait a moment and retry — your order key is preserved so you will not be double-charged.';
+  }
+  if (err.status === 408 || err.status === 429 || err.status >= 500) {
+    const base = err.message.trim().replace(/\.+$/, '');
+    return `${base}. Your order key has been preserved — retrying will safely resume without double-charging.`;
+  }
+  return err.message;
+}
+
 export function WebStorePage(): React.ReactElement {
   const { isAuthenticated, session, openAuthModal } = useAuth();
   const [tab, setTab] = useState<CatalogTab>('cash');
@@ -243,11 +281,11 @@ export function WebStorePage(): React.ReactElement {
         }
       }
     } catch (err) {
-      if (err instanceof ApiClientError) {
+      if (shouldReleaseOrderKeyOnError(err)) {
         releaseOrderKey();
       }
       if (mountedRef.current) {
-        setStatusMessage(err instanceof ApiClientError ? err.message : 'Unable to complete order.');
+        setStatusMessage(formatOrderErrorMessage(err));
       }
     } finally {
       if (mountedRef.current) {

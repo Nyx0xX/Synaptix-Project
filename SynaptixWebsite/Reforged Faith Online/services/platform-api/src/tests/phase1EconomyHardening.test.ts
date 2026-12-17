@@ -3,10 +3,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { RaceCode } from '@reforged-faith/shared-contracts';
 import { createPlatformApp } from '../app.js';
-import {
-  DEFAULT_DEV_JWT_SECRET,
-  loadEnvironment,
-} from '../configuration/environment.js';
+import { loadEnvironment } from '../configuration/environment.js';
 
 const TEST_JWT_SECRET = 'test-only-jwt-secret-0123456789-abcdefghijklmnop';
 const TEST_STAFF_PASSWORD = 'StaffEther#2026';
@@ -608,13 +605,13 @@ test('10. Development seeding only runs outside production and when SEED_DEV_DAT
   }
 });
 
-test('11. Live writes are refused with a default or weak JWT secret', () => {
+test('11. Live writes are refused with an unset or weak JWT secret', () => {
   assert.throws(
     () =>
       loadEnvironment({
         NODE_ENV: 'test',
         RF_ALLOW_LIVE_WRITES: 'true',
-        JWT_SECRET: DEFAULT_DEV_JWT_SECRET,
+        JWT_SECRET: undefined,
       }),
     /Refusing to start with RF_ALLOW_LIVE_WRITES=true/,
   );
