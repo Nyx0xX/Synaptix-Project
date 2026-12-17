@@ -8,5 +8,5 @@
   "remote_url": "http://127.0.0.1:28080/launcher/remote.json",
   "patch_url": "http://127.0.0.1:28080/patches",
   "patch_required": false,
-  "license_customer_id": ""
+  "license_customer_id": "reforged-faith-online"
 }
