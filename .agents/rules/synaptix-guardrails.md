@@ -8,7 +8,8 @@ description: "Core workspace guardrails, language split, shell/Git rules, and sk
 - **Language:** Reply to the owner (Nyx) in Bahasa Indonesia (English identifiers). Write all code, comments, docs, commits, skills, and dev briefs in International Game-Development English.
 - **Shell & Python:** Windows PowerShell 5.1 (never `&&` or `||`; use `;` and check `$LASTEXITCODE`). Always run Python as `python -B`.
 - **Git identity:** Sole author/committer `Nyx0xX <nyx0xx.ops@gmail.com>`; never add co-author trailers. Never commit or echo secrets (`.env`, `*.key`, `authserver.toml`, `discord*_bot.env`, `Docs/Synaptix_Database_Credentials.md`, `Configs_Templates/`).
-- **Protected boundaries:** Never overwrite `RFO_AoP_415/Client/DataTable/*`, never start/stop live servers, and never edit `.agents/skills/synaptix-client-rebuild/` without explicit owner approval.
+- **Protected boundaries:** Never start/stop live servers, never edit `.agents/skills/synaptix-client-rebuild/` without explicit owner approval, and never overwrite `RFO_AoP_415/Client/DataTable/*` without explicit owner approval.
+- **Single-door deploy law (ALL dev roles):** Never write, copy, or patch files directly into `RFO_AoP_415/Client/` or `RFO_AoP_415/Server/`. Stage every modified/added game file (`.edf`, `ND*.edf`, `.dat`, Lua, maps, 3D/2D/VFX assets, binaries) into `SynaptixGuard/content/` (master source), `SynaptixGuard/prebuilt/` (vendor binaries), or `SynaptixGuard/release/` (assembled package via `New-ReleasePackage.ps1`). Files may enter `RFO_AoP_415/{Client,Server}` **exclusively** through `SynaptixGuard/deploy.bat` (dry-run first; `-Apply` only with owner approval).
 - **Skill selection & `LOAD ONLY`:**
   - Use `.agents/skills/synaptix-client-rebuild/SKILL.md` for Track 5 (`03. Rebuild/`) C++20/D3D11 work.
   - Use `.agents/skills/synaptix/SKILL.md` for Master coordination, contracts, and Tracks 1–4 & 6.

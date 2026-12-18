@@ -2,11 +2,15 @@
 owner: synaptix-master
 status: verified
 last_verified_commit: af4ae26
-last_verified_date: 2026-12-17
+last_verified_date: 2026-12-18
 source_paths: []
 ---
 
 # Skill Changelog
+
+## `2026-12-18` — Enforce Global Single-Door Deploy Law (`SynaptixGuard/deploy.bat`, `c615d2c`)
+
+- Elevated the single-door staging/deploy rule to all dev roles (Tracks 1–6 & `.Aether` specialists) in `.agents/rules/synaptix-guardrails.md` (`always_on`), `governance/release-and-deploy-guardrails.md`, `domains/synaptix-guard/build-deploy/package-and-deploy.md`, `domains/studio/invariants-and-nogos.md`, and `domains/aether-holybook/handoff-and-workflow.md`: never write directly into `RFO_AoP_415/{Client,Server}`; stage all modified game files into `SynaptixGuard/{content,prebuilt,release}/` and deploy exclusively via `SynaptixGuard/deploy.bat`.
 
 ## `2026-12-17` — Merge `.Aether - UI Dev` HolyBook 100% Static Completion Delta (4/4 HolyBooks Complete, `625af67`)
 

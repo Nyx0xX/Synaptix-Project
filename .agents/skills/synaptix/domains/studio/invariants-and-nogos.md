@@ -2,7 +2,7 @@
 owner: studio
 status: verified
 last_verified_commit: af4ae26
-last_verified_date: 2026-12-16
+last_verified_date: 2026-12-18
 source_paths:
   - SynaptixStudio/backup.bat
   - SynaptixStudio/crates/synaptix-core/src/license.rs
@@ -20,3 +20,4 @@ source_paths:
   - `license.rs` (`SynaptixLicense v1`, zero `nyx-dev.my.id` refs) has zero `.unwrap()`/`.expect()` (`panic = "abort"` safe); `delete_local_key()` removes only `license.dat` and MUST preserve the monotonic `.rev` floor in `%APPDATA%\SynaptixStudio\license\`. Never commit or log real machine HWIDs or secrets.
   - `security.rs` anti-debugger loop runs only in release builds (`#[cfg(not(debug_assertions))]`).
 - **`backup.bat` side effect:** writes `Synaptix_Studio_Backup.zip` to monorepo root (gitignored) and currently omits `docs/`.
+- **Single-door deploy law (`SynaptixGuard/{content,prebuilt,release}/` -> `deploy.bat` -> `RFO_AoP_415/`):** `SynaptixGuard/Tools/New-ReleasePackage.ps1` wipes and rebuilds `SynaptixGuard/release/` from `SynaptixGuard/content/` + `prebuilt/`, and `SynaptixGuard/deploy.bat -Apply` (`Deploy-Release.ps1 -Apply`) mirrors `release/{client,server}` into `RFO_AoP_415/{Client,Server}` by SHA-256 diff. Never write directly into `RFO_AoP_415/{Client,Server}` — stage all Studio DataTable (`.edf`, `ND*.edf`, server `.dat`) and asset (`Chef/`, `item/`, `Character/`, `SpriteImage/`) edits into `SynaptixGuard/content/`, package via `New-ReleasePackage.ps1 -SkipBuild`, and deploy exclusively through **`SynaptixGuard/deploy.bat`**.

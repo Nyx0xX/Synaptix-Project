@@ -2,23 +2,27 @@
 owner: synaptix-guard
 status: verified
 last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_date: 2026-12-18
 source_paths:
+  - SynaptixGuard/deploy.bat
   - SynaptixGuard/Tools/New-ReleasePackage.ps1
   - SynaptixGuard/Tools/Deploy-Release.ps1
 ---
 
 # SynaptixGuard Packaging and Deployment
 
+> **Single-door deploy law (ALL tracks & `.Aether`):** Stage all edited game files into `SynaptixGuard/content/` (source), `SynaptixGuard/prebuilt/` (vendor bins), or `SynaptixGuard/release/` (via `New-ReleasePackage.ps1`). Never copy directly into `RFO_AoP_415/{Client,Server}` — deploy **exclusively** via **`SynaptixGuard\deploy.bat`** (`Deploy-Release.ps1`).
+
 ```powershell
 # Assemble release/{client,server} (builds Rust + 3 DLLs + calls ..\SynaptixLauncher\Tools\New-LauncherPackage.ps1 unless -SkipBuild)
 powershell -NoProfile -ExecutionPolicy Bypass -File "SynaptixGuard\Tools\New-ReleasePackage.ps1" -Configuration Release
 
-# Deploy DRY RUN (default — preview only; CAUTION: still invokes New-ReleasePackage.ps1 -SkipBuild!)
-powershell -NoProfile -ExecutionPolicy Bypass -File "SynaptixGuard\Tools\Deploy-Release.ps1"
+# Canonical deploy entrypoint — DRY RUN (preview only; CAUTION: invokes New-ReleasePackage.ps1 -SkipBuild!)
+SynaptixGuard\deploy.bat  # interactive menu: [1] Dry Run, [2] Live Deploy
+# (or non-interactive dry-run: powershell -NoProfile -ExecutionPolicy Bypass -File "SynaptixGuard\Tools\Deploy-Release.ps1")
 
-# Deploy LIVE (requires explicit owner approval; stops if ZoneServer or RF_Online.bin is running/locked)
-powershell -NoProfile -ExecutionPolicy Bypass -File "SynaptixGuard\Tools\Deploy-Release.ps1" -Apply
+# Canonical deploy entrypoint — LIVE (requires explicit owner approval; stops if ZoneServer or RF_Online.bin is running/locked)
+SynaptixGuard\deploy.bat -Apply
 ```
 
 ## Critical Deploy Hazards (Verify Before `-Apply`)

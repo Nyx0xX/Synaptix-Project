@@ -2,18 +2,29 @@
 owner: synaptix-master
 status: verified
 last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_date: 2026-12-18
 source_paths:
+  - SynaptixGuard/deploy.bat
   - SynaptixGuard/Tools/Deploy-Release.ps1
+  - SynaptixGuard/Tools/New-ReleasePackage.ps1
 ---
 
 # Release and Deploy Guardrails
+
+## Single-Door Staging & Deploy Law (Mandatory for ALL Dev Roles)
+
+- **Zero direct writes to `RFO_AoP_415/`:** No dev track (Tracks 1–6 or `.Aether` specialists) may write, copy, or patch files directly into `RFO_AoP_415/Client/` or `RFO_AoP_415/Server/`.
+- **Canonical staging roots under `SynaptixGuard/`:**
+  - `SynaptixGuard/content/` (`client/`, `server/`, `launcher/`) — master source for all edited game files (`.edf`, `ND*.edf`, `.dat`, Lua, maps, `.msh`/`.bn`/`.ani`/`.dds`/`.spr`/`.eff`, configs).
+  - `SynaptixGuard/prebuilt/` — prebuilt/vendor runtime binaries.
+  - `SynaptixGuard/release/` — assembled release package built from `content/` + `prebuilt/` + compiled binaries via `SynaptixGuard/Tools/New-ReleasePackage.ps1` (do not hand-edit `release/` as sole source; `New-ReleasePackage.ps1` rebuilds it).
+- **Exclusive deployment gate:** Files may enter `RFO_AoP_415/Client/` and `RFO_AoP_415/Server/` **ONLY** via **`SynaptixGuard/deploy.bat`** (`deploy.bat` for dry-run preview; `deploy.bat -Apply` for live deploy after owner approval).
 
 ## Hard Approval Gates (Owner Sign-Off Required)
 
 1. **Never overwrite `RFO_AoP_415/Client/DataTable/*`** (active 4.55 test mode) without explicit owner approval.
 2. **Never start, stop, or restart live game servers** (`ZoneServer_Regular_1_0_x64.exe`, `synaptix-authd`, PostgreSQL, Discord bot) or initiate live client logins without explicit owner approval.
-3. **Never run `Deploy-Release.ps1 -Apply`** without first running a dry-run (omit `-Apply`) and getting approval for the target deploy.
+3. **Never run `SynaptixGuard/deploy.bat -Apply`** without first running a dry-run (`deploy.bat` / option `[1]`) and getting owner approval.
 4. **Never commit, push, or alter `.gitignore`** without owner confirmation (especially before tracking `.agents/` or releasing cross-team changes).
 
 ## Process-Lock & Script Safety

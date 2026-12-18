@@ -2,7 +2,7 @@
 owner: synaptix-master
 status: verified
 last_verified_commit: a7ee9fa
-last_verified_date: 2026-12-17
+last_verified_date: 2026-12-18
 source_paths:
   - .aether/README.md
 ---
@@ -27,7 +27,7 @@ source_paths:
 
 ## Authoring, Collision & `SKILL DELTA` Rules
 
-- **No concurrent file collisions:** Before dispatching `.Aether - Engine` or `.Aether - UI` to touch `SynaptixGuard/` files, confirm **Track 1 (`SynaptixGuard`)** is not actively editing the same slice. Never touch `RFO_AoP_415/Client/DataTable/*` or start/stop live servers without owner approval.
+- **No concurrent file collisions & single-door deploy law:** Before dispatching `.Aether - Engine` or `.Aether - UI` to touch `SynaptixGuard/` files, confirm **Track 1 (`SynaptixGuard`)** is not actively editing the same slice. Never write directly into `RFO_AoP_415/{Client,Server}` or start/stop live servers without owner approval — stage all finished game assets, maps, `.edf`/`.dat` tables, and builds into `SynaptixGuard/{content,prebuilt,release}/`, and deploy to `RFO_AoP_415/{Client,Server}` **exclusively** via **`SynaptixGuard/deploy.bat`** (`governance/release-and-deploy-guardrails.md`).
 - **Cross-track integration:** When `World & Map` or `Assets` produces a new map/mount/weapon ready for live data tables (`Map.edf`, `Item.edf`, `Resource.edf`), route the final `.edf` / server wiring through **Track 4 (`SynaptixStudio`)** and/or **Track 1 (`SynaptixGuard`)** via Master.
 - **Evidence tags & prefixes:** Tag HolyBook claims `[V]`/`[C]` (verified in Tier 1) vs `[U]`/`[N]` (unconfirmed). Prefix `<Domain> Features/` folders with `Planned - `, `Half Implemented - `, or `Done - `.
 - **Legacy repo-name translation:** `Synaptix Parser`/`SpriteStudio` → `SynaptixStudio/`; `Synaptix-ZoneServer`/`Synaptix_Client` → `SynaptixGuard/`; `LoginServerSD`/`AccountServerSD` → `SynaptixAuthServer/`; `Website/` → `SynaptixWebsite/Reforged Faith Online/`.
