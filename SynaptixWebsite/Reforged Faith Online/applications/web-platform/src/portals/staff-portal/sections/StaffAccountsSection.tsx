@@ -73,7 +73,7 @@ export function StaffAccountsSection({
               {accounts.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ textAlign: 'center', color: 'var(--frost-400)' }}>
-                    No matching Synaptix-AuthServer accounts found.
+                    No matching game accounts found.
                   </td>
                 </tr>
               ) : (

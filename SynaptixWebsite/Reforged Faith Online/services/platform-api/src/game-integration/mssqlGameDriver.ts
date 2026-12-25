@@ -14,6 +14,7 @@ import { AppError } from '../middlewares/responseEnvelope.js';
 import {
   resolveRacialHqMapId,
   type AdjustCashPointsOptions,
+  type CharacterLookupResult,
   type DistributeItemInput,
   type DistributeItemResult,
   type GameAccountBalance,
@@ -293,6 +294,56 @@ export function buildPublicArmoryLookupSql(worldDb: string, characterName: strin
             AND b.Name = CAST(0x${nameHex} AS VARCHAR(64))`;
 }
 
+/**
+ * Builds a bounded, SQL-injection-safe character lookup query against `tbl_base`:
+ * - Purely numeric queries match exact `b.Serial = @serial`.
+ * - Name queries use a hex-encoded `LIKE CAST(0x<hex> AS VARCHAR(68)) ESCAPE '\'` pattern
+ *   so wildcard metacharacters (`%`, `_`, `[`, `\`) and quotes are never interpolated raw.
+ */
+export function buildCharacterLookupSql(
+  worldDb: string,
+  query: string,
+  limit = 10,
+): { sql: string; intParams: Record<string, number> } | null {
+  if (!SAFE_SQL_IDENTIFIER_REGEX.test(worldDb)) {
+    throw new Error(`Invalid RF_DB_WORLD identifier '${worldDb}'.`);
+  }
+  const trimmed = query.trim();
+  if (!trimmed || trimmed.length > 32) {
+    return null;
+  }
+  const safeLimit = Math.max(1, Math.min(10, Math.trunc(Number(limit) || 10)));
+
+  if (/^\d+$/.test(trimmed)) {
+    const serial = Number(trimmed);
+    if (!Number.isSafeInteger(serial) || serial < 0 || serial > 2_147_483_647) {
+      return null;
+    }
+    return {
+      sql: `SELECT TOP (@limit) b.Serial, b.Name, b.Race, b.Lv, b.Class
+            FROM [${worldDb}].[dbo].[tbl_base] b
+            WHERE b.DCK = 0 AND b.Serial = @serial
+            ORDER BY b.Lv DESC, b.Serial ASC`,
+      intParams: { limit: safeLimit, serial },
+    };
+  }
+
+  const escapedPattern = `%${trimmed.replace(/[\\_%[]/g, '\\$&')}%`;
+  const patternBuf = Buffer.from(escapedPattern, 'utf8');
+  if (patternBuf.length > 68) {
+    return null;
+  }
+  const patternHex = patternBuf.toString('hex');
+  return {
+    sql: `SELECT TOP (@limit) b.Serial, b.Name, b.Race, b.Lv, b.Class
+          FROM [${worldDb}].[dbo].[tbl_base] b
+          WHERE b.DCK = 0
+            AND b.Name LIKE CAST(0x${patternHex} AS VARCHAR(68)) ESCAPE '\\'
+          ORDER BY b.Lv DESC, b.Serial ASC`,
+    intParams: { limit: safeLimit },
+  };
+}
+
 interface ConsolidatedCharacterDetailsPayload {
   base?: Record<string, unknown> | Array<Record<string, unknown>> | null;
   inven?: Record<string, unknown> | Array<Record<string, unknown>> | null;
@@ -505,8 +556,6 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       '-E',
       '-d',
       worldDb,
-      '-h',
-      '-1',
       '-y',
       '0',
       '-Q',
@@ -567,8 +616,6 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       '-E',
       '-d',
       worldDb,
-      '-h',
-      '-1',
       '-y',
       '0',
       '-Q',
@@ -692,7 +739,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
           race: normalizeRaceCode(Number(row['Race'] ?? 0)),
           archetype: resolveArchetypeFromClassCode(classCode),
           className: this.decoder.resolveClassName(classCode),
-          level: Math.max(1, Math.min(75, Number(row['Lv'] ?? 1))),
+          level: Math.max(1, Math.min(99, Number(row['Lv'] ?? 1))),
           guildName: row['GuildName'] ? String(row['GuildName']) : null,
           dalant: decodeUnsignedDword(row['Dalant']),
           gold: decodeUnsignedDword(row['Gold']),
@@ -861,7 +908,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       race: raceCode,
       archetype: resolveArchetypeFromClassCode(classCode),
       className: this.decoder.resolveClassName(classCode),
-      level: Math.max(1, Math.min(75, Number(row['Lv'] ?? 1))),
+      level: Math.max(1, Math.min(99, Number(row['Lv'] ?? 1))),
       guildName: row['GuildName'] ? String(row['GuildName']) : null,
       dalant: decodeUnsignedDword(row['Dalant']),
       gold: decodeUnsignedDword(row['Gold']),
@@ -943,7 +990,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       race: normalizeRaceCode(Number(row['Race'] ?? 0)),
       archetype: resolveArchetypeFromClassCode(classCode),
       className: this.decoder.resolveClassName(classCode),
-      level: Math.max(1, Math.min(75, Number(row['Lv'] ?? 1))),
+      level: Math.max(1, Math.min(99, Number(row['Lv'] ?? 1))),
       guildName: row['GuildName'] ? String(row['GuildName']) : null,
       pvpPoints: Math.max(0, Number(row['PvPPoint'] ?? 0)),
       contributionPoints: Math.max(0, Number(row['CptPoint'] ?? row['PvPPoint'] ?? 0)),
@@ -954,6 +1001,26 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       baseAppearance: decodeBaseShape(Number(row['BaseShape'] ?? 0)),
       equipped,
     };
+  }
+
+  public async lookupCharacters(
+    query: string,
+    limit = 10,
+  ): Promise<CharacterLookupResult[]> {
+    const worldDb = this.getValidatedWorldDbName();
+    const built = buildCharacterLookupSql(worldDb, query, limit);
+    if (!built) {
+      return [];
+    }
+
+    const rows = await this.queryWorldRows(built.sql, built.intParams);
+    return rows.map((row) => ({
+      serial: Number(row['Serial']),
+      name: String(row['Name'] ?? ''),
+      race: normalizeRaceCode(Number(row['Race'] ?? 0)),
+      level: Math.max(1, Math.min(99, Number(row['Lv'] ?? 1))),
+      classCode: String(row['Class'] ?? ''),
+    }));
   }
 
   public async unstuckCharacterToHq(
@@ -1105,7 +1172,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
         characterName: charName,
         race: normalizeRaceCode(Number(row['Race'] ?? 0)),
         archetype: resolveArchetypeFromClassCode(classCode),
-        level: Math.max(1, Math.min(75, Number(row['Lv'] ?? 1))),
+        level: Math.max(1, Math.min(99, Number(row['Lv'] ?? 1))),
         guildName: row['GuildName'] ? String(row['GuildName']) : null,
         pvpPoints: Math.max(0, Number(row['PvPPoint'] ?? 0)),
         contributionPoints: Math.max(0, Number(row['CptPoint'] ?? row['PvPPoint'] ?? 0)),
@@ -1183,8 +1250,6 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
         '-E',
         '-d',
         worldDb,
-        '-h',
-        '-1',
         '-y',
         '0',
         '-Q',

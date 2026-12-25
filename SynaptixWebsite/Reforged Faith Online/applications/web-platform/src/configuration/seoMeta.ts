@@ -7,7 +7,17 @@ export interface SeoMetaPayload {
 }
 
 const SITE_NAME = 'Reforged Faith Online';
+const SITE_ORIGIN = (
+  import.meta.env.VITE_SITE_URL?.trim().replace(/\/+$/, '') || 'https://reforgedfaith.id'
+);
 const DEFAULT_IMAGE = '/assets/media/ether-panorama.png';
+
+function toAbsoluteSiteUrl(value: string): string {
+  const trimmed = value.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${SITE_ORIGIN}${normalizedPath}`;
+}
 
 const STATIC_ROUTE_SEO: Record<string, SeoMetaPayload> = {
   [ROUTES.home]: {
@@ -58,7 +68,7 @@ const STATIC_ROUTE_SEO: Record<string, SeoMetaPayload> = {
   [ROUTES.download]: {
     title: 'Download 64-bit AoP 4.15 Client & SHA-256 Verification — Reforged Faith Online',
     description:
-      'Download the verified Reforged Faith Online Age of Patron 4.15 client and Synaptix Patch Launcher with cryptographic SHA-256 checksums.',
+      'Download the verified Reforged Faith Online Age of Patron 4.15 client and Official Patch Launcher with cryptographic SHA-256 checksums.',
   },
   [ROUTES.account]: {
     title: 'Game Control Panel — Reforged Faith Online',
@@ -68,7 +78,7 @@ const STATIC_ROUTE_SEO: Record<string, SeoMetaPayload> = {
   [ROUTES.admin]: {
     title: 'Staff Administration Studio — Reforged Faith Online',
     description:
-      'RBAC governance portal for Synaptix-AuthServer accounts, RF_WORLD item distribution, promo coupons, and SHA-256 tamper-evident audit logs.',
+      'Staff governance portal for account administration, item delivery, promo coupons, and audit logs.',
   },
 };
 
@@ -83,20 +93,37 @@ function upsertMetaTag(attribute: 'name' | 'property', key: string, content: str
   tag.setAttribute('content', content);
 }
 
+function upsertLinkTag(rel: string, href: string): void {
+  if (typeof document === 'undefined') return;
+  let link = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', rel);
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
 export function applySeoMeta(meta: SeoMetaPayload): void {
   if (typeof document === 'undefined') return;
+
+  const absoluteImage = toAbsoluteSiteUrl(meta.image ?? DEFAULT_IMAGE);
+  const canonicalUrl =
+    typeof window !== 'undefined'
+      ? `${SITE_ORIGIN}${window.location.pathname === '/' ? '/' : window.location.pathname.replace(/\/+$/, '')}`
+      : `${SITE_ORIGIN}/`;
 
   document.title = meta.title;
   upsertMetaTag('name', 'description', meta.description);
   upsertMetaTag('property', 'og:site_name', SITE_NAME);
   upsertMetaTag('property', 'og:title', meta.title);
   upsertMetaTag('property', 'og:description', meta.description);
-  upsertMetaTag('property', 'og:image', meta.image ?? DEFAULT_IMAGE);
-  if (typeof window !== 'undefined') {
-    upsertMetaTag('property', 'og:url', window.location.href);
-  }
+  upsertMetaTag('property', 'og:image', absoluteImage);
+  upsertMetaTag('property', 'og:url', canonicalUrl);
   upsertMetaTag('name', 'twitter:title', meta.title);
   upsertMetaTag('name', 'twitter:description', meta.description);
+  upsertMetaTag('name', 'twitter:image', absoluteImage);
+  upsertLinkTag('canonical', canonicalUrl);
 }
 
 function safeDecodeUriSegment(segment: string): string {

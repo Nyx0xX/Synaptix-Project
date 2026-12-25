@@ -327,9 +327,9 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
             strictly in-game.
           </li>
           <li>
-            <strong>SynaptixGuard &amp; Fair Play:</strong> Memory injection, packet tampering, fly/wall
-            exploits, and automated farming bots result in instant account termination across{' '}
-            <code>Synaptix-AuthServer</code> and IP firewall blocking.
+            <strong>Anti-Cheat &amp; Fair Play (Protected by Synaptix):</strong> Memory injection,
+            packet tampering, fly/wall exploits, and automated farming bots result in instant
+            account termination and IP firewall blocking.
           </li>
           <li>
             <strong>Fireguard (UILock) Protection:</strong> Always initialize your in-game Bank PIN.

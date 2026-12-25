@@ -509,7 +509,7 @@ export function WebStorePage(): React.ReactElement {
             <>
               <div className="package-heading" style={{ marginTop: 0 }}>
                 <h4>Cosmetic Skins &amp; Visual Glamour</h4>
-                <span>Zero Pay-to-Win · Appearance Only</span>
+                <span>Appearance Only</span>
               </div>
               <div className="package-options premium-options">
                 {products.map((product) => (

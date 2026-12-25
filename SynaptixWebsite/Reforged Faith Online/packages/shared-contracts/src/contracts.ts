@@ -220,9 +220,35 @@ export const StoreProductSchema = z.object({
   raceRestriction: z.nativeEnum(RaceCode).nullable(),
   active: z.boolean(),
   productKind: z.enum(['ITEM', 'PREMIUM', 'CASH_PACK']).optional(),
+  upgradeSlots: z.number().int().min(0).max(7).optional(),
+  talics: z.array(z.nativeEnum(TalicType)).max(7).optional(),
 });
 
 export type StoreProduct = z.infer<typeof StoreProductSchema>;
+
+export const AdminStoreProductCreateSchema = z
+  .object({
+    itemCode: z.string().trim().min(2).max(40),
+    name: z.string().trim().min(3).max(120),
+    description: z.string().trim().min(5).max(500),
+    category: z.nativeEnum(ItemCategory).default(ItemCategory.BOX),
+    priceCashPoints: z.number().int().positive(),
+    stackQuantity: z.number().int().positive().default(1),
+    featured: z.boolean().default(false),
+    upgradeSlots: z.number().int().min(0).max(7).default(0),
+    talics: z.array(z.nativeEnum(TalicType)).max(7).default([]),
+  })
+  .superRefine((data, ctx) => {
+    if (data.talics.length > data.upgradeSlots) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['talics'],
+        message: `Cannot socket ${data.talics.length} talics into ${data.upgradeSlots} upgrade slot(s).`,
+      });
+    }
+  });
+
+export type AdminStoreProductCreateRequest = z.infer<typeof AdminStoreProductCreateSchema>;
 
 export const StoreOrderSchema = z.object({
   id: z.string(),
@@ -455,14 +481,34 @@ export const AdminCurrencyAdjustRequestSchema = z.object({
 
 export type AdminCurrencyAdjustRequest = z.infer<typeof AdminCurrencyAdjustRequestSchema>;
 
-export const AdminItemDistributeRequestSchema = z.object({
-  characterSerial: z.number().int().nonnegative(),
-  itemCode: z.string().trim().min(2).max(32),
-  quantity: z.number().int().min(1).max(999),
-  upgradeSlots: z.number().int().min(0).max(7).default(0),
-  talics: z.array(z.nativeEnum(TalicType)).max(7).default([]),
-  reason: z.string().trim().min(5).max(300),
+export const CharacterLookupItemSchema = z.object({
+  serial: z.number().int().nonnegative(),
+  name: z.string(),
+  race: z.nativeEnum(RaceCode),
+  level: z.number().int().min(1).max(99),
+  classCode: z.string(),
 });
+
+export type CharacterLookupItem = z.infer<typeof CharacterLookupItemSchema>;
+
+export const AdminItemDistributeRequestSchema = z
+  .object({
+    characterSerial: z.number().int().nonnegative(),
+    itemCode: z.string().trim().min(2).max(32),
+    quantity: z.number().int().min(1).max(999),
+    upgradeSlots: z.number().int().min(0).max(7).default(0),
+    talics: z.array(z.nativeEnum(TalicType)).max(7).default([]),
+    reason: z.string().trim().min(5).max(300),
+  })
+  .superRefine((data, ctx) => {
+    if (data.talics.length > data.upgradeSlots) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['talics'],
+        message: `Cannot socket ${data.talics.length} talics into ${data.upgradeSlots} upgrade slot(s).`,
+      });
+    }
+  });
 
 export type AdminItemDistributeRequest = z.infer<typeof AdminItemDistributeRequestSchema>;
 
@@ -531,6 +577,8 @@ export const AdminCouponSchema = z.object({
   rewardPremiumDays: z.number().int().nonnegative(),
   rewardItemCode: z.string().nullable(),
   rewardItemQuantity: z.number().int().nonnegative(),
+  rewardUpgradeSlots: z.number().int().min(0).max(7).optional(),
+  rewardTalics: z.array(z.nativeEnum(TalicType)).max(7).optional(),
   maxRedemptions: z.number().int().positive(),
   redemptionCount: z.number().int().nonnegative(),
   expiresAt: z.string().nullable(),
@@ -540,17 +588,29 @@ export const AdminCouponSchema = z.object({
 
 export type AdminCoupon = z.infer<typeof AdminCouponSchema>;
 
-export const AdminCouponCreateRequestSchema = z.object({
-  code: z.string().trim().min(4).max(32),
-  title: z.string().trim().min(2).max(120),
-  description: z.string().trim().max(500).optional(),
-  rewardCashPoints: z.number().int().min(0).max(100_000).default(0),
-  rewardPremiumDays: z.number().int().min(0).max(365).default(0),
-  rewardItemCode: z.string().trim().nullable().optional().default(null),
-  rewardItemQuantity: z.number().int().min(1).max(999).default(1),
-  maxRedemptions: z.number().int().min(1).max(100_000).default(100),
-  expiresAt: z.string().nullable().optional().default(null),
-});
+export const AdminCouponCreateRequestSchema = z
+  .object({
+    code: z.string().trim().min(4).max(32),
+    title: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(500).optional(),
+    rewardCashPoints: z.number().int().min(0).max(100_000).default(0),
+    rewardPremiumDays: z.number().int().min(0).max(365).default(0),
+    rewardItemCode: z.string().trim().nullable().optional().default(null),
+    rewardItemQuantity: z.number().int().min(1).max(999).default(1),
+    rewardUpgradeSlots: z.number().int().min(0).max(7).default(0),
+    rewardTalics: z.array(z.nativeEnum(TalicType)).max(7).default([]),
+    maxRedemptions: z.number().int().min(1).max(100_000).default(100),
+    expiresAt: z.string().nullable().optional().default(null),
+  })
+  .superRefine((data, ctx) => {
+    if (data.rewardTalics.length > data.rewardUpgradeSlots) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rewardTalics'],
+        message: `Cannot socket ${data.rewardTalics.length} talics into ${data.rewardUpgradeSlots} upgrade slot(s).`,
+      });
+    }
+  });
 
 export type AdminCouponCreateRequest = z.infer<typeof AdminCouponCreateRequestSchema>;
 

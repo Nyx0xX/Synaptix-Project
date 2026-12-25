@@ -8,9 +8,9 @@ import {
   AdminIpBlockCreateRequestSchema,
   AdminItemDistributeRequestSchema,
   AdminModerationRequestSchema,
+  AdminStoreProductCreateSchema,
   AdminWorldAnnounceRequestSchema,
   IPV4_OR_CIDR_REGEX,
-  ItemCategory,
   PopulationDisplayConfigSchema,
   StaffRoleSchema,
   hasPermission,
@@ -22,10 +22,14 @@ import {
   type AuditLogEntry,
   type NewsArticle,
   type SupportTicket,
+  type TalicType,
 } from '@reforged-faith/shared-contracts';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
 import type { IGameWorldGateway } from '../../game-integration/gameWorldGateway.js';
-import type { ItemCodeDecoder } from '../../game-integration/itemCodeDecoder.js';
+import {
+  encodeTalicBitmask,
+  type ItemCodeDecoder,
+} from '../../game-integration/itemCodeDecoder.js';
 import type { SynaptixAuthClient } from '../../game-integration/synaptixAuthClient.js';
 import type { DiscordTicketBridgeClient } from '../../game-integration/discordTicketBridgeClient.js';
 import {
@@ -272,15 +276,36 @@ function mapAdminNewsRow(row: AdminNewsDbRow): NewsArticle {
   };
 }
 
-const CreateStoreProductSchema = z.object({
-  itemCode: z.string().trim().min(2).max(40),
-  name: z.string().trim().min(3).max(120),
-  description: z.string().trim().min(5).max(500),
-  category: z.nativeEnum(ItemCategory).default(ItemCategory.BOX),
-  priceCashPoints: z.number().int().positive(),
-  stackQuantity: z.number().int().positive().default(1),
-  featured: z.boolean().default(false),
-});
+function parseStoredUpgradeSpec(
+  rawUpgradeSlots: number | null | undefined,
+  rawTalicsJson: string | null | undefined,
+): { upgradeSlots: number; talics: TalicType[] } {
+  const slots = Number.isFinite(Number(rawUpgradeSlots))
+    ? Math.max(0, Math.min(7, Math.trunc(Number(rawUpgradeSlots))))
+    : 0;
+  if (slots === 0 || !rawTalicsJson) {
+    return { upgradeSlots: slots, talics: [] };
+  }
+  try {
+    const parsed = JSON.parse(rawTalicsJson);
+    if (!Array.isArray(parsed)) {
+      return { upgradeSlots: slots, talics: [] };
+    }
+    const validTalics: TalicType[] = [];
+    for (const entry of parsed) {
+      const n = Number(entry);
+      if (Number.isInteger(n) && n >= 0 && n <= 13) {
+        validTalics.push(n as TalicType);
+      }
+      if (validTalics.length >= slots) {
+        break;
+      }
+    }
+    return { upgradeSlots: slots, talics: validTalics };
+  } catch {
+    return { upgradeSlots: slots, talics: [] };
+  }
+}
 
 const TicketReplySchema = z.object({
   body: z.string().trim().min(2).max(4000),
@@ -709,6 +734,40 @@ export function createAdministrationRouter(deps: {
     },
   );
 
+  router.get(
+    '/characters/lookup',
+    requirePermission('characters:items:distribute'),
+    async (req, res, next) => {
+      try {
+        const rawQuery =
+          typeof req.query['q'] === 'string'
+            ? req.query['q']
+            : typeof req.query['query'] === 'string'
+              ? req.query['query']
+              : '';
+        const q = rawQuery.trim();
+        if (q.length < 1 || q.length > 32) {
+          next(
+            new AppError(
+              400,
+              'VALIDATION_ERROR',
+              'Character lookup query must be between 1 and 32 characters.',
+            ),
+          );
+          return;
+        }
+        const rawLimit = Number(req.query['limit'] ?? 10);
+        const limit = Number.isFinite(rawLimit)
+          ? Math.max(1, Math.min(10, Math.trunc(rawLimit)))
+          : 10;
+        const characters = await deps.gameGateway.lookupCharacters(q, limit);
+        sendSuccess(res, characters, 200, { total: characters.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   router.post(
     '/characters/items',
     requirePermission('characters:items:distribute'),
@@ -741,6 +800,8 @@ export function createAdministrationRouter(deps: {
         }
 
         const { characterSerial, itemCode, quantity, upgradeSlots, talics, reason } = parsed.data;
+        const upgradeMask = encodeTalicBitmask(upgradeSlots, talics);
+        const upgradeMaskHex = `0x${(upgradeMask >>> 0).toString(16).padStart(8, '0')}`;
         const delivery = await deps.gameGateway.distributeItem({
           characterSerial,
           itemCode,
@@ -783,6 +844,8 @@ export function createAdministrationRouter(deps: {
             quantity,
             upgradeSlots,
             talics,
+            upgradeMask,
+            upgradeMaskHex,
             itemSerial: delivery.itemSerial,
             slotIndex: delivery.slotIndex,
           },
@@ -791,6 +854,10 @@ export function createAdministrationRouter(deps: {
         sendSuccess(res, {
           distributionId: distId,
           auditId,
+          upgradeSlots,
+          talics,
+          upgradeMask,
+          upgradeMaskHex,
           delivery,
         }, 201);
       } catch (err) {
@@ -1177,7 +1244,7 @@ export function createAdministrationRouter(deps: {
         parsed.data.category,
         parsed.data.summary,
         parsed.data.contentMarkdown,
-        auth.username,
+        'Reforged Faith Online Team',
         now,
         parsed.data.featured ? 1 : 0,
         coverImageUrl,
@@ -1214,7 +1281,7 @@ export function createAdministrationRouter(deps: {
       category: parsed.data.category,
       summary: parsed.data.summary,
       contentMarkdown: parsed.data.contentMarkdown,
-      authorName: auth.username,
+      authorName: 'Reforged Faith Online Team',
       publishedAt: now,
       featured: parsed.data.featured,
       coverImageUrl,
@@ -1396,13 +1463,29 @@ export function createAdministrationRouter(deps: {
     );
     const rows = deps.platformDb
       .prepare('SELECT * FROM store_products ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?')
-      .all(limit, offset);
-    sendSuccess(res, rows, 200, { total: rows.length, limit, offset, page });
+      .all(limit, offset) as Array<Record<string, unknown>>;
+    const products = rows.map((row) => {
+      const upgrade = parseStoredUpgradeSpec(
+        row['upgrade_slots'] as number | null | undefined,
+        row['talics_json'] as string | null | undefined,
+      );
+      return {
+        ...row,
+        upgrade_slots: upgrade.upgradeSlots,
+        talics_json:
+          typeof row['talics_json'] === 'string'
+            ? row['talics_json']
+            : JSON.stringify(upgrade.talics),
+        upgradeSlots: upgrade.upgradeSlots,
+        talics: upgrade.talics,
+      };
+    });
+    sendSuccess(res, products, 200, { total: products.length, limit, offset, page });
   });
 
   router.post('/store/products', requirePermission('store:catalog:manage'), (req, res, next) => {
     const auth = req.auth!;
-    const parsed = CreateStoreProductSchema.safeParse(req.body);
+    const parsed = AdminStoreProductCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       next(
         new AppError(
@@ -1416,13 +1499,14 @@ export function createAdministrationRouter(deps: {
 
     const id = `prod_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    const talicsJson = JSON.stringify(parsed.data.talics);
     deps.platformDb
       .prepare(
         `INSERT INTO store_products (
           id, item_code, name, description, category, price_cash_points, stack_quantity,
           sprite_url, featured, race_restriction, active, product_kind, duration_days,
-          cash_grant_amount, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, '/assets/item-sprites/unknown_sprite.png', ?, NULL, 1, 'ITEM', NULL, NULL, ?)`,
+          cash_grant_amount, upgrade_slots, talics_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '/assets/item-sprites/unknown_sprite.png', ?, NULL, 1, 'ITEM', NULL, NULL, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1433,6 +1517,8 @@ export function createAdministrationRouter(deps: {
         parsed.data.priceCashPoints,
         parsed.data.stackQuantity,
         parsed.data.featured ? 1 : 0,
+        parsed.data.upgradeSlots,
+        talicsJson,
         now,
       );
 
@@ -1444,9 +1530,25 @@ export function createAdministrationRouter(deps: {
       targetType: 'STORE',
       targetId: id,
       reason: `Created product '${parsed.data.name}'`,
+      metadata: {
+        itemCode: parsed.data.itemCode,
+        priceCashPoints: parsed.data.priceCashPoints,
+        stackQuantity: parsed.data.stackQuantity,
+        upgradeSlots: parsed.data.upgradeSlots,
+        talics: parsed.data.talics,
+      },
     });
 
-    sendSuccess(res, { id, ...parsed.data }, 201);
+    sendSuccess(
+      res,
+      {
+        id,
+        ...parsed.data,
+        upgrade_slots: parsed.data.upgradeSlots,
+        talics_json: talicsJson,
+      },
+      201,
+    );
   });
 
   router.get('/audit-logs/verify', requirePermission('audit:read'), (_req, res) => {
@@ -1536,8 +1638,8 @@ export function createAdministrationRouter(deps: {
     const rows = deps.platformDb
       .prepare(
         `SELECT id, code, title, reward_cash_points, reward_premium_days,
-                reward_item_code, reward_item_quantity, max_redemptions,
-                redemption_count, expires_at, active, created_at
+                reward_item_code, reward_item_quantity, reward_upgrade_slots, reward_talics_json,
+                max_redemptions, redemption_count, expires_at, active, created_at
          FROM coupons
          ORDER BY created_at DESC, id DESC
          LIMIT ? OFFSET ?`,
@@ -1550,6 +1652,8 @@ export function createAdministrationRouter(deps: {
       reward_premium_days: number;
       reward_item_code: string | null;
       reward_item_quantity: number;
+      reward_upgrade_slots: number | null;
+      reward_talics_json: string | null;
       max_redemptions: number;
       redemption_count: number;
       expires_at: string | null;
@@ -1557,20 +1661,25 @@ export function createAdministrationRouter(deps: {
       created_at: string;
     }>;
 
-    const coupons: AdminCoupon[] = rows.map((r) => ({
-      id: r.id,
-      code: r.code,
-      title: r.title,
-      rewardCashPoints: r.reward_cash_points,
-      rewardPremiumDays: r.reward_premium_days,
-      rewardItemCode: r.reward_item_code,
-      rewardItemQuantity: r.reward_item_quantity,
-      maxRedemptions: r.max_redemptions,
-      redemptionCount: r.redemption_count,
-      expiresAt: r.expires_at,
-      active: r.active === 1,
-      createdAt: r.created_at,
-    }));
+    const coupons: AdminCoupon[] = rows.map((r) => {
+      const upgrade = parseStoredUpgradeSpec(r.reward_upgrade_slots, r.reward_talics_json);
+      return {
+        id: r.id,
+        code: r.code,
+        title: r.title,
+        rewardCashPoints: r.reward_cash_points,
+        rewardPremiumDays: r.reward_premium_days,
+        rewardItemCode: r.reward_item_code,
+        rewardItemQuantity: r.reward_item_quantity,
+        rewardUpgradeSlots: upgrade.upgradeSlots,
+        rewardTalics: upgrade.talics,
+        maxRedemptions: r.max_redemptions,
+        redemptionCount: r.redemption_count,
+        expiresAt: r.expires_at,
+        active: r.active === 1,
+        createdAt: r.created_at,
+      };
+    });
 
     sendSuccess(res, coupons, 200, { total: coupons.length, limit, offset, page });
   });
@@ -1663,14 +1772,18 @@ export function createAdministrationRouter(deps: {
     const id = `cpn_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const description = parsed.data.description?.trim() || parsed.data.title;
+    const rewardUpgradeSlots = rewardItemCode ? parsed.data.rewardUpgradeSlots : 0;
+    const rewardTalics = rewardItemCode ? parsed.data.rewardTalics : [];
+    const rewardTalicsJson = JSON.stringify(rewardTalics);
 
     deps.platformDb
       .prepare(
         `INSERT INTO coupons (
           id, code, title, description, reward_cash_points, reward_item_code,
-          reward_item_quantity, reward_premium_days, max_redemptions, redemption_count,
+          reward_item_quantity, reward_upgrade_slots, reward_talics_json,
+          reward_premium_days, max_redemptions, redemption_count,
           expires_at, active, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)`,
       )
       .run(
         id,
@@ -1680,6 +1793,8 @@ export function createAdministrationRouter(deps: {
         parsed.data.rewardCashPoints,
         rewardItemCode,
         parsed.data.rewardItemQuantity,
+        rewardUpgradeSlots,
+        rewardTalicsJson,
         parsed.data.rewardPremiumDays,
         parsed.data.maxRedemptions,
         expiresIso,
@@ -1700,6 +1815,8 @@ export function createAdministrationRouter(deps: {
         rewardPremiumDays: parsed.data.rewardPremiumDays,
         rewardItemCode,
         rewardItemQuantity: parsed.data.rewardItemQuantity,
+        rewardUpgradeSlots,
+        rewardTalics,
         maxRedemptions: parsed.data.maxRedemptions,
       },
     });
@@ -1712,6 +1829,8 @@ export function createAdministrationRouter(deps: {
       rewardPremiumDays: parsed.data.rewardPremiumDays,
       rewardItemCode,
       rewardItemQuantity: parsed.data.rewardItemQuantity,
+      rewardUpgradeSlots,
+      rewardTalics,
       maxRedemptions: parsed.data.maxRedemptions,
       redemptionCount: 0,
       expiresAt: expiresIso,
@@ -1729,8 +1848,8 @@ export function createAdministrationRouter(deps: {
     const existing = deps.platformDb
       .prepare(
         `SELECT id, code, title, reward_cash_points, reward_premium_days,
-                reward_item_code, reward_item_quantity, max_redemptions,
-                redemption_count, expires_at, active, created_at
+                reward_item_code, reward_item_quantity, reward_upgrade_slots, reward_talics_json,
+                max_redemptions, redemption_count, expires_at, active, created_at
          FROM coupons WHERE id = ?`,
       )
       .get(couponId) as
@@ -1742,6 +1861,8 @@ export function createAdministrationRouter(deps: {
           reward_premium_days: number;
           reward_item_code: string | null;
           reward_item_quantity: number;
+          reward_upgrade_slots: number | null;
+          reward_talics_json: string | null;
           max_redemptions: number;
           redemption_count: number;
           expires_at: string | null;
@@ -1776,6 +1897,10 @@ export function createAdministrationRouter(deps: {
       metadata: { code: existing.code, active: explicitActive },
     });
 
+    const upgrade = parseStoredUpgradeSpec(
+      existing.reward_upgrade_slots,
+      existing.reward_talics_json,
+    );
     const updated: AdminCoupon = {
       id: existing.id,
       code: existing.code,
@@ -1784,6 +1909,8 @@ export function createAdministrationRouter(deps: {
       rewardPremiumDays: existing.reward_premium_days,
       rewardItemCode: existing.reward_item_code,
       rewardItemQuantity: existing.reward_item_quantity,
+      rewardUpgradeSlots: upgrade.upgradeSlots,
+      rewardTalics: upgrade.talics,
       maxRedemptions: existing.max_redemptions,
       redemptionCount: existing.redemption_count,
       expiresAt: existing.expires_at,

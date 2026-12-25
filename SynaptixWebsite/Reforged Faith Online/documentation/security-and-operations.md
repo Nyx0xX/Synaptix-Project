@@ -11,9 +11,11 @@
    - `NODE_ENV=production` refuses startup if `JWT_SECRET` uses the development default or is shorter than 32 characters.
    - In any `NODE_ENV`, `RF_ALLOW_LIVE_WRITES=true` refuses startup if `JWT_SECRET` uses the development default or is shorter than 32 characters.
 3. **CSRF, Security Headers & Rate Limiting**:
-   - Strict CORS origin allowlist (`CORS_ORIGIN`) plus CSRF protection (`X-RFO-Request: 1` and Origin check on cookie-authenticated mutations).
-   - Helmet security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, Content Security Policy).
-   - Rate limiting tiers: auth, commerce, admin, public, armory, tickets (per account) and SSE concurrency, plus login/password-verification cooldowns keyed on username and client IP. Passwords are hashed with PBKDF2-SHA512 (100,000 iterations).
+   - Strict CORS origin allowlist (`CORS_ORIGIN`, e.g. `https://reforgedfaith.id` in production) plus Origin/Referer check and session-bound HMAC `X-CSRF-Token` validation on cookie-authenticated mutations.
+   - Production cookies (`NODE_ENV=production` with default `COOKIE_NAME=rfo_session`) auto-upgrade to `__Host-rfo_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`).
+   - Helmet security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, Content Security Policy with loopback `connectSrc` stripped in production) plus HTTP/SSE IP firewall (`firewall_ip_blocks`).
+   - Rate limiting tiers: auth, commerce, admin, public, armory, tickets (per account) and SSE concurrency, plus login/password-verification cooldowns keyed on username and client IP. Passwords are hashed with async bounded `PBKDF2-HMAC-SHA512` (210,000 iterations).
+   - See [deployment-dns-checklist.md](./deployment-dns-checklist.md) for `reforgedfaith.id` Cloudflare DNS, TLS Full (Strict), `www` -> apex redirect, and reverse-proxy configuration.
 4. **Idempotency Keys (`Idempotency-Key`) & Typed Confirmation**:
    - Store purchase, coupon redemption, coupon creation, currency adjustment, account moderation and item distribution require `Idempotency-Key`. The key is reserved before execution (`409 IDEMPOTENCY_IN_PROGRESS` for a concurrent duplicate); only `2xx` responses are stored and replayed, anything else releases the key; keys are pruned after 7 days.
    - Store orders: Cash Point debit is atomic; lifecycle `PENDING` -> `DELIVERED` | `FAILED` | `REFUND_FAILED`; `CASH_PACK` products return `501 PAYMENT_GATEWAY_REQUIRED` until a verified payment gateway exists.
@@ -59,7 +61,7 @@ Passwords are never committed. They are supplied locally through `SEED_DEV_STAFF
 - Changing the account password requires the current password (verified against Synaptix AuthServer in live mode) and revokes all other sessions. Failed attempts share the login cooldown, keyed on username and client IP.
 - Staff roles from Synaptix SSO: only accounts flagged `is_staff` receive a role, `STAFF_SSO_DEFAULT_ROLE` (default `customer_support`), or `administrator` if listed in `STAFF_BOOTSTRAP_ADMIN_USERNAMES`. SSO-assigned roles are removed when the flag is cleared; roles assigned by an administrator are kept.
 - Role changes and moderation are rank-checked (administrator > developer > game_master > customer_support = content_manager): no self changes, nothing against equal or higher rank.
-- Unhandled errors return `INTERNAL_ERROR` / `Internal server error.`; details are logged server-side with the request id. Set `TRUST_PROXY` only behind a trusted reverse proxy (typically `1`).
+- Unhandled errors return `INTERNAL_ERROR` / `Internal server error.`; details are logged server-side with the request id. Keep `TRUST_PROXY=false` in local loopback dev; behind a reverse proxy set an explicit hop count (`1` for Nginx/Caddy, `2` for Cloudflare -> Nginx/Caddy) or trusted proxy CIDR list (`TRUST_PROXY=true` is rejected in production).
 - `npm run backup:db --workspace=@reforged-faith/platform-api` writes a `VACUUM INTO` snapshot of the platform database to `../backups`.
 - Live password change requires the player to be logged out of the game. Password recovery tokens are generated but no mail delivery is implemented, so recovery is not functional in production until a mailer is added.
 - Seeding: demo data is only created when NODE_ENV !== 'production' and SEED_DEV_DATA=true; the local-staff login fallback follows the same rule. Sandbox mode works with an empty database.

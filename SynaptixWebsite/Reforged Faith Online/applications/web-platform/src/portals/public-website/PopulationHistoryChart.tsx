@@ -339,11 +339,11 @@ export const PopulationHistoryChart = React.memo(function PopulationHistoryChart
 
       {loading && samples.length === 0 ? (
         <p style={{ color: 'var(--frost-400)', fontSize: '13px', margin: '18px 0' }}>
-          Synchronizing 5-minute population history from Synaptix-AuthServer...
+          Synchronizing 5-minute realm population history...
         </p>
       ) : samples.length === 0 ? (
         <p style={{ color: 'var(--frost-400)', fontSize: '13px', margin: '18px 0' }}>
-          Awaiting initial population snapshot from Synaptix-AuthServer.
+          Awaiting initial realm population snapshot.
         </p>
       ) : (
         <>

@@ -325,14 +325,15 @@ export function createProceduralIBL(
   return target;
 }
 
-/** Translucent crystal & ice-wing materials authored with glTF alphaMode: "BLEND". */
-const TRANSLUCENT_BLEND_PATTERN = /(AZ_Wings_IceCrystal|AZ_Wings_Core_Metal|AZ_Staff_Crown_Crystal)/i;
+/** Translucent crystal & wing materials authored with glTF alphaMode: "BLEND" (Absolute Zero & Infernal Dragonborn). */
+const TRANSLUCENT_BLEND_PATTERN =
+  /(AZ_Wings_IceCrystal|AZ_Wings_Core_Metal|AZ_Staff_Crown_Crystal|ID_Wings_FlameCrystal|ID_Wings_Core_Metal|ID_Staff_Crown_Crystal)/i;
 /** Skin surfaces that must never receive fallback self-illumination. */
 const SKIN_SURFACE_PATTERN = /skin/i;
-/** Absolut Zero weapon/staff surfaces calibrated for crisp Frost Relic bloom. */
-const AZ_STAFF_SURFACE_PATTERN = /AZ_Staff_/i;
-/** Absolut Zero ice wing surfaces calibrated for delicate glacial emissive glow. */
-const AZ_WING_SURFACE_PATTERN = /AZ_Wings?_/i;
+/** Flagship hero weapon/staff surfaces calibrated for crisp AgX Relic bloom. */
+const HERO_STAFF_SURFACE_PATTERN = /(AZ|ID)_Staff_/i;
+/** Flagship hero wing surfaces calibrated for glacial/infernal emissive glow. */
+const HERO_WING_SURFACE_PATTERN = /(AZ|ID)_Wings?_/i;
 
 export function conditionMaterial(
   mat: THREE.Material | null | undefined,
@@ -428,24 +429,24 @@ export function conditionMaterial(
       if (mat.color) mat.color.multiplyScalar(opts.tint);
 
       const isSkinSurface = SKIN_SURFACE_PATTERN.test(matName) || SKIN_SURFACE_PATTERN.test(meshName);
-      if (mat.emissiveMap) {
-        // Preserve authored dedicated emissiveMap & emissiveFactor (e.g. Absolut Zero frost runes, staff & ice wings)
+      if (isSkinSurface) {
+        // Skin materials (AZ_Upper_Skin, AZ_Lower_Skin, ID_Upper_Skin, ID_Lower_Skin) must remain strictly non-emissive
+        mat.emissiveIntensity = 0;
+      } else if (mat.emissiveMap) {
+        // Preserve authored dedicated emissiveMap & emissiveFactor (frost runes, molten veins, crystal cores & flame plumes)
         mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
         mat.emissiveMap.anisotropy = clampedAniso;
         mat.emissiveMap.needsUpdate = true;
         if (!mat.emissive || (mat.emissive.r === 0 && mat.emissive.g === 0 && mat.emissive.b === 0)) {
           mat.emissive = new THREE.Color(0xffffff);
         }
-        if (AZ_STAFF_SURFACE_PATTERN.test(combinedName)) {
-          mat.emissiveIntensity = 1.35;
-        } else if (AZ_WING_SURFACE_PATTERN.test(combinedName)) {
-          mat.emissiveIntensity = 1.15;
+        if (HERO_STAFF_SURFACE_PATTERN.test(combinedName)) {
+          mat.emissiveIntensity = 1.38;
+        } else if (HERO_WING_SURFACE_PATTERN.test(combinedName)) {
+          mat.emissiveIntensity = 1.24;
         } else {
-          mat.emissiveIntensity = 1.15;
+          mat.emissiveIntensity = 1.22;
         }
-      } else if (isSkinSurface) {
-        // Skin materials without dedicated emissiveMap must never self-illuminate
-        mat.emissiveIntensity = 0;
       } else if (opts.selfLit && mat.map) {
         mat.emissiveMap = mat.map;
         mat.emissive = new THREE.Color(0xffffff);

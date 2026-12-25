@@ -100,9 +100,17 @@ function buildSpriteCropStyle(
   };
 }
 
-function CatalogSpriteThumb({ item }: { item: CatalogSearchItem }): React.ReactElement {
-  const tilePx = 36;
+export function CatalogSpriteThumb({
+  item,
+  tilePx = 36,
+  borderColor,
+}: {
+  item: CatalogSearchItem;
+  tilePx?: number;
+  borderColor?: string;
+}): React.ReactElement {
   const spriteStyle = buildSpriteCropStyle(item.spriteIcon, tilePx);
+  const resolvedBorder = borderColor ?? 'rgba(216, 176, 101, 0.32)';
 
   return (
     <span
@@ -112,7 +120,8 @@ function CatalogSpriteThumb({ item }: { item: CatalogSearchItem }): React.ReactE
         height: `${tilePx}px`,
         flex: `0 0 ${tilePx}px`,
         overflow: 'hidden',
-        border: '1px solid rgba(216, 176, 101, 0.32)',
+        border: `1px solid ${resolvedBorder}`,
+        boxShadow: borderColor ? `0 0 10px ${borderColor}33` : undefined,
         background: 'rgba(4, 8, 15, 0.92)',
         display: 'grid',
         placeItems: 'center',
@@ -126,7 +135,7 @@ function CatalogSpriteThumb({ item }: { item: CatalogSearchItem }): React.ReactE
           style={{
             fontSize: '10px',
             letterSpacing: '0.08em',
-            color: 'var(--cora-gold)',
+            color: borderColor ?? 'var(--cora-gold)',
             textTransform: 'uppercase',
           }}
         >
@@ -143,6 +152,7 @@ export interface CatalogItemAutocompleteProps {
   searchLabel: string;
   value: string;
   onChange: (nextCode: string, selectedItem?: CatalogSearchItem) => void;
+  onSelectItem?: (item: CatalogSearchItem) => void;
   onCatalogCountChange?: (totalCatalogCount: number) => void;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -155,6 +165,7 @@ export function CatalogItemAutocomplete({
   searchLabel,
   value,
   onChange,
+  onSelectItem,
   onCatalogCountChange,
   placeholder = 'e.g. iwstf65',
   searchPlaceholder,
@@ -162,6 +173,11 @@ export function CatalogItemAutocomplete({
 }: CatalogItemAutocompleteProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef(0);
+  const lastNotifiedCodeRef = useRef<string | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onSelectItemRef = useRef(onSelectItem);
+  onSelectItemRef.current = onSelectItem;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -232,6 +248,18 @@ export function CatalogItemAutocomplete({
         setResults(nextItems);
         setHighlightedIndex(nextItems.length > 0 ? 0 : -1);
         setOpen(true);
+
+        const currentCode = valueRef.current.trim().toLowerCase();
+        if (currentCode.length >= 2) {
+          const exactMatch = nextItems.find(
+            (candidate) => candidate.code.toLowerCase() === currentCode
+          );
+          if (exactMatch && lastNotifiedCodeRef.current?.toLowerCase() !== exactMatch.code.toLowerCase()) {
+            lastNotifiedCodeRef.current = exactMatch.code;
+            setSelectedItem(exactMatch);
+            onSelectItemRef.current?.(exactMatch);
+          }
+        }
       } catch {
         if (requestSeqRef.current !== seq || controller.signal.aborted) return;
         setResults([]);
@@ -250,7 +278,9 @@ export function CatalogItemAutocomplete({
   }, [activeQuery, onCatalogCountChange]);
 
   const selectCatalogItem = (item: CatalogSearchItem): void => {
+    lastNotifiedCodeRef.current = item.code;
     onChange(item.code, item);
+    onSelectItem?.(item);
     setSelectedItem(item);
     setSearchTerm('');
     setActiveQuery('');
@@ -370,6 +400,7 @@ export function CatalogItemAutocomplete({
             <button
               type="button"
               onClick={() => {
+                lastNotifiedCodeRef.current = null;
                 setSelectedItem(null);
                 onChange('');
               }}
@@ -403,6 +434,9 @@ export function CatalogItemAutocomplete({
           onChange(next);
           if (selectedItem && selectedItem.code !== next) {
             setSelectedItem(null);
+          }
+          if (lastNotifiedCodeRef.current && lastNotifiedCodeRef.current.toLowerCase() !== next.trim().toLowerCase()) {
+            lastNotifiedCodeRef.current = null;
           }
           setActiveQuery(next);
         }}

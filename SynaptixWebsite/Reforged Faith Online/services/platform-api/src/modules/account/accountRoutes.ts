@@ -12,6 +12,7 @@ import {
   type ResetGamePinResult,
   type StoreOrder,
   type SupportTicket,
+  type TalicType,
   type WebSessionInfo,
 } from '@reforged-faith/shared-contracts';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
@@ -60,6 +61,37 @@ function isUniqueActiveStoreOrderError(err: unknown): boolean {
 
 function truncateFailureReason(value: string, maxLen = 240): string {
   return value.length <= maxLen ? value : `${value.slice(0, maxLen - 3)}...`;
+}
+
+function parseStoredUpgradeSpec(
+  rawUpgradeSlots: number | null | undefined,
+  rawTalicsJson: string | null | undefined,
+): { upgradeSlots: number; talics: TalicType[] } {
+  const slots = Number.isFinite(Number(rawUpgradeSlots))
+    ? Math.max(0, Math.min(7, Math.trunc(Number(rawUpgradeSlots))))
+    : 0;
+  if (slots === 0 || !rawTalicsJson) {
+    return { upgradeSlots: slots, talics: [] };
+  }
+  try {
+    const parsed = JSON.parse(rawTalicsJson);
+    if (!Array.isArray(parsed)) {
+      return { upgradeSlots: slots, talics: [] };
+    }
+    const validTalics: TalicType[] = [];
+    for (const entry of parsed) {
+      const n = Number(entry);
+      if (Number.isInteger(n) && n >= 0 && n <= 13) {
+        validTalics.push(n as TalicType);
+      }
+      if (validTalics.length >= slots) {
+        break;
+      }
+    }
+    return { upgradeSlots: slots, talics: validTalics };
+  } catch {
+    return { upgradeSlots: slots, talics: [] };
+  }
 }
 
 function runImmediateTransaction<T>(db: DatabaseSync, work: () => T): T {
@@ -609,7 +641,7 @@ export function createAccountRouter(deps: {
         accountSerial: user.account_serial,
         resetAt: now,
         message:
-          'Fireguard PIN (UILock) has been cleared on Synaptix-AuthServer. Initialize a new PIN upon your next in-game bank access.',
+          'Fireguard PIN (UILock) has been cleared. Initialize a new PIN upon your next in-game bank access.',
       };
 
       sendSuccess(res, result);
@@ -815,7 +847,7 @@ export function createAccountRouter(deps: {
       const product = deps.platformDb
         .prepare(
           `SELECT id, item_code, name, price_cash_points, stack_quantity, race_restriction,
-                  product_kind, duration_days, cash_grant_amount, active
+                  product_kind, duration_days, cash_grant_amount, upgrade_slots, talics_json, active
            FROM store_products WHERE id = ?`,
         )
         .get(parsed.data.productId) as
@@ -829,6 +861,8 @@ export function createAccountRouter(deps: {
             product_kind: string;
             duration_days: number | null;
             cash_grant_amount: number | null;
+            upgrade_slots: number | null;
+            talics_json: string | null;
             active: number;
           }
         | undefined;
@@ -1033,12 +1067,13 @@ export function createAccountRouter(deps: {
               .prepare('UPDATE platform_users SET premium_active_until = ? WHERE id = ?')
               .run(nextExpiry, auth.accountId);
           } else {
+            const upgradeSpec = parseStoredUpgradeSpec(product.upgrade_slots, product.talics_json);
             await deps.gameGateway.distributeItem({
               characterSerial: targetCharacter!.serial,
               itemCode: product.item_code,
               quantity: product.stack_quantity * quantity,
-              upgradeSlots: 0,
-              talics: [],
+              upgradeSlots: upgradeSpec.upgradeSlots,
+              talics: upgradeSpec.talics,
             });
           }
         } catch (err) {
@@ -1256,7 +1291,8 @@ export function createAccountRouter(deps: {
       const coupon = deps.platformDb
         .prepare(
           `SELECT id, code, title, reward_cash_points, reward_item_code,
-                  reward_item_quantity, reward_premium_days, max_redemptions,
+                  reward_item_quantity, reward_upgrade_slots, reward_talics_json,
+                  reward_premium_days, max_redemptions,
                   redemption_count, expires_at, active
            FROM coupons WHERE code = ?`,
         )
@@ -1268,6 +1304,8 @@ export function createAccountRouter(deps: {
             reward_cash_points: number;
             reward_item_code: string | null;
             reward_item_quantity: number;
+            reward_upgrade_slots: number | null;
+            reward_talics_json: string | null;
             reward_premium_days: number;
             max_redemptions: number;
             redemption_count: number;
@@ -1373,14 +1411,18 @@ export function createAccountRouter(deps: {
         let cashGranted = false;
         let walletCredited = false;
         let irreversibleGranted = false;
+        const couponUpgradeSpec = parseStoredUpgradeSpec(
+          coupon.reward_upgrade_slots,
+          coupon.reward_talics_json,
+        );
         try {
           if (coupon.reward_item_code) {
             await deps.gameGateway.distributeItem({
               characterSerial: character.serial,
               itemCode: coupon.reward_item_code,
               quantity: coupon.reward_item_quantity,
-              upgradeSlots: 0,
-              talics: [],
+              upgradeSlots: couponUpgradeSpec.upgradeSlots,
+              talics: couponUpgradeSpec.talics,
             });
             irreversibleGranted = true;
           }
@@ -1507,6 +1549,8 @@ export function createAccountRouter(deps: {
             premiumDays: coupon.reward_premium_days,
             itemCode: coupon.reward_item_code,
             itemQuantity: coupon.reward_item_code ? coupon.reward_item_quantity : 0,
+            upgradeSlots: coupon.reward_item_code ? couponUpgradeSpec.upgradeSlots : 0,
+            talics: coupon.reward_item_code ? couponUpgradeSpec.talics : [],
           },
           redeemedAt: now,
         });

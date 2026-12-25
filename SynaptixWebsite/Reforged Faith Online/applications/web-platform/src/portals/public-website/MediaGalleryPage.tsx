@@ -86,7 +86,7 @@ const FEATURED_VIDEOS: readonly VideoEntry[] = [
     url: 'https://www.youtube.com/@SynaptixLab.0xX',
   },
   {
-    title: '64-Bit Synaptix Engine & High-FPS Battlefield Showcase',
+    title: '64-Bit High-FPS Battlefield Showcase',
     subtitle: 'Native Direct3D 11 64-bit client rebuild running mass PvP smoothly.',
     duration: '03:05',
     thumbnail: '/assets/media/ether-stratosphere.png',

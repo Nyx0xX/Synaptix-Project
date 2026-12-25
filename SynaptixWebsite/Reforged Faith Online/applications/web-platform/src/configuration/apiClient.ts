@@ -1,6 +1,7 @@
 import type { ApiErrorDetail, ApiResponse } from '@reforged-faith/shared-contracts';
 
-const API_BASE_URL = '/api/v1';
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '/api/v1';
 const LEGACY_TOKEN_STORAGE_KEY = 'rfo-auth-token';
 const STATE_MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 

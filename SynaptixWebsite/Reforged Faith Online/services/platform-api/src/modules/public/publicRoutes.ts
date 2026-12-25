@@ -6,6 +6,7 @@ import type {
   PopulationHistoryPoint,
   PublicServerStatus,
   StoreProduct,
+  TalicType,
   WorldZoneAtlasEntry,
 } from '@reforged-faith/shared-contracts';
 import type { PlatformEnvironment } from '../../configuration/environment.js';
@@ -86,7 +87,13 @@ function mapNewsDispatchRow(row: NewsDispatchDbRow): NewsArticle {
     category: normalizeNewsCategory(row.category),
     summary: row.summary,
     contentMarkdown: row.content_markdown,
-    authorName: row.author_name,
+    authorName:
+      !row.author_name ||
+      row.author_name.startsWith('!') ||
+      row.author_name.includes('_') ||
+      /^(dev|admin|gm|cm|mod|staff|support|synaptix)\b/i.test(row.author_name.trim())
+        ? 'Reforged Faith Online Team'
+        : row.author_name,
     publishedAt: row.published_at,
     featured: row.featured === 1,
     ...(row.cover_image_url ? { coverImageUrl: row.cover_image_url } : {}),
@@ -119,6 +126,37 @@ function computeNextChipWarIso(): string {
 
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
+}
+
+function parseStoredUpgradeSpec(
+  rawUpgradeSlots: number | null | undefined,
+  rawTalicsJson: string | null | undefined,
+): { upgradeSlots: number; talics: TalicType[] } {
+  const slots = Number.isFinite(Number(rawUpgradeSlots))
+    ? Math.max(0, Math.min(7, Math.trunc(Number(rawUpgradeSlots))))
+    : 0;
+  if (slots === 0 || !rawTalicsJson) {
+    return { upgradeSlots: slots, talics: [] };
+  }
+  try {
+    const parsed = JSON.parse(rawTalicsJson);
+    if (!Array.isArray(parsed)) {
+      return { upgradeSlots: slots, talics: [] };
+    }
+    const validTalics: TalicType[] = [];
+    for (const entry of parsed) {
+      const n = Number(entry);
+      if (Number.isInteger(n) && n >= 0 && n <= 13) {
+        validTalics.push(n as TalicType);
+      }
+      if (validTalics.length >= slots) {
+        break;
+      }
+    }
+    return { upgradeSlots: slots, talics: validTalics };
+  } catch {
+    return { upgradeSlots: slots, talics: [] };
+  }
 }
 
 export type PublicRouter = Router & {
@@ -999,7 +1037,8 @@ export function createPublicRouter(deps: {
         ? deps.platformDb
             .prepare(
               `SELECT id, item_code, name, description, category, price_cash_points,
-                      stack_quantity, sprite_url, featured, race_restriction, active, product_kind
+                      stack_quantity, sprite_url, featured, race_restriction, active, product_kind,
+                      upgrade_slots, talics_json
                FROM store_products
                WHERE active = 1 AND product_kind = ?
                ORDER BY featured DESC, price_cash_points ASC`,
@@ -1008,7 +1047,8 @@ export function createPublicRouter(deps: {
         : deps.platformDb
             .prepare(
               `SELECT id, item_code, name, description, category, price_cash_points,
-                      stack_quantity, sprite_url, featured, race_restriction, active, product_kind
+                      stack_quantity, sprite_url, featured, race_restriction, active, product_kind,
+                      upgrade_slots, talics_json
                FROM store_products
                WHERE active = 1
                ORDER BY featured DESC, price_cash_points ASC`,
@@ -1027,24 +1067,31 @@ export function createPublicRouter(deps: {
       race_restriction: number | null;
       active: number;
       product_kind: StoreProduct['productKind'];
+      upgrade_slots: number | null;
+      talics_json: string | null;
     }>;
 
-    const products: StoreProduct[] = rows.map((r) => ({
-      id: r.id,
-      itemCode: r.item_code,
-      name: r.name,
-      description: r.description,
-      category: r.category,
-      priceCashPoints: r.price_cash_points,
-      stackQuantity: r.stack_quantity,
-      ...(r.sprite_url && !r.sprite_url.includes('unknown_sprite')
-        ? { spriteUrl: r.sprite_url }
-        : {}),
-      featured: r.featured === 1,
-      raceRestriction: r.race_restriction,
-      active: r.active === 1,
-      productKind: r.product_kind,
-    }));
+    const products: StoreProduct[] = rows.map((r) => {
+      const upgrade = parseStoredUpgradeSpec(r.upgrade_slots, r.talics_json);
+      return {
+        id: r.id,
+        itemCode: r.item_code,
+        name: r.name,
+        description: r.description,
+        category: r.category,
+        priceCashPoints: r.price_cash_points,
+        stackQuantity: r.stack_quantity,
+        ...(r.sprite_url && !r.sprite_url.includes('unknown_sprite')
+          ? { spriteUrl: r.sprite_url }
+          : {}),
+        featured: r.featured === 1,
+        raceRestriction: r.race_restriction,
+        active: r.active === 1,
+        productKind: r.product_kind,
+        upgradeSlots: upgrade.upgradeSlots,
+        talics: upgrade.talics,
+      };
+    });
 
     sendSuccess(res, products, 200, { total: products.length });
   });

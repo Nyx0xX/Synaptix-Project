@@ -20,20 +20,39 @@ import {
   type AnimusDefinition,
   type AnimusKey,
   type GradeAniManifest,
+  type StageThemeId,
 } from '../etherTypes';
 import { buildGradeAniExtras, type GradeAniExtrasHandle } from '../vfx/sanctuaryVfx';
 
-export const HERO_ASSET_VERSION = 'absolut-zero-v2';
+export const HERO_ASSET_VERSION = 'hero-dual-v3';
 
-const HERO_ASSET_URLS = {
-  cora: `/models/absolut-zero/cora_character_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
-  wings: `/models/absolut-zero/cora_wings_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
-  staff: `/models/absolut-zero/cora_weapon_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
+export interface HeroSetAssetUrls {
+  readonly cora: string;
+  readonly staff: string;
+  readonly wings: string;
+}
+
+export const HERO_SET_URLS: Record<StageThemeId, HeroSetAssetUrls> = {
+  'ether-of-heaven': {
+    cora: `/models/absolut-zero/cora_character_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
+    staff: `/models/absolut-zero/cora_weapon_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
+    wings: `/models/absolut-zero/cora_wings_absolut_zero.glb?v=${HERO_ASSET_VERSION}`,
+  },
+  'cauldron-of-ash': {
+    cora: `/models/infernal-dragonborn/cora_character_infernal_dragonborn.glb?v=${HERO_ASSET_VERSION}`,
+    staff: `/models/infernal-dragonborn/cora_weapon_infernal_dragonborn.glb?v=${HERO_ASSET_VERSION}`,
+    wings: `/models/infernal-dragonborn/cora_wings_infernal_dragonborn.glb?v=${HERO_ASSET_VERSION}`,
+  },
+};
+
+const HERO_THEME_KEYS: readonly StageThemeId[] = ['ether-of-heaven', 'cauldron-of-ash'];
+
+const ANIMUS_ASSET_URLS: Record<AnimusKey, string> = {
   isis: `/models/isis_75.glb?v=${HERO_ASSET_VERSION}`,
   paimon: `/models/paimon_75.glb?v=${HERO_ASSET_VERSION}`,
   hecate: `/models/hecate_75.glb?v=${HERO_ASSET_VERSION}`,
   inanna: `/models/inanna_75.glb?v=${HERO_ASSET_VERSION}`,
-} as const;
+};
 
 const LAZY_ANIMUS_KEYS: readonly AnimusKey[] = ['paimon', 'hecate', 'inanna'];
 
@@ -142,6 +161,7 @@ export interface LoadHeroAndAnimusOptions {
   textureLoader: THREE.TextureLoader;
   maxAniso: number;
   runeTexture: THREE.Texture;
+  initialTheme?: StageThemeId;
   heroSpawn?: THREE.Vector3;
   heroYaw?: number;
   animusSpawn?: THREE.Vector3;
@@ -175,6 +195,7 @@ export interface HeroAndAnimusHandle {
   preloadRemainingAnimus(): void;
   setCursorLook(nx: number, ny: number): void;
   setCoraLocomotion(input: CoraLocomotionInput): void;
+  setHeroTheme(themeId: StageThemeId): Promise<void>;
   playCoraCast(): void;
   playCoraNovaCast(): void;
   summonAnimus(
@@ -535,8 +556,9 @@ function setupFrostRelicFX(
 }
 
 /**
- * Boots Cora Grazier (Absolut Zero armor + Ice Crystal Wings + Frost Relic Staff) and Isis immediately,
- * while progressively lazy-loading Paimon, Hecate, and Inanna on demand or post-entrance.
+ * Boots the active theme's flagship Cora Female hero set (Absolute Zero [Mythic] for Ether of Heaven
+ * or Infernal Dragonborn [Rare M] for Cauldron of Ash) and Isis immediately, while lazy-loading
+ * the alternate hero set on theme toggle and Paimon/Hecate/Inanna on demand or post-entrance.
  */
 export async function loadHeroAndAnimus(
   options: LoadHeroAndAnimusOptions,
@@ -547,6 +569,7 @@ export async function loadHeroAndAnimus(
     textureLoader,
     maxAniso,
     runeTexture,
+    initialTheme = 'ether-of-heaven',
     heroSpawn = DEFAULT_HERO_SPAWN,
     heroYaw = DEFAULT_HERO_YAW,
     animusSpawn = DEFAULT_ANIMUS_SPAWN,
@@ -609,46 +632,37 @@ export async function loadHeroAndAnimus(
     await Promise.all(tasks);
   };
 
-  // 2. Parallel boot download: Cora + Wings + Belcor Staff + Isis + Isis Grade Ani textures
+  // 2. Parallel boot download: ONLY the initial active theme's hero set (3 GLBs) + Isis + Isis Grade Ani textures
+  const initialUrls = HERO_SET_URLS[initialTheme];
+  const initialSetLabel =
+    initialTheme === 'cauldron-of-ash'
+      ? 'Infernal Dragonborn armor & Relic'
+      : 'Absolute Zero armor & Frost Relic';
   onProgress?.(0.15, 'Summoning Cora Grazier & Isis');
   const [gCora, gWings, gStaff, gIsis] = await Promise.all([
-    gltfLoader.loadAsync(HERO_ASSET_URLS.cora),
-    gltfLoader.loadAsync(HERO_ASSET_URLS.wings),
-    gltfLoader.loadAsync(HERO_ASSET_URLS.staff),
-    gltfLoader.loadAsync(HERO_ASSET_URLS.isis),
+    gltfLoader.loadAsync(initialUrls.cora),
+    gltfLoader.loadAsync(initialUrls.wings),
+    gltfLoader.loadAsync(initialUrls.staff),
+    gltfLoader.loadAsync(ANIMUS_ASSET_URLS.isis),
     ensureAnimusTextures('isis'),
   ]);
 
-  onProgress?.(0.75, 'Fitting Absolut Zero armor & Frost Relic');
+  onProgress?.(0.75, `Fitting ${initialSetLabel}`);
 
-  // Shared theme Fresnel rim uniforms
-  const coraRimColor = { value: _v1CoraRim.clone() };
-  const coraRimStrength = { value: 0.42 };
-  const spiritRimColor = { value: _v1SpiritRim.clone() };
-  const spiritRimStrength = { value: 0.48 };
+  // Shared theme Fresnel rim uniforms (synced live across whichever hero set is active)
+  const coraRimColor = {
+    value: (initialTheme === 'cauldron-of-ash' ? _v2CoraRim : _v1CoraRim).clone(),
+  };
+  const coraRimStrength = { value: initialTheme === 'cauldron-of-ash' ? 0.48 : 0.36 };
+  const spiritRimColor = {
+    value: (initialTheme === 'cauldron-of-ash' ? _v2SpiritRim : _v1SpiritRim).clone(),
+  };
+  const spiritRimStrength = { value: initialTheme === 'cauldron-of-ash' ? 0.52 : 0.42 };
 
-  // 3. Assemble Cora Grazier
-  const cora = gCora.scene;
-  conditionModel(cora, SURFACE_PRESETS.armour, {
-    cast: true,
-    receive: true,
-    cull: false,
-    maxAnisotropy: maxAniso,
-  });
   // Derive Animus meters-per-RF-unit from canonical RF raw height so Animus scaling is invariant to Cora's GLB units
   const animusUnit = CORA_TARGET_HEIGHT / RF_CORA_RAW_HEIGHT;
-  fitToHeight(cora, CORA_TARGET_HEIGHT);
-  standOnOrigin(cora);
-  applyThemeRimFresnel(cora, coraRimColor, coraRimStrength);
-  cora.traverse((obj) => {
-    const m = obj as THREE.Mesh;
-    if (!m.isMesh) return;
-    const mats = Array.isArray(m.material) ? m.material : [m.material];
-    if (mats.some((mat) => mat && (mat.blending === THREE.AdditiveBlending || mat.transparent))) {
-      m.castShadow = false;
-    }
-  });
 
+  // 3. Hero root container & locomotion pivot (shared across dual flagship hero sets)
   const heroBaseY = heroSpawn.y;
   const coraGroup = new THREE.Group();
   coraGroup.name = 'CoraHeroGroup';
@@ -658,7 +672,6 @@ export async function loadHeroAndAnimus(
   // Inner locomotion pivot so hoverLift, forward pitch, and turn bank stay clean above grounded shadow/seal
   const coraBodyPivot = new THREE.Group();
   coraBodyPivot.name = 'CoraBodyPivot';
-  coraBodyPivot.add(cora);
   coraGroup.add(coraBodyPivot);
 
   const coraShadow = createSoftContactShadow(0.76, 0.78);
@@ -686,12 +699,17 @@ export async function loadHeroAndAnimus(
   coraGroup.add(coraSeal);
   rootGroup.add(coraGroup);
 
+  // Shared two-handed staff holder (houses active set's staff mesh + crown aura + relic FX)
+  const rHandGripOffset = 0.48;
+  const staffHolder = new THREE.Group();
+  staffHolder.name = 'HeroRelicStaffHolder';
+  coraBodyPivot.add(staffHolder);
+
   // Cora 10-clip locomotion & cast state machine (StaffStand, PeaceStand, SummonCast, StaffWalk, StaffRun, JumpStart, JumpLoop, JumpLand, Dash, NovaCast)
   type CoraLocoState = 'stand' | 'walk' | 'run' | 'jumpStart' | 'jumpLoop' | 'jumpLand' | 'dash';
+  type CoraCastKey = 'summonCast' | 'novaCast';
 
-  let coraMixer: THREE.AnimationMixer | null = null;
-  let coraRig: IdleRig | null = null;
-  const coraActions: {
+  interface CoraActionSet {
     stand: THREE.AnimationAction | null;
     peaceStand: THREE.AnimationAction | null;
     walk: THREE.AnimationAction | null;
@@ -702,197 +720,300 @@ export async function loadHeroAndAnimus(
     dash: THREE.AnimationAction | null;
     summonCast: THREE.AnimationAction | null;
     novaCast: THREE.AnimationAction | null;
-  } = {
-    stand: null,
-    peaceStand: null,
-    walk: null,
-    run: null,
-    jumpStart: null,
-    jumpLoop: null,
-    jumpLand: null,
-    dash: null,
-    summonCast: null,
-    novaCast: null,
-  };
+  }
+
+  interface CoraHandBones {
+    right: THREE.Object3D;
+    left: THREE.Object3D;
+    rightFinger: THREE.Object3D | null;
+    leftFinger: THREE.Object3D | null;
+  }
+
+  interface HeroSetAssembly {
+    themeId: StageThemeId;
+    root: THREE.Group;
+    cora: THREE.Object3D;
+    coraMixer: THREE.AnimationMixer | null;
+    coraRig: IdleRig | null;
+    actions: CoraActionSet;
+    activeBaseAction: THREE.AnimationAction | null;
+    activeCastAction: THREE.AnimationAction | null;
+    headBone: THREE.Object3D | null;
+    hands: CoraHandBones | null;
+    wings: THREE.Object3D;
+    wingHolder: THREE.Group;
+    wingsMixer: THREE.AnimationMixer | null;
+    wingDefaultAction: THREE.AnimationAction | null;
+    wingHoverAction: THREE.AnimationAction | null;
+    staff: THREE.Object3D;
+    staffMixer: THREE.AnimationMixer | null;
+    staffCrystalAction: THREE.AnimationAction | null;
+  }
+
+  const heroSets: Partial<Record<StageThemeId, HeroSetAssembly>> = {};
+  const heroSetLoadingPromises: Partial<Record<StageThemeId, Promise<HeroSetAssembly | null>>> = {};
+  let desiredHeroTheme: StageThemeId = initialTheme;
+  let activeHeroSet: HeroSetAssembly | null = null;
+
   let currentLocoState: CoraLocoState = 'stand';
-  let activeBaseAction: THREE.AnimationAction | null = null;
+  let activeWingState: 'default' | 'hover' = 'default';
   let baseCrossfadeTimer = 0;
 
-  let activeCastAction: THREE.AnimationAction | null = null;
+  let activeCastKey: CoraCastKey | null = null;
   let castElapsed = 0;
   let castDuration = 0;
   let castFadingOut = false;
 
-  if (gCora.animations?.length) {
-    coraMixer = new THREE.AnimationMixer(cora);
-    const findClip = (name: string) => gCora.animations.find((c) => c.name === name) ?? null;
+  const assembleHeroSet = (
+    themeId: StageThemeId,
+    coraGltf: GLTF,
+    wingsGltf: GLTF,
+    staffGltf: GLTF,
+  ): HeroSetAssembly => {
+    const setRoot = new THREE.Group();
+    setRoot.name = `CoraHeroSet_${themeId}`;
+    setRoot.visible = false;
 
-    const makeLoopAction = (clip: THREE.AnimationClip | null, timeScale: number) => {
-      if (!clip || !coraMixer) return null;
-      const action = coraMixer.clipAction(clip);
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      action.timeScale = timeScale;
-      return action;
+    // Character body conditioning (1.740m target height, +Z forward, grounded Y = 0.000m)
+    const cora = coraGltf.scene;
+    conditionModel(cora, SURFACE_PRESETS.armour, {
+      cast: true,
+      receive: true,
+      cull: false,
+      maxAnisotropy: maxAniso,
+    });
+    fitToHeight(cora, CORA_TARGET_HEIGHT);
+    standOnOrigin(cora);
+    applyThemeRimFresnel(cora, coraRimColor, coraRimStrength);
+    cora.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.some((mat) => mat && (mat.blending === THREE.AdditiveBlending || mat.transparent))) {
+        m.castShadow = false;
+      }
+    });
+    setRoot.add(cora);
+    coraBodyPivot.add(setRoot);
+
+    let coraMixer: THREE.AnimationMixer | null = null;
+    let coraRig: IdleRig | null = null;
+    const actions: CoraActionSet = {
+      stand: null,
+      peaceStand: null,
+      walk: null,
+      run: null,
+      jumpStart: null,
+      jumpLoop: null,
+      jumpLand: null,
+      dash: null,
+      summonCast: null,
+      novaCast: null,
     };
-    const makeOnceAction = (clip: THREE.AnimationClip | null, timeScale: number) => {
-      if (!clip || !coraMixer) return null;
-      const action = coraMixer.clipAction(clip);
-      action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = true;
-      action.timeScale = timeScale;
-      return action;
-    };
+    let setActiveBaseAction: THREE.AnimationAction | null = null;
 
-    const standClip = findClip('StaffStand') ?? findClip('PeaceStand') ?? gCora.animations[0] ?? null;
-    coraActions.stand = makeLoopAction(standClip, 0.9);
-    coraActions.peaceStand = makeLoopAction(findClip('PeaceStand'), 0.9);
-    coraActions.walk = makeLoopAction(findClip('StaffWalk'), 1.0);
-    coraActions.run = makeLoopAction(findClip('StaffRun'), 1.0);
-    coraActions.jumpStart = makeOnceAction(findClip('JumpStart'), 1.0);
-    coraActions.jumpLoop = makeLoopAction(findClip('JumpLoop'), 1.0);
-    coraActions.jumpLand = makeOnceAction(findClip('JumpLand'), 1.0);
-    coraActions.dash = makeLoopAction(findClip('Dash'), 1.05);
-    coraActions.summonCast = makeOnceAction(findClip('SummonCast'), 1.0);
-    coraActions.novaCast = makeOnceAction(findClip('NovaCast'), 1.0);
+    if (coraGltf.animations?.length) {
+      coraMixer = new THREE.AnimationMixer(cora);
+      const findClip = (name: string) => coraGltf.animations.find((c) => c.name === name) ?? null;
 
-    if (coraActions.stand) {
-      coraActions.stand.play();
-      activeBaseAction = coraActions.stand;
-      currentLocoState = 'stand';
+      const makeLoopAction = (clip: THREE.AnimationClip | null, timeScale: number) => {
+        if (!clip || !coraMixer) return null;
+        const action = coraMixer.clipAction(clip);
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.timeScale = timeScale;
+        return action;
+      };
+      const makeOnceAction = (clip: THREE.AnimationClip | null, timeScale: number) => {
+        if (!clip || !coraMixer) return null;
+        const action = coraMixer.clipAction(clip);
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.timeScale = timeScale;
+        return action;
+      };
+
+      const standClip =
+        findClip('StaffStand') ?? findClip('PeaceStand') ?? coraGltf.animations[0] ?? null;
+      actions.stand = makeLoopAction(standClip, 0.9);
+      actions.peaceStand = makeLoopAction(findClip('PeaceStand'), 0.9);
+      actions.walk = makeLoopAction(findClip('StaffWalk'), 1.0);
+      actions.run = makeLoopAction(findClip('StaffRun'), 1.0);
+      actions.jumpStart = makeOnceAction(findClip('JumpStart'), 1.0);
+      actions.jumpLoop = makeLoopAction(findClip('JumpLoop'), 1.0);
+      actions.jumpLand = makeOnceAction(findClip('JumpLand'), 1.0);
+      actions.dash = makeLoopAction(findClip('Dash'), 1.05);
+      actions.summonCast = makeOnceAction(findClip('SummonCast'), 1.0);
+      actions.novaCast = makeOnceAction(findClip('NovaCast'), 1.0);
+
+      if (actions.stand) {
+        actions.stand.play();
+        setActiveBaseAction = actions.stand;
+      }
+      coraMixer.update(0);
+    } else {
+      coraRig = new IdleRig(cora, { breath: 1.0, sway: 1.0, wind: 1.0, flap: 0, armLife: 1.0 });
     }
-    coraMixer.update(0);
-  } else {
-    coraRig = new IdleRig(cora, { breath: 1.0, sway: 1.0, wind: 1.0, flap: 0, armLife: 1.0 });
-  }
 
-  const coraHeadBone = findBone(cora, 'Bip01 Head');
-  const rightHand = findBone(cora, 'Bip01 R Hand');
-  const leftHand = findBone(cora, 'Bip01 L Hand');
-  const coraHands =
-    rightHand && leftHand
-      ? {
-          right: rightHand,
-          left: leftHand,
-          rightFinger: findBone(cora, 'Bip01 R Finger1') ?? findBone(cora, 'Bip01 R Finger0'),
-          leftFinger: findBone(cora, 'Bip01 L Finger1') ?? findBone(cora, 'Bip01 L Finger0'),
-        }
-      : null;
+    const headBone = findBone(cora, 'Bip01 Head');
+    const rightHand = findBone(cora, 'Bip01 R Hand');
+    const leftHand = findBone(cora, 'Bip01 L Hand');
+    const hands: CoraHandBones | null =
+      rightHand && leftHand
+        ? {
+            right: rightHand,
+            left: leftHand,
+            rightFinger: findBone(cora, 'Bip01 R Finger1') ?? findBone(cora, 'Bip01 R Finger0'),
+            leftFinger: findBone(cora, 'Bip01 L Finger1') ?? findBone(cora, 'Bip01 L Finger0'),
+          }
+        : null;
 
-  // 4. Absolut Zero Ice Crystal Wings mounted behind Bip01 Spine1 (sweeping -Z)
-  const wings = gWings.scene;
-  conditionModel(wings, SURFACE_PRESETS.armour, {
-    cast: true,
-    receive: false,
-    cull: false,
-    maxAnisotropy: maxAniso,
-  });
-  wings.traverse((obj) => {
-    const m = obj as THREE.Mesh;
-    if (!m.isMesh) return;
-    if (/IceCrystal/i.test(m.name)) {
-      m.castShadow = false;
-    }
-  });
-  const wingBox = measureObject(wings);
-  const wingSpan = Math.max(wingBox.max.y - wingBox.min.y, 0.001);
-  wings.scale.multiplyScalar(1.04 / wingSpan);
-  const wingBoxAfter = measureObject(wings);
-  const wingCentre = wingBoxAfter.getCenter(new THREE.Vector3());
-  // Center X, anchor metallic wing clasps (min.y + 0.14 => AZ_Wings_*_Core_Metal hinge root) at origin Y,
-  // and anchor wing root (max.z) cleanly at origin Z so wings sweep -Z behind Cora's back.
-  wings.position.x -= wingCentre.x;
-  wings.position.y -= wingBoxAfter.min.y + 0.14;
-  wings.position.z -= wingBoxAfter.max.z;
-  applyThemeRimFresnel(wings, coraRimColor, coraRimStrength);
+    // Wings mounted behind Bip01 Spine1 (sweeping -Z) — supports both AZ_Wings_IceCrystal & ID_Wings_FlameCrystal
+    const wings = wingsGltf.scene;
+    conditionModel(wings, SURFACE_PRESETS.armour, {
+      cast: true,
+      receive: false,
+      cull: false,
+      maxAnisotropy: maxAniso,
+    });
+    wings.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (
+        /(IceCrystal|FlameCrystal)/i.test(m.name) ||
+        mats.some((mat) => mat && (mat.blending === THREE.AdditiveBlending || mat.transparent))
+      ) {
+        m.castShadow = false;
+      }
+    });
+    const wingBox = measureObject(wings);
+    const wingSpan = Math.max(wingBox.max.y - wingBox.min.y, 0.001);
+    wings.scale.multiplyScalar(1.04 / wingSpan);
+    const wingBoxAfter = measureObject(wings);
+    const wingCentre = wingBoxAfter.getCenter(new THREE.Vector3());
+    // Center X, anchor metallic wing clasps (min.y + 0.14 => *_Wings_*_Core_Metal hinge root) at origin Y,
+    // and anchor wing root (max.z) cleanly at origin Z so wings sweep -Z behind Cora's back.
+    wings.position.x -= wingCentre.x;
+    wings.position.y -= wingBoxAfter.min.y + 0.14;
+    wings.position.z -= wingBoxAfter.max.z;
+    applyThemeRimFresnel(wings, coraRimColor, coraRimStrength);
 
-  const wingHolder = new THREE.Group();
-  wingHolder.name = 'CoraWingHolder';
-  wingHolder.add(wings);
-  coraGroup.updateMatrixWorld(true);
-  const spine1 = findBone(cora, 'Bip01 Spine1');
-  if (spine1) {
-    const spineLocal = new THREE.Vector3();
-    spine1.getWorldPosition(spineLocal);
-    coraBodyPivot.worldToLocal(spineLocal);
-    // Anchor wing clasps flush against Cora's upper-back armor plate (behind Bip01 Spine1 centerline)
-    wingHolder.position.set(spineLocal.x, spineLocal.y + 0.06, spineLocal.z - 0.05);
-    coraBodyPivot.add(wingHolder);
+    const wingHolder = new THREE.Group();
+    wingHolder.name = `CoraWingHolder_${themeId}`;
+    wingHolder.add(wings);
     coraGroup.updateMatrixWorld(true);
-    spine1.attach(wingHolder);
-  } else {
-    wingHolder.position.copy(CORA_WING_MOUNT);
-    coraBodyPivot.add(wingHolder);
-  }
-
-  let wingsMixer: THREE.AnimationMixer | null = null;
-  let wingDefaultAction: THREE.AnimationAction | null = null;
-  let wingHoverAction: THREE.AnimationAction | null = null;
-  let activeWingState: 'default' | 'hover' = 'default';
-  if (gWings.animations?.length) {
-    wingsMixer = new THREE.AnimationMixer(wings);
-    const defaultClip =
-      gWings.animations.find((c) => c.name === 'WingDefault') ?? gWings.animations[0] ?? null;
-    const hoverClip = gWings.animations.find((c) => c.name === 'WingHover') ?? null;
-    if (defaultClip) {
-      wingDefaultAction = wingsMixer.clipAction(defaultClip);
-      wingDefaultAction.setLoop(THREE.LoopRepeat, Infinity);
-      wingDefaultAction.timeScale = 0.88;
-      wingDefaultAction.play();
+    const spine1 = findBone(cora, 'Bip01 Spine1');
+    if (spine1) {
+      const spineLocal = new THREE.Vector3();
+      spine1.getWorldPosition(spineLocal);
+      setRoot.worldToLocal(spineLocal);
+      // Anchor wing clasps flush against Cora's upper-back armor plate (behind Bip01 Spine1 centerline)
+      wingHolder.position.set(spineLocal.x, spineLocal.y + 0.06, spineLocal.z - 0.05);
+      setRoot.add(wingHolder);
+      coraGroup.updateMatrixWorld(true);
+      spine1.attach(wingHolder);
+    } else {
+      wingHolder.position.copy(CORA_WING_MOUNT);
+      setRoot.add(wingHolder);
     }
-    if (hoverClip) {
-      wingHoverAction = wingsMixer.clipAction(hoverClip);
-      wingHoverAction.setLoop(THREE.LoopRepeat, Infinity);
-      wingHoverAction.timeScale = 1.25;
-    }
-    wingsMixer.update(0);
-  }
 
-  // 5. Absolut Zero Frost Relic Staff (+Y shaft native) + Two-Handed Palm IK + Crown Aura & Crystal Idle
-  const staff = gStaff.scene;
-  conditionModel(staff, SURFACE_PRESETS.relic, {
-    cast: true,
-    receive: false,
-    cull: false,
-    maxAnisotropy: maxAniso,
-  });
-  staff.traverse((obj) => {
-    const m = obj as THREE.Mesh;
-    if (!m.isMesh) return;
-    const mats = Array.isArray(m.material) ? m.material : [m.material];
-    if (mats.some((mat) => mat && (mat.blending === THREE.AdditiveBlending || mat.transparent))) {
-      m.castShadow = false;
+    let wingsMixer: THREE.AnimationMixer | null = null;
+    let wingDefaultAction: THREE.AnimationAction | null = null;
+    let wingHoverAction: THREE.AnimationAction | null = null;
+    if (wingsGltf.animations?.length) {
+      wingsMixer = new THREE.AnimationMixer(wings);
+      const defaultClip =
+        wingsGltf.animations.find((c) => c.name === 'WingDefault') ?? wingsGltf.animations[0] ?? null;
+      const hoverClip = wingsGltf.animations.find((c) => c.name === 'WingHover') ?? null;
+      if (defaultClip) {
+        wingDefaultAction = wingsMixer.clipAction(defaultClip);
+        wingDefaultAction.setLoop(THREE.LoopRepeat, Infinity);
+        wingDefaultAction.timeScale = 0.88;
+        wingDefaultAction.play();
+      }
+      if (hoverClip) {
+        wingHoverAction = wingsMixer.clipAction(hoverClip);
+        wingHoverAction.setLoop(THREE.LoopRepeat, Infinity);
+        wingHoverAction.timeScale = 1.25;
+      }
+      wingsMixer.update(0);
     }
-  });
-  // Shaft is natively authored along +Y (0..2.06 m) — no legacy X rotation
-  const sBox = measureObject(staff);
-  const sLen = Math.max(sBox.max.y - sBox.min.y, 0.001);
-  const targetStaffLen = 2.06;
-  if (Math.abs(sLen - targetStaffLen) > 0.005) {
-    staff.scale.multiplyScalar(targetStaffLen / sLen);
-  }
-  standOnOrigin(staff);
-  const rHandGripOffset = 0.48;
-  staff.position.y -= rHandGripOffset;
-  applyThemeRimFresnel(staff, coraRimColor, coraRimStrength);
 
-  let staffMixer: THREE.AnimationMixer | null = null;
-  if (gStaff.animations?.length) {
-    staffMixer = new THREE.AnimationMixer(staff);
-    const crystalClip =
-      gStaff.animations.find((c) => c.name === 'StaffCrystalIdle') ?? gStaff.animations[0] ?? null;
-    if (crystalClip) {
-      const crystalAction = staffMixer.clipAction(crystalClip);
-      crystalAction.setLoop(THREE.LoopRepeat, Infinity);
-      crystalAction.timeScale = 1.0;
-      crystalAction.play();
-      staffMixer.update(0);
+    // Relic Staff (+Y shaft native, no legacy X rotation)
+    const staff = staffGltf.scene;
+    conditionModel(staff, SURFACE_PRESETS.relic, {
+      cast: true,
+      receive: false,
+      cull: false,
+      maxAnisotropy: maxAniso,
+    });
+    staff.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.some((mat) => mat && (mat.blending === THREE.AdditiveBlending || mat.transparent))) {
+        m.castShadow = false;
+      }
+    });
+    const sBox = measureObject(staff);
+    const sLen = Math.max(sBox.max.y - sBox.min.y, 0.001);
+    const targetStaffLen = 2.06;
+    if (Math.abs(sLen - targetStaffLen) > 0.005) {
+      staff.scale.multiplyScalar(targetStaffLen / sLen);
     }
-  }
+    standOnOrigin(staff);
+    staff.position.y -= rHandGripOffset;
+    applyThemeRimFresnel(staff, coraRimColor, coraRimStrength);
+    staff.visible = false;
+    staffHolder.add(staff);
 
-  const staffHolder = new THREE.Group();
-  staffHolder.name = 'FrostRelicStaffHolder';
-  coraBodyPivot.add(staffHolder);
-  staffHolder.add(staff);
+    let staffMixer: THREE.AnimationMixer | null = null;
+    let staffCrystalAction: THREE.AnimationAction | null = null;
+    if (staffGltf.animations?.length) {
+      staffMixer = new THREE.AnimationMixer(staff);
+      const crystalClip =
+        staffGltf.animations.find((c) => c.name === 'StaffCrystalIdle') ??
+        staffGltf.animations[0] ??
+        null;
+      if (crystalClip) {
+        staffCrystalAction = staffMixer.clipAction(crystalClip);
+        staffCrystalAction.setLoop(THREE.LoopRepeat, Infinity);
+        staffCrystalAction.timeScale = 1.0;
+        staffCrystalAction.play();
+        staffMixer.update(0);
+      }
+    }
+
+    const assembly: HeroSetAssembly = {
+      themeId,
+      root: setRoot,
+      cora,
+      coraMixer,
+      coraRig,
+      actions,
+      activeBaseAction: setActiveBaseAction,
+      activeCastAction: null,
+      headBone,
+      hands,
+      wings,
+      wingHolder,
+      wingsMixer,
+      wingDefaultAction,
+      wingHoverAction,
+      staff,
+      staffMixer,
+      staffCrystalAction,
+    };
+
+    heroSets[themeId] = assembly;
+    return assembly;
+  };
+
+  // Assemble ONLY the initial active theme's hero set during boot
+  const initialHeroSet = assembleHeroSet(initialTheme, gCora, gWings, gStaff);
+  initialHeroSet.root.visible = true;
+  initialHeroSet.staff.visible = true;
+  activeHeroSet = initialHeroSet;
 
   const staffCrownLocalPos = new THREE.Vector3(0, 1.88 - rHandGripOffset, 0.08);
   const staffAuraGroup = new THREE.Group();
@@ -932,7 +1053,7 @@ export async function loadHeroAndAnimus(
   staffAuraGroup.position.copy(staffCrownLocalPos);
   staffHolder.add(staffAuraGroup);
 
-  const frostRelic = setupFrostRelicFX(staffHolder, staff, staffCrownLocalPos);
+  const frostRelic = setupFrostRelicFX(staffHolder, initialHeroSet.staff, staffCrownLocalPos);
   const updateFrostRelic = frostRelic.update;
 
   const staffSmoothedPos = new THREE.Vector3();
@@ -940,6 +1061,7 @@ export async function loadHeroAndAnimus(
   let staffGripBound = false;
 
   const syncTwoHandedStaffGrip = (dt: number) => {
+    const coraHands = activeHeroSet?.hands ?? null;
     if (!coraHands) return;
     coraGroup.updateWorldMatrix(true, true);
 
@@ -1200,7 +1322,7 @@ export async function loadHeroAndAnimus(
     const promise = (async (): Promise<AnimusEntry | null> => {
       try {
         const [gltf] = await Promise.all([
-          gltfLoader.loadAsync(HERO_ASSET_URLS[key]),
+          gltfLoader.loadAsync(ANIMUS_ASSET_URLS[key]),
           ensureAnimusTextures(key),
         ]);
         if (disposed) {
@@ -1300,23 +1422,27 @@ export async function loadHeroAndAnimus(
   let lastSpeedNormInput = 0;
   let lastReducedMotion = false;
 
-  const getBaseActionForState = (state: CoraLocoState): THREE.AnimationAction | null => {
+  const getBaseActionForState = (
+    set: HeroSetAssembly,
+    state: CoraLocoState,
+  ): THREE.AnimationAction | null => {
+    const a = set.actions;
     switch (state) {
       case 'dash':
-        return coraActions.dash ?? coraActions.run ?? coraActions.stand;
+        return a.dash ?? a.run ?? a.stand;
       case 'jumpStart':
-        return coraActions.jumpStart ?? coraActions.jumpLoop ?? coraActions.stand;
+        return a.jumpStart ?? a.jumpLoop ?? a.stand;
       case 'jumpLoop':
-        return coraActions.jumpLoop ?? coraActions.stand;
+        return a.jumpLoop ?? a.stand;
       case 'jumpLand':
-        return coraActions.jumpLand ?? coraActions.stand;
+        return a.jumpLand ?? a.stand;
       case 'run':
-        return coraActions.run ?? coraActions.walk ?? coraActions.stand;
+        return a.run ?? a.walk ?? a.stand;
       case 'walk':
-        return coraActions.walk ?? coraActions.stand;
+        return a.walk ?? a.stand;
       case 'stand':
       default:
-        return coraActions.stand;
+        return a.stand;
     }
   };
 
@@ -1325,10 +1451,11 @@ export async function loadHeroAndAnimus(
     fadeSec: number,
     forceRetrigger = false,
   ): void => {
-    if (!coraMixer) return;
-    const nextAction = getBaseActionForState(nextState);
+    const set = activeHeroSet;
+    if (!set || !set.coraMixer) return;
+    const nextAction = getBaseActionForState(set, nextState);
     if (!nextAction) return;
-    if (!forceRetrigger && currentLocoState === nextState && activeBaseAction === nextAction) {
+    if (!forceRetrigger && currentLocoState === nextState && set.activeBaseAction === nextAction) {
       return;
     }
 
@@ -1337,34 +1464,43 @@ export async function loadHeroAndAnimus(
     nextAction.setEffectiveWeight(1.0);
     nextAction.play();
 
-    if (activeBaseAction && activeBaseAction !== nextAction) {
-      activeBaseAction.enabled = true;
-      activeBaseAction.crossFadeTo(nextAction, fadeSec, false);
+    if (set.activeBaseAction && set.activeBaseAction !== nextAction) {
+      set.activeBaseAction.enabled = true;
+      set.activeBaseAction.crossFadeTo(nextAction, fadeSec, false);
     }
 
-    activeBaseAction = nextAction;
+    set.activeBaseAction = nextAction;
     currentLocoState = nextState;
     baseCrossfadeTimer = fadeSec;
   };
 
   const cancelActiveCast = (fadeSec = 0.1): void => {
-    if (!activeCastAction) return;
+    const set = activeHeroSet;
+    const castAction = set?.activeCastAction ?? null;
+    if (!castAction) return;
     if (!castFadingOut) {
-      activeCastAction.fadeOut(fadeSec);
+      castAction.fadeOut(fadeSec);
       castFadingOut = true;
       castElapsed = Math.max(castElapsed, castDuration - fadeSec);
     }
   };
 
-  const playCastOverlay = (action: THREE.AnimationAction | null): void => {
-    if (disposed || !coraMixer || !action || lastReducedMotion) return;
-    if (activeCastAction && activeCastAction !== action) {
-      activeCastAction.fadeOut(0.1);
+  const playCastOverlay = (castKey: CoraCastKey): void => {
+    const set = activeHeroSet;
+    if (disposed || !set || !set.coraMixer || lastReducedMotion) return;
+    const action =
+      castKey === 'novaCast'
+        ? (set.actions.novaCast ?? set.actions.summonCast)
+        : set.actions.summonCast;
+    if (!action) return;
+
+    if (set.activeCastAction && set.activeCastAction !== action) {
+      set.activeCastAction.fadeOut(0.1);
     }
-    if (activeBaseAction) {
-      activeBaseAction.enabled = true;
-      if (!activeBaseAction.isRunning()) {
-        activeBaseAction.setEffectiveWeight(1.0).play();
+    if (set.activeBaseAction) {
+      set.activeBaseAction.enabled = true;
+      if (!set.activeBaseAction.isRunning()) {
+        set.activeBaseAction.setEffectiveWeight(1.0).play();
       }
     }
     action.enabled = true;
@@ -1374,24 +1510,201 @@ export async function loadHeroAndAnimus(
     action.fadeIn(0.14);
     action.play();
 
-    activeCastAction = action;
+    set.activeCastAction = action;
+    activeCastKey = castKey;
     castDuration = Math.max(0.45, action.getClip().duration);
     castElapsed = 0;
     castFadingOut = false;
   };
 
   const playCoraCast = (): void => {
-    playCastOverlay(coraActions.summonCast);
+    playCastOverlay('summonCast');
   };
 
   const playCoraNovaCast = (): void => {
-    playCastOverlay(coraActions.novaCast ?? coraActions.summonCast);
+    playCastOverlay('novaCast');
   };
 
   const resolveGroundedState = (speedNorm: number): CoraLocoState => {
     if (speedNorm > 0.52) return 'run';
     if (speedNorm > 0.06) return 'walk';
     return 'stand';
+  };
+
+  const activateHeroSet = (nextSet: HeroSetAssembly): void => {
+    if (disposed) return;
+    const prevSet = activeHeroSet;
+    if (prevSet === nextSet) {
+      nextSet.root.visible = true;
+      nextSet.staff.visible = true;
+      return;
+    }
+
+    // 1. Sync 10-clip character locomotion phase & active cast overlay before revealing (zero T-pose flash)
+    if (nextSet.coraMixer) {
+      nextSet.coraMixer.stopAllAction();
+      const nextBase = getBaseActionForState(nextSet, currentLocoState);
+      if (nextBase) {
+        nextBase.enabled = true;
+        nextBase.reset();
+        const prevBase = prevSet?.activeBaseAction ?? null;
+        if (prevBase) {
+          nextBase.timeScale = prevBase.timeScale;
+          const prevDur = prevBase.getClip().duration;
+          const nextDur = nextBase.getClip().duration;
+          if (prevDur > 0 && nextDur > 0) {
+            nextBase.time = (prevBase.time / prevDur) * nextDur;
+          }
+        }
+        nextBase.setEffectiveWeight(1.0);
+        nextBase.play();
+        nextSet.activeBaseAction = nextBase;
+      } else {
+        nextSet.activeBaseAction = null;
+      }
+
+      if (activeCastKey && castElapsed < castDuration) {
+        const nextCast =
+          activeCastKey === 'novaCast'
+            ? (nextSet.actions.novaCast ?? nextSet.actions.summonCast)
+            : nextSet.actions.summonCast;
+        if (nextCast) {
+          nextCast.enabled = true;
+          nextCast.reset();
+          nextCast.setEffectiveTimeScale(1.0);
+          const fadeOutStart = Math.max(0.16, castDuration - 0.24);
+          const inBlend = THREE.MathUtils.clamp(castElapsed / 0.14, 0, 1);
+          const outBlend =
+            castElapsed >= fadeOutStart
+              ? THREE.MathUtils.clamp((castDuration - castElapsed) / 0.24, 0, 1)
+              : 1;
+          const castWeight = Math.min(inBlend, outBlend);
+          nextCast.time = Math.min(castElapsed, nextCast.getClip().duration);
+          nextCast.setEffectiveWeight(castWeight);
+          nextCast.play();
+          if (castFadingOut) {
+            nextCast.fadeOut(Math.max(0.05, castDuration - castElapsed));
+          }
+          nextSet.activeCastAction = nextCast;
+        } else {
+          nextSet.activeCastAction = null;
+        }
+      } else {
+        nextSet.activeCastAction = null;
+      }
+
+      baseCrossfadeTimer = 0;
+      nextSet.coraMixer.update(0);
+    } else if (nextSet.coraRig) {
+      nextSet.coraRig.update(lastReducedMotion ? 0 : lastElapsed);
+    }
+
+    // 2. Sync 2-clip wings state (WingDefault <-> WingHover) & phase
+    if (nextSet.wingsMixer) {
+      nextSet.wingsMixer.stopAllAction();
+      const targetWingAction =
+        activeWingState === 'hover'
+          ? (nextSet.wingHoverAction ?? nextSet.wingDefaultAction)
+          : (nextSet.wingDefaultAction ?? nextSet.wingHoverAction);
+      const prevWingAction =
+        activeWingState === 'hover'
+          ? (prevSet?.wingHoverAction ?? prevSet?.wingDefaultAction ?? null)
+          : (prevSet?.wingDefaultAction ?? prevSet?.wingHoverAction ?? null);
+      if (targetWingAction) {
+        targetWingAction.enabled = true;
+        targetWingAction.reset();
+        if (prevWingAction) {
+          targetWingAction.timeScale = prevWingAction.timeScale;
+          const prevDur = prevWingAction.getClip().duration;
+          const nextDur = targetWingAction.getClip().duration;
+          if (prevDur > 0 && nextDur > 0) {
+            targetWingAction.time = (prevWingAction.time / prevDur) * nextDur;
+          }
+        }
+        targetWingAction.setEffectiveWeight(1.0);
+        targetWingAction.play();
+      }
+      nextSet.wingsMixer.update(0);
+    }
+
+    // 3. Sync staff crystal idle phase
+    if (nextSet.staffMixer && nextSet.staffCrystalAction) {
+      const prevCrystal = prevSet?.staffCrystalAction ?? null;
+      if (prevCrystal) {
+        const prevDur = prevCrystal.getClip().duration;
+        const nextDur = nextSet.staffCrystalAction.getClip().duration;
+        if (prevDur > 0 && nextDur > 0) {
+          nextSet.staffCrystalAction.time = (prevCrystal.time / prevDur) * nextDur;
+        }
+      }
+      nextSet.staffMixer.update(0);
+    }
+
+    // 4. Preserve cursor head glance cleanly on swapped head bone
+    if (nextSet.headBone && (Math.abs(coraLookYaw) > 0.0005 || Math.abs(coraLookPitch) > 0.0005)) {
+      _glanceEuler.set(-coraLookYaw, coraLookPitch, 0, 'XYZ');
+      _glanceQuat.setFromEuler(_glanceEuler);
+      nextSet.headBone.quaternion.multiply(_glanceQuat);
+    }
+
+    // 5. Atomic visibility swap & immediate two-handed staff grip re-lock
+    if (prevSet) {
+      prevSet.root.visible = false;
+      prevSet.staff.visible = false;
+    }
+    nextSet.root.visible = true;
+    nextSet.staff.visible = true;
+    activeHeroSet = nextSet;
+    syncTwoHandedStaffGrip(0);
+  };
+
+  const ensureHeroSetLoaded = (themeId: StageThemeId): Promise<HeroSetAssembly | null> => {
+    if (disposed) return Promise.resolve(null);
+    const existing = heroSets[themeId];
+    if (existing) return Promise.resolve(existing);
+    const inflight = heroSetLoadingPromises[themeId];
+    if (inflight) return inflight;
+
+    const urls = HERO_SET_URLS[themeId];
+    const promise = (async (): Promise<HeroSetAssembly | null> => {
+      try {
+        const [coraGltf, wingsGltf, staffGltf] = await Promise.all([
+          gltfLoader.loadAsync(urls.cora),
+          gltfLoader.loadAsync(urls.wings),
+          gltfLoader.loadAsync(urls.staff),
+        ]);
+        if (disposed) {
+          disposeObject3D(coraGltf.scene);
+          disposeObject3D(wingsGltf.scene);
+          disposeObject3D(staffGltf.scene);
+          return null;
+        }
+        return assembleHeroSet(themeId, coraGltf, wingsGltf, staffGltf);
+      } catch (err) {
+        console.warn(`[HeroAndAnimus] Failed to lazy-load hero set "${themeId}":`, err);
+        return null;
+      } finally {
+        delete heroSetLoadingPromises[themeId];
+      }
+    })();
+
+    heroSetLoadingPromises[themeId] = promise;
+    return promise;
+  };
+
+  const setHeroTheme = async (themeId: StageThemeId): Promise<void> => {
+    if (disposed) return;
+    desiredHeroTheme = themeId;
+
+    const cached = heroSets[themeId];
+    if (cached) {
+      activateHeroSet(cached);
+      return;
+    }
+
+    const loaded = await ensureHeroSetLoaded(themeId);
+    if (disposed || !loaded || desiredHeroTheme !== themeId) return;
+    activateHeroSet(loaded);
   };
 
   const setCoraLocomotion = (input: CoraLocomotionInput): void => {
@@ -1408,32 +1721,40 @@ export async function loadHeroAndAnimus(
       input.grounded && !input.hovering ? 0 : Math.max(0, input.hoverLift);
     smoothHoverLift = expDecay(smoothHoverLift, targetHoverLift, 14.0, safeDt);
 
+    const set = activeHeroSet;
+    if (!set) return;
+
     // 1. 2-clip Wings state machine (WingDefault <-> WingHover)
-    if (wingsMixer) {
+    if (set.wingsMixer) {
       const wantHoverWings = !input.grounded || input.hovering || input.dashing;
-      if (wantHoverWings && activeWingState !== 'hover' && wingHoverAction) {
-        wingHoverAction.enabled = true;
-        wingHoverAction.reset().setEffectiveWeight(1).play();
-        wingDefaultAction?.crossFadeTo(wingHoverAction, 0.18, false);
+      if (wantHoverWings && activeWingState !== 'hover' && set.wingHoverAction) {
+        set.wingHoverAction.enabled = true;
+        set.wingHoverAction.reset().setEffectiveWeight(1).play();
+        set.wingDefaultAction?.crossFadeTo(set.wingHoverAction, 0.18, false);
         activeWingState = 'hover';
-      } else if (!wantHoverWings && activeWingState !== 'default' && wingDefaultAction) {
-        wingDefaultAction.enabled = true;
-        wingDefaultAction.reset().setEffectiveWeight(1).play();
-        wingHoverAction?.crossFadeTo(wingDefaultAction, 0.18, false);
+      } else if (!wantHoverWings && activeWingState !== 'default' && set.wingDefaultAction) {
+        set.wingDefaultAction.enabled = true;
+        set.wingDefaultAction.reset().setEffectiveWeight(1).play();
+        set.wingHoverAction?.crossFadeTo(set.wingDefaultAction, 0.18, false);
         activeWingState = 'default';
       }
 
-      if (activeWingState === 'hover' && wingHoverAction) {
+      if (activeWingState === 'hover' && set.wingHoverAction) {
         const targetWingScale = input.dashing
           ? 1.55
           : input.hovering
             ? 1.35
             : THREE.MathUtils.lerp(1.15, 1.42, Math.min(smoothSpeedNorm, 1.0));
-        wingHoverAction.timeScale = expDecay(wingHoverAction.timeScale, targetWingScale, 8.0, safeDt);
-      } else if (wingDefaultAction) {
+        set.wingHoverAction.timeScale = expDecay(
+          set.wingHoverAction.timeScale,
+          targetWingScale,
+          8.0,
+          safeDt,
+        );
+      } else if (set.wingDefaultAction) {
         const targetWingScale = THREE.MathUtils.lerp(0.85, 1.15, Math.min(smoothSpeedNorm, 1.0));
-        wingDefaultAction.timeScale = expDecay(
-          wingDefaultAction.timeScale,
+        set.wingDefaultAction.timeScale = expDecay(
+          set.wingDefaultAction.timeScale,
           targetWingScale,
           8.0,
           safeDt,
@@ -1442,7 +1763,8 @@ export async function loadHeroAndAnimus(
     }
 
     // 2. 10-clip Character locomotion state machine (priority order)
-    if (coraMixer) {
+    if (set.coraMixer) {
+      const coraActions = set.actions;
       if (input.dashing) {
         cancelActiveCast(0.1);
         transitionBaseState('dash', 0.1);
@@ -1634,68 +1956,72 @@ export async function loadHeroAndAnimus(
     spiritRimColor.value.copy(_tempRimColor);
     spiritRimStrength.value = THREE.MathUtils.lerp(0.42, 0.52, mixClamped);
 
-    // 2. Cora 10-clip locomotion, 1-shot completions & overlay cast fade-out
-    if (coraMixer) {
-      if (!reducedMotion) {
-        coraMixer.update(dt);
-        if (baseCrossfadeTimer > 0) {
-          baseCrossfadeTimer = Math.max(0, baseCrossfadeTimer - dt);
-        }
-
-        // Auto-advance timed 1-shots (JumpStart -> JumpLoop, JumpLand -> Stand/Walk/Run)
-        if (currentLocoState === 'jumpStart' && !isGrounded && coraActions.jumpStart) {
-          const clipDur = coraActions.jumpStart.getClip().duration;
-          if (coraActions.jumpStart.time >= Math.max(0.08, clipDur - 0.1)) {
-            transitionBaseState('jumpLoop', 0.12);
-          }
-        } else if (currentLocoState === 'jumpLand' && isGrounded && coraActions.jumpLand) {
-          const clipDur = coraActions.jumpLand.getClip().duration;
-          if (coraActions.jumpLand.time >= Math.max(0.1, clipDur - 0.12)) {
-            transitionBaseState(resolveGroundedState(lastSpeedNormInput), 0.14);
-          }
-        }
-
-        // Overlay cast lifecycle (SummonCast / NovaCast): fadeIn(0.14) -> fadeOut(0.24) near end, zero stuck weights
-        if (activeCastAction) {
-          castElapsed += dt;
-          const fadeOutStart = Math.max(0.16, castDuration - 0.24);
-          if (!castFadingOut && castElapsed >= fadeOutStart) {
-            castFadingOut = true;
-            activeCastAction.fadeOut(0.24);
+    // 2. Active hero set 10-clip locomotion, 1-shot completions & overlay cast fade-out
+    const set = activeHeroSet;
+    if (set) {
+      if (set.coraMixer) {
+        if (!reducedMotion) {
+          set.coraMixer.update(dt);
+          if (baseCrossfadeTimer > 0) {
+            baseCrossfadeTimer = Math.max(0, baseCrossfadeTimer - dt);
           }
 
-          if (castElapsed >= castDuration) {
-            activeCastAction.stop();
-            activeCastAction = null;
-            castFadingOut = false;
-            if (activeBaseAction) {
-              activeBaseAction.enabled = true;
-              activeBaseAction.setEffectiveWeight(1.0);
+          // Auto-advance timed 1-shots (JumpStart -> JumpLoop, JumpLand -> Stand/Walk/Run)
+          if (currentLocoState === 'jumpStart' && !isGrounded && set.actions.jumpStart) {
+            const clipDur = set.actions.jumpStart.getClip().duration;
+            if (set.actions.jumpStart.time >= Math.max(0.08, clipDur - 0.1)) {
+              transitionBaseState('jumpLoop', 0.12);
             }
-          } else if (activeBaseAction && baseCrossfadeTimer <= 0) {
-            const inBlend = THREE.MathUtils.clamp(castElapsed / 0.14, 0, 1);
-            const outBlend =
-              castElapsed >= fadeOutStart
-                ? THREE.MathUtils.clamp((castDuration - castElapsed) / 0.24, 0, 1)
-                : 1;
-            const castStrength = Math.min(inBlend, outBlend);
-            const minBaseWeight = currentLocoState === 'stand' ? 0.14 : 0.3;
-            activeBaseAction.setEffectiveWeight(
-              THREE.MathUtils.lerp(1.0, minBaseWeight, castStrength),
-            );
+          } else if (currentLocoState === 'jumpLand' && isGrounded && set.actions.jumpLand) {
+            const clipDur = set.actions.jumpLand.getClip().duration;
+            if (set.actions.jumpLand.time >= Math.max(0.1, clipDur - 0.12)) {
+              transitionBaseState(resolveGroundedState(lastSpeedNormInput), 0.14);
+            }
+          }
+
+          // Overlay cast lifecycle (SummonCast / NovaCast): fadeIn(0.14) -> fadeOut(0.24) near end, zero stuck weights
+          if (set.activeCastAction) {
+            castElapsed += dt;
+            const fadeOutStart = Math.max(0.16, castDuration - 0.24);
+            if (!castFadingOut && castElapsed >= fadeOutStart) {
+              castFadingOut = true;
+              set.activeCastAction.fadeOut(0.24);
+            }
+
+            if (castElapsed >= castDuration) {
+              set.activeCastAction.stop();
+              set.activeCastAction = null;
+              activeCastKey = null;
+              castFadingOut = false;
+              if (set.activeBaseAction) {
+                set.activeBaseAction.enabled = true;
+                set.activeBaseAction.setEffectiveWeight(1.0);
+              }
+            } else if (set.activeBaseAction && baseCrossfadeTimer <= 0) {
+              const inBlend = THREE.MathUtils.clamp(castElapsed / 0.14, 0, 1);
+              const outBlend =
+                castElapsed >= fadeOutStart
+                  ? THREE.MathUtils.clamp((castDuration - castElapsed) / 0.24, 0, 1)
+                  : 1;
+              const castStrength = Math.min(inBlend, outBlend);
+              const minBaseWeight = currentLocoState === 'stand' ? 0.14 : 0.3;
+              set.activeBaseAction.setEffectiveWeight(
+                THREE.MathUtils.lerp(1.0, minBaseWeight, castStrength),
+              );
+            }
           }
         }
+      } else if (set.coraRig) {
+        set.coraRig.update(animTime);
       }
-    } else if (coraRig) {
-      coraRig.update(animTime);
-    }
 
-    if (wingsMixer && !reducedMotion) {
-      wingsMixer.update(dt);
-    }
+      if (set.wingsMixer && !reducedMotion) {
+        set.wingsMixer.update(dt);
+      }
 
-    if (staffMixer && !reducedMotion) {
-      staffMixer.update(dt);
+      if (set.staffMixer && !reducedMotion) {
+        set.staffMixer.update(dt);
+      }
     }
 
     // Subtle cursor head glance (Bip01 Head local +X = world -Y yaw, local +Y = world +X pitch on +Z-facing Cora)
@@ -1703,10 +2029,11 @@ export async function loadHeroAndAnimus(
     const targetLookPitch = reducedMotion ? 0 : cursorTargetY * 0.05;
     coraLookYaw = expDecay(coraLookYaw, targetLookYaw, 6.2, dt);
     coraLookPitch = expDecay(coraLookPitch, targetLookPitch, 6.2, dt);
-    if (coraHeadBone && (Math.abs(coraLookYaw) > 0.0005 || Math.abs(coraLookPitch) > 0.0005)) {
+    const activeHeadBone = set?.headBone ?? null;
+    if (activeHeadBone && (Math.abs(coraLookYaw) > 0.0005 || Math.abs(coraLookPitch) > 0.0005)) {
       _glanceEuler.set(-coraLookYaw, coraLookPitch, 0, 'XYZ');
       _glanceQuat.setFromEuler(_glanceEuler);
-      coraHeadBone.quaternion.multiply(_glanceQuat);
+      activeHeadBone.quaternion.multiply(_glanceQuat);
     }
 
     // Plant boots firmly on snow & stairs when grounded; only hover-bob when airborne & hovering
@@ -1859,15 +2186,24 @@ export async function loadHeroAndAnimus(
     disposed = true;
     pendingSummonKey = null;
     pendingSummonOnReady = undefined;
+    activeCastKey = null;
 
-    coraMixer?.stopAllAction();
-    coraMixer = null;
-    wingsMixer?.stopAllAction();
-    wingsMixer = null;
-    staffMixer?.stopAllAction();
-    staffMixer = null;
-    activeBaseAction = null;
-    activeCastAction = null;
+    // Deterministically stop and release all cached dual hero sets (Absolute Zero & Infernal Dragonborn)
+    for (const themeKey of HERO_THEME_KEYS) {
+      const set = heroSets[themeKey];
+      if (!set) continue;
+      set.coraMixer?.stopAllAction();
+      set.coraMixer?.uncacheRoot(set.cora);
+      set.wingsMixer?.stopAllAction();
+      set.wingsMixer?.uncacheRoot(set.wings);
+      set.staffMixer?.stopAllAction();
+      set.staffMixer?.uncacheRoot(set.staff);
+      set.activeBaseAction = null;
+      set.activeCastAction = null;
+      delete heroSets[themeKey];
+      delete heroSetLoadingPromises[themeKey];
+    }
+    activeHeroSet = null;
 
     for (const key of ANIMUS_KEYS) {
       const s = spirits[key];
@@ -1901,6 +2237,7 @@ export async function loadHeroAndAnimus(
       cursorTargetY = ny;
     },
     setCoraLocomotion,
+    setHeroTheme,
     playCoraCast,
     playCoraNovaCast,
     summonAnimus,

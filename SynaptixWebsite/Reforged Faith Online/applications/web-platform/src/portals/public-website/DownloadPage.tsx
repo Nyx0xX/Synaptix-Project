@@ -81,13 +81,13 @@ const FULL_MIRROR_SHA256 =
 const PATCH_SHA256 = normalizeConfiguredSha256(import.meta.env.VITE_DOWNLOAD_PATCH_SHA256);
 
 const ARCHIVE_FILENAME = `RFO_EoH_Client_${CLIENT_VERSION}.7z`;
-const LAUNCHER_FILENAME = `Synaptix_Launcher_Setup_${CLIENT_VERSION}.exe`;
+const LAUNCHER_FILENAME = `ReforgedFaith_Launcher_Setup_${CLIENT_VERSION}.exe`;
 const PATCH_FILENAME = `RFO_EoH_ManualPatch_${CLIENT_VERSION}.7z`;
 
 const DOWNLOAD_PACKAGES: readonly DownloadPackageMeta[] = [
   {
     id: 'launcher',
-    name: 'Synaptix Auto-Patch Launcher',
+    name: 'Reforged Faith Auto-Patch Launcher',
     region: 'Incremental Delta Updater',
     version: CLIENT_VERSION,
     size: '184 MB',
@@ -250,7 +250,7 @@ export function DownloadPage(): React.ReactElement {
       <div className="page-intro">
         <h2>Return to Novus</h2>
         <p>
-          Verified Age of Patron 4.15 64-bit client archives, Synaptix Launcher auto-patcher, and
+          Verified Age of Patron 4.15 64-bit client archives, Official Auto-Patch Launcher, and
           cryptographic SHA-256 checksums.
         </p>
       </div>
@@ -287,7 +287,7 @@ export function DownloadPage(): React.ReactElement {
             01. Register 3-12 Alphanumeric ID
           </span>
           <strong className="cp-metric-value" style={{ fontSize: '18px' }}>
-            Unified Synaptix SSO
+            Protected by Synaptix
           </strong>
           <span className="cp-metric-sub">
             Create one 3–12 ASCII alphanumeric login ID used directly in both Web Game CP and the
@@ -324,13 +324,13 @@ export function DownloadPage(): React.ReactElement {
 
         <div className="cp-metric">
           <span className="cp-metric-label" style={{ color: 'var(--cora-gold)' }}>
-            03. Launch via Synaptix Launcher
+            03. Launch via Official Launcher
           </span>
           <strong className="cp-metric-value" style={{ fontSize: '18px' }}>
             Enter Planet Novus
           </strong>
           <span className="cp-metric-sub">
-            Run <code>SynaptixLauncher.exe</code> as Administrator to sync DataTable patches and
+            Run the Official Launcher as Administrator to sync game updates and
             enter Ether of Heaven.
           </span>
         </div>
@@ -360,7 +360,7 @@ export function DownloadPage(): React.ReactElement {
                   : DISCORD_FALLBACK_URL;
               const fallbackLabel =
                 pkg.id !== 'launcher' && LAUNCHER_URL
-                  ? 'Use Synaptix Launcher Instead ↗'
+                  ? 'Use Official Launcher Instead ↗'
                   : DISCORD_FALLBACK_URL
                     ? 'Get Release Alerts on Discord ↗'
                     : null;
@@ -600,8 +600,7 @@ export function DownloadPage(): React.ReactElement {
           <p className="eyebrow">Integrity Protocol</p>
           <h3>PowerShell Verification</h3>
           <p className="order-note" style={{ minHeight: 0 }}>
-            Verify downloaded packages natively on Windows 10/11 before launching{' '}
-            <code>SynaptixLauncher.exe</code>:
+            Verify downloaded packages natively on Windows 10/11 before launching the client:
           </p>
           <pre
             style={{

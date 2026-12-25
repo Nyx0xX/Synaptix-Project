@@ -114,11 +114,11 @@ function UtilityRowComponent({
             className={`studio-dock-btn studio-dock-chip${isCauldron ? ' is-active' : ''}`}
             id="themeToggleBtn"
             aria-pressed={isCauldron}
-            data-tip={isCauldron ? 'Realm · Cauldron of Ash (V2)' : 'Realm · Ether of Heaven (V1)'}
+            data-tip={isCauldron ? 'Realm · Cauldron of Ash (V0)' : 'Realm · Ether of Heaven (V1)'}
             aria-label={
               isCauldron
                 ? 'Switch realm atmosphere to Ether of Heaven V1'
-                : 'Switch realm atmosphere to Cauldron of Ash V2'
+                : 'Switch realm atmosphere to Cauldron of Ash V0'
             }
             onClick={onToggleTheme}
           >
@@ -147,7 +147,7 @@ function UtilityRowComponent({
                 <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
               </svg>
             )}
-            <span className="studio-chip-code">{isCauldron ? 'V2' : 'V1'}</span>
+            <span className="studio-chip-code">{isCauldron ? 'V0' : 'V1'}</span>
           </button>
 
           <div className="quality-menu-wrap" ref={qualityWrapRef}>

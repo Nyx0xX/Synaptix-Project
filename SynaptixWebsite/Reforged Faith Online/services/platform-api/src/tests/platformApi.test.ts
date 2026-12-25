@@ -164,7 +164,7 @@ test('Auth register, login, /me, and /refresh work strictly via HttpOnly cookie 
       headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({
         username: 'newpilot01',
-        email: 'newpilot01@reforgedfaith.online',
+        email: 'newpilot01@reforgedfaith.id',
         password: 'NewPilot#2026',
       }),
     });

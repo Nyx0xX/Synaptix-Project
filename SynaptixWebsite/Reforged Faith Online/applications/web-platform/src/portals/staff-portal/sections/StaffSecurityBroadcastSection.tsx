@@ -191,7 +191,7 @@ export function StaffSecurityBroadcastSection({
       await onRefreshBlocks();
       onFeedback({
         type: 'success',
-        text: `Persisted firewall block for ${created.ipCidr} in synaptix_auth.ip_blocklist.`,
+        text: `Persisted firewall block for ${created.ipCidr} in the firewall blocklist.`,
       });
     } catch (err) {
       const msg =
@@ -568,7 +568,7 @@ export function StaffSecurityBroadcastSection({
                 {ipBlocks.length === 0 ? (
                   <tr>
                     <td colSpan={5} style={{ textAlign: 'center', color: 'var(--frost-400)' }}>
-                      No persistent CIDR blocks active in synaptix_auth.ip_blocklist.
+                      No persistent CIDR blocks active in the firewall blocklist.
                     </td>
                   </tr>
                 ) : (

@@ -1,0 +1,9 @@
+# Reforged Faith Online — https://reforgedfaith.id
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /api/
+Disallow: /reset-password
+
+Sitemap: https://reforgedfaith.id/sitemap.xml

@@ -10,6 +10,7 @@ import type {
 import { AppError } from '../middlewares/responseEnvelope.js';
 import {
   resolveRacialHqMapId,
+  type CharacterLookupResult,
   type DistributeItemInput,
   type DistributeItemResult,
   type GameAccountBalance,
@@ -345,6 +346,74 @@ export class SandboxGameDriver implements IGameWorldGateway {
       baseAppearance: decodeBaseShape(0),
       equipped,
     };
+  }
+
+  public async lookupCharacters(
+    query: string,
+    limit = 10,
+  ): Promise<CharacterLookupResult[]> {
+    const trimmed = query.trim();
+    if (!trimmed || trimmed.length > 32) {
+      return [];
+    }
+
+    const safeLimit = Math.max(1, Math.min(10, Math.trunc(Number(limit) || 10)));
+    const escapedLike = `%${trimmed.replace(/[\\%_]/g, '\\$&')}%`;
+    const isNumeric = /^\d+$/.test(trimmed);
+
+    let rows: Array<{
+      Serial: number;
+      Name: string;
+      Race: number;
+      Lv: number;
+      Class: string;
+    }>;
+
+    if (isNumeric) {
+      const serial = Number(trimmed);
+      if (!Number.isSafeInteger(serial) || serial < 0) {
+        return [];
+      }
+      rows = this.gameDb
+        .prepare(
+          `SELECT Serial, Name, Race, Lv, Class
+           FROM tbl_base
+           WHERE Serial = ? OR Name LIKE ? ESCAPE '\\' COLLATE NOCASE
+           ORDER BY CASE WHEN Serial = ? THEN 0 ELSE 1 END, Lv DESC, Serial ASC
+           LIMIT ?`,
+        )
+        .all(serial, escapedLike, serial, safeLimit) as Array<{
+        Serial: number;
+        Name: string;
+        Race: number;
+        Lv: number;
+        Class: string;
+      }>;
+    } else {
+      rows = this.gameDb
+        .prepare(
+          `SELECT Serial, Name, Race, Lv, Class
+           FROM tbl_base
+           WHERE Name LIKE ? ESCAPE '\\' COLLATE NOCASE
+           ORDER BY CASE WHEN LOWER(Name) = LOWER(?) THEN 0 ELSE 1 END, Lv DESC, Serial ASC
+           LIMIT ?`,
+        )
+        .all(escapedLike, trimmed, safeLimit) as Array<{
+        Serial: number;
+        Name: string;
+        Race: number;
+        Lv: number;
+        Class: string;
+      }>;
+    }
+
+    return rows.map((row) => ({
+      serial: row.Serial,
+      name: row.Name,
+      race: normalizeRaceCode(row.Race),
+      level: Math.max(1, Math.min(75, row.Lv)),
+      classCode: row.Class,
+    }));
   }
 
   public async unstuckCharacterToHq(

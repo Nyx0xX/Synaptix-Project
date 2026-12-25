@@ -34,6 +34,55 @@ function sanitizeCoverImageUrl(raw: string | null | undefined): string {
   return DEFAULT_COVER_IMAGE_URL;
 }
 
+const PUBLIC_AUTHOR_FALLBACK = 'Reforged Faith Online Team';
+
+function formatPublicAuthorName(raw: string | null | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return PUBLIC_AUTHOR_FALLBACK;
+  if (
+    trimmed.startsWith('!') ||
+    trimmed.includes('_') ||
+    /^(dev|admin|gm|cm|mod|staff|support|synaptix)\b/i.test(trimmed)
+  ) {
+    return PUBLIC_AUTHOR_FALLBACK;
+  }
+  return trimmed;
+}
+
+/**
+ * Safe inline Markdown renderer (pure React nodes, zero dangerouslySetInnerHTML):
+ * supports **bold**, *italic*, and `inline code`.
+ */
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(<strong key={`md-${keyIdx++}`}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      nodes.push(<code key={`md-${keyIdx++}`}>{token.slice(1, -1)}</code>);
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      nodes.push(<em key={`md-${keyIdx++}`}>{token.slice(1, -1)}</em>);
+    } else {
+      nodes.push(token);
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
 function parseMarkdownSections(markdown: string): ParsedSection[] {
   const lines = markdown.split(/\r?\n/);
   const sections: ParsedSection[] = [];
@@ -251,7 +300,7 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
         <button type="button" className="back-home" onClick={() => navigateTo(ROUTES.news)}>
           ← All dispatches
         </button>
-        <span className="eyebrow">Synaptix Lab · Official dispatch</span>
+        <span className="eyebrow">Reforged Faith Online · Official dispatch</span>
         <button
           type="button"
           className="copy-article"
@@ -326,7 +375,7 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
                   }
                 }}
               />
-              <figcaption>{article.authorName} · Reforged Faith Online</figcaption>
+              <figcaption>{formatPublicAuthorName(article.authorName)} · Reforged Faith Online</figcaption>
             </figure>
 
             <div className="reader-layout">
@@ -359,13 +408,13 @@ export function NewsArticlePage({ slug }: NewsArticlePageProps): React.ReactElem
                   <section key={sec.id} id={sec.id}>
                     <h3>{sec.heading}</h3>
                     {sec.paragraphs.map((p, idx) => (
-                      <p key={idx}>{p}</p>
+                      <p key={idx}>{renderInlineMarkdown(p)}</p>
                     ))}
                   </section>
                 ))}
                 <div className="reader-signature">
                   <span className="eyebrow">From Ether, with faith</span>
-                  <strong>{article.authorName}</strong>
+                  <strong>{formatPublicAuthorName(article.authorName)}</strong>
                 </div>
               </div>
             </div>

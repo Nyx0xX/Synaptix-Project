@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import type { AdminCoupon } from '@reforged-faith/shared-contracts';
+import type {
+  AdminCoupon,
+  CatalogSearchItem,
+  TalicType,
+} from '@reforged-faith/shared-contracts';
 import { ApiClientError, apiClient } from '../../../configuration/apiClient.js';
 import { CatalogItemAutocomplete } from '../components/CatalogItemAutocomplete.js';
+import {
+  TalicUpgradeBuilder,
+  getSuggestedUpgradeForCategory,
+  summarizeTalics,
+} from '../components/TalicUpgradeBuilder.js';
 import { TypedConfirmationModal } from '../components/TypedConfirmationModal.js';
 import type { StaffFeedback } from '../types.js';
 
@@ -20,7 +29,10 @@ function formatCouponRewards(coupon: AdminCoupon): string {
     parts.push(`+${coupon.rewardPremiumDays}d Premium`);
   }
   if (coupon.rewardItemCode) {
-    parts.push(`${Math.max(1, coupon.rewardItemQuantity)}x ${coupon.rewardItemCode}`);
+    const slots = Math.max(0, Math.min(7, Math.trunc(coupon.rewardUpgradeSlots ?? 0)));
+    const talics = Array.isArray(coupon.rewardTalics) ? coupon.rewardTalics : [];
+    const upgradeSuffix = slots > 0 ? ` (${summarizeTalics(slots, talics)})` : '';
+    parts.push(`${Math.max(1, coupon.rewardItemQuantity)}x ${coupon.rewardItemCode}${upgradeSuffix}`);
   }
   return parts.length > 0 ? parts.join(' · ') : '—';
 }
@@ -62,6 +74,9 @@ export function StaffCouponsSection({
   const [rewardCashPoints, setRewardCashPoints] = useState<number>(500);
   const [rewardPremiumDays, setRewardPremiumDays] = useState<number>(0);
   const [rewardItemCode, setRewardItemCode] = useState('');
+  const [rewardItemCategory, setRewardItemCategory] = useState<number | null>(null);
+  const [rewardUpgradeSlots, setRewardUpgradeSlots] = useState<number>(0);
+  const [rewardTalics, setRewardTalics] = useState<TalicType[]>([]);
   const [rewardItemQuantity, setRewardItemQuantity] = useState<number>(1);
   const [maxRedemptions, setMaxRedemptions] = useState<number>(100);
   const [expiresAt, setExpiresAt] = useState('');
@@ -125,6 +140,8 @@ export function StaffCouponsSection({
       rewardPremiumDays: Math.min(365, Math.max(0, Math.trunc(rewardPremiumDays))),
       rewardItemCode: normalizedItemCode,
       rewardItemQuantity: Math.max(1, Math.min(999, Math.trunc(rewardItemQuantity))),
+      rewardUpgradeSlots: normalizedItemCode ? rewardUpgradeSlots : 0,
+      rewardTalics: normalizedItemCode ? rewardTalics : [],
       maxRedemptions: Math.min(100_000, Math.max(1, Math.trunc(maxRedemptions))),
       expiresAt: isoExpiresAt,
     });
@@ -152,6 +169,9 @@ export function StaffCouponsSection({
       setRewardCashPoints(500);
       setRewardPremiumDays(0);
       setRewardItemCode('');
+      setRewardItemCategory(null);
+      setRewardUpgradeSlots(0);
+      setRewardTalics([]);
       setRewardItemQuantity(1);
       setMaxRedemptions(100);
       setExpiresAt('');
@@ -360,11 +380,37 @@ export function StaffCouponsSection({
             label="Reward Item Code (Optional)"
             searchLabel="Catalog Item Lookup"
             value={rewardItemCode}
-            onChange={(nextCode) => setRewardItemCode(nextCode)}
+            onChange={(nextCode) => {
+              setRewardItemCode(nextCode);
+              if (!nextCode.trim()) {
+                setRewardItemCategory(null);
+                setRewardUpgradeSlots(0);
+                setRewardTalics([]);
+              }
+            }}
+            onSelectItem={(item: CatalogSearchItem) => {
+              setRewardItemCategory(item.category);
+              const suggestion = getSuggestedUpgradeForCategory(item.category);
+              setRewardUpgradeSlots(suggestion.upgradeSlots);
+              setRewardTalics([...suggestion.talics]);
+            }}
             placeholder="Optional item code (leave blank for CC/Premium only)"
             searchPlaceholder="Search AoP 4.15 catalog items for coupon drop..."
             required={false}
           />
+
+          {rewardItemCode.trim().length > 0 ? (
+            <TalicUpgradeBuilder
+              compact
+              upgradeSlots={rewardUpgradeSlots}
+              talics={rewardTalics}
+              itemCategory={rewardItemCategory}
+              onChange={({ upgradeSlots, talics }) => {
+                setRewardUpgradeSlots(upgradeSlots);
+                setRewardTalics(talics);
+              }}
+            />
+          ) : null}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>

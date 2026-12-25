@@ -499,11 +499,12 @@ export class EtherStageEngine {
         vfx.registerPortalBeacon(_beaconPos, PORTAL_BEACON_V1_HEX);
       }
 
-      // 3. Load Cora Grazier (Absolut Zero Armor, Staff & Wings) & Isis only (~fast boot)
+      // 3. Load active theme's Cora Grazier hero set (Absolute Zero or Infernal Dragonborn) & Isis only (~fast boot)
       const heroSpawnY = world.sampleHeight(SHOWCASE_HERO_X, SHOWCASE_HERO_Z);
       const animusSpawnY = world.sampleHeight(SHOWCASE_ANIMUS_X, SHOWCASE_ANIMUS_Z);
       const heroSpawn = new THREE.Vector3(SHOWCASE_HERO_X, heroSpawnY, SHOWCASE_HERO_Z);
       const animusSpawn = new THREE.Vector3(SHOWCASE_ANIMUS_X, animusSpawnY, SHOWCASE_ANIMUS_Z);
+      const bootTheme = this.themeId;
 
       const heroAndAnimus = await loadHeroAndAnimus({
         scene: this.scene,
@@ -511,6 +512,7 @@ export class EtherStageEngine {
         textureLoader,
         maxAniso,
         runeTexture: vfx.runeTexture,
+        initialTheme: bootTheme,
         heroSpawn,
         heroYaw: SHOWCASE_HERO_YAW,
         animusSpawn,
@@ -526,6 +528,15 @@ export class EtherStageEngine {
         return;
       }
       this.heroAndAnimus = heroAndAnimus;
+      if (this.themeId !== bootTheme) {
+        void heroAndAnimus.setHeroTheme(this.themeId).then(() => {
+          if (this.disposed) return;
+          this.renderer.shadowMap.needsUpdate = true;
+          if (this.backgroundMode && this.ready && !this.contextLost) {
+            this.renderFrame(0);
+          }
+        });
+      }
       _prevHeroPos.copy(heroAndAnimus.coraGroup.position);
       this.heroVelPrimed = true;
 
@@ -721,6 +732,16 @@ export class EtherStageEngine {
     this.themeId = theme;
     this.targetThemeMix = theme === 'cauldron-of-ash' ? 1 : 0;
     this.audioEngine?.setTheme(theme, instant);
+
+    if (this.heroAndAnimus) {
+      void this.heroAndAnimus.setHeroTheme(theme).then(() => {
+        if (this.disposed || this.themeId !== theme) return;
+        this.renderer.shadowMap.needsUpdate = true;
+        if (this.backgroundMode && this.ready && !this.contextLost) {
+          this.renderFrame(0);
+        }
+      });
+    }
 
     if (instant || this.reducedMotion || this.backgroundMode) {
       this.themeMix = this.targetThemeMix;

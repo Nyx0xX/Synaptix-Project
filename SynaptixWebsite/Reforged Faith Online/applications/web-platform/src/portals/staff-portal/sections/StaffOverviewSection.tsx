@@ -51,7 +51,7 @@ export function StaffOverviewSection({
 
           <div className="cp-metrics" style={{ marginTop: '18px' }}>
             <div className="cp-metric">
-              <span className="cp-metric-label">Synaptix-AuthServer</span>
+              <span className="cp-metric-label">Auth Service</span>
               <span className={`cp-metric-value${authHealthy ? ' is-gold' : ''}`}>
                 {authEngine?.status ?? (authHealthy ? 'PG17 ONLINE' : 'SANDBOX')}
               </span>
@@ -139,7 +139,7 @@ export function StaffOverviewSection({
         >
           <div>
             <span className="eyebrow" style={{ color: 'var(--cora-gold)' }}>
-              Synaptix-AuthServer · Active Presence
+              Auth Service · Active Presence
             </span>
             <h3 style={{ margin: '6px 0 0', font: '500 22px var(--display)' }}>
               Live In-World Sessions

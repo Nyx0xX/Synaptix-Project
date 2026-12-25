@@ -5,6 +5,7 @@ import type {
   AdminIpBlockEntry,
   AuditVerifyResult,
   CatalogSearchItem,
+  CharacterLookupItem,
   Permission,
   StaffRole,
 } from '@reforged-faith/shared-contracts';
@@ -16,6 +17,7 @@ export type {
   AdminIpBlockEntry,
   AuditVerifyResult,
   CatalogSearchItem,
+  CharacterLookupItem,
 };
 
 export type StaffSectionId =
@@ -88,7 +90,11 @@ export interface AdminProductRow {
   stack_quantity: number;
   featured: number;
   active: number;
+  upgrade_slots?: number;
+  talics_json?: string;
 }
+
+export type CharacterLookupMatch = CharacterLookupItem;
 
 export interface StaffNavItem {
   id: StaffSectionId;

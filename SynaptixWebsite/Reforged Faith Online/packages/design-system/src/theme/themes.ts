@@ -3,7 +3,7 @@ import type { ThemeDefinition, ThemeId } from './types.js';
 export const ETHER_OF_HEAVEN_THEME: ThemeDefinition = {
   id: 'ether-of-heaven',
   name: 'Ether of Heaven',
-  episodeLabel: 'Episode I',
+  episodeLabel: 'V1 · Ether',
   description: 'Cold steel foundations, frost-white typography, restrained gold, ice, and Decem violet.',
   colors: {
     backgroundAbyss: '#04070d',
@@ -31,7 +31,7 @@ export const ETHER_OF_HEAVEN_THEME: ThemeDefinition = {
 export const CAULDRON_OF_ASH_THEME: ThemeDefinition = {
   id: 'cauldron-of-ash',
   name: 'Cauldron of Ash',
-  episodeLabel: 'Episode II Preview',
+  episodeLabel: 'V0 · Cauldron',
   description: 'Volcanic obsidian surfaces, ember ivory text, molten gold, and cinder accents.',
   colors: {
     backgroundAbyss: '#0a0605',

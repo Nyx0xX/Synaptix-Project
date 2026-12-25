@@ -404,7 +404,7 @@ test('7. Concurrent redemptions of a single-use coupon by two accounts yield exa
       headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
       body: JSON.stringify({
         username: 'racer02',
-        email: 'racer02@reforgedfaith.online',
+        email: 'racer02@reforgedfaith.id',
         password: 'RacerPass#2026',
       }),
     });
@@ -554,7 +554,7 @@ test('9. Password recovery request never returns a preview token', async () => {
     const res = await fetch(`${srv.baseUrl}/auth/password-recovery/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN },
-      body: JSON.stringify({ email: 'vanguard01@reforgedfaith.online' }),
+      body: JSON.stringify({ email: 'vanguard01@reforgedfaith.id' }),
     });
     assert.equal(res.status, 200);
     const json = (await res.json()) as JsonEnvelope<Record<string, unknown>>;

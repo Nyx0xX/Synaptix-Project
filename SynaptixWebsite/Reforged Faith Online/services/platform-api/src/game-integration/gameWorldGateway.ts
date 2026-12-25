@@ -1,12 +1,15 @@
 import {
   RaceCode,
   type CharacterFullDetails,
+  type CharacterLookupItem,
   type CharacterSummary,
   type CharacterUnstuckResult,
   type LeaderboardEntry,
   type PublicArmoryProfile,
   type TalicType,
 } from '@reforged-faith/shared-contracts';
+
+export type CharacterLookupResult = CharacterLookupItem;
 
 export type LeaderboardCategory = 'level' | 'pvp' | 'cpt' | 'guild' | 'patriarch';
 
@@ -70,6 +73,7 @@ export interface IGameWorldGateway {
     characterSerial: number,
   ): Promise<CharacterFullDetails | null>;
   getPublicCharacterArmory(characterName: string): Promise<PublicArmoryProfile | null>;
+  lookupCharacters(query: string, limit?: number): Promise<CharacterLookupResult[]>;
   unstuckCharacterToHq(
     accountSerial: number,
     characterSerial: number,

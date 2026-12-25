@@ -179,7 +179,7 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
         type: 'success',
         text:
           res?.message ??
-          'Game & Web password updated and synced (PBKDF2-HMAC-SHA512) to SynaptixAuthServer.',
+          'Game & Web password updated and synced across your account.',
       });
     } catch (err) {
       if (!mountedRef.current) return;
@@ -226,7 +226,7 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
         type: 'success',
         text:
           res.message ||
-          'Fireguard PIN (UILock) has been cleared on Synaptix-AuthServer. Set a new PIN upon your next in-game bank access.',
+          'Fireguard PIN (UILock) has been cleared. Set a new PIN upon your next in-game bank access.',
       });
     } catch (err) {
       if (!mountedRef.current) return;
@@ -407,7 +407,7 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
               </>
             ) : null}
             <p className="order-note" style={{ marginTop: '2px' }}>
-              Clears your in-game Bank &amp; UILock PIN on Synaptix-AuthServer so you can register a
+              Clears your in-game Bank &amp; UILock PIN so you can register a
               new PIN on next login.
             </p>
             <button
@@ -480,8 +480,7 @@ export const AccountOverviewTab = React.memo(function AccountOverviewTab({
               </>
             ) : null}
             <p className="order-note" style={{ marginTop: '2px' }}>
-              Syncs PBKDF2-HMAC-SHA512 (SynaptixAuthServer) credentials directly for both Web &amp;
-              Game.
+              Syncs your credentials securely for both Web &amp; Game (Protected by Synaptix).
             </p>
             <button
               type="submit"

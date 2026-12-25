@@ -85,6 +85,8 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       product_kind TEXT NOT NULL DEFAULT 'ITEM',
       duration_days INTEGER,
       cash_grant_amount INTEGER,
+      upgrade_slots INTEGER NOT NULL DEFAULT 0,
+      talics_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL
     );
 
@@ -114,6 +116,8 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       reward_cash_points INTEGER NOT NULL DEFAULT 0,
       reward_item_code TEXT,
       reward_item_quantity INTEGER NOT NULL DEFAULT 1,
+      reward_upgrade_slots INTEGER NOT NULL DEFAULT 0,
+      reward_talics_json TEXT NOT NULL DEFAULT '[]',
       reward_premium_days INTEGER NOT NULL DEFAULT 0,
       max_redemptions INTEGER NOT NULL DEFAULT 1000,
       redemption_count INTEGER NOT NULL DEFAULT 0,
@@ -311,6 +315,28 @@ export function runPlatformMigrations(db: DatabaseSync): void {
     ON support_messages(ticket_id, discord_message_id)
     WHERE discord_message_id IS NOT NULL;
   `);
+
+  const storeProductColumns = db.prepare('PRAGMA table_info(store_products)').all() as Array<{
+    name: string;
+  }>;
+  const storeProductColSet = new Set(storeProductColumns.map((c) => c.name));
+  if (!storeProductColSet.has('upgrade_slots')) {
+    db.exec('ALTER TABLE store_products ADD COLUMN upgrade_slots INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!storeProductColSet.has('talics_json')) {
+    db.exec("ALTER TABLE store_products ADD COLUMN talics_json TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  const couponColumns = db.prepare('PRAGMA table_info(coupons)').all() as Array<{
+    name: string;
+  }>;
+  const couponColSet = new Set(couponColumns.map((c) => c.name));
+  if (!couponColSet.has('reward_upgrade_slots')) {
+    db.exec('ALTER TABLE coupons ADD COLUMN reward_upgrade_slots INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!couponColSet.has('reward_talics_json')) {
+    db.exec("ALTER TABLE coupons ADD COLUMN reward_talics_json TEXT NOT NULL DEFAULT '[]'");
+  }
 
   const storeOrderColumns = db.prepare('PRAGMA table_info(store_orders)').all() as Array<{
     name: string;

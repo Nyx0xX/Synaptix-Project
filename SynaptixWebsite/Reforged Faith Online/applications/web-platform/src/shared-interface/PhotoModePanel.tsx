@@ -79,23 +79,23 @@ function PhotoModePanelComponent({
         <div className="photo-toggles">
           <button
             type="button"
-            className={`photo-toggle-btn${!isCauldron ? ' is-active' : ''}`}
-            aria-pressed={!isCauldron}
-            onClick={() => {
-              if (isCauldron) onToggleTheme();
-            }}
-          >
-            V1 Ether
-          </button>
-          <button
-            type="button"
             className={`photo-toggle-btn${isCauldron ? ' is-active' : ''}`}
             aria-pressed={isCauldron}
             onClick={() => {
               if (!isCauldron) onToggleTheme();
             }}
           >
-            V2 Cauldron
+            V0 · Cauldron
+          </button>
+          <button
+            type="button"
+            className={`photo-toggle-btn${!isCauldron ? ' is-active' : ''}`}
+            aria-pressed={!isCauldron}
+            onClick={() => {
+              if (isCauldron) onToggleTheme();
+            }}
+          >
+            V1 · Ether
           </button>
 
           <span className="photo-sep" aria-hidden="true" />

@@ -431,7 +431,7 @@ test('Phase 3 Audit [MED-05]: Shared contracts and News CMS reject unsafe coverI
     '',
     '/assets/media/patch-notes.webp',
     '/assets/media/TRANSPORT01.png',
-    'https://cdn.reforgedfaith.online/news/banner-01.avif',
+    'https://cdn.reforgedfaith.id/news/banner-01.avif',
   ]) {
     assert.equal(isSafeNewsCoverImageUrl(good), true, `Expected valid coverImageUrl: ${good}`);
     assert.equal(NewsCoverImageUrlSchema.safeParse(good).success, true);
@@ -578,7 +578,7 @@ test('Phase 3 Audit [MED-06]: Production strips loopback CSP connect-src, redact
     NODE_ENV: 'production',
     JWT_SECRET: prodSecret,
     SEED_DEV_DATA: 'false',
-    CORS_ORIGIN: 'https://reforgedfaith.online',
+    CORS_ORIGIN: 'https://reforgedfaith.id',
   });
 
   try {
@@ -611,8 +611,8 @@ test('Phase 3 Audit [MED-06]: Production strips loopback CSP connect-src, redact
     srv.ctx.platformDb
       .prepare(
         `INSERT INTO platform_users (id, username, email, password_hash, account_serial, created_at, updated_at)
-         VALUES ('usr_prod_player', 'prodplayer', 'player@reforgedfaith.online', 'x', 5001, ?, ?),
-                ('usr_prod_staff', 'prodadmin', 'admin@reforgedfaith.online', 'x', 5002, ?, ?)`,
+         VALUES ('usr_prod_player', 'prodplayer', 'player@reforgedfaith.id', 'x', 5001, ?, ?),
+                ('usr_prod_staff', 'prodadmin', 'admin@reforgedfaith.id', 'x', 5002, ?, ?)`,
       )
       .run(nowIso, nowIso, nowIso, nowIso);
     srv.ctx.platformDb
