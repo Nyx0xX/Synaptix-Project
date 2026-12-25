@@ -1,11 +1,13 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: a7ee9fa
-last_verified_date: 2026-12-17
+last_verified_commit: e41730b
+last_verified_date: 2026-12-19
 source_paths:
   - README.md
   - .aether/README.md
+  - SynaptixClient/README.md
+  - SynaptixZoneServer/README.md
 ---
 
 # Team and Domain Ownership Matrix
@@ -19,8 +21,10 @@ Strict single-owner write boundaries prevent cross-chat file collisions. A dev t
 | **2. AuthServer & Launcher** | `SynaptixAuthServer/`, `SynaptixLauncher/` | Single dev owns both: unified Rust/PostgreSQL AuthServer (+ Tauri panel, Discord bot) and 32-bit `i686` Rust/Tauri launcher. |
 | **3. Synaptix Website** | `SynaptixWebsite/` | Multi-site root (currently `Reforged Faith Online/`; future sites live as siblings). |
 | **4. Synaptix Studio** | `SynaptixStudio/` | Rust/eframe desktop suite (`synaptix-core`, `synaptix-parser`, `synaptix-sprite`, `synaptix-studio`). |
-| **5. Client Rebuild** | `Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/`, `05. Dev_Tracks/02. Antigravity_2026-11-22/`, `05. Dev_Tracks/Checklists/`, `.agents/skills/synaptix-client-rebuild/` | Clean-room x64 C++20 D3D11 client (`SynaptixClient.exe` / drop-in `RFO_AoP_415/Client/Reforged Faith Online.bin`) and its canonical skill. Master links it; never overwrites it without owner approval. |
+| **5. Client Rebuild (`FROZEN / REF`)** | `Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/`, `05. Dev_Tracks/02. Antigravity_2026-11-22/`, `05. Dev_Tracks/Checklists/`, `.agents/skills/synaptix-client-rebuild/` | **Frozen read-only reference** for AoP 4.15 wire framing, formats, and 126 windows (superseded by Track 7 Godot 4.8). Canonical skill stays protected; Master never edits it without owner approval. |
 | **6. Synaptix Licensing** | `SynaptixLicense/` | Shared Rust Ed25519 licensing SDK (`synaptix-license-core`), signer CLI (`synaptix-license-cli`), local Desktop License Manager UI (Tauri v2 + Svelte 5), and GitHub Pages license repo schema tooling. |
+| **7. Godot Client** | `SynaptixClient/` | Next-gen Godot 4.8 + Rust `gdext` client (`ReforgedFaithOnline.exe`, Path C hybrid). **Gemini Desktop App** is primary author (via read-only `Client_RE_MCP` `:13339` & `ZoneServer_RE_MCP` `:13338`); **Antigravity Track 7** owns build, compile, export & QA. |
+| **8. ZoneServer Rebuild** | `SynaptixZoneServer/` | Cross-platform Linux + Windows Rust clean-room AoP 4.15 ZoneServer (`synaptix-zoned`, PostgreSQL 17, strict as-is PDB naming). **Gemini Web App (Carbon)** is primary architect/author (via `ZoneServer_RE_MCP` `:13338`); **Antigravity Track 8** owns sync, build, test & QA. |
 
 ## Aether Specialist Dev Team (4 Chats, Under Synaptix Master)
 

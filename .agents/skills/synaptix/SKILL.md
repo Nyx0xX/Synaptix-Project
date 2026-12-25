@@ -4,7 +4,7 @@ description: >-
   Master architecture, governance, cross-team contracts, and progressive-disclosure
   domain router for the Synaptix Project (RF Online AoP 4.15 ecosystem: SynaptixGuard,
   SynaptixAuthServer, SynaptixLauncher, SynaptixWebsite, SynaptixStudio,
-  SynaptixLicense, and the Client Rebuild bridge). Use for cross-team coordination,
+  SynaptixLicense, SynaptixClient (Godot 4.8), SynaptixZoneServer (Rust), and the frozen Client Rebuild bridge). Use for cross-team coordination,
   contract checks, workspace policies, dev task briefs, or locating any subsystem's
   rules and build commands. Don't use for deep C++20/D3D11 Client Rebuild
   implementation or visual parity (use synaptix-client-rebuild instead).
@@ -33,7 +33,7 @@ description: >-
 | [governance/INDEX.md](./governance/INDEX.md) | Language, Git identity, ownership, `.gitignore`/secrets, source-of-truth, deploy guardrails, Drive links, audit workflow, or UI craft/brand themes | ~15 lines |
 | [maintenance/INDEX.md](./maintenance/INDEX.md) | Leaf metadata schema, line budgets, `SKILL DELTA` rules, staleness detection, or Master merge loop | ~12 lines |
 | [contracts/INDEX.md](./contracts/INDEX.md) | Cross-team interfaces: Licensing v1, Guard/Rebuild, Guard/Launcher, Auth/Launcher, Auth/Website, Studio EDF, ports, icons | ~14 lines |
-| [domains/INDEX.md](./domains/INDEX.md) | Subsystem maps, build/test commands, invariants, and NO-GOs for one of the 6 dev tracks | ~12 lines |
+| [domains/INDEX.md](./domains/INDEX.md) | Subsystem maps, build/test commands, invariants, and NO-GOs for one of the 8 dev tracks (+ 4 Aether chats) | ~15 lines |
 | [playbooks/INDEX.md](./playbooks/INDEX.md) | Step-by-step Master procedures: dispatching tasks, milestones, audits, rollback, or fresh Master handover | ~12 lines |
 | [templates/INDEX.md](./templates/INDEX.md) | Copy-paste templates for dev briefs, completion handoffs, skill reviews, or ADRs | ~11 lines |
 | [state/INDEX.md](./state/INDEX.md) | Volatile live snapshot, open cross-team contract issues, pending skill deltas, and changelog | ~11 lines |

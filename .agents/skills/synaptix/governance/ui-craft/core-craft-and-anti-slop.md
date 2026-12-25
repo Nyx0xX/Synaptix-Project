@@ -15,7 +15,7 @@ Universal visual engineering law across **all** Synaptix surfaces (web, launcher
 - **No generic AI-SaaS clichés:** Never introduce purple/indigo/cyan gradient hero cards, neon rainbow glow spam, multi-color blurred blob backgrounds, bubbly `rounded-2xl` pill soup, or emoji clutter inside product chrome.
 - **No decorative stat spam:** Never pad a screen with hollow 4-column KPI cards, fake sparklines, or redundant hero banners. Every pixel must serve navigation, status clarity, or operator action.
 - **No flat "one-gray" stacking:** Never stack identical background fills on top of each other without a clear surface step (`abyss` → `surface` → `elevated` → `inset`) and a crisp `1px` hairline border.
-- **No accidental contrast collisions:** Never place gold text/badges on gold fills, bright text over bright glass/snow without a scrim, or muted text below WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large text/UI chrome; `>= 7:1` dark ink on gold primary buttons).
+- **No accidental contrast collisions:** Never place accent text/badges on matching solid accent fills, bright text over bright glass/snow without a scrim, or muted text below WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large text/UI chrome; `>= 7:1` dark ink on solid accent primary buttons).
 - **No generic default system look:** Never leave unstyled browser scrollbars, raw white focus boxes, default OS dropdown chrome on dark themes without `color-scheme`, or dead interactive controls without hover/active/disabled states.
 
 ## 2. Structural Craft & Hierarchy

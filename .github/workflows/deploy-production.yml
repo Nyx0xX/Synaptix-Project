@@ -1,0 +1,248 @@
+name: Build & Deploy Production (reforgedfaith.id)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'SynaptixWebsite/Reforged Faith Online/**'
+      - 'SynaptixAuthServer/**'
+      - 'SynaptixZoneServer/**'
+      - 'SynaptixLicense/crates/synaptix-license-core/**'
+      - 'SynaptixClient/gdext/crates/synaptix-protocol/**'
+      - '.github/workflows/deploy-production.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Service(s) to build and deploy'
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - web
+          - authd
+          - zoned
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      authd: ${{ steps.filter.outputs.authd }}
+      zoned: ${{ steps.filter.outputs.zoned }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            T="${{ inputs.target }}"
+            echo "web=$([[ "$T" == "all" || "$T" == "web" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "authd=$([[ "$T" == "all" || "$T" == "authd" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "zoned=$([[ "$T" == "all" || "$T" == "zoned" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED="$(git diff --name-only HEAD~1 HEAD)"
+          else
+            CHANGED="$(git ls-files)"
+          fi
+
+          WEB=false; AUTHD=false; ZONED=false
+          echo "$CHANGED" | grep -qE '^SynaptixWebsite/Reforged Faith Online/' && WEB=true || true
+          echo "$CHANGED" | grep -qE '^(SynaptixAuthServer/|SynaptixLicense/crates/synaptix-license-core/)' && AUTHD=true || true
+          echo "$CHANGED" | grep -qE '^(SynaptixZoneServer/|SynaptixLicense/crates/synaptix-license-core/|SynaptixClient/gdext/crates/synaptix-protocol/)' && ZONED=true || true
+
+          echo "web=$WEB" >> "$GITHUB_OUTPUT"
+          echo "authd=$AUTHD" >> "$GITHUB_OUTPUT"
+          echo "zoned=$ZONED" >> "$GITHUB_OUTPUT"
+          echo "Detected: web=$WEB authd=$AUTHD zoned=$ZONED"
+
+  build-web:
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: SynaptixWebsite/Reforged Faith Online
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: SynaptixWebsite/Reforged Faith Online/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Package web runtime artifact
+        run: |
+          tar -czf "$RUNNER_TEMP/web-dist.tar.gz" \
+            applications/web-platform/dist \
+            services/platform-api/dist \
+            packages/shared-contracts/dist \
+            packages/design-system/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfo-web-artifact
+          path: ${{ runner.temp }}/web-dist.tar.gz
+          retention-days: 7
+
+  build-authd:
+    needs: detect
+    if: needs.detect.outputs.authd == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build deps
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential pkg-config cmake clang libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: SynaptixAuthServer -> target
+      - name: Build synaptix-authd (release)
+        working-directory: SynaptixAuthServer
+        run: cargo build --release --bin synaptix-authd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfo-authd-artifact
+          path: SynaptixAuthServer/target/release/synaptix-authd
+          retention-days: 7
+
+  build-zoned:
+    needs: detect
+    if: needs.detect.outputs.zoned == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build deps
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential pkg-config cmake clang libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: SynaptixZoneServer -> target
+      - name: Build synaptix-zoned (release)
+        working-directory: SynaptixZoneServer
+        run: cargo build --release -p synaptix-zoned
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfo-zoned-artifact
+          path: SynaptixZoneServer/target/release/synaptix-zoned
+          retention-days: 7
+
+  deploy:
+    needs: [detect, build-web, build-authd, build-zoned]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.detect.result == 'success' &&
+      (needs.build-web.result == 'success' || needs.build-web.result == 'skipped') &&
+      (needs.build-authd.result == 'success' || needs.build-authd.result == 'skipped') &&
+      (needs.build-zoned.result == 'success' || needs.build-zoned.result == 'skipped') &&
+      (needs.detect.outputs.web == 'true' || needs.detect.outputs.authd == 'true' || needs.detect.outputs.zoned == 'true')
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Check deploy secrets configured
+        id: check
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::notice::Deploy secrets not configured yet — build succeeded, skipping SSH deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.check.outputs.ready == 'true' && needs.build-web.result == 'success'
+        with:
+          name: rfo-web-artifact
+          path: ${{ runner.temp }}/deploy/web
+
+      - uses: actions/download-artifact@v4
+        if: steps.check.outputs.ready == 'true' && needs.build-authd.result == 'success'
+        with:
+          name: rfo-authd-artifact
+          path: ${{ runner.temp }}/deploy/authd
+
+      - uses: actions/download-artifact@v4
+        if: steps.check.outputs.ready == 'true' && needs.build-zoned.result == 'success'
+        with:
+          name: rfo-zoned-artifact
+          path: ${{ runner.temp }}/deploy/zoned
+
+      - name: Configure SSH
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy web (atomic swap + restart rfo-web)
+        if: steps.check.outputs.ready == 'true' && needs.build-web.result == 'success'
+        run: |
+          scp -i ~/.ssh/deploy_key "$RUNNER_TEMP/deploy/web/web-dist.tar.gz" "$DEPLOY_USER@$DEPLOY_HOST:/tmp/web-dist.tar.gz"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" 'bash -euo pipefail -c "
+            rm -rf /tmp/rfo-web-stage && mkdir -p /tmp/rfo-web-stage
+            tar -xzf /tmp/web-dist.tar.gz -C /tmp/rfo-web-stage
+            rm -rf /opt/reforged-faith/web/public.new && cp -r /tmp/rfo-web-stage/applications/web-platform/dist /opt/reforged-faith/web/public.new
+            chmod -R a+rX /opt/reforged-faith/web/public.new
+            rm -rf /opt/reforged-faith/web/public.prev
+            [ -d /opt/reforged-faith/web/public ] && mv /opt/reforged-faith/web/public /opt/reforged-faith/web/public.prev
+            mv /opt/reforged-faith/web/public.new /opt/reforged-faith/web/public
+            cp -r /tmp/rfo-web-stage/services/platform-api/dist/* /opt/reforged-faith/src/SynaptixWebsite/services/platform-api/dist/
+            cp -r /tmp/rfo-web-stage/packages/shared-contracts/dist/* /opt/reforged-faith/src/SynaptixWebsite/packages/shared-contracts/dist/
+            cp -r /tmp/rfo-web-stage/packages/design-system/dist/* /opt/reforged-faith/src/SynaptixWebsite/packages/design-system/dist/
+            rm -rf /tmp/rfo-web-stage /tmp/web-dist.tar.gz
+            sudo -n systemctl restart rfo-web
+            sleep 3 && curl -fsS http://127.0.0.1:4150/api/v1/health
+          "'
+
+      - name: Deploy authd (atomic swap + restart rfo-authd)
+        if: steps.check.outputs.ready == 'true' && needs.build-authd.result == 'success'
+        run: |
+          scp -i ~/.ssh/deploy_key "$RUNNER_TEMP/deploy/authd/synaptix-authd" "$DEPLOY_USER@$DEPLOY_HOST:/tmp/synaptix-authd.new"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" 'bash -euo pipefail -c "
+            chmod 755 /tmp/synaptix-authd.new
+            [ -f /opt/reforged-faith/auth/synaptix-authd ] && cp /opt/reforged-faith/auth/synaptix-authd /opt/reforged-faith/auth/synaptix-authd.prev
+            mv -f /tmp/synaptix-authd.new /opt/reforged-faith/auth/synaptix-authd
+            sudo -n systemctl restart rfo-authd
+            sleep 3 && systemctl is-active rfo-authd
+          "'
+
+      - name: Deploy zoned (atomic swap + restart rfo-zoned)
+        if: steps.check.outputs.ready == 'true' && needs.build-zoned.result == 'success'
+        run: |
+          scp -i ~/.ssh/deploy_key "$RUNNER_TEMP/deploy/zoned/synaptix-zoned" "$DEPLOY_USER@$DEPLOY_HOST:/tmp/synaptix-zoned.new"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" 'bash -euo pipefail -c "
+            chmod 755 /tmp/synaptix-zoned.new
+            [ -f /opt/reforged-faith/zone/synaptix-zoned ] && cp /opt/reforged-faith/zone/synaptix-zoned /opt/reforged-faith/zone/synaptix-zoned.prev
+            mv -f /tmp/synaptix-zoned.new /opt/reforged-faith/zone/synaptix-zoned
+            sudo -n systemctl restart rfo-zoned
+            for i in \$(seq 1 20); do
+              if curl -fsS http://127.0.0.1:28180/healthz; then exit 0; fi
+              sleep 3
+            done
+            exit 1
+          "'
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts

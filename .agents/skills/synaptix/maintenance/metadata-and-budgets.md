@@ -13,7 +13,7 @@ source_paths:
 
 ```yaml
 ---
-owner: synaptix-guard            # synaptix-master | synaptix-guard | auth-launcher | website | studio | client-rebuild
+owner: synaptix-guard            # synaptix-master | synaptix-guard | auth-launcher | website | studio | client-rebuild | licensing | godot-client | zoneserver-rebuild
 status: draft-needs-dev-review   # verified | draft-needs-dev-review | stale
 last_verified_commit: 032aa5b    # short or full git SHA at verification time
 last_verified_date: 2026-12-16   # YYYY-MM-DD

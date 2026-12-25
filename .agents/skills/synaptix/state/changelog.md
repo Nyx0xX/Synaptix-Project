@@ -1,12 +1,75 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: af4ae26
-last_verified_date: 2026-12-18
+last_verified_commit: e41730b
+last_verified_date: 2026-12-25
 source_paths: []
 ---
 
 # Skill Changelog
+
+## `2026-12-26` — Live Production VM (`reforgedfaith.id`), CI/CD Workflow & Multi-Track Production Deltas
+
+- Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`ubuntu-24.04` atomic CI/CD for `web`/`authd`/`zoned`, zero secrets/IPs/raw HWIDs). Merged Track 2/4 (`commands-and-ops.md`, `workspace-and-themes.md`: `endpoints.prod.json`, `Ipv4Addr` parsing constraint), Track 3 (`commands-and-runtime.md`, `environment-and-security.md`: live `https://reforgedfaith.id`, `deployment-dns-checklist.md` SSE `flush_interval -1`), Track 6 (`invariants-and-security.md`: Linux `/etc/machine-id` HWID + **critical `i686` `rustls`/`aws-lc-sys` NASM regression flag**), and Track 8 (`build-and-guardrails.md`: `c48bccb` live `188 µs` tick + `bins/zs-bot` Linux path dep).
+
+## `2026-12-25` — Track 7 (`SynaptixClient`) Claude Drops #1–#13, Playbook & `v0` HUD Race-Badge Override (`6362527`)
+
+- Added `domains/godot-client/live-drops-and-rollback.md` (13 live drops, RunIds, `#11–#13` before `#2` rollback rule, 3 staged drops) and `playbooks/godot-client-owner-playbook.md` (renamed from `USER_PLAYBOOK.md`); updated `domains/godot-client/{INDEX,architecture-and-workflow,build-and-guardrails}.md` (honest authorship, `AtmosphereSyncBridge` uninstantiated, `F10` quickbar vs `Ctrl+Shift+F10` theme, `rf_kit.gd`, remaster kits, normals/Talic gate, Godot 4.8 pitfalls, AMD iGPU reality, server gaps) and `governance/ui-craft/themes/v0-default-upgraded.md` (in-game HUD race colour identity-only + `value_gold` vs `accent_gold`).
+
+## `2026-12-25` — Track 8 (`SynaptixZoneServer` / `synaptix-zoned`) Live-Playtest, `[13, 21]` RE Pitfall & `zs-db` Audit Delta (`6362527` + uncommitted)
+
+- Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md` (checkpoint **`c48bccb`** + **S0/S1/S2**): **`S2 132/132` PASS** (`zs-bot 2/2`, `zs-sim 48/48`), `gdext 34/34` (`0` legacy hits, `RunId: 20261225_133312`), `world_character_sfcont`, `L2` `_MASTERY_PARAM`, `MAX_PLAYER_LEVEL = 66`, combat PT/EXP/Dalant, death/recovery `[7,26]`, class `[11,6/24/26]`, `protocol.json 1.1.0` + 6 golden hex fixtures; pending S3 docs (`STATUS_MATRIX` → `24 DONE`, `PROTOCOL.md`, `bridge.md`, 1 hit at `bridge.md:16`); flagged `--export-client-data` dev-only & `export_data.rs:495` stale test path.
+
+## `2026-12-25` — Lock `v0` Accent Standard: Brushed Silver (`#c9d6e3`) + Dynamic Race Tint (`6362527`)
+
+- Updated `governance/ui-craft/themes/{v0-default-upgraded,v1-ether-of-heaven,INDEX}.md` and `core-craft-and-anti-slop.md` per owner decision: global `v0` accent changed from antique gold to **Brushed Silver / Platinum (`#c9d6e3` / `#e8f0f7`, border `rgba(201,214,227,0.36)`, dark ink `#070c15`)**, paired with **Dynamic Race Accent** (`Bellato #e3c27a`, `Cora #a98fd4`, `Accretia #d9606c`) on character-select, account-profile, and in-game HUD surfaces. Demoted antique gold (`#d8b065`) strictly to semantic uses (currency, VIP, rare loot, Bellato identity).
+
+## `2026-12-25` — Lock Canonical `v0` / `v1` / `v2` Layered Theme Standard & Retire `alpine-frost` (`6362527`)
+
+- Added `governance/ui-craft/themes/v0-default-upgraded.md` (dark obsidian + antique gold base foundation, zero episode FX) and refactored `v1-ether-of-heaven.md` (`v0` + Ether glacial FX/aurora/Ether Crest) & `v2-cauldron-of-ash.md` (`v0` + volcanic ash/embers; flagged Website `themes.ts:34` `'V0 · Cauldron'` → `'V2 · Ash'` remap pending Track 3). Retired `alpine-frost` light mode from the canonical standard (pending Track 2 cleanup in `SynaptixAuthServer/panel/`).
+
+## `2026-12-25` — Track 8 (`SynaptixZoneServer` / `synaptix-zoned`) M0–M10 Committed & Live E2E Verified (`6362527`)
+
+- Merged live Windows E2E verification into `domains/zoneserver-rebuild/build-and-guardrails.md` (PG 17 `127.0.0.1:5432/synaptix_auth` + real `synaptix-authd` `:29000`, `RF NOVUS`, `--dev-mock-license`): M1–M10 schemas idempotent, `/healthz` `world_open: true` / `world_service: true`, live `OnRun` tick **`676–677 µs` (`0.68 ms`)**, graceful `Ctrl+C` drain `113.18 ms` (`190.44 ms` E2E, `exit_code=0`), and `zoneserver.toml` gitignored (`.gitignore:12`).
+
+## `2026-12-25` — Track 8 (`SynaptixZoneServer` / `synaptix-zoned`) M0–M10 COMPLETE (`e41730b`)
+
+- Merged final M0–M10 Complete delta into `domains/zoneserver-rebuild/{architecture-and-workflow,build-and-guardrails}.md` (rolling up prior M4 Closure + M5–M9 entries): M5 combat/skills/`SFCont`, M6 monsters/AI/pit bosses, M7 Animus/MAU/towers/traps, M8 Chip War/Mining/Patriarch/Nuclear/Atmosphere Sync `(251, 10)`, M9 Party/Guild/GvG/Trade/AH/Post/Quests (`136` C2S arms), and M10 dense AOI (`>= 120` → nearest-`150` + `200 ms`), defense-in-depth mutation guards, `world_security_audit_log` (`ensure_m10_schema`), `docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md`, 2,532-bot Crag Mine soak (`4/4` PASS in `0.11s`), **`106/106` tests PASS**, `9.58 MiB` LTO+strip binary (`aws-lc-rs v1.20.0`), `0` `unsafe`, and `0` `odbc`/`tiberius`/`winapi`/`native-tls`/`openssl` in `Cargo.lock`.
+
+## `2026-12-20` — Merge Track 7 (`SynaptixClient` Godot 4.8) M6 Polish + M7 Delta (`e41730b`)
+
+- Merged Track 7 verified M6+M7 rules into `domains/godot-client/build-and-guardrails.md`: `Platform01` (`Snd/BGM/Platform01.mp3`) vs Crag Mine `Map/resources/` (`Snd/BGM/Battle_00.mp3`), `gltf_writer.py` alpha histogram `BLEND`/`MASK`/`OPAQUE` classification, cross-clip track parity + `LOOP_NONE`, authentic assets-only & boss spawn/ambient VFX split, Godot 4.8 `-Z` facing / post-warp 2-`physics_frame` raycast / `MultiMesh` `PHYSICS_INTERPOLATION_MODE_OFF` / `add_child()` ordering, and Bellato MAU / GuardTower slot layouts.
+
+## `2026-12-19` — Merge Track 8 (`SynaptixZoneServer`) Combined M3 + M4 Verified Delta (`e41730b`)
+
+- Merged Track 8 M3+M4 verified delta into `domains/zoneserver-rebuild/{architecture-and-workflow,build-and-guardrails}.md`: encrypted movement (`[4,1/2/19]`, BSP/EBP raycast, `PlayerBitset::diff`, `CircleReport`, portals, 11-channel chat, 13 GM `%` cheats), `_STORAGE_LIST` inventory/equip/bags, `[3,34]` AOI shape, `CItemBox[5064]`, `+1..+7` Talic `11x7` upgrade/downgrade, `CItemStore` + `Dalant ↔ Gold`, trunk `[34,1..25]`, unified PG 17 ACID `CashCoin` shop `[57,3..4]`, `45/45` tests PASS, `7.94 MiB` release binary, `2.87s` 77-map boot (`704.98 MiB` RSS, `30 µs` tick), and `81.98 ms` graceful `Ctrl+C` drain.
+
+## `2026-12-19` — Merge Track 1 (`SynaptixGuard`) 7-Mod Live QA #2 & Guard ↔ Auth Cash Wallet Delta (`e41730b`)
+
+- Added cross-team contract `contracts/guard-auth/cash-wallet-rest.md` (linked from `contracts/INDEX.md`): `AuctionHouse` server-side `winhttp.lib` integration with `SynaptixAuthServer` (`GET /api/v1/overview`, `GET /api/v1/billing/:serial`, `POST /api/v1/billing/:serial/wallet`, `"cash_balance"`) while keeping client `Synaptix.dll` strictly `CLIENT_HTTP_IMPORTS=NONE`.
+- Merged Track 1 delta into `domains/synaptix-guard/{client/mods-hooks/{imgui-and-recreate-ui,client-mods},server/zoneserver/{boot-and-core,lua-and-modsync},build-deploy/package-and-deploy}.md`: `EtherAtlas` (`ether-of-heaven-ui-atlas.png`), `NativeIconProvider`, `Input.cpp` `WantTextInput` isolation invariant, `CGUIVendingWindows` `0x6B2D3C`, 7 production mods (`45` `ModNames`, `126` client mod files, `19` server mod pairs, `ContEffect` retired), `RVA::SendMsg_DelEffect = 0x0A4540`, 4 verified ZoneServer pitfalls (`GetRaceCode`, `m_nUsedNum` vs `m_wSerial`, 2-pass `RightClickBuff`, `CPlayer+0x790→+0x58`), ModSync `1300..1801`, 3 `RF_WORLD` migrations, and `Deploy-Release.ps1` `SynaptixCore.lua` preservation.
+
+## `2026-12-19` — Merge Track 8 (`SynaptixZoneServer`) Milestone 2 (`M2`) Verified Delta (`e41730b`)
+
+- Merged Track 8 M2 verified delta & 4/4 M1 QA closures into `domains/zoneserver-rebuild/{architecture-and-workflow,build-and-guardrails}.md`: Gate `:27780` `VCAES` lobby CRUD (`[1,6..15]`, `[1,21]`), dual-client Fireguard/UILock (`[13,126..135]`), 10-packet Field Download Burst (`zs-protocol::init_wire`), initial spawn + 2-player AOI (`pc_NewPosStart`), PG 17 `world_characters` async DQS + `InMemoryCharacterStore` fallback, sparse `HashMap<u32, Vec<u16>>` sector storage, `38/38` tests PASS (`zs-net` TCP `:27780` loopback `0.15s`), `7.70 MiB` release binary, and 77-map boot `4.57s` / `688.95 MiB` `WorkingSet64` (`-109.7 MiB` vs M1).
+
+## `2026-12-19` — Merge Track 8 (`SynaptixZoneServer`) Milestone 1 (`M1`) Verified Delta (`e41730b`)
+
+- Merged Track 8 M1 verified delta into `domains/zoneserver-rebuild/{architecture-and-workflow,build-and-guardrails}.md`: `10` Rust crates (`unsafe_code = "forbid"`, `0` production `.unwrap()`, `0` Win32/ODBC), `33/33` tests PASS (`zs-auth-link` `0.00s`, `zs-db` `4/4`), `7.30 MiB` LTO+strip `synaptix-zoned.exe`, `--check-config` (`659 ms`, `66` `.dat` tables / `96,783` records, `77` maps / `40` unique BSPv39/EBPv20), fail-fast missing `--config`, and live 77-map boot (`5.27s` load, `~798 MiB` RSS, `2–3 µs` idle tick, connected to `SynaptixAuthServer :29000`).
+
+## `2026-12-19` — Merge Track 3 (`SynaptixWebsite`) Security, Perf, ItemCharge & Dual Hero 3D Delta (`e41730b`)
+
+- Merged Track 3 delta into `domains/website/reforged-faith-online/{environment-and-security,platform-api,web-platform-and-3d,commands-and-runtime}.md`: cookie-only auth + session-bound HMAC CSRF, async PBKDF2 (`210k` / 3-slot semaphore), loopback `HOST=127.0.0.1` + ephemeral dev JWT + `ipFirewall` HTTP/SSE `BlockList`, UI/API OpSec copy policy, store saga reconciler, SQLite covering indexes + Audit Chain v2, Windows `sqlcmd -y 0` mutual-exclusion invariant, Staff ItemCharge `+0..+7` + `<TalicUpgradeBuilder />`, Three.js `0.187.0` + `postprocessing` `6.39.6`, dual hero live swap (`absolut-zero` `v1` ↔ `infernal-dragonborn` `v0`), `20` `.glb` (`~18.8 MB`), WebP atlases (`sanctuary-v3`), and direct `tsx` test runner (`103/103` across `13` suites).
+
+## `2026-12-19` — Onboard Track 8 (`SynaptixZoneServer/` Cross-Platform Rust) (`e41730b`)
+
+- Created `SynaptixZoneServer/` root monorepo track (`synaptix-zoned`, cross-platform Linux + Windows Rust + PostgreSQL 17 `sqlx`, strict as-is PDB naming + `SYMBOL_CONCORDANCE.md`, dual-client wire parity with legacy 4.15 & Track 7 `SynaptixClient`) with kickoff prompts for **Gemini Web App (Carbon)** and **Antigravity Track 8**.
+- Onboarded `domains/zoneserver-rebuild/{INDEX,architecture-and-workflow,build-and-guardrails}.md`, `.agents/rules/synaptix-zoneserver-rebuild.md`, `VALID_OWNERS += "zoneserver-rebuild"`, and updated `governance/ownership-matrix.md`, `domains/INDEX.md`, `SKILL.md`, `.agents/rules/synaptix-guardrails.md`, and `Tools/ZoneServer_RE_MCP/server.py` read-only allowlist.
+
+## `2026-12-19` — Onboard Track 7 (`SynaptixClient/` Godot 4.8) & Freeze Track 5 as Reference (`e41730b`)
+
+- Created `SynaptixClient/` root monorepo track (`ReforgedFaithOnline.exe`, Godot 4.8 + Rust `gdext`, Path C hybrid) and onboarded `domains/godot-client/{INDEX,architecture-and-workflow,build-and-guardrails}.md`, `.agents/rules/synaptix-godot-client.md`, `VALID_OWNERS += "godot-client"`, and `governance/ownership-matrix.md` with the owner-approved Gemini-author / Antigravity-build-QA split backed by `Tools/Client_RE_MCP/` (`:13339`, `RF_Online_415.bin` + 4 HolyBooks) and `Tools/ZoneServer_RE_MCP/` (`:13338`).
+- Marked Track 5 (`03. Rebuild/` C++20 D3D11) as `FROZEN / READ-ONLY REFERENCE` in `governance/ownership-matrix.md` and `domains/client-rebuild/bridge-to-canonical-skill.md` without modifying protected `.agents/skills/synaptix-client-rebuild/`.
 
 ## `2026-12-18` — Enforce Global Single-Door Deploy Law (`SynaptixGuard/deploy.bat`, `c615d2c`)
 
@@ -75,51 +138,8 @@ source_paths: []
 - Merged Track 6 Phase 1 scaffold into `domains/licensing/{overview-and-stack,invariants-and-security}.md` and `contracts/licensing/schema-and-crypto.md` with live `source_paths` (`SynaptixLicense/`), `ureq` v3 `native-tls` (`i686` SChannel) note, `SynaptixLicenseManager` identifier (`online.synaptix.licensemanager`), and full test commands.
 - Registered dev port `5176` (`SynaptixLicense` Manager Vite) in `contracts/wire-protocols/ports-and-framing.md` and marked `DELTA-006` `MERGED`.
 
-## `2026-12-16` — Merge `DELTA-005` (`Client Rebuild`, `032aa5b`) — 100% Initial Review Complete
+## `2026-12-16` — Initial Scaffold, `DELTA-001`..`DELTA-005` Reviews & Track 6 Onboarding (`032aa5b`)
 
-- Merged Track 5 review across `domains/client-rebuild/` and promoted the final 6 draft leaves to `status: verified` (**100% `verified`**, `0` `draft-needs-dev-review`, `0` `unresolved_TBD`): `domains/client-rebuild/{bridge-to-canonical-skill,cross-team-interfaces}.md`, `contracts/guard-rebuild/{vendor-sync,control-plane-wire}.md`, `contracts/guard-launcher/launch-and-injection.md`, and `contracts/icons-branding/unified-icon-assets.md`.
-- Recorded Track 5 writable `05. Dev_Tracks/` paths & `Reforged Faith Online.bin` drop-in target; documented `SynaptixClientLib.vcxproj:51` `renderer\*.cpp` `/WX` wildcard hazard; resolved `CTR-002`; opened `CTR-011` and `CTR-012`.
-- Upgraded `scripts/probe_workspace_state.py`: added `Reforged Faith Online.bin` hash, structured `rebuild_gap_probe.py --json --fail-on-regression`, opt-in `--with-skill-refs`, and informational untracked upstream `src/shared/` listing.
-- Whitelisted `.agents/rules/` and `.agents/skills/synaptix/` in root `.gitignore` for GitHub tracking (keeping `.agents/skills/synaptix-client-rebuild/` local-only alongside `/Synaptix_Client_Server_Rebuild_AoP_4.15/`).
-
-## `2026-12-16` — Licensing v1 Contract Freeze & Track 6 Onboarding (`032aa5b`)
-
-- Froze `SynaptixLicense v1` contract (`contracts/licensing/{INDEX,schema-and-crypto,product-integration-matrix}.md`) per owner-approved plan (100% GitHub Pages `Nyx0xX/synaptix-licenses`, Ed25519 + salted SHA-256, 72h/24h offline grace cache, Phase 1→2 rollout).
-- Registered Track 6 (`SynaptixLicense/`) in `governance/ownership-matrix.md`, `governance/gitignore-and-secrets.md`, `domains/INDEX.md`, `domains/licensing/*`, `scripts/verify_skill.py` (`VALID_OWNERS`), and queued `DELTA-006`.
-- Applied Antigravity `/docs/skills/` polish to `SKILL.md`: added negative trigger for `synaptix-client-rebuild` and `--help` note for utility scripts.
-- Added flat workspace rules under `.agents/rules/` (`synaptix-guardrails.md` `always_on` + 6 per-track `glob` rules) to separate core invariants into the dedicated 20k rules budget and enforce automatic per-track skill routing with zero cross-track token bloat.
-
-## `2026-12-16` — Merge `DELTA-002` (`AuthServer & Launcher`, `032aa5b`)
-
-- Merged Track 2 review across `domains/auth-launcher/` (split `security-and-nogos.md` into `authserver-security.md` + `launcher-security.md`; all 7 Auth/Launcher leaves now `status: verified` with 0 TBDs).
-- Split `contracts/auth-launcher/auth-and-remote-config.md` (adding `patch-and-self-update.md`) and promoted **8 cross-team contract leaves** to `status: verified`: `contracts/auth-launcher/*` (3), `contracts/auth-website/*` (2), `contracts/guard-launcher/{packaging,runtime-handoff}.md` (2), and `contracts/wire-protocols/ports-and-framing.md` (1).
-- Updated `contracts/guard-launcher/launch-and-injection.md` (documented 93B `DefaultSet.tmp`, `requireAdministrator`, x86 injection, and already-implemented x64 `NextGenX64` direct spawn; pending Track 5 confirmation) and `contracts/icons-branding/unified-icon-assets.md`.
-- Logged Track 2 repo drift in `governance/audit-and-drift-workflow.md`, updated `governance/gitignore-and-secrets.md` (`guild_state.json` tracked nuance) & `playbooks/dispatch-dev-task.md`, and opened `CTR-010` (`New-PatchManifest.ps1` + dev loopback `endpoints.json`).
-
-## `2026-12-16` — Merge `DELTA-001` (`SynaptixGuard`, `032aa5b`)
-
-- Merged Track 1 review across `domains/synaptix-guard/` (folded 3 thin `client/*/INDEX.md` wrappers into `client/INDEX.md`; applied 4 leaf splits; all 16 Guard leaves now `status: verified` with 0 TBDs).
-- Added `contracts/guard-launcher/runtime-handoff.md`; promoted `contracts/studio-datatables/edf-415-455-parity.md` to `status: verified` (confirmed by Tracks 1, 3 & 4); updated `contracts/guard-rebuild/*`, `contracts/guard-launcher/packaging.md`, `contracts/wire-protocols/ports-and-framing.md`, and `contracts/icons-branding/unified-icon-assets.md`.
-- Updated `governance/{ownership-matrix,release-and-deploy-guardrails,audit-and-drift-workflow}.md` with `Deploy-Release.ps1` `DataTable\*` & dry-run backup-wipe hazards; updated `CTR-004`, opened `CTR-008` and `CTR-009`.
-- Extended `scripts/verify_skill.py` (allows parent `INDEX.md` to link leaves directly inside flattened subdirs) and `scripts/probe_workspace_state.py` (added deployed `Synaptix-core.dll` & `SynaptixBoot.dll` hashes).
-
-## `2026-12-16` — Merge `DELTA-004` (`Synaptix Studio`, `032aa5b`)
-
-- Merged Track 4 review across `domains/studio/` (split `schemas-and-sprites.md` into `parser-schemas.md` + `sprite-codec.md`; all 5 Studio leaves now `status: verified` with 0 TBDs).
-- Updated `contracts/studio-datatables/edf-415-455-parity.md` (exact 10 resized `Item.edf` tables, `0xF130 -> 0xF12F` 368B cap, `e = 0..=3`, `item_sheets` `manifest.json` contract) and `contracts/icons-branding/unified-icon-assets.md` (`icon.ico` compiled vs `icon.png` reference).
-- Opened `CTR-007` (`export_item_spr_sheets.rs` stale spaced output path), logged Studio repo drift (`backup.bat` missing `docs/`, stale test/example paths) in `governance/audit-and-drift-workflow.md`, and tightened `maintenance/skill-delta-protocol.md` (no secrets/HWIDs in deltas; read-only vs code-change verb split).
-
-## `2026-12-16` — Merge `DELTA-003` (`Synaptix Website`, `032aa5b`)
-
-- Merged Track 3 review across `domains/website/` (all 6 leaves now `status: verified`), relocated `commands-and-runtime.md` under `domains/website/reforged-faith-online/`, and split out `environment-and-security.md`.
-- Updated `contracts/auth-website/*`, `contracts/studio-datatables/edf-415-455-parity.md`, `contracts/wire-protocols/ports-and-framing.md`, and `contracts/icons-branding/unified-icon-assets.md` with verified paths, ports (`4150`/`5173`), error-code mappings, and Discord bridge endpoints (kept shared contracts `draft-needs-dev-review` pending partner track reviews).
-- Resolved `CTR-003`; opened `CTR-005` (4.15-only catalog parser vs. 4.55 test mode) and `CTR-006` (Auth ↔ Website live-writes/2FA/Discord parity); logged Website repo-doc drift in `governance/audit-and-drift-workflow.md`.
-- Updated `maintenance/{skill-delta-protocol,single-writer-merge-loop}.md` for status promotion, repo-doc boundaries, and `:line` evidence; added `INDEX.md` `Approx.` line-drift checking to `scripts/verify_skill.py`.
-
-## `2026-12-16` — Initial Scaffold (`032aa5b`)
-
-- Created `.agents/skills/synaptix/` progressive-disclosure master skill suite (`SKILL.md`, `governance/`, `maintenance/`, `contracts/`, `domains/` for all 5 dev tracks, `playbooks/`, `templates/`, `state/`, `scripts/`).
-- Linked `.agents/skills/synaptix-client-rebuild/SKILL.md` as a thin bridge without modifying or duplicating it.
-- Added `scripts/verify_skill.py` (structure, links, budgets, metadata, orphans, headings, script syntax, `[TBD]`-vs-`verified` guard, `--check-staleness`) and `scripts/probe_workspace_state.py`.
-- Tagged leaves requiring dev confirmation as `draft-needs-dev-review` with explicit `[TBD — confirm with <Dev Track>]` markers; queued `DELTA-001`..`DELTA-005` and `CTR-001`..`CTR-004`.
-- Recorded owner decisions (`2026-12-16`): keep `/.agents/` local-only until `DELTA-001`..`DELTA-005` are merged and verified; retain `GITHUB_MONOREPO_PLAN.md` as an ignored historical reference; defer `CTR-001` vendor re-sync to Track 5 (`Synaptix Client Rebuild`).
+- Created `.agents/skills/synaptix/` progressive-disclosure master skill suite (`SKILL.md`, `governance/`, `maintenance/`, `contracts/`, `domains/`, `playbooks/`, `templates/`, `state/`, `scripts/{verify_skill,probe_workspace_state}.py`), linked `.agents/skills/synaptix-client-rebuild/SKILL.md` as a thin read-only bridge, and added flat `.agents/rules/` (`synaptix-guardrails.md` `always_on` + per-track `glob` rules).
+- Merged all initial track reviews (`DELTA-001` Guard, `DELTA-002` Auth/Launcher, `DELTA-003` Website, `DELTA-004` Studio, `DELTA-005` Client Rebuild) promoting 100% of leaves to `status: verified` with `0` unresolved `[TBD]` markers, and whitelisted `.agents/rules/` + `.agents/skills/synaptix/` in root `.gitignore`.
+- Froze `SynaptixLicense v1` contract (`contracts/licensing/*`, GitHub Pages `Nyx0xX/synaptix-licenses`, Ed25519 + salted SHA-256, 72h/24h offline cache) and onboarded Track 6 (`SynaptixLicense/`).

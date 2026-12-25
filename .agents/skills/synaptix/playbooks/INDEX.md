@@ -9,3 +9,4 @@
 | [audit-and-patch-cycle.md](./audit-and-patch-cycle.md) | Running an audit pass or triaging fixes from `Docs/Audit_*` | ~15 lines |
 | [incident-and-rollback.md](./incident-and-rollback.md) | Responding to a broken deploy, crash, or performance regression | ~17 lines |
 | [master-session-handover.md](./master-session-handover.md) | Starting a fresh Synaptix Master chat when context gets long | ~30 lines |
+| [godot-client-owner-playbook.md](./godot-client-owner-playbook.md) | Running Track 7 (`SynaptixClient/`) feature drops, parallel sessions, linked copies, AMD iGPU profiling, or gates | ~82 lines |

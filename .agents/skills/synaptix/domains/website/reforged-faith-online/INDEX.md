@@ -3,7 +3,7 @@
 | File | Open when... | Approx. |
 |---|---|---|
 | [workspace-packages.md](./workspace-packages.md) | Inspecting shared npm packages (`shared-contracts`, `design-system`) or fresh-clone build order | ~26 lines |
-| [platform-api.md](./platform-api.md) | Working on Express + TypeScript backend, catalog JSONs, SQLite/MSSQL drivers, or RAM state | ~36 lines |
-| [web-platform-and-3d.md](./web-platform-and-3d.md) | Working on React + Vite + Three.js frontend, `.glb` LFS assets, or WebGL constraints | ~32 lines |
-| [commands-and-runtime.md](./commands-and-runtime.md) | Running typecheck, build, test, dev/prod server, or SQLite DB backup | ~30 lines |
-| [environment-and-security.md](./environment-and-security.md) | Configuring `.env` keys (live vs sandbox), `JWT_SECRET`, `TRUST_PROXY`, or security guards | ~29 lines |
+| [platform-api.md](./platform-api.md) | Working on Express + TypeScript backend, SQLite WAL/covering indexes, store saga, MSSQL `sqlcmd`, catalog, or Staff ItemCharge | ~44 lines |
+| [web-platform-and-3d.md](./web-platform-and-3d.md) | Working on React + Vite + Three.js `0.187.0` frontend, dual hero `.glb` LFS assets, `V2 → V0` labels, or WebGL constraints | ~34 lines |
+| [commands-and-runtime.md](./commands-and-runtime.md) | Running typecheck, build, `tsx` test runner (`103` tests), dev/prod server, or SQLite DB backup | ~28 lines |
+| [environment-and-security.md](./environment-and-security.md) | Configuring `.env` keys, cookie-only auth + HMAC CSRF, IP firewall, async PBKDF2, or UI/API OpSec copy policy | ~38 lines |

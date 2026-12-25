@@ -47,6 +47,8 @@ VALID_OWNERS = {
     "studio",
     "client-rebuild",
     "licensing",
+    "godot-client",
+    "zoneserver-rebuild",
 }
 VALID_STATUSES = {"verified", "draft-needs-dev-review", "stale"}
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")

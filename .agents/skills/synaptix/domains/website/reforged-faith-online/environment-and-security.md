@@ -1,14 +1,17 @@
 ---
 owner: website
 status: verified
-last_verified_commit: baa35e1
-last_verified_date: 2026-12-16
+last_verified_commit: e41730b
+last_verified_date: 2026-12-19
 source_paths:
   - SynaptixWebsite/Reforged Faith Online/.env.example
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/configuration/environment.ts
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/index.ts
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/app.ts
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/security/synaptixLicense.ts
+  - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/middlewares/csrfProtection.ts
+  - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/middlewares/ipFirewall.ts
+  - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/database/passwordHashing.ts
 ---
 
 # Website Environment Keys and Security Guards
@@ -17,18 +20,19 @@ source_paths:
 
 ## Required & Mode-Specific `.env` Keys (`environment.ts`)
 
-- **Core / Production:** `NODE_ENV`, `PORT` (`4150`), `CORS_ORIGIN`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_NAME`.
+- **Core / Production:** `NODE_ENV`, `HOST` (default `127.0.0.1`), `PORT` (`4150`), `CORS_ORIGIN` (prod: `https://reforgedfaith.id`), `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `TRUST_PROXY` (dev default `false`; prod behind Caddy+Cloudflare: `1`).
 - **SynaptixLicense v1 (`.env.example:22-29`, `environment.ts:47-56`):** `SYNAPTIX_CUSTOMER_ID`, `SYNAPTIX_LICENSE_CACHE_DIR` (defaults to gitignored `services/platform-api/data/storage/license-cache`, blank-safe via `.transform()`), optional `SYNAPTIX_LICENSE_BASE_URL` (HTTPS-only enforced at runtime).
 - **Sandbox (`RF_GAME_DRIVER=sandbox`):** Runs with defaults; with `SEED_DEV_DATA=true` (non-prod) requires `SEED_DEV_STAFF_PASSWORD` + `SEED_DEV_PLAYER_PASSWORD` (`>= 8` chars). Optional frontend: `VITE_DEV_STAFF_PASSWORD`, `VITE_DEV_PLAYER_PASSWORD`.
 - **Live MSSQL (`RF_GAME_DRIVER=mssql`):** `RF_MSSQL_HOST`, `RF_MSSQL_PORT`, `RF_MSSQL_USER`, `RF_MSSQL_PASSWORD` (empty → `sqlcmd -E`), `RF_MSSQL_ENCRYPT`, `RF_MSSQL_TRUST_SERVER_CERTIFICATE`, `RF_DB_USER`, `RF_DB_WORLD`, `RF_DB_BILLING`, `RF_ALLOW_LIVE_WRITES`, optional `SERVER_DISPLAY_INI_PATH` (default `''`).
 - **Live Synaptix (`RF_GAME_DRIVER=synaptix`):** Adds `SYNAPTIX_AUTH_API_URL`, `SYNAPTIX_AUTH_API_TOKEN`, `STAFF_SSO_DEFAULT_ROLE`, `STAFF_BOOTSTRAP_ADMIN_USERNAMES`.
 - **Optional:** `DISCORD_BRIDGE_URL`, `DISCORD_BRIDGE_TOKEN` (no fallback to Auth API token), `NEWS_IMAGE_ALLOWED_HOSTS`, `RATE_LIMIT_{AUTH,COMMERCE,ADMIN,PUBLIC,ARMORY,TICKET}_MAX`, `TICKET_MAX_OPEN_PER_ACCOUNT`, `SSE_MAX_CONCURRENT_PER_IP`, `POPULATION_DISPLAY_ENABLED`, `POPULATION_DUMMY_BASE`, `POPULATION_LIVE_MULTIPLIER`.
 
-## Security & Startup NO-GOs
+## Security, Auth Transport & OpSec NO-GOs
 
-- **Fail-fast `SynaptixLicense v1` gate (`index.ts:7`, `synaptixLicense.ts`):** Zero-dep Node.js v22+ Ed25519 startup gate fails closed on boot whenever `SYNAPTIX_CUSTOMER_ID` is non-empty, `NODE_ENV=production`, or `RF_ALLOW_LIVE_WRITES=true` (requires valid signature or 72h signed offline cache with `products.website.enabled === true`).
-- **Fail-fast `JWT_SECRET`:** Startup refuses default or `< 32`-char `JWT_SECRET` when `NODE_ENV=production` **or** `RF_ALLOW_LIVE_WRITES=true`.
-- **Empty numeric var trap:** Leave optional `RATE_LIMIT_*_MAX` keys **unset**, never `KEY=` — `z.coerce.number().int().positive().optional()` coerces `""` to `0` and aborts startup.
-- **`TRUST_PROXY` spoofing hazard:** Leave `''` unless behind a trusted reverse proxy (typically `1`), or clients can spoof `X-Forwarded-For` to bypass IP rate/SSE limits.
-- **Cookies & CSRF:** Cookie `Secure` activates only when `NODE_ENV=production`. Cookie mutations require `Origin` in `CORS_ORIGIN` + `X-RFO-Request: 1` (exempt: `/api/v1/internal/*`).
-- **News cover images:** External `https://` URLs require allowlisting in `NEWS_IMAGE_ALLOWED_HOSTS`.
+- **Fail-fast `SynaptixLicense v1` gate (`index.ts`, `synaptixLicense.ts`):** Zero-dep Node.js v22+ Ed25519 startup gate fails closed whenever `SYNAPTIX_CUSTOMER_ID` is non-empty, `NODE_ENV=production`, or `RF_ALLOW_LIVE_WRITES=true` (requires valid signature or 72h signed offline cache with `products.website.enabled === true`).
+- **Cookie-only auth & session-bound HMAC CSRF (`csrfProtection.ts`, `apiClient.ts`):** Raw JWT `token` is removed from `AuthSessionSchema` and all JSON auth responses. Browser sessions use strictly `HttpOnly` cookie (`__Host-rfo_session` auto-enabled in `NODE_ENV=production`) + strict `Origin`/`Referer` allowlist + session-bound HMAC `X-CSRF-Token`.
+- **Loopback fail-closed & ephemeral dev JWT:** `DEFAULT_DEV_JWT_SECRET` is removed (per-process random secret in dev; fail-closed on prod, live writes, or non-loopback `HOST`). Leave `TRUST_PROXY=false` unless behind a trusted reverse proxy.
+- **Async bounded KDF & live recovery (`passwordHashing.ts`, `authRoutes.ts`):** Uses async `crypto.pbkdf2` (`210,000` iterations, 128B UTF-8 cap, 3-slot semaphore; never `pbkdf2Sync`). Live AuthServer upserts/resets write `$external$synaptix-auth$v1` sentinel, revoke all active `auth_sessions`, and enforce per-account recovery cooldowns.
+- **HTTP/SSE IP Firewall & prod redaction (`ipFirewall.ts`, `app.ts`, `healthRoutes.ts`):** `node:net` `BlockList` enforces `firewall_ip_blocks` across HTTP and live SSE stream eviction. Production `/api/v1/health` returns `{ status: 'ok' }` only, `/api/v1/openapi.json` requires authenticated staff, and loopback `connectSrc` is stripped from Helmet CSP.
+- **UI/API OpSec Copy Invariant:** Never expose internal subsystem/product/DB names (`SynaptixGuard`, `SynaptixAuthServer`, `Synaptix-AuthServer`, `SynaptixLauncher.exe`, `synaptix_auth.ip_blocklist`, `RF_WORLD`) in public, player, or staff UI copy or API messages — use generic labels or at most `"Protected by Synaptix"`.
+- **Empty numeric var trap & news covers:** Leave optional `RATE_LIMIT_*_MAX` unset (never `KEY=`). External `https://` news cover URLs require allowlisting in `NEWS_IMAGE_ALLOWED_HOSTS`.

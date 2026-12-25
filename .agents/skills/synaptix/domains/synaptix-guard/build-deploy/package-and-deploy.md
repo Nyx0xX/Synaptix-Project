@@ -1,8 +1,8 @@
 ---
 owner: synaptix-guard
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-18
+last_verified_commit: e41730b
+last_verified_date: 2026-12-19
 source_paths:
   - SynaptixGuard/deploy.bat
   - SynaptixGuard/Tools/New-ReleasePackage.ps1
@@ -25,8 +25,10 @@ SynaptixGuard\deploy.bat  # interactive menu: [1] Dry Run, [2] Live Deploy
 SynaptixGuard\deploy.bat -Apply
 ```
 
-## Critical Deploy Hazards (Verify Before `-Apply`)
+## Live Targets & Critical Deploy Hazards (Verify Before `-Apply`)
 
+- **Canonical live DLL targets (deployed exclusively via `deploy.bat -Apply`):** `RFO_AoP_415/Client/Synaptix/Synaptix.dll`, `RFO_AoP_415/Server/Zoneserver/RF_Bin/Synaptix/Bin/Synaptix-core.dll`, and `RFO_AoP_415/Server/Zoneserver/RF_Bin/SynaptixBoot.dll`.
+- **Live `SynaptixCore.lua` preservation:** `Deploy-Release.ps1` now automatically preserves live `server/Synaptix/Config/SynaptixCore.lua` on `-Apply` (preventing customer ID / live server config clobbering).
 - **No `DataTable\*` auto-skip:** `Deploy-Release.ps1` skips only `.pdb` and hash-equal files, while `content/client/DataTable/` contains **15 `.edf` files** — running `-Apply` can overwrite active 4.55 test `RFO_AoP_415/Client/DataTable/*`! Always check [../../../governance/release-and-deploy-guardrails.md](../../../governance/release-and-deploy-guardrails.md).
 - **Backup-wipe trap:** `Deploy-Release.ps1 -Apply` stores backups at `SynaptixGuard\release\backup\<yyyyMMdd_HHmmss>\`, **but** running `Deploy-Release.ps1` (even dry-run!) invokes `New-ReleasePackage.ps1 -SkipBuild`, which runs `Remove-Item $releaseDir -Recurse -Force` and **wipes prior backups**!
 - **Missing launcher lock check:** `Deploy-Release.ps1` checks `ZoneServer_Regular_1_0_x64` and `RF_Online.bin`, not `SynaptixLauncher.exe`.

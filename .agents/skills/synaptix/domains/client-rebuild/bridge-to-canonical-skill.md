@@ -1,13 +1,15 @@
 ---
 owner: client-rebuild
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_commit: e41730b
+last_verified_date: 2026-12-19
 source_paths:
   - .agents/skills/synaptix-client-rebuild/SKILL.md
 ---
 
-# Client Rebuild — Bridge to Canonical Skill
+# Client Rebuild — Bridge to Canonical Skill (`FROZEN / READ-ONLY REFERENCE`)
+
+> **Status (`2026-12-19`, Owner Decision):** Active next-gen client rebuild moved to **Track 7 — Godot 4.8 Client (`SynaptixClient/` / `ReforgedFaithOnline.exe`)** — see [../godot-client/INDEX.md](../godot-client/INDEX.md). Track 5 (`03. Rebuild/`) is **FROZEN as a read-only reference** for AoP 4.15 wire framing, `DefaultSet.tmp`, file formats, and the 126-window catalog.
 
 Track 5 owns the clean-room 64-bit C++20 Direct3D 11 rebuild of `RF_Online_415.bin` (`SynaptixClient.exe` / drop-in target `RFO_AoP_415/Client/Reforged Faith Online.bin`).
 

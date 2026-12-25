@@ -1,9 +1,11 @@
-//! Canonical Windows hardware identifier (HWID) lookup and display masking.
+//! Canonical hardware identifier (HWID) lookup and display masking.
 //!
-//! Queries `Win32_BaseBoard.SerialNumber` on a fresh MTA worker thread (so COM apartment
-//! initialization never conflicts with an STA UI thread such as `eframe` or Tauri/WebView2),
-//! falling back to `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` (`KEY_WOW64_64KEY` so
-//! 32-bit `i686` and 64-bit `x86_64` processes read the exact same registry view).
+//! - On Windows: queries `Win32_BaseBoard.SerialNumber` on a fresh MTA worker thread (so COM
+//!   apartment initialization never conflicts with an STA UI thread such as `eframe` or
+//!   Tauri/WebView2), falling back to `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`
+//!   (`KEY_WOW64_64KEY` so 32-bit `i686` and 64-bit `x86_64` processes read the exact same view).
+//! - On Linux: reads `/etc/machine-id` (falling back to `/var/lib/dbus/machine-id`) so root and
+//!   non-root service accounts always derive the exact same stable machine identifier.
 
 use crate::crypto::normalize_value;
 
@@ -12,10 +14,9 @@ pub const UNKNOWN_HWID: &str = "UNKNOWN-HWID";
 
 /// Returns the canonical normalized HWID (`trim().to_ascii_uppercase()`).
 ///
-/// Order of resolution on Windows:
-/// 1. Fresh MTA thread querying `SELECT SerialNumber FROM Win32_BaseBoard` via WMI.
-/// 2. `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` via `KEY_READ | KEY_WOW64_64KEY`.
-/// 3. [`UNKNOWN_HWID`] (`"UNKNOWN-HWID"`).
+/// Order of resolution:
+/// - Windows: `Win32_BaseBoard.SerialNumber` → `MachineGuid` → [`UNKNOWN_HWID`].
+/// - Linux: `/etc/machine-id` → `/var/lib/dbus/machine-id` → [`UNKNOWN_HWID`].
 pub fn get_canonical_hwid() -> String {
     #[cfg(windows)]
     {
@@ -33,7 +34,30 @@ pub fn get_canonical_hwid() -> String {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(id) = read_linux_machine_id() {
+            let normalized = normalize_value(&id);
+            if !normalized.is_empty() {
+                return normalized;
+            }
+        }
+    }
+
     UNKNOWN_HWID.to_string()
+}
+
+#[cfg(target_os = "linux")]
+fn read_linux_machine_id() -> Option<String> {
+    for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
 }
 
 /// Masks a raw HWID for safe UI display, keeping at most the final 6 characters visible.

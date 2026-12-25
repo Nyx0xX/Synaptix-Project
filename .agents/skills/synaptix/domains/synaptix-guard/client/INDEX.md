@@ -11,5 +11,5 @@
 | [war-optimizer/stages-nogos-and-governor.md](./war-optimizer/stages-nogos-and-governor.md) | Checking zero-sacrifice rules, 8 permanently unhooked FX RVAs, or `WarFrameGovernor` | ~30 lines |
 | [war-optimizer/threading-and-saferead.md](./war-optimizer/threading-and-saferead.md) | Working on `SafeRead.h`, `ThreadOptimizer`, `SynaptixThreadPool`, or `RfsAsyncCache` | ~28 lines |
 | [mods-hooks/hooks-and-nativefix.md](./mods-hooks/hooks-and-nativefix.md) | Checking client `DllMain` init order, loader-lock rules, `hooks/`, `nativefix/`, or `addresses/` | ~34 lines |
-| [mods-hooks/client-mods.md](./mods-hooks/client-mods.md) | Adding/editing `IClientMod` modules (114 files incl. `mods/windows/`) or `ModRegistry` | ~32 lines |
-| [mods-hooks/imgui-and-recreate-ui.md](./mods-hooks/imgui-and-recreate-ui.md) | Touching ImGui `1.92.6`, `RadarUI` `IDirect3DTexture9*` textures, or fast ImGui draw pass | ~26 lines |
+| [mods-hooks/client-mods.md](./mods-hooks/client-mods.md) | Adding/editing `IClientMod` modules (126 files incl. 7 new mods & `mods/windows/`) or `ModRegistry` | ~30 lines |
+| [mods-hooks/imgui-and-recreate-ui.md](./mods-hooks/imgui-and-recreate-ui.md) | Touching ImGui `1.92.6`, `EtherAtlas`, `NativeIconProvider`, `Input.cpp` capture rules, or `CGUIVendingWindows` | ~26 lines |

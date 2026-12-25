@@ -7,6 +7,7 @@
 | [licensing/INDEX.md](./licensing/INDEX.md) | Licensing ↔ All Tracks | Implementing or verifying `SynaptixLicense v1` GitHub Ed25519 licensing | ~8 lines |
 | [guard-rebuild/INDEX.md](./guard-rebuild/INDEX.md) | Guard ↔ Client Rebuild | Changing `SynaptixGuard/src/shared/` headers or control-plane opcodes | ~7 lines |
 | [guard-launcher/INDEX.md](./guard-launcher/INDEX.md) | Guard ↔ Launcher | Changing release packaging, runtime flags, DLL injection, or `DefaultSet.tmp` | ~8 lines |
+| [guard-auth/cash-wallet-rest.md](./guard-auth/cash-wallet-rest.md) | Guard ↔ AuthServer | Changing `/api/v1/overview`, `/api/v1/billing/:serial[/wallet]`, or `"cash_balance"` | ~29 lines |
 | [auth-launcher/INDEX.md](./auth-launcher/INDEX.md) | AuthServer ↔ Launcher | Changing remote config signing, patch manifests, world selection, or 2FA | ~8 lines |
 | [auth-website/INDEX.md](./auth-website/INDEX.md) | AuthServer ↔ Website | Changing web login/2FA/recovery proxy or Discord ticket bridge webhooks | ~7 lines |
 | [studio-datatables/edf-415-455-parity.md](./studio-datatables/edf-415-455-parity.md) | Studio ↔ Guard ↔ Website | Changing `Item.edf`, `NDItem.edf`, `ItemCombine.edf`, or `MountItem` 4.55 layouts | ~30 lines |

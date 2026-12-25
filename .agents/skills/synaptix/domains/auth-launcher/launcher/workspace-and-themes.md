@@ -24,4 +24,5 @@ source_paths:
 - **Display sync (`settings_source.rs`, `renderer_settings.rs`):** Syncs DPAPI `Synaptix/Config/Renderer.dat` (`SRC2`) → `R3Engine.ini` + `SynaptixGraphics.ini` for 4K/borderless (`SynaptixGraphics.ini` is currently unread by Guard — `CTR-008`).
 - **`crates/inject-probe`:** Unshipped test-only `cdylib` writing `"loaded"` to `SYNAPTIX_PROBE_MARKER` for ignored 32-bit `launch/probe_test.rs`.
 - **WebView2 (`webview2.rs`):** Bundles no bootstrapper; checks Evergreen GUID `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` (`pv` non-empty & `!= "0.0.0.0"`) across HKLM WOW6432Node/HKLM/HKCU and shows a `MessageBoxW` download prompt if missing.
+- **Production endpoints (`src-tauri/endpoints.prod.json`, `2026-12-26`):** Targets `https://api.reforgedfaith.id` and `play.reforgedfaith.id:10001`. **IPv4-only constraint:** `launcher_ini.rs:150-151`, `status_cmd.rs:30`, and `launch_cmd.rs:43` currently parse raw IPv4 literals only (`Ipv4Addr`) — resolve DNS hostnames before passing into those helpers.
 - **Themes (`themes/`):** `ether-of-heaven/` (shipped, bilingual `copy.json` + `copy.id.json`), `dummy-ember/` & `_template/` (excluded from release package).
