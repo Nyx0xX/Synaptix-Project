@@ -1,0 +1,28 @@
+# Rust build artifacts
+target/
+build/
+dist/
+*.exe
+*.dll
+*.pdb
+*.so
+*.dylib
+
+# Runtime config, secrets, and local caches (keep zoneserver.sample.toml tracked!)
+zoneserver.toml
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+vault.json
+license_cache/
+Initialize/license_cache/
+
+# Logs, scratch, and Python bytecode
+*.log
+*.tmp
+*.sqlite
+*.sqlite-*
+__pycache__/
+*.pyc

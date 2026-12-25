@@ -1,0 +1,176 @@
+//! Store Failure/Sell/List/Exchange (`[12, 3..11]`), Bank Trunk (`[34, 1..19]`),
+//! and Cash Shop (`[57, 3..4]`) wire codecs.
+
+#![allow(non_snake_case, non_camel_case_types)]
+
+use bytes::{BufMut, BytesMut};
+
+use crate::frame::RfFrame;
+use crate::{check_exact_len, check_min_len, ProtocolError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct _buy_store_failure_zocl {
+    pub dwDalant: u32,
+    pub dwGold: u32,
+    pub dPvpCash: f64,
+    pub dwActPoint: [u32; 3],
+    pub byErrCode: u8,
+}
+
+impl _buy_store_failure_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(29);
+        b.put_u32_le(self.dwDalant);
+        b.put_u32_le(self.dwGold);
+        b.put_f64_le(self.dPvpCash);
+        for &v in &self.dwActPoint {
+            b.put_u32_le(v);
+        }
+        b.put_u8(self.byErrCode);
+        RfFrame::new(12, 3, b.freeze())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _sell_store_request_clzo_list {
+    pub byStorageCode: u8,
+    pub wSerial: u16,
+    pub byAmount: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _sell_store_request_clzo {
+    pub dwStoreIndex: u32,
+    pub bUseNPCLinkIntem: i32,
+    pub Item: Vec<_sell_store_request_clzo_list>,
+}
+
+impl _sell_store_request_clzo {
+    pub fn encode(&self) -> RfFrame {
+        let n = self.Item.len().min(100);
+        let mut b = BytesMut::with_capacity(9 + n * 4);
+        b.put_u32_le(self.dwStoreIndex);
+        b.put_u8(n as u8);
+        b.put_i32_le(self.bUseNPCLinkIntem);
+        for it in self.Item.iter().take(n) {
+            b.put_u8(it.byStorageCode);
+            b.put_u16_le(it.wSerial);
+            b.put_u8(it.byAmount);
+        }
+        RfFrame::new(12, 4, b.freeze())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(12, 4, p, 9)?;
+        let n = usize::from(p[4]).min(100);
+        check_min_len(12, 4, p, 9 + n * 4)?;
+        let mut Item = Vec::with_capacity(n);
+        for i in 0..n {
+            let o = 9 + i * 4;
+            Item.push(_sell_store_request_clzo_list {
+                byStorageCode: p[o],
+                wSerial: u16::from_le_bytes([p[o + 1], p[o + 2]]),
+                byAmount: p[o + 3],
+            });
+        }
+        Ok(Self {
+            dwStoreIndex: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            bUseNPCLinkIntem: i32::from_le_bytes([p[5], p[6], p[7], p[8]]),
+            Item,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _sell_store_result_zocl {
+    pub bSucc: u8,
+    pub dwLeftDalant: u32,
+    pub dwLeftGold: u32,
+    pub dwProfitDanlant: u32,
+    pub dwProfitGold: u32,
+    pub byDiscountRate: u8,
+    pub byRetCode: u8,
+}
+
+impl _sell_store_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(19);
+        b.put_u8(self.bSucc);
+        b.put_u32_le(self.dwLeftDalant);
+        b.put_u32_le(self.dwLeftGold);
+        b.put_u32_le(self.dwProfitDanlant);
+        b.put_u32_le(self.dwProfitGold);
+        b.put_u8(self.byDiscountRate);
+        b.put_u8(self.byRetCode);
+        RfFrame::new(12, 5, b.freeze())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(12, 5, p, 19)?;
+        Ok(Self {
+            bSucc: p[0],
+            dwLeftDalant: u32::from_le_bytes([p[1], p[2], p[3], p[4]]),
+            dwLeftGold: u32::from_le_bytes([p[5], p[6], p[7], p[8]]),
+            dwProfitDanlant: u32::from_le_bytes([p[9], p[10], p[11], p[12]]),
+            dwProfitGold: u32::from_le_bytes([p[13], p[14], p[15], p[16]]),
+            byDiscountRate: p[17],
+            byRetCode: p[18],
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct _store_list_result_zocl_store_pos {
+    pub dwStoreIndex: u32,
+    pub fPos: [f32; 3],
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct _store_list_result_zocl {
+    pub StorePos: Vec<_store_list_result_zocl_store_pos>,
+}
+
+impl _store_list_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let n = self.StorePos.len().min(100);
+        let mut b = BytesMut::with_capacity(1 + n * 16);
+        b.put_u8(n as u8);
+        for sp in self.StorePos.iter().take(n) {
+            b.put_u32_le(sp.dwStoreIndex);
+            for &c in &sp.fPos {
+                b.put_f32_le(c);
+            }
+        }
+        RfFrame::new(12, 9, b.freeze())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _exchange_dalant_for_gold_request_clzo {
+    pub dwDalant: u32,
+}
+impl _exchange_dalant_for_gold_request_clzo {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(12, 10, self.dwDalant.to_le_bytes().to_vec())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(12, 10, p, 4)?;
+        Ok(Self {
+            dwDalant: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _exchange_gold_for_dalant_request_clzo {
+    pub dwGold: u32,
+}
+impl _exchange_gold_for_dalant_request_clzo {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(12, 11, self.dwGold.to_le_bytes().to_vec())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(12, 11, p, 4)?;
+        Ok(Self {
+            dwGold: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+        })
+    }
+}

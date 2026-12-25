@@ -1,0 +1,18 @@
+[package]
+name = "zs-world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zs-data.workspace = true
+zs-protocol.workspace = true

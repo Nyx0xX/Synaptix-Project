@@ -1,0 +1,1709 @@
+//! Milestone 5 (`M5`) Combat, Skills, Forces, `SFCont` Timed Buffs/Debuffs, and Death/Revival.
+//!
+//! Native provenance (`ZoneServer_Regular_1_0_x64 (Default).exe`, `ImageBase = 0x140000000`):
+//! - `CPlayer::pc_PlayAttack_Gen` @ `0x1400534B0` (RVA `0x534B0`, `.c:71667-71934`)
+//! - `CPlayer::pc_PlayAttack_Skill` @ `0x140054170` (RVA `0x54170`, `.c:71935-72276`)
+//! - `CPlayer::pc_PlayAttack_Force` @ `0x1400551F0` (RVA `0x551F0`, `.c:72277-72570`)
+//! - `CPlayer::pc_PlayAttack_Siege` @ `0x140056A00` (RVA `0x56A00`, `.c:72783-73047`)
+//! - `CPlayer::pc_ForceRequest` @ `0x140067890` (RVA `0x67890`, `.c:79677-80045`)
+//! - `CPlayer::pc_SkillRequest` @ `0x140068790` (RVA `0x68790`, `.c:80046-80073`)
+//! - `CPlayer::pc_Revival` @ `0x14008AD40` (RVA `0x8AD40`, `.c:95485-95574`)
+//! - `CPlayer::SetDamage` @ `0x140036780` (RVA `0x36780`, `.c:57955-58373`)
+//! - `CAttack::AttackGen` @ `0x140111720` (RVA `0x111720`, `.c:159414-159711`)
+//! - `CAttack::_CalcGenAttPnt` @ `0x140112BF0` (RVA `0x112BF0`, `.c:159935-160065`)
+//! - `CAttack::_CalcForceAttPnt` @ `0x140113160` (RVA `0x113160`, `.c:160066-160186`)
+//! - `CCharacter::CalcEffectBit` @ `0x14004F2C0` (RVA `0x4F2C0`)
+//! - `CCharacter::InsertSFContEffect` @ `0x14011A7B0` (RVA `0x11A7B0`, `.c:162778-162997`)
+//! - `CCharacter::RemoveSFContEffect` @ `0x14011B350` (RVA `0x11B350`, `.c:162998-163075`)
+//! - `CCharacter::UpdateSFCont` @ `0x14011B800` (RVA `0x11B800`, `.c:163149-163228`)
+//! - `CBsp::CanYouGoThere` @ `0x14042C3A0` (RVA `0x42C3A0`, `.c:559854-559859`)
+
+#![allow(non_snake_case, non_camel_case_types)]
+
+use zs_protocol::combat_wire::{
+    CalcEffectBit, _alter_hp_inform_zocl, _attack_error_result_zocl, _attack_force_request_clzo,
+    _attack_force_result_zocl, _attack_gen_request_clzo, _attack_gen_result_zocl,
+    _attack_siege_request_clzo, _attack_siege_result_zocl, _attack_skill_request_clzo,
+    _attack_skill_result_zocl, _class_skill_request_clzo, _effect_add_inform_zocl,
+    _effect_remove_inform_zocl, _effect_start_inform_zocl, _force_request_clzo, _player_die_zocl,
+    _player_revival_zocl, _stun_inform_zocl,
+};
+use zs_protocol::init_wire::float_to_short3;
+use zs_protocol::stat_uncap::{
+    _attack_dam_list_t_32, _effect_cancel_request_zocl, _recover_zocl_32,
+};
+use zs_protocol::MAX_PLAYER;
+use zs_world::CMapOperation;
+
+use crate::{CMainThread, CPlayer, ClientGateCommand};
+
+/// Native `m_SFCont[2][8]` slot count per category (`.h:17885`, `UpdateSFCont` @ `0x14011B800`).
+pub const MAX_SF_CONT_SLOTS: usize = 8;
+/// Beneficial / buff continuous effect category (`m_SFCont[0]`).
+pub const SF_CONT_CODE_DAMAGE: usize = 0;
+/// Harmful / debuff continuous effect category (`m_SFCont[1]`).
+pub const SF_CONT_CODE_ASSIST: usize = 1;
+
+/// Native attack error codes (`CPlayer::SendMsg_AttackResult_Error` @ `0x1400979D0`).
+pub const ATTACK_ERR_INVALID_TARGET: i8 = -1;
+pub const ATTACK_ERR_OUT_OF_RANGE: i8 = -2;
+pub const ATTACK_ERR_LINE_OF_SIGHT: i8 = -3;
+pub const ATTACK_ERR_COOLDOWN: i8 = -4;
+pub const ATTACK_ERR_INSUFFICIENT_COST: i8 = -5;
+pub const ATTACK_ERR_PVP_PROTECTED: i8 = -6;
+pub const ATTACK_ERR_ACTOR_STATE: i8 = -7;
+
+/// Deterministic splitmix64 PRNG for combat rolls, seeded from OS CSPRNG (`rand::random::<u64>()`)
+/// in production and injectable with fixed seeds in unit tests.
+#[derive(Debug, Clone)]
+pub struct CombatRng {
+    state: u64,
+}
+
+impl CombatRng {
+    pub fn from_os_csprng() -> Self {
+        let seed: u64 = rand::random();
+        Self::new(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+    }
+
+    pub const fn new(seed: u64) -> Self {
+        Self {
+            state: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed },
+        }
+    }
+
+    #[inline]
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    #[inline]
+    pub fn next_u32(&mut self) -> u32 {
+        (self.next_u64() >> 32) as u32
+    }
+
+    /// Returns a uniform integer in `0..upper` (or `0` if `upper == 0`).
+    #[inline]
+    pub fn next_range_u32(&mut self, upper: u32) -> u32 {
+        if upper == 0 {
+            return 0;
+        }
+        (self.next_u64() % u64::from(upper)) as u32
+    }
+
+    /// Returns a uniform float in `[0.0, 1.0)`.
+    #[inline]
+    pub fn next_f32(&mut self) -> f32 {
+        ((self.next_u64() >> 40) as f32) / ((1u32 << 24) as f32)
+    }
+}
+
+/// Native: `struct _sf_continous` (`.h:17885`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct _sf_continous {
+    pub m_bExist: bool,
+    pub m_byEffectCode: u8,
+    pub m_wEffectIndex: u16,
+    pub m_byLv: u8,
+    pub m_dwStartSec: u32,
+    pub m_wDurSec: u16,
+    pub m_dwEffSerial: u32,
+    pub m_nCumulCounter: i32,
+    pub m_dwPlayerSerial: u32,
+    pub m_wszPlayerName: String,
+    /// Decoded stat modifiers applied while this continuous effect is active.
+    pub m_fAttMulDelta: f32,
+    pub m_fDefMulDelta: f32,
+    pub m_fCritBonus: f32,
+    pub m_fDodgeBonus: f32,
+    pub m_fTolBonus: [f32; 4],
+    pub m_bStun: bool,
+}
+
+/// Aggregated stat modifiers derived from a player's active `m_SFCont[2][8]` slots.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SfContStatModifiers {
+    pub att_rate_mul: f32,
+    pub def_rate_mul: f32,
+    pub crit_rate_bonus: f32,
+    pub dodge_rate_bonus: f32,
+    pub tol_bonus: [f32; 4],
+    pub stunned: bool,
+}
+
+impl Default for SfContStatModifiers {
+    fn default() -> Self {
+        Self {
+            att_rate_mul: 1.0,
+            def_rate_mul: 1.0,
+            crit_rate_bonus: 0.0,
+            dodge_rate_bonus: 0.0,
+            tol_bonus: [0.0; 4],
+            stunned: false,
+        }
+    }
+}
+
+/// Output of a single `CAttack` damage roll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DamageRollResult {
+    pub damage: u32,
+    pub critical: bool,
+    pub missed: bool,
+    pub blocked: bool,
+}
+
+impl CPlayer {
+    /// Aggregates active `SFCont` buff & debuff modifiers (`m_SFCont[0..2][0..8]`).
+    pub fn calc_sfcont_modifiers(&self) -> SfContStatModifiers {
+        let mut out = SfContStatModifiers::default();
+        for cat in &self.m_SFCont {
+            for slot in cat {
+                if !slot.m_bExist {
+                    continue;
+                }
+                out.att_rate_mul += slot.m_fAttMulDelta;
+                out.def_rate_mul += slot.m_fDefMulDelta;
+                out.crit_rate_bonus += slot.m_fCritBonus;
+                out.dodge_rate_bonus += slot.m_fDodgeBonus;
+                for (dst, src) in out.tol_bonus.iter_mut().zip(slot.m_fTolBonus.iter()) {
+                    *dst += *src;
+                }
+                if slot.m_bStun {
+                    out.stunned = true;
+                }
+            }
+        }
+        out.att_rate_mul = out.att_rate_mul.clamp(0.1, 5.0);
+        out.def_rate_mul = out.def_rate_mul.clamp(0.1, 5.0);
+        out
+    }
+
+    /// Clears all active `SFCont` slots (used on player death or reset).
+    pub fn clear_all_sfcont(&mut self) {
+        for cat in &mut self.m_SFCont {
+            for slot in cat {
+                *slot = _sf_continous::default();
+            }
+        }
+    }
+
+    /// Base physical attack power bounds `(min_af, max_af, range)` from equipped weapon or unarmed fallback.
+    pub fn base_attack_profile(&self, tables: Option<&zs_data::GameDataTables>) -> (f32, f32, f32, i32) {
+        let level = f32::from(self.m_byLevel.max(1));
+        if let Some(wpn) = self.m_dbEquip.m_pStorageList.get(6) {
+            if wpn.m_bLoad {
+                if let Some(w) = tables.and_then(|t| t.decode_weapon_combat(usize::from(wpn.m_wItemIndex))) {
+                    let min_af = w.m_fGAMinAF.max(10.0) + level * 2.5;
+                    let max_af = w.m_fGAMaxAF.max(min_af + 5.0) + level * 4.0;
+                    let range = w.m_fGADst.max(35.0);
+                    return (min_af, max_af, range, w.m_nProperty);
+                }
+            }
+        }
+        let min_af = 20.0 + level * 4.0;
+        let max_af = 35.0 + level * 6.5;
+        (min_af, max_af, 45.0, -1)
+    }
+
+    /// Base physical defense power from level + equipped armor count.
+    pub fn base_defense_power(&self) -> f32 {
+        let level = f32::from(self.m_byLevel.max(1));
+        let armor_pieces = self
+            .m_dbEquip
+            .m_pStorageList
+            .iter()
+            .take(6)
+            .filter(|s| s.m_bLoad)
+            .count() as f32;
+        15.0 + level * 3.0 + armor_pieces * 12.0
+    }
+}
+
+/// Parameter bundle for [`calc_gen_damage_params`] (`CAttack::_CalcGenAttPnt` @ `0x140112BF0`).
+#[derive(Debug, Clone, Copy)]
+pub struct GenDamageParams {
+    pub min_af: f32,
+    pub max_af: f32,
+    pub skill_mul: f32,
+    pub attacker_mods: SfContStatModifiers,
+    pub defender_def: f32,
+    pub defender_mods: SfContStatModifiers,
+    pub element_property: i32,
+}
+
+/// Parameter bundle for [`calc_force_damage_params`] (`CAttack::_CalcForceAttPnt` @ `0x140113160`).
+#[derive(Debug, Clone, Copy)]
+pub struct ForceDamageParams {
+    pub base_min_af: f32,
+    pub base_max_af: f32,
+    pub force_lv: u8,
+    pub mastery: u8,
+    pub formula_const: f32,
+    pub element_property: i32,
+    pub attacker_mods: SfContStatModifiers,
+    pub defender_def: f32,
+    pub defender_mods: SfContStatModifiers,
+}
+
+/// Native: `CAttack::_CalcGenAttPnt` @ `0x140112BF0` (RVA `0x112BF0`, `.c:159935-160065`).
+/// Implements the exact AoP 4.15 critical attack ceiling `(max_af * (max_af + 125)) / (max_af + 50) + 0.5`.
+pub fn calc_gen_damage_params(p: &GenDamageParams, rng: &mut CombatRng) -> DamageRollResult {
+    let dodge_chance = (0.05 + p.defender_mods.dodge_rate_bonus).clamp(0.0, 0.75);
+    if rng.next_f32() < dodge_chance {
+        return DamageRollResult {
+            damage: 0,
+            critical: false,
+            missed: true,
+            blocked: false,
+        };
+    }
+
+    let scaled_min = (p.min_af * p.skill_mul * p.attacker_mods.att_rate_mul).max(1.0);
+    let scaled_max = (p.max_af * p.skill_mul * p.attacker_mods.att_rate_mul).max(scaled_min);
+
+    let crit_chance = (0.10 + p.attacker_mods.crit_rate_bonus).clamp(0.0, 0.85);
+    let critical = rng.next_f32() < crit_chance;
+
+    let raw_af = if critical {
+        // Native 4.15 crit formula @ 0x140112BF0
+        (scaled_max * (scaled_max + 125.0)) / (scaled_max + 50.0) + 0.5
+    } else {
+        scaled_min + rng.next_f32() * (scaled_max - scaled_min)
+    };
+
+    let mut eff_def = (p.defender_def * p.defender_mods.def_rate_mul).max(0.0);
+    let block_chance = 0.05f32;
+    let blocked = !critical && rng.next_f32() < block_chance;
+    if blocked {
+        eff_def *= 1.5;
+    }
+
+    let mut dmg = (raw_af - eff_def * 0.55).max(1.0);
+    if (0..4).contains(&p.element_property) {
+        let tol = p.defender_mods.tol_bonus[p.element_property as usize].clamp(-0.5, 0.75);
+        dmg *= 1.0 - tol;
+    }
+
+    DamageRollResult {
+        damage: dmg.round().max(1.0) as u32,
+        critical,
+        missed: false,
+        blocked,
+    }
+}
+
+/// Convenience wrapper over [`calc_gen_damage_params`].
+#[allow(clippy::too_many_arguments)]
+pub fn calc_gen_damage(
+    min_af: f32,
+    max_af: f32,
+    skill_mul: f32,
+    attacker_mods: SfContStatModifiers,
+    defender_def: f32,
+    defender_mods: SfContStatModifiers,
+    element_property: i32,
+    rng: &mut CombatRng,
+) -> DamageRollResult {
+    calc_gen_damage_params(
+        &GenDamageParams {
+            min_af,
+            max_af,
+            skill_mul,
+            attacker_mods,
+            defender_def,
+            defender_mods,
+            element_property,
+        },
+        rng,
+    )
+}
+
+/// Native: `CAttack::_CalcForceAttPnt` @ `0x140113160` (RVA `0x113160`, `.c:160066-160186`).
+/// Implements the exact AoP 4.15 `fRLVf = lv + (7.0 - lv) * 0.5` force level & mastery scaling.
+pub fn calc_force_damage_params(p: &ForceDamageParams, rng: &mut CombatRng) -> DamageRollResult {
+    let lv = f32::from(p.force_lv.clamp(1, 7));
+    let f_rlvf = lv + (7.0 - lv) * 0.5;
+    let scale = (0.75 + (f_rlvf / 7.0) * 0.50 + (f32::from(p.mastery.min(99)) / 99.0) * 0.35)
+        * p.formula_const.max(0.5);
+    calc_gen_damage_params(
+        &GenDamageParams {
+            min_af: p.base_min_af,
+            max_af: p.base_max_af,
+            skill_mul: scale,
+            attacker_mods: p.attacker_mods,
+            defender_def: p.defender_def * 0.75,
+            defender_mods: p.defender_mods,
+            element_property: p.element_property,
+        },
+        rng,
+    )
+}
+
+/// Convenience wrapper over [`calc_force_damage_params`].
+#[allow(clippy::too_many_arguments)]
+pub fn calc_force_damage(
+    base_min_af: f32,
+    base_max_af: f32,
+    force_lv: u8,
+    mastery: u8,
+    formula_const: f32,
+    element_property: i32,
+    attacker_mods: SfContStatModifiers,
+    defender_def: f32,
+    defender_mods: SfContStatModifiers,
+    rng: &mut CombatRng,
+) -> DamageRollResult {
+    calc_force_damage_params(
+        &ForceDamageParams {
+            base_min_af,
+            base_max_af,
+            force_lv,
+            mastery,
+            formula_const,
+            element_property,
+            attacker_mods,
+            defender_def,
+            defender_mods,
+        },
+        rng,
+    )
+}
+
+impl CMainThread {
+    #[inline]
+    fn dist_3d(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let dx = a[0] - b[0];
+        let dy = a[1] - b[1];
+        let dz = a[2] - b[2];
+        (dx * dx + dy * dy + dz * dz).sqrt()
+    }
+
+    /// Validates target slot, liveness, same map, PvP race/safety, range, and EBP `CanYouGoThere` LoS.
+    pub(crate) fn validate_pvp_target(
+        &self,
+        att_slot: u16,
+        dst_slot: u16,
+        max_range: f32,
+    ) -> Result<(), i8> {
+        let att_idx = usize::from(att_slot);
+        let dst_idx = usize::from(dst_slot);
+        if att_idx >= MAX_PLAYER || dst_idx >= MAX_PLAYER || att_slot == dst_slot {
+            return Err(ATTACK_ERR_INVALID_TARGET);
+        }
+        let att = &self.players[att_idx];
+        let dst = &self.players[dst_idx];
+        if !att.m_bLoad || !att.m_bLive || !att.m_bMapIn {
+            return Err(ATTACK_ERR_ACTOR_STATE);
+        }
+        if att.calc_sfcont_modifiers().stunned {
+            return Err(ATTACK_ERR_ACTOR_STATE);
+        }
+        if !dst.m_bLoad || !dst.m_bLive || !dst.m_bMapIn {
+            return Err(ATTACK_ERR_INVALID_TARGET);
+        }
+        if dst.m_bNeverDie || att.race_index() == dst.race_index() {
+            return Err(ATTACK_ERR_PVP_PROTECTED);
+        }
+        if att.m_wMapIndex != dst.m_wMapIndex {
+            return Err(ATTACK_ERR_OUT_OF_RANGE);
+        }
+        if Self::dist_3d(att.m_fCurPos, dst.m_fCurPos) > max_range {
+            return Err(ATTACK_ERR_OUT_OF_RANGE);
+        }
+        if let Some(map) = self.maps.get(usize::from(att.m_wMapIndex)) {
+            if map.m_Bsp.m_bLoadedEbp && !map.m_Bsp.CanYouGoThere(att.m_fCurPos, dst.m_fCurPos) {
+                return Err(ATTACK_ERR_LINE_OF_SIGHT);
+            }
+        }
+        Ok(())
+    }
+
+    /// Validates a monster target (`byID == 1`, `CMonster` slab index `mon_slot`), same map, range, and EBP LoS.
+    pub(crate) fn validate_monster_target(
+        &self,
+        att_slot: u16,
+        mon_slot: u16,
+        max_range: f32,
+    ) -> Result<(), i8> {
+        let att_idx = usize::from(att_slot);
+        let mon_idx = usize::from(mon_slot);
+        if att_idx >= MAX_PLAYER || mon_idx >= crate::monster::MAX_MONSTER {
+            return Err(ATTACK_ERR_INVALID_TARGET);
+        }
+        let att = &self.players[att_idx];
+        if !att.m_bLoad || !att.m_bLive || !att.m_bMapIn || att.calc_sfcont_modifiers().stunned {
+            return Err(ATTACK_ERR_ACTOR_STATE);
+        }
+        let mon = &self.monsters[mon_idx];
+        if !mon.m_bLive {
+            return Err(ATTACK_ERR_INVALID_TARGET);
+        }
+        if att.m_wMapIndex != mon.m_wMapIndex {
+            return Err(ATTACK_ERR_OUT_OF_RANGE);
+        }
+        if Self::dist_3d(att.m_fCurPos, mon.m_fCurPos) > max_range {
+            return Err(ATTACK_ERR_OUT_OF_RANGE);
+        }
+        if let Some(map) = self.maps.get(usize::from(att.m_wMapIndex)) {
+            if map.m_Bsp.m_bLoadedEbp && !map.m_Bsp.CanYouGoThere(att.m_fCurPos, mon.m_fCurPos) {
+                return Err(ATTACK_ERR_LINE_OF_SIGHT);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn monster_def_profile(&self, mon_slot: u16) -> (f32, SfContStatModifiers, u32) {
+        let mon = &self.monsters[usize::from(mon_slot)];
+        let mods = SfContStatModifiers {
+            tol_bonus: [
+                mon.m_fTol[0] / 100.0,
+                mon.m_fTol[1] / 100.0,
+                mon.m_fTol[2] / 100.0,
+                mon.m_fTol[3] / 100.0,
+            ],
+            ..SfContStatModifiers::default()
+        };
+        (mon.m_fStdDefFc, mods, mon.m_dwObjSerial)
+    }
+
+    fn emit_attack_error(&self, slot: u16, code: i8, gate_out: &mut Vec<ClientGateCommand>) {
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _attack_error_result_zocl { sFailureCode: code }.encode(),
+        });
+    }
+
+    fn gather_combat_aoi(&self, slot: u16) -> zs_world::PlayerBitset {
+        let idx = usize::from(slot);
+        let mut aoi = zs_world::PlayerBitset::EMPTY;
+        if idx >= MAX_PLAYER {
+            return aoi;
+        }
+        let p = &self.players[idx];
+        if let Some(map) = self.maps.get(usize::from(p.m_wMapIndex)) {
+            if let Some((sx, sy, _)) = map.GetSectorIndex(p.m_fCurPos[0], p.m_fCurPos[2]) {
+                aoi = map.gather_aoi_players(sx, sy);
+            }
+        }
+        aoi.insert(slot);
+        aoi
+    }
+
+    /// Native: `CPlayer::SetDamage` @ `0x140036780` + `CPlayer::SendMsg_AlterHPInform` @ `0x1400A2830`
+    /// + `CPlayer::SendMsg_Die` @ `0x1400991B0`.
+    pub fn apply_player_damage(
+        &mut self,
+        dst_slot: u16,
+        damage: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let dst_idx = usize::from(dst_slot);
+        if dst_idx >= MAX_PLAYER || !self.players[dst_idx].m_bLive {
+            return false;
+        }
+        if self.players[dst_idx].m_MountedUnitSlot.is_some() {
+            self.apply_mau_damage(dst_slot, damage, gate_out);
+            return false;
+        }
+        let new_hp = self.players[dst_idx].m_dwHP.saturating_sub(damage);
+        self.players[dst_idx].m_dwHP = new_hp;
+
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: dst_slot,
+            frame: _alter_hp_inform_zocl { dwHP: new_hp }.encode_for_mode(self.cfg.wire_mode),
+        });
+
+        if new_hp == 0 {
+            self.players[dst_idx].m_bLive = false;
+            self.players[dst_idx].m_bMove = false;
+            self.players[dst_idx].clear_all_sfcont();
+            let serial = self.players[dst_idx].m_dwAvatorSerial;
+            let aoi = self.gather_combat_aoi(dst_slot);
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: _player_die_zocl {
+                    wIndex: dst_slot,
+                    dwSerial: serial,
+                }
+                .encode(),
+            });
+            return true;
+        }
+        false
+    }
+
+    /// Native: `CPlayer::pc_PlayAttack_Gen` @ `0x1400534B0` (RVA `0x534B0`, `[5, 1]` -> `[5, 7]`).
+    pub fn pc_PlayAttack_Gen(
+        &mut self,
+        slot: u16,
+        req: &_attack_gen_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let att_idx = usize::from(slot);
+        if att_idx >= MAX_PLAYER {
+            return;
+        }
+        let (min_af, max_af, range, prop) =
+            self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
+        let effective_range = if req.wBulletSerial != 0xFFFF {
+            range.max(160.0)
+        } else {
+            range
+        };
+
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        let att_serial = self.players[att_idx].m_dwAvatorSerial;
+        let att_race = self.players[att_idx].race_index();
+        let att_map = self.players[att_idx].m_wMapIndex;
+        let att_pos = self.players[att_idx].m_fCurPos;
+
+        let is_monster = req.byID == zs_protocol::monster_wire::OBJ_ID_MONSTER;
+        let is_animus = req.byID == zs_protocol::summon_wire::OBJ_ID_ANIMUS;
+        let is_tower = req.byID == zs_protocol::summon_wire::OBJ_ID_TOWER;
+        let is_stone = req.byID == zs_protocol::chipwar_wire::OBJ_ID_STONE;
+        let is_keeper = req.byID == zs_protocol::chipwar_wire::OBJ_ID_KEEPER;
+
+        let check_res = if is_monster {
+            self.validate_monster_target(slot, req.wIndex, effective_range)
+        } else if is_animus {
+            let a_idx = usize::from(req.wIndex);
+            if a_idx >= self.animus.len() || !self.animus[a_idx].m_bLive {
+                Err(ATTACK_ERR_INVALID_TARGET)
+            } else if self.players[a_idx].race_index() == att_race {
+                Err(ATTACK_ERR_PVP_PROTECTED)
+            } else if self.animus[a_idx].m_wMapIndex != att_map
+                || Self::dist_3d(att_pos, self.animus[a_idx].m_fCurPos) > effective_range
+            {
+                Err(ATTACK_ERR_OUT_OF_RANGE)
+            } else {
+                Ok(())
+            }
+        } else if is_tower {
+            let t_idx = usize::from(req.wIndex);
+            if t_idx >= self.guard_towers.len() || !self.guard_towers[t_idx].m_bLive {
+                Err(ATTACK_ERR_INVALID_TARGET)
+            } else if self.guard_towers[t_idx].m_byRaceCode == att_race {
+                Err(ATTACK_ERR_PVP_PROTECTED)
+            } else if self.guard_towers[t_idx].m_wMapIndex != att_map
+                || Self::dist_3d(att_pos, self.guard_towers[t_idx].m_fCurPos) > effective_range
+            {
+                Err(ATTACK_ERR_OUT_OF_RANGE)
+            } else {
+                Ok(())
+            }
+        } else if is_stone {
+            let s_idx = usize::from(req.wIndex);
+            if s_idx >= 3 || !self.m_HolySys.m_Stones[s_idx].m_bLive {
+                Err(ATTACK_ERR_INVALID_TARGET)
+            } else if self.m_HolySys.m_Stones[s_idx].m_byRaceCode == att_race {
+                Err(ATTACK_ERR_PVP_PROTECTED)
+            } else if self.m_HolySys.m_wMapIndex != att_map
+                || Self::dist_3d(att_pos, self.m_HolySys.m_Stones[s_idx].m_fCurPos)
+                    > effective_range
+            {
+                Err(ATTACK_ERR_OUT_OF_RANGE)
+            } else {
+                Ok(())
+            }
+        } else if is_keeper {
+            let k = &self.m_HolySys.m_Keeper;
+            if !k.m_bLive {
+                Err(ATTACK_ERR_INVALID_TARGET)
+            } else if self.m_HolySys.m_wMapIndex != att_map
+                || Self::dist_3d(att_pos, k.m_fCurPos) > effective_range
+            {
+                Err(ATTACK_ERR_OUT_OF_RANGE)
+            } else {
+                Ok(())
+            }
+        } else {
+            self.validate_pvp_target(slot, req.wIndex, effective_range)
+        };
+        if let Err(code) = check_res {
+            self.emit_attack_error(slot, code, gate_out);
+            return;
+        }
+
+        let (def_pwr, def_mods, dst_serial) = if is_monster {
+            self.monster_def_profile(req.wIndex)
+        } else if is_animus {
+            let a = &self.animus[usize::from(req.wIndex)];
+            (
+                25.0 + f32::from(a.m_byLevel) * 4.0,
+                SfContStatModifiers::default(),
+                a.m_dwObjSerial,
+            )
+        } else if is_tower {
+            let t = &self.guard_towers[usize::from(req.wIndex)];
+            (60.0, SfContStatModifiers::default(), t.m_dwObjSerial)
+        } else if is_stone {
+            let s = &self.m_HolySys.m_Stones[usize::from(req.wIndex)];
+            (120.0, SfContStatModifiers::default(), s.m_dwObjSerial)
+        } else if is_keeper {
+            (
+                180.0,
+                SfContStatModifiers::default(),
+                self.m_HolySys.m_Keeper.m_dwObjSerial,
+            )
+        } else {
+            let dst_idx = usize::from(req.wIndex);
+            (
+                self.players[dst_idx].base_defense_power(),
+                self.players[dst_idx].calc_sfcont_modifiers(),
+                self.players[dst_idx].m_dwAvatorSerial,
+            )
+        };
+
+        let roll = calc_gen_damage_params(
+            &GenDamageParams {
+                min_af,
+                max_af,
+                skill_mul: 1.0,
+                attacker_mods: att_mods,
+                defender_def: def_pwr,
+                defender_mods: def_mods,
+                element_property: prop,
+            },
+            &mut self.m_CombatRng,
+        );
+
+        if roll.damage > 0 {
+            if is_monster {
+                self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
+            } else if is_animus {
+                self.apply_animus_damage(req.wIndex, roll.damage, gate_out);
+            } else if is_tower {
+                self.apply_tower_damage(req.wIndex, roll.damage, gate_out);
+            } else if is_stone {
+                self.apply_holy_stone_damage(req.wIndex, slot, roll.damage, gate_out);
+            } else if is_keeper {
+                self.apply_holy_keeper_damage(roll.damage, gate_out);
+            } else {
+                self.apply_player_damage(req.wIndex, roll.damage, gate_out);
+            }
+        }
+
+        let res = _attack_gen_result_zocl {
+            byAtterID: 0,
+            dwAtterSerial: att_serial,
+            byAttackPart: req.byAttPart,
+            wBulletIndex: req.wBulletSerial,
+            bCritical: roll.critical,
+            bWPActive: false,
+            DamList: vec![_attack_dam_list_t_32 {
+                byDstID: req.byID,
+                dwDstSerial: dst_serial,
+                dwDamage: roll.damage,
+                bActive: 0,
+                dwActiveDamage: 0,
+            }],
+        };
+        let mut aoi = self.gather_combat_aoi(slot);
+        if !is_monster && !is_animus && !is_tower && !is_stone && !is_keeper {
+            aoi.insert(req.wIndex);
+        }
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: aoi,
+            except_slot: None,
+            frame: res.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CPlayer::pc_PlayAttack_Skill` @ `0x140054170` (RVA `0x54170`, `[5, 2]` -> `[5, 8]`).
+    pub fn pc_PlayAttack_Skill(
+        &mut self,
+        slot: u16,
+        req: &_attack_skill_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let att_idx = usize::from(slot);
+        if att_idx >= MAX_PLAYER {
+            return;
+        }
+        let skill = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.decode_skill_effect(req.byEffectCode, usize::from(req.wSkillIndex)));
+        let (need_fp, need_sp, delay_ticks, formula_mul, bonus_dist) = match skill.as_ref() {
+            Some(s) => (
+                s.m_nNeedFP.max(0) as u32,
+                s.m_nNeedSP.max(0) as u32,
+                ((s.m_fActDelay.max(0.5)) * 10.0) as u64,
+                s.m_fAttFormulaConstant.max(1.15),
+                s.m_nBonusDistance.max(0) as f32,
+            ),
+            None => (15, 20, 20, 1.35, 15.0),
+        };
+
+        let cd_key = (u32::from(req.byEffectCode) << 16) | u32::from(req.wSkillIndex);
+        if let Some(&ready_tick) = self.players[att_idx].m_SkillCooldownReadyTick.get(&cd_key) {
+            if self.tick_count < ready_tick {
+                self.emit_attack_error(slot, ATTACK_ERR_COOLDOWN, gate_out);
+                return;
+            }
+        }
+        if self.players[att_idx].m_dwFP < need_fp || self.players[att_idx].m_dwSP < need_sp {
+            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            return;
+        }
+
+        let (min_af, max_af, range, prop) =
+            self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
+        let is_monster = req.byID == zs_protocol::monster_wire::OBJ_ID_MONSTER;
+        let check_res = if is_monster {
+            self.validate_monster_target(slot, req.wIndex, range + bonus_dist)
+        } else {
+            self.validate_pvp_target(slot, req.wIndex, range + bonus_dist)
+        };
+        if let Err(code) = check_res {
+            self.emit_attack_error(slot, code, gate_out);
+            return;
+        }
+
+        self.players[att_idx].m_dwFP = self.players[att_idx].m_dwFP.saturating_sub(need_fp);
+        self.players[att_idx].m_dwSP = self.players[att_idx].m_dwSP.saturating_sub(need_sp);
+        self.players[att_idx]
+            .m_SkillCooldownReadyTick
+            .insert(cd_key, self.tick_count.saturating_add(delay_ticks));
+
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        let att_serial = self.players[att_idx].m_dwAvatorSerial;
+        let (def_pwr, def_mods, dst_serial) = if is_monster {
+            self.monster_def_profile(req.wIndex)
+        } else {
+            let dst_idx = usize::from(req.wIndex);
+            (
+                self.players[dst_idx].base_defense_power(),
+                self.players[dst_idx].calc_sfcont_modifiers(),
+                self.players[dst_idx].m_dwAvatorSerial,
+            )
+        };
+
+        let roll = calc_gen_damage_params(
+            &GenDamageParams {
+                min_af,
+                max_af,
+                skill_mul: formula_mul,
+                attacker_mods: att_mods,
+                defender_def: def_pwr,
+                defender_mods: def_mods,
+                element_property: prop,
+            },
+            &mut self.m_CombatRng,
+        );
+
+        if roll.damage > 0 {
+            if is_monster {
+                self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
+            } else {
+                self.apply_player_damage(req.wIndex, roll.damage, gate_out);
+            }
+        }
+
+        let res = _attack_skill_result_zocl {
+            byAtterID: 0,
+            dwAtterSerial: att_serial,
+            byEffectCode: req.byEffectCode,
+            wSkillIndex: req.wSkillIndex,
+            bySkillLv: 1,
+            byAttackPart: 0,
+            wBulletIndex: req.wBulletSerial,
+            bCritical: roll.critical,
+            zAttackPos: req.zAreaPos,
+            bWPActive: false,
+            DamList: vec![_attack_dam_list_t_32 {
+                byDstID: req.byID,
+                dwDstSerial: dst_serial,
+                dwDamage: roll.damage,
+                bActive: 0,
+                dwActiveDamage: 0,
+            }],
+        };
+        let mut aoi = self.gather_combat_aoi(slot);
+        if !is_monster {
+            aoi.insert(req.wIndex);
+        }
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: aoi,
+            except_slot: None,
+            frame: res.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CPlayer::pc_PlayAttack_Force` @ `0x1400551F0` (RVA `0x551F0`, `[5, 3]` -> `[5, 9]`).
+    pub fn pc_PlayAttack_Force(
+        &mut self,
+        slot: u16,
+        req: &_attack_force_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let att_idx = usize::from(slot);
+        if att_idx >= MAX_PLAYER {
+            return;
+        }
+        let force = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.decode_force_effect(usize::from(req.wForceSerial)));
+        let (need_fp, delay_ticks, formula_const, act_dist, elem_prop) = match force.as_ref() {
+            Some(f) => (
+                f.m_nNeedFP.max(0) as u32,
+                ((f.m_fActDelay.max(0.5)) * 10.0) as u64,
+                f.m_fAttFormulaConstant.max(1.2),
+                f.m_nActDistance.max(120) as f32,
+                f.m_nProperty,
+            ),
+            None => (25, 20, 1.4, 180.0, 0),
+        };
+
+        let cd_key = (1u32 << 16) | u32::from(req.wForceSerial);
+        if let Some(&ready_tick) = self.players[att_idx].m_SkillCooldownReadyTick.get(&cd_key) {
+            if self.tick_count < ready_tick {
+                self.emit_attack_error(slot, ATTACK_ERR_COOLDOWN, gate_out);
+                return;
+            }
+        }
+        if self.players[att_idx].m_dwFP < need_fp {
+            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            return;
+        }
+        let is_monster = req.byID == zs_protocol::monster_wire::OBJ_ID_MONSTER;
+        let check_res = if is_monster {
+            self.validate_monster_target(slot, req.wIndex, act_dist)
+        } else {
+            self.validate_pvp_target(slot, req.wIndex, act_dist)
+        };
+        if let Err(code) = check_res {
+            self.emit_attack_error(slot, code, gate_out);
+            return;
+        }
+
+        self.players[att_idx].m_dwFP = self.players[att_idx].m_dwFP.saturating_sub(need_fp);
+        self.players[att_idx]
+            .m_SkillCooldownReadyTick
+            .insert(cd_key, self.tick_count.saturating_add(delay_ticks));
+
+        let (min_af, max_af, _, _) =
+            self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        let att_serial = self.players[att_idx].m_dwAvatorSerial;
+        let (def_pwr, def_mods, dst_serial) = if is_monster {
+            self.monster_def_profile(req.wIndex)
+        } else {
+            let dst_idx = usize::from(req.wIndex);
+            (
+                self.players[dst_idx].base_defense_power(),
+                self.players[dst_idx].calc_sfcont_modifiers(),
+                self.players[dst_idx].m_dwAvatorSerial,
+            )
+        };
+
+        let roll = calc_force_damage_params(
+            &ForceDamageParams {
+                base_min_af: min_af,
+                base_max_af: max_af,
+                force_lv: 1,
+                mastery: 30,
+                formula_const,
+                element_property: elem_prop,
+                attacker_mods: att_mods,
+                defender_def: def_pwr,
+                defender_mods: def_mods,
+            },
+            &mut self.m_CombatRng,
+        );
+
+        if roll.damage > 0 {
+            if is_monster {
+                self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
+            } else {
+                self.apply_player_damage(req.wIndex, roll.damage, gate_out);
+            }
+        }
+
+        let res = _attack_force_result_zocl {
+            byAtterID: 0,
+            dwAtterSerial: att_serial,
+            byForceIndex: (req.wForceSerial & 0xFF) as u8,
+            byForceLv: 1,
+            zAreaPos: req.zAreaPos,
+            byAttackPart: 0,
+            bCritical: roll.critical,
+            bWPActive: false,
+            DamList: vec![_attack_dam_list_t_32 {
+                byDstID: req.byID,
+                dwDstSerial: dst_serial,
+                dwDamage: roll.damage,
+                bActive: 0,
+                dwActiveDamage: 0,
+            }],
+        };
+        let mut aoi = self.gather_combat_aoi(slot);
+        if !is_monster {
+            aoi.insert(req.wIndex);
+        }
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: aoi,
+            except_slot: None,
+            frame: res.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CPlayer::pc_PlayAttack_Siege` @ `0x140056A00` (RVA `0x56A00`, `[5, 55]` -> `[5, 122]`).
+    pub fn pc_PlayAttack_Siege(
+        &mut self,
+        slot: u16,
+        req: &_attack_siege_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let att_idx = usize::from(slot);
+        if att_idx >= MAX_PLAYER {
+            return;
+        }
+        let is_monster = req.byID == zs_protocol::monster_wire::OBJ_ID_MONSTER;
+        let check_res = if is_monster {
+            self.validate_monster_target(slot, req.wIndex, 240.0)
+        } else {
+            self.validate_pvp_target(slot, req.wIndex, 240.0)
+        };
+        if let Err(code) = check_res {
+            self.emit_attack_error(slot, code, gate_out);
+            return;
+        }
+        let (min_af, max_af, _, prop) =
+            self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        let att_serial = self.players[att_idx].m_dwAvatorSerial;
+        let (def_pwr, def_mods, dst_serial) = if is_monster {
+            self.monster_def_profile(req.wIndex)
+        } else {
+            let dst_idx = usize::from(req.wIndex);
+            (
+                self.players[dst_idx].base_defense_power(),
+                self.players[dst_idx].calc_sfcont_modifiers(),
+                self.players[dst_idx].m_dwAvatorSerial,
+            )
+        };
+        let roll = calc_gen_damage_params(
+            &GenDamageParams {
+                min_af,
+                max_af,
+                skill_mul: 1.45,
+                attacker_mods: att_mods,
+                defender_def: def_pwr,
+                defender_mods: def_mods,
+                element_property: prop,
+            },
+            &mut self.m_CombatRng,
+        );
+
+        if roll.damage > 0 {
+            if is_monster {
+                self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
+            } else {
+                self.apply_player_damage(req.wIndex, roll.damage, gate_out);
+            }
+        }
+        let res = _attack_siege_result_zocl {
+            byAtterID: 0,
+            dwAtterSerial: att_serial,
+            byAttackPart: req.byAttPart,
+            wBulletIndex: req.wBulletSerial,
+            bCritical: roll.critical,
+            zTar: req.zAttackPos,
+            DamList: vec![_attack_dam_list_t_32 {
+                byDstID: req.byID,
+                dwDstSerial: dst_serial,
+                dwDamage: roll.damage,
+                bActive: 0,
+                dwActiveDamage: 0,
+            }],
+        };
+        let mut aoi = self.gather_combat_aoi(slot);
+        if !is_monster {
+            aoi.insert(req.wIndex);
+        }
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: aoi,
+            except_slot: None,
+            frame: res.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CCharacter::InsertSFContEffect` @ `0x14011A7B0` (RVA `0x11A7B0`).
+    /// Inserts or refreshes a timed continuous buff/debuff on `dst_slot` and emits `[17, 10]` + `[17, 25]`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn InsertSFContEffect(
+        &mut self,
+        caster_slot: u16,
+        dst_slot: u16,
+        byContCode: usize,
+        byEffectCode: u8,
+        wEffectIndex: u16,
+        byLv: u8,
+        wDurSec: u16,
+        now_sec: u32,
+        att_mul_delta: f32,
+        def_mul_delta: f32,
+        stun: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let dst_idx = usize::from(dst_slot);
+        let caster_idx = usize::from(caster_slot);
+        if dst_idx >= MAX_PLAYER || caster_idx >= MAX_PLAYER || byContCode >= 2 || wDurSec == 0 {
+            return false;
+        }
+        if !self.players[dst_idx].m_bLoad || !self.players[dst_idx].m_bLive {
+            return false;
+        }
+
+        let caster_serial = self.players[caster_idx].m_dwAvatorSerial;
+        let caster_name = self.players[caster_idx].m_wszAvatorName.clone();
+        let slots = &mut self.players[dst_idx].m_SFCont[byContCode];
+
+        let target_i = slots
+            .iter()
+            .position(|s| {
+                s.m_bExist
+                    && s.m_byEffectCode == byEffectCode
+                    && s.m_wEffectIndex == wEffectIndex
+            })
+            .or_else(|| slots.iter().position(|s| !s.m_bExist))
+            .unwrap_or(0);
+
+        slots[target_i] = _sf_continous {
+            m_bExist: true,
+            m_byEffectCode: byEffectCode,
+            m_wEffectIndex: wEffectIndex,
+            m_byLv: byLv.max(1),
+            m_dwStartSec: now_sec,
+            m_wDurSec: wDurSec,
+            m_dwEffSerial: caster_serial,
+            m_nCumulCounter: 1,
+            m_dwPlayerSerial: caster_serial,
+            m_wszPlayerName: caster_name.clone(),
+            m_fAttMulDelta: att_mul_delta,
+            m_fDefMulDelta: def_mul_delta,
+            m_fCritBonus: 0.0,
+            m_fDodgeBonus: 0.0,
+            m_fTolBonus: [0.0; 4],
+            m_bStun: stun,
+        };
+
+        let eff_bit = CalcEffectBit(u16::from(byEffectCode), wEffectIndex);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: dst_slot,
+            frame: _effect_add_inform_zocl {
+                byLv: byLv.max(1),
+                wEffectCode: eff_bit,
+                wDurSec,
+                dwPlayerSerial: caster_serial,
+                wszPlayerName: caster_name,
+            }
+            .encode(),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: dst_slot,
+            frame: _effect_start_inform_zocl {
+                byLv: byLv.max(1),
+                wEffectCode: eff_bit,
+                wDurSec,
+            }
+            .encode(),
+        });
+
+        if stun {
+            let dst_serial = self.players[dst_idx].m_dwAvatorSerial;
+            let aoi = self.gather_combat_aoi(dst_slot);
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: _stun_inform_zocl {
+                    byID: 0,
+                    wIndex: dst_slot,
+                    dwSerial: dst_serial,
+                }
+                .encode(),
+            });
+        }
+        true
+    }
+
+    /// Native: `CCharacter::RemoveSFContEffect` @ `0x14011B350` (RVA `0x11B350`).
+    pub fn RemoveSFContEffect(
+        &mut self,
+        dst_slot: u16,
+        byContCode: usize,
+        slot_index: usize,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let dst_idx = usize::from(dst_slot);
+        if dst_idx >= MAX_PLAYER || byContCode >= 2 || slot_index >= MAX_SF_CONT_SLOTS {
+            return false;
+        }
+        let eff = &mut self.players[dst_idx].m_SFCont[byContCode][slot_index];
+        if !eff.m_bExist {
+            return false;
+        }
+        let eff_bit = CalcEffectBit(u16::from(eff.m_byEffectCode), eff.m_wEffectIndex);
+        *eff = _sf_continous::default();
+        let dst_serial = self.players[dst_idx].m_dwAvatorSerial;
+
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: dst_slot,
+            frame: _effect_remove_inform_zocl {
+                wEffectCode: eff_bit,
+                dwPlayerSerial: dst_serial,
+            }
+            .encode(),
+        });
+        true
+    }
+
+    /// Native: `CCharacter::UpdateSFCont` @ `0x14011B800` (RVA `0x11B800`).
+    /// Non-blocking tick sweep expiring any continuous buffs/debuffs whose duration elapsed.
+    pub fn UpdateSFCont_AllPlayers(
+        &mut self,
+        now_sec: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut expired: Vec<(u16, usize, usize)> = Vec::new();
+        for (idx, p) in self.players.iter().enumerate() {
+            if !p.m_bLoad || !p.m_bLive {
+                continue;
+            }
+            for (cat_i, cat) in p.m_SFCont.iter().enumerate() {
+                for (slot_i, eff) in cat.iter().enumerate() {
+                    if eff.m_bExist
+                        && now_sec.saturating_sub(eff.m_dwStartSec) >= u32::from(eff.m_wDurSec)
+                    {
+                        expired.push((idx as u16, cat_i, slot_i));
+                    }
+                }
+            }
+        }
+        for (player_slot, cat_i, slot_i) in expired {
+            self.RemoveSFContEffect(player_slot, cat_i, slot_i, gate_out);
+        }
+    }
+
+    /// Native: `CPlayer::pc_ForceRequest` @ `0x140067890` (`[6, 1]` buff/debuff cast).
+    pub fn pc_ForceRequest(
+        &mut self,
+        slot: u16,
+        req: &_force_request_clzo,
+        now_sec: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let caster_idx = usize::from(slot);
+        let dst_slot = req.idDst.wIndex;
+        let dst_idx = usize::from(dst_slot);
+        if caster_idx >= MAX_PLAYER || dst_idx >= MAX_PLAYER {
+            return;
+        }
+        if !self.players[caster_idx].m_bLive || !self.players[dst_idx].m_bLive {
+            return;
+        }
+        let same_race = self.players[caster_idx].race_index() == self.players[dst_idx].race_index();
+        let cont_code = if same_race {
+            SF_CONT_CODE_DAMAGE
+        } else {
+            SF_CONT_CODE_ASSIST
+        };
+        let (need_fp, dur_sec, att_delta, def_delta) = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.decode_force_effect(usize::from(req.wForceSerial)))
+            .map(|f| {
+                let dur = f.duration_sec_for_lv(1).max(30);
+                let delta = if same_race { 0.15 } else { -0.15 };
+                (f.m_nNeedFP.max(0) as u32, dur, delta, delta)
+            })
+            .unwrap_or_else(|| {
+                let delta = if same_race { 0.15 } else { -0.15 };
+                (20, 120, delta, delta)
+            });
+
+        if self.players[caster_idx].m_dwFP < need_fp {
+            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            return;
+        }
+        self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
+
+        self.InsertSFContEffect(
+            slot,
+            dst_slot,
+            cont_code,
+            1,
+            req.wForceSerial,
+            1,
+            dur_sec,
+            now_sec,
+            att_delta,
+            def_delta,
+            false,
+            gate_out,
+        );
+    }
+
+    /// Native: `CPlayer::pc_SkillRequest` @ `0x140068790` (`[6, 4]` & `[6, 7]` skill buff/debuff cast).
+    pub fn pc_SkillRequest(
+        &mut self,
+        slot: u16,
+        effect_code: u8,
+        req: &_class_skill_request_clzo,
+        now_sec: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let caster_idx = usize::from(slot);
+        let dst_slot = req.idDst.wIndex;
+        let dst_idx = usize::from(dst_slot);
+        if caster_idx >= MAX_PLAYER || dst_idx >= MAX_PLAYER {
+            return;
+        }
+        if !self.players[caster_idx].m_bLive || !self.players[dst_idx].m_bLive {
+            return;
+        }
+        let same_race = self.players[caster_idx].race_index() == self.players[dst_idx].race_index();
+        let cont_code = if same_race {
+            SF_CONT_CODE_DAMAGE
+        } else {
+            SF_CONT_CODE_ASSIST
+        };
+        let (need_fp, need_sp, dur_sec) = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.decode_skill_effect(effect_code, usize::from(req.wSkillIndex)))
+            .map(|s| {
+                (
+                    s.m_nNeedFP.max(0) as u32,
+                    s.m_nNeedSP.max(0) as u32,
+                    s.duration_sec_for_lv(1).max(30),
+                )
+            })
+            .unwrap_or((10, 15, 120));
+
+        if self.players[caster_idx].m_dwFP < need_fp || self.players[caster_idx].m_dwSP < need_sp {
+            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            return;
+        }
+        self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
+        self.players[caster_idx].m_dwSP = self.players[caster_idx].m_dwSP.saturating_sub(need_sp);
+        let delta = if same_race { 0.20 } else { -0.15 };
+
+        self.InsertSFContEffect(
+            slot,
+            dst_slot,
+            cont_code,
+            effect_code,
+            req.wSkillIndex,
+            1,
+            dur_sec,
+            now_sec,
+            delta,
+            delta,
+            false,
+            gate_out,
+        );
+    }
+
+    /// SynaptixGuard `[17, 110]` right-click buff cancel (`_effect_cancel_request_zocl`).
+    /// Only allows cancelling beneficial buffs (`byContType == 0`).
+    pub fn pc_EffectCancelRequest(
+        &mut self,
+        slot: u16,
+        req: &_effect_cancel_request_zocl,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || req.byContType != 0 {
+            return;
+        }
+        let matched = self.players[idx].m_SFCont[SF_CONT_CODE_DAMAGE]
+            .iter()
+            .position(|s| {
+                s.m_bExist
+                    && CalcEffectBit(u16::from(s.m_byEffectCode), s.m_wEffectIndex)
+                        == req.wEffectCode
+            });
+        if let Some(slot_i) = matched {
+            self.RemoveSFContEffect(slot, SF_CONT_CODE_DAMAGE, slot_i, gate_out);
+        }
+    }
+
+    /// Native: `CPlayer::pc_Revival` @ `0x14008AD40` (RVA `0x8AD40`, `[3, 37]` -> `[3, 38]` + `[11, 2]`).
+    pub fn pc_Revival(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || self.players[idx].m_bLive {
+            return;
+        }
+        let race = self.players[idx].race_index();
+        let serial = self.players[idx].m_dwAvatorSerial;
+        let old_map = self.players[idx].m_wMapIndex;
+        let (spawn_map, spawn_pos) =
+            CMapOperation::GetPosStartMap(&self.maps, race, serial).unwrap_or((old_map, [0.0; 3]));
+
+        let same_zone = spawn_map == old_map;
+        let p = &mut self.players[idx];
+        p.m_bLive = true;
+        p.m_bMove = false;
+        p.m_dwHP = (p.m_dwMaxHP / 2).max(1);
+        p.m_dwFP = p.m_dwMaxFP / 2;
+        p.m_dwSP = p.m_dwMaxSP / 2;
+        p.m_wMapIndex = spawn_map;
+        p.m_fOldPos = spawn_pos;
+        p.m_fCurPos = spawn_pos;
+        p.m_fTarPos = spawn_pos;
+
+        let rev = _player_revival_zocl {
+            byRet: 0,
+            wStartMapIndex: spawn_map,
+            zPos: float_to_short3(spawn_pos),
+            byLevel: p.m_byLevel,
+            wCurHP: p.m_dwHP.min(u16::MAX as u32) as u16,
+            wCurFP: p.m_dwFP.min(u16::MAX as u32) as u16,
+            wCurST: p.m_dwSP.min(u16::MAX as u32) as u16,
+            byZoneCode: u8::from(!same_zone),
+        };
+        let rec = _recover_zocl_32 {
+            dwHP: p.m_dwHP,
+            dwFP: p.m_dwFP,
+            dwST: p.m_dwSP,
+            dwDP: p.m_dwDP,
+        };
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: rev.encode(),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: rec.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use crate::SimConfig;
+    use zs_data::_map_fld;
+    use zs_protocol::WireMode;
+    use zs_world::{CBsp, CMapData, _BSP_LEAF, _BSP_NODE, _TOOL_COL_LEAF, _TOOL_COL_LINE};
+
+    fn make_combat_world(wire_mode: WireMode) -> CMainThread {
+        let cfg = SimConfig {
+            wire_mode,
+            ..Default::default()
+        };
+        let fld = _map_fld {
+            m_dwIndex: 0,
+            m_strCode: "NeutralA".to_string(),
+            m_strFileName: "NeutralA".to_string(),
+            ..Default::default()
+        };
+        let bsp = CBsp {
+            bb_min: [-500, -500, -500],
+            bb_max: [500, 500, 500],
+            ..Default::default()
+        };
+        let map = CMapData::OpenMap(fld, bsp);
+        let mut sim = CMainThread::new(cfg, vec![map]);
+        sim.m_CombatRng = CombatRng::new(42);
+        sim
+    }
+
+    fn spawn_fighter(sim: &mut CMainThread, slot: u16, race_sex: u8, serial: u32, pos: [f32; 3]) {
+        let p = &mut sim.players[usize::from(slot)];
+        p.m_bLoad = true;
+        p.m_bLive = true;
+        p.m_bMapIn = true;
+        p.m_byRaceCode = race_sex;
+        p.m_dwAvatorSerial = serial;
+        p.m_wszAvatorName = format!("Fighter{slot}");
+        p.m_byLevel = 50;
+        p.m_dwHP = 100_000;
+        p.m_dwMaxHP = 100_000;
+        p.m_dwFP = 10_000;
+        p.m_dwMaxFP = 10_000;
+        p.m_dwSP = 10_000;
+        p.m_dwMaxSP = 10_000;
+        p.m_wMapIndex = 0;
+        p.m_fCurPos = pos;
+        p.m_fOldPos = pos;
+        if let Some((sx, sy, flat)) = sim.maps[0].GetSectorIndex(pos[0], pos[2]) {
+            let _ = (sx, sy);
+            sim.maps[0].insert_player_in_sector(flat, slot);
+            sim.players[usize::from(slot)].m_curSectorFlat = Some(flat);
+        }
+    }
+
+    #[test]
+    fn melee_attack_damages_enemy_and_broadcasts_circle_report_in_both_wire_modes() {
+        for mode in [WireMode::Vanilla415, WireMode::StatUncap32] {
+            let mut sim = make_combat_world(mode);
+            spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, 0.0]); // Bellato
+            spawn_fighter(&mut sim, 1, 2, 2002, [10.0, 0.0, 0.0]); // Cora
+            let mut gate_out = Vec::new();
+            let req = _attack_gen_request_clzo {
+                byID: 0,
+                wIndex: 1,
+                byAttPart: 0,
+                wBulletSerial: 0xFFFF,
+                wEffBulletSerial: 0xFFFF,
+            };
+            sim.pc_PlayAttack_Gen(0, &req, &mut gate_out);
+            assert!(sim.players[1].m_dwHP < 100_000);
+            let expected_len = match mode {
+                WireMode::Vanilla415 => 11 + 10,
+                WireMode::StatUncap32 => 11 + 14,
+            };
+            let atk_frame = gate_out
+                .iter()
+                .filter_map(|c| c.frame_for_slot(0))
+                .find(|f| (f.type0, f.type1) == (5, 7))
+                .expect("must broadcast [5, 7] attack result");
+            assert_eq!(atk_frame.payload.len(), expected_len);
+        }
+    }
+
+    #[test]
+    fn same_race_pvp_and_bsp_wall_los_are_rejected_with_attack_error() {
+        let mut sim = make_combat_world(WireMode::Vanilla415);
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, -20.0]); // Bellato
+        spawn_fighter(&mut sim, 1, 1, 1002, [0.0, 0.0, 20.0]); // Bellato F (same race)
+        let mut gate_out = Vec::new();
+        let req = _attack_gen_request_clzo {
+            byID: 0,
+            wIndex: 1,
+            byAttPart: 0,
+            wBulletSerial: 0xFFFF,
+            wEffBulletSerial: 0xFFFF,
+        };
+        sim.pc_PlayAttack_Gen(0, &req, &mut gate_out);
+        assert_eq!(sim.players[1].m_dwHP, 100_000);
+        let err = gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (5, 6))
+            .expect("same-race must return [5, 6] error");
+        assert_eq!(err.payload[0] as i8, ATTACK_ERR_PVP_PROTECTED);
+
+        // Now test EBP CanYouGoThere LoS rejection against an enemy behind a solid wall at z = 0
+        let mut bsp = CBsp {
+            m_bLoaded: true,
+            m_bLoadedEbp: true,
+            bb_min: [-500, -500, -500],
+            bb_max: [500, 500, 500],
+            mCNNormal: vec![[0.0, 1.0, 0.0]],
+            mNode: vec![
+                _BSP_NODE::default(),
+                _BSP_NODE {
+                    f_normal_id: 0,
+                    d: -10_000.0,
+                    front: -2,
+                    back: -1,
+                    bb_min: [-500, -500, -500],
+                    bb_max: [500, 500, 500],
+                },
+            ],
+            mLeaf: vec![_BSP_LEAF::default(), _BSP_LEAF::default()],
+            mCFVertex: vec![[0.0; 3], [-50.0, 0.0, 0.0], [50.0, 0.0, 0.0]],
+            mCFLine: vec![
+                _TOOL_COL_LINE::default(),
+                _TOOL_COL_LINE {
+                    attr: 0,
+                    start_v: 1,
+                    end_v: 2,
+                    height: 30.0,
+                    front: 0,
+                    back: 0,
+                },
+            ],
+            mCFLineId: vec![1],
+            mCFLeaf: vec![
+                _TOOL_COL_LEAF::default(),
+                _TOOL_COL_LEAF {
+                    start_id: 0,
+                    line_num: 1,
+                },
+            ],
+            ..Default::default()
+        };
+        bsp.SetCFNormal();
+        sim.maps[0].m_Bsp = Arc::new(bsp);
+        spawn_fighter(&mut sim, 2, 2, 2002, [0.0, 0.0, 20.0]); // Cora behind wall
+        gate_out.clear();
+        let req2 = _attack_gen_request_clzo {
+            byID: 0,
+            wIndex: 2,
+            byAttPart: 0,
+            wBulletSerial: 0xFFFF,
+            wEffBulletSerial: 0xFFFF,
+        };
+        sim.pc_PlayAttack_Gen(0, &req2, &mut gate_out);
+        assert_eq!(sim.players[2].m_dwHP, 100_000);
+        let los_err = gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (5, 6))
+            .expect("blocked LoS must return [5, 6]");
+        assert_eq!(los_err.payload[0] as i8, ATTACK_ERR_LINE_OF_SIGHT);
+    }
+
+    #[test]
+    fn skill_and_force_attacks_enforce_cooldown_and_cost() {
+        let mut sim = make_combat_world(WireMode::StatUncap32);
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, 0.0]);
+        spawn_fighter(&mut sim, 1, 2, 2002, [20.0, 0.0, 0.0]);
+        let mut gate_out = Vec::new();
+
+        let sk_req = _attack_skill_request_clzo {
+            byID: 0,
+            wIndex: 1,
+            byEffectCode: 0,
+            wSkillIndex: 3,
+            wBulletSerial: 0xFFFF,
+            zAreaPos: [20, 0],
+            wConsumeItemSerial: [0xFFFF; 3],
+            wEffBulletSerial: 0xFFFF,
+        };
+        sim.pc_PlayAttack_Skill(0, &sk_req, &mut gate_out);
+        assert!(sim.players[0].m_dwFP < 10_000);
+        assert!(sim.players[0].m_dwSP < 10_000);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (5, 8)));
+
+        // Immediate repeat must be rejected by cooldown
+        gate_out.clear();
+        sim.pc_PlayAttack_Skill(0, &sk_req, &mut gate_out);
+        let cd_err = gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (5, 6))
+            .expect("immediate recast must fail cooldown");
+        assert_eq!(cd_err.payload[0] as i8, ATTACK_ERR_COOLDOWN);
+
+        // Force attack
+        gate_out.clear();
+        let fr_req = _attack_force_request_clzo {
+            byID: 0,
+            wIndex: 1,
+            zAreaPos: [20, 0],
+            wForceSerial: 5,
+            wConsumeItemSerial: [0xFFFF; 3],
+            wEffBulletSerial: 0xFFFF,
+        };
+        sim.pc_PlayAttack_Force(0, &fr_req, &mut gate_out);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (5, 9)));
+    }
+
+    #[test]
+    fn sfcont_apply_modify_expire_and_cancel_work_cleanly() {
+        let mut sim = make_combat_world(WireMode::Vanilla415);
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, 0.0]);
+        let mut gate_out = Vec::new();
+
+        assert!(sim.InsertSFContEffect(
+            0,
+            0,
+            SF_CONT_CODE_DAMAGE,
+            1,
+            12,
+            5,
+            60,
+            1_000,
+            0.25,
+            0.10,
+            false,
+            &mut gate_out
+        ));
+        assert!((sim.players[0].calc_sfcont_modifiers().att_rate_mul - 1.25).abs() < 1e-5);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (17, 10)));
+
+        // Cancel via [17, 110]
+        gate_out.clear();
+        sim.pc_EffectCancelRequest(
+            0,
+            &_effect_cancel_request_zocl {
+                byContType: 0,
+                byReserved: 0,
+                wEffectCode: CalcEffectBit(1, 12),
+                dwRawCode: 0,
+            },
+            &mut gate_out,
+        );
+        assert!((sim.players[0].calc_sfcont_modifiers().att_rate_mul - 1.0).abs() < 1e-5);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (17, 11)));
+
+        // Re-insert and expire via UpdateSFCont_AllPlayers
+        gate_out.clear();
+        assert!(sim.InsertSFContEffect(
+            0,
+            0,
+            SF_CONT_CODE_DAMAGE,
+            1,
+            12,
+            5,
+            30,
+            2_000,
+            0.25,
+            0.0,
+            false,
+            &mut gate_out
+        ));
+        gate_out.clear();
+        sim.UpdateSFCont_AllPlayers(2_029, &mut gate_out);
+        assert!(gate_out.is_empty());
+        sim.UpdateSFCont_AllPlayers(2_030, &mut gate_out);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (17, 11)));
+    }
+
+    #[test]
+    fn lethal_damage_triggers_die_broadcast_and_revival_restores_player() {
+        let mut sim = make_combat_world(WireMode::StatUncap32);
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, 0.0]);
+        let mut gate_out = Vec::new();
+
+        assert!(sim.apply_player_damage(0, 150_000, &mut gate_out));
+        assert!(!sim.players[0].m_bLive);
+        assert_eq!(sim.players[0].m_dwHP, 0);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (3, 23)));
+
+        gate_out.clear();
+        sim.pc_Revival(0, &mut gate_out);
+        assert!(sim.players[0].m_bLive);
+        assert_eq!(sim.players[0].m_dwHP, 50_000);
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (3, 38)));
+        assert!(gate_out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .any(|f| (f.type0, f.type1) == (11, 2)));
+    }
+}

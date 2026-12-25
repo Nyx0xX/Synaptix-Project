@@ -1,0 +1,120 @@
+# ==============================================================================
+# SynaptixZoneServer (`synaptix-zoned`) — Sample Runtime Configuration
+# Copy to `zoneserver.toml` (gitignored) for local dev or production Linux VPS.
+# NEVER commit `zoneserver.toml`, database passwords, or license keys to Git.
+# ==============================================================================
+
+[world]
+# Must match a configured world entry in `SynaptixAuthServer` (`authserver.toml`).
+world_name = "Novus"
+# 0 = Standard PvP World, 1 = Test/Event World (`CMainThread::m_byWorldType`).
+world_type = 0
+# 0 = Normal, 1 = Release Service Mode (`CMainThread::IsReleaseServiceMode` @ `0x140005E50`).
+run_mode = 1
+# Requested concurrent player ceiling; clamped at runtime to `1..=min(2532, license.max_users)`
+# matching native `0x9E4` (`g_Player[2532]`, `.c:33432`) and `auth-core::clamp_zone_max_users_with_cap`.
+max_users = 2532
+# Fixed deterministic world simulation tick interval in milliseconds (`CMainThread::OnRun` @ `0x1401897E0`).
+tick_interval_ms = 50
+# Soft AOI culling/coalescing thresholds for ultra-dense Chip War sectors (`< 5.0 ms` p99 tick guarantee).
+# Combat, HP, death, and skill updates remain full priority regardless of sector density.
+aoi_dense_sector_threshold = 120
+aoi_dense_sector_peer_cap = 150
+aoi_dense_move_coalesce_ms = 200
+# Bellato MAU 0-HP policy (M7): `false` (default) = AoP 4.15 NPC-repairable; `true` = classic key destruction.
+mau_key_destroy_on_zero_hp = false
+
+[network]
+# Public Zone Gate TCP bind address (`CMainThread::NetworkInit` @ `0x14017FC20`, default `:27780`).
+gate_bind = "0.0.0.0:27780"
+# Public IPv4 advertised to `SynaptixAuthServer` in `[1, 3]` `_start_world_request_wrac`.
+gate_public_ipv4 = "127.0.0.1"
+gate_public_port = 27780
+# Per-session max inbound packet drain per simulation tick (`m_dwProcessMsgNumPerLoop = 20`, `.c:208788`).
+max_packets_per_tick = 20
+# Anti-SpeedHack `[102, 2..3]` check (`< 4500 ms` kick, `4500..4700 ms` warn; client responds >= `5050 ms`).
+enable_speed_hack_check = true
+
+[wire]
+# Wire framing width mode:
+# - "vanilla415"  : Stock AoP 4.15 16-bit vitals/damage (`RF_Online_415.bin` without StatUncap)
+# - "stat_uncap32": Synaptix 32-bit widened vitals/damage (`SynaptixGuard` + `SynaptixClient` Track 7)
+mode = "vanilla415"
+# Accepted client protocol versions in `[1, 1]` `_enter_world_request_zone::dwProtocolVer` (`CUserDB::Enter_Account` @ `0x1400C89F0`):
+# - 126455: Native `ZoneServer_Regular_1_0_x64 (Default).exe`
+# - 100644: Native `ZoneServer_Regular_1_0_x64 (4GAMEID).exe` / PH client & `SynaptixClient`
+accepted_protocol_versions = [126455, 100644]
+# 32-char MD5 client version check key (`CMainThread::ms_szClientVerCheck`, `.c:197376`). Set to "X" to disable check.
+client_ver_check_key = "4ec74e3e8d40705eaf389410eb131999"
+# Optional HackShield `[98, 1..4]` compatibility stub (disabled by default; PH & NextGenX64 send `[1, 1]` directly).
+require_hackshield_handshake = false
+# Fireguard/UILock modal policy (`[13, 126..135]`): when `false` (default), accounts without a configured UILock PIN
+# promote cleanly to `byUILock = 2` so both `SynaptixClient` (Track 7) and `RF_Online_415.bin` enter without modal deadlock.
+require_uilock = false
+# Gate `[251, 1..=4]` Atmosphere/Chip War sync frames strictly to `SynaptixClient` / `WireMode::StatUncap32`
+# (or sessions that send `[251, 10]`) so stock `RF_Online_415.bin` never disconnects on unknown msg_type 251.
+gate_atmosphere_sync_to_modern_clients = true
+
+[auth_link]
+# Private S2S TCP endpoint of `SynaptixAuthServer` zone listener (`zone_listener.rs`, port `29000`).
+auth_addr = "127.0.0.1:29000"
+# Reconnect interval when unregistered (`0x2EE0 = 12000 ms` in `CMainThread::CheckAccountLineState` @ `0x14018B010`).
+reconnect_interval_ms = 12000
+# `[20, 1]` `_world_account_ping_wrac` interval (`< 15000 ms` `ZONE_PING_WARN_THRESHOLD` in `auth-core`).
+ping_interval_ms = 10000
+# `[50, 100]` `_user_num_report_wrac` population telemetry interval.
+population_report_interval_ms = 60000
+# Optional path to encrypted `AccountSystem.bin` (`WorldSystem.bin`) to derive `g_cbHashVerify`;
+# falls back to verified embedded `HASH_VERIFY` digest (`B177CCCA...5528A1F8`) when omitted.
+account_system_bin_path = ""
+
+[modsync]
+# Hardened `SynaptixGuard` `ModSyncServer` (`SynPacketHeader` `0x5359`, port `10005`, resolves `CTR-009`).
+enabled = true
+bind = "0.0.0.0:10005"
+# Require cryptographic/active-session validation on `SessionAuthRequest (103)` before granting non-zero grade.
+strict_session_auth = true
+
+[database]
+# Unified PostgreSQL 17 connection URL (shares `accounts` + `account_billing.cash_balance` with `SynaptixAuthServer`,
+# and owns `world_*` character/inventory/guild/auction/post tables in the `world` or `public` schema).
+url = "postgres://synaptix_user:CHANGE_ME_IN_LOCAL_TOML@127.0.0.1:5432/synaptix_auth"
+max_connections = 24
+min_connections = 4
+connect_timeout_secs = 10
+# Periodic background dirty-character checkpoint cadence (`CMainThread::ContUserSaveJobCheck` @ `0x14018E6B0`).
+autosave_interval_secs = 60
+# Fail-closed guard in production (`run_mode = 1`): only falls back to ephemeral `InMemoryCharacterStore`
+# when `true` or when `--dev-mock-license` / `dev_mock_bypass` is active.
+allow_in_memory_fallback = false
+
+[paths]
+# Case-safe root directory containing `Initialize/`, `script/` (`*.dat`), `Map/` (`Map_Data.spt`, `MAPDATA.DAT`, `<Map>/*.bsp`, `*.ebp`, `*.spt`), and `Quest/`.
+rf_bin_dir = "../RFO_AoP_415/Server/Zoneserver/RF_Bin"
+
+[license]
+# Customer slug (`v1/customers/<customer_id>.json`) verified against embedded Ed25519 public key.
+customer_id = "synaptix-dev"
+# Optional custom HTTPS license endpoint override (empty = official GitHub Pages `DEFAULT_PAGES_BASE_URL`).
+license_url = ""
+# Directory for signed 72-hour offline grace cache (`zone-server-license.{json,sig,meta.json}`).
+cache_dir = "./license_cache"
+# Background refresh interval in seconds (6 hours = 21600s).
+refresh_interval_secs = 21600
+# Development-only offline mock mode (MUST be `false` in production deployments).
+dev_mock_bypass = false
+
+[observability]
+# Local-only HTTP health (`/healthz`) & Prometheus metrics (`/metrics`) bind address (block externally in firewall).
+http_bind = "127.0.0.1:28180"
+log_filter = "info,synaptix_zoned=debug,zs_auth_link=info,zs_net=info"
+json_logs = false
+
+[rates]
+# Baseline server multipliers (`CMainThread::LoadServerRateINIFile` @ `0x14018ECD0` overrides).
+exp_rate = 1.0
+animus_exp_rate = 1.0
+pt_rate = 1.0
+skill_force_rate = 1.0
+drop_rate = 1.0
+mining_rate = 1.0

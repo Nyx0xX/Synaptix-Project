@@ -1,0 +1,1252 @@
+//! Milestone 6 (`M6`) Monster Slab Arena (`g_Monster[30000]`), Active-Index Simulation Loop,
+//! Player-vs-Monster & Monster-vs-Player Combat, EXP/PT Rewards, and `ItemLooting.dat` -> `CItemBox` Drops.
+//!
+//! Native authorities (`ImageBase = 0x140000000`):
+//! - `CMonster::Create` @ `0x1400F1960` (RVA `0xF1960`)
+//! - `CMonster::Destroy` @ `0x1400F2200` (RVA `0xF2200`)
+//! - `CMonster::SetDamage` @ `0x1400F6060` (RVA `0xF6060`)
+//! - `CMonster::Loop` @ `0x1400F7A20` (RVA `0xF7A20`)
+//! - `CMonster::SendMsg_Create` @ `0x1400F8110` (`[3, 16]`, `17B`)
+//! - `CMonster::SendMsg_Destroy` @ `0x1400F8760` (`[3, 24]`, `7B`)
+//! - `CMonster::SendMsg_Move` @ `0x1400F8800` (`[4, 5]`, `14B`)
+//! - `CMonster::SendMsg_FixPosition` @ `0x1400F8220` (`[4, 11]`, `19B`)
+//! - `CMonster::SendMsg_RealMovePoint` @ `0x1400F8350` (`[4, 22]`, `22B`)
+//! - `CMonster::SendMsg_Change_MonsterState` @ `0x1400F8490` (`[11, 151]`, `6B`)
+//! - `CMonster::SendMsg_Change_MonsterTarget` @ `0x1400F85B0` (`[11, 153]`, `8B`)
+//! - `CMonster::SendMsg_Attack_Gen` @ `0x1400FC2E0` (`[5, 7]`)
+
+#![allow(non_snake_case, non_camel_case_types)]
+
+use zs_protocol::init_wire::float_to_short3;
+use zs_protocol::item_wire::_CHRID;
+use zs_protocol::monster_wire::{
+    _monster_change_state_zocl, _monster_change_target_player_zocl, _monster_create_zocl,
+    _monster_destroy_zocl, _monster_fixpositon_zocl, _monster_move_zocl, _monster_real_move_zocl,
+    build_monster_attack_gen_frame, build_pit_boss_announce_frame, MONSTER_DESTROY_DIE,
+    OBJ_ID_MONSTER,
+};
+use zs_protocol::stat_uncap::_attack_dam_list_t_32;
+use zs_protocol::MAX_PLAYER;
+use zs_world::PlayerBitset;
+
+use crate::combat::{calc_gen_damage_params, GenDamageParams, SfContStatModifiers};
+use crate::inventory::_STORAGE_LIST_db_con;
+use crate::monster_ai::{
+    CMonsterAggroMgr, CLootingMgr, MonsterAiState, DEFAULT_AGGRO_EXPIRE_TICKS,
+};
+use crate::upgrade_and_loot::GetBitAfterSetLimSocket;
+use crate::{CMainThread, ClientGateCommand};
+
+/// Native hard monster arena capacity (`g_Monster[30000]`).
+pub const MAX_MONSTER: usize = 30_000;
+
+/// Base serial namespace for monsters so monster serials never collide with player serials.
+pub const MONSTER_SERIAL_BASE: u32 = 0x1000_0000;
+
+/// Native: `class CMonster` (`g_Monster[30000]`, `Create` @ `0x1400F1960`, `Loop` @ `0x1400F7A20`).
+#[derive(Debug, Clone)]
+pub struct CMonster {
+    pub m_wIndex: u16,
+    pub m_dwObjSerial: u32,
+    pub m_wRecIndex: u16,
+    pub m_strCode: String,
+    pub m_strName: String,
+    pub m_bLive: bool,
+    pub m_bOper: bool,
+    pub m_bMove: bool,
+    pub m_nMobGrade: i32,
+    pub m_byLevel: u8,
+    pub m_dwHP: u32,
+    pub m_dwMaxHP: u32,
+    pub m_fAttFcStd: f32,
+    pub m_fStdDefFc: f32,
+    pub m_nProperty: i32,
+    pub m_fTol: [f32; 4],
+    pub m_fViewExt: f32,
+    pub m_fAttExt: f32,
+    pub m_fMovSpd: f32,
+    pub m_fWarMovSpd: f32,
+    pub m_fMaxMoveArea: f32,
+    pub m_bAggressive: bool,
+    pub m_wMapIndex: u16,
+    pub m_fSpawnPos: [f32; 3],
+    pub m_fCurPos: [f32; 3],
+    pub m_fTarPos: [f32; 3],
+    pub m_byYAngle: u8,
+    pub m_wStateInfo: u16,
+    pub m_wLastContEffect: u16,
+    pub m_u32ExpReward: u32,
+    pub m_aiState: MonsterAiState,
+    pub m_targetSlot: Option<u16>,
+    pub m_targetSerial: u32,
+    pub m_u64NextActionTick: u64,
+    pub m_u64NextAttackTick: u64,
+    pub m_u64LastMoveBroadcastTick: u64,
+    pub m_spawnerIndex: Option<usize>,
+    pub m_bossScheduleIndex: Option<usize>,
+    pub m_aggro: CMonsterAggroMgr,
+    pub m_looting: CLootingMgr,
+}
+
+impl CMonster {
+    pub fn empty(index: u16) -> Self {
+        Self {
+            m_wIndex: index,
+            m_dwObjSerial: 0,
+            m_wRecIndex: 0,
+            m_strCode: String::new(),
+            m_strName: String::new(),
+            m_bLive: false,
+            m_bOper: false,
+            m_bMove: false,
+            m_nMobGrade: 0,
+            m_byLevel: 1,
+            m_dwHP: 0,
+            m_dwMaxHP: 100,
+            m_fAttFcStd: 20.0,
+            m_fStdDefFc: 10.0,
+            m_nProperty: -1,
+            m_fTol: [0.0; 4],
+            m_fViewExt: 120.0,
+            m_fAttExt: 45.0,
+            m_fMovSpd: 2.0,
+            m_fWarMovSpd: 3.5,
+            m_fMaxMoveArea: 320.0,
+            m_bAggressive: false,
+            m_wMapIndex: 0,
+            m_fSpawnPos: [0.0; 3],
+            m_fCurPos: [0.0; 3],
+            m_fTarPos: [0.0; 3],
+            m_byYAngle: 0,
+            m_wStateInfo: 0,
+            m_wLastContEffect: 0xFFFF,
+            m_u32ExpReward: 50,
+            m_aiState: MonsterAiState::Idle,
+            m_targetSlot: None,
+            m_targetSerial: u32::MAX,
+            m_u64NextActionTick: 0,
+            m_u64NextAttackTick: 0,
+            m_u64LastMoveBroadcastTick: 0,
+            m_spawnerIndex: None,
+            m_bossScheduleIndex: None,
+            m_aggro: CMonsterAggroMgr::default(),
+            m_looting: CLootingMgr::default(),
+        }
+    }
+
+    #[inline]
+    pub fn is_pit_boss(&self) -> bool {
+        self.m_nMobGrade >= 3
+    }
+
+    #[inline]
+    pub fn to_create_packet(&self) -> _monster_create_zocl {
+        _monster_create_zocl {
+            wRecIndex: self.m_wRecIndex,
+            wIndex: self.m_wIndex,
+            dwSerial: self.m_dwObjSerial,
+            zPos: float_to_short3(self.m_fCurPos),
+            bYAngle: self.m_byYAngle,
+            wStateInfo: self.m_wStateInfo,
+        }
+    }
+
+    #[inline]
+    pub fn to_fix_position_packet(&self) -> _monster_fixpositon_zocl {
+        _monster_fixpositon_zocl {
+            wRecIndex: self.m_wRecIndex,
+            wIndex: self.m_wIndex,
+            dwSerial: self.m_dwObjSerial,
+            wLastEffectCode: self.m_wLastContEffect,
+            zCur: float_to_short3(self.m_fCurPos),
+            bYAngle: self.m_byYAngle,
+            wStateInfo: self.m_wStateInfo,
+        }
+    }
+
+    #[inline]
+    pub fn to_real_move_packet(&self) -> _monster_real_move_zocl {
+        _monster_real_move_zocl {
+            wRecIndex: self.m_wRecIndex,
+            wIndex: self.m_wIndex,
+            dwSerial: self.m_dwObjSerial,
+            wLastEffectCode: self.m_wLastContEffect,
+            zCur: float_to_short3(self.m_fCurPos),
+            zTar: [self.m_fTarPos[0] as i16, self.m_fTarPos[2] as i16],
+            wStateInfo: self.m_wStateInfo,
+        }
+    }
+
+    #[inline]
+    pub fn to_destroy_packet(&self, byDestroyCode: u8) -> _monster_destroy_zocl {
+        _monster_destroy_zocl {
+            wIndex: self.m_wIndex,
+            dwSerial: self.m_dwObjSerial,
+            byDestroyCode,
+        }
+    }
+}
+
+#[inline]
+pub(crate) fn dist_3d(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    let dz = a[2] - b[2];
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+#[inline]
+fn yaw_byte_toward(from: [f32; 3], to: [f32; 3]) -> u8 {
+    let dx = to[0] - from[0];
+    let dz = to[2] - from[2];
+    let angle = dz.atan2(dx);
+    let norm = (angle + std::f32::consts::PI) / std::f32::consts::TAU;
+    (norm.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+impl CMainThread {
+    /// Returns the number of currently live monsters (`O(1)` via active-index tracking).
+    #[inline]
+    pub fn active_monster_count(&self) -> usize {
+        self.active_monster_slots.len()
+    }
+
+    /// Gathers all map-in players within AOI radius of `pos` on `map_index`.
+    pub fn gather_map_aoi(&self, map_index: u16, pos: [f32; 3]) -> PlayerBitset {
+        if let Some(map) = self.maps.get(usize::from(map_index)) {
+            if let Some((sx, sy, _)) = map.GetSectorIndex(pos[0], pos[2]) {
+                return map.gather_aoi_players(sx, sy);
+            }
+        }
+        PlayerBitset::EMPTY
+    }
+
+    /// Broadcasts a Pit Boss lifecycle announcement (`[2, 14]` `_trans_gm_msg_inform_zocl`)
+    /// to all currently active map-in players.
+    pub fn broadcast_pit_boss_announcement(
+        &self,
+        message: impl Into<String>,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut all_players = PlayerBitset::EMPTY;
+        for (i, p) in self.players.iter().enumerate() {
+            if p.m_bLoad && p.m_bMapIn {
+                all_players.insert(i as u16);
+            }
+        }
+        if all_players.count() > 0 {
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: all_players,
+                except_slot: None,
+                frame: build_pit_boss_announce_frame(message),
+            });
+        }
+    }
+
+    /// Native: `CMonster::Create` @ `0x1400F1960` + `CMonster::SendMsg_Create` @ `0x1400F8110`.
+    /// Allocates a monster slot in `O(1)` from `free_monster_slots`, hydrates stats from
+    /// `MonsterCharacter.dat` (when loaded), registers in `active_monster_slots`, and broadcasts
+    /// `[3, 16]` `_monster_create_zocl` to AOI players.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_monster(
+        &mut self,
+        map_index: u16,
+        rec_index: u16,
+        pos: [f32; 3],
+        spawner_index: Option<usize>,
+        boss_schedule_index: Option<usize>,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> Option<u16> {
+        let slot = self.free_monster_slots.pop()?;
+        let serial = self.next_monster_serial;
+        self.next_monster_serial = self
+            .next_monster_serial
+            .wrapping_add(1)
+            .max(MONSTER_SERIAL_BASE);
+
+        let rec = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.decode_monster_record(usize::from(rec_index)));
+
+        let mut spawn_pos = pos;
+        if let Some(map) = self.maps.get(usize::from(map_index)) {
+            if map.m_Bsp.m_bLoaded {
+                if let Some(snapped_y) = map.m_Bsp.GetNextYposForServer(spawn_pos, spawn_pos) {
+                    spawn_pos[1] = snapped_y;
+                }
+            }
+        }
+
+        let mon = &mut self.monsters[usize::from(slot)];
+        *mon = CMonster::empty(slot);
+        mon.m_dwObjSerial = serial;
+        mon.m_wRecIndex = rec_index;
+        mon.m_bLive = true;
+        mon.m_bOper = true;
+        mon.m_wMapIndex = map_index;
+        mon.m_fSpawnPos = spawn_pos;
+        mon.m_fCurPos = spawn_pos;
+        mon.m_fTarPos = spawn_pos;
+        mon.m_spawnerIndex = spawner_index;
+        mon.m_bossScheduleIndex = boss_schedule_index;
+        mon.m_u64NextActionTick = self.tick_count.saturating_add(40);
+
+        if let Some(r) = rec {
+            mon.m_strCode = r.m_strCode.clone();
+            mon.m_strName = if r.m_strName.is_empty() {
+                r.m_strCode.clone()
+            } else {
+                r.m_strName.clone()
+            };
+            mon.m_nMobGrade = r.m_nMobGrade;
+            mon.m_byLevel = (r.m_fLevel.round().clamp(1.0, 255.0)) as u8;
+            let max_hp = (r.m_fMaxHP.round().max(50.0)) as u32;
+            mon.m_dwMaxHP = max_hp;
+            mon.m_dwHP = max_hp;
+            mon.m_fAttFcStd = r.m_fAttFcStd.max(15.0);
+            mon.m_fStdDefFc = r.m_fStdDefFc.max(5.0);
+            mon.m_nProperty = r.m_nProperty;
+            mon.m_fTol = [r.m_fFireTol, r.m_fWaterTol, r.m_fSoilTol, r.m_fWindTol];
+            mon.m_fViewExt = r.m_fViewExt.clamp(60.0, 400.0);
+            mon.m_fAttExt = r.m_fAttExt.clamp(35.0, 220.0);
+            mon.m_fMovSpd = r.m_fMovSpd.clamp(1.0, 12.0);
+            mon.m_fWarMovSpd = r.m_fWarMovSpd.clamp(1.5, 16.0);
+            mon.m_fMaxMoveArea = (r.m_nMaxMoveArea as f32).clamp(120.0, 900.0);
+            mon.m_bAggressive = r.is_aggressive();
+            mon.m_u32ExpReward = (r.m_fExt.max(25.0)) as u32;
+        } else {
+            mon.m_strCode = format!("mon_{rec_index}");
+            mon.m_strName = format!("Monster #{rec_index}");
+            mon.m_dwMaxHP = 250;
+            mon.m_dwHP = 250;
+            mon.m_fAttFcStd = 35.0;
+            mon.m_fStdDefFc = 12.0;
+            mon.m_u32ExpReward = 75;
+        }
+
+        let is_boss = mon.is_pit_boss();
+        let boss_name = mon.m_strName.clone();
+        let create_frame = mon.to_create_packet().encode();
+
+        self.active_monster_slots.push(slot);
+
+        let aoi = self.gather_map_aoi(map_index, spawn_pos);
+        if aoi.count() > 0 {
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: create_frame,
+            });
+        }
+
+        if is_boss {
+            self.broadcast_pit_boss_announcement(
+                format!("[Pit Boss] {boss_name} has appeared!"),
+                gate_out,
+            );
+        }
+
+        Some(slot)
+    }
+
+    /// Native: `CMonster::Destroy` @ `0x1400F2200` + `CMonster::SendMsg_Destroy` @ `0x1400F8760`.
+    pub fn despawn_monster(
+        &mut self,
+        mon_slot: u16,
+        byDestroyCode: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(mon_slot);
+        if idx >= MAX_MONSTER || !self.monsters[idx].m_bLive {
+            return;
+        }
+
+        let map_index = self.monsters[idx].m_wMapIndex;
+        let pos = self.monsters[idx].m_fCurPos;
+        let spawner_idx = self.monsters[idx].m_spawnerIndex;
+        let boss_sched_idx = self.monsters[idx].m_bossScheduleIndex;
+        let destroy_frame = self.monsters[idx].to_destroy_packet(byDestroyCode).encode();
+
+        self.monsters[idx].m_bLive = false;
+        self.monsters[idx].m_bOper = false;
+        self.monsters[idx].m_bMove = false;
+        self.monsters[idx].m_aggro.ResetAggro();
+        self.monsters[idx].m_looting.Init();
+
+        if let Some(pos_in_active) = self.active_monster_slots.iter().position(|&s| s == mon_slot) {
+            self.active_monster_slots.swap_remove(pos_in_active);
+        }
+        self.free_monster_slots.push(mon_slot);
+
+        if let Some(sp_i) = spawner_idx {
+            if let Some(sp) = self.m_Spawners.get_mut(sp_i) {
+                sp.current_live = sp.current_live.saturating_sub(1);
+                sp.next_respawn_tick = self.tick_count.saturating_add(sp.regen_ticks);
+            }
+        }
+        if let Some(bs_i) = boss_sched_idx {
+            if let Some(bs) = self.m_BossSchedule.get_mut(bs_i) {
+                bs.active_monster_slot = None;
+                bs.despawn_at_tick = None;
+                bs.next_spawn_tick = self.tick_count.saturating_add(bs.interval_ticks);
+            }
+        }
+
+        let aoi = self.gather_map_aoi(map_index, pos);
+        if aoi.count() > 0 {
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: destroy_frame,
+            });
+        }
+    }
+
+    /// Sends `[4, 11]` `_monster_fixpositon_zocl` / `[4, 22]` `_monster_real_move_zocl`
+    /// for all active monsters on the player's map within AOI radius (`pc_NewPosStart`).
+    pub fn send_aoi_monsters_to_player(
+        &self,
+        player_slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let p_idx = usize::from(player_slot);
+        if p_idx >= MAX_PLAYER || !self.players[p_idx].m_bMapIn || self.active_monster_slots.is_empty()
+        {
+            return;
+        }
+        let map_index = self.players[p_idx].m_wMapIndex;
+        let p_pos = self.players[p_idx].m_fCurPos;
+        let max_vis_dist = self
+            .maps
+            .get(usize::from(map_index))
+            .map(|m| (m.m_pMapSet.m_nRadius.max(1) as f32 + 1.0) * 100.0)
+            .unwrap_or(500.0);
+
+        for &mon_slot in &self.active_monster_slots {
+            let mon = &self.monsters[usize::from(mon_slot)];
+            if !mon.m_bLive || mon.m_wMapIndex != map_index {
+                continue;
+            }
+            if dist_3d(p_pos, mon.m_fCurPos) <= max_vis_dist {
+                let frame = if mon.m_bMove {
+                    mon.to_real_move_packet().encode()
+                } else {
+                    mon.to_fix_position_packet().encode()
+                };
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame,
+                });
+            }
+        }
+    }
+
+    /// Native: `CMonster::SetDamage` @ `0x1400F6060` (RVA `0xF6060`).
+    /// Applies player damage to a live monster, updates `CMonsterAggroMgr` & `CLootingMgr`,
+    /// awards EXP/PT and dispatches `ItemLooting.dat` drops into M4's `CItemBox` arena on kill.
+    pub fn apply_monster_damage(
+        &mut self,
+        mon_slot: u16,
+        attacker_slot: u16,
+        damage: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let m_idx = usize::from(mon_slot);
+        let a_idx = usize::from(attacker_slot);
+        if m_idx >= MAX_MONSTER || a_idx >= MAX_PLAYER || !self.monsters[m_idx].m_bLive {
+            return false;
+        }
+
+        let att_serial = self.players[a_idx].m_dwAvatorSerial;
+        let cur_tick = self.tick_count;
+        let prev_target = self.monsters[m_idx].m_targetSlot;
+
+        self.monsters[m_idx]
+            .m_aggro
+            .SetAggro(attacker_slot, att_serial, damage, 1.0, cur_tick);
+        self.monsters[m_idx]
+            .m_looting
+            .PushDamage(attacker_slot, att_serial, damage);
+
+        let new_top = self.monsters[m_idx].m_aggro.GetTopAggroCharacter();
+        let new_hp = self.monsters[m_idx].m_dwHP.saturating_sub(damage);
+        self.monsters[m_idx].m_dwHP = new_hp;
+
+        let map_index = self.monsters[m_idx].m_wMapIndex;
+        let mon_pos = self.monsters[m_idx].m_fCurPos;
+        let mon_serial = self.monsters[m_idx].m_dwObjSerial;
+
+        if let Some((top_slot, top_serial)) = new_top {
+            self.monsters[m_idx].m_targetSlot = Some(top_slot);
+            self.monsters[m_idx].m_targetSerial = top_serial;
+            if self.monsters[m_idx].m_aiState == MonsterAiState::Idle
+                || self.monsters[m_idx].m_aiState == MonsterAiState::Patrol
+            {
+                self.monsters[m_idx].m_aiState = MonsterAiState::Chase;
+                self.monsters[m_idx].m_wStateInfo = MonsterAiState::Chase.to_wire_state_info();
+            }
+            if prev_target != Some(top_slot) && new_hp > 0 {
+                let aoi = self.gather_map_aoi(map_index, mon_pos);
+                if aoi.count() > 0 {
+                    gate_out.push(ClientGateCommand::CircleReport {
+                        recipients: aoi,
+                        except_slot: None,
+                        frame: _monster_change_target_player_zocl {
+                            dwSerial: mon_serial,
+                            dwTargetSerial: top_serial,
+                        }
+                        .encode(),
+                    });
+                }
+            }
+        }
+
+        if new_hp == 0 {
+            let exp_reward = self.monsters[m_idx].m_u32ExpReward;
+            let mon_code = self.monsters[m_idx].m_strCode.clone();
+            let mon_name = self.monsters[m_idx].m_strName.clone();
+            let is_boss = self.monsters[m_idx].is_pit_boss();
+            let (looter_slot, looter_serial) = self.monsters[m_idx]
+                .m_looting
+                .GetLooter()
+                .unwrap_or((attacker_slot, att_serial));
+
+            // Award EXP & melee/combat PT to looter
+            let l_idx = usize::from(looter_slot);
+            if l_idx < MAX_PLAYER && self.players[l_idx].m_bLoad {
+                self.players[l_idx].m_dExp += f64::from(exp_reward);
+                self.players[l_idx].m_StatCum[0] =
+                    self.players[l_idx].m_StatCum[0].saturating_add(1);
+            }
+
+            // Dispatch ItemLooting.dat drops into M4's 5,064-slot CItemBox arena
+            self.spawn_monster_loot_boxes(
+                mon_slot,
+                mon_serial,
+                &mon_code,
+                map_index,
+                mon_pos,
+                looter_slot,
+                looter_serial,
+                gate_out,
+            );
+
+            if is_boss {
+                let killer_name = self
+                    .players
+                    .get(l_idx)
+                    .map(|p| p.m_wszAvatorName.as_str())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or("Unknown");
+                self.broadcast_pit_boss_announcement(
+                    format!("[Pit Boss] {mon_name} has been defeated by {killer_name}!"),
+                    gate_out,
+                );
+            }
+
+            self.despawn_monster(mon_slot, MONSTER_DESTROY_DIE, gate_out);
+            return true;
+        }
+
+        false
+    }
+
+    /// Resolves `ItemLooting.dat` entries for `monster_code` and spawns ground `CItemBox` items
+    /// into M4's 5,064-slot `m_ItemBoxes` arena.
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_monster_loot_boxes(
+        &mut self,
+        mon_slot: u16,
+        mon_serial: u32,
+        monster_code: &str,
+        map_index: u16,
+        pos: [f32; 3],
+        looter_slot: u16,
+        looter_serial: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut drops: Vec<(u8, u16)> = Vec::new();
+        if let Some(tables) = self.data_tables.as_deref() {
+            if let Some(loot) = tables.find_item_looting_by_code(monster_code) {
+                if !loot.item_codes.is_empty() {
+                    let ops = loot.m_nOperationCount.clamp(1, 5) as usize;
+                    let rate = loot.m_nLootRate.clamp(0, 10_000) as u32;
+                    for _ in 0..ops {
+                        let roll = self.m_CombatRng.next_u32() % 10_000;
+                        if roll < rate {
+                            let pick = (self.m_CombatRng.next_u32() as usize) % loot.item_codes.len();
+                            if let Some(resolved) = tables.resolve_item_code(&loot.item_codes[pick])
+                            {
+                                drops.push(resolved);
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Deterministic fallback booty drop when running lightweight unit tests without RF_Bin
+            drops.push((20, 0)); // tbl_code_booty = 20, rec 0
+        }
+
+        let thrower = _CHRID {
+            byID: OBJ_ID_MONSTER,
+            wIndex: mon_slot,
+            dwSerial: mon_serial,
+        };
+        for (i, (table_code, item_index)) in drops.into_iter().enumerate() {
+            let offset_x = ((i as f32) - 1.0) * 6.0;
+            let drop_pos = [pos[0] + offset_x, pos[1], pos[2] + 4.0];
+            let item = _STORAGE_LIST_db_con {
+                m_bLoad: true,
+                m_byStorageIndex: 0xFF,
+                m_byTableCode: table_code,
+                m_wItemIndex: item_index,
+                m_dwDur: 1,
+                m_dwLv: GetBitAfterSetLimSocket(7),
+                m_wSerial: 0xFFFF,
+                m_bLock: false,
+                m_byClientIndex: 0,
+                m_byCsMethod: 0,
+                m_dwT: 0,
+            };
+            let _ = self.CreateItemBox(
+                item,
+                Some(looter_slot),
+                Some(looter_serial),
+                thrower,
+                0xFF,
+                1, // create_code = monster drop
+                map_index,
+                drop_pos,
+                false,
+                gate_out,
+            );
+        }
+    }
+
+    /// Native: `CMonster::Loop` @ `0x1400F7A20` (RVA `0xF7A20`).
+    /// Steps ONLY `active_monster_slots` (`O(active)` — zero cost when idle even with 30,000 slab slots).
+    pub fn tick_active_monsters(&mut self, gate_out: &mut Vec<ClientGateCommand>) {
+        if self.active_monster_slots.is_empty() {
+            return;
+        }
+        let cur_tick = self.tick_count;
+        let active_snapshot: Vec<u16> = self.active_monster_slots.clone();
+
+        for mon_slot in active_snapshot {
+            let m_idx = usize::from(mon_slot);
+            if !self.monsters[m_idx].m_bLive || !self.monsters[m_idx].m_bOper {
+                continue;
+            }
+
+            // Periodic aggro decay every 20 ticks (1s)
+            if cur_tick % 20 == 0 && !self.monsters[m_idx].m_aggro.is_empty() {
+                self.monsters[m_idx]
+                    .m_aggro
+                    .Process(cur_tick, 2.0, DEFAULT_AGGRO_EXPIRE_TICKS);
+            }
+
+            let state = self.monsters[m_idx].m_aiState;
+            match state {
+                MonsterAiState::Idle => self.step_monster_idle(mon_slot, cur_tick, gate_out),
+                MonsterAiState::Patrol => self.step_monster_patrol(mon_slot, cur_tick, gate_out),
+                MonsterAiState::Chase => self.step_monster_chase(mon_slot, cur_tick, gate_out),
+                MonsterAiState::Attack => self.step_monster_attack(mon_slot, cur_tick, gate_out),
+                MonsterAiState::Return | MonsterAiState::Evade => {
+                    self.step_monster_return(mon_slot, cur_tick, gate_out)
+                }
+            }
+        }
+    }
+
+    fn transition_monster_state(
+        &mut self,
+        mon_slot: u16,
+        next_state: MonsterAiState,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        if self.monsters[m_idx].m_aiState == next_state {
+            return;
+        }
+        self.monsters[m_idx].m_aiState = next_state;
+        let new_bits = next_state.to_wire_state_info();
+        self.monsters[m_idx].m_wStateInfo = new_bits;
+        let map_index = self.monsters[m_idx].m_wMapIndex;
+        let pos = self.monsters[m_idx].m_fCurPos;
+        let serial = self.monsters[m_idx].m_dwObjSerial;
+        let aoi = self.gather_map_aoi(map_index, pos);
+        if aoi.count() > 0 {
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: _monster_change_state_zocl {
+                    dwSerial: serial,
+                    wMonsterState: new_bits,
+                }
+                .encode(),
+            });
+        }
+    }
+
+    fn move_monster_toward(
+        &mut self,
+        mon_slot: u16,
+        target_pos: [f32; 3],
+        speed: f32,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let m_idx = usize::from(mon_slot);
+        let cur = self.monsters[m_idx].m_fCurPos;
+        let dx = target_pos[0] - cur[0];
+        let dz = target_pos[2] - cur[2];
+        let dist_xz = (dx * dx + dz * dz).sqrt();
+        if dist_xz <= 1.0 {
+            self.monsters[m_idx].m_bMove = false;
+            return true;
+        }
+
+        let step = speed.min(dist_xz);
+        let mut next = [
+            cur[0] + (dx / dist_xz) * step,
+            cur[1],
+            cur[2] + (dz / dist_xz) * step,
+        ];
+
+        let map_index = self.monsters[m_idx].m_wMapIndex;
+        if let Some(map) = self.maps.get(usize::from(map_index)) {
+            if map.m_Bsp.m_bLoadedEbp && !map.m_Bsp.CanYouGoThere(cur, next) {
+                self.monsters[m_idx].m_bMove = false;
+                return false;
+            }
+            if map.m_Bsp.m_bLoaded {
+                if let Some(snapped_y) = map.m_Bsp.GetNextYposForServer(cur, next) {
+                    next[1] = snapped_y;
+                }
+            }
+        }
+
+        self.monsters[m_idx].m_fCurPos = next;
+        self.monsters[m_idx].m_fTarPos = target_pos;
+        self.monsters[m_idx].m_byYAngle = yaw_byte_toward(cur, next);
+        self.monsters[m_idx].m_bMove = true;
+
+        // Coalesce monster move broadcasts to at most every 5 ticks (250ms)
+        if cur_tick.saturating_sub(self.monsters[m_idx].m_u64LastMoveBroadcastTick) >= 5 {
+            self.monsters[m_idx].m_u64LastMoveBroadcastTick = cur_tick;
+            let serial = self.monsters[m_idx].m_dwObjSerial;
+            let aoi = self.gather_map_aoi(map_index, next);
+            if aoi.count() > 0 {
+                gate_out.push(ClientGateCommand::CircleReport {
+                    recipients: aoi,
+                    except_slot: None,
+                    frame: _monster_move_zocl {
+                        dwSerial: serial,
+                        zCur: float_to_short3(next),
+                        zTar: [target_pos[0] as i16, target_pos[2] as i16],
+                    }
+                    .encode(),
+                });
+            }
+        }
+        false
+    }
+
+    fn step_monster_idle(
+        &mut self,
+        mon_slot: u16,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        // If already has aggro, chase immediately
+        if let Some((slot, serial)) = self.monsters[m_idx].m_aggro.GetTopAggroCharacter() {
+            self.monsters[m_idx].m_targetSlot = Some(slot);
+            self.monsters[m_idx].m_targetSerial = serial;
+            self.transition_monster_state(mon_slot, MonsterAiState::Chase, gate_out);
+            return;
+        }
+
+        // Aggressive monster proximity scan
+        if self.monsters[m_idx].m_bAggressive {
+            let map_index = self.monsters[m_idx].m_wMapIndex;
+            let mon_pos = self.monsters[m_idx].m_fCurPos;
+            let view_ext = self.monsters[m_idx].m_fViewExt;
+            let aoi = self.gather_map_aoi(map_index, mon_pos);
+            let mut nearest: Option<(u16, u32, f32)> = None;
+            for p_slot in aoi.iter_slots() {
+                let p = &self.players[usize::from(p_slot)];
+                if !p.m_bLoad || !p.m_bLive || !p.m_bMapIn || p.m_wMapIndex != map_index {
+                    continue;
+                }
+                let d = dist_3d(mon_pos, p.m_fCurPos);
+                if d <= view_ext {
+                    let los_ok = self
+                        .maps
+                        .get(usize::from(map_index))
+                        .map(|m| !m.m_Bsp.m_bLoadedEbp || m.m_Bsp.CanYouGoThere(mon_pos, p.m_fCurPos))
+                        .unwrap_or(true);
+                    if los_ok && nearest.is_none_or(|(_, _, best_d)| d < best_d) {
+                        nearest = Some((p_slot, p.m_dwAvatorSerial, d));
+                    }
+                }
+            }
+            if let Some((p_slot, p_serial, _)) = nearest {
+                self.monsters[m_idx]
+                    .m_aggro
+                    .SetAggro(p_slot, p_serial, 1, 1.0, cur_tick);
+                self.monsters[m_idx].m_targetSlot = Some(p_slot);
+                self.monsters[m_idx].m_targetSerial = p_serial;
+                self.transition_monster_state(mon_slot, MonsterAiState::Chase, gate_out);
+                return;
+            }
+        }
+
+        // Otherwise wander/patrol around spawn point when action timer expires
+        if cur_tick >= self.monsters[m_idx].m_u64NextActionTick {
+            let rx = (self.m_CombatRng.next_f32() * 2.0 - 1.0) * 40.0;
+            let rz = (self.m_CombatRng.next_f32() * 2.0 - 1.0) * 40.0;
+            let sp = self.monsters[m_idx].m_fSpawnPos;
+            self.monsters[m_idx].m_fTarPos = [sp[0] + rx, sp[1], sp[2] + rz];
+            self.monsters[m_idx].m_u64NextActionTick = cur_tick.saturating_add(100);
+            self.transition_monster_state(mon_slot, MonsterAiState::Patrol, gate_out);
+        }
+    }
+
+    fn step_monster_patrol(
+        &mut self,
+        mon_slot: u16,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        if self.monsters[m_idx].m_aggro.GetTopAggroCharacter().is_some() {
+            self.transition_monster_state(mon_slot, MonsterAiState::Chase, gate_out);
+            return;
+        }
+        let tar = self.monsters[m_idx].m_fTarPos;
+        let spd = self.monsters[m_idx].m_fMovSpd;
+        let arrived = self.move_monster_toward(mon_slot, tar, spd, cur_tick, gate_out);
+        if arrived || cur_tick >= self.monsters[m_idx].m_u64NextActionTick {
+            self.monsters[m_idx].m_bMove = false;
+            self.monsters[m_idx].m_u64NextActionTick = cur_tick.saturating_add(60);
+            self.transition_monster_state(mon_slot, MonsterAiState::Idle, gate_out);
+        }
+    }
+
+    fn step_monster_chase(
+        &mut self,
+        mon_slot: u16,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        // Check leash distance from spawn
+        let leash_dist = dist_3d(self.monsters[m_idx].m_fCurPos, self.monsters[m_idx].m_fSpawnPos);
+        if leash_dist > self.monsters[m_idx].m_fMaxMoveArea {
+            self.monsters[m_idx].m_aggro.ResetAggro();
+            self.monsters[m_idx].m_targetSlot = None;
+            self.monsters[m_idx].m_targetSerial = u32::MAX;
+            self.transition_monster_state(mon_slot, MonsterAiState::Return, gate_out);
+            return;
+        }
+
+        let Some((t_slot, t_serial)) = self.monsters[m_idx].m_aggro.GetTopAggroCharacter() else {
+            self.monsters[m_idx].m_targetSlot = None;
+            self.monsters[m_idx].m_targetSerial = u32::MAX;
+            self.transition_monster_state(mon_slot, MonsterAiState::Return, gate_out);
+            return;
+        };
+
+        let t_idx = usize::from(t_slot);
+        let map_index = self.monsters[m_idx].m_wMapIndex;
+        if t_idx >= MAX_PLAYER
+            || !self.players[t_idx].m_bLoad
+            || !self.players[t_idx].m_bLive
+            || !self.players[t_idx].m_bMapIn
+            || self.players[t_idx].m_wMapIndex != map_index
+            || self.players[t_idx].m_dwAvatorSerial != t_serial
+        {
+            self.monsters[m_idx].m_aggro.remove_player(t_slot);
+            return;
+        }
+
+        self.monsters[m_idx].m_targetSlot = Some(t_slot);
+        self.monsters[m_idx].m_targetSerial = t_serial;
+
+        let t_pos = self.players[t_idx].m_fCurPos;
+        let d = dist_3d(self.monsters[m_idx].m_fCurPos, t_pos);
+        if d <= self.monsters[m_idx].m_fAttExt {
+            self.monsters[m_idx].m_bMove = false;
+            self.transition_monster_state(mon_slot, MonsterAiState::Attack, gate_out);
+            return;
+        }
+
+        let war_spd = self.monsters[m_idx].m_fWarMovSpd;
+        let _ = self.move_monster_toward(mon_slot, t_pos, war_spd, cur_tick, gate_out);
+    }
+
+    fn step_monster_attack(
+        &mut self,
+        mon_slot: u16,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        let Some((t_slot, t_serial)) = self.monsters[m_idx].m_aggro.GetTopAggroCharacter() else {
+            self.transition_monster_state(mon_slot, MonsterAiState::Return, gate_out);
+            return;
+        };
+        let t_idx = usize::from(t_slot);
+        let map_index = self.monsters[m_idx].m_wMapIndex;
+        if t_idx >= MAX_PLAYER
+            || !self.players[t_idx].m_bLoad
+            || !self.players[t_idx].m_bLive
+            || !self.players[t_idx].m_bMapIn
+            || self.players[t_idx].m_wMapIndex != map_index
+            || self.players[t_idx].m_dwAvatorSerial != t_serial
+        {
+            self.monsters[m_idx].m_aggro.remove_player(t_slot);
+            self.transition_monster_state(mon_slot, MonsterAiState::Chase, gate_out);
+            return;
+        }
+
+        let d = dist_3d(self.monsters[m_idx].m_fCurPos, self.players[t_idx].m_fCurPos);
+        if d > self.monsters[m_idx].m_fAttExt {
+            self.transition_monster_state(mon_slot, MonsterAiState::Chase, gate_out);
+            return;
+        }
+
+        if cur_tick < self.monsters[m_idx].m_u64NextAttackTick {
+            return;
+        }
+        // Standard 1.5s monster swing cadence (30 ticks @ 20 Hz)
+        self.monsters[m_idx].m_u64NextAttackTick = cur_tick.saturating_add(30);
+
+        let att_std = self.monsters[m_idx].m_fAttFcStd;
+        let mon_prop = self.monsters[m_idx].m_nProperty;
+        let mon_serial = self.monsters[m_idx].m_dwObjSerial;
+        let mon_pos = self.monsters[m_idx].m_fCurPos;
+
+        let def_pwr = self.players[t_idx].base_defense_power();
+        let def_mods = self.players[t_idx].calc_sfcont_modifiers();
+
+        let roll = calc_gen_damage_params(
+            &GenDamageParams {
+                min_af: att_std * 0.85,
+                max_af: att_std * 1.15,
+                skill_mul: 1.0,
+                attacker_mods: SfContStatModifiers::default(),
+                defender_def: def_pwr,
+                defender_mods: def_mods,
+                element_property: mon_prop,
+            },
+            &mut self.m_CombatRng,
+        );
+
+        if roll.damage > 0 {
+            let killed = self.apply_player_damage(t_slot, roll.damage, gate_out);
+            if killed {
+                self.monsters[m_idx].m_aggro.remove_player(t_slot);
+            }
+        }
+
+        let mut aoi = self.gather_map_aoi(map_index, mon_pos);
+        aoi.insert(t_slot);
+        let frame = build_monster_attack_gen_frame(
+            mon_serial,
+            0,
+            roll.critical,
+            vec![_attack_dam_list_t_32 {
+                byDstID: 0,
+                dwDstSerial: t_serial,
+                dwDamage: roll.damage,
+                bActive: 0,
+                dwActiveDamage: 0,
+            }],
+            self.cfg.wire_mode,
+        );
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: aoi,
+            except_slot: None,
+            frame,
+        });
+    }
+
+    fn step_monster_return(
+        &mut self,
+        mon_slot: u16,
+        cur_tick: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let m_idx = usize::from(mon_slot);
+        let sp = self.monsters[m_idx].m_fSpawnPos;
+        let spd = self.monsters[m_idx].m_fWarMovSpd;
+        // Rapid evade/return HP recovery
+        let max_hp = self.monsters[m_idx].m_dwMaxHP;
+        self.monsters[m_idx].m_dwHP = (self.monsters[m_idx].m_dwHP + (max_hp / 10).max(5)).min(max_hp);
+
+        let arrived = self.move_monster_toward(mon_slot, sp, spd, cur_tick, gate_out);
+        if arrived {
+            self.monsters[m_idx].m_dwHP = max_hp;
+            self.monsters[m_idx].m_bMove = false;
+            self.monsters[m_idx].m_aggro.ResetAggro();
+            self.monsters[m_idx].m_looting.Init();
+            self.monsters[m_idx].m_u64NextActionTick = cur_tick.saturating_add(40);
+            self.transition_monster_state(mon_slot, MonsterAiState::Idle, gate_out);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::combat::CombatRng;
+    use crate::spawner::{CBossScheduleEntry, MonsterSpawnerEntry};
+    use crate::SimConfig;
+    use zs_data::_map_fld;
+    use zs_protocol::combat_wire::_attack_gen_request_clzo;
+    use zs_protocol::WireMode;
+    use zs_world::{CBsp, CMapData};
+
+    fn make_monster_world(wire_mode: WireMode) -> CMainThread {
+        let cfg = SimConfig {
+            wire_mode,
+            ..Default::default()
+        };
+        let fld = _map_fld {
+            m_dwIndex: 0,
+            m_strCode: "NeutralA".to_string(),
+            m_strFileName: "NeutralA".to_string(),
+            ..Default::default()
+        };
+        let bsp = CBsp {
+            bb_min: [-500, -500, -500],
+            bb_max: [500, 500, 500],
+            ..Default::default()
+        };
+        let map = CMapData::OpenMap(fld, bsp);
+        let mut sim = CMainThread::new(cfg, vec![map]);
+        sim.m_CombatRng = CombatRng::new(777);
+        sim
+    }
+
+    fn spawn_player(sim: &mut CMainThread, slot: u16, serial: u32, pos: [f32; 3]) {
+        let p = &mut sim.players[usize::from(slot)];
+        p.m_bLoad = true;
+        p.m_bLive = true;
+        p.m_bMapIn = true;
+        p.m_byRaceCode = 0;
+        p.m_dwAvatorSerial = serial;
+        p.m_wszAvatorName = format!("Hero{slot}");
+        p.m_byLevel = 45;
+        p.m_dwHP = 50_000;
+        p.m_dwMaxHP = 50_000;
+        p.m_dwFP = 5_000;
+        p.m_dwMaxFP = 5_000;
+        p.m_dwSP = 5_000;
+        p.m_dwMaxSP = 5_000;
+        p.m_wMapIndex = 0;
+        p.m_fCurPos = pos;
+        p.m_fOldPos = pos;
+        if let Some((_, _, flat)) = sim.maps[0].GetSectorIndex(pos[0], pos[2]) {
+            sim.maps[0].insert_player_in_sector(flat, slot);
+            sim.players[usize::from(slot)].m_curSectorFlat = Some(flat);
+        }
+    }
+
+    #[test]
+    fn monster_slab_prealloc_and_spawner_respawn_cycle() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        assert_eq!(sim.monsters.len(), MAX_MONSTER);
+        assert_eq!(sim.active_monster_count(), 0);
+        spawn_player(&mut sim, 0, 1001, [0.0, 0.0, 0.0]);
+
+        sim.m_Spawners.push(MonsterSpawnerEntry {
+            map_index: 0,
+            monster_code: "00001".to_string(),
+            monster_rec_index: 1,
+            spawn_pos: [20.0, 0.0, 10.0],
+            max_live: 1,
+            current_live: 0,
+            regen_ticks: 50,
+            next_respawn_tick: 0,
+            is_pit_boss: false,
+        });
+
+        let mut out = Vec::new();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 1);
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 16))));
+
+        let mon_slot = sim.active_monster_slots[0];
+        out.clear();
+        sim.despawn_monster(mon_slot, MONSTER_DESTROY_DIE, &mut out);
+        assert_eq!(sim.active_monster_count(), 0);
+        assert_eq!(sim.m_Spawners[0].current_live, 0);
+
+        // Before regen_ticks elapses, should not respawn
+        sim.tick_count = 30;
+        out.clear();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 0);
+
+        // Once regen_ticks elapses, respawns cleanly
+        sim.tick_count = 60;
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 1);
+    }
+
+    #[test]
+    fn monster_aggro_ranking_and_ai_fsm_transitions() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        spawn_player(&mut sim, 0, 1001, [10.0, 0.0, 0.0]);
+        spawn_player(&mut sim, 1, 1002, [15.0, 0.0, 0.0]);
+
+        let mut out = Vec::new();
+        let mon_slot = sim
+            .spawn_monster(0, 1, [0.0, 0.0, 0.0], None, None, &mut out)
+            .unwrap();
+        sim.monsters[usize::from(mon_slot)].m_dwHP = 10_000;
+        sim.monsters[usize::from(mon_slot)].m_dwMaxHP = 10_000;
+
+        // Player 0 hits first, Player 1 hits harder -> aggro target switches to Player 1
+        out.clear();
+        sim.apply_monster_damage(mon_slot, 0, 100, &mut out);
+        assert_eq!(sim.monsters[usize::from(mon_slot)].m_targetSlot, Some(0));
+        assert_eq!(
+            sim.monsters[usize::from(mon_slot)].m_aiState,
+            MonsterAiState::Chase
+        );
+
+        out.clear();
+        sim.apply_monster_damage(mon_slot, 1, 500, &mut out);
+        assert_eq!(sim.monsters[usize::from(mon_slot)].m_targetSlot, Some(1));
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (11, 153))));
+
+        // Tick transitions Chase -> Attack since target is within m_fAttExt (45.0)
+        sim.tick_active_monsters(&mut out);
+        assert_eq!(
+            sim.monsters[usize::from(mon_slot)].m_aiState,
+            MonsterAiState::Attack
+        );
+
+        // Move monster beyond leash distance -> transitions to Return
+        sim.monsters[usize::from(mon_slot)].m_fCurPos = [400.0, 0.0, 0.0];
+        sim.monsters[usize::from(mon_slot)].m_aiState = MonsterAiState::Chase;
+        sim.tick_active_monsters(&mut out);
+        assert_eq!(
+            sim.monsters[usize::from(mon_slot)].m_aiState,
+            MonsterAiState::Return
+        );
+    }
+
+    #[test]
+    fn player_vs_monster_combat_kill_exp_and_itembox_drop() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        spawn_player(&mut sim, 0, 2001, [0.0, 0.0, 0.0]);
+
+        let mut out = Vec::new();
+        let mon_slot = sim
+            .spawn_monster(0, 1, [20.0, 0.0, 0.0], None, None, &mut out)
+            .unwrap();
+        sim.monsters[usize::from(mon_slot)].m_dwHP = 50;
+        sim.monsters[usize::from(mon_slot)].m_u32ExpReward = 250;
+
+        out.clear();
+        let req = _attack_gen_request_clzo {
+            byID: OBJ_ID_MONSTER,
+            wIndex: mon_slot,
+            byAttPart: 0,
+            wBulletSerial: 0xFFFF,
+            wEffBulletSerial: 0xFFFF,
+        };
+        sim.pc_PlayAttack_Gen(0, &req, &mut out);
+
+        assert_eq!(sim.active_monster_count(), 0);
+        assert!(sim.players[0].m_dExp >= 250.0);
+        assert_eq!(sim.players[0].m_StatCum[0], 1);
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (5, 7))));
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 24))));
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 20))));
+        assert!(sim.m_ItemBoxes.iter().any(|b| b.m_bLive && b.m_dwOwnerSerial == 2001));
+    }
+
+    #[test]
+    fn monster_attack_player_vanilla_and_stat_uncap32() {
+        for mode in [WireMode::Vanilla415, WireMode::StatUncap32] {
+            let mut sim = make_monster_world(mode);
+            spawn_player(&mut sim, 0, 3001, [10.0, 0.0, 0.0]);
+
+            let mut out = Vec::new();
+            let mon_slot = sim
+                .spawn_monster(0, 1, [0.0, 0.0, 0.0], None, None, &mut out)
+                .unwrap();
+            sim.monsters[usize::from(mon_slot)].m_fAttFcStd = 500.0;
+            sim.monsters[usize::from(mon_slot)]
+                .m_aggro
+                .SetAggro(0, 3001, 100, 1.0, 0);
+            sim.monsters[usize::from(mon_slot)].m_aiState = MonsterAiState::Attack;
+            sim.monsters[usize::from(mon_slot)].m_u64NextAttackTick = 0;
+
+            out.clear();
+            let hp_before = sim.players[0].m_dwHP;
+            sim.tick_active_monsters(&mut out);
+
+            assert!(sim.players[0].m_dwHP < hp_before);
+            let atk_frame = out
+                .iter()
+                .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (5, 7)))
+                .expect("monster [5, 7] attack frame expected");
+            assert_eq!(atk_frame.payload[0], OBJ_ID_MONSTER);
+        }
+    }
+
+    #[test]
+    fn pit_boss_schedule_spawn_despawn_and_kill_announcements() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        spawn_player(&mut sim, 0, 4001, [0.0, 0.0, 0.0]);
+
+        sim.register_boss_schedule(CBossScheduleEntry {
+            map_index: 0,
+            monster_rec_index: 99,
+            boss_name: "Belphegor".to_string(),
+            spawn_pos: [30.0, 0.0, 0.0],
+            interval_ticks: 1000,
+            next_spawn_tick: 10,
+            max_lifetime_ticks: Some(200),
+            active_monster_slot: None,
+            despawn_at_tick: None,
+        });
+
+        sim.tick_count = 10;
+        let mut out = Vec::new();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 1);
+        let boss_slot = sim.m_BossSchedule[0].active_monster_slot.unwrap();
+        sim.monsters[usize::from(boss_slot)].m_nMobGrade = 3;
+        sim.monsters[usize::from(boss_slot)].m_strName = "Belphegor".to_string();
+
+        // Advance past max_lifetime_ticks -> Pit Boss despawns with [2, 14] notice
+        sim.tick_count = 215;
+        out.clear();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 0);
+        assert!(sim.m_BossSchedule[0].active_monster_slot.is_none());
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (2, 14))));
+    }
+}

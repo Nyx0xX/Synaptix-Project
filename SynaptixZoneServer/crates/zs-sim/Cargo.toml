@@ -1,0 +1,23 @@
+[package]
+name = "zs-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+flume.workspace = true
+rand.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zs-auth-link.workspace = true
+zs-crypto.workspace = true
+zs-data.workspace = true
+zs-db.workspace = true
+zs-protocol.workspace = true
+zs-world.workspace = true

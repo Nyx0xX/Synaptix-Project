@@ -1,0 +1,78 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/zs-crypto",
+    "crates/zs-protocol",
+    "crates/zs-data",
+    "crates/zs-world",
+    "crates/zs-db",
+    "crates/zs-sim",
+    "crates/zs-net",
+    "crates/zs-auth-link",
+    "crates/zs-modsync",
+    "bins/synaptix-zoned",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+# Internal workspace crates
+zs-crypto = { path = "crates/zs-crypto" }
+zs-protocol = { path = "crates/zs-protocol" }
+zs-data = { path = "crates/zs-data" }
+zs-world = { path = "crates/zs-world" }
+zs-db = { path = "crates/zs-db" }
+zs-sim = { path = "crates/zs-sim" }
+zs-net = { path = "crates/zs-net" }
+zs-auth-link = { path = "crates/zs-auth-link" }
+zs-modsync = { path = "crates/zs-modsync" }
+
+# Shared Synaptix licensing SDK (72h signed offline grace cache, 6h refresh, HWID binding)
+synaptix-license-core = { path = "../SynaptixLicense/crates/synaptix-license-core", features = ["hwid", "fetch"] }
+
+# Async runtime & framing (aligned 1:1 with SynaptixAuthServer)
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
+futures = "0.3"
+bytes = "1"
+flume = "0.11"
+parking_lot = "0.12"
+
+# Serialization, CLI & configuration
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+
+# Observability & HTTP health/metrics plane
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+axum = { version = "0.7", features = ["macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Cryptography (AccountSystem.bin AES-128-CBC + SHA-256 world hash + CSPRNG)
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+sha2 = "0.10"
+subtle = "2"
+zeroize = "1"
+rand = "0.8"
+hex = "0.4"
+
+# Unified PostgreSQL 17 persistence (shared ledger with SynaptixAuthServer)
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "json"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
