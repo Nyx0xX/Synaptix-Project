@@ -347,6 +347,20 @@ impl _player_real_move_zocl {
     }
 }
 
+/// Native `CPlayer::SetStateFlag` (`0x14003CF10`, `.c:60496-60638`) bitmask constants for
+/// `_state_inform_zocl.dwState` (`[4, 25]`) and `dwStateFlag` in movement/appear frames.
+pub const STATE_FLAG_RUN: u64 = 1 << 0;
+pub const STATE_FLAG_COMBAT_MODE: u64 = 1 << 1;
+pub const STATE_FLAG_STEALTH: u64 = 1 << 2;
+pub const STATE_FLAG_STUN: u64 = 1 << 3;
+pub const STATE_FLAG_PARTY: u64 = 1 << 4;
+pub const STATE_FLAG_CORPSE: u64 = 1 << 5;
+pub const STATE_FLAG_PARTY_BOSS: u64 = 1 << 6;
+pub const STATE_FLAG_DTRADE: u64 = 1 << 7;
+pub const STATE_FLAG_MINE_MODE: u64 = 1 << 11;
+pub const STATE_FLAG_SIT: u64 = 1 << 13;
+pub const STATE_FLAG_FLY: u64 = 1 << 26;
+
 /// Native: `struct _state_inform_zocl` (`[4, 25]` S→C, `12B` = `0xC`)
 /// Broadcast by `CPlayer::SendMsg_StateInform` @ `0x14009A1F0` (`.c:102391-102412`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,6 +379,14 @@ impl _state_inform_zocl {
         buf.put_u32_le(self.dwSerial);
         buf.put_u64_le(self.dwState);
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            dwSerial: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            dwState: u64::from_le_bytes([p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]]),
+        })
     }
 }
 
@@ -589,9 +611,59 @@ impl _exchange_money_result_zocl {
     }
 }
 
+/// Native: `struct _mode_change_request_clzo` (`[13, 21]` C→S, `2B`) @ `.h:104236-104240`
+/// Dispatched in `CNetworkEX::ClientLineAnalysis` (`switch (--v39)` `case 12` => `type0 = 13`,
+/// `v48 -= 2; switch (v48)` `case 19` => `type1 = 21`) to `CNetworkEX::ModeChangeRequest` @
+/// `0x14016B8A0` (`.c:200507-200555`); sent by `RF_Online_415.bin` `sub_56B880` -> `sub_569CB0(21, Src, 2)`.
+/// - `byModeCode`: `0` = Peace Mode, `1` = Combat Mode
+/// - `byStandCode`: `0` = Stand, `1` = Sit
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _mode_change_request_clzo {
+    pub byModeCode: u8,
+    pub byStandCode: u8,
+}
+
+impl _mode_change_request_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 21;
+    pub const PAYLOAD_LEN: usize = 2;
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            byModeCode: p[0],
+            byStandCode: p[1],
+        })
+    }
+
+    pub fn encode(self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![self.byModeCode, self.byStandCode])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode_change_request_and_state_inform_roundtrip() {
+        let req = _mode_change_request_clzo {
+            byModeCode: 1,
+            byStandCode: 0,
+        };
+        let frame = req.encode();
+        assert_eq!((frame.type0, frame.type1), (13, 21));
+        assert_eq!(frame.payload.len(), 2);
+        assert_eq!(_mode_change_request_clzo::decode(&frame.payload).unwrap(), req);
+
+        let st = _state_inform_zocl {
+            dwSerial: 42,
+            dwState: STATE_FLAG_RUN | STATE_FLAG_COMBAT_MODE,
+        };
+        let st_frame = st.encode();
+        assert_eq!((st_frame.type0, st_frame.type1), (4, 25));
+        assert_eq!(_state_inform_zocl::decode(&st_frame.payload).unwrap(), st);
+    }
 
     #[test]
     fn move_realmove_and_stop_encrypt_decrypt_roundtrip_both_22b_and_26b() {

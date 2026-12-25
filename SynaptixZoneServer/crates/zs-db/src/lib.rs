@@ -30,8 +30,8 @@ pub use m10_security_audit::{
 };
 pub use m4_persistence::{
     ensure_m4_schema, pg_debit_cash_coins_acid, pg_load_account_trunk, pg_load_character_items,
-    pg_save_account_trunk, pg_save_character_items, M4_WORLD_SCHEMA_SQL, PersistedItemRow,
-    PersistedTrunkRecord,
+    pg_save_account_trunk, pg_save_account_trunk_tx, pg_save_character_items,
+    pg_save_character_items_tx, M4_WORLD_SCHEMA_SQL, PersistedItemRow, PersistedTrunkRecord,
 };
 pub use m7_summons::{
     ensure_m7_schema, pg_load_character_animus, pg_load_character_units, pg_save_character_animus,
@@ -70,6 +70,33 @@ pub const DB_RET_OK: u8 = 0;
 pub const DB_RET_QUERY_ERR: u8 = 24;
 pub const DB_RET_DUPLICATE_NAME: u8 = 25;
 
+/// Number of hotbar/linkboard slots persisted in `world_characters.link_board_raw` (`50 * 2B = 100B`).
+pub const LINK_BOARD_SLOTS: usize = 50;
+pub const LINK_BOARD_RAW_LEN: usize = LINK_BOARD_SLOTS * 2;
+/// Exact payload length of native `_player_macro_result_zocl` / `_player_macro_update_request_clzo` (`954B`).
+pub const MACRO_RAW_LEN: usize = 954;
+
+/// Encodes `[u16; 50]` hotbar/linkboard slots into a compact 100-byte little-endian `BYTEA` blob.
+pub fn encode_link_board_raw(slots: &[u16; LINK_BOARD_SLOTS]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(LINK_BOARD_RAW_LEN);
+    for &slot in slots {
+        out.extend_from_slice(&slot.to_le_bytes());
+    }
+    out
+}
+
+/// Decodes `world_characters.link_board_raw` (`BYTEA`) into `[u16; 50]`, defaulting to `u16::MAX`
+/// (`0xFFFF`, empty slot) when `NULL` or truncated.
+pub fn decode_link_board_raw(raw: Option<&[u8]>) -> [u16; LINK_BOARD_SLOTS] {
+    let mut out = [u16::MAX; LINK_BOARD_SLOTS];
+    if let Some(bytes) = raw {
+        for (i, chunk) in bytes.chunks_exact(2).take(LINK_BOARD_SLOTS).enumerate() {
+            out[i] = u16::from_le_bytes([chunk[0], chunk[1]]);
+        }
+    }
+    out
+}
+
 /// Idempotent M1/M2 PostgreSQL 17 `world_*` schema DDL co-located with `SynaptixAuthServer`.
 pub const WORLD_SCHEMA_BOOTSTRAP_SQL: &str = r#"
 CREATE SEQUENCE IF NOT EXISTS world_char_serial_seq START WITH 1 INCREMENT BY 1;
@@ -80,7 +107,7 @@ CREATE TABLE IF NOT EXISTS world_characters (
     account_serial  BIGINT NOT NULL,
     account_id      VARCHAR(32) NOT NULL,
     slot_index      SMALLINT NOT NULL CHECK (slot_index BETWEEN 0 AND 2),
-    char_name       VARCHAR(17) NOT NULL UNIQUE,
+    char_name       VARCHAR(17) NOT NULL,
     race_sex_code   SMALLINT NOT NULL CHECK (race_sex_code BETWEEN 0 AND 4),
     class_code      VARCHAR(5) NOT NULL,
     level           SMALLINT NOT NULL DEFAULT 1,
@@ -100,6 +127,9 @@ CREATE TABLE IF NOT EXISTS world_characters (
     equip_keys      SMALLINT[] NOT NULL DEFAULT ARRAY[-1,-1,-1,-1,-1,-1,-1,-1]::SMALLINT[],
     equip_upt       BIGINT[] NOT NULL DEFAULT ARRAY[0,0,0,0,0,0,0,0]::BIGINT[],
     stat_cum        BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[],
+    macro_raw       BYTEA,
+    link_board_raw  BYTEA,
+    link_lock       SMALLINT NOT NULL DEFAULT 0,
     is_deleted      BOOLEAN NOT NULL DEFAULT FALSE,
     last_conn_unix  BIGINT NOT NULL DEFAULT 0,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -111,13 +141,20 @@ ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS bag_num SMALLINT NOT NULL 
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS equip_keys SMALLINT[] NOT NULL DEFAULT ARRAY[-1,-1,-1,-1,-1,-1,-1,-1]::SMALLINT[];
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS equip_upt BIGINT[] NOT NULL DEFAULT ARRAY[0,0,0,0,0,0,0,0]::BIGINT[];
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS stat_cum BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[];
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS macro_raw BYTEA;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_board_raw BYTEA;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_lock SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE world_characters DROP CONSTRAINT IF EXISTS world_characters_char_name_key;
 
-CREATE INDEX IF NOT EXISTS idx_world_chars_account
+DROP INDEX IF EXISTS idx_world_chars_account;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_world_chars_account
     ON world_characters (account_serial, slot_index)
     WHERE is_deleted = FALSE;
 
+DROP INDEX IF EXISTS idx_world_chars_name_lower;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_world_chars_name_lower
-    ON world_characters (LOWER(char_name));
+    ON world_characters (LOWER(char_name))
+    WHERE is_deleted = FALSE;
 "#;
 
 #[derive(Debug, Error)]
@@ -182,6 +219,9 @@ pub struct CharacterRecord {
     pub equip_keys: [i16; 8],
     pub equip_upt: [u32; 8],
     pub stat_cum: [u32; 80],
+    pub macro_raw: Option<Vec<u8>>,
+    pub link_board: [u16; LINK_BOARD_SLOTS],
+    pub link_lock: u8,
     pub items: Vec<PersistedItemRow>,
     pub trunk: Option<PersistedTrunkRecord>,
     pub last_conn_unix: u32,
@@ -468,42 +508,7 @@ impl WorldRepository {
         cost: i64,
         reason: &str,
     ) -> Result<i64, DbError> {
-        if cost <= 0 {
-            return Err(DbError::InvalidCashDebitAmount(cost));
-        }
-        let mut tx = self.pool.begin().await?;
-        let row: Option<(i64,)> = sqlx::query_as(
-            "SELECT cash_balance FROM account_billing WHERE account_serial = $1 FOR UPDATE",
-        )
-        .bind(i64::from(account_serial))
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let Some((available,)) = row else {
-            return Err(DbError::BillingAccountNotFound(account_serial));
-        };
-        let remaining = validate_cash_debit(account_serial, available, cost)?;
-
-        sqlx::query(
-            "UPDATE account_billing SET cash_balance = $1, updated_at = NOW() WHERE account_serial = $2",
-        )
-        .bind(remaining)
-        .bind(i64::from(account_serial))
-        .execute(&mut *tx)
-        .await?;
-
-        sqlx::query(
-            "INSERT INTO cash_transactions (account_serial, delta, balance_after, reason) VALUES ($1, $2, $3, $4)",
-        )
-        .bind(i64::from(account_serial))
-        .bind(-cost)
-        .bind(remaining)
-        .bind(reason)
-        .execute(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-        Ok(remaining)
+        pg_debit_cash_coins_acid(&self.pool, account_serial, 0, cost, reason).await
     }
 
     fn decode_pg_character_row(r: &sqlx::postgres::PgRow) -> CharacterRecord {
@@ -523,10 +528,27 @@ impl WorldRepository {
         for (i, &s) in stat_vec.iter().take(80).enumerate() {
             stat_cum[i] = s.clamp(0, i64::from(u32::MAX)) as u32;
         }
+        let macro_raw = r
+            .try_get::<Option<Vec<u8>>, _>("macro_raw")
+            .ok()
+            .flatten()
+            .filter(|b| b.len() == MACRO_RAW_LEN);
+        let link_board_raw = r
+            .try_get::<Option<Vec<u8>>, _>("link_board_raw")
+            .ok()
+            .flatten();
+        let link_board = decode_link_board_raw(link_board_raw.as_deref());
+        let link_lock = r.try_get::<i16, _>("link_lock").unwrap_or(0).clamp(0, 255) as u8;
 
         CharacterRecord {
-            serial: r.try_get::<i64, _>("serial").unwrap_or(0).max(0) as u32,
-            account_serial: r.try_get::<i64, _>("account_serial").unwrap_or(0).max(0) as u32,
+            serial: r
+                .try_get::<i64, _>("serial")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            account_serial: r
+                .try_get::<i64, _>("account_serial")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
             account_id: r.try_get::<String, _>("account_id").unwrap_or_default(),
             slot_index: r.try_get::<i16, _>("slot_index").unwrap_or(0).clamp(0, 2) as u8,
             char_name: r.try_get::<String, _>("char_name").unwrap_or_default(),
@@ -544,22 +566,40 @@ impl WorldRepository {
                 .try_get::<i64, _>("gold")
                 .unwrap_or(0)
                 .clamp(0, i64::from(u32::MAX)) as u32,
-            base_shape: r.try_get::<i64, _>("base_shape").unwrap_or(0).max(0) as u32,
+            base_shape: r
+                .try_get::<i64, _>("base_shape")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
             map_index: r.try_get::<i16, _>("map_index").unwrap_or(0).max(0) as u16,
             pos: [
                 r.try_get::<f32, _>("pos_x").unwrap_or(0.0),
                 r.try_get::<f32, _>("pos_y").unwrap_or(0.0),
                 r.try_get::<f32, _>("pos_z").unwrap_or(0.0),
             ],
-            hp: r.try_get::<i64, _>("hp").unwrap_or(100).max(0) as u32,
-            fp: r.try_get::<i64, _>("fp").unwrap_or(100).max(0) as u32,
-            sp: r.try_get::<i64, _>("sp").unwrap_or(100).max(0) as u32,
-            dp: r.try_get::<i64, _>("dp").unwrap_or(0).max(0) as u32,
+            hp: r
+                .try_get::<i64, _>("hp")
+                .unwrap_or(100)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            fp: r
+                .try_get::<i64, _>("fp")
+                .unwrap_or(100)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            sp: r
+                .try_get::<i64, _>("sp")
+                .unwrap_or(100)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            dp: r
+                .try_get::<i64, _>("dp")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
             exp: r.try_get::<f64, _>("exp").unwrap_or(0.0),
             bag_num: r.try_get::<i16, _>("bag_num").unwrap_or(1).clamp(1, 5) as u8,
             equip_keys,
             equip_upt,
             stat_cum,
+            macro_raw,
+            link_board,
+            link_lock,
             items: Vec::new(),
             trunk: None,
             last_conn_unix: r
@@ -612,7 +652,7 @@ impl WorldRepository {
         };
 
         let dup_name: Result<Option<(i64,)>, _> = sqlx::query_as(
-            "SELECT serial FROM world_characters WHERE LOWER(char_name) = LOWER($1) LIMIT 1",
+            "SELECT serial FROM world_characters WHERE LOWER(char_name) = LOWER($1) AND is_deleted = FALSE LIMIT 1",
         )
         .bind(char_name)
         .fetch_optional(&mut *tx)
@@ -657,8 +697,15 @@ impl WorldRepository {
         .fetch_one(&mut *tx)
         .await;
 
-        let Ok((serial_i64,)) = inserted else {
-            return (DB_RET_QUERY_ERR, None);
+        let serial_i64 = match inserted {
+            Ok((serial,)) => serial,
+            Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+                if db_err.constraint().is_some_and(|c| c.contains("name")) {
+                    return (DB_RET_DUPLICATE_NAME, None);
+                }
+                return (DB_RET_QUERY_ERR, None);
+            }
+            Err(_) => return (DB_RET_QUERY_ERR, None),
         };
         if tx.commit().await.is_err() {
             return (DB_RET_QUERY_ERR, None);
@@ -687,6 +734,9 @@ impl WorldRepository {
             equip_keys: [-1; 8],
             equip_upt: [0; 8],
             stat_cum: [0; 80],
+            macro_raw: None,
+            link_board: [u16::MAX; LINK_BOARD_SLOTS],
+            link_lock: 0,
             items: Vec::new(),
             trunk: None,
             last_conn_unix: now_unix,
@@ -720,7 +770,8 @@ impl WorldRepository {
         let row = sqlx::query(
             "SELECT serial, account_serial, account_id, slot_index, char_name, race_sex_code, \
              class_code, level, dalant, gold, base_shape, map_index, pos_x, pos_y, pos_z, \
-             hp, fp, sp, dp, exp, bag_num, equip_keys, equip_upt, stat_cum, last_conn_unix \
+             hp, fp, sp, dp, exp, bag_num, equip_keys, equip_upt, stat_cum, \
+             macro_raw, link_board_raw, link_lock, last_conn_unix \
              FROM world_characters \
              WHERE serial = $1 AND account_serial = $2 AND is_deleted = FALSE LIMIT 1",
         )
@@ -732,34 +783,48 @@ impl WorldRepository {
         match row {
             Ok(Some(r)) => {
                 let mut rec = Self::decode_pg_character_row(&r);
-                rec.items = pg_load_character_items(&self.pool, rec.serial)
-                    .await
-                    .unwrap_or_default();
-                rec.trunk = match pg_load_account_trunk(&self.pool, account_serial).await {
-                    Ok(t) if t.slot_num > 0 => Some(t),
-                    _ => None,
+                let Ok(items) = pg_load_character_items(&self.pool, rec.serial).await else {
+                    return (DB_RET_QUERY_ERR, None);
                 };
+                let Ok(trunk) = pg_load_account_trunk(&self.pool, account_serial).await else {
+                    return (DB_RET_QUERY_ERR, None);
+                };
+                rec.items = items;
+                rec.trunk = if trunk.slot_num > 0 { Some(trunk) } else { None };
                 (DB_RET_OK, Some(rec))
             }
             _ => (DB_RET_QUERY_ERR, None),
         }
     }
 
-    /// Persists character state on logout or return-to-lobby.
+    /// Persists character state, inventory items, and account trunk atomically in a single
+    /// PostgreSQL 17 transaction on logout or return-to-lobby.
     pub async fn save_avator_logout(&self, rec: &CharacterRecord) -> u8 {
         let eq_keys: Vec<i16> = rec.equip_keys.to_vec();
         let eq_upt: Vec<i64> = rec.equip_upt.iter().map(|&u| i64::from(u)).collect();
         let stat_cum: Vec<i64> = rec.stat_cum.iter().map(|&s| i64::from(s)).collect();
+        let macro_raw: Option<&[u8]> = rec
+            .macro_raw
+            .as_deref()
+            .filter(|b| b.len() == MACRO_RAW_LEN);
+        let link_board_raw = encode_link_board_raw(&rec.link_board);
         let now_unix = current_unix_u32();
+
+        let Ok(mut tx) = self.pool.begin().await else {
+            return DB_RET_QUERY_ERR;
+        };
 
         let res = sqlx::query(
             "UPDATE world_characters SET \
-             level = $1, dalant = $2, gold = $3, map_index = $4, \
-             pos_x = $5, pos_y = $6, pos_z = $7, hp = $8, fp = $9, sp = $10, dp = $11, \
-             exp = $12, bag_num = $13, equip_keys = $14, equip_upt = $15, stat_cum = $16, \
-             last_conn_unix = $17, updated_at = NOW() \
-             WHERE serial = $18 AND account_serial = $19 AND is_deleted = FALSE",
+             class_code = $1, base_shape = $2, level = $3, dalant = $4, gold = $5, map_index = $6, \
+             pos_x = $7, pos_y = $8, pos_z = $9, hp = $10, fp = $11, sp = $12, dp = $13, \
+             exp = $14, bag_num = $15, equip_keys = $16, equip_upt = $17, stat_cum = $18, \
+             macro_raw = $19, link_board_raw = $20, link_lock = $21, \
+             last_conn_unix = $22, updated_at = NOW() \
+             WHERE serial = $23 AND account_serial = $24 AND is_deleted = FALSE",
         )
+        .bind(&rec.class_code)
+        .bind(i64::from(rec.base_shape))
         .bind(i16::from(rec.level.max(1)))
         .bind(i64::from(rec.dalant))
         .bind(i64::from(rec.gold))
@@ -776,14 +841,35 @@ impl WorldRepository {
         .bind(eq_keys)
         .bind(eq_upt)
         .bind(stat_cum)
+        .bind(macro_raw)
+        .bind(link_board_raw)
+        .bind(i16::from(rec.link_lock))
         .bind(i64::from(now_unix))
         .bind(i64::from(rec.serial))
         .bind(i64::from(rec.account_serial))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await;
 
-        match res {
-            Ok(_) => DB_RET_OK,
+        let Ok(done) = res else {
+            return DB_RET_QUERY_ERR;
+        };
+        if done.rows_affected() != 1 {
+            return DB_RET_QUERY_ERR;
+        }
+        if pg_save_character_items_tx(&mut tx, rec.serial, &rec.items)
+            .await
+            .is_err()
+        {
+            return DB_RET_QUERY_ERR;
+        }
+        if let Some(ref trunk) = rec.trunk {
+            if pg_save_account_trunk_tx(&mut tx, trunk).await.is_err() {
+                return DB_RET_QUERY_ERR;
+            }
+        }
+
+        match tx.commit().await {
+            Ok(()) => DB_RET_OK,
             Err(_) => DB_RET_QUERY_ERR,
         }
     }
@@ -896,21 +982,7 @@ impl WorldRepository {
                                 return_to_lobby,
                                 record,
                             } => {
-                                let mut ret_code = self.save_avator_logout(&record).await;
-                                if ret_code == DB_RET_OK
-                                    && pg_save_character_items(&self.pool, record.serial, &record.items)
-                                        .await
-                                        .is_err()
-                                {
-                                    ret_code = DB_RET_QUERY_ERR;
-                                }
-                                if ret_code == DB_RET_OK {
-                                    if let Some(ref trunk) = record.trunk {
-                                        if pg_save_account_trunk(&self.pool, trunk).await.is_err() {
-                                            ret_code = DB_RET_QUERY_ERR;
-                                        }
-                                    }
-                                }
+                                let ret_code = self.save_avator_logout(&record).await;
                                 let _ = done_tx.try_send(DqsCompletion::AvatorLogoutSaved {
                                     id_world,
                                     account_serial,
@@ -1143,7 +1215,7 @@ impl InMemoryCharacterStore {
                 let dup_name = st
                     .records
                     .values()
-                    .any(|(_, r)| r.char_name.eq_ignore_ascii_case(&char_name));
+                    .any(|(deleted, r)| !*deleted && r.char_name.eq_ignore_ascii_case(&char_name));
                 if dup_name {
                     return DqsCompletion::AvatorInserted {
                         id_world,
@@ -1188,6 +1260,9 @@ impl InMemoryCharacterStore {
                     equip_keys: [-1; 8],
                     equip_upt: [0; 8],
                     stat_cum: [0; 80],
+                    macro_raw: None,
+                    link_board: [u16::MAX; LINK_BOARD_SLOTS],
+                    link_lock: 0,
                     last_conn_unix: current_unix_u32(),
                     items: Vec::new(),
                     trunk: None,
@@ -1353,6 +1428,82 @@ mod tests {
         assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("CHECK (dalant >= 0)"));
         assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("CHECK (gold >= 0)"));
         assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("idx_world_chars_name_lower"));
+        assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("DROP CONSTRAINT IF EXISTS world_characters_char_name_key"));
+        assert!(!WORLD_SCHEMA_BOOTSTRAP_SQL.contains("char_name       VARCHAR(17) NOT NULL UNIQUE"));
+        assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("ON world_characters (LOWER(char_name))\n    WHERE is_deleted = FALSE;"));
+        assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS macro_raw BYTEA;"));
+        assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_board_raw BYTEA;"));
+        assert!(WORLD_SCHEMA_BOOTSTRAP_SQL.contains("ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_lock SMALLINT NOT NULL DEFAULT 0;"));
+    }
+
+    #[test]
+    fn link_board_raw_and_macro_persistence_roundtrip_with_null_fallback() {
+        assert_eq!(decode_link_board_raw(None), [u16::MAX; LINK_BOARD_SLOTS]);
+        let mut slots = [u16::MAX; LINK_BOARD_SLOTS];
+        slots[0] = 0x0102;
+        slots[25] = 0x0304;
+        slots[49] = 0x0506;
+        let raw = encode_link_board_raw(&slots);
+        assert_eq!(raw.len(), LINK_BOARD_RAW_LEN);
+        assert_eq!(decode_link_board_raw(Some(&raw)), slots);
+
+        let store = InMemoryCharacterStore::new();
+        let clid = _CLID { wIndex: 0, dwSerial: 7 };
+        let serial = match store.handle_request(DqsRequest::InsertAvator {
+            id_world: clid,
+            account_serial: 4001,
+            account_id: "macrotester".to_string(),
+            slot_index: 0,
+            char_name: "MacroHero".to_string(),
+            race_sex_code: 0,
+            class_code: "BWB0".to_string(),
+            base_shape: 0,
+            start_map_index: 0,
+            start_pos: [0.0; 3],
+        }) {
+            DqsCompletion::AvatorInserted { ret_code: DB_RET_OK, character: Some(av), .. } => av.m_dwRecordNum,
+            other => panic!("expected AvatorInserted OK, got {other:?}"),
+        };
+
+        let mut rec = match store.handle_request(DqsRequest::LoadAvator {
+            id_world: clid,
+            account_serial: 4001,
+            slot_index: 0,
+            avator_serial: serial,
+        }) {
+            DqsCompletion::AvatorLoaded { ret_code: DB_RET_OK, character: Some(c), .. } => *c,
+            other => panic!("expected AvatorLoaded OK, got {other:?}"),
+        };
+        assert_eq!(rec.macro_raw, None);
+        assert_eq!(rec.link_board, [u16::MAX; LINK_BOARD_SLOTS]);
+        assert_eq!(rec.link_lock, 0);
+
+        let macro_blob = vec![0x5Au8; MACRO_RAW_LEN];
+        rec.macro_raw = Some(macro_blob.clone());
+        rec.link_board = slots;
+        rec.link_lock = 1;
+        assert!(matches!(
+            store.handle_request(DqsRequest::SaveAvatorLogout {
+                id_world: clid,
+                account_serial: 4001,
+                return_to_lobby: false,
+                record: Box::new(rec),
+            }),
+            DqsCompletion::AvatorLogoutSaved { ret_code: DB_RET_OK, .. }
+        ));
+
+        let reloaded = match store.handle_request(DqsRequest::LoadAvator {
+            id_world: clid,
+            account_serial: 4001,
+            slot_index: 0,
+            avator_serial: serial,
+        }) {
+            DqsCompletion::AvatorLoaded { ret_code: DB_RET_OK, character: Some(c), .. } => *c,
+            other => panic!("expected AvatorLoaded OK after save, got {other:?}"),
+        };
+        assert_eq!(reloaded.macro_raw, Some(macro_blob));
+        assert_eq!(reloaded.link_board, slots);
+        assert_eq!(reloaded.link_lock, 1);
     }
 
     #[test]
@@ -1483,7 +1634,7 @@ mod tests {
             other => panic!("unexpected LoadRegedAvators: {other:?}"),
         }
 
-        // 4. Soft-delete removes from active lobby while reserving unique historical char_name
+        // 4. Soft-delete removes from active lobby and releases char_name for reuse
         assert!(matches!(
             store.handle_request(DqsRequest::DeleteAvator {
                 id_world: clid,
@@ -1506,6 +1657,28 @@ mod tests {
             DqsCompletion::RegedAvatorsLoaded { characters, .. } => assert!(characters.is_empty()),
             other => panic!("unexpected LoadRegedAvators after delete: {other:?}"),
         }
+
+        // 5. Deleted character name can be reused (case-insensitive) by same or another account
+        let reused = store.handle_request(DqsRequest::InsertAvator {
+            id_world: clid,
+            account_serial: 2002,
+            account_id: "other".to_string(),
+            slot_index: 0,
+            char_name: "archonnyx".to_string(),
+            race_sex_code: 0,
+            class_code: "BWB0".to_string(),
+            base_shape: 0,
+            start_map_index: 0,
+            start_pos: [0.0; 3],
+        });
+        assert!(matches!(
+            reused,
+            DqsCompletion::AvatorInserted {
+                ret_code: DB_RET_OK,
+                character: Some(_),
+                ..
+            }
+        ));
     }
 
     #[tokio::test]

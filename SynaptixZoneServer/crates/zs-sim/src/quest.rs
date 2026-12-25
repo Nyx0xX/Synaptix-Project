@@ -9,6 +9,7 @@
 use std::collections::HashSet;
 
 use zs_protocol::quest_wire::{
+    _npc_dialog_request_clzo, _npc_quest_list_request_clzo, _npc_quest_list_result_zocl,
     _npc_quest_request_clzo, _npc_quest_result_zocl, _quest_complete_inform_zocl,
     _quest_give_up_request_clzo, _quest_give_up_result_zocl, _quest_process_inform_zocl,
     _quest_select_reward_repart_clzo, MAX_ACTIVE_QUESTS,
@@ -238,6 +239,77 @@ impl CMainThread {
                 byQuestDBSlot: req.byQuestDBSlot,
             }
             .encode(),
+        });
+    }
+
+    /// Native: `CNetworkEX::NPCDialogRequest` (`.c:196714-196752`) ->
+    /// `CPlayer::pc_RequestDialogWithNPC` (`.c:98473-98504`, `[24, 10]`).
+    pub fn pc_RequestDialogWithNPC(
+        &mut self,
+        slot: u16,
+        req: &_npc_dialog_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
+            return;
+        }
+        let p_map = self.players[idx].m_wMapIndex;
+        let p_pos = self.players[idx].m_fCurPos;
+        let p_race = self.players[idx].race_index();
+        let Some(store) = self
+            .m_Stores
+            .iter()
+            .find(|s| s.m_dwStoreIndex == req.dwStoreIndex && s.m_wMapIndex == p_map)
+        else {
+            return;
+        };
+        let dx = p_pos[0] - store.m_fCenterPos[0];
+        let dy = p_pos[1] - store.m_fCenterPos[1];
+        let dz = p_pos[2] - store.m_fCenterPos[2];
+        if (dx * dx + dy * dy + dz * dz).sqrt() > 100.0 {
+            return;
+        }
+        if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != p_race {
+            return;
+        }
+        let _ = gate_out;
+    }
+
+    /// Native: `CNetworkEX::NPCQuestListRequest` (`.c:196486-196524`) ->
+    /// `CPlayer::pc_RequestQuestListFromNPC` (`.c:98589-98625`, `[24, 20]` -> `[24, 21]`).
+    pub fn pc_RequestQuestListFromNPC(
+        &mut self,
+        slot: u16,
+        req: &_npc_quest_list_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
+            return;
+        }
+        let p_map = self.players[idx].m_wMapIndex;
+        let p_pos = self.players[idx].m_fCurPos;
+        let p_race = self.players[idx].race_index();
+        let Some(store) = self
+            .m_Stores
+            .iter()
+            .find(|s| s.m_dwStoreIndex == req.dwStoreIndex && s.m_wMapIndex == p_map)
+        else {
+            return;
+        };
+        let dx = p_pos[0] - store.m_fCenterPos[0];
+        let dy = p_pos[1] - store.m_fCenterPos[1];
+        let dz = p_pos[2] - store.m_fCenterPos[2];
+        if (dx * dx + dy * dy + dz * dz).sqrt() > 100.0 {
+            return;
+        }
+        if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != p_race {
+            return;
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _npc_quest_list_result_zocl::default().encode(),
         });
     }
 }

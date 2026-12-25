@@ -9,7 +9,7 @@
 use bytes::{BufMut, BytesMut};
 
 use crate::frame::RfFrame;
-use crate::{check_min_len, read_fixed_cstr, write_fixed_cstr, ProtocolError};
+use crate::{check_exact_len, check_min_len, read_fixed_cstr, write_fixed_cstr, ProtocolError};
 
 /// Decodes a `1B bySize + wszChatData` C→S chat request (`_chat_circle_request_clzo` `[2, 2]`,
 /// `_chat_party_request_clzo` `[2, 5]`, `_chat_race_request_clzo` `[2, 6]`,
@@ -131,16 +131,87 @@ impl _chat_far_failure_zocl {
     }
 }
 
-/// Native: `struct _whisper_block_report_clzo` (`[13, 30]` C→S, `1B`)
+/// Native: `struct _party_req_block_report_clzo` (`[13, 30]` C→S, `1B`)
+/// Dispatched in `ClientLineAnalysis` (`case 12` => `type0 = 13`, `v48 -= 2` `case 28` => `type1 = 30`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _party_req_block_report_clzo {
+    pub bBlock: bool,
+}
+
+impl _party_req_block_report_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 30;
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
+        Ok(Self { bBlock: p[0] != 0 })
+    }
+
+    pub fn encode(self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![u8::from(self.bBlock)])
+    }
+}
+
+/// Native: `struct _whisper_block_report_clzo` (`[13, 31]` C→S, `1B`)
+/// Dispatched in `ClientLineAnalysis` (`case 12` => `type0 = 13`, `v48 -= 2` `case 29` => `type1 = 31`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _whisper_block_report_clzo {
     pub bBlock: bool,
 }
 
 impl _whisper_block_report_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 31;
+
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
-        check_min_len(13, 30, p, 1)?;
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
         Ok(Self { bBlock: p[0] != 0 })
+    }
+
+    pub fn encode(self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![u8::from(self.bBlock)])
+    }
+}
+
+/// Native: `struct _trade_block_report_clzo` (`[13, 32]` C→S, `1B`)
+/// Dispatched in `ClientLineAnalysis` (`case 12` => `type0 = 13`, `v48 -= 2` `case 30` => `type1 = 32`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _trade_block_report_clzo {
+    pub bBlock: bool,
+}
+
+impl _trade_block_report_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 32;
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
+        Ok(Self { bBlock: p[0] != 0 })
+    }
+
+    pub fn encode(self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![u8::from(self.bBlock)])
+    }
+}
+
+/// Native: `struct _guild_battle_block_report_clzo` (`[13, 35]` C→S, `1B`)
+/// Dispatched in `ClientLineAnalysis` (`case 12` => `type0 = 13`, `v48 -= 2` `case 33` => `type1 = 35`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _guild_battle_block_report_clzo {
+    pub bBlock: bool,
+}
+
+impl _guild_battle_block_report_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 35;
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
+        Ok(Self { bBlock: p[0] != 0 })
+    }
+
+    pub fn encode(self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![u8::from(self.bBlock)])
     }
 }
 
@@ -264,9 +335,112 @@ pub fn is_whisper_layout(sub_opcode: u8, p: &[u8]) -> bool {
     false
 }
 
+/// Native: `struct _alter_window_info_request_clzo` (`[13, 25]` C→S, `56B`, `CNetworkEX::AlterWindowInfoRequest` @ `.c:200593`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _alter_window_info_request_clzo {
+    pub dwSkill: [u32; 2],
+    pub dwForce: [u32; 2],
+    pub dwCharacter: [u32; 2],
+    pub dwAnimus: [u32; 2],
+    pub dwInven: u32,
+    pub dwInvenBag: [u32; 5],
+}
+
+impl _alter_window_info_request_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 25;
+    pub const PAYLOAD_LEN: usize = 56;
+
+    pub fn to_words(&self) -> [u32; 14] {
+        [
+            self.dwSkill[0],
+            self.dwSkill[1],
+            self.dwForce[0],
+            self.dwForce[1],
+            self.dwCharacter[0],
+            self.dwCharacter[1],
+            self.dwAnimus[0],
+            self.dwAnimus[1],
+            self.dwInven,
+            self.dwInvenBag[0],
+            self.dwInvenBag[1],
+            self.dwInvenBag[2],
+            self.dwInvenBag[3],
+            self.dwInvenBag[4],
+        ]
+    }
+
+    pub fn encode(&self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        for w in self.to_words() {
+            buf.put_u32_le(w);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        let w = |i: usize| -> u32 {
+            let o = i * 4;
+            u32::from_le_bytes([p[o], p[o + 1], p[o + 2], p[o + 3]])
+        };
+        Ok(Self {
+            dwSkill: [w(0), w(1)],
+            dwForce: [w(2), w(3)],
+            dwCharacter: [w(4), w(5)],
+            dwAnimus: [w(6), w(7)],
+            dwInven: w(8),
+            dwInvenBag: [w(9), w(10), w(11), w(12), w(13)],
+        })
+    }
+}
+
+/// Native: `struct _release_target_object_request_clzo` (`[13, 28]` C→S, `1B`, `CNetworkEX::ReleaseTargetObjectRequest` @ `.c:200648`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _release_target_object_request_clzo {
+    pub sDum: i8,
+}
+
+impl _release_target_object_request_clzo {
+    pub const TYPE0: u8 = 13;
+    pub const TYPE1: u8 = 28;
+    pub const PAYLOAD_LEN: usize = 1;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_i8(self.sDum);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self { sDum: p[0] as i8 })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_info_and_release_target_codecs_roundtrip() {
+        let win = _alter_window_info_request_clzo {
+            dwSkill: [1, 2],
+            dwForce: [3, 4],
+            dwCharacter: [5, 6],
+            dwAnimus: [7, 8],
+            dwInven: 9,
+            dwInvenBag: [10, 11, 12, 13, 14],
+        };
+        let wf = win.encode();
+        assert_eq!((wf.type0, wf.type1, wf.payload.len()), (13, 25, 56));
+        assert_eq!(_alter_window_info_request_clzo::decode(&wf.payload).unwrap(), win);
+
+        let rel = _release_target_object_request_clzo { sDum: 1 };
+        let rf = rel.encode();
+        assert_eq!((rf.type0, rf.type1, rf.payload.len()), (13, 28, 1));
+        assert_eq!(_release_target_object_request_clzo::decode(&rf.payload).unwrap(), rel);
+    }
 
     #[test]
     fn chat_receipt_and_gm_notice_roundtrip_exact_synaptix_client_offsets() {

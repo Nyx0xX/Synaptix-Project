@@ -264,7 +264,8 @@ impl _attack_siege_request_clzo {
     }
 }
 
-/// Native: `struct _force_request_clzo` (`[6, 1]` C→S, `16B`, `.h:105375-105383`).
+/// Native: `struct _force_request_clzo` (`[17, 1]` C→S, `16B`, `.h:105375-105383`,
+/// `CNetworkEX::ClientLineAnalysis` outer `case 16` => `type0 = 17`, `switch (--v52)` `case 0` => `type1 = 1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _force_request_clzo {
     pub wForceSerial: u16,
@@ -274,7 +275,7 @@ pub struct _force_request_clzo {
 }
 
 impl _force_request_clzo {
-    pub const TYPE0: u8 = 6;
+    pub const TYPE0: u8 = 17;
     pub const TYPE1: u8 = 1;
     pub const PAYLOAD_LEN: usize = 16;
 
@@ -304,7 +305,8 @@ impl _force_request_clzo {
     }
 }
 
-/// Native: `struct _skill_request_clzo` / `_class_skill_request_clzo` (`[6, 4]` & `[6, 7]` C→S, `16B`).
+/// Native: `struct _skill_request_clzo` / `_class_skill_request_clzo` (`[17, 4]` & `[17, 7]` C→S, `16B`,
+/// `CNetworkEX::ClientLineAnalysis` outer `case 16` => `type0 = 17`, `switch (--v52)` `case 3/6` => `type1 = 4/7`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _class_skill_request_clzo {
     pub wSkillIndex: u16,
@@ -314,7 +316,7 @@ pub struct _class_skill_request_clzo {
 }
 
 impl _class_skill_request_clzo {
-    pub const TYPE0: u8 = 6;
+    pub const TYPE0: u8 = 17;
     pub const SKILL_TYPE1: u8 = 4;
     pub const CLASS_SKILL_TYPE1: u8 = 7;
     pub const PAYLOAD_LEN: usize = 16;
@@ -995,6 +997,44 @@ mod tests {
         assert_eq!(
             sd.encode_for_mode(WireMode::StatUncap32).payload.len(),
             10 + 14
+        );
+    }
+
+    #[test]
+    fn force_and_skill_request_codecs_use_native_type0_17() {
+        let dst = _CHRID {
+            byID: 0,
+            wIndex: 1,
+            dwSerial: 42,
+        };
+        let force_req = _force_request_clzo {
+            wForceSerial: 7,
+            idDst: dst,
+            byAttackSerial: 2,
+            wConsumeItemSerial: [0xFFFF; 3],
+        };
+        let ff = force_req.encode();
+        assert_eq!((ff.type0, ff.type1, ff.payload.len()), (17, 1, 16));
+        assert_eq!(_force_request_clzo::decode(&ff.payload).ok(), Some(force_req));
+
+        let skill_req = _class_skill_request_clzo {
+            wSkillIndex: 11,
+            idDst: dst,
+            byAttackSerial: 3,
+            wConsumeItemSerial: [0xFFFF; 3],
+        };
+        let sf = skill_req.encode(_class_skill_request_clzo::SKILL_TYPE1);
+        assert_eq!((sf.type0, sf.type1, sf.payload.len()), (17, 4, 16));
+        assert_eq!(
+            _class_skill_request_clzo::decode(4, &sf.payload).ok(),
+            Some(skill_req)
+        );
+
+        let csf = skill_req.encode(_class_skill_request_clzo::CLASS_SKILL_TYPE1);
+        assert_eq!((csf.type0, csf.type1, csf.payload.len()), (17, 7, 16));
+        assert_eq!(
+            _class_skill_request_clzo::decode(7, &csf.payload).ok(),
+            Some(skill_req)
         );
     }
 

@@ -126,32 +126,31 @@ pub async fn pg_load_character_items(
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
         out.push(PersistedItemRow {
-            storage_code: r.try_get::<i16, _>("storage_code")? as u8,
-            slot_index: r.try_get::<i16, _>("slot_index")? as u8,
-            item_serial: r.try_get::<i32, _>("item_serial")? as u16,
-            table_code: r.try_get::<i16, _>("table_code")? as u8,
-            item_index: r.try_get::<i32, _>("item_index")? as u16,
+            storage_code: r.try_get::<i16, _>("storage_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+            slot_index: r.try_get::<i16, _>("slot_index")?.clamp(0, i16::from(u8::MAX)) as u8,
+            item_serial: r.try_get::<i32, _>("item_serial")?.clamp(0, i32::from(u16::MAX)) as u16,
+            table_code: r.try_get::<i16, _>("table_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+            item_index: r.try_get::<i32, _>("item_index")?.clamp(0, i32::from(u16::MAX)) as u16,
             dur_point: r.try_get::<i64, _>("dur_point")?.max(0) as u64,
-            upt_info: r.try_get::<i64, _>("upt_info")? as u32,
-            client_index: r.try_get::<i16, _>("client_index")? as u8,
-            cs_method: r.try_get::<i16, _>("cs_method")? as u8,
-            expire_t: r.try_get::<i64, _>("expire_t")? as u32,
+            upt_info: r.try_get::<i64, _>("upt_info")?.clamp(0, i64::from(u32::MAX)) as u32,
+            client_index: r.try_get::<i16, _>("client_index")?.clamp(0, i16::from(u8::MAX)) as u8,
+            cs_method: r.try_get::<i16, _>("cs_method")?.clamp(0, i16::from(u8::MAX)) as u8,
+            expire_t: r.try_get::<i64, _>("expire_t")?.clamp(0, i64::from(u32::MAX)) as u32,
             is_locked: r.try_get::<bool, _>("is_locked")?,
         });
     }
     Ok(out)
 }
 
-/// Atomically replaces all persisted items for `char_serial` within a single PostgreSQL transaction.
-pub async fn pg_save_character_items(
-    pool: &PgPool,
+/// Replaces all persisted items for `char_serial` within an existing PostgreSQL transaction.
+pub async fn pg_save_character_items_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     char_serial: u32,
     items: &[PersistedItemRow],
 ) -> Result<(), DbError> {
-    let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM world_character_items WHERE char_serial = $1")
         .bind(i64::from(char_serial))
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     for it in items {
@@ -169,15 +168,26 @@ pub async fn pg_save_character_items(
         .bind(i32::from(it.item_serial))
         .bind(i16::from(it.table_code))
         .bind(i32::from(it.item_index))
-        .bind(it.dur_point as i64)
+        .bind(i64::try_from(it.dur_point).unwrap_or(i64::MAX))
         .bind(i64::from(it.upt_info))
         .bind(i16::from(it.client_index))
         .bind(i16::from(it.cs_method))
         .bind(i64::from(it.expire_t))
         .bind(it.is_locked)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
+    Ok(())
+}
+
+/// Atomically replaces all persisted items for `char_serial` within a single PostgreSQL transaction.
+pub async fn pg_save_character_items(
+    pool: &PgPool,
+    char_serial: u32,
+    items: &[PersistedItemRow],
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    pg_save_character_items_tx(&mut tx, char_serial, items).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -220,18 +230,18 @@ pub async fn pg_load_account_trunk(
 
     let mut items = Vec::with_capacity(rows.len());
     for r in rows {
-        let slot_race = r.try_get::<i16, _>("slot_race")? as u8;
+        let slot_race = r.try_get::<i16, _>("slot_race")?.clamp(0, i16::from(u8::MAX)) as u8;
         let item = PersistedItemRow {
             storage_code: 5,
-            slot_index: r.try_get::<i16, _>("slot_index")? as u8,
-            item_serial: r.try_get::<i32, _>("item_serial")? as u16,
-            table_code: r.try_get::<i16, _>("table_code")? as u8,
-            item_index: r.try_get::<i32, _>("item_index")? as u16,
+            slot_index: r.try_get::<i16, _>("slot_index")?.clamp(0, i16::from(u8::MAX)) as u8,
+            item_serial: r.try_get::<i32, _>("item_serial")?.clamp(0, i32::from(u16::MAX)) as u16,
+            table_code: r.try_get::<i16, _>("table_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+            item_index: r.try_get::<i32, _>("item_index")?.clamp(0, i32::from(u16::MAX)) as u16,
             dur_point: r.try_get::<i64, _>("dur_point")?.max(0) as u64,
-            upt_info: r.try_get::<i64, _>("upt_info")? as u32,
-            client_index: r.try_get::<i16, _>("client_index")? as u8,
-            cs_method: r.try_get::<i16, _>("cs_method")? as u8,
-            expire_t: r.try_get::<i64, _>("expire_t")? as u32,
+            upt_info: r.try_get::<i64, _>("upt_info")?.clamp(0, i64::from(u32::MAX)) as u32,
+            client_index: r.try_get::<i16, _>("client_index")?.clamp(0, i16::from(u8::MAX)) as u8,
+            cs_method: r.try_get::<i16, _>("cs_method")?.clamp(0, i16::from(u8::MAX)) as u8,
+            expire_t: r.try_get::<i64, _>("expire_t")?.clamp(0, i64::from(u32::MAX)) as u32,
             is_locked: r.try_get::<bool, _>("is_locked")?,
         };
         items.push((item, slot_race));
@@ -239,9 +249,9 @@ pub async fn pg_load_account_trunk(
 
     Ok(PersistedTrunkRecord {
         account_serial,
-        slot_num: hdr.try_get::<i16, _>("slot_num")? as u8,
+        slot_num: hdr.try_get::<i16, _>("slot_num")?.clamp(0, i16::from(u8::MAX)) as u8,
         password: hdr.try_get::<String, _>("trunk_passwd")?,
-        hint_index: hdr.try_get::<i16, _>("hint_index")? as u8,
+        hint_index: hdr.try_get::<i16, _>("hint_index")?.clamp(0, i16::from(u8::MAX)) as u8,
         hint_answer: hdr.try_get::<String, _>("hint_answer")?,
         dalant: hdr.try_get::<f64, _>("dalant")?,
         gold: hdr.try_get::<f64, _>("gold")?,
@@ -249,15 +259,14 @@ pub async fn pg_load_account_trunk(
     })
 }
 
-/// Atomically saves account-shared bank trunk metadata & items for `account_serial`.
-pub async fn pg_save_account_trunk(
-    pool: &PgPool,
+/// Saves account-shared bank trunk metadata & items within an existing PostgreSQL transaction.
+pub async fn pg_save_account_trunk_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     trunk: &PersistedTrunkRecord,
 ) -> Result<(), DbError> {
     if trunk.slot_num == 0 {
         return Ok(());
     }
-    let mut tx = pool.begin().await?;
     sqlx::query(
         r#"
         INSERT INTO world_account_trunk (
@@ -280,12 +289,12 @@ pub async fn pg_save_account_trunk(
     .bind(&trunk.hint_answer)
     .bind(trunk.dalant)
     .bind(trunk.gold)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
 
     sqlx::query("DELETE FROM world_account_trunk_items WHERE account_serial = $1")
         .bind(i64::from(trunk.account_serial))
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     for (it, slot_race) in &trunk.items {
@@ -303,15 +312,28 @@ pub async fn pg_save_account_trunk(
         .bind(i32::from(it.item_serial))
         .bind(i16::from(it.table_code))
         .bind(i32::from(it.item_index))
-        .bind(it.dur_point as i64)
+        .bind(i64::try_from(it.dur_point).unwrap_or(i64::MAX))
         .bind(i64::from(it.upt_info))
         .bind(i16::from(it.client_index))
         .bind(i16::from(it.cs_method))
         .bind(i64::from(it.expire_t))
         .bind(it.is_locked)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
+    Ok(())
+}
+
+/// Atomically saves account-shared bank trunk metadata & items for `account_serial`.
+pub async fn pg_save_account_trunk(
+    pool: &PgPool,
+    trunk: &PersistedTrunkRecord,
+) -> Result<(), DbError> {
+    if trunk.slot_num == 0 {
+        return Ok(());
+    }
+    let mut tx = pool.begin().await?;
+    pg_save_account_trunk_tx(&mut tx, trunk).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -350,6 +372,7 @@ pub async fn pg_debit_cash_coins_acid(
     .execute(&mut *tx)
     .await?;
 
+    let safe_ref: String = order_ref.chars().take(64).collect();
     sqlx::query(
         r#"
         INSERT INTO cash_transactions (account_serial, char_serial, delta_cash, balance_after, order_ref)
@@ -360,7 +383,7 @@ pub async fn pg_debit_cash_coins_acid(
     .bind(i64::from(char_serial))
     .bind(-cost)
     .bind(new_balance)
-    .bind(order_ref)
+    .bind(&safe_ref)
     .execute(&mut *tx)
     .await?;
 

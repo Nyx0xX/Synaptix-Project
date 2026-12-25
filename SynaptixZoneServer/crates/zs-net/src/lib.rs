@@ -501,7 +501,7 @@ mod tests {
         let f_sel = reader.next().await.unwrap().unwrap();
         assert_eq!(_sel_char_result_zone::decode(&f_sel.payload).unwrap().byRetCode, 0);
 
-        // 10-packet download burst + [3, 1] -> [29, 2] + [3, 2]
+        // 10-packet download burst + [3, 1] -> [3, 2] (no [29, 2] for free/zero-date accounts)
         for (t0, t1, body) in [
             (3u8, 3u8, vec![]),
             (3, 5, vec![]),
@@ -520,7 +520,7 @@ mod tests {
 
         let f_base = reader.next().await.unwrap().unwrap();
         assert_eq!(_base_download_result_zocl::decode(&f_base.payload).unwrap().wZoneIndex, 0);
-        for _ in 0..10 {
+        for _ in 0..9 {
             let _ = reader.next().await.unwrap().unwrap();
         }
         let f_spawn = reader.next().await.unwrap().unwrap();

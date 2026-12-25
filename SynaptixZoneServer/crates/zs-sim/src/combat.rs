@@ -1193,7 +1193,7 @@ impl CMainThread {
         }
     }
 
-    /// Native: `CPlayer::pc_ForceRequest` @ `0x140067890` (`[6, 1]` buff/debuff cast).
+    /// Native: `CPlayer::pc_ForceRequest` @ `0x140067890` (`[17, 1]` buff/debuff cast).
     pub fn pc_ForceRequest(
         &mut self,
         slot: u16,
@@ -1252,7 +1252,7 @@ impl CMainThread {
         );
     }
 
-    /// Native: `CPlayer::pc_SkillRequest` @ `0x140068790` (`[6, 4]` & `[6, 7]` skill buff/debuff cast).
+    /// Native: `CPlayer::pc_SkillRequest` @ `0x140068790` (`[17, 4]` & `[17, 7]` skill buff/debuff cast).
     pub fn pc_SkillRequest(
         &mut self,
         slot: u16,

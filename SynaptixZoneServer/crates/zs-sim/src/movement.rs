@@ -8,8 +8,8 @@ use zs_protocol::init_wire::{
     float_to_short3, _map_env_code_inform_zocl, _player_destroy_zocl, _player_fixpositon_zocl,
 };
 use zs_protocol::move_wire::{
-    _goto_avator_request_clzo, _goto_baseportal_request_clzo, _move_error_result_zocl,
-    _move_potal_request_clzo, _move_potal_result_zocl, _move_request_clzo,
+    _goto_avator_request_clzo, _goto_baseportal_request_clzo, _mode_change_request_clzo,
+    _move_error_result_zocl, _move_potal_request_clzo, _move_potal_result_zocl, _move_request_clzo,
     _move_type_change_request_clzo, _player_move_zocl, _player_real_move_zocl, _player_stop_clzo,
     _player_stop_zocl, _real_movpos_request_clzo, _state_inform_zocl,
 };
@@ -111,9 +111,10 @@ impl CMainThread {
         (capped, true)
     }
 
-    /// Validates `candidate_pos` against `CMapData::IsMapIn` (`0x1401285B0`),
-    /// `CBsp::GetNextYposForServer` (`0x140425D70`, strict `±23.0` window + `+0.01` `CheckEdgeNormal`),
-    /// and `CBsp::CanYouGoThere` (`0x14042C3A0`, `+16.0` eye-height 3D EBP vertical wall quads).
+    /// Validates `candidate_pos` against `CMapData::IsMapIn` (`0x1401285B0`) and
+    /// `CLevel::GetNextYposForServer` (`0x140425D70`, `.c:96125`, `.c:96280`, `.c:96371`).
+    /// Native `pc_MoveNext` / `pc_RealMovPos` / `pc_MoveStop` probe around `pfCur` (`candidate_pos`)
+    /// and do NOT run `CanYouGoThere` on normal strides (which caused false rollbacks on stairs/slopes).
     fn validate_and_snap_move_pos(
         &self,
         map_idx: usize,
@@ -130,14 +131,14 @@ impl CMainThread {
         if bypass_collision || map.m_Bsp.mNode.is_empty() {
             return Ok(candidate_pos);
         }
-        let Some(snapped_y) = map.m_Bsp.GetNextYposForServer(prev_pos, candidate_pos) else {
+        let Some(snapped_y) = map
+            .m_Bsp
+            .GetNextYposForServer(candidate_pos, candidate_pos)
+            .or_else(|| map.m_Bsp.GetNextYposForServer(prev_pos, candidate_pos))
+        else {
             return Err(MOVE_ERR_BSP_OUT_OF_BOUNDS);
         };
-        let snapped = [candidate_pos[0], snapped_y, candidate_pos[2]];
-        if map.m_Bsp.m_bLoadedEbp && !map.m_Bsp.CanYouGoThere(prev_pos, snapped) {
-            return Err(MOVE_ERR_BSP_OUT_OF_BOUNDS);
-        }
-        Ok(snapped)
+        Ok([candidate_pos[0], snapped_y, candidate_pos[2]])
     }
 
     /// Updates `slot`'s `100.0` RF-unit sector registration when `(old_pos -> new_pos)` crosses
@@ -155,7 +156,7 @@ impl CMainThread {
         let old_pos = self.players[idx].m_fOldPos;
         let new_pos = self.players[idx].m_fCurPos;
 
-        let (prev_aoi, next_aoi) = {
+        let (prev_aoi, next_aoi, old_sec, new_sec) = {
             let Some(map) = self.maps.get_mut(map_idx) else {
                 return;
             };
@@ -166,11 +167,12 @@ impl CMainThread {
             if old_flat == Some(new_flat) {
                 return;
             }
-            let prev = if let Some((old_sx, old_sy, _)) = map.GetSectorIndex(old_pos[0], old_pos[2])
+            let (old_sec, prev) = if let Some((old_sx, old_sy, _)) =
+                map.GetSectorIndex(old_pos[0], old_pos[2])
             {
-                map.gather_aoi_players(old_sx, old_sy)
+                (Some((old_sx, old_sy)), map.gather_aoi_players(old_sx, old_sy))
             } else {
-                PlayerBitset::EMPTY
+                (None, PlayerBitset::EMPTY)
             };
             if let Some(of) = old_flat {
                 map.remove_player_from_sector(of, slot);
@@ -178,7 +180,7 @@ impl CMainThread {
             map.insert_player_in_sector(new_flat, slot);
             self.players[idx].m_curSectorFlat = Some(new_flat);
             let next = map.gather_aoi_players(new_sx, new_sy);
-            (prev, next)
+            (prev, next, old_sec, (new_sx, new_sy))
         };
 
         let (mut entered, mut exited) = PlayerBitset::diff(&prev_aoi, &next_aoi);
@@ -233,6 +235,10 @@ impl CMainThread {
                 }
             }
         }
+
+        // 3. Stream monster (`[4, 11]`/`[4, 22]`/`[3, 24]`) and NPC (`[4, 12]`/`[3, 25]`) AOI diffs
+        self.stream_monster_aoi_diff_for_player(slot, map_idx, old_sec, new_sec, gate_out);
+        self.stream_npc_aoi_diff_for_player(slot, map_idx, old_sec, new_sec, gate_out);
     }
 
     fn build_actor_appear_frame(&self, actor_slot: u16) -> zs_protocol::frame::RfFrame {
@@ -247,7 +253,7 @@ impl CMainThread {
                 zTar: [p.m_fTarPos[0] as i16, p.m_fTarPos[2] as i16],
                 nAddSpeed: 0,
                 wLastEffectCode: 0xFFFF,
-                dwStateFlag: u64::from(p.m_byMoveType),
+                dwStateFlag: p.compute_state_flag(),
                 dwStateFlagEx: 0,
                 byDirect: p.m_byMoveDirect,
                 byColor: 0xFF,
@@ -261,7 +267,7 @@ impl CMainThread {
                 byRaceCode: p.m_byRaceCode,
                 zCur: float_to_short3(p.m_fCurPos),
                 wLastEffectCode: 0xFFFF,
-                dwStateFlag: u64::from(p.m_byMoveType),
+                dwStateFlag: p.compute_state_flag(),
                 dwStateFlagEx: 0,
                 byColor: 0xFF,
             }
@@ -277,6 +283,15 @@ impl CMainThread {
     ) {
         let idx = usize::from(slot);
         let cur = self.players[idx].m_fCurPos;
+        tracing::info!(
+            slot,
+            err_code,
+            cur_x = cur[0],
+            cur_y = cur[1],
+            cur_z = cur[2],
+            moving = self.players[idx].m_bMove,
+            "Movement rejected; sending [4, 3] MoveError rollback"
+        );
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _move_error_result_zocl {
@@ -454,13 +469,15 @@ impl CMainThread {
         }
         self.players[idx].m_dwMoveCount = req.dwSerial;
 
-        if !self.players[idx].m_bMove || !self.players[idx].m_bMapIn {
+        if !self.players[idx].m_bMapIn {
             self.send_move_error_and_rollback(slot, MOVE_ERR_INVALID_STATE, gate_out);
+            return;
+        }
+        if !self.players[idx].m_bMove {
             return;
         }
         let cur_pos = self.players[idx].m_fCurPos;
         if req.fCur == cur_pos {
-            self.send_move_error_and_rollback(slot, MOVE_ERR_INVALID_STATE, gate_out);
             return;
         }
         let is_gm = self.users[idx].m_byUserDgr > 0;
@@ -503,8 +520,11 @@ impl CMainThread {
         }
         self.players[idx].m_dwMoveCount = req.dwSerial;
 
-        if !self.players[idx].m_bMove || !self.players[idx].m_bMapIn {
+        if !self.players[idx].m_bMapIn {
             self.send_move_error_and_rollback(slot, MOVE_ERR_INVALID_STATE, gate_out);
+            return;
+        }
+        if !self.players[idx].m_bMove {
             return;
         }
         let cur_pos = self.players[idx].m_fCurPos;
@@ -543,8 +563,32 @@ impl CMainThread {
         });
     }
 
+    /// Native: `CPlayer::SenseState` @ `0x14002EE30` (`.c:54966-54988`)
+    /// -> `CPlayer::SendMsg_StateInform` @ `0x14009A1F0` (`[4, 25]`, `CircleReport` including self).
+    pub fn SenseState(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
+            return;
+        }
+        let prev = self.players[idx].m_dwLastState;
+        let next = self.players[idx].compute_state_flag();
+        self.players[idx].m_dwLastState = next;
+        if next != prev {
+            let aoi = self.current_aoi_for_slot(slot);
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: _state_inform_zocl {
+                    dwSerial: self.players[idx].m_dwAvatorSerial,
+                    dwState: next,
+                }
+                .encode(),
+            });
+        }
+    }
+
     /// Native: `CNetworkEX::MoveTypeChangeRequeset` @ `0x140163E90` (preserves CCR typo `Requeset`)
-    /// -> `CPlayer::pc_MoveModeChangeRequest` @ `0x14008DA90`.
+    /// -> `CPlayer::pc_MoveModeChangeRequest` @ `0x14008DA90` (`.c:96765-96781`).
     pub fn MoveTypeChangeRequeset(
         &mut self,
         slot: u16,
@@ -563,16 +607,81 @@ impl CMainThread {
             return;
         }
         self.players[idx].m_byMoveType = req.byMoveType;
-        let aoi = self.current_aoi_for_slot(slot);
-        gate_out.push(ClientGateCommand::CircleReport {
-            recipients: aoi,
-            except_slot: None,
-            frame: _state_inform_zocl {
-                dwSerial: self.players[idx].m_dwAvatorSerial,
-                dwState: u64::from(req.byMoveType),
-            }
-            .encode(),
-        });
+        self.SenseState(slot, gate_out);
+    }
+
+    /// Native: `CNetworkEX::ModeChangeRequest` @ `0x14016B8A0` (`.c:200507-200555`, `[13, 21]`)
+    /// -> `CPlayer::pc_ChangeModeType` @ `0x1400B9A50` (`.c:117777-117792`).
+    pub fn ModeChangeRequest(
+        &mut self,
+        slot: u16,
+        payload: &[u8],
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let payload_len = payload.len();
+        let Ok(req) = _mode_change_request_clzo::decode(payload) else {
+            tracing::info!(
+                slot,
+                payload_len,
+                "ModeChangeRequest [13, 21] decode failed"
+            );
+            return;
+        };
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER {
+            return;
+        }
+        let map_in = self.players[idx].m_bMapIn;
+        let live = self.players[idx].m_bLive;
+        let trading = self.players[idx].m_DTrade.m_bTrading;
+        let prev_state = self.players[idx].m_dwLastState;
+        if !map_in || !live || trading {
+            tracing::info!(
+                slot,
+                payload_len,
+                by_mode_code = req.byModeCode,
+                by_stand_code = req.byStandCode,
+                map_in,
+                live,
+                trading,
+                prev_state,
+                next_state = prev_state,
+                "ModeChangeRequest [13, 21] ignored due to player state"
+            );
+            return;
+        }
+        if req.byModeCode > 1 || req.byStandCode > 1 {
+            tracing::info!(
+                slot,
+                payload_len,
+                by_mode_code = req.byModeCode,
+                by_stand_code = req.byStandCode,
+                map_in,
+                live,
+                trading,
+                prev_state,
+                next_state = prev_state,
+                "ModeChangeRequest [13, 21] invalid code; closing slot"
+            );
+            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            return;
+        }
+        self.players[idx].m_byModeType = req.byModeCode;
+        self.players[idx].m_byStandType = req.byStandCode;
+        self.SenseState(slot, gate_out);
+        let next_state = self.players[idx].m_dwLastState;
+        tracing::info!(
+            slot,
+            payload_len,
+            by_mode_code = req.byModeCode,
+            by_stand_code = req.byStandCode,
+            map_in,
+            live,
+            trading,
+            prev_state,
+            next_state,
+            "ModeChangeRequest [13, 21] applied"
+        );
     }
 
     /// Native: `CPlayer::OutOfMap` @ `0x1400274D0` (`.c:52217-52266`).
@@ -745,5 +854,137 @@ impl CMainThread {
             let (t_map, t_pos) = (t.m_wMapIndex, t.m_fCurPos);
             self.OutOfMap(slot, t_map, t_pos, gate_out);
         }
+    }
+}
+
+#[cfg(test)]
+mod mode_change_tests {
+    use super::*;
+    use crate::SimConfig;
+    use zs_protocol::move_wire::{
+        STATE_FLAG_COMBAT_MODE, STATE_FLAG_FLY, STATE_FLAG_RUN, STATE_FLAG_SIT,
+    };
+
+    fn extract_state_inform(out: &[ClientGateCommand]) -> Option<_state_inform_zocl> {
+        out.iter().find_map(|cmd| match cmd {
+            ClientGateCommand::CircleReport { frame, .. }
+                if frame.type0 == 4 && frame.type1 == 25 =>
+            {
+                _state_inform_zocl::decode(&frame.payload).ok()
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn peace_combat_mode_roundtrip_invalid_reject_and_move_type_preservation() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_dwAvatorSerial = 777;
+        sim.players[0].m_byMoveType = 1; // Run
+        sim.players[0].m_dwLastState = sim.players[0].compute_state_flag();
+        assert_eq!(sim.players[0].m_dwLastState, STATE_FLAG_RUN);
+
+        // 1. Peace -> Combat (byModeCode = 1, byStandCode = 0) via full ClientLineAnalysis [13, 21]
+        let mut out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+        let frame = _mode_change_request_clzo {
+            byModeCode: 1,
+            byStandCode: 0,
+        }
+        .encode();
+        assert_eq!((frame.type0, frame.type1), (13, 21));
+        sim.ClientLineAnalysis(
+            0,
+            [127, 0, 0, 1],
+            &frame,
+            &mut out,
+            &mut auth_out,
+            &mut dqs_out,
+        );
+        let st = extract_state_inform(&out).expect("expected [4, 25] state inform");
+        assert_eq!(st.dwSerial, 777);
+        assert_eq!(st.dwState, STATE_FLAG_RUN | STATE_FLAG_COMBAT_MODE);
+        assert_eq!(sim.players[0].m_byModeType, 1);
+
+        // 2. MoveTypeChangeRequeset (Walk = 0, then Fly = 2) must preserve Combat Mode bit
+        out.clear();
+        sim.MoveTypeChangeRequeset(0, &[0], &mut out);
+        let st_walk = extract_state_inform(&out).expect("expected [4, 25] on Walk");
+        assert_eq!(st_walk.dwState, STATE_FLAG_COMBAT_MODE);
+
+        out.clear();
+        sim.MoveTypeChangeRequeset(0, &[2], &mut out);
+        let st_fly = extract_state_inform(&out).expect("expected [4, 25] on Fly");
+        assert_eq!(st_fly.dwState, STATE_FLAG_COMBAT_MODE | STATE_FLAG_FLY);
+
+        // 3. Combat -> Peace + Sit (byModeCode = 0, byStandCode = 1)
+        out.clear();
+        sim.ModeChangeRequest(0, &[0, 1], &mut out);
+        let st_peace = extract_state_inform(&out).expect("expected [4, 25] on Peace+Sit");
+        assert_eq!(st_peace.dwState, STATE_FLAG_FLY | STATE_FLAG_SIT);
+        assert_eq!(sim.players[0].m_byModeType, 0);
+        assert_eq!(sim.players[0].m_byStandType, 1);
+
+        // 4. Invalid byModeCode (2) and invalid byStandCode (2) must CloseSlot
+        out.clear();
+        sim.ModeChangeRequest(0, &[2, 0], &mut out);
+        assert!(matches!(out.as_slice(), [ClientGateCommand::CloseSlot { slot: 0 }]));
+
+        out.clear();
+        sim.ModeChangeRequest(0, &[0, 2], &mut out);
+        assert!(matches!(out.as_slice(), [ClientGateCommand::CloseSlot { slot: 0 }]));
+    }
+
+    #[test]
+    fn idempotent_real_mov_pos_and_redundant_stop_do_not_emit_rollback() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_dwAvatorSerial = 888;
+        sim.players[0].m_fCurPos = [100.0, 10.0, 200.0];
+        sim.players[0].m_bMove = false;
+
+        let plus = sim.players[0].m_byPlusKey;
+        let xor = sim.players[0].m_wXorKey;
+        // 1. RealMovPosRequest while not moving -> silent ignore (NO [4, 3] rollback)
+        let mut out = Vec::new();
+        let real_pos_frame = _real_movpos_request_clzo {
+            dwSerial: 1,
+            fCur: [100.0, 10.0, 200.0],
+        }
+        .encode_encrypted(plus, xor);
+        sim.RealMovPosRequest(0, &real_pos_frame.payload, &mut out);
+        assert!(
+            out.is_empty(),
+            "idempotent RealMovPosRequest when !m_bMove must not emit [4, 3] rollback"
+        );
+
+        // 2. RealMovPosRequest while moving with identical fCur -> silent ignore
+        sim.players[0].m_bMove = true;
+        sim.RealMovPosRequest(0, &real_pos_frame.payload, &mut out);
+        assert!(
+            out.is_empty(),
+            "idempotent RealMovPosRequest with unchanged fCur must not emit [4, 3] rollback"
+        );
+
+        // 3. Redundant Stop while !m_bMove -> silent ignore (NO [4, 3] rollback)
+        sim.players[0].m_bMove = false;
+        let stop_frame = _player_stop_clzo {
+            dwSerial: 2,
+            fCur: [100.0, 10.0, 200.0],
+        }
+        .encode_encrypted(plus, xor);
+        sim.Stop(0, &stop_frame.payload, &mut out);
+        assert!(
+            out.is_empty(),
+            "redundant Stop when !m_bMove must not emit [4, 3] rollback"
+        );
     }
 }

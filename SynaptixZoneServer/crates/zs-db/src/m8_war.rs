@@ -139,19 +139,21 @@ pub async fn pg_load_chipwar_state(
         return Ok(None);
     };
     Ok(Some(PersistedChipWarState {
-        world_id: r.try_get::<i16, _>("world_id")? as u8,
+        world_id: r.try_get::<i16, _>("world_id")?.clamp(0, i16::from(u8::MAX)) as u8,
         war_sequence: r.try_get::<i64, _>("war_sequence")?.max(0) as u64,
-        scene_code: r.try_get::<i16, _>("scene_code")? as u8,
-        master_race: r.try_get::<i16, _>("master_race")? as u8,
-        loser_race: r.try_get::<i16, _>("loser_race")? as u8,
-        destroyer_serial: r.try_get::<i64, _>("destroyer_serial")?.max(0) as u32,
+        scene_code: r.try_get::<i16, _>("scene_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+        master_race: r.try_get::<i16, _>("master_race")?.clamp(0, i16::from(u8::MAX)) as u8,
+        loser_race: r.try_get::<i16, _>("loser_race")?.clamp(0, i16::from(u8::MAX)) as u8,
+        destroyer_serial: r
+            .try_get::<i64, _>("destroyer_serial")?
+            .clamp(0, i64::from(u32::MAX)) as u32,
         destroyer_name: r.try_get::<String, _>("destroyer_name")?,
         stone_hp: [
-            r.try_get::<i64, _>("stone_hp_0")?.max(0) as u32,
-            r.try_get::<i64, _>("stone_hp_1")?.max(0) as u32,
-            r.try_get::<i64, _>("stone_hp_2")?.max(0) as u32,
+            r.try_get::<i64, _>("stone_hp_0")?.clamp(0, i64::from(u32::MAX)) as u32,
+            r.try_get::<i64, _>("stone_hp_1")?.clamp(0, i64::from(u32::MAX)) as u32,
+            r.try_get::<i64, _>("stone_hp_2")?.clamp(0, i64::from(u32::MAX)) as u32,
         ],
-        keeper_hp: r.try_get::<i64, _>("keeper_hp")?.max(0) as u32,
+        keeper_hp: r.try_get::<i64, _>("keeper_hp")?.clamp(0, i64::from(u32::MAX)) as u32,
     }))
 }
 
@@ -181,7 +183,7 @@ pub async fn pg_save_chipwar_state(
         "#,
     )
     .bind(i16::from(st.world_id))
-    .bind(st.war_sequence as i64)
+    .bind(i64::try_from(st.war_sequence).unwrap_or(i64::MAX))
     .bind(i16::from(st.scene_code))
     .bind(i16::from(st.master_race))
     .bind(i16::from(st.loser_race))
@@ -216,7 +218,7 @@ pub async fn pg_save_patriarch_tax(
     .bind(i16::from(tax.race_code))
     .bind(i16::from(tax.current_tax_pct))
     .bind(i16::from(tax.next_tax_pct))
-    .bind(tax.treasury_dalant as i64)
+    .bind(i64::try_from(tax.treasury_dalant).unwrap_or(i64::MAX))
     .execute(pool)
     .await?;
     Ok(())
@@ -244,8 +246,8 @@ pub async fn pg_record_nuclear_launch(
     )
     .bind(i16::from(race_code))
     .bind(launcher_name)
-    .bind(launch_unix as i64)
-    .bind(ready_after_unix as i64)
+    .bind(i64::try_from(launch_unix).unwrap_or(i64::MAX))
+    .bind(i64::try_from(ready_after_unix).unwrap_or(i64::MAX))
     .execute(pool)
     .await?;
     Ok(())

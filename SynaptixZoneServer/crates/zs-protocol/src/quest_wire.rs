@@ -184,6 +184,87 @@ impl _quest_give_up_result_zocl {
     }
 }
 
+/// C→S `[24, 10]` `CNetworkEX::NPCDialogRequest` (`.c:196714-196752`, `.h:104711-104714`, `4B`).
+/// Dispatched in `ClientLineAnalysis` (`case 23` => `type0 = 24`, `v58 -= 3` `case 7` => `type1 = 10`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _npc_dialog_request_clzo {
+    pub dwStoreIndex: u32,
+}
+
+impl _npc_dialog_request_clzo {
+    pub const WIRE_SIZE: usize = 4;
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            dwStoreIndex: read_u32_le(buf, 0)?,
+        })
+    }
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_QUEST, 10, self.dwStoreIndex.to_le_bytes().to_vec())
+    }
+}
+
+/// C→S `[24, 20]` `CNetworkEX::NPCQuestListRequest` (`.c:196486-196524`, `.h:104686-104689`, `4B`).
+/// Dispatched in `ClientLineAnalysis` (`case 23` => `type0 = 24`, `v58 -= 3` `case 17` => `type1 = 20`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _npc_quest_list_request_clzo {
+    pub dwStoreIndex: u32,
+}
+
+impl _npc_quest_list_request_clzo {
+    pub const WIRE_SIZE: usize = 4;
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            dwStoreIndex: read_u32_le(buf, 0)?,
+        })
+    }
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_QUEST, 20, self.dwStoreIndex.to_le_bytes().to_vec())
+    }
+}
+
+/// S→C `[24, 21]` `CPlayer::SendMsg_NpcQuestListResult` (`.c:106597-106619`, `.h:37246-37250`, `121B` = `0x79`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _npc_quest_list_result_zocl {
+    pub QuestIndexList: Vec<u32>,
+}
+
+impl _npc_quest_list_result_zocl {
+    pub const WIRE_SIZE: usize = 121;
+    pub const MAX_ENTRIES: usize = 30;
+
+    pub fn encode(&self) -> RfFrame {
+        let count = self.QuestIndexList.len().min(Self::MAX_ENTRIES);
+        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
+        out.push(count as u8);
+        for i in 0..Self::MAX_ENTRIES {
+            let val = self.QuestIndexList.get(i).copied().unwrap_or(u32::MAX);
+            out.extend_from_slice(&val.to_le_bytes());
+        }
+        RfFrame::new(MSG_TYPE_QUEST, 21, out)
+    }
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        let count = usize::from(buf[0]).min(Self::MAX_ENTRIES);
+        let mut list = Vec::with_capacity(count);
+        for i in 0..count {
+            list.push(read_u32_le(buf, 1 + i * 4)?);
+        }
+        Ok(Self {
+            QuestIndexList: list,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

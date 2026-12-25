@@ -23,6 +23,7 @@ use zs_protocol::monster_wire::{
     _monster_change_state_zocl, _monster_change_target_player_zocl, _monster_create_zocl,
     _monster_destroy_zocl, _monster_fixpositon_zocl, _monster_move_zocl, _monster_real_move_zocl,
     build_monster_attack_gen_frame, build_pit_boss_announce_frame, MONSTER_DESTROY_DIE,
+    MONSTER_DESTROY_RESPAWN,
     OBJ_ID_MONSTER,
 };
 use zs_protocol::stat_uncap::_attack_dam_list_t_32;
@@ -404,7 +405,7 @@ impl CMainThread {
     }
 
     /// Sends `[4, 11]` `_monster_fixpositon_zocl` / `[4, 22]` `_monster_real_move_zocl`
-    /// for all active monsters on the player's map within AOI radius (`pc_NewPosStart`).
+    /// for all active monsters on the player's map within the native 2D sector AOI rectangle (`pc_NewPosStart`).
     pub fn send_aoi_monsters_to_player(
         &self,
         player_slot: u16,
@@ -417,18 +418,26 @@ impl CMainThread {
         }
         let map_index = self.players[p_idx].m_wMapIndex;
         let p_pos = self.players[p_idx].m_fCurPos;
-        let max_vis_dist = self
-            .maps
-            .get(usize::from(map_index))
-            .map(|m| (m.m_pMapSet.m_nRadius.max(1) as f32 + 1.0) * 100.0)
-            .unwrap_or(500.0);
+        let map_opt = self.maps.get(usize::from(map_index));
+        let player_sec = map_opt.and_then(|m| m.GetSectorIndex(p_pos[0], p_pos[2]));
+        let radius = map_opt
+            .map(|m| m.m_pMapSet.m_nRadius.max(1) as usize)
+            .unwrap_or(5);
 
         for &mon_slot in &self.active_monster_slots {
             let mon = &self.monsters[usize::from(mon_slot)];
             if !mon.m_bLive || mon.m_wMapIndex != map_index {
                 continue;
             }
-            if dist_3d(p_pos, mon.m_fCurPos) <= max_vis_dist {
+            let visible = match (map_opt, player_sec) {
+                (Some(map), Some((p_sx, p_sy, _))) => map
+                    .GetSectorIndex(mon.m_fCurPos[0], mon.m_fCurPos[2])
+                    .is_some_and(|(m_sx, m_sy, _)| {
+                        m_sx.abs_diff(p_sx) <= radius && m_sy.abs_diff(p_sy) <= radius
+                    }),
+                _ => dist_3d(p_pos, mon.m_fCurPos) <= 500.0,
+            };
+            if visible {
                 let frame = if mon.m_bMove {
                     mon.to_real_move_packet().encode()
                 } else {
@@ -437,6 +446,61 @@ impl CMainThread {
                 gate_out.push(ClientGateCommand::SendFrame {
                     slot: player_slot,
                     frame,
+                });
+            }
+        }
+    }
+
+    /// Streams incremental monster AOI enter (`[4, 11]`/`[4, 22]`) and exit (`[3, 24]`) frames
+    /// to `player_slot` whenever the player crosses a `100.0` RF-unit sector boundary.
+    pub fn stream_monster_aoi_diff_for_player(
+        &self,
+        player_slot: u16,
+        map_idx: usize,
+        old_sec: Option<(usize, usize)>,
+        new_sec: (usize, usize),
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        if self.active_monster_slots.is_empty() {
+            return;
+        }
+        let Some(map) = self.maps.get(map_idx) else {
+            return;
+        };
+        let radius = map.m_pMapSet.m_nRadius.max(1) as usize;
+        let map_u16 = map_idx as u16;
+
+        for &mon_slot in &self.active_monster_slots {
+            let mon = &self.monsters[usize::from(mon_slot)];
+            if !mon.m_bLive || mon.m_wMapIndex != map_u16 {
+                continue;
+            }
+            let Some((m_sx, m_sy, _)) = map.GetSectorIndex(mon.m_fCurPos[0], mon.m_fCurPos[2]) else {
+                continue;
+            };
+            let was_vis = old_sec.is_some_and(|(ox, oy)| {
+                m_sx.abs_diff(ox) <= radius && m_sy.abs_diff(oy) <= radius
+            });
+            let now_vis = m_sx.abs_diff(new_sec.0) <= radius && m_sy.abs_diff(new_sec.1) <= radius;
+            if !was_vis && now_vis {
+                let frame = if mon.m_bMove {
+                    mon.to_real_move_packet().encode()
+                } else {
+                    mon.to_fix_position_packet().encode()
+                };
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame,
+                });
+            } else if was_vis && !now_vis {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame: _monster_destroy_zocl {
+                        wIndex: mon.m_wIndex,
+                        dwSerial: mon.m_dwObjSerial,
+                        byDestroyCode: MONSTER_DESTROY_RESPAWN,
+                    }
+                    .encode(),
                 });
             }
         }
@@ -626,17 +690,38 @@ impl CMainThread {
     }
 
     /// Native: `CMonster::Loop` @ `0x1400F7A20` (RVA `0xF7A20`).
-    /// Steps ONLY `active_monster_slots` (`O(active)` — zero cost when idle even with 30,000 slab slots).
+    /// Steps ONLY `active_monster_slots` on maps that currently have `>= 1` player
+    /// (`occupied_sector_count() > 0`), hibernating monsters on empty maps so idle worlds stay `< 1 ms`.
     pub fn tick_active_monsters(&mut self, gate_out: &mut Vec<ClientGateCommand>) {
         if self.active_monster_slots.is_empty() {
             return;
         }
+
+        let mut map_has_players = [false; 256];
+        let mut any_map_active = false;
+        for (m_idx, map) in self.maps.iter().enumerate() {
+            if m_idx < map_has_players.len() && map.occupied_sector_count() > 0 {
+                map_has_players[m_idx] = true;
+                any_map_active = true;
+            }
+        }
+        if !any_map_active {
+            return;
+        }
+
         let cur_tick = self.tick_count;
         let active_snapshot: Vec<u16> = self.active_monster_slots.clone();
 
         for mon_slot in active_snapshot {
             let m_idx = usize::from(mon_slot);
             if !self.monsters[m_idx].m_bLive || !self.monsters[m_idx].m_bOper {
+                continue;
+            }
+            let mon_map = usize::from(self.monsters[m_idx].m_wMapIndex);
+            if mon_map < map_has_players.len()
+                && !map_has_players[mon_map]
+                && self.monsters[m_idx].m_aggro.is_empty()
+            {
                 continue;
             }
 
@@ -1069,6 +1154,8 @@ mod tests {
             monster_code: "00001".to_string(),
             monster_rec_index: 1,
             spawn_pos: [20.0, 0.0, 10.0],
+            spawn_dummies: Vec::new(),
+            spawn_cursor: 0,
             max_live: 1,
             current_live: 0,
             regen_ticks: 50,
@@ -1248,5 +1335,112 @@ mod tests {
         assert!(out
             .iter()
             .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (2, 14))));
+    }
+
+    #[test]
+    fn monster_and_npc_sector_transition_aoi_diff_and_multi_dummy_wakeup() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        // Set AOI radius = 1 sector (100 RF units) so moving from x=-400 to x=300 crosses in/out.
+        sim.maps[0].m_pMapSet.m_nRadius = 1;
+        spawn_player(&mut sim, 0, 5001, [-400.0, 0.0, 0.0]);
+        sim.users[0].m_bActive = true;
+
+        // Spawner with 2 distinct `*dm` dummies and max_live=2 -> initial wake-up burst fills both
+        // across both dummy positions instead of stacking on dummy[0].
+        sim.m_Spawners.push(MonsterSpawnerEntry {
+            map_index: 0,
+            monster_code: "00001".to_string(),
+            monster_rec_index: 1,
+            spawn_pos: [300.0, 0.0, 0.0],
+            spawn_dummies: vec![[300.0, 0.0, 0.0], [340.0, 0.0, 20.0]],
+            spawn_cursor: 0,
+            max_live: 2,
+            current_live: 0,
+            regen_ticks: 100,
+            next_respawn_tick: 0,
+            is_pit_boss: false,
+        });
+
+        // Add a CMerchant NPC at [310.0, 0.0, 0.0] (out of AOI while player is at -400.0).
+        sim.m_Npcs.push(crate::store_and_trunk::CMerchant {
+            m_wSlotIndex: 0,
+            m_dwSerial: crate::store_and_trunk::NPC_SERIAL_BASE,
+            m_wRecIndex: 7,
+            m_dwStoreIndex: 1,
+            m_wMapIndex: 0,
+            m_fCurPos: [310.0, 0.0, 0.0],
+            m_strNpcCode: "03000".to_string(),
+            m_bLive: true,
+        });
+
+        let mut out = Vec::new();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 2);
+        assert!(sim.m_woken_maps[0]);
+        let m0 = sim.monsters[usize::from(sim.active_monster_slots[0])].m_fCurPos;
+        let m1 = sim.monsters[usize::from(sim.active_monster_slots[1])].m_fCurPos;
+        assert_ne!(m0, m1, "spawner must distribute monsters across block dummies");
+        // Player at x=-400 did NOT receive [3, 16] because monsters spawned at x=300..340.
+        assert!(!out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 16))));
+
+        // Stream AOI diff as player moves into sector of x=300 -> receives [4, 11] monsters and [4, 12] NPC.
+        let old_sec = sim.maps[0].GetSectorIndex(-400.0, 0.0).map(|(x, y, _)| (x, y));
+        let (new_sx, new_sy, _) = sim.maps[0].GetSectorIndex(300.0, 0.0).unwrap();
+        out.clear();
+        sim.stream_monster_aoi_diff_for_player(0, 0, old_sec, (new_sx, new_sy), &mut out);
+        sim.stream_npc_aoi_diff_for_player(0, 0, old_sec, (new_sx, new_sy), &mut out);
+        let mon_enter_count = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (4, 11)))
+            .count();
+        let npc_enter_count = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (4, 12)))
+            .count();
+        assert_eq!(mon_enter_count, 2);
+        assert_eq!(npc_enter_count, 1);
+
+        // Stream AOI diff as player leaves back to x=-400 -> receives [3, 24] monsters and [3, 25] NPC.
+        let (back_sx, back_sy, _) = sim.maps[0].GetSectorIndex(-400.0, 0.0).unwrap();
+        out.clear();
+        sim.stream_monster_aoi_diff_for_player(0, 0, Some((new_sx, new_sy)), (back_sx, back_sy), &mut out);
+        sim.stream_npc_aoi_diff_for_player(0, 0, Some((new_sx, new_sy)), (back_sx, back_sy), &mut out);
+        let mon_exit_count = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 24)))
+            .count();
+        let npc_exit_count = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 25)))
+            .count();
+        assert_eq!(mon_exit_count, 2);
+        assert_eq!(npc_exit_count, 1);
+
+        // Verify newly wired [4, 32], [13, 25], and [13, 28] dispatch cleanly in ClientLineAnalysis.
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+        out.clear();
+        let f_move_info = zs_protocol::frame::RfFrame::new(4, 32, bytes::Bytes::from_static(&[0, 0, 0, 0]));
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_move_info, &mut out, &mut auth_out, &mut dqs_out);
+
+        let f_win = zs_protocol::chat_wire::_alter_window_info_request_clzo {
+            dwSkill: [11, 22],
+            dwForce: [33, 44],
+            dwCharacter: [55, 66],
+            dwAnimus: [77, 88],
+            dwInven: 99,
+            dwInvenBag: [1, 2, 3, 4, 5],
+        }
+        .encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_win, &mut out, &mut auth_out, &mut dqs_out);
+        assert_eq!(sim.players[0].m_WindowInfo[0], 11);
+        assert_eq!(sim.players[0].m_WindowInfo[8], 99);
+        assert_eq!(sim.players[0].m_WindowInfo[13], 5);
+
+        let f_rel = zs_protocol::chat_wire::_release_target_object_request_clzo { sDum: 0 }.encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_rel, &mut out, &mut auth_out, &mut dqs_out);
+        assert!(out.is_empty());
     }
 }

@@ -18,6 +18,9 @@ use crate::{check_exact_len, ProtocolError, WireMode};
 /// Object ID kind for `CMonster` (`obj_id_monster = 1` in native `CGameObject::m_ObjID.m_byID`).
 pub const OBJ_ID_MONSTER: u8 = 1;
 
+/// Object ID kind for `CMerchant` / NPC (`obj_id_npc = 2` in native `CGameObject::m_ObjID.m_byID`).
+pub const OBJ_ID_NPC: u8 = 2;
+
 /// Destroy reason code: monster killed in combat (`CMonster::SendMsg_Destroy` @ `0x1400F8760`).
 pub const MONSTER_DESTROY_DIE: u8 = 0;
 
@@ -358,9 +361,152 @@ pub fn build_pit_boss_announce_frame(message: impl Into<String>) -> RfFrame {
     .encode()
 }
 
+/// Native: `struct _npc_create_zocl` (`[3, 17]` S→C, `14B`, `CMerchant::SendMsg_Create` @ `0x1400EAA00`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _npc_create_zocl {
+    pub wRecIndex: u16,
+    pub wIndex: u16,
+    pub dwSerial: u32,
+    pub zPos: [i16; 3],
+}
+
+impl _npc_create_zocl {
+    pub const TYPE0: u8 = 3;
+    pub const TYPE1: u8 = 17;
+    pub const PAYLOAD_LEN: usize = 14;
+
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u16_le(self.wRecIndex);
+        buf.put_u16_le(self.wIndex);
+        buf.put_u32_le(self.dwSerial);
+        for c in self.zPos {
+            buf.put_i16_le(c);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            wRecIndex: u16::from_le_bytes([p[0], p[1]]),
+            wIndex: u16::from_le_bytes([p[2], p[3]]),
+            dwSerial: u32::from_le_bytes([p[4], p[5], p[6], p[7]]),
+            zPos: [
+                i16::from_le_bytes([p[8], p[9]]),
+                i16::from_le_bytes([p[10], p[11]]),
+                i16::from_le_bytes([p[12], p[13]]),
+            ],
+        })
+    }
+}
+
+/// Native: `struct _npc_fixpositon_zocl` (`[4, 12]` S→C, `16B`, `CMerchant::SendMsg_FixPosition` @ `0x1400EB0A0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _npc_fixpositon_zocl {
+    pub wRecIndex: u16,
+    pub wIndex: u16,
+    pub dwSerial: u32,
+    pub wLastEffectCode: u16,
+    pub zCur: [i16; 3],
+}
+
+impl _npc_fixpositon_zocl {
+    pub const TYPE0: u8 = 4;
+    pub const TYPE1: u8 = 12;
+    pub const PAYLOAD_LEN: usize = 16;
+
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u16_le(self.wRecIndex);
+        buf.put_u16_le(self.wIndex);
+        buf.put_u32_le(self.dwSerial);
+        buf.put_u16_le(self.wLastEffectCode);
+        for c in self.zCur {
+            buf.put_i16_le(c);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            wRecIndex: u16::from_le_bytes([p[0], p[1]]),
+            wIndex: u16::from_le_bytes([p[2], p[3]]),
+            dwSerial: u32::from_le_bytes([p[4], p[5], p[6], p[7]]),
+            wLastEffectCode: u16::from_le_bytes([p[8], p[9]]),
+            zCur: [
+                i16::from_le_bytes([p[10], p[11]]),
+                i16::from_le_bytes([p[12], p[13]]),
+                i16::from_le_bytes([p[14], p[15]]),
+            ],
+        })
+    }
+}
+
+/// Native: `struct _npc_destroy_zocl` (`[3, 25]` S→C, `6B`, `CMerchant::SendMsg_Destroy` @ `0x1400EAAF0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _npc_destroy_zocl {
+    pub wIndex: u16,
+    pub dwSerial: u32,
+}
+
+impl _npc_destroy_zocl {
+    pub const TYPE0: u8 = 3;
+    pub const TYPE1: u8 = 25;
+    pub const PAYLOAD_LEN: usize = 6;
+
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u16_le(self.wIndex);
+        buf.put_u32_le(self.dwSerial);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            wIndex: u16::from_le_bytes([p[0], p[1]]),
+            dwSerial: u32::from_le_bytes([p[2], p[3], p[4], p[5]]),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn npc_lifecycle_and_fix_position_codecs_exact_lengths_roundtrip() {
+        let create = _npc_create_zocl {
+            wRecIndex: 12,
+            wIndex: 5,
+            dwSerial: 0x0200_0005,
+            zPos: [320, 45, -180],
+        };
+        let cf = create.encode();
+        assert_eq!((cf.type0, cf.type1, cf.payload.len()), (3, 17, 14));
+        assert_eq!(_npc_create_zocl::decode(&cf.payload).unwrap(), create);
+
+        let fix = _npc_fixpositon_zocl {
+            wRecIndex: 12,
+            wIndex: 5,
+            dwSerial: 0x0200_0005,
+            wLastEffectCode: 0xFFFF,
+            zCur: [320, 45, -180],
+        };
+        let ff = fix.encode();
+        assert_eq!((ff.type0, ff.type1, ff.payload.len()), (4, 12, 16));
+        assert_eq!(_npc_fixpositon_zocl::decode(&ff.payload).unwrap(), fix);
+
+        let destroy = _npc_destroy_zocl {
+            wIndex: 5,
+            dwSerial: 0x0200_0005,
+        };
+        let df = destroy.encode();
+        assert_eq!((df.type0, df.type1, df.payload.len()), (3, 25, 6));
+        assert_eq!(_npc_destroy_zocl::decode(&df.payload).unwrap(), destroy);
+    }
 
     #[test]
     fn monster_lifecycle_and_move_codecs_exact_lengths_roundtrip() {

@@ -146,16 +146,98 @@ async fn metrics_handler(State(st): State<HttpAppState>) -> String {
     )
 }
 
-fn init_tracing(filter_str: &str, json_logs: bool) {
+#[derive(Clone)]
+struct TeeMakeWriter {
+    file: Option<Arc<parking_lot::Mutex<std::fs::File>>>,
+}
+
+struct TeeWriter {
+    file: Option<Arc<parking_lot::Mutex<std::fs::File>>>,
+}
+
+impl std::io::Write for TeeWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut stdout = std::io::stdout().lock();
+        let _ = stdout.write_all(buf);
+        if let Some(f) = &self.file {
+            let mut guard = f.lock();
+            let _ = guard.write_all(buf);
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let _ = std::io::Write::flush(&mut std::io::stdout().lock());
+        if let Some(f) = &self.file {
+            let mut guard = f.lock();
+            let _ = std::io::Write::flush(&mut *guard);
+        }
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for TeeMakeWriter {
+    type Writer = TeeWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        TeeWriter {
+            file: self.file.clone(),
+        }
+    }
+}
+
+fn open_log_file(log_file: &str) -> Option<Arc<parking_lot::Mutex<std::fs::File>>> {
+    let trimmed = log_file.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = Path::new(trimmed);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                eprintln!(
+                    "synaptix-zoned: failed to create log directory {}: {e}",
+                    parent.display()
+                );
+                return None;
+            }
+        }
+    }
+    match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        Ok(f) => Some(Arc::new(parking_lot::Mutex::new(f))),
+        Err(e) => {
+            eprintln!(
+                "synaptix-zoned: failed to open log file {}: {e}",
+                path.display()
+            );
+            None
+        }
+    }
+}
+
+fn init_tracing(filter_str: &str, json_logs: bool, log_file: &str) {
     let env_filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(filter_str));
+    let file_handle = open_log_file(log_file);
+    let has_file = file_handle.is_some();
+    let writer = TeeMakeWriter { file: file_handle };
     if json_logs {
         tracing_subscriber::fmt()
             .with_env_filter(env_filter)
+            .with_ansi(false)
+            .with_writer(writer)
             .json()
             .init();
     } else {
-        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+        tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .with_ansi(!has_file)
+            .with_writer(writer)
+            .init();
     }
 }
 
@@ -248,7 +330,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new("zoneserver.sample.toml"),
     );
     let cfg = ZoneServerConfig::from_file(&cfg_path)?;
-    init_tracing(&cfg.observability.log_filter, cfg.observability.json_logs);
+    init_tracing(
+        &cfg.observability.log_filter,
+        cfg.observability.json_logs,
+        &cfg.observability.log_file,
+    );
 
     let world_hash = if cfg.auth_link.account_system_bin_path.trim().is_empty() {
         g_cbHashVerify
@@ -367,8 +453,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(repo) => {
             if let Err(e) = repo.ensure_world_schema().await {
                 tracing::warn!("PostgreSQL 17 ensure_world_schema warning: {e}");
-            } else if let Err(e) = repo.ensure_m4_schema().await {
-                tracing::warn!("PostgreSQL 17 ensure_m4_schema warning: {e}");
             } else if let Err(e) = repo.ensure_m7_schema().await {
                 tracing::warn!("PostgreSQL 17 ensure_m7_schema warning: {e}");
             } else if let Err(e) = repo.ensure_m8_schema().await {
@@ -441,9 +525,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 8. Spawn `:10005` Hardened `ModSyncServer` (`SynPacketHeader` `0x5359`, `CTR-009` mitigated)
     let modsync_task = if cfg.modsync.enabled {
         let mod_listener = TcpListener::bind(cfg.modsync.bind).await?;
-        tracing::info!(bind = %cfg.modsync.bind, "ModSyncServer (:10005, 0x5359) listening");
+        tracing::info!(
+            bind = %cfg.modsync.bind,
+            map_count,
+            "ModSyncServer (:10005, 0x5359) listening"
+        );
         let mod_state = Arc::new(ModSyncState::new(
-            (table_count.max(37)) as u32,
+            map_count as u32,
             cfg.modsync.strict_session_auth,
         ));
         Some(tokio::spawn(serve_modsync(

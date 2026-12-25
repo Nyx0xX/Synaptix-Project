@@ -5,15 +5,20 @@
 //! Permanently neutralizes the hardcoded CCR `"ccrvmfhrmfoatkfkaemf"` whisper crash backdoor
 //! present in native `ZoneServer_Regular_1_0_x64 (Default).exe` (`.c:76971-76975`).
 
+use std::collections::HashMap;
+
+use zs_data::m5_tables::SkillEffectSummary;
 use zs_protocol::chat_wire::{
     is_whisper_layout, _chat_circle_request_clzo, _chat_far_failure_zocl, _chat_far_request_clzo,
     _chat_message_receipt_udp, _chat_trade_request_clzo, _trans_gm_msg_inform_zocl,
     _whisper_block_report_clzo,
 };
+use zs_protocol::init_wire::_stat_inform_zocl;
 use zs_protocol::move_wire::{_exchange_money_result_zocl, _level_up_zocl, _recover_zocl};
 use zs_protocol::MAX_PLAYER;
 use zs_world::PlayerBitset;
 
+use crate::inventory::{MAX_FORCE_SLOTS, _STORAGE_LIST_db_con};
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// Native `byMessageType` values inside `[2, 10]` `_chat_message_receipt_udp`:
@@ -488,8 +493,18 @@ impl CMainThread {
             return false;
         }
 
-        let mut parts = cmd_str.split_whitespace();
-        let verb = parts.next().unwrap_or_default().to_ascii_lowercase();
+        let tokens: Vec<&str> = cmd_str.split_whitespace().collect();
+        let first = tokens.first().copied().unwrap_or_default().to_ascii_lowercase();
+        let (verb, args): (String, &[&str]) = if tokens.len() >= 2
+            && first == "allskill"
+            && tokens[1].eq_ignore_ascii_case("pt")
+        {
+            ("allskillpt".to_string(), &tokens[2..])
+        } else if tokens.len() >= 2 && first == "full" && tokens[1].eq_ignore_ascii_case("force") {
+            ("fullforce".to_string(), &tokens[2..])
+        } else {
+            (first, if tokens.len() > 1 { &tokens[1..] } else { &[] })
+        };
         let known = matches!(
             verb.as_str(),
             "lv" | "level"
@@ -508,6 +523,11 @@ impl CMainThread {
                 | "item"
                 | "loot"
                 | "100succ"
+                | "allskill"
+                | "allskillpt"
+                | "fullforce"
+                | "upskill"
+                | "upforce"
         );
         if !known {
             let reply = format!("{raw_command} >> ERROR (command)");
@@ -541,8 +561,7 @@ impl CMainThread {
             return false;
         }
 
-        let args: Vec<&str> = parts.collect();
-        let ok = self.execute_gm_cheat_verb(slot, &verb, &args, gate_out);
+        let ok = self.execute_gm_cheat_verb(slot, &verb, args, gate_out);
         let reply = if ok {
             format!("{raw_command} >> OK")
         } else {
@@ -842,7 +861,492 @@ impl CMainThread {
                 );
                 true
             }
+            "allskill" => {
+                let Some(cum) = args.first().and_then(|s| s.parse::<u32>().ok()) else {
+                    return false;
+                };
+                self.dev_up_all(slot, cum, gate_out)
+            }
+            "allskillpt" => {
+                let Some(pt_lv) = args.first().and_then(|s| s.parse::<u32>().ok()) else {
+                    return false;
+                };
+                self.dev_up_all_pt(slot, pt_lv, gate_out)
+            }
+            "fullforce" => self.dev_full_force(slot, gate_out),
+            "upskill" => {
+                let Some(skill_idx) = args.first().and_then(|s| s.parse::<usize>().ok()) else {
+                    return false;
+                };
+                let Some(cum) = args.get(1).and_then(|s| s.parse::<u32>().ok()) else {
+                    return false;
+                };
+                self.dev_up_skill(slot, skill_idx, cum, gate_out)
+            }
+            "upforce" => {
+                let Some(force_idx) = args.first().and_then(|s| s.parse::<usize>().ok()) else {
+                    return false;
+                };
+                let Some(cum) = args.get(1).and_then(|s| s.parse::<u32>().ok()) else {
+                    return false;
+                };
+                self.dev_up_forcemastery(slot, force_idx, cum, gate_out)
+            }
             _ => false,
         }
+    }
+
+    /// Native: `CPlayer::SendMsg_StatInform` @ `0x14009A580` (`.c:102508-102532`, `[3, 43]`).
+    pub fn SendMsg_StatInform(
+        &self,
+        slot: u16,
+        by_stat_index: u8,
+        dw_new_stat: u32,
+        by_reason: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _stat_inform_zocl {
+                byStatIndex: by_stat_index,
+                dwNewStat: dw_new_stat,
+                byReason: by_reason,
+            }
+            .encode(),
+        });
+    }
+
+    fn recalc_max_hfsp_and_notify(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        let (hp_bns, fp_bns, sp_bns) = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.get_class_summary(&self.players[idx].m_szClassCode))
+            .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
+            .unwrap_or((1, 1, 1));
+        let p = &mut self.players[idx];
+        p.m_dwMaxHP = CPlayer::_CalcMaxHP(p.m_byLevel, hp_bns);
+        p.m_dwMaxFP = if p.race_index() == 2 {
+            0
+        } else {
+            CPlayer::_CalcMaxFP(p.m_byLevel, fp_bns)
+        };
+        p.m_dwMaxSP = CPlayer::_CalcMaxSP(p.m_byLevel, sp_bns);
+        p.m_dwMaxDP = p.m_dwMaxHP / 2;
+        p.m_dwHP = p.m_dwHP.min(p.m_dwMaxHP);
+        p.m_dwFP = p.m_dwFP.min(p.m_dwMaxFP);
+        p.m_dwSP = p.m_dwSP.min(p.m_dwMaxSP);
+        let rec_frame = _recover_zocl {
+            dwHP: p.m_dwHP,
+            dwFP: p.m_dwFP,
+            dwST: p.m_dwSP,
+            dwDP: p.m_dwDP,
+        }
+        .encode(self.cfg.wire_mode);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: rec_frame,
+        });
+    }
+
+    /// Returns per-skill divisor matching native `Skill.dat` active skill count per `m_nMastIndex`.
+    fn skill_mastery_divisors(&self) -> [u32; 48] {
+        let mut divs = [1u32; 48];
+        let Some(tables) = self.data_tables.as_deref() else {
+            return divs;
+        };
+        let Some(skill_tbl) = tables.m_tblEffectData.first() else {
+            return divs;
+        };
+        let mut mast_counts: HashMap<i32, u32> = HashMap::new();
+        let mut skill_mast: [Option<i32>; 48] = [None; 48];
+        let limit = skill_tbl.record_count().min(48);
+        for (i, slot_mast) in skill_mast.iter_mut().enumerate().take(limit) {
+            if let Some(row) = skill_tbl.GetRecord(i) {
+                if let Some(sk) = SkillEffectSummary::decode_row(row) {
+                    if sk.m_bEnable && !sk.m_strCode.is_empty() && !sk.m_strCode.eq_ignore_ascii_case("FF") {
+                        *slot_mast = Some(sk.m_nMastIndex);
+                        *mast_counts.entry(sk.m_nMastIndex).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        for (i, mast_opt) in skill_mast.iter().enumerate() {
+            if let Some(mast_idx) = mast_opt {
+                divs[i] = mast_counts.get(mast_idx).copied().unwrap_or(1).max(1);
+            }
+        }
+        divs
+    }
+
+    /// Native: `CPlayer::dev_up_all` (`ct_up_allskill` @ `0x140213A00`, `.c:92617-92696`).
+    pub fn dev_up_all(
+        &mut self,
+        slot: u16,
+        n_cum: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return false;
+        }
+        let divs = self.skill_mastery_divisors();
+        let mut new_stats = [0u32; 80];
+        for (i, out_val) in new_stats.iter_mut().enumerate() {
+            *out_val = match i {
+                0..=3 => n_cum,
+                4..=51 => {
+                    if n_cum == 0 {
+                        0
+                    } else {
+                        n_cum.div_ceil(divs[i - 4])
+                    }
+                }
+                52..=79 => n_cum,
+                _ => 0,
+            };
+        }
+        self.players[idx].m_StatCum = new_stats;
+        for (stat_idx, &val) in new_stats.iter().enumerate() {
+            self.SendMsg_StatInform(slot, stat_idx as u8, val, 0, gate_out);
+        }
+        self.recalc_max_hfsp_and_notify(slot, gate_out);
+        true
+    }
+
+    /// Native: `CPlayer::dev_up_all_pt` (`ct_up_allskill_pt` @ `0x140214B80`, `.c:91579-91707`).
+    pub fn dev_up_all_pt(
+        &mut self,
+        slot: u16,
+        n_lv: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || !(1..=99).contains(&n_lv) {
+            return false;
+        }
+        let race = self.players[idx].race_index();
+        let divs = self.skill_mastery_divisors();
+        let lv = f64::from(n_lv);
+        let battle_cum = (((1000.0_f64 * 1000.0 + 4.0 * lv * lv * 1000.0).sqrt() - 1000.0) / 2.0)
+            .powi(2)
+            .round()
+            .max(0.0) as u32;
+        let shield_cum = (((100.0_f64 * 100.0 + 4.0 * lv * lv * 100.0).sqrt() - 100.0) / 2.0)
+            .powi(2)
+            .round()
+            .max(0.0) as u32;
+        let skill_total_cum = ((lv.powi(4) / 10.0).ceil() - 1.0).max(0.0) as u32;
+        let force_cum = ((lv.powi(4) / 14.0).ceil() - 1.0).max(0.0) as u32;
+        let make_01_cum = (((lv * lv - 1.0) / 3.0) * 1.1 + 0.9).max(0.0) as u32;
+        let make_2_cum = (((lv * lv - 1.0) / 3.0) * 10.0 + 0.9).max(0.0) as u32;
+        let def_cum = if race == 2 {
+            battle_cum
+        } else {
+            (n_lv - 1).saturating_mul(n_lv - 1).saturating_mul(15_000)
+        };
+
+        let mut new_stats = [0u32; 80];
+        for (i, out_val) in new_stats.iter_mut().enumerate() {
+            *out_val = match i {
+                0..=2 => battle_cum,
+                3 => shield_cum,
+                4..=51 => {
+                    if skill_total_cum == 0 {
+                        0
+                    } else {
+                        skill_total_cum.div_ceil(divs[i - 4])
+                    }
+                }
+                52..=75 => force_cum,
+                76 | 77 => make_01_cum,
+                78 => make_2_cum,
+                79 => def_cum,
+                _ => 0,
+            };
+        }
+        self.players[idx].m_StatCum = new_stats;
+        for (stat_idx, &val) in new_stats.iter().enumerate() {
+            self.SendMsg_StatInform(slot, stat_idx as u8, val, 0, gate_out);
+        }
+        self.recalc_max_hfsp_and_notify(slot, gate_out);
+        true
+    }
+
+    /// Native: `CPlayer::dev_full_force` (`ct_full_force` @ `0x140213D50`, `.c:92907-92971`).
+    pub fn dev_full_force(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) -> bool {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return false;
+        }
+        let force_indices: Vec<u16> = if let Some(tables) = self.data_tables.as_deref() {
+            if let Some(force_tbl) = tables.m_tblItemData.get(15) {
+                (0..force_tbl.record_count().min(MAX_FORCE_SLOTS))
+                    .map(|i| i as u16)
+                    .collect()
+            } else {
+                (0..24u16).collect()
+            }
+        } else {
+            (0..24u16).collect()
+        };
+
+        let p = &mut self.players[idx];
+        for item_idx in force_indices {
+            if let Some(existing) = p
+                .m_dbForce
+                .m_pStorageList
+                .iter_mut()
+                .find(|c| c.m_bLoad && c.m_wItemIndex == item_idx)
+            {
+                existing.m_dwDur = 0x00FF_FFFF;
+                existing.m_dwLv = 0x0FFF_FFFF;
+            } else {
+                let serial = p.GetNewItemSerial();
+                let con = _STORAGE_LIST_db_con {
+                    m_bLoad: true,
+                    m_byStorageIndex: 0,
+                    m_byTableCode: 15,
+                    m_wItemIndex: item_idx,
+                    m_dwDur: 0x00FF_FFFF,
+                    m_dwLv: 0x0FFF_FFFF,
+                    m_wSerial: serial,
+                    m_bLock: false,
+                    m_byClientIndex: 0,
+                    m_byCsMethod: 0,
+                    m_dwT: 0,
+                };
+                let _ = p.Emb_AddForce(con);
+            }
+        }
+        self.SendMsg_ForceDownloadResult(slot, gate_out);
+        true
+    }
+
+    /// Native: `CPlayer::dev_up_skill` (`ct_up_skill` @ `.c:226363`).
+    pub fn dev_up_skill(
+        &mut self,
+        slot: u16,
+        skill_idx: usize,
+        n_cum: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || skill_idx >= 48 {
+            return false;
+        }
+        let stat_idx = 4 + skill_idx;
+        self.players[idx].m_StatCum[stat_idx] = n_cum;
+        self.SendMsg_StatInform(slot, stat_idx as u8, n_cum, 0, gate_out);
+        true
+    }
+
+    /// Native: `CPlayer::dev_up_forcemastery` (`ct_up_forcemastery` @ `.c:226368`).
+    pub fn dev_up_forcemastery(
+        &mut self,
+        slot: u16,
+        force_idx: usize,
+        n_cum: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || force_idx >= 24 {
+            return false;
+        }
+        let stat_idx = 52 + force_idx;
+        self.players[idx].m_StatCum[stat_idx] = n_cum;
+        self.SendMsg_StatInform(slot, stat_idx as u8, n_cum, 0, gate_out);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zs_protocol::init_wire::{_set_target_object_request_clzo, _set_target_object_result_zocl};
+    use zs_protocol::item_wire::{
+        _limit_item_num_info_zocl, _limit_item_num_request_clzo, _request_csi_goods_list_clzo,
+        _result_csi_goods_list_zocl,
+    };
+    use zs_protocol::quest_wire::{
+        _npc_dialog_request_clzo, _npc_quest_list_request_clzo, _npc_quest_list_result_zocl,
+    };
+
+    use crate::store_and_trunk::{CMerchant, NPC_SERIAL_BASE};
+    use crate::SimConfig;
+
+    fn make_gm_sim() -> CMainThread {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.users[0].m_byUserDgr = 2;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_byLevel = 50;
+        sim.players[0].m_byRaceCode = 2; // Cora Male
+        sim.players[0].m_dwAvatorSerial = 1001;
+        sim.players[0].m_wszAvatorName = "test-cora".to_string();
+        sim
+    }
+
+    #[test]
+    fn gm_allskill_allskillpt_full_force_upskill_upforce_emit_client_sync_packets() {
+        let mut sim = make_gm_sim();
+        let mut out = Vec::new();
+
+        // 1. %allskill 50000 -> sets all 80 slots & emits 80 [3, 43] + [4, 24] recover + system OK
+        assert!(sim.ProcessCheatCommand(0, "allskill 50000", &mut out));
+        let stat_frames = out
+            .iter()
+            .filter(|cmd| {
+                matches!(
+                    cmd,
+                    ClientGateCommand::SendFrame { frame, .. }
+                        if frame.type0 == 3 && frame.type1 == 43
+                )
+            })
+            .count();
+        assert_eq!(stat_frames, 80);
+        assert_eq!(sim.players[0].m_StatCum[0], 50_000);
+        assert_eq!(sim.players[0].m_StatCum[79], 50_000);
+
+        // 2. %allskill pt 99 (two-word form) -> Cora race=1 defense=(98^2)*15000 = 144_060_000
+        out.clear();
+        assert!(sim.ProcessCheatCommand(0, "allskill pt 99", &mut out));
+        assert_eq!(sim.players[0].m_StatCum[79], 98 * 98 * 15_000);
+        assert!(sim.players[0].m_StatCum[0] > 0);
+        assert!(sim.players[0].m_StatCum[52] > 0);
+
+        // 3. %allskillpt 99 (single-word form) & out-of-range rejection
+        out.clear();
+        assert!(sim.ProcessCheatCommand(0, "allskillpt 99", &mut out));
+        assert!(!sim.ProcessCheatCommand(0, "allskillpt 100", &mut out));
+        assert!(!sim.ProcessCheatCommand(0, "allskillpt 0", &mut out));
+
+        // 4. %full force (two-word form) -> populates m_dbForce and emits [3, 10]
+        out.clear();
+        assert!(sim.ProcessCheatCommand(0, "full force", &mut out));
+        let loaded_force = sim.players[0]
+            .m_dbForce
+            .m_pStorageList
+            .iter()
+            .filter(|c| c.m_bLoad)
+            .count();
+        assert!(loaded_force >= 24);
+        assert!(out.iter().any(|cmd| matches!(
+            cmd,
+            ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 3 && frame.type1 == 10
+        )));
+
+        // 5. %upskill & %upforce single-index updates
+        out.clear();
+        assert!(sim.ProcessCheatCommand(0, "upskill 3 12345", &mut out));
+        assert_eq!(sim.players[0].m_StatCum[7], 12_345);
+        assert!(sim.ProcessCheatCommand(0, "upforce 5 67890", &mut out));
+        assert_eq!(sim.players[0].m_StatCum[57], 67_890);
+    }
+
+    #[test]
+    fn npc_buttons_target_and_cash_shop_opcodes_dispatch_cleanly() {
+        let mut sim = make_gm_sim();
+        sim.players[0].m_fCurPos = [10.0, 0.0, 10.0];
+        sim.m_Stores.push(crate::store_and_trunk::CItemStore {
+            m_dwStoreIndex: 42,
+            m_strStoreCode: "npc_store".to_string(),
+            m_wMapIndex: 0,
+            m_byNpcRaceCode: 0xFF,
+            m_fCenterPos: [10.0, 0.0, 10.0],
+            m_nStoreTrade: 0,
+            m_items: Vec::new(),
+        });
+        sim.m_Npcs.push(CMerchant {
+            m_wSlotIndex: 0,
+            m_dwSerial: NPC_SERIAL_BASE,
+            m_wRecIndex: 1,
+            m_dwStoreIndex: 42,
+            m_wMapIndex: 0,
+            m_fCurPos: [10.0, 0.0, 10.0],
+            m_strNpcCode: "npc_store".to_string(),
+            m_bLive: true,
+        });
+
+        let mut out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        // (12, 17) -> (12, 18) LimitItemNumRequest
+        let f_lim = _limit_item_num_request_clzo { dwStoreIndex: 42 }.encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_lim, &mut out, &mut auth_out, &mut dqs_out);
+        let lim_resp = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. }
+                    if frame.type0 == 12 && frame.type1 == 18 =>
+                {
+                    _limit_item_num_info_zocl::decode(&frame.payload).ok()
+                }
+                _ => None,
+            })
+            .expect("expected [12, 18] response");
+        assert_eq!(lim_resp.dwStoreIndex, 42);
+        assert!(lim_resp.LimitItemInfo.is_empty());
+
+        // (24, 10) NPCDialogRequest (silent ack) & (24, 20) -> (24, 21) NPCQuestListRequest
+        out.clear();
+        let f_dlg = _npc_dialog_request_clzo { dwStoreIndex: 42 }.encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_dlg, &mut out, &mut auth_out, &mut dqs_out);
+        assert!(out.is_empty());
+
+        let f_ql = _npc_quest_list_request_clzo { dwStoreIndex: 42 }.encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_ql, &mut out, &mut auth_out, &mut dqs_out);
+        let ql_resp = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. }
+                    if frame.type0 == 24 && frame.type1 == 21 =>
+                {
+                    _npc_quest_list_result_zocl::decode(&frame.payload).ok()
+                }
+                _ => None,
+            })
+            .expect("expected [24, 21] response");
+        assert!(ql_resp.QuestIndexList.is_empty());
+
+        // (57, 1) -> (57, 2) CashShopGoodsListRequest
+        out.clear();
+        let f_csi = _request_csi_goods_list_clzo.encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_csi, &mut out, &mut auth_out, &mut dqs_out);
+        assert!(out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { frame, .. }
+                if frame.type0 == 57
+                    && frame.type1 == 2
+                    && _result_csi_goods_list_zocl::decode(&frame.payload).is_ok()
+        )));
+
+        // (13, 26) -> (13, 27) SetTargetObjectRequest (targeting NPC)
+        out.clear();
+        let f_tgt = _set_target_object_request_clzo {
+            byKind: 0,
+            byID: 2,
+            wIndex: 0,
+            dwSerial: NPC_SERIAL_BASE,
+        }
+        .encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_tgt, &mut out, &mut auth_out, &mut dqs_out);
+        let tgt_resp = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. }
+                    if frame.type0 == 13 && frame.type1 == 27 =>
+                {
+                    _set_target_object_result_zocl::decode(&frame.payload).ok()
+                }
+                _ => None,
+            })
+            .expect("expected [13, 27] response");
+        assert_eq!(tgt_resp.byRetCode, 0);
+        assert_eq!(tgt_resp.wHPRate, 100);
+        assert_eq!(tgt_resp.dwSerial, NPC_SERIAL_BASE);
     }
 }

@@ -30,11 +30,11 @@ pub const MAX_PLAYER: usize = 2532;
 /// Canonical 32-byte MD5 client version check key (`CMainThread::ms_szClientVerCheck`, `.c:197376`).
 pub const DEFAULT_CLIENT_VER_CHECK_KEY: &str = "4ec74e3e8d40705eaf389410eb131999";
 
-/// Native `ZoneServer_Regular_1_0_x64 (Default).exe` protocol version (`CUserDB::Enter_Account`, `.c:124353`).
+/// Default protocol version sent by `SynaptixClient` (and `CUserDB::Enter_Account`, `.c:124353`).
 pub const PROTOCOL_VER_DEFAULT_415: u32 = 126_455;
 
-/// Native `ZoneServer_Regular_1_0_x64 (4GAMEID).exe` / PH client & `SynaptixClient` protocol version.
-pub const PROTOCOL_VER_4GAMEID_PH: u32 = 100_644;
+/// Literal protocol version sent by the native `RF_Online_415.bin` client (NOT `SynaptixClient`).
+pub const PROTOCOL_VER_NATIVE_CLIENT_415: u32 = 100_644;
 
 pub type Result<T, E = ProtocolError> = std::result::Result<T, E>;
 

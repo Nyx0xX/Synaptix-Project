@@ -9,15 +9,17 @@ use zs_data::m4_tables::IsOverLapItem;
 use zs_protocol::item_wire::{
     _Exttrunk_extend_result_zocl, _alter_money_inform_zocl, _buy_store_failure_zocl,
     _buy_store_request_clzo, _buy_store_success_zocl, _buy_store_success_zocl_list,
-    _delete_storage_inform_zocl, _request_csi_buy_clzo, _result_csi_buy_zocl,
-    _result_csi_buy_zocl_item, _sell_store_request_clzo, _sell_store_result_zocl,
-    _store_list_result_zocl, _store_list_result_zocl_store_pos,
-    _trunk_create_cost_is_free_result_zocl, _trunk_download_request_clzo,
-    _trunk_download_result_zocl, _trunk_download_result_zocl_list, _trunk_est_request_clzo,
-    _trunk_est_result_zocl, _trunk_io_merge_request_clzo, _trunk_io_money_request_clzo,
-    _trunk_io_money_result_zocl, _trunk_io_move_request_clzo, _trunk_io_result_zocl,
-    _trunk_io_swap_request_clzo,
+    _delete_storage_inform_zocl, _limit_item_num_info_zocl, _request_csi_buy_clzo,
+    _result_csi_buy_zocl, _result_csi_buy_zocl_item, _result_csi_goods_list_zocl,
+    _sell_store_request_clzo, _sell_store_result_zocl, _store_list_result_zocl,
+    _store_list_result_zocl_store_pos, _trunk_create_cost_is_free_result_zocl,
+    _trunk_download_request_clzo, _trunk_download_result_zocl, _trunk_download_result_zocl_list,
+    _trunk_est_request_clzo, _trunk_est_result_zocl, _trunk_io_merge_request_clzo,
+    _trunk_io_money_request_clzo, _trunk_io_money_result_zocl, _trunk_io_move_request_clzo,
+    _trunk_io_result_zocl, _trunk_io_swap_request_clzo,
 };
+use zs_protocol::monster_wire::{_npc_create_zocl, _npc_destroy_zocl, _npc_fixpositon_zocl};
+use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::move_wire::_exchange_money_result_zocl;
 use zs_protocol::read_fixed_cstr;
 
@@ -33,6 +35,8 @@ pub const MAX_GOLD: u32 = 500_000;
 pub const MAX_STORE_DIST: f32 = 100.0;
 pub const TRUNK_EST_DALANT_COST: u32 = 100_000;
 pub const TRUNK_EXTEND_DALANT_COST: u32 = 500_000;
+/// Base serial for server-managed `CMerchant` NPCs (`obj_id_npc = 2`).
+pub const NPC_SERIAL_BASE: u32 = 0x0200_0000;
 
 /// Single catalog slot inside `CItemStore` hydrated from `StoreList.dat` (`14,284B` / row).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +63,48 @@ pub struct CItemStore {
     pub m_items: Vec<Option<StoreOfferItem>>,
 }
 
+/// Native: `class CMerchant` (`g_NPC[500]`, `SendMsg_Create` @ `0x1400EAA00`,
+/// `SendMsg_FixPosition` @ `0x1400EB0A0`, `SendMsg_Destroy` @ `0x1400EAAF0`).
+#[derive(Debug, Clone)]
+pub struct CMerchant {
+    pub m_wSlotIndex: u16,
+    pub m_dwSerial: u32,
+    pub m_wRecIndex: u16,
+    pub m_dwStoreIndex: u32,
+    pub m_wMapIndex: u16,
+    pub m_fCurPos: [f32; 3],
+    pub m_strNpcCode: String,
+    pub m_bLive: bool,
+}
+
+impl CMerchant {
+    pub fn to_create_packet(&self) -> _npc_create_zocl {
+        _npc_create_zocl {
+            wRecIndex: self.m_wRecIndex,
+            wIndex: self.m_wSlotIndex,
+            dwSerial: self.m_dwSerial,
+            zPos: float_to_short3(self.m_fCurPos),
+        }
+    }
+
+    pub fn to_fix_position_packet(&self) -> _npc_fixpositon_zocl {
+        _npc_fixpositon_zocl {
+            wRecIndex: self.m_wRecIndex,
+            wIndex: self.m_wSlotIndex,
+            dwSerial: self.m_dwSerial,
+            wLastEffectCode: 0xFFFF,
+            zCur: float_to_short3(self.m_fCurPos),
+        }
+    }
+
+    pub fn to_destroy_packet(&self) -> _npc_destroy_zocl {
+        _npc_destroy_zocl {
+            wIndex: self.m_wSlotIndex,
+            dwSerial: self.m_dwSerial,
+        }
+    }
+}
+
 /// Native: `e_EconomySystem.m_CurRate[3]` (`eGetRate` @ `0x14021F710`, `.c:287924-287934`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct _economy_rate {
@@ -70,7 +116,8 @@ impl Default for _economy_rate {
     fn default() -> Self {
         Self {
             fPayExgRate: [1000.0, 1000.0, 1000.0],
-            gold_to_dalant_fee_pct: 5,
+            // Native `CPlayer::pc_ExchangeGoldForDalant` @ `0x1400B11D0` (`.c:113766`): 10% tax.
+            gold_to_dalant_fee_pct: 10,
         }
     }
 }
@@ -142,13 +189,17 @@ fn dist3(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 impl CMainThread {
-    /// Hydrates `m_Stores` from `StoreList.dat` (`14,284B` rows) and map codes when `GameDataTables` is attached.
+    /// Hydrates `m_Stores` and `m_Npcs` (`CMerchant`) from `StoreList.dat` (`14,284B` rows),
+    /// `NPCharacter.dat` (`488B` rows), and `<map>.spt` `*sd` store dummies (`CMapData::_LoadStoreDummy`).
     pub fn hydrate_stores_from_tables(&mut self) {
         let Some(ref tables) = self.data_tables else {
             return;
         };
         let count = tables.m_tblStore.record_count();
         let mut stores = Vec::with_capacity(count);
+        let mut npcs = Vec::with_capacity(count);
+        let mut matched_store_dummies: usize = 0;
+
         for idx in 0..count {
             let Some(row) = tables.m_tblStore.GetRecord(idx) else {
                 continue;
@@ -156,12 +207,33 @@ impl CMainThread {
             let Some(summary) = zs_data::GameDataTables::decode_store_row(row) else {
                 continue;
             };
-            let map_index = self
-                .maps
-                .iter()
-                .position(|m| m.m_pMapSet.m_strCode.eq_ignore_ascii_case(&summary.m_strStore_MAPcode))
-                .map(|i| i as u16)
-                .unwrap_or(0);
+            let map_index = if self.maps.is_empty() {
+                0u16
+            } else {
+                let Some(pos) = self.maps.iter().position(|m| {
+                    m.m_pMapSet
+                        .m_strCode
+                        .eq_ignore_ascii_case(&summary.m_strStore_MAPcode)
+                }) else {
+                    continue;
+                };
+                pos as u16
+            };
+
+            let center_pos = if let Some(map) = self.maps.get(usize::from(map_index)) {
+                if let Some(dummy) = map
+                    .find_store_dummy(&summary.m_strCode)
+                    .or_else(|| map.find_store_dummy(&summary.m_strBinding_DummyName))
+                {
+                    matched_store_dummies += 1;
+                    dummy.m_fCenterPos
+                } else {
+                    continue;
+                }
+            } else {
+                [0.0, 0.0, 0.0]
+            };
+
             let npc_race = match summary.m_nStore_trade {
                 1 => 0,
                 2 => 1,
@@ -198,18 +270,128 @@ impl CMainThread {
                     offer_items.push(None);
                 }
             }
+            let store_index = summary.m_dwIndex;
             stores.push(CItemStore {
-                m_dwStoreIndex: summary.m_dwIndex,
+                m_dwStoreIndex: store_index,
                 m_strStoreCode: summary.m_strCode,
                 m_wMapIndex: map_index,
                 m_byNpcRaceCode: npc_race,
-                m_fCenterPos: [0.0, 0.0, 0.0],
+                m_fCenterPos: center_pos,
                 m_nStoreTrade: summary.m_nStore_trade,
                 m_items: offer_items,
             });
+
+            // Hydrate matching `CMerchant` (`NPCharacter.dat`, `CItemStore::GetNpcRecord`).
+            let npc_code = summary.m_strStore_NPCcode.trim();
+            if !npc_code.is_empty() && npc_code != "0" {
+                if let Some((npc_rec_idx, _)) = tables.m_tblNPC.GetRecordByCode(npc_code) {
+                    let npc_slot = npcs.len() as u16;
+                    npcs.push(CMerchant {
+                        m_wSlotIndex: npc_slot,
+                        m_dwSerial: NPC_SERIAL_BASE.wrapping_add(u32::from(npc_slot)),
+                        m_wRecIndex: npc_rec_idx as u16,
+                        m_dwStoreIndex: store_index,
+                        m_wMapIndex: map_index,
+                        m_fCurPos: center_pos,
+                        m_strNpcCode: npc_code.to_string(),
+                        m_bLive: true,
+                    });
+                }
+            }
         }
         if !stores.is_empty() {
             self.m_Stores = stores;
+        }
+        self.m_Npcs = npcs;
+        tracing::info!(
+            hydrated_stores = self.m_Stores.len(),
+            matched_store_dummies,
+            hydrated_npcs = self.m_Npcs.len(),
+            "Hydrated NPC stores and merchants from StoreList/NPCharacter"
+        );
+    }
+
+    /// Sends `[4, 12]` `_npc_fixpositon_zocl` for all live `CMerchant` NPCs within the player's
+    /// native 2D sector AOI rectangle (`pc_NewPosStart`).
+    pub fn send_aoi_npcs_to_player(
+        &self,
+        player_slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let p_idx = usize::from(player_slot);
+        if p_idx >= crate::MAX_PLAYER || !self.players[p_idx].m_bMapIn || self.m_Npcs.is_empty() {
+            return;
+        }
+        let map_index = self.players[p_idx].m_wMapIndex;
+        let p_pos = self.players[p_idx].m_fCurPos;
+        let map_opt = self.maps.get(usize::from(map_index));
+        let player_sec = map_opt.and_then(|m| m.GetSectorIndex(p_pos[0], p_pos[2]));
+        let radius = map_opt
+            .map(|m| m.m_pMapSet.m_nRadius.max(1) as usize)
+            .unwrap_or(5);
+
+        for npc in &self.m_Npcs {
+            if !npc.m_bLive || npc.m_wMapIndex != map_index {
+                continue;
+            }
+            let visible = match (map_opt, player_sec) {
+                (Some(map), Some((p_sx, p_sy, _))) => map
+                    .GetSectorIndex(npc.m_fCurPos[0], npc.m_fCurPos[2])
+                    .is_some_and(|(n_sx, n_sy, _)| {
+                        n_sx.abs_diff(p_sx) <= radius && n_sy.abs_diff(p_sy) <= radius
+                    }),
+                _ => dist3(p_pos, npc.m_fCurPos) <= 500.0,
+            };
+            if visible {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame: npc.to_fix_position_packet().encode(),
+                });
+            }
+        }
+    }
+
+    /// Streams incremental `CMerchant` AOI enter (`[4, 12]`) and exit (`[3, 25]`) frames
+    /// to `player_slot` whenever the player crosses a `100.0` RF-unit sector boundary.
+    pub fn stream_npc_aoi_diff_for_player(
+        &self,
+        player_slot: u16,
+        map_idx: usize,
+        old_sec: Option<(usize, usize)>,
+        new_sec: (usize, usize),
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        if self.m_Npcs.is_empty() {
+            return;
+        }
+        let Some(map) = self.maps.get(map_idx) else {
+            return;
+        };
+        let radius = map.m_pMapSet.m_nRadius.max(1) as usize;
+        let map_u16 = map_idx as u16;
+
+        for npc in &self.m_Npcs {
+            if !npc.m_bLive || npc.m_wMapIndex != map_u16 {
+                continue;
+            }
+            let Some((n_sx, n_sy, _)) = map.GetSectorIndex(npc.m_fCurPos[0], npc.m_fCurPos[2]) else {
+                continue;
+            };
+            let was_vis = old_sec.is_some_and(|(ox, oy)| {
+                n_sx.abs_diff(ox) <= radius && n_sy.abs_diff(oy) <= radius
+            });
+            let now_vis = n_sx.abs_diff(new_sec.0) <= radius && n_sy.abs_diff(new_sec.1) <= radius;
+            if !was_vis && now_vis {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame: npc.to_fix_position_packet().encode(),
+                });
+            } else if was_vis && !now_vis {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: player_slot,
+                    frame: npc.to_destroy_packet().encode(),
+                });
+            }
         }
     }
 
@@ -1175,6 +1357,46 @@ impl CMainThread {
             .encode(),
         ));
     }
+
+    /// Native: `CPlayer::pc_LimitItemNumRequest` @ `0x1400B10B0` (`.c:113888-113952`)
+    /// -> `CPlayer::SendMsg_StoreLimitItemAmountInfo` @ `0x14009E1C0` (`.c:102744-102775`).
+    /// Sent by the 4.15 client when clicking an NPC Item Trade button (`[12, 17]` -> `[12, 18]`).
+    pub fn pc_LimitItemNumRequest(
+        &self,
+        slot: u16,
+        dw_store_index: u32,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get(usize::from(slot)) else {
+            return;
+        };
+        if !player.m_bLoad {
+            return;
+        }
+        out.push(Self::frame_for_slot(
+            slot,
+            _limit_item_num_info_zocl {
+                dwStoreIndex: dw_store_index,
+                LimitItemInfo: Vec::new(),
+            }
+            .encode(),
+        ));
+    }
+
+    /// Native: `CashItemRemoteStore::GoodsList` @ `0x14026A250` (`.c:322617-322636`)
+    /// -> `CashItemRemoteStore::Inform_GoodsList` (`.c:327409-327413`, `[57, 1]` -> `[57, 2]`).
+    pub fn pc_CashShopGoodsListRequest(&self, slot: u16, out: &mut Vec<ClientGateCommand>) {
+        let Some(player) = self.players.get(usize::from(slot)) else {
+            return;
+        };
+        if !player.m_bLoad {
+            return;
+        }
+        out.push(Self::frame_for_slot(
+            slot,
+            _result_csi_goods_list_zocl::default().encode(),
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -1473,5 +1695,18 @@ mod tests {
         out.clear();
         sim.complete_cash_shop_purchase(order, Ok(4_775), &mut out);
         assert!(out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (57, 4))));
+    }
+
+    #[test]
+    fn exchange_gold_for_dalant_applies_native_10_pct_tax() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_dwDalant = 0;
+        sim.players[0].m_dwGold = 10;
+        let mut out = Vec::new();
+        sim.pc_ExchangeGoldForDalant(0, 10, &mut out);
+        // 10 Gold * 1000 rate = 10,000 gross; native 10% tax => 9,000 Dalant net.
+        assert_eq!(sim.players[0].m_dwGold, 0);
+        assert_eq!(sim.players[0].m_dwDalant, 9_000);
     }
 }

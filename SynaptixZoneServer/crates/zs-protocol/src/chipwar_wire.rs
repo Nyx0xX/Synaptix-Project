@@ -605,10 +605,10 @@ impl _cutting_complete_request_clzo {
 }
 
 // ============================================================================
-// 3. Patriarch Election & Tax (`[13, 114/117/119/121]`, `[56, 1/3/4]`)
+// 3. Patriarch Election & Tax (`[13, 114/118/120/121]`, `[56, 1/3/4]`)
 // ============================================================================
 
-/// Native: `_pt_request_change_tax_rate_clzo` (`[13, 119]` C→S, `1B`).
+/// Native: `_pt_request_change_tax_rate_clzo` (`[13, 120]` C→S, `1B`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _pt_request_change_tax_rate_clzo {
     pub byNextTax: u8,
@@ -626,7 +626,7 @@ impl _pt_request_change_tax_rate_clzo {
     }
 
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(13, 119, vec![self.byNextTax])
+        RfFrame::new(13, 120, vec![self.byNextTax])
     }
 }
 
@@ -969,6 +969,14 @@ mod tests {
             ],
         };
         assert_eq!(oc_res.encode().payload.len(), 11 + 6);
+
+        let tax_req = _pt_request_change_tax_rate_clzo { byNextTax: 15 };
+        let tax_f = tax_req.encode();
+        assert_eq!((tax_f.type0, tax_f.type1, tax_f.payload.len()), (13, 120, 1));
+        assert_eq!(
+            _pt_request_change_tax_rate_clzo::decode(&tax_f.payload).unwrap(),
+            tax_req
+        );
 
         let vote = _pt_request_vote_clzo {
             byRank: 0,

@@ -48,9 +48,9 @@ use zs_db::m4_persistence::{PersistedItemRow, PersistedTrunkRecord};
 use zs_db::{current_unix_u32, CharacterRecord, DqsCompletion, DqsRequest};
 use zs_protocol::item_wire::_alter_money_inform_zocl;
 use crate::inventory::{
-    MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_INVEN_SLOTS, MAX_TRUNK_SLOTS,
-    STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_INVEN, _STORAGE_LIST,
-    _STORAGE_LIST_db_con,
+    MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_FORCE_SLOTS, MAX_INVEN_SLOTS, MAX_TRUNK_SLOTS,
+    STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
+    _STORAGE_LIST, _STORAGE_LIST_db_con,
 };
 use crate::animus::{AnimusSlotState, CAnimus, ANIMUS_SERIAL_BASE, MAX_ANIMUS_PER_PLAYER};
 use crate::atmosphere::AtmosphereState;
@@ -67,7 +67,7 @@ use crate::patriarch::{CNuclearBombMgr, PatriarchElectProcessor};
 use crate::post::CPostSystem;
 use crate::quest::CQuestMgr;
 use crate::spawner::{CBossScheduleEntry, MonsterSpawnerEntry};
-use crate::store_and_trunk::{CItemStore, PendingCashOrder, TrunkState, _economy_rate};
+use crate::store_and_trunk::{CItemStore, CMerchant, PendingCashOrder, TrunkState, _economy_rate};
 use crate::tower_trap::{
     CGuardTower, CTrap, MAX_GUARD_TOWERS, MAX_TRAPS, TOWER_SERIAL_BASE, TRAP_SERIAL_BASE,
 };
@@ -278,7 +278,21 @@ pub struct CPlayer {
     pub m_byMoveDirect: u8,
     pub m_byLastDirect: u8,
     pub m_dwMoveCount: u32,
+    /// Native `CPlayer::m_byModeType`: `0` = Peace Mode, `1` = Combat Mode.
+    pub m_byModeType: u8,
+    /// Native `CPlayer::m_byStandType`: `0` = Stand, `1` = Sit.
+    pub m_byStandType: u8,
+    /// Native `CPlayer::m_dwLastState`: cached 64-bit state bitmask for `[4, 25]` `_state_inform_zocl`.
+    pub m_dwLastState: u64,
+    pub m_bBlockParty: bool,
     pub m_bBlockWhisper: bool,
+    pub m_bBlockTrade: bool,
+    pub m_bBlockGuildBattleMsg: bool,
+    pub m_bBuddyListDownload: bool,
+    pub m_byLinkLock: u8,
+    pub m_wLinkBoard: [u16; 50],
+    pub m_MacroRaw: Option<Vec<u8>>,
+    pub m_WindowInfo: [u32; 14],
     pub m_bNeverDie: bool,
     pub m_curSectorFlat: Option<usize>,
     pub m_dwDownloadMask: u16,
@@ -287,6 +301,7 @@ pub struct CPlayer {
     pub m_dbInven: _STORAGE_LIST,
     pub m_dbEquip: _STORAGE_LIST,
     pub m_dbEmbellish: _STORAGE_LIST,
+    pub m_dbForce: _STORAGE_LIST,
     pub m_Trunk: TrunkState,
     pub m_wNextItemSerial: u16,
     pub m_u64LastPotionTick: u64,
@@ -349,7 +364,18 @@ impl CPlayer {
             m_byMoveDirect: 0,
             m_byLastDirect: 0xFF,
             m_dwMoveCount: 0,
+            m_byModeType: 0,
+            m_byStandType: 0,
+            m_dwLastState: 0,
+            m_bBlockParty: false,
             m_bBlockWhisper: false,
+            m_bBlockTrade: false,
+            m_bBlockGuildBattleMsg: false,
+            m_bBuddyListDownload: false,
+            m_byLinkLock: 0,
+            m_wLinkBoard: [u16::MAX; 50],
+            m_MacroRaw: None,
+            m_WindowInfo: [0; 14],
             m_bNeverDie: false,
             m_curSectorFlat: None,
             m_dwDownloadMask: 0,
@@ -358,6 +384,7 @@ impl CPlayer {
             m_dbInven: _STORAGE_LIST::new(STORAGE_POS_INVEN, MAX_INVEN_SLOTS),
             m_dbEquip: _STORAGE_LIST::new(STORAGE_POS_EQUIP, MAX_EQUIP_SLOTS),
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
+            m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
             m_Trunk: TrunkState::default(),
             m_wNextItemSerial: 1,
             m_u64LastPotionTick: 0,
@@ -385,6 +412,40 @@ impl CPlayer {
     pub fn Reset(&mut self) {
         let slot = self.m_wSlotIndex;
         *self = Self::new(slot);
+    }
+
+    /// Computes the native 64-bit `dwStateFlag` (`CPlayer::SetStateFlag` @ `0x14003CF10`, `.c:60496-60638`).
+    pub fn compute_state_flag(&self) -> u64 {
+        use zs_protocol::move_wire::{
+            STATE_FLAG_COMBAT_MODE, STATE_FLAG_CORPSE, STATE_FLAG_DTRADE, STATE_FLAG_FLY,
+            STATE_FLAG_MINE_MODE, STATE_FLAG_PARTY, STATE_FLAG_RUN, STATE_FLAG_SIT,
+        };
+        let mut flag = 0u64;
+        if self.m_byMoveType == 1 {
+            flag |= STATE_FLAG_RUN;
+        }
+        if self.m_byModeType == 1 {
+            flag |= STATE_FLAG_COMBAT_MODE;
+        }
+        if self.m_wPartyIndex.is_some() {
+            flag |= STATE_FLAG_PARTY;
+        }
+        if !self.m_bLive || self.m_dwHP == 0 {
+            flag |= STATE_FLAG_CORPSE;
+        }
+        if self.m_DTrade.m_bTrading {
+            flag |= STATE_FLAG_DTRADE;
+        }
+        if self.m_Mining.m_bMining {
+            flag |= STATE_FLAG_MINE_MODE;
+        }
+        if self.m_byStandType != 0 {
+            flag |= STATE_FLAG_SIT;
+        }
+        if self.m_byMoveType == 2 {
+            flag |= STATE_FLAG_FLY;
+        }
+        flag
     }
 
     /// Returns faction index `0` (Bellato), `1` (Cora), or `2` (Accretia).
@@ -514,7 +575,15 @@ impl CPlayer {
         self.m_byMoveDirect = 0;
         self.m_byLastDirect = 0xFF;
         self.m_dwMoveCount = 0;
+        self.m_bBlockParty = false;
         self.m_bBlockWhisper = false;
+        self.m_bBlockTrade = false;
+        self.m_bBlockGuildBattleMsg = false;
+        self.m_bBuddyListDownload = false;
+        self.m_byLinkLock = rec.link_lock;
+        self.m_wLinkBoard = rec.link_board;
+        self.m_MacroRaw = rec.macro_raw.clone();
+        self.m_WindowInfo = [0; 14];
         self.m_bNeverDie = false;
         self.m_curSectorFlat = None;
         self.m_dwDownloadMask = 0;
@@ -526,6 +595,7 @@ impl CPlayer {
         self.m_dbInven = _STORAGE_LIST::new(STORAGE_POS_INVEN, MAX_INVEN_SLOTS);
         self.m_dbEquip = _STORAGE_LIST::new(STORAGE_POS_EQUIP, MAX_EQUIP_SLOTS);
         self.m_dbEmbellish = _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS);
+        self.m_dbForce = _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS);
         self.m_Trunk = TrunkState::default();
         self.m_wNextItemSerial = 1;
         self.m_u64LastPotionTick = 0;
@@ -563,6 +633,9 @@ impl CPlayer {
                 }
                 STORAGE_POS_EMBELLISH if usize::from(row.slot_index) < MAX_EMBELLISH_SLOTS => {
                     self.m_dbEmbellish.m_pStorageList[usize::from(row.slot_index)] = con;
+                }
+                STORAGE_POS_FORCE if usize::from(row.slot_index) < MAX_FORCE_SLOTS => {
+                    self.m_dbForce.m_pStorageList[usize::from(row.slot_index)] = con;
                 }
                 _ => {}
             }
@@ -643,6 +716,7 @@ impl CPlayer {
             (STORAGE_POS_INVEN, &self.m_dbInven),
             (STORAGE_POS_EQUIP, &self.m_dbEquip),
             (STORAGE_POS_EMBELLISH, &self.m_dbEmbellish),
+            (STORAGE_POS_FORCE, &self.m_dbForce),
         ] {
             for slot in &list.m_pStorageList {
                 if slot.m_bLoad {
@@ -721,6 +795,9 @@ impl CPlayer {
             equip_keys: self.m_EquipKey,
             equip_upt: self.m_EquipUpt,
             stat_cum: self.m_StatCum,
+            macro_raw: self.m_MacroRaw.clone(),
+            link_board: self.m_wLinkBoard,
+            link_lock: self.m_byLinkLock,
             last_conn_unix: current_unix_u32(),
             items,
             trunk,
@@ -865,6 +942,7 @@ pub struct CMainThread {
     pub data_tables: Option<Arc<GameDataTables>>,
     pub m_ItemBoxes: Vec<CItemBox>,
     pub m_Stores: Vec<CItemStore>,
+    pub m_Npcs: Vec<CMerchant>,
     pub m_EconomyRate: _economy_rate,
     pub m_UpgradeRng: UpgradeRng,
     pub m_CombatRng: CombatRng,
@@ -875,6 +953,7 @@ pub struct CMainThread {
     pub free_monster_slots: Vec<u16>,
     pub next_monster_serial: u32,
     pub m_Spawners: Vec<MonsterSpawnerEntry>,
+    pub m_woken_maps: [bool; 256],
     pub m_BossSchedule: Vec<CBossScheduleEntry>,
     pub animus: Vec<CAnimus>,
     pub active_animus_slots: Vec<u16>,
@@ -929,6 +1008,7 @@ impl CMainThread {
             data_tables: None,
             m_ItemBoxes: (0..MAX_ITEMBOX as u16).map(CItemBox::empty).collect(),
             m_Stores: Vec::new(),
+            m_Npcs: Vec::new(),
             m_EconomyRate: _economy_rate::default(),
             m_UpgradeRng: UpgradeRng::new(0x5359_4E41_5054_4958),
             m_CombatRng: CombatRng::from_os_csprng(),
@@ -939,6 +1019,7 @@ impl CMainThread {
             free_monster_slots: (0..MAX_MONSTER as u16).rev().collect(),
             next_monster_serial: MONSTER_SERIAL_BASE,
             m_Spawners: Vec::new(),
+            m_woken_maps: [false; 256],
             m_BossSchedule: Vec::new(),
             animus: (0..MAX_PLAYER as u16).map(CAnimus::empty).collect(),
             active_animus_slots: Vec::with_capacity(256),
@@ -1731,7 +1812,7 @@ mod tests {
         }
         let _ = gate_cmd_rx.drain().count();
 
-        // 5. Test UILock PIN init [13, 126] -> S2S [1, 16] -> certify [13, 128]
+        // 5. Test UILock PIN init [13, 127] -> S2S [1, 16] -> certify [13, 129]
         main.users[0].m_byUILock = 0;
         gate_ev_tx
             .send(ClientGateEvent::Packet {
@@ -1819,14 +1900,14 @@ mod tests {
         assert_eq!(main.maps[0].occupied_sector_count(), 1);
 
         let p0_burst: Vec<_> = gate_cmd_rx.drain().collect();
-        // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits [29,2]+[3,2] = 12 frames!
-        assert_eq!(p0_burst.len(), 12);
+        // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits [3,2] (no [29,2] for free/zero-date accounts) = 11 frames!
+        assert_eq!(p0_burst.len(), 11);
         if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[0] {
             let base = _base_download_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(base.wZoneIndex, 0);
             assert_eq!(base.dwHP, base.dwMaxHP);
         }
-        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[11] {
+        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[10] {
             let start = _new_pos_start_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(start.byMapInMode, 0);
         }

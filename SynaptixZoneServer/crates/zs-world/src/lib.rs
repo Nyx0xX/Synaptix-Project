@@ -7,6 +7,7 @@
 
 pub mod bsp;
 pub mod map_oper;
+pub mod wall_edits;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -155,6 +156,7 @@ pub struct CMapData {
     pub m_pPortal: Vec<PortalDummyEntry>,
     pub m_pStartDummy: Vec<_dummy_position>,
     pub m_pBindDummy: Vec<_dummy_position>,
+    pub m_pStoreDummy: Vec<_dummy_position>,
     pub m_pMonBlock: Vec<MonsterBlockEntry>,
     pub m_nMonTotalCount: usize,
     pub m_nSecNumW: usize,
@@ -184,6 +186,7 @@ impl CMapData {
             m_pPortal: Vec::new(),
             m_pStartDummy: Vec::new(),
             m_pBindDummy: Vec::new(),
+            m_pStoreDummy: Vec::new(),
             m_pMonBlock: Vec::new(),
             m_nMonTotalCount: 0,
             m_nSecNumW,
@@ -255,6 +258,17 @@ impl CMapData {
         self.m_pPortal
             .iter()
             .find(|p| p.record.m_strCode.eq_ignore_ascii_case(needle))
+    }
+
+    /// Native: `CMapData::_LoadStoreDummy` lookup (`m_pStoreDummy`, `*sd` tokens in `<map>.spt`).
+    pub fn find_store_dummy(&self, dummy_code: &str) -> Option<&_dummy_position> {
+        let needle = dummy_code.trim();
+        if needle.is_empty() {
+            return None;
+        }
+        self.m_pStoreDummy
+            .iter()
+            .find(|d| d.m_szCode.eq_ignore_ascii_case(needle))
     }
 
     pub fn insert_player_in_sector(&mut self, sector_flat: usize, player_slot: u16) {

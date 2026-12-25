@@ -41,8 +41,8 @@ enable_speed_hack_check = true
 # - "stat_uncap32": Synaptix 32-bit widened vitals/damage (`SynaptixGuard` + `SynaptixClient` Track 7)
 mode = "vanilla415"
 # Accepted client protocol versions in `[1, 1]` `_enter_world_request_zone::dwProtocolVer` (`CUserDB::Enter_Account` @ `0x1400C89F0`):
-# - 126455: Native `ZoneServer_Regular_1_0_x64 (Default).exe`
-# - 100644: Native `ZoneServer_Regular_1_0_x64 (4GAMEID).exe` / PH client & `SynaptixClient`
+# - 126455: Default protocol version sent by `SynaptixClient` (`CUserDB::Enter_Account`, `.c:124353`)
+# - 100644: Literal protocol version in native `RF_Online_415.bin` (NOT `SynaptixClient`)
 accepted_protocol_versions = [126455, 100644]
 # 32-char MD5 client version check key (`CMainThread::ms_szClientVerCheck`, `.c:197376`). Set to "X" to disable check.
 client_ver_check_key = "4ec74e3e8d40705eaf389410eb131999"
@@ -109,6 +109,8 @@ dev_mock_bypass = false
 http_bind = "127.0.0.1:28180"
 log_filter = "info,synaptix_zoned=debug,zs_auth_link=info,zs_net=info"
 json_logs = false
+# Persistent append log file mirrored alongside stdout (set empty `""` for stdout-only).
+log_file = "logs/synaptix-zoned.log"
 
 [rates]
 # Baseline server multipliers (`CMainThread::LoadServerRateINIFile` @ `0x14018ECD0` overrides).

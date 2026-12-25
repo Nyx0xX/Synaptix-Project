@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zs_protocol::{
-    WireMode, DEFAULT_CLIENT_VER_CHECK_KEY, MAX_PLAYER, PROTOCOL_VER_4GAMEID_PH,
+    WireMode, DEFAULT_CLIENT_VER_CHECK_KEY, MAX_PLAYER, PROTOCOL_VER_NATIVE_CLIENT_415,
     PROTOCOL_VER_DEFAULT_415,
 };
 
@@ -131,7 +131,7 @@ impl Default for WireSection {
     fn default() -> Self {
         Self {
             mode: WireMode::Vanilla415,
-            accepted_protocol_versions: vec![PROTOCOL_VER_DEFAULT_415, PROTOCOL_VER_4GAMEID_PH],
+            accepted_protocol_versions: vec![PROTOCOL_VER_DEFAULT_415, PROTOCOL_VER_NATIVE_CLIENT_415],
             client_ver_check_key: DEFAULT_CLIENT_VER_CHECK_KEY.to_string(),
             require_hackshield_handshake: false,
             require_uilock: false,
@@ -247,6 +247,8 @@ pub struct ObservabilitySection {
     pub http_bind: SocketAddr,
     pub log_filter: String,
     pub json_logs: bool,
+    /// Optional persistent log file path (default `"logs/synaptix-zoned.log"`; empty disables file logging).
+    pub log_file: String,
 }
 
 impl Default for ObservabilitySection {
@@ -255,6 +257,7 @@ impl Default for ObservabilitySection {
             http_bind: SocketAddr::from(([127, 0, 0, 1], 28180)),
             log_filter: "info,synaptix_zoned=debug".to_string(),
             json_logs: false,
+            log_file: "logs/synaptix-zoned.log".to_string(),
         }
     }
 }
@@ -305,5 +308,6 @@ mod tests {
         assert_eq!(cfg.network.gate_public_port, 27780);
         assert_eq!(cfg.auth_link.auth_addr.port(), 29000);
         assert_eq!(cfg.modsync.bind.port(), 10005);
+        assert_eq!(cfg.observability.log_file, "logs/synaptix-zoned.log");
     }
 }

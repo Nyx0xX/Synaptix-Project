@@ -62,8 +62,7 @@ impl SecurityAuditEvent {
         peer_ip: [u8; 4],
         detail_json: impl Into<String>,
     ) -> Self {
-        let mut et = event_type.into();
-        et.truncate(48);
+        let et: String = event_type.into().chars().take(48).collect();
         Self {
             event_type: et,
             severity: severity.clamp(AUDIT_SEVERITY_INFO, AUDIT_SEVERITY_CRITICAL),

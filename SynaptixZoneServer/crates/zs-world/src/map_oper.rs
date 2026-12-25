@@ -30,6 +30,7 @@ pub struct WorldLoadReport {
     pub unique_bsp_count: usize,
     pub total_sectors: usize,
     pub total_portals: usize,
+    pub total_store_dummies: usize,
     pub total_mon_blocks: usize,
     pub total_mon_spawn_cap: usize,
 }
@@ -158,6 +159,7 @@ impl CMapOperation {
                 let mut parsed =
                     CBsp::LoadBsp_FromBytes(&fname, &bsp_bytes, r3m_bytes.as_deref())?;
                 parsed.LoadExtBsp_FromBytes(&fname, &ebp_bytes)?;
+                crate::wall_edits::apply(&fname, &mut parsed);
                 let arc = Arc::new(parsed);
                 bsp_cache.insert(digest, Arc::clone(&arc));
                 arc
@@ -180,9 +182,11 @@ impl CMapOperation {
                 }
             }
 
-            // Load `*ds` start dummies (`CMapData::_LoadStart` @ `0x140126D00`, `.c:168639-168742`)
-            // and `*bd` bind dummies (`CMapData::_LoadBind` @ `0x140127100`, `.c:168743-168815`).
+            // Load `*ds` start dummies (`CMapData::_LoadStart` @ `0x140126D00`, `.c:168639-168742`),
+            // `*bd` bind dummies (`CMapData::_LoadBind` @ `0x140127100`, `.c:168743-168815`),
+            // and `*sd` store dummies (`CMapData::_LoadStoreDummy` @ `0x140126830`, `.c:168517-168595`).
             Self::load_map_start_and_bind_dummies(&map_spt_text, &mut map_data);
+            report.total_store_dummies += map_data.m_pStoreDummy.len();
 
             // Load portals (`CMapData::_LoadPortal` @ `0x1401263D0`, `.c:168406-168512`)
             Self::load_map_portals(vfs, &fname, &map_spt_text, &mut map_data)?;
@@ -284,6 +288,12 @@ impl CMapOperation {
             Self::convert_dummy_to_world(map, pos);
         }
         map.m_pBindDummy = bind_tbl.m_pDumPos;
+
+        let mut store_tbl = CDummyPosTable::LoadDummyPosition_FromStr(map_spt_text, "*sd");
+        for pos in &mut store_tbl.m_pDumPos {
+            Self::convert_dummy_to_world(map, pos);
+        }
+        map.m_pStoreDummy = store_tbl.m_pDumPos;
     }
 
     fn load_map_portals(

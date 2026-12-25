@@ -138,23 +138,23 @@ pub async fn pg_load_character_units(
         let bullets_vec: Vec<i64> = r.try_get("bullets")?;
         let mut bullets = [0u32; 2];
         for (dst, src) in bullets.iter_mut().zip(bullets_vec.iter()) {
-            *dst = (*src).max(0) as u32;
+            *dst = (*src).clamp(0, i64::from(u32::MAX)) as u32;
         }
         let spares_vec: Vec<i64> = r.try_get("spares")?;
         let mut spares = [0u32; MAX_UNIT_SPARE_PACKS];
         for (dst, src) in spares.iter_mut().zip(spares_vec.iter()) {
-            *dst = (*src).max(0) as u32;
+            *dst = (*src).clamp(0, i64::from(u32::MAX)) as u32;
         }
         out.push(PersistedUnitSlot {
-            slot_index: r.try_get::<i16, _>("slot_index")? as u8,
-            frame_code: r.try_get::<i16, _>("frame_code")? as u8,
-            gauge_hp: r.try_get::<i64, _>("gauge_hp")?.max(0) as u32,
+            slot_index: r.try_get::<i16, _>("slot_index")?.clamp(0, 3) as u8,
+            frame_code: r.try_get::<i16, _>("frame_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+            gauge_hp: r.try_get::<i64, _>("gauge_hp")?.clamp(0, i64::from(u32::MAX)) as u32,
             parts,
             bullets,
             spares,
             pulling_fee: r.try_get::<i32, _>("pulling_fee")?,
-            cut_time: r.try_get::<i64, _>("cut_time")?.max(0) as u32,
-            booster: r.try_get::<i32, _>("booster")?.max(0) as u16,
+            cut_time: r.try_get::<i64, _>("cut_time")?.clamp(0, i64::from(u32::MAX)) as u32,
+            booster: r.try_get::<i32, _>("booster")?.clamp(0, i32::from(u16::MAX)) as u16,
             is_destroyed: r.try_get::<bool, _>("is_destroyed")?,
         });
     }
@@ -223,13 +223,13 @@ pub async fn pg_load_character_animus(
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
         out.push(PersistedAnimusSlot {
-            slot_index: r.try_get::<i16, _>("slot_index")? as u8,
-            item_index: r.try_get::<i16, _>("item_index")? as i8,
+            slot_index: r.try_get::<i16, _>("slot_index")?.clamp(0, 3) as u8,
+            item_index: r.try_get::<i16, _>("item_index")?.clamp(i16::from(i8::MIN), i16::from(i8::MAX)) as i8,
             exp: r.try_get::<i64, _>("exp")?.max(0) as u64,
-            hp: r.try_get::<i64, _>("hp")?.max(0) as u32,
-            fp: r.try_get::<i64, _>("fp")?.max(0) as u32,
-            cs_method: r.try_get::<i16, _>("cs_method")? as u8,
-            expire_t: r.try_get::<i64, _>("expire_t")?.max(0) as u32,
+            hp: r.try_get::<i64, _>("hp")?.clamp(0, i64::from(u32::MAX)) as u32,
+            fp: r.try_get::<i64, _>("fp")?.clamp(0, i64::from(u32::MAX)) as u32,
+            cs_method: r.try_get::<i16, _>("cs_method")?.clamp(0, i16::from(u8::MAX)) as u8,
+            expire_t: r.try_get::<i64, _>("expire_t")?.clamp(0, i64::from(u32::MAX)) as u32,
         });
     }
     Ok(out)

@@ -487,7 +487,7 @@ impl _not_arranged_char_inform_zocl {
     }
 }
 
-/// Native: `struct _uilock_init_request_clzo` (`[13, 126]` C->S, `44B`) @ `.h:40925-40933`
+/// Native: `struct _uilock_init_request_clzo` (`[13, 127]` C->S, `44B`) @ `.h:40925-40933`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _uilock_init_request_clzo {
     pub uszUILockPW: String,
@@ -498,7 +498,7 @@ pub struct _uilock_init_request_clzo {
 
 impl _uilock_init_request_clzo {
     pub const TYPE0: u8 = 13;
-    pub const TYPE1: u8 = 126;
+    pub const TYPE1: u8 = 127;
     pub const PAYLOAD_LEN: usize = 44;
 
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
@@ -537,7 +537,7 @@ impl _uilock_init_result_zocl {
     }
 }
 
-/// Native: `struct _uilock_user_certify_request_clzo` (`[13, 128]` C->S, `13B`) @ `.h:41108-41113`
+/// Native: `struct _uilock_user_certify_request_clzo` (`[13, 129]` C->S, `13B`) @ `.h:41108-41113`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _uilock_user_certify_request_clzo {
     pub szUILockPW: String,
@@ -545,7 +545,7 @@ pub struct _uilock_user_certify_request_clzo {
 
 impl _uilock_user_certify_request_clzo {
     pub const TYPE0: u8 = 13;
-    pub const TYPE1: u8 = 128;
+    pub const TYPE1: u8 = 129;
     pub const PAYLOAD_LEN: usize = 13;
 
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
@@ -576,7 +576,7 @@ impl _uilock_user_certify_result_zocl {
     }
 }
 
-/// Native: `struct _uilock_update_info_request_clzo` (`[13, 130]` C->S, `57B`) @ `.h:34915-34924`
+/// Native: `struct _uilock_update_info_request_clzo` (`[13, 131]` C->S, `57B`) @ `.h:34915-34924`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _uilock_update_info_request_clzo {
     pub uszUILockPW_Old: String,
@@ -588,7 +588,7 @@ pub struct _uilock_update_info_request_clzo {
 
 impl _uilock_update_info_request_clzo {
     pub const TYPE0: u8 = 13;
-    pub const TYPE1: u8 = 130;
+    pub const TYPE1: u8 = 131;
     pub const PAYLOAD_LEN: usize = 57;
 
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
@@ -641,7 +641,7 @@ impl _uilock_inform_request_zocl {
     }
 }
 
-/// Native: `struct _uilock_find_pw_request_clzo` (`[13, 133]` C->S, `17B`) @ `.h:38710-38715`
+/// Native: `struct _uilock_find_pw_request_clzo` (`[13, 134]` C->S, `17B`) @ `.h:38710-38715`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _uilock_find_pw_request_clzo {
     pub uszHintAnswer: String,
@@ -649,7 +649,7 @@ pub struct _uilock_find_pw_request_clzo {
 
 impl _uilock_find_pw_request_clzo {
     pub const TYPE0: u8 = 13;
-    pub const TYPE1: u8 = 133;
+    pub const TYPE1: u8 = 134;
     pub const PAYLOAD_LEN: usize = 17;
 
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
@@ -1106,6 +1106,23 @@ mod tests {
         let mo_f = mo_res.encode();
         assert_eq!((mo_f.type0, mo_f.type1, mo_f.payload.len()), (1, 7, 11));
         assert_eq!(_moveout_user_result_zone::decode(&mo_f.payload).unwrap(), mo_res);
+
+        let ui_init = _uilock_init_request_clzo {
+            uszUILockPW: "1234".to_string(),
+            uszUILockPW_Confirm: "1234".to_string(),
+            byUILock_HintIndex: 1,
+            uszUILock_HintAnswer: "Novus".to_string(),
+        };
+        let ui_init_f = ui_init.encode();
+        assert_eq!((ui_init_f.type0, ui_init_f.type1, ui_init_f.payload.len()), (13, 127, 44));
+        assert_eq!(_uilock_init_request_clzo::decode(&ui_init_f.payload).unwrap(), ui_init);
+
+        let ui_cert = _uilock_user_certify_request_clzo { szUILockPW: "1234".to_string() };
+        let ui_cert_f = ui_cert.encode();
+        assert_eq!((ui_cert_f.type0, ui_cert_f.type1, ui_cert_f.payload.len()), (13, 129, 13));
+        assert_eq!(_uilock_user_certify_request_clzo::decode(&ui_cert_f.payload).unwrap(), ui_cert);
+        assert_eq!((_uilock_update_info_request_clzo::TYPE0, _uilock_update_info_request_clzo::TYPE1), (13, 131));
+        assert_eq!((_uilock_find_pw_request_clzo::TYPE0, _uilock_find_pw_request_clzo::TYPE1), (13, 134));
 
         let ui_inf = _uilock_inform_request_zocl {
             byInformType: 2,

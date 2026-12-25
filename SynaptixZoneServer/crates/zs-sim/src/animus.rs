@@ -754,6 +754,7 @@ mod tests {
     #[test]
     fn animus_recall_attack_levelup_and_return() {
         let mut sim = CMainThread::new(SimConfig::default(), Vec::new());
+        sim.m_CombatRng = crate::combat::CombatRng::new(42);
         sim.players[0].m_bLoad = true;
         sim.players[0].m_bLive = true;
         sim.players[0].m_bMapIn = true;

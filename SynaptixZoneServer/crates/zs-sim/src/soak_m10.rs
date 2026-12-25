@@ -790,4 +790,90 @@ mod tests {
         assert_eq!(p0_final, 1, "original owner must hold returned item");
         assert_eq!(p1_final, 0, "sender must not retain mailed item");
     }
+
+    #[test]
+    fn m10_empty_map_hibernation_keeps_idle_tick_sub_millisecond() {
+        let mut sim = CMainThread::new(SimConfig::default(), build_crag_mine_soak_maps());
+        for i in 0..200u16 {
+            sim.m_Spawners.push(crate::spawner::MonsterSpawnerEntry {
+                map_index: i % 4,
+                monster_code: "00001".to_string(),
+                monster_rec_index: 1,
+                spawn_pos: [10.0, 0.0, 10.0],
+                spawn_dummies: Vec::new(),
+                spawn_cursor: 0,
+                max_live: 10,
+                current_live: 0,
+                regen_ticks: 20,
+                next_respawn_tick: 0,
+                is_pit_boss: false,
+            });
+        }
+
+        let (_auth_tx_in, auth_rx) = flume::unbounded();
+        let (auth_tx, _auth_rx_out) = flume::unbounded();
+        let (_gate_tx_in, gate_rx) = flume::unbounded();
+        let (gate_tx, _gate_rx_out) = flume::unbounded();
+        let (_dqs_done_tx, dqs_done_rx) = flume::unbounded();
+        let (dqs_req_tx, _dqs_req_rx) = flume::unbounded();
+
+        // With 0 players online, spawners hibernate and spawn 0 monsters across all empty maps
+        for _ in 0..20 {
+            sim.OnRun(
+                &auth_rx,
+                &auth_tx,
+                &gate_rx,
+                &gate_tx,
+                &dqs_done_rx,
+                &dqs_req_tx,
+            );
+        }
+        assert_eq!(
+            sim.active_monster_count(),
+            0,
+            "empty-map spawners must stay hibernated when 0 players are online"
+        );
+
+        // Once 1 player enters map 0, map 0 wakes up immediately while maps 1..=3 remain hibernated
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_wMapIndex = 0;
+        sim.players[0].m_fCurPos = [10.0, 0.0, 10.0];
+        if let Some((_sx, _sy, flat)) = sim.maps[0].GetSectorIndex(10.0, 10.0) {
+            sim.maps[0].insert_player_in_sector(flat, 0);
+            sim.players[0].m_curSectorFlat = Some(flat);
+        }
+
+        sim.OnRun(
+            &auth_rx,
+            &auth_tx,
+            &gate_rx,
+            &gate_tx,
+            &dqs_done_rx,
+            &dqs_req_tx,
+        );
+        assert_eq!(
+            sim.active_monster_count(),
+            256,
+            "first wake-up tick bursts up to MAX_SPAWNS_PER_TICK (256) strictly on occupied map 0"
+        );
+        sim.OnRun(
+            &auth_rx,
+            &auth_tx,
+            &gate_rx,
+            &gate_tx,
+            &dqs_done_rx,
+            &dqs_req_tx,
+        );
+        assert_eq!(
+            sim.active_monster_count(),
+            500,
+            "all 50 spawners (max_live=10) on occupied map 0 wake up while maps 1..=3 remain hibernated"
+        );
+        assert!(sim
+            .active_monster_slots
+            .iter()
+            .all(|&s| sim.monsters[usize::from(s)].m_wMapIndex == 0));
+    }
 }

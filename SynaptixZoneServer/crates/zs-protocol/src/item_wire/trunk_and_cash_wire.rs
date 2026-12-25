@@ -174,3 +174,80 @@ impl _exchange_gold_for_dalant_request_clzo {
         })
     }
 }
+
+/// Native: `struct _limit_item_num_request_clzo` (`[12, 17]` C->S, `4B`) @ `.h:104481-104484`.
+/// Dispatched in `ClientLineAnalysis` (`case 11` => `type0 = 12`, `--v46` `case 16` => `type1 = 17`)
+/// to `CNetworkEX::LimitItemNumRequest` (`0x140167AC0`, `.c:198293-198313`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _limit_item_num_request_clzo {
+    pub dwStoreIndex: u32,
+}
+
+impl _limit_item_num_request_clzo {
+    pub const TYPE0: u8 = 12;
+    pub const TYPE1: u8 = 17;
+    pub const SIZE: usize = 4;
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, self.dwStoreIndex.to_le_bytes().to_vec())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            dwStoreIndex: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+        })
+    }
+}
+
+/// Native: `struct _limit_item_num_info_zocl::_limit_item_info` (`6B`) @ `.h:37414-37418`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _limit_item_num_info_zocl_item {
+    pub dwLimitItemIndex: u32,
+    pub wLimitNum: u16,
+}
+
+/// Native: `struct _limit_item_num_info_zocl` (`[12, 18]` S->C, `5 + 6 * byLimitItemNum` B) @ `.h:37421-37426`.
+/// Sent by `CPlayer::SendMsg_StoreLimitItemAmountInfo` (`0x14009AD20`, `.c:102744-102775`);
+/// `::size()` (`0x1400A92D0`, `.c:111755-111760`) = `101 - 6 * (16 - byLimitItemNum)`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _limit_item_num_info_zocl {
+    pub dwStoreIndex: u32,
+    pub LimitItemInfo: Vec<_limit_item_num_info_zocl_item>,
+}
+
+impl _limit_item_num_info_zocl {
+    pub const TYPE0: u8 = 12;
+    pub const TYPE1: u8 = 18;
+    pub const MAX_ITEMS: usize = 16;
+
+    pub fn encode(&self) -> RfFrame {
+        let n = self.LimitItemInfo.len().min(Self::MAX_ITEMS);
+        let mut b = BytesMut::with_capacity(5 + n * 6);
+        b.put_u32_le(self.dwStoreIndex);
+        b.put_u8(n as u8);
+        for it in self.LimitItemInfo.iter().take(n) {
+            b.put_u32_le(it.dwLimitItemIndex);
+            b.put_u16_le(it.wLimitNum);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 5)?;
+        let n = usize::from(p[4]).min(Self::MAX_ITEMS);
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 5 + n * 6)?;
+        let mut LimitItemInfo = Vec::with_capacity(n);
+        for i in 0..n {
+            let o = 5 + i * 6;
+            LimitItemInfo.push(_limit_item_num_info_zocl_item {
+                dwLimitItemIndex: u32::from_le_bytes([p[o], p[o + 1], p[o + 2], p[o + 3]]),
+                wLimitNum: u16::from_le_bytes([p[o + 4], p[o + 5]]),
+            });
+        }
+        Ok(Self {
+            dwStoreIndex: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            LimitItemInfo,
+        })
+    }
+}

@@ -1,4 +1,4 @@
-//! Milestone 2 (`M2`) Lobby Character CRUD (`[1, 6..21]`), Fireguard/UILock (`[13, 126..135]`),
+//! Milestone 2 (`M2`) Lobby Character CRUD (`[1, 6..21]`), Fireguard/UILock (`[13, 127..135]`),
 //! 10-Packet Field Download Burst (`[3, x]`), and Initial World Spawn + AOI Visibility
 //! (`pc_NewPosStart` @ `0x14008A920`, `[3, 36]`, `[4, 9]`, `[3, 30..33]`, `[3, 22]`, `[3, 41..42]`).
 //!
@@ -11,6 +11,9 @@ use zs_auth_link::{
     _select_avator_report_wrac,
 };
 use zs_db::{current_unix_u32, DqsCompletion, DqsRequest};
+use zs_protocol::chat_wire::{
+    _guild_battle_block_report_clzo, _party_req_block_report_clzo, _trade_block_report_clzo,
+};
 use zs_protocol::chipwar_wire::{
     _cutting_complete_request_clzo, _enable_nuclear_control_request_clzo,
     _mine_start_request_clzo, _ore_cutting_request_clzo, _ore_into_bag_request_clzo,
@@ -29,7 +32,8 @@ use zs_protocol::economy_social_wire::{
     _unmannedtrader_search_list_request_clzo,
 };
 use zs_protocol::quest_wire::{
-    _npc_quest_request_clzo, _quest_give_up_request_clzo, _quest_select_reward_repart_clzo,
+    _npc_dialog_request_clzo, _npc_quest_list_request_clzo, _npc_quest_request_clzo,
+    _quest_give_up_request_clzo, _quest_select_reward_repart_clzo,
 };
 use zs_protocol::social_wire::{
     _alter_party_loot_share_request_clzo, _guild_battle_goal_request_clzo,
@@ -56,23 +60,27 @@ use zs_protocol::gate_wire::{
     _uilock_user_certify_result_zocl,
 };
 use zs_protocol::init_wire::{
-    float_to_short3, _STAT_DB_BASE, _animus_download_result_zocl, _cum_download_result_zocl,
-    _exit_world_result_zocl, _force_download_result_zocl, _inven_download_result_zocl,
-    _linkboard_download_result_zocl, _map_env_code_inform_zocl, _other_new_view_zocl,
+    float_to_short3, _STAT_DB_BASE, _alter_link_slot_request_clzo, _animus_download_result_zocl,
+    _buddy_download_result_zocl, _cum_download_result_zocl, _exit_world_result_zocl,
+    _force_download_result_zocl, _force_download_result_zocl_list, _guild_honor_list_requst_clzo,
+    _guild_honor_list_result_zocl, _inven_download_result_zocl, _linkboard_download_result_zocl,
+    _map_env_code_inform_zocl, _notify_raceboss_cry_msg_request_zocl, _other_new_view_zocl,
     _other_shape_all_zocl, _other_shape_all_zocl_model, _other_shape_failure_zocl,
     _other_shape_part_zocl, _other_shape_request_clzo, _personal_automine_download_zocl,
     _player_destroy_zocl, _player_fixpositon_zocl, _player_macro_result_zocl,
-    _quest_download_result_zocl, _quest_history_download_result_zocl,
-    _unit_download_result_zocl,
+    _player_macro_update_request_clzo, _quest_download_result_zocl,
+    _quest_history_download_result_zocl, _set_target_object_request_clzo,
+    _set_target_object_result_zocl, _unit_download_result_zocl,
 };
 use zs_protocol::item_wire::{
     _add_bag_request_clzo, _alter_item_slot_request_clzo, _buy_store_request_clzo,
     _downgrade_item_request_clzo, _embellish_request_clzo, _equip_part_request_clzo,
     _exchange_dalant_for_gold_request_clzo, _exchange_gold_for_dalant_request_clzo,
-    _itembox_take_request_clzo, _off_part_request_clzo, _request_csi_buy_clzo,
-    _res_division_request_clzo, _res_separation_request_clzo, _sell_store_request_clzo,
-    _throw_storage_request_clzo, _trunk_download_request_clzo, _trunk_est_request_clzo,
-    _trunk_io_merge_request_clzo, _trunk_io_money_request_clzo, _trunk_io_move_request_clzo,
+    _itembox_take_request_clzo, _limit_item_num_request_clzo, _off_part_request_clzo,
+    _request_csi_buy_clzo, _request_csi_goods_list_clzo, _res_division_request_clzo,
+    _res_separation_request_clzo, _sell_store_request_clzo, _throw_storage_request_clzo,
+    _trunk_download_request_clzo, _trunk_est_request_clzo, _trunk_io_merge_request_clzo,
+    _trunk_io_money_request_clzo, _trunk_io_move_request_clzo,
     _trunk_io_swap_request_clzo, _upgrade_item_request_clzo, _use_potion_request_clzo,
 };
 use zs_protocol::summon_wire::{
@@ -561,15 +569,23 @@ impl CMainThread {
             (1, 12) => self.handle_del_char_request(slot, &frame.payload, gate_out, dqs_out),
             (1, 14) => self.handle_sel_char_request(slot, &frame.payload, gate_out, dqs_out),
             (2, sub) => self.dispatch_chat_packet(slot, sub, &frame.payload, gate_out),
-            (13, 30) => self.handle_whisper_block_report(slot, &frame.payload),
-            (13, 126) => self.handle_uilock_init_request(slot, &frame.payload, gate_out, auth_out),
-            (13, 128) => {
+            (13, 17) => self.handle_alter_link_board_slot_request(slot, &frame.payload, gate_out),
+            (13, 25) => self.handle_alter_window_info_request(slot, &frame.payload),
+            (13, 28) => self.handle_release_target_object_request(slot, &frame.payload),
+            (13, 30) => self.handle_party_req_block_report(slot, &frame.payload),
+            (13, 31) => self.handle_whisper_block_report(slot, &frame.payload),
+            (13, 32) => self.handle_trade_block_report(slot, &frame.payload),
+            (13, 35) => self.handle_guild_battle_block_report(slot, &frame.payload),
+            (13, 36) => self.handle_player_macro_update(slot, &frame.payload),
+            (13, 104) => self.handle_notify_raceboss_cry_msg(slot, gate_out),
+            (13, 127) => self.handle_uilock_init_request(slot, &frame.payload, gate_out, auth_out),
+            (13, 129) => {
                 self.handle_uilock_certify_request(slot, &frame.payload, gate_out, auth_out)
             }
-            (13, 130) => {
+            (13, 131) => {
                 self.handle_uilock_update_request(slot, &frame.payload, gate_out, auth_out)
             }
-            (13, 133) => self.handle_uilock_find_pw_request(slot, &frame.payload, gate_out),
+            (13, 134) => self.handle_uilock_find_pw_request(slot, &frame.payload, gate_out),
             (3, 1) => self.pc_NewPosStart(slot, &frame.payload, gate_out),
             (3, 3) => self.SendMsg_BaseDownloadResult(slot, gate_out),
             (3, 5) => self.SendMsg_InvenDownloadResult(slot, gate_out),
@@ -593,6 +609,14 @@ impl CMainThread {
             (4, 26) => self.GotoBasePortalRequest(slot, &frame.payload, gate_out),
             (4, 28) => self.GotoAvatorRequest(slot, &frame.payload, gate_out),
             (4, 31) => self.MoveTypeChangeRequeset(slot, &frame.payload, gate_out),
+            (4, 32) => {
+                // Native `CNetworkEX::MoveInfoRequeset` (`.c:196112`) is an explicit no-op (`return 1;`).
+                tracing::trace!(
+                    slot,
+                    payload_len = frame.payload.len(),
+                    "MoveInfoRequeset [4, 32] (native no-op)"
+                );
+            }
             (5, 1) => {
                 if let Ok(req) = _attack_gen_request_clzo::decode(&frame.payload) {
                     self.pc_PlayAttack_Gen(slot, &req, gate_out);
@@ -618,17 +642,17 @@ impl CMainThread {
                     self.pc_PlayAttack_Siege(slot, &req, gate_out);
                 }
             }
-            (6, 1) => {
+            (17, 1) => {
                 if let Ok(req) = _force_request_clzo::decode(&frame.payload) {
                     self.pc_ForceRequest(slot, &req, current_unix_u32(), gate_out);
                 }
             }
-            (6, 4) => {
+            (17, 4) => {
                 if let Ok(req) = _class_skill_request_clzo::decode(4, &frame.payload) {
                     self.pc_SkillRequest(slot, 0, &req, current_unix_u32(), gate_out);
                 }
             }
-            (6, 7) => {
+            (17, 7) => {
                 if let Ok(req) = _class_skill_request_clzo::decode(7, &frame.payload) {
                     self.pc_SkillRequest(slot, 2, &req, current_unix_u32(), gate_out);
                 }
@@ -721,8 +745,8 @@ impl CMainThread {
                     self.pc_UnitBulletReplaceRequest(slot, &req, gate_out);
                 }
             }
-            (13, 117) => self.pc_RequestTaxRate(slot, gate_out),
-            (13, 119) => {
+            (13, 118) => self.pc_RequestTaxRate(slot, gate_out),
+            (13, 120) => {
                 if let Ok(req) = _pt_request_change_tax_rate_clzo::decode(&frame.payload) {
                     self.pc_RequestChangeTaxRate(slot, &req, gate_out);
                 }
@@ -839,9 +863,19 @@ impl CMainThread {
                     self.pc_QuestSelectRewardReport(slot, &req, gate_out);
                 }
             }
+            (24, 10) => {
+                if let Ok(req) = _npc_dialog_request_clzo::decode(&frame.payload) {
+                    self.pc_RequestDialogWithNPC(slot, &req, gate_out);
+                }
+            }
             (24, 17) => {
                 if let Ok(req) = _npc_quest_request_clzo::decode(&frame.payload) {
                     self.pc_NPCQuestRequest(slot, &req, gate_out);
+                }
+            }
+            (24, 20) => {
+                if let Ok(req) = _npc_quest_list_request_clzo::decode(&frame.payload) {
+                    self.pc_RequestQuestListFromNPC(slot, &req, gate_out);
                 }
             }
             (24, 49) => {
@@ -1008,6 +1042,11 @@ impl CMainThread {
                     self.pc_ExchangeGoldForDalant(slot, req.dwGold, gate_out);
                 }
             }
+            (12, 17) => {
+                if let Ok(req) = _limit_item_num_request_clzo::decode(&frame.payload) {
+                    self.pc_LimitItemNumRequest(slot, req.dwStoreIndex, gate_out);
+                }
+            }
             (13, 6) => {
                 if let Ok(req) = _res_separation_request_clzo::decode(&frame.payload) {
                     self.pc_ResSeparation(slot, req, gate_out);
@@ -1021,6 +1060,12 @@ impl CMainThread {
             (13, 16) => {
                 if let Ok(req) = _alter_item_slot_request_clzo::decode(&frame.payload) {
                     self.pc_AlterItemSlotRequest(slot, &req);
+                }
+            }
+            (13, 21) => self.ModeChangeRequest(slot, &frame.payload, gate_out),
+            (13, 26) => {
+                if let Ok(req) = _set_target_object_request_clzo::decode(&frame.payload) {
+                    self.pc_SetTargetObjectRequest(slot, &req, gate_out);
                 }
             }
             (34, 1) => {
@@ -1055,6 +1100,11 @@ impl CMainThread {
                 }
             }
             (34, 24) => self.pc_TrunkCreateCostIsFreeRequest(slot, gate_out),
+            (57, 1) => {
+                if _request_csi_goods_list_clzo::decode(&frame.payload).is_ok() {
+                    self.pc_CashShopGoodsListRequest(slot, gate_out);
+                }
+            }
             (57, 3) => {
                 if let Ok(req) = _request_csi_buy_clzo::decode(&frame.payload) {
                     let account_serial = self.users[idx].m_dwAccountSerial;
@@ -1071,7 +1121,26 @@ impl CMainThread {
                     }
                 }
             }
-            _ => {}
+            (27, 111) => self.handle_guild_honor_list_request(slot, &frame.payload, gate_out),
+            (31, 3) => self.handle_buddy_download_request(slot, gate_out),
+            (85, 17..=20) => {
+                tracing::trace!(
+                    slot,
+                    type0 = frame.type0,
+                    type1 = frame.type1,
+                    payload_len = frame.payload.len(),
+                    "SynaptixGuard custom extension packet (silent no-op)"
+                );
+            }
+            _ => {
+                tracing::info!(
+                    slot,
+                    type0 = frame.type0,
+                    type1 = frame.type1,
+                    payload_len = frame.payload.len(),
+                    "Unhandled client packet in ClientLineAnalysis"
+                );
+            }
         }
     }
 
@@ -1635,9 +1704,105 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 3;
+        let items: Vec<_force_download_result_zocl_list> = p
+            .m_dbForce
+            .m_pStorageList
+            .iter()
+            .filter(|con| con.m_bLoad)
+            .take(88)
+            .map(|con| _force_download_result_zocl_list {
+                wItemIndex: con.m_wItemIndex,
+                dwCum: con.m_dwDur as u32,
+                byCsMethod: con.m_byCsMethod,
+                dwT: con.m_dwT,
+            })
+            .collect();
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _force_download_result_zocl::default().encode(),
+            frame: _force_download_result_zocl {
+                byRetCode: 0,
+                ItemSlotInfo: items,
+            }
+            .encode(),
+        });
+    }
+
+    /// Native: `CPlayer::pc_SetTargetObjectRequest` @ `0x1400B7E70` (`.c:117860-117910`)
+    /// -> `CPlayer::SendMsg_SetTargetObjectResult` @ `0x1400A4DF0` (`.c:108102-108133`, `[13, 26]` -> `[13, 27]`).
+    pub fn pc_SetTargetObjectRequest(
+        &self,
+        slot: u16,
+        req: &_set_target_object_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let Some(me) = self.players.get(idx) else {
+            return;
+        };
+        if !me.m_bLoad {
+            return;
+        }
+        let my_map = me.m_wMapIndex;
+        let (ret_code, hp_rate, grade) = match req.byID {
+            0 => {
+                if let Some(target) = self.players.get(usize::from(req.wIndex)).filter(|p| {
+                    p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == req.dwSerial && p.m_wMapIndex == my_map
+                }) {
+                    let pct = if target.m_dwMaxHP > 0 {
+                        ((u64::from(target.m_dwHP) * 100) / u64::from(target.m_dwMaxHP)).min(100) as u16
+                    } else {
+                        100
+                    };
+                    (0u8, pct, target.m_byLevel)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            1 => {
+                if let Some(mon) = self.monsters.get(usize::from(req.wIndex)).filter(|m| {
+                    m.m_bLive && m.m_dwObjSerial == req.dwSerial && m.m_wMapIndex == my_map
+                }) {
+                    let pct = if mon.m_dwMaxHP > 0 {
+                        ((u64::from(mon.m_dwHP) * 100) / u64::from(mon.m_dwMaxHP)).min(100) as u16
+                    } else {
+                        100
+                    };
+                    (0u8, pct, mon.m_byLevel)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            2 => {
+                let found = self
+                    .m_Npcs
+                    .get(usize::from(req.wIndex))
+                    .filter(|n| n.m_bLive && n.m_dwSerial == req.dwSerial && n.m_wMapIndex == my_map)
+                    .or_else(|| {
+                        self.m_Npcs
+                            .iter()
+                            .find(|n| n.m_bLive && n.m_dwSerial == req.dwSerial && n.m_wMapIndex == my_map)
+                    });
+                if found.is_some() {
+                    (0u8, 100u16, 0u8)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            _ => (1u8, 0u16, 0u8),
+        };
+
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _set_target_object_result_zocl {
+                byRetCode: ret_code,
+                byKind: req.byKind,
+                byID: req.byID,
+                dwSerial: req.dwSerial,
+                wHPRate: hp_rate,
+                byGrade: grade,
+                bForce: false,
+            }
+            .encode(),
         });
     }
 
@@ -1721,9 +1886,14 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 7;
+        let linkboard = _linkboard_download_result_zocl {
+            wLinkBoard: p.m_wLinkBoard,
+            byLinkLock: p.m_byLinkLock,
+            ..Default::default()
+        };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _linkboard_download_result_zocl::default().encode(),
+            frame: linkboard.encode(),
         });
     }
 
@@ -1734,18 +1904,198 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 8;
+        let frame = match &p.m_MacroRaw {
+            Some(raw) if raw.len() == _player_macro_result_zocl::PAYLOAD_LEN => RfFrame::new(
+                _player_macro_result_zocl::TYPE0,
+                _player_macro_result_zocl::TYPE1,
+                raw.clone(),
+            ),
+            _ => _player_macro_result_zocl::default().encode(),
+        };
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+    }
+
+    /// Native: `CNetworkEX::AlterLinkBoardSlotRequest` @ `0x14016B530` (`[13, 17]`) ->
+    /// `CPlayer::pc_AlterLinkBoardSlotRequest` @ `0x1400B98A0`.
+    pub fn handle_alter_link_board_slot_request(
+        &mut self,
+        slot: u16,
+        payload: &[u8],
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let Ok(req) = _alter_link_slot_request_clzo::decode(payload) else {
+            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            return;
+        };
+        for entry in &req.list {
+            if entry.bySlotIndex >= 50 || (entry.byLinkCode != 0xFF && entry.byLinkCode >= 7) {
+                gate_out.push(ClientGateCommand::CloseSlot { slot });
+                return;
+            }
+        }
+        let p = &mut self.players[idx];
+        for entry in &req.list {
+            let slot_idx = usize::from(entry.bySlotIndex);
+            p.m_wLinkBoard[slot_idx] = if entry.byLinkCode == 0xFF {
+                u16::MAX
+            } else {
+                entry.wIndex
+            };
+        }
+        p.m_byLinkLock = req.byLinkLock;
+    }
+
+    /// Native: `CNetworkEX::PartyReqBlockReport` (`[13, 30]`) -> `CPlayer::pc_PartyReqBlock` @ `0x1400BB0E0`.
+    pub fn handle_party_req_block_report(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = _party_req_block_report_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                self.players[idx].m_bBlockParty = req.bBlock;
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::TradeBlockReport` (`[13, 32]`) -> `CPlayer::pc_TradeBlock` @ `0x1400BB160`.
+    pub fn handle_trade_block_report(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = _trade_block_report_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                self.players[idx].m_bBlockTrade = req.bBlock;
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::GuildBattleBlockReport` (`[13, 35]`) -> `CPlayer::pc_GuildBattleBlock` @ `0x1400BB1A0`.
+    pub fn handle_guild_battle_block_report(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = _guild_battle_block_report_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                self.players[idx].m_bBlockGuildBattleMsg = req.bBlock;
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::PlayerMacroUpdate` (`[13, 36]`, `954B`) -> `CPlayer::pc_MacroUpdate` @ `0x1400BBB30`.
+    pub fn handle_player_macro_update(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = _player_macro_update_request_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                self.players[idx].m_MacroRaw = Some(req.raw);
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::AlterWindowInfoRequest` (`[13, 25]`, `56B`, `.c:200593`).
+    pub fn handle_alter_window_info_request(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = zs_protocol::chat_wire::_alter_window_info_request_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                self.players[idx].m_WindowInfo = req.to_words();
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::ReleaseTargetObjectRequest` (`[13, 28]`, `1B`, `.c:200648`).
+    pub fn handle_release_target_object_request(&mut self, slot: u16, payload: &[u8]) {
+        if let Ok(req) = zs_protocol::chat_wire::_release_target_object_request_clzo::decode(payload) {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
+                tracing::trace!(slot, dum = req.sDum, "ReleaseTargetObjectRequest [13, 28]");
+            }
+        }
+    }
+
+    /// Native: `CNetworkEX::NotifyRaceBossCryMsg` (`[13, 104]`) -> `CPlayer::pc_NotifyRaceBossCryMsg` @
+    /// `0x1400BBC40` -> `CPlayer::SendMsg_RaceBossCryMsg` @ `0x1400AA9F0` (`[13, 105]`, `650B`).
+    pub fn handle_notify_raceboss_cry_msg(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _player_macro_result_zocl::default().encode(),
+            frame: _notify_raceboss_cry_msg_request_zocl::default().encode(),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildHonorListRequest` (`[27, 111]`) -> `CPlayer::pc_GuildHonorListRequest` @
+    /// `0x140077410` -> `CHonorGuild::SendCurrHonorGuildList` @ `0x1401DCAC0` (`[27, 112]`).
+    pub fn handle_guild_honor_list_request(
+        &mut self,
+        slot: u16,
+        payload: &[u8],
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        if let Ok(req) = _guild_honor_list_requst_clzo::decode(payload) {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _guild_honor_list_result_zocl::encode_empty(req.byUI),
+            });
+        }
+    }
+
+    /// Native: `CNetworkEX::BuddyDownloadRequest` (`[31, 3]`) -> `CPlayer::pc_BuddyDownloadRequest` @
+    /// `0x14005FCF0` (`[31, 4]`, `3B` when empty).
+    pub fn handle_buddy_download_request(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER
+            || !self.players[idx].m_bLoad
+            || self.players[idx].m_bBuddyListDownload
+        {
+            return;
+        }
+        self.players[idx].m_bBuddyListDownload = true;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _buddy_download_result_zocl::default().encode(),
         });
     }
 
     /// Native: `CNetworkEX::NewPosStartRequest` (`0x140160050`) -> `CPlayer::pc_NewPosStart` (`0x14008A920`)
     /// & `CPlayer::Create` (`0x140020F80`).
-    ///
+    /// Returns `true` when `[29, 2]` `_billing_inform_zocl` carries a valid non-zero expiration
+    /// date (`_SYSTEMTIME` with `wYear > 0 && wMonth > 0 && wDay > 0`). Never emits `[29, 2]`
+    /// for free/unlimited accounts (`iType <= 1`) or zeroed `0-0-0` dates (even when `iType == 2 | 5`
+    /// with `remain_min > 0`), preventing the native 4.15 client notice
+    /// `(null) : Allowed to use until 0(year) 0(month) 0(day)`.
+    pub(crate) fn should_emit_billing_inform(
+        i_type: i16,
+        remain_min: i32,
+        end_date: &zs_protocol::_SYSTEMTIME,
+    ) -> bool {
+        if i_type <= 1 {
+            return false;
+        }
+        let has_valid_end_date = end_date.wYear > 0 && end_date.wMonth > 0 && end_date.wDay > 0;
+        if !has_valid_end_date {
+            return false;
+        }
+        if i_type == 2 || i_type == 5 {
+            return remain_min > 0;
+        }
+        true
+    }
+
     /// Finalizes the 10-packet download burst, registers the player in `CMapData` sparse `sector_players`,
-    /// emits `[29, 2]` `_billing_inform_zocl` + `[3, 2]` `_new_pos_start_result_zocl`, broadcasts `[3, 36]`
-    /// `_other_new_view_zocl` to AOI peers, and sends `[4, 9]` `_player_fixpositon_zocl` of existing AOI peers!
+    /// emits `[29, 2]` `_billing_inform_zocl` (only for timed/expiring accounts with valid `stEndDate`)
+    /// and `[3, 2]` `_new_pos_start_result_zocl`, broadcasts `[3, 36]` `_other_new_view_zocl` to AOI
+    /// peers, and sends `[4, 9]` `_player_fixpositon_zocl` of existing AOI peers!
     pub fn pc_NewPosStart(
         &mut self,
         slot: u16,
@@ -1787,18 +2137,37 @@ impl CMainThread {
         self.players[idx].m_bMapIn = true;
         self.players[idx].m_bMove = false;
         self.players[idx].m_dwMoveCount = 0;
+        self.players[idx].m_dwLastState = self.players[idx].compute_state_flag();
 
         let user = &self.users[idx];
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _billing_inform_zocl {
-                iType: user.m_iBillingType,
-                byPaymentType: user.m_byPaymentType,
-                lRemainMin: user.m_lRemainTime,
-                stEndDate: user.m_stEndDate,
-            }
-            .encode(),
-        });
+        let emit_billing = Self::should_emit_billing_inform(
+            user.m_iBillingType,
+            user.m_lRemainTime,
+            &user.m_stEndDate,
+        );
+        tracing::info!(
+            account_serial = user.m_dwAccountSerial,
+            i_type = user.m_iBillingType,
+            by_payment_type = user.m_byPaymentType,
+            remain_min = user.m_lRemainTime,
+            end_year = user.m_stEndDate.wYear,
+            end_month = user.m_stEndDate.wMonth,
+            end_day = user.m_stEndDate.wDay,
+            emit_billing,
+            "pc_NewPosStart [29, 2] billing inform evaluation"
+        );
+        if emit_billing {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _billing_inform_zocl {
+                    iType: user.m_iBillingType,
+                    byPaymentType: user.m_byPaymentType,
+                    lRemainMin: user.m_lRemainTime,
+                    stEndDate: user.m_stEndDate,
+                }
+                .encode(),
+            });
+        }
 
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
@@ -1816,7 +2185,7 @@ impl CMainThread {
             zPos: float_to_short3(me.m_fCurPos),
             byRaceCode: me.m_byRaceCode,
             byViewType: req.byMapInMode,
-            dwStateFlag: 0,
+            dwStateFlag: me.m_dwLastState,
             dwStateFlagEx: 0,
             wLastEffectCode: 0xFFFF,
             byColor: 0xFF,
@@ -1854,7 +2223,7 @@ impl CMainThread {
                     byRaceCode: peer.m_byRaceCode,
                     zCur: float_to_short3(peer.m_fCurPos),
                     wLastEffectCode: 0xFFFF,
-                    dwStateFlag: 0,
+                    dwStateFlag: peer.compute_state_flag(),
                     dwStateFlagEx: 0,
                     byColor: 0xFF,
                 }
@@ -1862,8 +2231,9 @@ impl CMainThread {
             });
         }
 
-        // Send AOI monsters (`[4, 11]` / `[4, 22]`), M7 summons/units/towers/traps, and M8 Chip War / Atmosphere
+        // Send AOI monsters (`[4, 11]` / `[4, 22]`), NPCs (`[4, 12]`), M7 summons/units/towers/traps, and M8 Chip War / Atmosphere
         self.send_aoi_monsters_to_player(slot, gate_out);
+        self.send_aoi_npcs_to_player(slot, gate_out);
         self.send_aoi_animus_to_player(slot, gate_out);
         self.send_aoi_parking_units_to_player(slot, gate_out);
         self.send_aoi_towers_and_traps_to_player(slot, gate_out);
@@ -1959,5 +2329,307 @@ impl CMainThread {
             slot,
             frame: _exit_world_result_zocl { byRetCode: 0 }.encode(),
         });
+    }
+}
+
+#[cfg(test)]
+mod billing_inform_tests {
+    use super::*;
+    use crate::SimConfig;
+    use zs_protocol::_SYSTEMTIME;
+
+    fn make_systemtime(year: u16, month: u16, day: u16) -> _SYSTEMTIME {
+        _SYSTEMTIME {
+            wYear: year,
+            wMonth: month,
+            wDay: day,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn billing_inform_suppressed_for_free_or_zero_date_and_emitted_for_timed_accounts() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_dwAvatorSerial = 101;
+
+        // 1. Free / unlimited account (iType = 1, zeroed stEndDate) must NOT emit [29, 2]
+        sim.users[0].m_iBillingType = 1;
+        sim.users[0].m_byPaymentType = 0;
+        sim.users[0].m_lRemainTime = 0;
+        sim.users[0].m_stEndDate = _SYSTEMTIME::default();
+
+        let mut out = Vec::new();
+        sim.pc_NewPosStart(0, &[0u8], &mut out);
+        assert!(
+            !out.iter().any(|cmd| matches!(
+                cmd,
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 29 && frame.type1 == 2
+            )),
+            "free/unlimited account must not emit [29, 2] with zeroed date"
+        );
+        assert!(out.iter().any(|cmd| matches!(
+            cmd,
+            ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 3 && frame.type1 == 2
+        )));
+
+        // 2. Non-minute billing type with zeroed stEndDate must NOT emit [29, 2]
+        sim.users[0].m_iBillingType = 3;
+        sim.users[0].m_lRemainTime = 0;
+        sim.users[0].m_stEndDate = _SYSTEMTIME::default();
+        out.clear();
+        sim.pc_NewPosStart(0, &[0u8], &mut out);
+        assert!(!out.iter().any(|cmd| matches!(
+            cmd,
+            ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 29 && frame.type1 == 2
+        )));
+
+        // 3. Expiring date-based account (iType = 3, 2027-06-15) MUST emit [29, 2]
+        let end_date = make_systemtime(2027, 6, 15);
+        sim.users[0].m_iBillingType = 3;
+        sim.users[0].m_byPaymentType = 1;
+        sim.users[0].m_lRemainTime = 0;
+        sim.users[0].m_stEndDate = end_date;
+        out.clear();
+        sim.pc_NewPosStart(0, &[0u8], &mut out);
+        let billing_frame = out.iter().find_map(|cmd| match cmd {
+            ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 29 && frame.type1 == 2 => {
+                Some(frame)
+            }
+            _ => None,
+        });
+        assert!(billing_frame.is_some(), "expiring date account must emit [29, 2]");
+        if let Some(frame) = billing_frame {
+            assert_eq!(frame.payload.len(), 23);
+            assert_eq!(&frame.payload[7..23], &end_date.to_bytes());
+        }
+
+        // 4. Minute-based timed account with zeroed 0-0-0 stEndDate MUST be suppressed
+        sim.users[0].m_iBillingType = 2;
+        sim.users[0].m_byPaymentType = 2;
+        sim.users[0].m_lRemainTime = 120;
+        sim.users[0].m_stEndDate = _SYSTEMTIME::default();
+        out.clear();
+        sim.pc_NewPosStart(0, &[0u8], &mut out);
+        assert!(
+            !out.iter().any(|cmd| matches!(
+                cmd,
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 29 && frame.type1 == 2
+            )),
+            "minute-based timed account with 0-0-0 stEndDate must NOT emit [29, 2]"
+        );
+
+        // 5. Minute-based timed account with valid non-zero stEndDate MUST emit [29, 2]
+        sim.users[0].m_stEndDate = end_date;
+        out.clear();
+        sim.pc_NewPosStart(0, &[0u8], &mut out);
+        assert!(
+            out.iter().any(|cmd| matches!(
+                cmd,
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 29 && frame.type1 == 2
+            )),
+            "minute-based timed account with valid stEndDate must emit [29, 2]"
+        );
+    }
+
+    #[test]
+    fn force_skill_and_class_skill_dispatch_on_native_type0_17() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_dwAvatorSerial = 101;
+        sim.players[0].m_dwFP = 500;
+        sim.players[0].m_dwSP = 500;
+        let ip = [127, 0, 0, 1];
+        let mut gate_out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        let dst = zs_protocol::combat_wire::_CHRID {
+            byID: 0,
+            wIndex: 0,
+            dwSerial: 101,
+        };
+        // Native (17, 4) SkillRequest must dispatch and emit [17, 10] effect add inform
+        let skill_frame = _class_skill_request_clzo {
+            wSkillIndex: 1,
+            idDst: dst,
+            byAttackSerial: 1,
+            wConsumeItemSerial: [0xFFFF; 3],
+        }
+        .encode(_class_skill_request_clzo::SKILL_TYPE1);
+        assert_eq!((skill_frame.type0, skill_frame.type1), (17, 4));
+        sim.ClientLineAnalysis(0, ip, &skill_frame, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(
+            !gate_out.is_empty(),
+            "native (17, 4) SkillRequest must dispatch via ClientLineAnalysis"
+        );
+
+        // Stale wrong-type0 (6, 4) must NOT dispatch
+        gate_out.clear();
+        let stale_frame = RfFrame::new(6, 4, skill_frame.payload.clone());
+        sim.ClientLineAnalysis(0, ip, &stale_frame, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.is_empty(), "stale (6, 4) must not dispatch");
+    }
+
+    #[test]
+    fn live_playtest_ui_macro_honor_buddy_and_guard_opcodes() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        let ip = [127, 0, 0, 1];
+        let mut gate_out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        // 1. Block reports: [13, 30] Party, [13, 31] Whisper, [13, 32] Trade, [13, 35] GuildBattle
+        for (t1, val) in [(30u8, 1u8), (31, 1), (32, 1), (35, 1)] {
+            let f = RfFrame::new(13, t1, vec![val]);
+            sim.ClientLineAnalysis(0, ip, &f, &mut gate_out, &mut auth_out, &mut dqs_out);
+        }
+        assert!(sim.players[0].m_bBlockParty);
+        assert!(sim.players[0].m_bBlockWhisper);
+        assert!(sim.players[0].m_bBlockTrade);
+        assert!(sim.players[0].m_bBlockGuildBattleMsg);
+
+        // 2. [13, 17] AlterLinkBoardSlotRequest: empty lock update (2B) + slot write (6B)
+        let f_lb_empty = RfFrame::new(13, 17, vec![1u8, 0u8]);
+        sim.ClientLineAnalysis(0, ip, &f_lb_empty, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert_eq!(sim.players[0].m_byLinkLock, 1);
+        let f_lb_set = RfFrame::new(13, 17, vec![0u8, 1u8, 4u8, 1u8, 0x34u8, 0x12u8]);
+        sim.ClientLineAnalysis(0, ip, &f_lb_set, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert_eq!(sim.players[0].m_byLinkLock, 0);
+        assert_eq!(sim.players[0].m_wLinkBoard[4], 0x1234);
+
+        // 3. [13, 36] PlayerMacroUpdate (954B) persists into [3, 49] -> [3, 50] download
+        let mut macro_raw = vec![0u8; 954];
+        macro_raw[0] = 0x5A;
+        macro_raw[953] = 0xA5;
+        let f_macro = RfFrame::new(13, 36, macro_raw.clone());
+        sim.ClientLineAnalysis(0, ip, &f_macro, &mut gate_out, &mut auth_out, &mut dqs_out);
+        gate_out.clear();
+        let f_macro_dl = RfFrame::new(3, 49, vec![]);
+        sim.ClientLineAnalysis(0, ip, &f_macro_dl, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { frame, .. }
+                if frame.type0 == 3 && frame.type1 == 50 && frame.payload.as_ref() == macro_raw.as_slice()
+        )));
+
+        // 4. [13, 104] NotifyRaceBossCryMsg -> [13, 105] (650B)
+        gate_out.clear();
+        let f_cry = RfFrame::new(13, 104, vec![0u8]);
+        sim.ClientLineAnalysis(0, ip, &f_cry, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { frame, .. }
+                if frame.type0 == 13 && frame.type1 == 105 && frame.payload.len() == 650
+        )));
+
+        // 5. [27, 111] GuildHonorListRequest -> [27, 112] (2B, echoing byUI)
+        gate_out.clear();
+        let f_honor = RfFrame::new(27, 111, vec![3u8]);
+        sim.ClientLineAnalysis(0, ip, &f_honor, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { frame, .. }
+                if frame.type0 == 27 && frame.type1 == 112 && frame.payload.as_ref() == [0u8, 3u8]
+        )));
+
+        // 6. [31, 3] BuddyDownloadRequest -> [31, 4] (3B: wDataSize=1, byBudNum=0), once per session
+        gate_out.clear();
+        let f_buddy = RfFrame::new(31, 3, vec![0u8]);
+        sim.ClientLineAnalysis(0, ip, &f_buddy, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { frame, .. }
+                if frame.type0 == 31 && frame.type1 == 4 && frame.payload.as_ref() == [1u8, 0u8, 0u8]
+        )));
+        gate_out.clear();
+        sim.ClientLineAnalysis(0, ip, &f_buddy, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert!(gate_out.is_empty(), "duplicate [31, 3] must be ignored once downloaded");
+
+        // 7. SynaptixGuard custom extensions [85, 17/18/20] are silent no-ops (no CloseSlot)
+        gate_out.clear();
+        for (t1, len) in [(17u8, 7usize), (18, 1), (20, 4)] {
+            let f = RfFrame::new(85, t1, vec![0u8; len]);
+            sim.ClientLineAnalysis(0, ip, &f, &mut gate_out, &mut auth_out, &mut dqs_out);
+        }
+        assert!(gate_out.is_empty());
+    }
+
+    #[test]
+    fn player_linkboard_and_macro_persist_across_logout_and_reload() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_dwAvatorSerial = 777;
+        sim.players[0].m_bySlotIndex = 0;
+        sim.players[0].m_wszAvatorName = "HotbarHero".to_string();
+        sim.players[0].m_szClassCode = "BWB0".to_string();
+
+        let ip = [127, 0, 0, 1];
+        let mut gate_out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        // Mutate LinkBoard slot 7 -> 0x0456 with lock=1 via [13, 17]
+        let f_lb = RfFrame::new(13, 17, vec![1u8, 1u8, 7u8, 2u8, 0x56u8, 0x04u8]);
+        sim.ClientLineAnalysis(0, ip, &f_lb, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert_eq!(sim.players[0].m_byLinkLock, 1);
+        assert_eq!(sim.players[0].m_wLinkBoard[7], 0x0456);
+
+        // Mutate 954B macro blob via [13, 36]
+        let mut macro_blob = vec![0u8; 954];
+        macro_blob[0] = 0x3C;
+        macro_blob[400] = 0x7E;
+        macro_blob[953] = 0xC3;
+        let f_macro = RfFrame::new(13, 36, macro_blob.clone());
+        sim.ClientLineAnalysis(0, ip, &f_macro, &mut gate_out, &mut auth_out, &mut dqs_out);
+
+        // Export on logout and reload into a fresh slot via CPlayer::Load
+        let saved_rec = sim.players[0].to_character_record(9001, "hotbar_acct");
+        assert_eq!(saved_rec.link_lock, 1);
+        assert_eq!(saved_rec.link_board[7], 0x0456);
+        assert_eq!(saved_rec.macro_raw.as_deref(), Some(macro_blob.as_slice()));
+
+        sim.players[1].Load(&saved_rec, None, &[]);
+        sim.users[1].m_bActive = true;
+        assert_eq!(sim.players[1].m_byLinkLock, 1);
+        assert_eq!(sim.players[1].m_wLinkBoard[7], 0x0456);
+        assert_eq!(sim.players[1].m_wLinkBoard[0], u16::MAX);
+        assert_eq!(
+            sim.players[1].m_MacroRaw.as_deref(),
+            Some(macro_blob.as_slice())
+        );
+
+        // Verify [3, 46] -> [3, 45] and [3, 49] -> [3, 50] emit persisted state on relogin
+        gate_out.clear();
+        sim.SendMsg_LinkBoardDownloadResult(1, &mut gate_out);
+        sim.SendMsg_MacroRequest(1, &mut gate_out);
+
+        let lb_frame = gate_out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { slot: 1, frame }
+                    if frame.type0 == 3 && frame.type1 == 45 =>
+                {
+                    Some(frame)
+                }
+                _ => None,
+            })
+            .expect("[3, 45] linkboard download frame expected");
+        assert_eq!(lb_frame.payload.len(), _linkboard_download_result_zocl::PAYLOAD_LEN);
+        assert_eq!(u16::from_le_bytes([lb_frame.payload[14], lb_frame.payload[15]]), 0x0456);
+
+        assert!(gate_out.iter().any(|c| matches!(
+            c,
+            ClientGateCommand::SendFrame { slot: 1, frame }
+                if frame.type0 == 3 && frame.type1 == 50 && frame.payload.as_ref() == macro_blob.as_slice()
+        )));
     }
 }

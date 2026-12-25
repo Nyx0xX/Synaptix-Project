@@ -4,8 +4,8 @@
 //! Native provenance (`ZoneServer_Regular_1_0_x64 (Default).exe`, `ImageBase = 0x140000000`):
 //! - `PatriarchElectProcessor::Initialize` @ `0x140230A00` (`[56, 1/3/4/8/10]`)
 //! - `Voter::_SendVotePaper` @ `0x140235C10` (`[56, 2]`)
-//! - `CPlayer::pc_RequestTaxRate` @ `0x1400BCB60` (`[13, 117]`)
-//! - `CPlayer::pc_RequestChangeTaxRate` @ `0x1400BCC10` -> `SendMsg_ResultChangeTaxRate` @ `0x1400AAE00` (`[13, 119]` -> `[13, 121]`)
+//! - `CPlayer::pc_RequestTaxRate` @ `0x1400BCB60` (`[13, 118]`)
+//! - `CPlayer::pc_RequestChangeTaxRate` @ `0x1400BCC10` -> `SendMsg_ResultChangeTaxRate` @ `0x1400AAE00` (`[13, 120]` -> `[13, 121]`)
 //! - `CNuclearBombMgr::Request_EnableNuclearControl` @ `0x1400EBE70` (`[60, 1]`),
 //!   `Request_SelectDropPosition` @ `0x1400EC190` (`[60, 2]`),
 //!   `SendMsg_Result` @ `0x1400EC8C0` (`[60, 3]`), `Loop` @ `0x1400EC960`
@@ -216,7 +216,7 @@ impl CMainThread {
         Some((winner.char_serial, winner.char_name))
     }
 
-    /// Native: `CPlayer::pc_RequestTaxRate` @ `0x1400BCB60` (`[13, 117]` -> `[13, 121]`).
+    /// Native: `CPlayer::pc_RequestTaxRate` @ `0x1400BCB60` (`[13, 118]` -> `[13, 121]`).
     pub fn pc_RequestTaxRate(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
         let idx = usize::from(slot);
         if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
@@ -236,7 +236,7 @@ impl CMainThread {
         });
     }
 
-    /// Native: `CPlayer::pc_RequestChangeTaxRate` @ `0x1400BCC10` (`[13, 119]` -> `[13, 121]`).
+    /// Native: `CPlayer::pc_RequestChangeTaxRate` @ `0x1400BCC10` (`[13, 120]` -> `[13, 121]`).
     /// Only the elected race Patriarch (or GM) may adjust tax within `5..=20%`.
     pub fn pc_RequestChangeTaxRate(
         &mut self,
@@ -513,15 +513,31 @@ mod tests {
         let winner = sim.finalize_patriarch_election(0).unwrap();
         assert_eq!(winner.0, 1001);
 
-        // Non-Patriarch rejected from tax change; Patriarch succeeds
+        // Wire dispatch via ClientLineAnalysis: [13, 120] ChangeTaxRate + [13, 118] RequestTaxRate
+        sim.users[0].m_bActive = true;
+        sim.users[1].m_bActive = true;
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        // Non-Patriarch rejected from tax change; Patriarch succeeds via [13, 120]
         out.clear();
-        sim.pc_RequestChangeTaxRate(1, &_pt_request_change_tax_rate_clzo { byNextTax: 12 }, &mut out);
+        let non_pt_frame = _pt_request_change_tax_rate_clzo { byNextTax: 12 }.encode();
+        assert_eq!((non_pt_frame.type0, non_pt_frame.type1), (13, 120));
+        sim.ClientLineAnalysis(1, [127, 0, 0, 1], &non_pt_frame, &mut out, &mut auth_out, &mut dqs_out);
         assert_eq!(out[0].frame_for_slot(1).unwrap().payload[0], 1);
 
         out.clear();
-        sim.pc_RequestChangeTaxRate(0, &_pt_request_change_tax_rate_clzo { byNextTax: 12 }, &mut out);
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &non_pt_frame, &mut out, &mut auth_out, &mut dqs_out);
         assert_eq!(out[0].frame_for_slot(0).unwrap().payload, vec![0, 12]);
         assert_eq!(sim.m_Patriarch.m_byTaxRate[0], 12);
+
+        // Query current tax rate via native [13, 118]
+        out.clear();
+        let query_frame = zs_protocol::frame::RfFrame::new(13, 118, Vec::new());
+        sim.ClientLineAnalysis(1, [127, 0, 0, 1], &query_frame, &mut out, &mut auth_out, &mut dqs_out);
+        let query_resp = out[0].frame_for_slot(1).unwrap();
+        assert_eq!((query_resp.type0, query_resp.type1), (13, 121));
+        assert_eq!(query_resp.payload, vec![0, 12]);
 
         // Patriarch arms & launches Nuclear Bomb onto CoraTarget's position
         out.clear();

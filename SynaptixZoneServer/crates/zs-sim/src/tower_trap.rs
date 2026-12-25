@@ -934,6 +934,7 @@ mod tests {
     #[test]
     fn guard_tower_place_complete_attack_and_reclaim() {
         let mut sim = CMainThread::new(SimConfig::default(), Vec::new());
+        sim.m_CombatRng = crate::combat::CombatRng::new(42);
         sim.players[0].m_bLoad = true;
         sim.players[0].m_bLive = true;
         sim.players[0].m_bMapIn = true;

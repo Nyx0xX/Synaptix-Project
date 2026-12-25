@@ -33,6 +33,7 @@ pub const STORAGE_POS_TRUNK: u8 = 5;
 pub const MAX_INVEN_SLOTS: usize = 100;
 pub const MAX_EQUIP_SLOTS: usize = 8;
 pub const MAX_EMBELLISH_SLOTS: usize = 7;
+pub const MAX_FORCE_SLOTS: usize = 88;
 pub const MAX_TRUNK_SLOTS: usize = 100;
 pub const MAX_BAG_COUNT: u8 = 5;
 pub const SLOTS_PER_BAG: usize = 20;
@@ -193,6 +194,7 @@ impl CPlayer {
             if !self.m_dbInven.contains_serial(cand)
                 && !self.m_dbEquip.contains_serial(cand)
                 && !self.m_dbEmbellish.contains_serial(cand)
+                && !self.m_dbForce.contains_serial(cand)
                 && !self.m_Trunk.m_dbTrunk.contains_serial(cand)
             {
                 return cand;
@@ -231,6 +233,19 @@ impl CPlayer {
         Some(idx)
     }
 
+    /// Inserts a Force reaver into `m_dbForce` (`STORAGE_POS_FORCE = 3`, up to 88 slots).
+    pub fn Emb_AddForce(&mut self, mut item: _STORAGE_LIST_db_con) -> Option<u8> {
+        let idx = self.m_dbForce.GetIndexEmptyCon(MAX_FORCE_SLOTS)?;
+        if item.m_wSerial == 0 || item.m_wSerial == INVALID_ITEM_SERIAL {
+            item.m_wSerial = self.GetNewItemSerial();
+        }
+        item.m_bLoad = true;
+        item.m_byStorageIndex = idx;
+        item.m_byClientIndex = idx;
+        self.m_dbForce.m_pStorageList[usize::from(idx)] = item;
+        Some(idx)
+    }
+
     /// Deletes a slot from a storage container and returns the removed item.
     pub fn Emb_DelStorage(
         &mut self,
@@ -241,6 +256,7 @@ impl CPlayer {
             STORAGE_POS_INVEN => &mut self.m_dbInven,
             STORAGE_POS_EQUIP => &mut self.m_dbEquip,
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
+            STORAGE_POS_FORCE => &mut self.m_dbForce,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
             _ => return None,
         };
@@ -267,6 +283,7 @@ impl CPlayer {
             STORAGE_POS_INVEN => &mut self.m_dbInven,
             STORAGE_POS_EQUIP => &mut self.m_dbEquip,
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
+            STORAGE_POS_FORCE => &mut self.m_dbForce,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
             _ => return None,
         };

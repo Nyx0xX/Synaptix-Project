@@ -447,3 +447,67 @@ impl _result_csi_buy_zocl {
         RfFrame::new(57, 4, b.freeze())
     }
 }
+
+/// Native: `struct _request_csi_goods_list_clzo` (`[57, 1]` C->S, empty C++ struct = `1B` on wire).
+/// Dispatched in `ClientLineAnalysis` (`case 56` => `type0 = 57`, `v79 == 1`)
+/// to `CashItemRemoteStore::GoodsList` (`.c:322617-322636`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _request_csi_goods_list_clzo;
+
+impl _request_csi_goods_list_clzo {
+    pub const TYPE0: u8 = 57;
+    pub const TYPE1: u8 = 1;
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![0u8])
+    }
+
+    pub fn decode(_p: &[u8]) -> Result<Self, ProtocolError> {
+        Ok(Self)
+    }
+}
+
+/// Native: `struct _result_csi_goods_list_zocl` (`[57, 2]` S->C, `13B`) @ `.h:37574-37583`.
+/// Sent by `CashItemRemoteStore::GoodsListBuyByGold` / `ICsSendInterface::SendMsg_GoodsList`
+/// (`.c:327409-327413`, `.c:331850-331880`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _result_csi_goods_list_zocl {
+    pub nCashAmount: i32,
+    pub bAdjustDiscountRate: bool,
+    pub bOneNOne: bool,
+    pub bSetDiscount: bool,
+    pub bySetDiscount: [u8; 4],
+    pub bLimSale: bool,
+    pub byLimDiscount: u8,
+}
+
+impl _result_csi_goods_list_zocl {
+    pub const TYPE0: u8 = 57;
+    pub const TYPE1: u8 = 2;
+    pub const SIZE: usize = 13;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_i32_le(self.nCashAmount);
+        b.put_u8(u8::from(self.bAdjustDiscountRate));
+        b.put_u8(u8::from(self.bOneNOne));
+        b.put_u8(u8::from(self.bSetDiscount));
+        b.put_slice(&self.bySetDiscount);
+        b.put_u8(u8::from(self.bLimSale));
+        b.put_u8(self.byLimDiscount);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            nCashAmount: i32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            bAdjustDiscountRate: p[4] != 0,
+            bOneNOne: p[5] != 0,
+            bSetDiscount: p[6] != 0,
+            bySetDiscount: [p[7], p[8], p[9], p[10]],
+            bLimSale: p[11] != 0,
+            byLimDiscount: p[12],
+        })
+    }
+}
