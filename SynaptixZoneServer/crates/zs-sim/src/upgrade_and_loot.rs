@@ -797,6 +797,78 @@ impl CMainThread {
         }
     }
 
+    /// Native: `CNetworkEX::UseFireCrackerItemRequest` @ `0x140161D50` (`.exe.c:194924-194971`)
+    /// + `CPlayer::pc_UseFireCracker` @ `0x14007EC50` (`.exe.c:89944-90008`).
+    ///
+    /// Consumes 1 firecracker (`table_code == 32`, `FIRECRACKER.dat`), replies with `[7, 38]`
+    /// `_use_fire_cracker_item_result_zocl`, and broadcasts `[7, 39]` `_use_fire_cracker_item_inform_zocl`
+    /// to surrounding AOI peers via `CircleReport`.
+    pub fn pc_UseFireCrackerItem(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_use_fire_cracker_item_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= zs_protocol::MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let result: Result<(u32, u16), i8> = {
+            let player = &mut self.players[idx];
+            if !player.m_bLive {
+                Err(-2)
+            } else if player.m_MountedUnitSlot.is_some() {
+                Err(-5)
+            } else if player.calc_sfcont_modifiers().stunned {
+                Err(-6)
+            } else if let Some(item) = player.m_dbInven.GetPtrFromSerial(req.wSerial).cloned() {
+                if item.m_byTableCode != 32 {
+                    Err(-7)
+                } else if item.m_bLock {
+                    Err(-8)
+                } else {
+                    let _ = player.Emb_AlterDurPoint(STORAGE_POS_INVEN, item.m_byStorageIndex, -1);
+                    Ok((player.m_dwAvatorSerial, item.m_wItemIndex))
+                }
+            } else {
+                Err(-7)
+            }
+        };
+
+        match result {
+            Ok((user_serial, item_index)) => {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_use_fire_cracker_item_result_zocl {
+                        cRet: 0,
+                        wSerial: req.wSerial,
+                    }
+                    .encode(),
+                ));
+                let aoi = self.current_aoi_for_slot(slot);
+                out.push(ClientGateCommand::CircleReport {
+                    recipients: aoi,
+                    except_slot: None,
+                    frame: zs_protocol::item_wire::_use_fire_cracker_item_inform_zocl {
+                        dwUserObjSerial: user_serial,
+                        wItemIndex: item_index,
+                    }
+                    .encode(),
+                });
+            }
+            Err(err_code) => {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_use_fire_cracker_item_result_zocl {
+                        cRet: err_code,
+                        wSerial: req.wSerial,
+                    }
+                    .encode(),
+                ));
+            }
+        }
+    }
+
     /// Native: `CPlayer::pc_TakeGroundingItem` @ `0x14007D7E0` (`[7, 2]` -> `[7, 3]` / `[7, 4]` + `[3, 28]`).
     pub fn pc_TakeGroundingItem(
         &mut self,

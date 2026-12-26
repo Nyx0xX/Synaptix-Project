@@ -1178,6 +1178,11 @@ impl CMainThread {
                     self.pc_CombineItemExAccept(slot, &req, gate_out);
                 }
             }
+            (7, 37) => {
+                if let Ok(req) = zs_protocol::item_wire::_use_fire_cracker_item_request_clzo::decode(&frame.payload) {
+                    self.pc_UseFireCrackerItem(slot, &req, gate_out);
+                }
+            }
             (7, 51) => {
                 // Native: `CNetworkEX::RadarCharListRequest` -> `[7, 52]` same-map radar blip list.
                 if self.players[idx].m_bLoad && self.players[idx].m_bMapIn {
@@ -2164,10 +2169,11 @@ impl CMainThread {
                 if let Some(target) = self.players.get(usize::from(req.wIndex)).filter(|p| {
                     p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == req.dwSerial && p.m_wMapIndex == my_map
                 }) {
+                    // Native `CPlayer::CalcCurHPRate` @ `0x140038270` (`.exe.c:58637`): `0..=10000` basis points.
                     let pct = if target.m_dwMaxHP > 0 {
-                        ((u64::from(target.m_dwHP) * 100) / u64::from(target.m_dwMaxHP)).min(100) as u16
+                        ((u64::from(target.m_dwHP) * 10_000) / u64::from(target.m_dwMaxHP)).min(10_000) as u16
                     } else {
-                        100
+                        10_000
                     };
                     (0u8, pct, target.m_byLevel)
                 } else {
@@ -2179,9 +2185,9 @@ impl CMainThread {
                     m.m_bLive && m.m_dwObjSerial == req.dwSerial && m.m_wMapIndex == my_map
                 }) {
                     let pct = if mon.m_dwMaxHP > 0 {
-                        ((u64::from(mon.m_dwHP) * 100) / u64::from(mon.m_dwMaxHP)).min(100) as u16
+                        ((u64::from(mon.m_dwHP) * 10_000) / u64::from(mon.m_dwMaxHP)).min(10_000) as u16
                     } else {
-                        100
+                        10_000
                     };
                     (0u8, pct, mon.m_byLevel)
                 } else {
@@ -2197,9 +2203,9 @@ impl CMainThread {
                     .find(|s| s.m_bLive && s.m_dwObjSerial == req.dwSerial)
                 {
                     let pct = if st.m_dwMaxHP > 0 {
-                        ((u64::from(st.m_dwHP) * 100) / u64::from(st.m_dwMaxHP)).min(100) as u16
+                        ((u64::from(st.m_dwHP) * 10_000) / u64::from(st.m_dwMaxHP)).min(10_000) as u16
                     } else {
-                        100
+                        10_000
                     };
                     (0u8, pct, 0u8)
                 } else {
@@ -2232,7 +2238,7 @@ impl CMainThread {
                         .iter()
                         .any(|s| s.m_dwStoreIndex == req.dwSerial && s.m_wMapIndex == my_map);
                 if found_store {
-                    (0u8, 100u16, 0u8)
+                    (0u8, 10_000u16, 0u8)
                 } else {
                     (1u8, 0u16, 0u8)
                 }
@@ -2244,9 +2250,9 @@ impl CMainThread {
                     .find(|a| a.m_bLive && a.m_dwObjSerial == req.dwSerial && a.m_wMapIndex == my_map)
                 {
                     let pct = if ani.m_dwMaxHP > 0 {
-                        ((u64::from(ani.m_dwHP) * 100) / u64::from(ani.m_dwMaxHP)).min(100) as u16
+                        ((u64::from(ani.m_dwHP) * 10_000) / u64::from(ani.m_dwMaxHP)).min(10_000) as u16
                     } else {
-                        100
+                        10_000
                     };
                     (0u8, pct, ani.m_byLevel)
                 } else {
@@ -2260,9 +2266,9 @@ impl CMainThread {
                     .find(|t| t.m_bLive && t.m_dwObjSerial == req.dwSerial && t.m_wMapIndex == my_map)
                 {
                     let pct = if tw.m_dwMaxHP > 0 {
-                        ((u64::from(tw.m_dwHP) * 100) / u64::from(tw.m_dwMaxHP)).min(100) as u16
+                        ((u64::from(tw.m_dwHP) * 10_000) / u64::from(tw.m_dwMaxHP)).min(10_000) as u16
                     } else {
-                        100
+                        10_000
                     };
                     (0u8, pct, 0u8)
                 } else {
@@ -3199,5 +3205,79 @@ mod billing_inform_tests {
             })
             .expect("expected (0xF8, 0xFF) pong echo");
         assert_eq!(pong.payload.as_ref(), tick_ms.as_slice());
+    }
+
+    #[test]
+    fn playtest_bug_6_and_7_target_hp_basis_points_and_firecracker_opcode() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_dwAvatorSerial = 4242;
+        sim.players[0].m_wMapIndex = 0;
+
+        // Bug 6: Monster at 100% HP -> wHPRate == 10_000; at 50% HP -> wHPRate == 5_000
+        sim.monsters[0].m_bLive = true;
+        sim.monsters[0].m_wIndex = 0;
+        sim.monsters[0].m_dwObjSerial = 8888;
+        sim.monsters[0].m_dwHP = 4_000;
+        sim.monsters[0].m_dwMaxHP = 4_000;
+        let ip = [127, 0, 0, 1];
+        let mut gate_out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        let tgt_req = zs_protocol::init_wire::_set_target_object_request_clzo {
+            byKind: 0,
+            byID: zs_protocol::monster_wire::OBJ_ID_MONSTER,
+            wIndex: 0,
+            dwSerial: 8888,
+        };
+        sim.pc_SetTargetObjectRequest(0, &tgt_req, &mut gate_out);
+        let resp_full = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (13, 27)))
+            .expect("expected [13, 27] target response");
+        let hp_rate_full = u16::from_le_bytes([resp_full.payload[7], resp_full.payload[8]]);
+        assert_eq!(hp_rate_full, 10_000, "full HP monster must report 10,000 basis points");
+
+        sim.monsters[0].m_dwHP = 2_000;
+        gate_out.clear();
+        sim.pc_SetTargetObjectRequest(0, &tgt_req, &mut gate_out);
+        let resp_half = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (13, 27)))
+            .expect("expected [13, 27] target response at 50% HP");
+        let hp_rate_half = u16::from_le_bytes([resp_half.payload[7], resp_half.payload[8]]);
+        assert_eq!(hp_rate_half, 5_000, "half HP monster must report 5,000 basis points");
+
+        // Bug 7: [7, 37] UseFireCrackerItemRequest consumes 1 stack, emits [7, 38] + [7, 39]
+        sim.players[0].m_dbInven.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 0,
+            m_byTableCode: 32,
+            m_wItemIndex: 3,
+            m_dwDur: 2,
+            m_wSerial: 55,
+            ..Default::default()
+        };
+        gate_out.clear();
+        let fc_frame = RfFrame::new(7, 37, 55u16.to_le_bytes().to_vec());
+        sim.ClientLineAnalysis(0, ip, &fc_frame, &mut gate_out, &mut auth_out, &mut dqs_out);
+        assert_eq!(sim.players[0].m_dbInven.m_pStorageList[0].m_dwDur, 1);
+        assert!(
+            gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (7, 38) && f.payload[0] == 0)),
+            "FireCracker must emit [7, 38] result with cRet=0"
+        );
+        assert!(
+            gate_out.iter().any(|c| match c {
+                ClientGateCommand::SendFrame { slot: 0, frame }
+                | ClientGateCommand::CircleReport { frame, .. } => {
+                    (frame.type0, frame.type1) == (7, 39)
+                }
+                _ => false,
+            }),
+            "FireCracker must emit [7, 39] AOI inform"
+        );
     }
 }

@@ -25,8 +25,9 @@ use zs_protocol::combat_wire::{
     _attack_force_result_zocl, _attack_gen_request_clzo, _attack_gen_result_zocl,
     _attack_siege_request_clzo, _attack_siege_result_zocl, _attack_skill_request_clzo,
     _attack_skill_result_zocl, _class_skill_request_clzo, _effect_add_inform_zocl,
-    _effect_remove_inform_zocl, _effect_start_inform_zocl, _force_request_clzo, _player_die_zocl,
-    _player_revival_zocl, _stun_inform_zocl,
+    _effect_remove_inform_zocl, _effect_start_inform_zocl, _force_request_clzo,
+    _force_result_one_zocl, _player_die_zocl, _player_revival_zocl, _skill_result_one_zocl,
+    _stun_inform_zocl,
 };
 use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::float_to_short3;
@@ -130,6 +131,84 @@ impl CombatRng {
     }
 }
 
+/// Native: `GetSFLevel(int nLv, unsigned int dwHitCount)` @ `0x1400199A0` (`.exe.c:46966-46992`).
+/// Native table `sR[4] = { 200.0, 200.0, 200.0, 200.0 }` (`.exe.c:31352`).
+/// Computes active Skill/Force level in `1..=7` from cumulative hit/cast count (`m_dwDur` for Force
+/// reavers in `m_dbForce`, or `m_StatCum` for Skills).
+#[inline]
+pub fn GetSFLevel(_n_lv: i32, dw_hit_count: u32) -> u8 {
+    let v4 = (f64::from(dw_hit_count) + 1.0) / 200.0;
+    let lv = (v4.sqrt().sqrt() + 0.9999) as i32;
+    lv.clamp(1, 7) as u8
+}
+
+/// Decoded `_cont_param_list` stat deltas for a single continuous buff/debuff at a given level.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SfContDeltas {
+    pub att_mul_delta: f32,
+    pub def_mul_delta: f32,
+    pub crit_bonus: f32,
+    pub dodge_bonus: f32,
+    pub tol_bonus: [f32; 4],
+    pub move_speed_bonus: f32,
+    pub range_bonus: f32,
+    pub delay_bonus: f32,
+    pub max_hp_mul_delta: f32,
+    pub max_fp_mul_delta: f32,
+    pub max_sp_mul_delta: f32,
+    pub stun: bool,
+}
+
+/// Decodes native `struct _cont_param_list[5]` (`.exe.c:404510-404531`) at `lv_1_to_7` (`1..=7`).
+/// - `m_nContParamCode == 0`: `EFF_RATE` (multiplicative rate deltas)
+/// - `m_nContParamCode == 1`: `EFF_PLUS` (flat bonuses, e.g. `idx 20 = 0x14 MOVE_SPEED`, `idx 8 = RANGE`)
+/// - `m_nContParamCode == 2`: `EFF_STATE` (boolean state flags, e.g. `idx 1 = STUN`)
+pub fn extract_cont_param_deltas(
+    params: &[zs_data::m5_tables::_cont_param_list; 5],
+    lv_1_to_7: u8,
+) -> SfContDeltas {
+    let idx = usize::from(lv_1_to_7.clamp(1, 7) - 1);
+    let mut out = SfContDeltas::default();
+    for p in params {
+        if p.m_nContParamCode < 0 {
+            continue;
+        }
+        let val = p.m_fContValue[idx];
+        if !val.is_finite() {
+            continue;
+        }
+        match p.m_nContParamCode {
+            // EFF_RATE
+            0 => match p.m_nContParamIndex {
+                0..=6 => out.att_mul_delta += val,
+                7..=12 => out.def_mul_delta += val,
+                14 => out.max_hp_mul_delta += val,
+                15 => out.max_fp_mul_delta += val,
+                16 => out.max_sp_mul_delta += val,
+                18 => out.dodge_bonus += val,
+                19 => out.crit_bonus += val,
+                _ => {}
+            },
+            // EFF_PLUS
+            1 => match p.m_nContParamIndex {
+                0..=3 => out.tol_bonus[p.m_nContParamIndex as usize] += val,
+                8 => out.range_bonus += val,
+                14 | 15 | 30 => out.dodge_bonus += val * 0.01,
+                16 | 31 => out.crit_bonus += val * 0.01,
+                20 => out.move_speed_bonus += val,
+                21 => out.delay_bonus += val,
+                _ => {}
+            },
+            // EFF_STATE
+            2 if p.m_nContParamIndex == 1 && val != 0.0 => {
+                out.stun = true;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Native: `struct _sf_continous` (`.h:17885`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct _sf_continous {
@@ -149,6 +228,12 @@ pub struct _sf_continous {
     pub m_fCritBonus: f32,
     pub m_fDodgeBonus: f32,
     pub m_fTolBonus: [f32; 4],
+    pub m_fMoveSpeedBonus: f32,
+    pub m_fRangeBonus: f32,
+    pub m_fDelayBonus: f32,
+    pub m_fMaxHpMulDelta: f32,
+    pub m_fMaxFpMulDelta: f32,
+    pub m_fMaxSpMulDelta: f32,
     pub m_bStun: bool,
 }
 
@@ -160,6 +245,12 @@ pub struct SfContStatModifiers {
     pub crit_rate_bonus: f32,
     pub dodge_rate_bonus: f32,
     pub tol_bonus: [f32; 4],
+    pub move_speed_bonus: f32,
+    pub range_bonus: f32,
+    pub delay_bonus: f32,
+    pub max_hp_mul: f32,
+    pub max_fp_mul: f32,
+    pub max_sp_mul: f32,
     pub stunned: bool,
 }
 
@@ -171,6 +262,12 @@ impl Default for SfContStatModifiers {
             crit_rate_bonus: 0.0,
             dodge_rate_bonus: 0.0,
             tol_bonus: [0.0; 4],
+            move_speed_bonus: 0.0,
+            range_bonus: 0.0,
+            delay_bonus: 0.0,
+            max_hp_mul: 1.0,
+            max_fp_mul: 1.0,
+            max_sp_mul: 1.0,
             stunned: false,
         }
     }
@@ -201,6 +298,12 @@ impl CPlayer {
                 for (dst, src) in out.tol_bonus.iter_mut().zip(slot.m_fTolBonus.iter()) {
                     *dst += *src;
                 }
+                out.move_speed_bonus += slot.m_fMoveSpeedBonus;
+                out.range_bonus += slot.m_fRangeBonus;
+                out.delay_bonus += slot.m_fDelayBonus;
+                out.max_hp_mul += slot.m_fMaxHpMulDelta;
+                out.max_fp_mul += slot.m_fMaxFpMulDelta;
+                out.max_sp_mul += slot.m_fMaxSpMulDelta;
                 if slot.m_bStun {
                     out.stunned = true;
                 }
@@ -208,7 +311,22 @@ impl CPlayer {
         }
         out.att_rate_mul = out.att_rate_mul.clamp(0.1, 5.0);
         out.def_rate_mul = out.def_rate_mul.clamp(0.1, 5.0);
+        out.max_hp_mul = out.max_hp_mul.clamp(0.2, 5.0);
+        out.max_fp_mul = out.max_fp_mul.clamp(0.2, 5.0);
+        out.max_sp_mul = out.max_sp_mul.clamp(0.2, 5.0);
         out
+    }
+
+    /// Native: `CPlayer::GetAddSpeed` @ `0x14003D810` (`.exe.c:60756`).
+    /// Encodes active `EFF_PLUS(0x14 MOVE_SPEED)` bonus in fixed-point `0.01` units (`bonus * 100.0`)
+    /// for `[4, 4]` `_player_move_zocl::nAddSpeed` and `[4, 21]` `_player_real_move_zocl::nAddSpeed`.
+    /// Example: Velocity Lv 7 (`+2.0` move speed) returns `+200`.
+    #[inline]
+    pub fn calc_add_speed(&self) -> i16 {
+        let bonus = self.calc_sfcont_modifiers().move_speed_bonus;
+        (bonus * 100.0)
+            .round()
+            .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
     }
 
     /// Clears all active `SFCont` slots (used on player death or reset).
@@ -589,13 +707,12 @@ impl CMainThread {
         }
         let (min_af, max_af, range, prop) =
             self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
         let effective_range = if req.wBulletSerial != 0xFFFF {
             range.max(160.0)
         } else {
             range
-        };
-
-        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        } + att_mods.range_bonus.max(0.0);
         let att_serial = self.players[att_idx].m_dwAvatorSerial;
         let att_race = self.players[att_idx].race_index();
         let att_map = self.players[att_idx].m_wMapIndex;
@@ -914,6 +1031,16 @@ impl CMainThread {
             .data_tables
             .as_deref()
             .and_then(|t| t.decode_force_effect(usize::from(force_idx)));
+        let force_lv = self.players[att_idx]
+            .m_dbForce
+            .GetPtrFromSerial(req.wForceSerial)
+            .map(|it| {
+                GetSFLevel(
+                    force.as_ref().map(|f| f.m_nLv).unwrap_or(0),
+                    it.m_dwDur.min(u32::MAX as u64) as u32,
+                )
+            })
+            .unwrap_or(1);
         let (need_fp, delay_ticks, formula_const, act_dist, elem_prop) = match force.as_ref() {
             Some(f) => (
                 f.m_nNeedFP.max(0) as u32,
@@ -971,7 +1098,7 @@ impl CMainThread {
             &ForceDamageParams {
                 base_min_af: min_af,
                 base_max_af: max_af,
-                force_lv: 1,
+                force_lv,
                 mastery: 30,
                 formula_const,
                 element_property: elem_prop,
@@ -998,7 +1125,7 @@ impl CMainThread {
             byAtterID: 0,
             dwAtterSerial: att_serial,
             byForceIndex: (force_idx & 0xFF) as u8,
-            byForceLv: 1,
+            byForceLv: force_lv,
             zAreaPos: req.zAreaPos,
             byAttackPart: 0,
             bCritical: roll.critical,
@@ -1104,9 +1231,10 @@ impl CMainThread {
     }
 
     /// Native: `CCharacter::InsertSFContEffect` @ `0x14011A7B0` (RVA `0x11A7B0`).
-    /// Inserts or refreshes a timed continuous buff/debuff on `dst_slot` and emits `[17, 10]` + `[17, 25]`.
+    /// Inserts or refreshes a timed continuous buff/debuff on `dst_slot` with full decoded
+    /// `_cont_param_list` deltas and emits `[17, 10]` + `[17, 25]`.
     #[allow(clippy::too_many_arguments)]
-    pub fn InsertSFContEffect(
+    pub fn InsertSFContEffectWithDeltas(
         &mut self,
         caster_slot: u16,
         dst_slot: u16,
@@ -1116,9 +1244,7 @@ impl CMainThread {
         byLv: u8,
         wDurSec: u16,
         now_sec: u32,
-        att_mul_delta: f32,
-        def_mul_delta: f32,
-        stun: bool,
+        deltas: SfContDeltas,
         gate_out: &mut Vec<ClientGateCommand>,
     ) -> bool {
         let dst_idx = usize::from(dst_slot);
@@ -1155,12 +1281,18 @@ impl CMainThread {
             m_nCumulCounter: 1,
             m_dwPlayerSerial: caster_serial,
             m_wszPlayerName: caster_name.clone(),
-            m_fAttMulDelta: att_mul_delta,
-            m_fDefMulDelta: def_mul_delta,
-            m_fCritBonus: 0.0,
-            m_fDodgeBonus: 0.0,
-            m_fTolBonus: [0.0; 4],
-            m_bStun: stun,
+            m_fAttMulDelta: deltas.att_mul_delta,
+            m_fDefMulDelta: deltas.def_mul_delta,
+            m_fCritBonus: deltas.crit_bonus,
+            m_fDodgeBonus: deltas.dodge_bonus,
+            m_fTolBonus: deltas.tol_bonus,
+            m_fMoveSpeedBonus: deltas.move_speed_bonus,
+            m_fRangeBonus: deltas.range_bonus,
+            m_fDelayBonus: deltas.delay_bonus,
+            m_fMaxHpMulDelta: deltas.max_hp_mul_delta,
+            m_fMaxFpMulDelta: deltas.max_fp_mul_delta,
+            m_fMaxSpMulDelta: deltas.max_sp_mul_delta,
+            m_bStun: deltas.stun,
         };
 
         let eff_bit = CalcEffectBit(u16::from(byEffectCode), wEffectIndex);
@@ -1185,7 +1317,7 @@ impl CMainThread {
             .encode(),
         });
 
-        if stun {
+        if deltas.stun {
             let dst_serial = self.players[dst_idx].m_dwAvatorSerial;
             let aoi = self.gather_combat_aoi(dst_slot);
             gate_out.push(ClientGateCommand::CircleReport {
@@ -1200,6 +1332,42 @@ impl CMainThread {
             });
         }
         true
+    }
+
+    /// Convenience wrapper over [`Self::InsertSFContEffectWithDeltas`] for simple attack/defense/stun effects.
+    #[allow(clippy::too_many_arguments)]
+    pub fn InsertSFContEffect(
+        &mut self,
+        caster_slot: u16,
+        dst_slot: u16,
+        byContCode: usize,
+        byEffectCode: u8,
+        wEffectIndex: u16,
+        byLv: u8,
+        wDurSec: u16,
+        now_sec: u32,
+        att_mul_delta: f32,
+        def_mul_delta: f32,
+        stun: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        self.InsertSFContEffectWithDeltas(
+            caster_slot,
+            dst_slot,
+            byContCode,
+            byEffectCode,
+            wEffectIndex,
+            byLv,
+            wDurSec,
+            now_sec,
+            SfContDeltas {
+                att_mul_delta,
+                def_mul_delta,
+                stun,
+                ..Default::default()
+            },
+            gate_out,
+        )
     }
 
     /// Native: `CCharacter::RemoveSFContEffect` @ `0x14011B350` (RVA `0x11B350`).
@@ -1261,6 +1429,8 @@ impl CMainThread {
     }
 
     /// Native: `CPlayer::pc_ForceRequest` @ `0x140067890` (`[17, 1]` buff/debuff cast).
+    /// Always replies with `[17, 2]` (`_force_result_one_zocl`, native `CPlayer::SendMsg_ForceResult`
+    /// @ `0x1400A3100`, `.exe.c:106622-106666`) so the client cast state machine unlocks cleanly.
     pub fn pc_ForceRequest(
         &mut self,
         slot: u16,
@@ -1269,12 +1439,29 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let caster_idx = usize::from(slot);
-        let dst_slot = req.idDst.wIndex;
-        let dst_idx = usize::from(dst_slot);
-        if caster_idx >= MAX_PLAYER || dst_idx >= MAX_PLAYER {
+        if caster_idx >= MAX_PLAYER {
             return;
         }
-        if !self.players[caster_idx].m_bLive || !self.players[dst_idx].m_bLive {
+        let dst_slot = req.idDst.wIndex;
+        let dst_idx = usize::from(dst_slot);
+        let cur_dur = self.players[caster_idx]
+            .m_dbForce
+            .GetPtrFromSerial(req.wForceSerial)
+            .map(|it| it.m_dwDur)
+            .unwrap_or(0);
+        if dst_idx >= MAX_PLAYER
+            || !self.players[caster_idx].m_bLive
+            || !self.players[dst_idx].m_bLive
+        {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _force_result_one_zocl {
+                    byErrCode: 1,
+                    dwItemCum: cur_dur.min(u32::MAX as u64) as u32,
+                    byAttackSerial: 0,
+                }
+                .encode(),
+            });
             return;
         }
         let force_idx = self.resolve_force_effect_index(caster_idx, req.wForceSerial);
@@ -1283,6 +1470,10 @@ impl CMainThread {
             .data_tables
             .as_deref()
             .and_then(|t| t.decode_force_effect(usize::from(force_idx)));
+        let sf_lv = GetSFLevel(
+            decoded.as_ref().map(|f| f.m_nLv).unwrap_or(0),
+            cur_dur.min(u32::MAX as u64) as u32,
+        );
         let cont_code = match decoded.as_ref().map(|f| f.m_nContEffectType) {
             Some(0) => SF_CONT_CODE_DAMAGE,
             Some(1) => SF_CONT_CODE_ASSIST,
@@ -1294,41 +1485,77 @@ impl CMainThread {
                 }
             }
         };
-        let (need_fp, dur_sec, att_delta, def_delta) = decoded
-            .map(|f| {
-                let dur = f.duration_sec_for_lv(1).max(30);
-                let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.15 } else { -0.15 };
-                (f.m_nNeedFP.max(0) as u32, dur, delta, delta)
-            })
-            .unwrap_or_else(|| {
-                let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.15 } else { -0.15 };
-                (20, 120, delta, delta)
-            });
+        let (need_fp, dur_sec, deltas) = match decoded.as_ref() {
+            Some(f) => {
+                let dur = f.duration_sec_for_lv(sf_lv).max(30);
+                let deltas = extract_cont_param_deltas(&f.m_ContParamList, sf_lv);
+                (f.m_nNeedFP.max(0) as u32, dur, deltas)
+            }
+            None => {
+                let fallback = if cont_code == SF_CONT_CODE_ASSIST { 0.15 } else { -0.15 };
+                (
+                    20,
+                    120,
+                    SfContDeltas {
+                        att_mul_delta: fallback,
+                        def_mul_delta: fallback,
+                        ..Default::default()
+                    },
+                )
+            }
+        };
 
         if self.players[caster_idx].m_dwFP < need_fp {
-            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _force_result_one_zocl {
+                    byErrCode: 3,
+                    dwItemCum: cur_dur.min(u32::MAX as u64) as u32,
+                    byAttackSerial: 0,
+                }
+                .encode(),
+            });
             return;
         }
         self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
+        let new_dur = if let Some(item) = self.players[caster_idx]
+            .m_dbForce
+            .GetPtrFromSerialMut(req.wForceSerial)
+        {
+            item.m_dwDur = item.m_dwDur.saturating_add(1);
+            item.m_dwDur
+        } else {
+            cur_dur
+        };
         self.award_combat_pt(slot, 3, 2);
 
-        self.InsertSFContEffect(
+        let applied = self.InsertSFContEffectWithDeltas(
             slot,
             dst_slot,
             cont_code,
             1,
             force_idx,
-            1,
+            sf_lv,
             dur_sec,
             now_sec,
-            att_delta,
-            def_delta,
-            false,
+            deltas,
             gate_out,
         );
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _force_result_one_zocl {
+                byErrCode: if applied { 0 } else { 1 },
+                dwItemCum: new_dur.min(u32::MAX as u64) as u32,
+                byAttackSerial: 0,
+            }
+            .encode(),
+        });
     }
 
     /// Native: `CPlayer::pc_SkillRequest` @ `0x140068790` (`[17, 4]` & `[17, 7]` skill buff/debuff cast).
+    /// Always replies with `[17, 5]` (skill) or `[17, 8]` (class skill) (`_skill_result_one_zocl`,
+    /// native `CPlayer::SendMsg_SkillResult` @ `0x1400A32E0`, `.exe.c:106669-106708`) so the client
+    /// cast state machine unlocks cleanly.
     pub fn pc_SkillRequest(
         &mut self,
         slot: u16,
@@ -1338,12 +1565,29 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let caster_idx = usize::from(slot);
-        let dst_slot = req.idDst.wIndex;
-        let dst_idx = usize::from(dst_slot);
-        if caster_idx >= MAX_PLAYER || dst_idx >= MAX_PLAYER {
+        if caster_idx >= MAX_PLAYER {
             return;
         }
-        if !self.players[caster_idx].m_bLive || !self.players[dst_idx].m_bLive {
+        let is_class_skill = effect_code == 2;
+        let emit_result = |err: u8, out: &mut Vec<ClientGateCommand>| {
+            let res = _skill_result_one_zocl {
+                byErrCode: err,
+                byAttackSerial: 0,
+            };
+            let frame = if is_class_skill {
+                res.encode(_skill_result_one_zocl::CLASS_SKILL_TYPE1)
+            } else {
+                res.encode(_skill_result_one_zocl::SKILL_TYPE1)
+            };
+            out.push(ClientGateCommand::SendFrame { slot, frame });
+        };
+        let dst_slot = req.idDst.wIndex;
+        let dst_idx = usize::from(dst_slot);
+        if dst_idx >= MAX_PLAYER
+            || !self.players[caster_idx].m_bLive
+            || !self.players[dst_idx].m_bLive
+        {
+            emit_result(1, gate_out);
             return;
         }
         let same_race = self.players[caster_idx].race_index() == self.players[dst_idx].race_index();
@@ -1351,6 +1595,21 @@ impl CMainThread {
             .data_tables
             .as_deref()
             .and_then(|t| t.decode_skill_effect(effect_code, usize::from(req.wSkillIndex)));
+        let sf_lv = if is_class_skill {
+            if decoded.as_ref().map(|s| s.m_nContEffectSec[6] > 0).unwrap_or(false) {
+                7
+            } else {
+                1
+            }
+        } else {
+            let stat_i = 8 + usize::from(req.wSkillIndex % 48);
+            let cum = self.players[caster_idx]
+                .m_StatCum
+                .get(stat_i)
+                .copied()
+                .unwrap_or(0);
+            GetSFLevel(decoded.as_ref().map(|s| s.m_nLv).unwrap_or(0), cum)
+        };
         let cont_code = match decoded.as_ref().map(|s| s.m_nContEffectType) {
             Some(0) => SF_CONT_CODE_DAMAGE,
             Some(1) => SF_CONT_CODE_ASSIST,
@@ -1362,39 +1621,53 @@ impl CMainThread {
                 }
             }
         };
-        let (need_fp, need_sp, dur_sec) = decoded
-            .map(|s| {
+        let (need_fp, need_sp, dur_sec, deltas) = match decoded.as_ref() {
+            Some(s) => {
+                let dur = s.duration_sec_for_lv(sf_lv).max(30);
+                let deltas = extract_cont_param_deltas(&s.m_ContParamList, sf_lv);
                 (
                     s.m_nNeedFP.max(0) as u32,
                     s.m_nNeedSP.max(0) as u32,
-                    s.duration_sec_for_lv(1).max(30),
+                    dur,
+                    deltas,
                 )
-            })
-            .unwrap_or((10, 15, 120));
+            }
+            None => {
+                let fallback = if cont_code == SF_CONT_CODE_ASSIST { 0.20 } else { -0.15 };
+                (
+                    10,
+                    15,
+                    120,
+                    SfContDeltas {
+                        att_mul_delta: fallback,
+                        def_mul_delta: fallback,
+                        ..Default::default()
+                    },
+                )
+            }
+        };
 
         if self.players[caster_idx].m_dwFP < need_fp || self.players[caster_idx].m_dwSP < need_sp {
-            self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
+            emit_result(3, gate_out);
             return;
         }
         self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
         self.players[caster_idx].m_dwSP = self.players[caster_idx].m_dwSP.saturating_sub(need_sp);
         self.award_combat_pt(slot, 8 + usize::from(req.wSkillIndex % 16), 2);
-        let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.20 } else { -0.15 };
 
-        self.InsertSFContEffect(
+        let applied = self.InsertSFContEffectWithDeltas(
             slot,
             dst_slot,
             cont_code,
             effect_code,
             req.wSkillIndex,
-            1,
+            sf_lv,
             dur_sec,
             now_sec,
-            delta,
-            delta,
-            false,
+            deltas,
             gate_out,
         );
+        emit_result(if applied { 0 } else { 1 }, gate_out);
     }
 
     /// SynaptixGuard `[17, 110]` right-click buff cancel (`_effect_cancel_request_zocl`).
@@ -2403,5 +2676,133 @@ mod tests {
             .expect("expected [17, 11] effect_remove_inform after right-click cancel");
         let rem_eff_code = u16::from_le_bytes([rem_frame.payload[0], rem_frame.payload[1]]);
         assert_eq!(rem_eff_code & 0x0FFF, 5);
+    }
+
+    #[test]
+    fn playtest_bugs_3_4_5_gm_velocity_casts_lv7_boosts_speed_emits_result_expires_and_recasts() {
+        let mut sim = make_combat_world(WireMode::Vanilla415);
+        spawn_fighter(&mut sim, 0, 0, 3001, [0.0, 0.0, 0.0]);
+        sim.users[0].m_bActive = true;
+
+        // Build synthetic ForceItem.dat (row 0 -> code "8005") and force.dat (row 5 -> Velocity)
+        let mut fi_raw = Vec::new();
+        fi_raw.extend_from_slice(&1u32.to_le_bytes());
+        fi_raw.extend_from_slice(&1u32.to_le_bytes());
+        fi_raw.extend_from_slice(&372u32.to_le_bytes());
+        let mut fi_row = vec![0u8; 372];
+        fi_row[4..11].copy_from_slice(b"ifvel01");
+        fi_row[304..308].copy_from_slice(b"8005");
+        fi_raw.extend_from_slice(&fi_row);
+
+        let mut fd_raw = Vec::new();
+        fd_raw.extend_from_slice(&6u32.to_le_bytes());
+        fd_raw.extend_from_slice(&1u32.to_le_bytes());
+        fd_raw.extend_from_slice(&1088u32.to_le_bytes());
+        for i in 0u32..6 {
+            let mut row = vec![0u8; 1088];
+            row[0..4].copy_from_slice(&i.to_le_bytes());
+            if i == 5 {
+                row[4..8].copy_from_slice(b"8005");
+                row[624..628].copy_from_slice(&60i32.to_le_bytes()); // m_nNeedFP
+                row[868..872].copy_from_slice(&1i32.to_le_bytes()); // m_nContEffectType = ASSIST
+                // param[0] @ 876: code=1 (EFF_PLUS), idx=20 (MOVE_SPEED), vals=[1.0..2.0]
+                row[876..880].copy_from_slice(&1i32.to_le_bytes());
+                row[880..884].copy_from_slice(&20i32.to_le_bytes());
+                let speeds = [1.0f32, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0];
+                for (k, sp) in speeds.iter().enumerate() {
+                    row[884 + k * 4..888 + k * 4].copy_from_slice(&sp.to_le_bytes());
+                }
+                let durs = [90i32, 140, 210, 320, 480, 720, 1080];
+                for (k, d) in durs.iter().enumerate() {
+                    row[1056 + k * 4..1060 + k * 4].copy_from_slice(&d.to_le_bytes());
+                }
+            }
+            fd_raw.extend_from_slice(&row);
+        }
+
+        let mut tables = zs_data::GameDataTables::default();
+        tables.m_tblItemData[15] = zs_data::CRecordData::LoadRecordData_FromBytes(
+            "ForceItem.dat",
+            &fi_raw,
+            None,
+        )
+        .expect("ForceItem");
+        tables.m_tblEffectData[1] = zs_data::CRecordData::LoadRecordData_FromBytes(
+            "force.dat",
+            &fd_raw,
+            Some(1088),
+        )
+        .expect("force.dat");
+        sim.data_tables = Some(Arc::new(tables));
+
+        // Give GM-maxed Velocity reaver (m_dwDur = 0x00FF_FFFF -> GetSFLevel == 7)
+        sim.players[0].m_dbForce.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 0,
+            m_byTableCode: 15,
+            m_wItemIndex: 0,
+            m_dwDur: 0x00FF_FFFF,
+            m_wSerial: 7,
+            ..Default::default()
+        };
+        let dst = zs_protocol::combat_wire::_CHRID {
+            byID: 0,
+            wIndex: 0,
+            dwSerial: 3001,
+        };
+        let req = _force_request_clzo {
+            wForceSerial: 7,
+            idDst: dst,
+            wConsumeItemSerial: [0xFFFF; 3],
+            byAttackSerial: 1,
+        };
+
+        // 1. Cast Velocity -> Lv 7, 1080s, [17, 2] result + [17, 10] add + calc_add_speed == +200
+        let mut gate_out = Vec::new();
+        sim.pc_ForceRequest(0, &req, 1_000, &mut gate_out);
+        assert!(
+            gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 2) && f.payload[0] == 0)),
+            "must emit [17, 2] _force_result_one_zocl with err=0"
+        );
+        let add = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (17, 10)))
+            .expect("must emit [17, 10] effect_add_inform");
+        assert_eq!(add.payload[0], 7, "GM Velocity must cast as Lv 7");
+        let dur_wire = u16::from_le_bytes([add.payload[3], add.payload[4]]);
+        assert_eq!(dur_wire, 1080, "Velocity Lv 7 duration must be 1080s");
+        assert_eq!(sim.players[0].calc_add_speed(), 200, "Velocity Lv 7 must add +200 (2.00) speed");
+
+        // 2. Expire Velocity via UpdateSFCont_AllPlayers -> emits [17, 11] and resets speed to 0
+        gate_out.clear();
+        sim.UpdateSFCont_AllPlayers(2_080, &mut gate_out);
+        assert!(
+            gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 11))),
+            "expired buff must emit [17, 11]"
+        );
+        assert_eq!(sim.players[0].calc_add_speed(), 0);
+
+        // 3. Recast immediately after expiry -> succeeds with fresh [17, 2] + [17, 10] and +200 speed
+        gate_out.clear();
+        sim.pc_ForceRequest(0, &req, 2_085, &mut gate_out);
+        assert!(
+            gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 2) && f.payload[0] == 0)),
+            "recast after expiry must emit [17, 2] err=0"
+        );
+        assert_eq!(sim.players[0].calc_add_speed(), 200);
+
+        // 4. Skill & ClassSkill requests must always emit [17, 5] and [17, 8]
+        let sk_req = _class_skill_request_clzo {
+            wSkillIndex: 1,
+            idDst: dst,
+            wConsumeItemSerial: [0xFFFF; 3],
+            byAttackSerial: 2,
+        };
+        gate_out.clear();
+        sim.pc_SkillRequest(0, 0, &sk_req, 2_090, &mut gate_out);
+        assert!(gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 5) && f.payload[0] == 0)));
+        gate_out.clear();
+        sim.pc_SkillRequest(0, 2, &sk_req, 2_095, &mut gate_out);
+        assert!(gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 8) && f.payload[0] == 0)));
     }
 }

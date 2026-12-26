@@ -815,6 +815,7 @@ impl CPlayer {
                     m_fDodgeBonus: 0.0,
                     m_fTolBonus: [0.0; 4],
                     m_bStun: row.stun,
+                    ..Default::default()
                 };
             }
         }

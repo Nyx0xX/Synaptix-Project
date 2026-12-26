@@ -270,6 +270,17 @@ async fn drive_client_socket(
         // Synaptix.dll Ping Overlay (`0xFFF8`): echo exact 8 plaintext bytes `[8u16, 0xFFF8u16, tick_ms: u32]`
         // (`SynaptixGuard/src/client/mods/Ping.cpp:28-55`).
         if (frame.type0, frame.type1) == (0xF8, 0xFF) && frame.payload.len() == 4 {
+            let tick_ms = u32::from_le_bytes([
+                frame.payload[0],
+                frame.payload[1],
+                frame.payload[2],
+                frame.payload[3],
+            ]);
+            tracing::info!(
+                slot,
+                tick_ms,
+                "Synaptix.dll 0xFFF8 ping received; echoing 8B plaintext pong"
+            );
             let mut pong = [0u8; 8];
             pong[0] = 0x08;
             pong[1] = 0x00;

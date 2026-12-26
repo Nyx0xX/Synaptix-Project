@@ -1861,7 +1861,7 @@ mod tests {
             })
             .expect("expected [13, 27] response");
         assert_eq!(tgt_resp.byRetCode, 0);
-        assert_eq!(tgt_resp.wHPRate, 100);
+        assert_eq!(tgt_resp.wHPRate, 10_000);
         assert_eq!(tgt_resp.dwSerial, NPC_SERIAL_BASE);
 
         // Live Bug #4: client clicking a store NPC spawned from [12, 9] sends dwSerial = dwStoreIndex (42)

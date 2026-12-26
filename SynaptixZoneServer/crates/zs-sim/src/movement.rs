@@ -251,7 +251,7 @@ impl CMainThread {
                 byRaceCode: p.m_byRaceCode,
                 zCur: float_to_short3(p.m_fCurPos),
                 zTar: [p.m_fTarPos[0] as i16, p.m_fTarPos[2] as i16],
-                nAddSpeed: 0,
+                nAddSpeed: p.calc_add_speed(),
                 wLastEffectCode: 0xFFFF,
                 dwStateFlag: p.compute_state_flag(),
                 dwStateFlagEx: 0,
@@ -413,7 +413,7 @@ impl CMainThread {
             dwSerial: self.players[idx].m_dwAvatorSerial,
             zCur: float_to_short3(snapped),
             zTar: req.zTar,
-            nAddSpeed: 0,
+            nAddSpeed: self.players[idx].calc_add_speed(),
             byDirect: req.byDirect,
         }
         .encode();

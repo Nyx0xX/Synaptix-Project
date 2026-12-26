@@ -298,6 +298,77 @@ impl GameDataTables {
                 potion_act_delay_sec: f32_at(row, 412).max(0.4),
                 potion_eff_code: cstr64_at(row, 492),
             },
+            // Native `GetItemStdPrice` @ `0x1400143D0` (`.exe.c:43954-44212`): exact MSVC x64
+            // `m_nMoney` / `m_nStdPrice` / `m_nGoldPoint` / `m_nStoragePrice` byte offsets for
+            // all remaining item tables (`8..=11`, `14..=36`), eliminating the stale `100`-Dalant fallback.
+            8 | 9 | 10 | 11 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26
+            | 27 | 28 | 30 | 31 | 32 | 33 | 34 | 35 | 36 => {
+                let price_offsets: Option<(usize, usize)> = match table_code {
+                    8 | 9 => Some((292, 296)),
+                    10 => Some((412, 416)),
+                    11 => Some((284, 288)),
+                    14 | 15 | 16 | 20 => Some((276, 280)),
+                    17 => Some((220, 224)),
+                    18 => Some((352, 356)),
+                    19 => None,
+                    21 => Some((340, 344)),
+                    22 => Some((404, 408)),
+                    23 => Some((408, 412)),
+                    24 => Some((280, 284)),
+                    25 => Some((456, 460)),
+                    26 => Some((528, 532)),
+                    27 => Some((308, 312)),
+                    28 => Some((412, 416)),
+                    30 | 32 => Some((284, 288)),
+                    31 | 36 => Some((288, 292)),
+                    33 => Some((392, 396)),
+                    34 => Some((324, 328)),
+                    35 => Some((380, 384)),
+                    _ => None,
+                };
+                let (money_type, std_price, gold_point, storage_price) =
+                    if let Some((m_off, p_off)) = price_offsets {
+                        if row.len() >= p_off + 4 {
+                            let m = i32_at(row, m_off);
+                            let p = i32_at(row, p_off).max(0) as u32;
+                            let g = if row.len() >= p_off + 12 {
+                                i32_at(row, p_off + 8).max(0) as u32
+                            } else {
+                                0
+                            };
+                            let s = if row.len() >= p_off + 24 {
+                                i32_at(row, p_off + 20).max(0) as u32
+                            } else {
+                                0
+                            };
+                            (m, p, g, s)
+                        } else {
+                            (0, 0, 0, 0)
+                        }
+                    } else {
+                        (0, 0, 0, 0)
+                    };
+                ItemProtoSummary {
+                    table_code,
+                    item_index,
+                    code: base.m_strCode,
+                    exist,
+                    item_grade: 0,
+                    level_lim: 1,
+                    civil: "11111".to_string(),
+                    money_type,
+                    std_price,
+                    gold_point,
+                    storage_price,
+                    dur_unit: if IsOverLapItem(table_code) { 200 } else { 1 },
+                    max_upgrade_sockets: 0,
+                    is_sellable: table_code != 19,
+                    is_groundable: table_code != 19,
+                    is_storage_possible: table_code != 19,
+                    potion_act_delay_sec: 0.0,
+                    potion_eff_code: String::new(),
+                }
+            }
             _ => ItemProtoSummary {
                 table_code,
                 item_index,
@@ -307,9 +378,9 @@ impl GameDataTables {
                 level_lim: 1,
                 civil: "11111".to_string(),
                 money_type: 0,
-                std_price: 100,
+                std_price: 0,
                 gold_point: 0,
-                storage_price: 10,
+                storage_price: 0,
                 dur_unit: if IsOverLapItem(table_code) { 200 } else { 1 },
                 max_upgrade_sockets: 0,
                 is_sellable: table_code != 19,
@@ -416,5 +487,52 @@ impl GameDataTables {
             m_bView: i32_at(row, 136) != 0,
             m_nCsDiscount: i32_at(row, 204),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CRecordData;
+
+    fn make_single_row_table(record_size: usize, price_offset: usize, price: i32, money_offset: usize, money: i32) -> CRecordData {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&1u32.to_le_bytes()); // record_num
+        raw.extend_from_slice(&1u32.to_le_bytes()); // field_num
+        raw.extend_from_slice(&(record_size as u32).to_le_bytes()); // record_size
+        let mut row = vec![0u8; record_size];
+        row[0..4].copy_from_slice(&0u32.to_le_bytes());
+        row[4..11].copy_from_slice(b"testitm");
+        row[money_offset..money_offset + 4].copy_from_slice(&money.to_le_bytes());
+        row[price_offset..price_offset + 4].copy_from_slice(&price.to_le_bytes());
+        raw.extend_from_slice(&row);
+        CRecordData::LoadRecordData_FromBytes("test.dat", &raw, Some(record_size))
+            .expect("valid single-row dat")
+    }
+
+    #[test]
+    fn get_item_std_price_decodes_exact_native_offsets_for_non_equipment_tables() {
+        let mut tables = GameDataTables::default();
+        // ForceItem (table 15): m_nMoney @ 276, m_nStdPrice @ 280
+        tables.m_tblItemData[15] = make_single_row_table(372, 280, 100_000, 276, 0);
+        // BulletItem (table 17): m_nMoney @ 220, m_nStdPrice @ 224
+        tables.m_tblItemData[17] = make_single_row_table(500, 224, 400, 220, 0);
+        // MakeToolItem (table 24): m_nMoney @ 280, m_nStdPrice @ 284
+        tables.m_tblItemData[24] = make_single_row_table(360, 284, 20_000, 280, 0);
+        // FireCracker (table 32): m_nMoney @ 284, m_nStdPrice @ 288
+        tables.m_tblItemData[32] = make_single_row_table(360, 288, 5_000, 284, 0);
+
+        let fi = tables.get_item_proto(15, 0).expect("ForceItem");
+        assert_eq!(fi.std_price, 100_000, "ForceItem priced 100k must not fall back to 100");
+        assert_eq!(fi.money_type, 0);
+
+        let bt = tables.get_item_proto(17, 0).expect("BulletItem");
+        assert_eq!(bt.std_price, 400);
+
+        let mt = tables.get_item_proto(24, 0).expect("MakeToolItem");
+        assert_eq!(mt.std_price, 20_000);
+
+        let fc = tables.get_item_proto(32, 0).expect("FireCracker");
+        assert_eq!(fc.std_price, 5_000);
     }
 }

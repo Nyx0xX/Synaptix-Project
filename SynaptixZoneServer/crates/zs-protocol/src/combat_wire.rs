@@ -639,6 +639,69 @@ impl _effect_remove_inform_zocl {
     }
 }
 
+/// Native: `struct _force_result_one_zocl` (`[17, 2]` S→C, `6B`,
+/// `CPlayer::SendMsg_ForceResult` @ `0x1400A3100`, `.h:107353-107358`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _force_result_one_zocl {
+    pub byErrCode: u8,
+    pub dwItemCum: u32,
+    pub byAttackSerial: u8,
+}
+
+impl _force_result_one_zocl {
+    pub const TYPE0: u8 = 17;
+    pub const TYPE1: u8 = 2;
+    pub const PAYLOAD_LEN: usize = 6;
+
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u8(self.byErrCode);
+        buf.put_u32_le(self.dwItemCum);
+        buf.put_u8(self.byAttackSerial);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            byErrCode: p[0],
+            dwItemCum: u32::from_le_bytes([p[1], p[2], p[3], p[4]]),
+            byAttackSerial: p[5],
+        })
+    }
+}
+
+/// Native: `struct _skill_result_one_zocl` (`[17, 5]` S→C, `2B`,
+/// `CPlayer::SendMsg_SkillResult` @ `0x1400A32E0`, `.h:107361-107365`)
+/// and `_class_skill_result_one_zocl` (`[17, 8]` S→C, `2B`, `.h:107368-107372`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _skill_result_one_zocl {
+    pub byErrCode: u8,
+    pub byAttackSerial: u8,
+}
+
+impl _skill_result_one_zocl {
+    pub const TYPE0: u8 = 17;
+    pub const SKILL_TYPE1: u8 = 5;
+    pub const CLASS_SKILL_TYPE1: u8 = 8;
+    pub const PAYLOAD_LEN: usize = 2;
+
+    pub fn encode(self, type1: u8) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u8(self.byErrCode);
+        buf.put_u8(self.byAttackSerial);
+        RfFrame::new(Self::TYPE0, type1, buf.freeze())
+    }
+
+    pub fn decode(type1: u8, p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, type1, p, Self::PAYLOAD_LEN)?;
+        Ok(Self {
+            byErrCode: p[0],
+            byAttackSerial: p[1],
+        })
+    }
+}
+
 /// Native: `struct _effect_start_inform_zocl` (`[17, 25]` S→C, `5B`,
 /// `CPlayer::SendMsg_StartContSF` @ `0x1400A4340`, `.h:83763`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

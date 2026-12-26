@@ -76,6 +76,87 @@ impl _CHRID {
     }
 }
 
+/// Native: `struct _use_fire_cracker_item_request_clzo` (`[7, 37]` C→S, `2B`, `.h:104984-104987`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _use_fire_cracker_item_request_clzo {
+    pub wSerial: u16,
+}
+
+impl _use_fire_cracker_item_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 37;
+    pub const SIZE: usize = 2;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_u16_le(self.wSerial);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            wSerial: u16::from_le_bytes([p[0], p[1]]),
+        })
+    }
+}
+
+/// Native: `struct _use_fire_cracker_item_result_zocl` (`[7, 38]` S→C, `3B`, `.h:104977-104981`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _use_fire_cracker_item_result_zocl {
+    pub cRet: i8,
+    pub wSerial: u16,
+}
+
+impl _use_fire_cracker_item_result_zocl {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 38;
+    pub const SIZE: usize = 3;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_i8(self.cRet);
+        b.put_u16_le(self.wSerial);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            cRet: p[0] as i8,
+            wSerial: u16::from_le_bytes([p[1], p[2]]),
+        })
+    }
+}
+
+/// Native: `struct _use_fire_cracker_item_inform_zocl` (`[7, 39]` S→C AOI, `6B`, `.h:104990-104994`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _use_fire_cracker_item_inform_zocl {
+    pub dwUserObjSerial: u32,
+    pub wItemIndex: u16,
+}
+
+impl _use_fire_cracker_item_inform_zocl {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 39;
+    pub const SIZE: usize = 6;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_u32_le(self.dwUserObjSerial);
+        b.put_u16_le(self.wItemIndex);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            dwUserObjSerial: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            wItemIndex: u16::from_le_bytes([p[4], p[5]]),
+        })
+    }
+}
+
 /// Native: `struct _itembox_create_zocl` (`[3, 20]` S->C, `25B` = `0x19`)
 /// Authority: `CItemBox::SendMsg_Create` @ `0x14010F3D0` (`.h:105804-105815`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
