@@ -338,6 +338,23 @@ pub struct CPlayer {
     pub m_u64MuteUntilTick: u64,
     /// Active Dark Hole instance serial (`0` = outside any Dark Hole).
     pub m_dwActiveDarkHoleSerial: u32,
+    /// Cached bonuses summed from equipped items (`m_dbEquip[0..8]`, `m_dbEmbellish[0..4]`) and active `SetItemEff.dat` tiers.
+    pub m_fEquipSpeedBonus: f32,
+    pub m_fBoosterSpeedBonus: f32,
+    pub m_fEquipHpMulDelta: f32,
+    pub m_fEquipFpMulDelta: f32,
+    pub m_fEquipSpMulDelta: f32,
+    pub m_fEquipHpFlatBonus: f32,
+    pub m_fEquipFpFlatBonus: f32,
+    pub m_fEquipSpFlatBonus: f32,
+    pub m_fEquipAttMulDelta: f32,
+    pub m_fEquipDefMulDelta: f32,
+    pub m_fEquipDefFlat: f32,
+    pub m_fEquipCritBonus: f32,
+    pub m_fEquipDodgeBonus: f32,
+    pub m_fEquipRangeBonus: f32,
+    pub m_fEquipDelayBonus: f32,
+    pub m_fEquipTolBonus: [f32; 4],
 }
 
 impl CPlayer {
@@ -434,6 +451,22 @@ impl CPlayer {
             m_wSiegeKitSerial: 0,
             m_u64MuteUntilTick: 0,
             m_dwActiveDarkHoleSerial: 0,
+            m_fEquipSpeedBonus: 0.0,
+            m_fBoosterSpeedBonus: 0.0,
+            m_fEquipHpMulDelta: 0.0,
+            m_fEquipFpMulDelta: 0.0,
+            m_fEquipSpMulDelta: 0.0,
+            m_fEquipHpFlatBonus: 0.0,
+            m_fEquipFpFlatBonus: 0.0,
+            m_fEquipSpFlatBonus: 0.0,
+            m_fEquipAttMulDelta: 0.0,
+            m_fEquipDefMulDelta: 0.0,
+            m_fEquipDefFlat: 0.0,
+            m_fEquipCritBonus: 0.0,
+            m_fEquipDodgeBonus: 0.0,
+            m_fEquipRangeBonus: 0.0,
+            m_fEquipDelayBonus: 0.0,
+            m_fEquipTolBonus: [0.0; 4],
         }
     }
 
@@ -565,13 +598,15 @@ impl CPlayer {
         (max_hp, max_fp, max_sp)
     }
 
-    /// Recomputes `m_dwMaxHP/FP/SP/DP` using live `Class.dat` + `_MASTERY_PARAM` (`L2`) and clamps current vitals.
+    /// Recomputes `m_dwMaxHP/FP/SP/DP` using live `Class.dat` + `_MASTERY_PARAM` (`L2`)
+    /// plus equipped item, `SetItemEff.dat`, and active `SFCont` bonuses, then clamps current vitals.
     pub fn recalc_max_vitals(&mut self, tables: Option<&GameDataTables>) {
+        self.refresh_equip_and_set_bonuses(tables);
         let (hp_bns, fp_bns, sp_bns) = tables
             .and_then(|t| t.get_class_summary(&self.m_szClassCode))
             .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
             .unwrap_or((1, 1, 1));
-        let (max_hp, max_fp, max_sp) = Self::calc_weighted_max_vitals(
+        let (base_hp, base_fp, base_sp) = Self::calc_weighted_max_vitals(
             self.m_byLevel,
             hp_bns,
             fp_bns,
@@ -579,6 +614,23 @@ impl CPlayer {
             &self.m_StatCum,
             self.race_index() == 2,
         );
+        let sf = self.calc_sfcont_modifiers();
+        let hp_mul = (sf.max_hp_mul + self.m_fEquipHpMulDelta).clamp(0.2, 5.0);
+        let fp_mul = (sf.max_fp_mul + self.m_fEquipFpMulDelta).clamp(0.2, 5.0);
+        let sp_mul = (sf.max_sp_mul + self.m_fEquipSpMulDelta).clamp(0.2, 5.0);
+        let max_hp = ((base_hp as f32 + self.m_fEquipHpFlatBonus).max(1.0) * hp_mul)
+            .round()
+            .clamp(1.0, u32::MAX as f32) as u32;
+        let max_fp = if self.race_index() == 2 {
+            0
+        } else {
+            ((base_fp as f32 + self.m_fEquipFpFlatBonus).max(0.0) * fp_mul)
+                .round()
+                .clamp(0.0, u32::MAX as f32) as u32
+        };
+        let max_sp = ((base_sp as f32 + self.m_fEquipSpFlatBonus).max(1.0) * sp_mul)
+            .round()
+            .clamp(1.0, u32::MAX as f32) as u32;
         self.m_dwMaxHP = max_hp;
         self.m_dwMaxFP = max_fp;
         self.m_dwMaxSP = max_sp;
@@ -819,6 +871,7 @@ impl CPlayer {
                 };
             }
         }
+        self.recalc_max_vitals(tables);
     }
 
     /// Hydrates account-shared bank trunk state from a `PersistedTrunkRecord` loaded via `zs-db`.

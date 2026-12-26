@@ -129,6 +129,8 @@ pub struct GameDataTables {
     pub m_tblMonsterAI: CRecordData,
     pub m_tblStore: CRecordData,
     pub m_tblCashShop: Option<CRecordData>,
+    pub m_tblSetItemEff: Option<CRecordData>,
+    pub m_tblMountItem: Option<CRecordData>,
     pub mob_messages: Vec<MobMessageEntry>,
 }
 
@@ -159,6 +161,8 @@ impl Default for GameDataTables {
             m_tblMonsterAI: CRecordData::default(),
             m_tblStore: CRecordData::default(),
             m_tblCashShop: None,
+            m_tblSetItemEff: None,
+            m_tblMountItem: None,
             mob_messages: Vec::new(),
         }
     }
@@ -259,6 +263,8 @@ impl GameDataTables {
         let m_tblMonsterAI = Self::load_table(vfs, "script/MonsterCharacterAI.dat", 176)?;
         let m_tblStore = Self::load_table(vfs, "script/StoreList.dat", 14_284)?;
         let m_tblCashShop = Self::load_table(vfs, "script/CashShop.dat", 240).ok();
+        let m_tblSetItemEff = Self::load_table(vfs, "script/SetItemEff.dat", 1028).ok();
+        let m_tblMountItem = Self::load_table(vfs, "script/MountItem.dat", 544).ok();
         let mob_messages = Self::extract_mob_messages(vfs)?;
 
         let tables = Self {
@@ -286,6 +292,8 @@ impl GameDataTables {
             m_tblMonsterAI,
             m_tblStore,
             m_tblCashShop,
+            m_tblSetItemEff,
+            m_tblMountItem,
             mob_messages,
         };
         tables.check_loaded_data()?;
@@ -364,13 +372,17 @@ impl GameDataTables {
             + self.m_tblMonsterAI.record_count()
             + self.m_tblStore.record_count()
             + cash_records
+            + self.m_tblSetItemEff.as_ref().map_or(0, CRecordData::record_count)
+            + self.m_tblMountItem.as_ref().map_or(0, CRecordData::record_count)
             + self.mob_messages.len();
 
         let table_count = self.m_tblItemData.len()
             + self.m_tblEffectData.len()
             + self.m_tblUnitPart.len()
             + 18
-            + usize::from(self.m_tblCashShop.is_some());
+            + usize::from(self.m_tblCashShop.is_some())
+            + usize::from(self.m_tblSetItemEff.is_some())
+            + usize::from(self.m_tblMountItem.is_some());
 
         DataLoadSummary {
             table_count,

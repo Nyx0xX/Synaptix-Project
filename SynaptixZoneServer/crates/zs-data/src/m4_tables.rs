@@ -50,7 +50,7 @@ pub fn GetItemTableCode(psItemCode: &str) -> Option<u8> {
         [b'i', b'h'] => Some(4),
         [b'i', b'd'] => Some(5),
         [b'i', b'w'] => Some(6),
-        [b'i', b'k'] => Some(7),
+        [b'i', b'k'] | [b'i', b'v'] => Some(7),
         [b'i', b'i'] => Some(8),
         [b'i', b'a'] => Some(9),
         [b'i', b'b'] => Some(10),
@@ -113,6 +113,25 @@ pub struct ItemProtoSummary {
     pub is_storage_possible: bool,
     pub potion_act_delay_sec: f32,
     pub potion_eff_code: String,
+    pub equip_speed: f32,
+    pub booster_speed: f32,
+    pub def_fc: f32,
+    pub elem_tol: [f32; 4],
+    pub eff_codes: [i32; 4],
+    pub eff_units: [f32; 4],
+}
+
+/// Decoded native `struct _SetItemEff_fld` (`1028B`, `.exe.h:33317-33349`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetItemEffSummary {
+    pub m_dwIndex: u32,
+    pub m_strCode: String,
+    pub m_strCivil: String,
+    /// `[head, upper, lower, shoes, gauntlet, weapon, shield, amulet1, amulet2, ring1, ring2, cloak]`
+    pub slot_codes: [String; 12],
+    pub eff_rule: String,
+    pub eff_codes: [i32; 8],
+    pub eff_units: [f32; 8],
 }
 
 impl ItemProtoSummary {
@@ -177,17 +196,82 @@ pub struct CashShopRecordSummary {
 
 impl GameDataTables {
     pub fn get_item_proto(&self, table_code: u8, item_index: u16) -> Option<ItemProtoSummary> {
-        let tbl = self.m_tblItemData.get(usize::from(table_code))?;
-        let row = tbl.GetRecord(usize::from(item_index))?;
-        Self::decode_item_proto_row(table_code, item_index, row)
+        if let Some(row) = self
+            .m_tblItemData
+            .get(usize::from(table_code))
+            .and_then(|tbl| tbl.GetRecord(usize::from(item_index)))
+        {
+            return Self::decode_item_proto_row(table_code, item_index, row);
+        }
+        // Bug #6: MountItem.dat (`ivev*`, 544B `_CloakItem_fld` layout) shares table_code 7
+        // using m_dwIndex values starting right after CloakItem.dat (e.g. 2509..2615).
+        if table_code == 7 {
+            if let Some(mt) = self.m_tblMountItem.as_ref() {
+                for i in 0..mt.record_count() {
+                    if let Some(row) = mt.GetRecord(i) {
+                        if let Some(base) = _base_fld::from_row_prefix(row) {
+                            if base.m_dwIndex == u32::from(item_index) {
+                                return Self::decode_item_proto_row(7, item_index, row);
+                            }
+                        }
+                    }
+                }
+                if let Some(row) = mt.GetRecord(usize::from(item_index)) {
+                    return Self::decode_item_proto_row(7, item_index, row);
+                }
+            }
+        }
+        None
     }
 
     pub fn get_item_proto_by_code(&self, item_code: &str) -> Option<ItemProtoSummary> {
-        let table_code = GetItemTableCode(item_code)?;
+        let trimmed = item_code.trim();
+        let table_code = GetItemTableCode(trimmed)?;
+        let b = trimmed.as_bytes();
+        let is_mount_prefix = b.len() >= 2
+            && b[0].eq_ignore_ascii_case(&b'i')
+            && b[1].eq_ignore_ascii_case(&b'v');
+        if is_mount_prefix {
+            if let Some(mt) = self.m_tblMountItem.as_ref() {
+                if let Some((_, row)) = mt.GetRecordByCode(trimmed) {
+                    let base = _base_fld::from_row_prefix(row)?;
+                    let item_index = u16::try_from(base.m_dwIndex).ok()?;
+                    return Self::decode_item_proto_row(7, item_index, row);
+                }
+            }
+        }
         let tbl = self.m_tblItemData.get(usize::from(table_code))?;
-        let (idx, row) = tbl.GetRecordByCode(item_code.trim())?;
+        let (idx, row) = tbl.GetRecordByCode(trimmed)?;
         let item_index = u16::try_from(idx).ok()?;
         Self::decode_item_proto_row(table_code, item_index, row)
+    }
+
+    pub fn set_item_eff_count(&self) -> usize {
+        self.m_tblSetItemEff.as_ref().map_or(0, |t| t.record_count())
+    }
+
+    pub fn decode_set_item_eff(&self, index: usize) -> Option<SetItemEffSummary> {
+        let row = self.m_tblSetItemEff.as_ref()?.GetRecord(index)?;
+        if row.len() < 1028 {
+            return None;
+        }
+        let base = _base_fld::from_row_prefix(row)?;
+        let slot_codes: [String; 12] = core::array::from_fn(|i| cstr64_at(row, 132 + i * 64));
+        let mut eff_codes = [0i32; 8];
+        let mut eff_units = [0.0f32; 8];
+        for i in 0..8 {
+            eff_codes[i] = i32_at(row, 964 + i * 8);
+            eff_units[i] = f32_at(row, 968 + i * 8);
+        }
+        Some(SetItemEffSummary {
+            m_dwIndex: base.m_dwIndex,
+            m_strCode: base.m_strCode,
+            m_strCivil: cstr64_at(row, 68),
+            slot_codes,
+            eff_rule: cstr64_at(row, 900),
+            eff_codes,
+            eff_units,
+        })
     }
 
     pub fn decode_item_proto_row(
@@ -217,6 +301,12 @@ impl GameDataTables {
                 is_storage_possible: i32_at(row, 456) != 0,
                 potion_act_delay_sec: 0.0,
                 potion_eff_code: String::new(),
+                equip_speed: f32_at(row, 348),
+                booster_speed: 0.0,
+                def_fc: f32_at(row, 384),
+                elem_tol: [f32_at(row, 368), f32_at(row, 372), f32_at(row, 376), f32_at(row, 380)],
+                eff_codes: [i32_at(row, 408), i32_at(row, 416), i32_at(row, 424), i32_at(row, 432)],
+                eff_units: [f32_at(row, 412), f32_at(row, 420), f32_at(row, 428), f32_at(row, 436)],
             },
             6 if row.len() >= 844 => ItemProtoSummary {
                 table_code,
@@ -237,6 +327,12 @@ impl GameDataTables {
                 is_storage_possible: i32_at(row, 760) != 0,
                 potion_act_delay_sec: 0.0,
                 potion_eff_code: String::new(),
+                equip_speed: f32_at(row, 620),
+                booster_speed: 0.0,
+                def_fc: 0.0,
+                elem_tol: [f32_at(row, 640), f32_at(row, 644), f32_at(row, 648), f32_at(row, 652)],
+                eff_codes: [i32_at(row, 712), i32_at(row, 720), i32_at(row, 728), i32_at(row, 736)],
+                eff_units: [f32_at(row, 716), f32_at(row, 724), f32_at(row, 732), f32_at(row, 740)],
             },
             7 if row.len() >= 544 => ItemProtoSummary {
                 table_code,
@@ -251,12 +347,45 @@ impl GameDataTables {
                 gold_point: i32_at(row, 324).max(0) as u32,
                 storage_price: i32_at(row, 336).max(0) as u32,
                 dur_unit: i32_at(row, 344).max(1) as u32,
-                max_upgrade_sockets: i32_at(row, 468).clamp(0, 7) as u8,
-                is_sellable: i32_at(row, 448) != 0,
-                is_groundable: i32_at(row, 456) != 0,
-                is_storage_possible: i32_at(row, 460) != 0,
+                max_upgrade_sockets: i32_at(row, 464).clamp(0, 7) as u8,
+                // Bug #1 fix: _CloakItem_fld inherits _DfnEquipItem_fld (m_bSell @ 444, m_bGround @ 452, m_bStorage @ 456)
+                is_sellable: i32_at(row, 444) != 0,
+                is_groundable: i32_at(row, 452) != 0,
+                is_storage_possible: i32_at(row, 456) != 0,
                 potion_act_delay_sec: 0.0,
                 potion_eff_code: String::new(),
+                equip_speed: f32_at(row, 348),
+                booster_speed: f32_at(row, 540),
+                def_fc: f32_at(row, 384),
+                elem_tol: [f32_at(row, 368), f32_at(row, 372), f32_at(row, 376), f32_at(row, 380)],
+                eff_codes: [i32_at(row, 408), i32_at(row, 416), i32_at(row, 424), i32_at(row, 432)],
+                eff_units: [f32_at(row, 412), f32_at(row, 420), f32_at(row, 428), f32_at(row, 436)],
+            },
+            8 | 9 if row.len() >= 468 => ItemProtoSummary {
+                table_code,
+                item_index,
+                code: base.m_strCode,
+                exist,
+                item_grade: i32_at(row, 208).clamp(0, 10) as u8,
+                level_lim: i32_at(row, 280).clamp(0, 255) as u8,
+                civil: cstr64_at(row, 216),
+                money_type: i32_at(row, 292),
+                std_price: i32_at(row, 296).max(0) as u32,
+                gold_point: i32_at(row, 304).max(0) as u32,
+                storage_price: i32_at(row, 316).max(0) as u32,
+                dur_unit: 1,
+                max_upgrade_sockets: 0,
+                is_sellable: i32_at(row, 376) != 0,
+                is_groundable: i32_at(row, 384) != 0,
+                is_storage_possible: i32_at(row, 388) != 0,
+                potion_act_delay_sec: 0.0,
+                potion_eff_code: String::new(),
+                equip_speed: 0.0,
+                booster_speed: 0.0,
+                def_fc: 0.0,
+                elem_tol: [f32_at(row, 328), f32_at(row, 332), f32_at(row, 336), f32_at(row, 340)],
+                eff_codes: [i32_at(row, 344), i32_at(row, 352), i32_at(row, 360), i32_at(row, 368)],
+                eff_units: [f32_at(row, 348), f32_at(row, 356), f32_at(row, 364), f32_at(row, 372)],
             },
             12 if row.len() >= 392 => ItemProtoSummary {
                 table_code,
@@ -277,6 +406,12 @@ impl GameDataTables {
                 is_storage_possible: i32_at(row, 316) != 0,
                 potion_act_delay_sec: 0.0,
                 potion_eff_code: String::new(),
+                equip_speed: 0.0,
+                booster_speed: 0.0,
+                def_fc: 0.0,
+                elem_tol: [0.0; 4],
+                eff_codes: [0; 4],
+                eff_units: [0.0; 4],
             },
             13 if row.len() >= 664 => ItemProtoSummary {
                 table_code,
@@ -297,10 +432,16 @@ impl GameDataTables {
                 is_storage_possible: i32_at(row, 576) != 0,
                 potion_act_delay_sec: f32_at(row, 412).max(0.4),
                 potion_eff_code: cstr64_at(row, 492),
+                equip_speed: 0.0,
+                booster_speed: 0.0,
+                def_fc: 0.0,
+                elem_tol: [0.0; 4],
+                eff_codes: [0; 4],
+                eff_units: [0.0; 4],
             },
             // Native `GetItemStdPrice` @ `0x1400143D0` (`.exe.c:43954-44212`): exact MSVC x64
             // `m_nMoney` / `m_nStdPrice` / `m_nGoldPoint` / `m_nStoragePrice` byte offsets for
-            // all remaining item tables (`8..=11`, `14..=36`), eliminating the stale `100`-Dalant fallback.
+            // all remaining item tables (`10..=11`, `14..=36`), eliminating the stale `100`-Dalant fallback.
             8 | 9 | 10 | 11 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26
             | 27 | 28 | 30 | 31 | 32 | 33 | 34 | 35 | 36 => {
                 let price_offsets: Option<(usize, usize)> = match table_code {
@@ -367,6 +508,12 @@ impl GameDataTables {
                     is_storage_possible: table_code != 19,
                     potion_act_delay_sec: 0.0,
                     potion_eff_code: String::new(),
+                    equip_speed: 0.0,
+                    booster_speed: 0.0,
+                    def_fc: 0.0,
+                    elem_tol: [0.0; 4],
+                    eff_codes: [0; 4],
+                    eff_units: [0.0; 4],
                 }
             }
             _ => ItemProtoSummary {
@@ -388,6 +535,12 @@ impl GameDataTables {
                 is_storage_possible: table_code != 19,
                 potion_act_delay_sec: 0.0,
                 potion_eff_code: String::new(),
+                equip_speed: 0.0,
+                booster_speed: 0.0,
+                def_fc: 0.0,
+                elem_tol: [0.0; 4],
+                eff_codes: [0; 4],
+                eff_units: [0.0; 4],
             },
         };
         Some(out)
@@ -534,5 +687,77 @@ mod tests {
 
         let fc = tables.get_item_proto(32, 0).expect("FireCracker");
         assert_eq!(fc.std_price, 5_000);
+    }
+
+    #[test]
+    fn batch2_cloak_ring_sell_offsets_and_mount_prefix_resolution() {
+        assert_eq!(GetItemTableCode("ivevb01"), Some(7));
+        assert_eq!(GetItemTableCode("ikbb001"), Some(7));
+
+        // Build synthetic CloakItem.dat (544B) with m_bSell=1 @ 444, eff1=(27, 10.0), booster_speed=8.0 @ 540
+        let mut cloak_raw = Vec::new();
+        cloak_raw.extend_from_slice(&1u32.to_le_bytes());
+        cloak_raw.extend_from_slice(&1u32.to_le_bytes());
+        cloak_raw.extend_from_slice(&544u32.to_le_bytes());
+        let mut crow = vec![0u8; 544];
+        crow[0..4].copy_from_slice(&0u32.to_le_bytes());
+        crow[4..11].copy_from_slice(b"ikbb001");
+        crow[348..352].copy_from_slice(&1.5f32.to_le_bytes()); // equip_speed
+        crow[408..412].copy_from_slice(&27i32.to_le_bytes()); // eff1 code
+        crow[412..416].copy_from_slice(&10.0f32.to_le_bytes()); // eff1 unit
+        crow[444..448].copy_from_slice(&1i32.to_le_bytes()); // m_bSell @ 444
+        crow[540..544].copy_from_slice(&8.0f32.to_le_bytes()); // m_fBoosterSpeed @ 540
+        cloak_raw.extend_from_slice(&crow);
+
+        // Build synthetic RingItem.dat (468B) with m_bSell=1 @ 376, eff1=(1, 0.3) @ 344
+        let mut ring_raw = Vec::new();
+        ring_raw.extend_from_slice(&1u32.to_le_bytes());
+        ring_raw.extend_from_slice(&1u32.to_le_bytes());
+        ring_raw.extend_from_slice(&468u32.to_le_bytes());
+        let mut rrow = vec![0u8; 468];
+        rrow[0..4].copy_from_slice(&0u32.to_le_bytes());
+        rrow[4..11].copy_from_slice(b"iibba36");
+        rrow[344..348].copy_from_slice(&1i32.to_le_bytes()); // eff1 code (MAX_HP rate)
+        rrow[348..352].copy_from_slice(&0.3f32.to_le_bytes()); // eff1 unit (+30% HP)
+        rrow[376..380].copy_from_slice(&1i32.to_le_bytes()); // m_bSell @ 376
+        ring_raw.extend_from_slice(&rrow);
+
+        // Build synthetic MountItem.dat (544B) with m_dwIndex=2509, code="ivevb01"
+        let mut mount_raw = Vec::new();
+        mount_raw.extend_from_slice(&1u32.to_le_bytes());
+        mount_raw.extend_from_slice(&1u32.to_le_bytes());
+        mount_raw.extend_from_slice(&544u32.to_le_bytes());
+        let mut mrow = vec![0u8; 544];
+        mrow[0..4].copy_from_slice(&2509u32.to_le_bytes());
+        mrow[4..11].copy_from_slice(b"ivevb01");
+        mrow[444..448].copy_from_slice(&1i32.to_le_bytes());
+        mrow[540..544].copy_from_slice(&12.0f32.to_le_bytes());
+        mount_raw.extend_from_slice(&mrow);
+
+        let mut tables = GameDataTables::default();
+        tables.m_tblItemData[7] = CRecordData::LoadRecordData_FromBytes("CloakItem.dat", &cloak_raw, Some(544))
+            .expect("valid CloakItem.dat");
+        tables.m_tblItemData[8] = CRecordData::LoadRecordData_FromBytes("RingItem.dat", &ring_raw, Some(468))
+            .expect("valid RingItem.dat");
+        tables.m_tblMountItem = Some(
+            CRecordData::LoadRecordData_FromBytes("MountItem.dat", &mount_raw, Some(544))
+                .expect("valid MountItem.dat"),
+        );
+
+        let cloak = tables.get_item_proto(7, 0).expect("cloak");
+        assert!(cloak.is_sellable);
+        assert!((cloak.equip_speed - 1.5).abs() < 1e-5);
+        assert!((cloak.booster_speed - 8.0).abs() < 1e-5);
+        assert_eq!(cloak.eff_codes[0], 27);
+
+        let ring = tables.get_item_proto(8, 0).expect("ring");
+        assert!(ring.is_sellable);
+        assert_eq!(ring.eff_codes[0], 1);
+        assert!((ring.eff_units[0] - 0.3).abs() < 1e-5);
+
+        let mount = tables.get_item_proto_by_code("ivevb01").expect("mount");
+        assert_eq!(mount.table_code, 7);
+        assert_eq!(mount.item_index, 2509);
+        assert!((mount.booster_speed - 12.0).abs() < 1e-5);
     }
 }

@@ -129,6 +129,71 @@ impl _use_fire_cracker_item_result_zocl {
     }
 }
 
+/// Native: `struct _set_item_check_request_clzo` (`[7, 45]` C→S, `7B`, `.exe.h:33206-33212`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _set_item_check_request_clzo {
+    pub bSet: u8,
+    pub dwSetIndex: u32,
+    pub bySetItemNum: u8,
+    pub bySetEffectNum: u8,
+}
+
+impl _set_item_check_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 45;
+    pub const SIZE: usize = 7;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_u8(self.bSet);
+        b.put_u32_le(self.dwSetIndex);
+        b.put_u8(self.bySetItemNum);
+        b.put_u8(self.bySetEffectNum);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            bSet: p[0],
+            dwSetIndex: u32::from_le_bytes([p[1], p[2], p[3], p[4]]),
+            bySetItemNum: p[5],
+            bySetEffectNum: p[6],
+        })
+    }
+}
+
+/// Native: `struct _set_item_check_result_zocl` (`[7, 46]` S→C, `6B`, `.exe.h:38172-38177`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _set_item_check_result_zocl {
+    pub byResult: u8,
+    pub dwSetIndex: u32,
+    pub bySetEffectNum: u8,
+}
+
+impl _set_item_check_result_zocl {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 46;
+    pub const SIZE: usize = 6;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(Self::SIZE);
+        b.put_u8(self.byResult);
+        b.put_u32_le(self.dwSetIndex);
+        b.put_u8(self.bySetEffectNum);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, Self::SIZE)?;
+        Ok(Self {
+            byResult: p[0],
+            dwSetIndex: u32::from_le_bytes([p[1], p[2], p[3], p[4]]),
+            bySetEffectNum: p[5],
+        })
+    }
+}
+
 /// Native: `struct _use_fire_cracker_item_inform_zocl` (`[7, 39]` S→C AOI, `6B`, `.h:104990-104994`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _use_fire_cracker_item_inform_zocl {

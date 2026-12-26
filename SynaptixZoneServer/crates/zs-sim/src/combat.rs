@@ -283,7 +283,8 @@ pub struct DamageRollResult {
 }
 
 impl CPlayer {
-    /// Aggregates active `SFCont` buff & debuff modifiers (`m_SFCont[0..2][0..8]`).
+    /// Aggregates active `SFCont` buff & debuff modifiers (`m_SFCont[0..2][0..8]`)
+    /// plus cached equipped item and `SetItemEff.dat` bonuses.
     pub fn calc_sfcont_modifiers(&self) -> SfContStatModifiers {
         let mut out = SfContStatModifiers::default();
         for cat in &self.m_SFCont {
@@ -309,21 +310,144 @@ impl CPlayer {
                 }
             }
         }
-        out.att_rate_mul = out.att_rate_mul.clamp(0.1, 5.0);
-        out.def_rate_mul = out.def_rate_mul.clamp(0.1, 5.0);
-        out.max_hp_mul = out.max_hp_mul.clamp(0.2, 5.0);
-        out.max_fp_mul = out.max_fp_mul.clamp(0.2, 5.0);
-        out.max_sp_mul = out.max_sp_mul.clamp(0.2, 5.0);
+        out.att_rate_mul = (out.att_rate_mul + self.m_fEquipAttMulDelta).clamp(0.1, 5.0);
+        out.def_rate_mul = (out.def_rate_mul + self.m_fEquipDefMulDelta).clamp(0.1, 5.0);
+        out.crit_rate_bonus += self.m_fEquipCritBonus;
+        out.dodge_rate_bonus += self.m_fEquipDodgeBonus;
+        for (dst, src) in out.tol_bonus.iter_mut().zip(self.m_fEquipTolBonus.iter()) {
+            *dst += *src;
+        }
+        out.move_speed_bonus += self.m_fEquipSpeedBonus;
+        out.range_bonus += self.m_fEquipRangeBonus;
+        out.delay_bonus += self.m_fEquipDelayBonus;
+        out.max_hp_mul = (out.max_hp_mul + self.m_fEquipHpMulDelta).clamp(0.2, 5.0);
+        out.max_fp_mul = (out.max_fp_mul + self.m_fEquipFpMulDelta).clamp(0.2, 5.0);
+        out.max_sp_mul = (out.max_sp_mul + self.m_fEquipSpMulDelta).clamp(0.2, 5.0);
         out
     }
 
+    /// Recomputes cached bonuses from `m_dbEquip[0..8]`, `m_dbEmbellish[0..4]`, and active
+    /// `SetItemEff.dat` tiers (`_SetItemEff_fld::m_strEffrule`).
+    pub fn refresh_equip_and_set_bonuses(&mut self, tables: Option<&zs_data::GameDataTables>) {
+        self.m_fEquipSpeedBonus = 0.0;
+        self.m_fBoosterSpeedBonus = 0.0;
+        self.m_fEquipHpMulDelta = 0.0;
+        self.m_fEquipFpMulDelta = 0.0;
+        self.m_fEquipSpMulDelta = 0.0;
+        self.m_fEquipHpFlatBonus = 0.0;
+        self.m_fEquipFpFlatBonus = 0.0;
+        self.m_fEquipSpFlatBonus = 0.0;
+        self.m_fEquipAttMulDelta = 0.0;
+        self.m_fEquipDefMulDelta = 0.0;
+        self.m_fEquipDefFlat = 0.0;
+        self.m_fEquipCritBonus = 0.0;
+        self.m_fEquipDodgeBonus = 0.0;
+        self.m_fEquipRangeBonus = 0.0;
+        self.m_fEquipDelayBonus = 0.0;
+        self.m_fEquipTolBonus = [0.0; 4];
+
+        let Some(tables) = tables else {
+            return;
+        };
+
+        let mut equipped_codes: Vec<String> = Vec::with_capacity(12);
+        let equipped_items: Vec<(u8, u16)> = self
+            .m_dbEquip
+            .m_pStorageList
+            .iter()
+            .take(8)
+            .chain(self.m_dbEmbellish.m_pStorageList.iter().take(4))
+            .filter(|slot| slot.m_bLoad)
+            .map(|slot| (slot.m_byTableCode, slot.m_wItemIndex))
+            .collect();
+        for (table_code, item_index) in equipped_items {
+            if let Some(proto) = tables.get_item_proto(table_code, item_index) {
+                if !proto.code.is_empty() {
+                    equipped_codes.push(proto.code.to_ascii_lowercase());
+                }
+                if proto.equip_speed.is_finite() {
+                    self.m_fEquipSpeedBonus += proto.equip_speed;
+                }
+                if proto.booster_speed.is_finite() {
+                    self.m_fBoosterSpeedBonus = self.m_fBoosterSpeedBonus.max(proto.booster_speed);
+                }
+                if proto.def_fc.is_finite() && proto.def_fc > 0.0 {
+                    self.m_fEquipDefFlat += proto.def_fc;
+                }
+                for (dst, &tol) in self.m_fEquipTolBonus.iter_mut().zip(proto.elem_tol.iter()) {
+                    if tol.is_finite() {
+                        *dst += tol;
+                    }
+                }
+                for i in 0..4 {
+                    self.apply_item_eff_code(proto.eff_codes[i], proto.eff_units[i]);
+                }
+            }
+        }
+
+        // Apply active SetItemEff.dat tiers (`eff_rule` consists of 2-digit `(pieces, eff_count)` pairs).
+        let set_count = tables.set_item_eff_count();
+        for i in 0..set_count {
+            let Some(set_def) = tables.decode_set_item_eff(i) else {
+                continue;
+            };
+            let matched_pieces = set_def
+                .slot_codes
+                .iter()
+                .filter(|c| {
+                    let lc = c.trim().to_ascii_lowercase();
+                    !lc.is_empty() && lc != "0" && equipped_codes.iter().any(|eq| eq == &lc)
+                })
+                .count();
+            if matched_pieces == 0 {
+                continue;
+            }
+            let active_eff_count = parse_set_item_active_eff_count(&set_def.eff_rule, matched_pieces);
+            for eff_idx in 0..active_eff_count.min(8) {
+                self.apply_item_eff_code(set_def.eff_codes[eff_idx], set_def.eff_units[eff_idx]);
+            }
+        }
+    }
+
+    /// Maps native RF AoP 4.15 item/set `m_nEffCode` / `m_fEffUnit` bonuses into cached player fields.
+    fn apply_item_eff_code(&mut self, eff_code: i32, eff_unit: f32) {
+        if eff_code <= 0 || !eff_unit.is_finite() || eff_unit == 0.0 {
+            return;
+        }
+        match eff_code {
+            1 => self.m_fEquipHpMulDelta += eff_unit,       // MAX_HP rate
+            2 => self.m_fEquipFpMulDelta += eff_unit,       // MAX_FP rate
+            3 => self.m_fEquipSpMulDelta += eff_unit,       // MAX_SP rate
+            4 => self.m_fEquipHpFlatBonus += eff_unit,      // MAX_HP flat
+            5 => self.m_fEquipFpFlatBonus += eff_unit,      // MAX_FP flat
+            6 => self.m_fEquipSpFlatBonus += eff_unit,      // MAX_SP flat
+            7 => self.m_fEquipAttMulDelta += eff_unit,      // Attack rate %
+            8 => self.m_fEquipDefMulDelta += eff_unit,      // Defense rate %
+            9 | 10 => self.m_fEquipDefFlat += eff_unit,     // Flat defense
+            11..=14 => self.m_fEquipAttMulDelta += eff_unit,// Weapon/Force/Launcher atk rate
+            15 | 16 => self.m_fEquipCritBonus += eff_unit,  // Critical bonus
+            17 | 18 => self.m_fEquipDodgeBonus += eff_unit, // Dodge bonus
+            19 | 20 => self.m_fEquipRangeBonus += eff_unit, // Range bonus
+            21 | 22 => self.m_fEquipDelayBonus += eff_unit, // Attack delay bonus
+            23 => self.m_fEquipTolBonus[0] += eff_unit,     // Fire resist
+            24 => self.m_fEquipTolBonus[1] += eff_unit,     // Aqua resist
+            25 => self.m_fEquipTolBonus[2] += eff_unit,     // Terra resist
+            26 => self.m_fEquipTolBonus[3] += eff_unit,     // Wind resist
+            27 => self.m_fEquipSpeedBonus += eff_unit,      // Move speed (e.g. cloak/ring)
+            28..=31 => self.m_fEquipSpeedBonus += eff_unit * 0.01,
+            _ => {}
+        }
+    }
+
     /// Native: `CPlayer::GetAddSpeed` @ `0x14003D810` (`.exe.c:60756`).
-    /// Encodes active `EFF_PLUS(0x14 MOVE_SPEED)` bonus in fixed-point `0.01` units (`bonus * 100.0`)
-    /// for `[4, 4]` `_player_move_zocl::nAddSpeed` and `[4, 21]` `_player_real_move_zocl::nAddSpeed`.
-    /// Example: Velocity Lv 7 (`+2.0` move speed) returns `+200`.
+    /// Encodes active `SFCont` + equipment + set-item move speed bonus (plus `booster_speed` while
+    /// flying `m_byMoveType == 2`) in fixed-point `0.01` units (`bonus * 100.0`).
     #[inline]
     pub fn calc_add_speed(&self) -> i16 {
-        let bonus = self.calc_sfcont_modifiers().move_speed_bonus;
+        let mut bonus = self.calc_sfcont_modifiers().move_speed_bonus;
+        if self.m_byMoveType == 2 {
+            bonus += self.m_fBoosterSpeedBonus;
+        }
         (bonus * 100.0)
             .round()
             .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
@@ -338,25 +462,27 @@ impl CPlayer {
         }
     }
 
-    /// Base physical attack power bounds `(min_af, max_af, range)` from equipped weapon or unarmed fallback.
+    /// Base physical attack power bounds `(min_af, max_af, range)` from equipped weapon or unarmed fallback,
+    /// including cached equipment/set-item attack multiplier and range bonus.
     pub fn base_attack_profile(&self, tables: Option<&zs_data::GameDataTables>) -> (f32, f32, f32, i32) {
         let level = f32::from(self.m_byLevel.max(1));
+        let att_mul = (1.0 + self.m_fEquipAttMulDelta).clamp(0.1, 5.0);
         if let Some(wpn) = self.m_dbEquip.m_pStorageList.get(6) {
             if wpn.m_bLoad {
                 if let Some(w) = tables.and_then(|t| t.decode_weapon_combat(usize::from(wpn.m_wItemIndex))) {
-                    let min_af = w.m_fGAMinAF.max(10.0) + level * 2.5;
-                    let max_af = w.m_fGAMaxAF.max(min_af + 5.0) + level * 4.0;
-                    let range = w.m_fGADst.max(35.0);
+                    let min_af = (w.m_fGAMinAF.max(10.0) + level * 2.5) * att_mul;
+                    let max_af = (w.m_fGAMaxAF.max(min_af / att_mul + 5.0) + level * 4.0) * att_mul;
+                    let range = (w.m_fGADst.max(35.0) + self.m_fEquipRangeBonus).max(10.0);
                     return (min_af, max_af, range, w.m_nProperty);
                 }
             }
         }
-        let min_af = 20.0 + level * 4.0;
-        let max_af = 35.0 + level * 6.5;
-        (min_af, max_af, 45.0, -1)
+        let min_af = (20.0 + level * 4.0) * att_mul;
+        let max_af = (35.0 + level * 6.5) * att_mul;
+        ((min_af), (max_af), (45.0 + self.m_fEquipRangeBonus).max(10.0), -1)
     }
 
-    /// Base physical defense power from level + equipped armor count.
+    /// Base physical defense power from level + equipped armor count + flat/percent equip & set bonuses.
     pub fn base_defense_power(&self) -> f32 {
         let level = f32::from(self.m_byLevel.max(1));
         let armor_pieces = self
@@ -366,8 +492,31 @@ impl CPlayer {
             .take(6)
             .filter(|s| s.m_bLoad)
             .count() as f32;
-        15.0 + level * 3.0 + armor_pieces * 12.0
+        let base = 15.0 + level * 3.0 + armor_pieces * 12.0 + self.m_fEquipDefFlat;
+        (base * (1.0 + self.m_fEquipDefMulDelta).clamp(0.1, 5.0)).max(0.0)
     }
+}
+
+/// Parses native `_SetItemEff_fld::m_strEffrule` (pairs of 2-digit `(pieces, eff_count)` like `"0301050306040708"`).
+pub fn parse_set_item_active_eff_count(eff_rule: &str, matched_pieces: usize) -> usize {
+    let bytes = eff_rule.trim().as_bytes();
+    let mut best = 0usize;
+    let mut i = 0;
+    while i + 4 <= bytes.len() {
+        let pieces = std::str::from_utf8(&bytes[i..i + 2])
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok());
+        let eff_num = std::str::from_utf8(&bytes[i + 2..i + 4])
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok());
+        if let (Some(p), Some(e)) = (pieces, eff_num) {
+            if p > 0 && matched_pieces >= p && e > best {
+                best = e;
+            }
+        }
+        i += 4;
+    }
+    best
 }
 
 /// Parameter bundle for [`calc_gen_damage_params`] (`CAttack::_CalcGenAttPnt` @ `0x140112BF0`).
@@ -1739,9 +1888,124 @@ impl CMainThread {
             });
         }
 
+        tracing::info!(
+            slot,
+            cont_type = req.byContType,
+            effect_code = format_args!("{:#06x}", req_code),
+            raw_code = format_args!("{:#010x}", dw_raw),
+            matched_slot = ?matched,
+            "RightClickBuff [17,110] received"
+        );
+
         if let Some(slot_i) = matched {
             self.RemoveSFContEffect(slot, SF_CONT_CODE_ASSIST, slot_i, gate_out);
+            self.refresh_vitals_after_equip_change(slot, gate_out);
         }
+    }
+
+    /// Recomputes max vitals from `Class.dat` + mastery + equipment + `SetItemEff.dat` + `SFCont`
+    /// and pushes `[11, 3]` (`_max_hfsp_zocl_32`) + `[11, 2]` (`_recover_zocl_32`) if any max changed.
+    pub fn refresh_vitals_after_equip_change(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let (old_hp, old_fp, old_sp) = (
+            self.players[idx].m_dwMaxHP,
+            self.players[idx].m_dwMaxFP,
+            self.players[idx].m_dwMaxSP,
+        );
+        self.players[idx].recalc_max_vitals(self.data_tables.as_deref());
+        let p = &self.players[idx];
+        if p.m_dwMaxHP != old_hp || p.m_dwMaxFP != old_fp || p.m_dwMaxSP != old_sp {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _max_hfsp_zocl_32 {
+                    dwMaxHP: p.m_dwMaxHP,
+                    dwMaxFP: p.m_dwMaxFP,
+                    dwMaxST: p.m_dwMaxSP,
+                }
+                .encode_for_mode(self.cfg.wire_mode),
+            });
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _recover_zocl_32 {
+                    dwHP: p.m_dwHP,
+                    dwFP: p.m_dwFP,
+                    dwST: p.m_dwSP,
+                    dwDP: p.m_dwDP,
+                }
+                .encode_for_mode(self.cfg.wire_mode),
+            });
+        }
+    }
+
+    /// Native: `CPlayer::pc_SetItemCheckRequest` (`[7, 45]` -> `[7, 46]` `_set_item_check_result_zocl`).
+    /// Validates active set-item tier against `SetItemEff.dat` and refreshes player vitals/stats.
+    pub fn pc_SetItemCheckRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_set_item_check_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let mut by_result: u8 = 0;
+        let mut verified_eff_num: u8 = req.bySetEffectNum;
+        if req.bSet != 0 {
+            if let Some(tables) = self.data_tables.as_deref() {
+                if let Some(set_def) = tables.decode_set_item_eff(req.dwSetIndex as usize) {
+                    let mut equipped_codes: Vec<String> = Vec::with_capacity(12);
+                    for s in self.players[idx]
+                        .m_dbEquip
+                        .m_pStorageList
+                        .iter()
+                        .take(8)
+                        .chain(self.players[idx].m_dbEmbellish.m_pStorageList.iter().take(4))
+                    {
+                        if s.m_bLoad {
+                            if let Some(proto) = tables.get_item_proto(s.m_byTableCode, s.m_wItemIndex) {
+                                if !proto.code.is_empty() {
+                                    equipped_codes.push(proto.code.to_ascii_lowercase());
+                                }
+                            }
+                        }
+                    }
+                    let matched = set_def
+                        .slot_codes
+                        .iter()
+                        .filter(|c| {
+                            let lc = c.trim().to_ascii_lowercase();
+                            !lc.is_empty() && lc != "0" && equipped_codes.iter().any(|eq| eq == &lc)
+                        })
+                        .count();
+                    let active_eff = parse_set_item_active_eff_count(&set_def.eff_rule, matched);
+                    if active_eff == 0 {
+                        by_result = 1;
+                    } else {
+                        verified_eff_num = active_eff as u8;
+                    }
+                } else {
+                    by_result = 1;
+                }
+            }
+        }
+        self.refresh_vitals_after_equip_change(slot, gate_out);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::item_wire::_set_item_check_result_zocl {
+                byResult: by_result,
+                dwSetIndex: req.dwSetIndex,
+                bySetEffectNum: verified_eff_num,
+            }
+            .encode(),
+        });
     }
 
     /// Native: `CPlayer::pc_Revival` @ `0x14008AD40` (RVA `0x8AD40`, `[3, 37]` -> `[3, 38]` + `[11, 2]`).
@@ -2804,5 +3068,126 @@ mod tests {
         gate_out.clear();
         sim.pc_SkillRequest(0, 2, &sk_req, 2_095, &mut gate_out);
         assert!(gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (17, 8) && f.payload[0] == 0)));
+    }
+
+    #[test]
+    fn batch2_equip_effects_set_item_check_and_booster_fly_speed() {
+        // Synthetic UpperItem (0, 540B): code "iubwa04", equip_speed=0.5, def_fc=25.0, eff1=(1, 0.2) (+20% HP)
+        let mut upper_raw = Vec::new();
+        upper_raw.extend_from_slice(&1u32.to_le_bytes());
+        upper_raw.extend_from_slice(&1u32.to_le_bytes());
+        upper_raw.extend_from_slice(&540u32.to_le_bytes());
+        let mut urow = vec![0u8; 540];
+        urow[0..4].copy_from_slice(&0u32.to_le_bytes());
+        urow[4..11].copy_from_slice(b"iubwa04");
+        urow[348..352].copy_from_slice(&0.5f32.to_le_bytes());
+        urow[384..388].copy_from_slice(&25.0f32.to_le_bytes());
+        urow[408..412].copy_from_slice(&1i32.to_le_bytes());
+        urow[412..416].copy_from_slice(&0.2f32.to_le_bytes());
+        urow[444..448].copy_from_slice(&1i32.to_le_bytes());
+        upper_raw.extend_from_slice(&urow);
+
+        // Synthetic CloakItem (7, 544B): code "ikbb001", booster_speed=8.0 @ 540
+        let mut cloak_raw = Vec::new();
+        cloak_raw.extend_from_slice(&1u32.to_le_bytes());
+        cloak_raw.extend_from_slice(&1u32.to_le_bytes());
+        cloak_raw.extend_from_slice(&544u32.to_le_bytes());
+        let mut crow = vec![0u8; 544];
+        crow[0..4].copy_from_slice(&0u32.to_le_bytes());
+        crow[4..11].copy_from_slice(b"ikbb001");
+        crow[444..448].copy_from_slice(&1i32.to_le_bytes());
+        crow[540..544].copy_from_slice(&8.0f32.to_le_bytes());
+        cloak_raw.extend_from_slice(&crow);
+
+        // Synthetic SetItemEff.dat (1028B): 1-piece rule "0101" -> eff1=(7, 0.25) (+25% Atk)
+        let mut set_raw = Vec::new();
+        set_raw.extend_from_slice(&1u32.to_le_bytes());
+        set_raw.extend_from_slice(&1u32.to_le_bytes());
+        set_raw.extend_from_slice(&1028u32.to_le_bytes());
+        let mut srow = vec![0u8; 1028];
+        srow[0..4].copy_from_slice(&0u32.to_le_bytes());
+        srow[4..11].copy_from_slice(b"setwb01");
+        srow[196..203].copy_from_slice(b"iubwa04"); // upper slot (132 + 64)
+        srow[900..904].copy_from_slice(b"0101"); // 1 piece -> 1 effect
+        srow[964..968].copy_from_slice(&7i32.to_le_bytes()); // eff1 code: atk rate
+        srow[968..972].copy_from_slice(&0.25f32.to_le_bytes()); // +25% atk
+        set_raw.extend_from_slice(&srow);
+
+        let mut tables = zs_data::tables::GameDataTables::default();
+        tables.m_tblItemData[0] = zs_data::CRecordData::LoadRecordData_FromBytes("UpperItem.dat", &upper_raw, Some(540))
+            .expect("valid UpperItem.dat");
+        tables.m_tblItemData[7] = zs_data::CRecordData::LoadRecordData_FromBytes("CloakItem.dat", &cloak_raw, Some(544))
+            .expect("valid CloakItem.dat");
+        tables.m_tblSetItemEff = Some(
+            zs_data::CRecordData::LoadRecordData_FromBytes("SetItemEff.dat", &set_raw, Some(1028))
+                .expect("valid SetItemEff.dat"),
+        );
+
+        let mut sim = make_combat_world(WireMode::Vanilla415);
+        sim.data_tables = Some(std::sync::Arc::new(tables));
+        spawn_fighter(&mut sim, 0, 0, 4001, [0.0, 0.0, 0.0]);
+        sim.players[0].recalc_max_vitals(sim.data_tables.as_deref());
+        let base_hp = sim.players[0].m_dwMaxHP;
+        let (base_atk, _, _, _) = sim.players[0].base_attack_profile(sim.data_tables.as_deref());
+        let base_def = sim.players[0].base_defense_power();
+        assert_eq!(sim.players[0].calc_add_speed(), 0);
+
+        // Equip UpperItem[0] + CloakItem[0]
+        sim.players[0].m_dbEquip.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 0,
+            m_byTableCode: 0,
+            m_wItemIndex: 0,
+            m_wSerial: 1,
+            ..Default::default()
+        };
+        sim.players[0].m_dbEquip.m_pStorageList[7] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 7,
+            m_byTableCode: 7,
+            m_wItemIndex: 0,
+            m_wSerial: 2,
+            ..Default::default()
+        };
+
+        let mut gate_out = Vec::new();
+        sim.refresh_vitals_after_equip_change(0, &mut gate_out);
+        assert!(sim.players[0].m_dwMaxHP > base_hp);
+        assert!(gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (11, 3))));
+        assert!(sim.players[0].base_defense_power() > base_def);
+        let (boosted_atk, _, _, _) = sim.players[0].base_attack_profile(sim.data_tables.as_deref());
+        assert!(boosted_atk > base_atk, "SetItemEff.dat +25% atk bonus must apply");
+        assert_eq!(sim.players[0].calc_add_speed(), 50);
+
+        // Booster fly mode (m_byMoveType == 2) adds booster_speed (+800) and STATE_FLAG_FLY
+        sim.players[0].m_byMoveType = 2;
+        assert_eq!(sim.players[0].calc_add_speed(), 850);
+        assert_ne!(sim.players[0].compute_state_flag() & zs_protocol::move_wire::STATE_FLAG_FLY, 0);
+
+        // [7, 45] SetItemCheckRequest -> [7, 46] byResult == 0, bySetEffectNum == 1
+        gate_out.clear();
+        sim.pc_SetItemCheckRequest(
+            0,
+            &zs_protocol::item_wire::_set_item_check_request_clzo {
+                bSet: 1,
+                dwSetIndex: 0,
+                bySetItemNum: 1,
+                bySetEffectNum: 1,
+            },
+            &mut gate_out,
+        );
+        let res = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (7, 46)))
+            .expect("expected [7, 46] set_item_check_result");
+        assert_eq!(res.payload[0], 0);
+        assert_eq!(res.payload[5], 1);
+
+        // Unequip UpperItem -> bonuses revert cleanly
+        sim.players[0].m_dbEquip.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con::default();
+        sim.players[0].m_byMoveType = 1;
+        sim.refresh_vitals_after_equip_change(0, &mut gate_out);
+        assert_eq!(sim.players[0].m_dwMaxHP, base_hp);
+        assert_eq!(sim.players[0].calc_add_speed(), 0);
     }
 }

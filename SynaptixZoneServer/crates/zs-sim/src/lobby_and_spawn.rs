@@ -1183,6 +1183,11 @@ impl CMainThread {
                     self.pc_UseFireCrackerItem(slot, &req, gate_out);
                 }
             }
+            (7, 45) => {
+                if let Ok(req) = zs_protocol::item_wire::_set_item_check_request_clzo::decode(&frame.payload) {
+                    self.pc_SetItemCheckRequest(slot, &req, gate_out);
+                }
+            }
             (7, 51) => {
                 // Native: `CNetworkEX::RadarCharListRequest` -> `[7, 52]` same-map radar blip list.
                 if self.players[idx].m_bLoad && self.players[idx].m_bMapIn {

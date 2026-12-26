@@ -590,6 +590,7 @@ impl CMainThread {
             if let Some(byPart) = part {
                 self.SendMsg_EquipPartChange(slot, byPart, out);
             }
+            self.refresh_vitals_after_equip_change(slot, out);
         }
     }
 
@@ -653,6 +654,9 @@ impl CMainThread {
         ));
         if let Some(byPart) = changed_equip_part {
             self.SendMsg_EquipPartChange(slot, byPart, out);
+        }
+        if byErrCode == 0 {
+            self.refresh_vitals_after_equip_change(slot, out);
         }
     }
 
@@ -723,6 +727,9 @@ impl CMainThread {
             slot,
             _embellish_result_zocl { byErrCode }.encode(),
         ));
+        if byErrCode == 0 {
+            self.refresh_vitals_after_equip_change(slot, out);
+        }
     }
 
     /// Native: `CPlayer::pc_UsePotionItem` @ `0x140077A30` (`.c:87090-87244`, `[7, 7]` -> `[7, 8]`).
