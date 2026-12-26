@@ -1,7 +1,7 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: d903b45
+last_verified_commit: c7918b7
 last_verified_date: 2026-12-26
 source_paths:
   - SynaptixZoneServer/README.md
@@ -37,7 +37,23 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
-- **Live Playtest 6-Bug Fix + 77-File Audit (committed & pushed as `d903b45`, `11` files inside `SynaptixZoneServer/`):**
+- **Move-Speed / SP-Drain, Item Eff Switch & Set Dedup Fixes (`c7918b7`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
+  - `SynaptixZoneServer`: **`147/147` standalone** (`zs-data 9`, `zs-sim 57`) + `zs-bot 5/5` = **`152/152` PASS**, `clippy -D warnings` green, `--release` green (`2m 57s`), `0` legacy publisher hits.
+  - `crates/zs-sim/src/combat.rs`: `m_fEquipSpeed` (`@348`/`@620`) is native **SP drain multiplier** (`1.0–1.407`), NOT move speed (removed from `m_fEquipSpeedBonus` to fix walking blink/stutter regression from `d37e9c0`); only `SFCont` `MOVE_SPEED` and item/set `m_nEffCode == 12` feed ground `nAddSpeed` (`0.01` units) while flying (`m_byMoveType == 2`) returns `booster_speed * 100.0`; replaced guessed `1..=31` `apply_item_eff_code` with native `CPlayer::apply_normal_item_std_effect` switch (`.exe.c:59742`); added `count_matched_set_pieces` (consumes each equipped copy at most once for duplicate ring/amulet slots e.g. `setwb01`).
+- **Equip/Set/Booster, Mount Prefix, Sell Offsets & `[17, 110]` Refresh (`d37e9c0`, prior commit):**
+  - `SynaptixZoneServer`: **`147/147` standalone** (`zs-data 9`, `zs-sim 57`) + `zs-bot 5/5` = **`152/152` PASS**, `clippy -D warnings` green, `--release` green (`3m 15s`), `0` legacy publisher hits.
+  - `CloakItem.dat` (`7`, `544B`): fixed `m_bSell @ 444`, `m_bGround @ 452`, `m_bStoragePossible @ 456`, `m_nUpLmt @ 464`, `m_fBoosterSpeed @ 540`; `MountItem.dat` (`iv*`) mapped to table `7` (not Bag `12`).
+  - `RingItem.dat` (`8`) & `AmuletItem.dat` (`9`, `468B`): decoded `elem_tol @ 328..343`, `eff_codes`/`eff_units @ 344..375`, `m_bSell @ 376`.
+  - `SetItemEff.dat` (`1028B`) loaded + `[7, 45/46]` `SetItemCheckRequest` wired; equip/set/booster bonuses aggregated into `recalc_max_vitals`, `calc_add_speed`, `base_attack_profile`, `base_defense_power` on `[7, 9/11/13]` and `CPlayer::Load`.
+  - `[17, 110]` `pc_EffectCancelRequest` logs receipt/`matched_slot` via `tracing::info!` and refreshes max vitals/speed; fixed `E0502` borrow in `combat.rs:353-364` (`refresh_equip_and_set_bonuses`).
+- **Store/SFLevel/ContParam/wHPRate/FireCracker Fixes (`1957d68`, pushed to `origin/main`):**
+  - `SynaptixZoneServer`: **`145/145` PASS** (`zs-data 8`, `zs-sim 56`), `zs-bot 5/5` = **`150/150` PASS**, `clippy -D warnings` green, `--release` green (`2m 23s`), `0` legacy publisher hits.
+  - Fixes: exact native `GetItemStdPrice` (`0x1400143D0`) offsets for all 26 non-equipment item tables (`m4_tables.rs`); native `GetSFLevel` (`sR = 200.0`, `1..=7`) wired into `pc_ForceRequest` / `pc_PlayAttack_Force` / `pc_SkillRequest`; always emit `[17, 2]` `_force_result_one_zocl` and `[17, 5/8]` `_skill_result_one_zocl`; decode `m_ContParamList` (`EFF_RATE`, `EFF_PLUS 0x14 MOVE_SPEED`, `EFF_STATE`) + `calc_add_speed()` in `[4, 4]` & `[4, 21]`; `[13, 27]` `wHPRate` fixed `0..=100` → `0..=10_000` basis points; `[7, 37/38/39]` `UseFireCrackerItemRequest`.
+  - **Ping overlay root cause (Track 1 — verified live `0ms–15ms`):** `Hooks::Winsock::Init()` hooks `recv`/`WSARecv` (`t_BridgeBypassDepth`/`MSG_PEEK` guards) to strip 8-byte `0xFFF8` frames into `Mods::Ping::OnPong(DWORD)` with atomic `s_HasPong`.
+- **Post-Playtest Serial/Buff/Stack/Ping Fixes (`07c2002`, prior commit):**
+  - `SynaptixZoneServer`: **`142/142` PASS** (`zs-protocol 39`, `zs-sim 54`), `zs-bot 5/5` = **`147/147` PASS**, `clippy -D warnings` green, `--release` green (`2m 15s`), `0` legacy publisher hits.
+  - Fixes: 0-based native `AppointSerialStorageItem` / `GetNewItemSerial` (`0..=0xFFFE`; fixed `+1` Force buff shift & `post.rs:136` serial `0` check); `RightClickBuff` `[17, 110]` hex `m_strCode` + fuzzy 12-bit/4-bit matcher; unified `MAX_OVERLAP_STACK = 200` (matching `SynaptixGuard` `MaxStackSize.cpp:9`); plaintext `0xFFF8` (`[0x08, 0x00, 0xF8, 0xFF, tick_ms]`) ping echo in `EncryptedZoneCodec::decode` + `drive_client_socket`.
+- **Live Playtest 6-Bug Fix + 77-File Audit (`d903b45`, `11` files inside `SynaptixZoneServer/`, LIVE on `reforged-faith-id-01` with `[wire] mode = "stat_uncap32"`):**
   - `SynaptixZoneServer`: **`138/138` PASS** (`zs-sim 51` incl. Bugs `#1`–`#6` regression tests), `zs-bot 5/5` = **`143/143` PASS**, `clippy -D warnings` green, `--release` green (`2m 08s`), `0` legacy publisher hits.
   - Key root causes fixed: `NPCharacter.dat::_npc_fld::m_nRace` @ `132` + `m_sellLimitList` (Bugs `#1`/`#5`), `ForceItem.dat` (`304..368`) → `force.dat` resolution + `SF_CONT_CODE` inversion (Bug `#2` + `[17, 110]` cancel), `%full` `recalc_max_vitals` + `[11, 3]`/`[11, 2]` (Bug `#3` — requires `[wire] mode = "stat_uncap32"` in live `zoneserver.toml` for `Synaptix.dll`), `[13, 26]` store NPC `dwStoreIndex` targeting (Bug `#4`), `pc_ThrowStorageItem` `race_index()` + partial-stack drop (Bug `#6`).
 - **S5/S4 key fixes (committed in `a41428b`):** `bsp.rs:1324` (`-32_000.0` sentinel), `CRAG_MINE_BRIDGE_PLUG` (`y = -158.2`), `[18, 22]` `16B`, `[30, 3]` `16B`, `[30, 32]` `14B` (4B fallback), whisper `[2, 5] -> [2, 3]`.

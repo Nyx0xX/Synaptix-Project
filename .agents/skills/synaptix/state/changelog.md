@@ -10,7 +10,7 @@ source_paths: []
 
 ## `2026-12-26` — Live Production VM (`reforgedfaith.id`), CI/CD (`2c6690e`), ADR-0001 & Track 8 S4
 
-- Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`2c6690e`), **ADR-0001** (`SynaptixData/` + 3-mode `SynaptixStudio`), `Gemini Neon` prompt rule. Merged Track 2/4, 3, 6, **Track 4 Phase 1 VERIFIED** (`403` tables, `SYXD` `11.65 MB`, `manifest` `5B541308...`, `34/34`, `DF0CD5CA...`), and **Track 8 S6-RC + `d903b45`** (`a41428b` + `d903b45` **`143/143`**, `stat_uncap32`, `protocol.json 1.5.0`, `gdext 37/37`, `0` legacy hits).
+- Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`2c6690e`), **ADR-0001** (`SynaptixData/` + 3-mode `SynaptixStudio`), `Gemini Neon` prompt rule. Merged Track 1 (`Winsock` `0xFFF8`), Track 2/4, 3, 6, **Track 4 Phase 2.6 + UI rail + sprite fix** (`"Reforged Faith Online"`, `maps/ 127` / `ui/ 44`, `90/90` + `data-tool 13/13`), and **Track 8 `c7918b7`** (pushed, **`152/152`**, `m_fEquipSpeed` SP-drain + native eff switch + set dedup).
 
 ## `2026-12-25` — Track 7 (`SynaptixClient`) Claude Drops #1–#13, Playbook & `v0` HUD Race-Badge Override (`6362527`)
 
