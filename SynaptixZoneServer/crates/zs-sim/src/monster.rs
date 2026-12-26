@@ -674,18 +674,18 @@ impl CMainThread {
     ) {
         let mut drops: Vec<(u8, u16)> = Vec::new();
         if let Some(tables) = self.data_tables.as_deref() {
-            if let Some(loot) = tables.find_item_looting_by_code(monster_code) {
-                if !loot.item_codes.is_empty() {
-                    let ops = loot.m_nOperationCount.clamp(1, 5) as usize;
-                    let rate = loot.m_nLootRate.clamp(0, 10_000) as u32;
-                    for _ in 0..ops {
-                        let roll = self.m_CombatRng.next_u32() % 10_000;
-                        if roll < rate {
-                            let pick = (self.m_CombatRng.next_u32() as usize) % loot.item_codes.len();
-                            if let Some(resolved) = tables.resolve_item_code(&loot.item_codes[pick])
-                            {
-                                drops.push(resolved);
-                            }
+            for loot in tables.find_all_item_looting_by_code(monster_code) {
+                let ops = loot.m_nOperationCount.clamp(1, 5) as usize;
+                let rate = loot.m_nLootRate.clamp(0, 10_000) as u32;
+                if rate == 0 {
+                    continue;
+                }
+                for _ in 0..ops {
+                    let roll = self.m_CombatRng.next_u32() % 10_000;
+                    if roll < rate {
+                        let pick = (self.m_CombatRng.next_u32() as usize) % loot.item_codes.len();
+                        if let Some(resolved) = tables.resolve_item_code(&loot.item_codes[pick]) {
+                            drops.push(resolved);
                         }
                     }
                 }

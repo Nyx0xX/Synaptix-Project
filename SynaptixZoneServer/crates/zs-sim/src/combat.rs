@@ -740,7 +740,11 @@ impl CMainThread {
         Ok(())
     }
 
-    /// Validates a monster target (`byID == 1`, `CMonster` slab index `mon_slot`), same map, range, and EBP LoS.
+    /// Network movement/interpolation latency tolerance (RF world units) added to attack range checks.
+    pub const ATTACK_RANGE_LATENCY_TOLERANCE: f32 = 25.0;
+
+    /// Validates a monster target (`byID == 1`, `CMonster` slab index `mon_slot`), same map, range
+    /// (including `mon.m_fWidth` + latency tolerance), and EBP LoS.
     pub(crate) fn validate_monster_target(
         &self,
         att_slot: u16,
@@ -763,7 +767,8 @@ impl CMainThread {
         if att.m_wMapIndex != mon.m_wMapIndex {
             return Err(ATTACK_ERR_OUT_OF_RANGE);
         }
-        if Self::dist_3d(att.m_fCurPos, mon.m_fCurPos) > max_range {
+        let allowed_dist = max_range + mon.m_fAttExt.max(0.0) + Self::ATTACK_RANGE_LATENCY_TOLERANCE;
+        if Self::dist_3d(att.m_fCurPos, mon.m_fCurPos) > allowed_dist {
             return Err(ATTACK_ERR_OUT_OF_RANGE);
         }
         if let Some(map) = self.maps.get(usize::from(att.m_wMapIndex)) {
@@ -1234,11 +1239,13 @@ impl CMainThread {
             self.emit_attack_error(slot, ATTACK_ERR_INSUFFICIENT_COST, gate_out);
             return;
         }
+        let att_mods = self.players[att_idx].calc_sfcont_modifiers();
+        let effective_act_dist = act_dist + att_mods.range_bonus.max(0.0);
         let is_monster = req.byID == zs_protocol::monster_wire::OBJ_ID_MONSTER;
         let check_res = if is_monster {
-            self.validate_monster_target(slot, req.wIndex, act_dist)
+            self.validate_monster_target(slot, req.wIndex, effective_act_dist)
         } else {
-            self.validate_pvp_target(slot, req.wIndex, act_dist)
+            self.validate_pvp_target(slot, req.wIndex, effective_act_dist)
         };
         if let Err(code) = check_res {
             self.emit_attack_error(slot, code, gate_out);

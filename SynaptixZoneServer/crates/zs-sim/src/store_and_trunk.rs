@@ -45,8 +45,12 @@ pub struct StoreOfferItem {
     pub table_code: u8,
     pub item_index: u16,
     pub item_code: String,
+    /// Native `m_nMoney` currency code (`0` = Dalant/Disena, `1` = Gold, `2` = Gold Point, `3..=5` = Act/Processing/PvP Points).
+    pub money_type: i32,
     pub dalant_price: u32,
     pub gold_price: u32,
+    /// Price in non-Dalant/non-Gold point currency (`money_type >= 2`, e.g. Gold Point).
+    pub point_price: u32,
     pub default_dur: u64,
     pub max_sockets: u8,
 }
@@ -255,10 +259,10 @@ impl CMainThread {
                     continue;
                 }
                 if let Some(proto) = tables.get_item_proto_by_code(code) {
-                    let (dalant_price, gold_price) = if proto.money_type == 1 {
-                        (0, proto.gold_point.max(proto.std_price))
-                    } else {
-                        (proto.std_price, 0)
+                    let (dalant_price, gold_price, point_price) = match proto.money_type {
+                        1 => (0, proto.gold_point.max(proto.std_price), 0),
+                        mt if mt >= 2 => (0, 0, proto.gold_point.max(proto.std_price)),
+                        _ => (proto.std_price, 0, 0),
                     };
                     let default_dur = if IsOverLapItem(proto.table_code) {
                         1
@@ -269,8 +273,10 @@ impl CMainThread {
                         table_code: proto.table_code,
                         item_index: proto.item_index,
                         item_code: proto.code,
+                        money_type: proto.money_type,
                         dalant_price,
                         gold_price,
+                        point_price,
                         default_dur,
                         max_sockets: proto.max_upgrade_sockets,
                     }));
@@ -508,6 +514,7 @@ impl CMainThread {
         let mut need_embellish = 0usize;
         let mut total_dalant = 0u64;
         let mut total_gold = 0u64;
+        let mut total_point = 0u64;
         let mut planned: Vec<(u8, StoreOfferItem, u64)> = Vec::with_capacity(req.OfferList.len());
         for line in &req.OfferList {
             match line.byStorageCode {
@@ -531,6 +538,12 @@ impl CMainThread {
             };
             total_dalant = total_dalant.saturating_add(u64::from(cat.dalant_price) * amt);
             total_gold = total_gold.saturating_add(u64::from(cat.gold_price) * amt);
+            if cat.money_type >= 2 {
+                // Fail-closed on point currencies (Gold Point / Processing / Act / PvP Point):
+                // never allow free purchase while player point wallet is 0 or not yet hydrated.
+                let unit_pts = u64::from(cat.point_price.max(1));
+                total_point = total_point.saturating_add(unit_pts * amt);
+            }
             planned.push((line.byStorageCode, cat.clone(), amt));
         }
 
@@ -546,7 +559,10 @@ impl CMainThread {
             return;
         }
 
-        if total_dalant > u64::from(player.m_dwDalant) || total_gold > u64::from(player.m_dwGold) {
+        if total_dalant > u64::from(player.m_dwDalant)
+            || total_gold > u64::from(player.m_dwGold)
+            || total_point > 0
+        {
             out.push(fail(player.m_dwDalant, player.m_dwGold, 10));
             return;
         }
@@ -1815,8 +1831,10 @@ mod tests {
                 table_code: 0,
                 item_index: 3,
                 item_code: "iuarm03".to_string(),
+                money_type: 0,
                 dalant_price: 5_000,
                 gold_price: 0,
+                point_price: 0,
                 default_dur: 1,
                 max_sockets: 5,
             })],
@@ -1991,8 +2009,10 @@ mod tests {
                     table_code: 13, // Potion (IsOverLapItem = true)
                     item_index: 1,
                     item_code: "ipphp01".to_string(),
+                    money_type: 0,
                     dalant_price: 100,
                     gold_price: 0,
+                    point_price: 0,
                     default_dur: 1,
                     max_sockets: 0,
                 }),
@@ -2000,8 +2020,10 @@ mod tests {
                     table_code: 15, // Force reaver -> STORAGE_POS_FORCE (3)
                     item_index: 5,
                     item_code: "icvel01".to_string(),
+                    money_type: 0,
                     dalant_price: 2_000,
                     gold_price: 0,
+                    point_price: 0,
                     default_dur: 1,
                     max_sockets: 0,
                 }),
@@ -2098,8 +2120,10 @@ mod tests {
                 table_code: 13, // Potion (IsOverLapItem = true)
                 item_index: 1,
                 item_code: "ipphp01".to_string(),
+                money_type: 0,
                 dalant_price: 100,
                 gold_price: 0,
+                point_price: 0,
                 default_dur: 1,
                 max_sockets: 0,
             })],
@@ -2191,5 +2215,60 @@ mod tests {
             sim.players[0].m_dbInven.GetPtrFromSerial(picked.m_wSerial).is_none(),
             "sold 200 stack must be removed from inventory"
         );
+    }
+
+    #[test]
+    fn batch3_gold_point_item_rejected_when_balance_is_zero() {
+        let mut sim = crate::CMainThread::new(SimConfig::default(), Vec::new());
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_byRaceCode = 2; // Cora
+        sim.players[0].m_wMapIndex = 0;
+        sim.players[0].m_fCurPos = [10.0, 0.0, 10.0];
+        sim.players[0].m_dwDalant = 100_000;
+        sim.players[0].m_dwGold = 100;
+        sim.m_Stores.push(CItemStore {
+            m_dwStoreIndex: 99,
+            m_strStoreCode: "GoldPointShop".to_string(),
+            m_wMapIndex: 0,
+            m_byNpcRaceCode: 1,
+            m_fCenterPos: [10.0, 0.0, 10.0],
+            m_nStoreTrade: 1,
+            m_items: vec![Some(StoreOfferItem {
+                table_code: 0,
+                item_index: 5,
+                item_code: "iugpt05".to_string(),
+                money_type: 2, // Gold Point
+                dalant_price: 0,
+                gold_price: 0,
+                point_price: 500,
+                default_dur: 1,
+                max_sockets: 5,
+            })],
+        });
+        let mut out = Vec::new();
+        sim.pc_BuyItemStore(
+            0,
+            &_buy_store_request_clzo {
+                dwStoreIndex: 99,
+                bUseNPCLinkIntem: 0,
+                OfferList: vec![zs_protocol::item_wire::_buy_store_request_clzo_list {
+                    byStorageCode: STORAGE_POS_INVEN,
+                    dwGoodSerial: 0,
+                    byAmount: 1,
+                }],
+            },
+            &mut out,
+        );
+        let fail_frame = out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (12, 3))
+            .expect("expected [12, 3] buy_store_failure for 0 Gold Point");
+        assert_eq!(fail_frame.payload[28], 10, "byErrCode must be 10 (insufficient funds)");
+        assert_eq!(sim.players[0].m_dwDalant, 100_000);
+        assert_eq!(sim.players[0].m_dwGold, 100);
+        assert!(!sim.players[0].m_dbInven.m_pStorageList[0].m_bLoad);
     }
 }

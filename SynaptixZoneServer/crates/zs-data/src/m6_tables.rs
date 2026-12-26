@@ -259,6 +259,30 @@ impl GameDataTables {
             .and_then(|(_, row)| ItemLootingSummary::from_row(row))
     }
 
+    /// Finds and decodes ALL `ItemLooting.dat` bucket rows sharing `monster_code`.
+    /// Native AoP 4.15 `ItemLooting.dat` stores multiple consecutive rows per monster code
+    /// (one row per drop bucket/tier).
+    pub fn find_all_item_looting_by_code(&self, monster_code: &str) -> Vec<ItemLootingSummary> {
+        let target = monster_code.trim();
+        let mut out = Vec::new();
+        for i in 0..self.m_tblItemLoot.record_count() {
+            let Some(row) = self.m_tblItemLoot.GetRecord(i) else {
+                continue;
+            };
+            let Some(base) = _base_fld::from_row_prefix(row) else {
+                continue;
+            };
+            if base.m_strCode.eq_ignore_ascii_case(target) {
+                if let Some(summary) = ItemLootingSummary::from_row(row) {
+                    if !summary.item_codes.is_empty() {
+                        out.push(summary);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Resolves an `ItemLooting.dat` item code (e.g. `"iyyyy01"`) to `(byTableCode, wItemIndex)`
     /// across all 37 `m_tblItemData` tables.
     pub fn resolve_item_code(&self, item_code: &str) -> Option<(u8, u16)> {
