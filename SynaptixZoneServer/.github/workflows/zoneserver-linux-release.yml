@@ -1,0 +1,99 @@
+name: ZoneServer Linux Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      license_repo:
+        description: "Sibling SynaptixLicense repository (owner/repo)"
+        required: false
+        default: "Synaptix-Studio/SynaptixLicense"
+      license_ref:
+        description: "Git ref (branch or tag) for SynaptixLicense"
+        required: false
+        default: "main"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  build-linux-x86_64:
+    name: Build & Verify synaptix-zoned (x86_64-unknown-linux-gnu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout SynaptixZoneServer
+        uses: actions/checkout@v4
+        with:
+          path: SynaptixZoneServer
+
+      - name: Checkout sibling SynaptixLicense
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.license_repo || format('{0}/SynaptixLicense', github.repository_owner) }}
+          ref: ${{ inputs.license_ref || 'main' }}
+          token: ${{ secrets.SYNAPTIX_LICENSE_TOKEN || secrets.GITHUB_TOKEN }}
+          path: SynaptixLicense
+
+      - name: Install Rust toolchain (1.85+)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: SynaptixZoneServer -> target
+
+      - name: Verify standalone workspace check (no SynaptixClient required)
+        working-directory: SynaptixZoneServer
+        run: cargo check --workspace
+
+      - name: Run Clippy (-D warnings)
+        working-directory: SynaptixZoneServer
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit and integration tests
+        working-directory: SynaptixZoneServer
+        run: cargo test --workspace
+
+      - name: Build release binary (synaptix-zoned)
+        working-directory: SynaptixZoneServer
+        run: cargo build --release --target x86_64-unknown-linux-gnu -p synaptix-zoned
+
+      - name: Package binary and SHA-256 checksum
+        working-directory: SynaptixZoneServer
+        run: |
+          mkdir -p dist
+          cp target/x86_64-unknown-linux-gnu/release/synaptix-zoned dist/synaptix-zoned-linux-x86_64
+          chmod +x dist/synaptix-zoned-linux-x86_64
+          (cd dist && sha256sum synaptix-zoned-linux-x86_64 > synaptix-zoned-linux-x86_64.sha256)
+          ls -lh dist/
+          cat dist/synaptix-zoned-linux-x86_64.sha256
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: synaptix-zoned-linux-x86_64
+          path: |
+            SynaptixZoneServer/dist/synaptix-zoned-linux-x86_64
+            SynaptixZoneServer/dist/synaptix-zoned-linux-x86_64.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Attach binary & checksum to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            SynaptixZoneServer/dist/synaptix-zoned-linux-x86_64
+            SynaptixZoneServer/dist/synaptix-zoned-linux-x86_64.sha256
+          generate_release_notes: true

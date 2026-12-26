@@ -6,7 +6,18 @@
 //! `SynaptixClient` makes the same change in `godot/scripts/world/map/wall_edits.gd`. Change both or
 //! neither. The original `.ebp` is not touched.
 
-use crate::bsp::CBsp;
+use crate::bsp::{CBsp, FloorPatch};
+
+/// Invisible floor added under the Crag Mine bridge deck (`COLLISION_DELTA.md` #1, node `SectorRMPlug`).
+/// Closes a gap where a player could otherwise fall out of the map.
+pub const CRAG_MINE_BRIDGE_PLUG: FloorPatch = FloorPatch {
+    name: "SectorRMPlug",
+    y: -158.2,
+    x_min: -46.4,
+    x_max: -9.5,
+    z_min: -426.5,
+    z_max: -421.6,
+};
 
 struct WallEnd {
     tip: u16,
@@ -162,11 +173,19 @@ const CRAG_MINE: [WallEnd; 20] = [
     },
 ];
 
-/// Changes the walls of `map_name` if it has edits. Returns the number of flattened ends.
-/// Nothing changes unless every line is where it is expected.
+/// Changes the walls (and registers invisible floor patches) of `map_name` if it has edits.
+/// Returns the number of flattened wall ends. Wall lines change only if every line is where expected.
 pub fn apply(map_name: &str, bsp: &mut CBsp) -> usize {
     if !map_name.eq_ignore_ascii_case("resources") {
         return 0;
+    }
+    if (bsp.m_bLoaded || !bsp.mCFLine.is_empty())
+        && !bsp
+            .extra_floors
+            .iter()
+            .any(|p| p.name == CRAG_MINE_BRIDGE_PLUG.name)
+    {
+        bsp.extra_floors.push(CRAG_MINE_BRIDGE_PLUG);
     }
     let mut links = Vec::with_capacity(CRAG_MINE.len());
     for end in &CRAG_MINE {
@@ -407,5 +426,27 @@ mod tests {
         }
         println!("moves {tested}, opened {opened}, held by a new line {held}");
         assert!(opened > 500 && held > 500);
+    }
+
+    #[test]
+    fn crag_mine_bridge_plug_floor_prevents_fallthrough() {
+        let mut bsp = CBsp {
+            m_bLoaded: true,
+            ..Default::default()
+        };
+        // Synthetic 2-node tree so GetNextYposForServer runs the real leaf/floor-patch path.
+        bsp.mNode.push(crate::bsp::_BSP_NODE::default());
+        bsp.mNode.push(crate::bsp::_BSP_NODE::default());
+        let _ = apply("resources", &mut bsp);
+        assert_eq!(bsp.extra_floors.len(), 1);
+        assert_eq!(bsp.extra_floors[0].name, "SectorRMPlug");
+        // Standing on the bridge plug AABB (x=-28.0, z=-424.0) snaps to y=-158.2.
+        let snapped = bsp.GetNextYposForServer([-28.0, -155.0, -424.0], [-28.0, -160.0, -424.0]);
+        assert_eq!(snapped, Some(-158.2));
+        // Outside the bridge plug AABB returns None on the empty synthetic BSP.
+        assert_eq!(
+            bsp.GetNextYposForServer([0.0, -155.0, 0.0], [0.0, -160.0, 0.0]),
+            None
+        );
     }
 }

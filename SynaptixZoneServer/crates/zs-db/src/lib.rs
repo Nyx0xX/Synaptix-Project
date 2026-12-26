@@ -75,6 +75,9 @@ pub const LINK_BOARD_SLOTS: usize = 50;
 pub const LINK_BOARD_RAW_LEN: usize = LINK_BOARD_SLOTS * 2;
 /// Exact payload length of native `_player_macro_result_zocl` / `_player_macro_update_request_clzo` (`954B`).
 pub const MACRO_RAW_LEN: usize = 954;
+/// Number of 32-bit words persisted in `world_characters.window_info_raw` (`14 * 4B = 56B`).
+pub const WINDOW_INFO_WORDS: usize = 14;
+pub const WINDOW_INFO_RAW_LEN: usize = WINDOW_INFO_WORDS * 4;
 
 /// Encodes `[u16; 50]` hotbar/linkboard slots into a compact 100-byte little-endian `BYTEA` blob.
 pub fn encode_link_board_raw(slots: &[u16; LINK_BOARD_SLOTS]) -> Vec<u8> {
@@ -92,6 +95,26 @@ pub fn decode_link_board_raw(raw: Option<&[u8]>) -> [u16; LINK_BOARD_SLOTS] {
     if let Some(bytes) = raw {
         for (i, chunk) in bytes.chunks_exact(2).take(LINK_BOARD_SLOTS).enumerate() {
             out[i] = u16::from_le_bytes([chunk[0], chunk[1]]);
+        }
+    }
+    out
+}
+
+/// Encodes `[u32; 14]` window settings into a 56-byte little-endian `BYTEA` blob.
+pub fn encode_window_info_raw(words: &[u32; WINDOW_INFO_WORDS]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(WINDOW_INFO_RAW_LEN);
+    for &w in words {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    out
+}
+
+/// Decodes `world_characters.window_info_raw` (`BYTEA`) into `[u32; 14]`, defaulting to `0`.
+pub fn decode_window_info_raw(raw: Option<&[u8]>) -> [u32; WINDOW_INFO_WORDS] {
+    let mut out = [0u32; WINDOW_INFO_WORDS];
+    if let Some(bytes) = raw {
+        for (i, chunk) in bytes.chunks_exact(4).take(WINDOW_INFO_WORDS).enumerate() {
+            out[i] = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
         }
     }
     out
@@ -130,6 +153,8 @@ CREATE TABLE IF NOT EXISTS world_characters (
     macro_raw       BYTEA,
     link_board_raw  BYTEA,
     link_lock       SMALLINT NOT NULL DEFAULT 0,
+    window_info_raw BYTEA,
+    block_flags     SMALLINT NOT NULL DEFAULT 0,
     is_deleted      BOOLEAN NOT NULL DEFAULT FALSE,
     last_conn_unix  BIGINT NOT NULL DEFAULT 0,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -144,6 +169,8 @@ ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS stat_cum BIGINT[] NOT NULL
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS macro_raw BYTEA;
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_board_raw BYTEA;
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_lock SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS window_info_raw BYTEA;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS block_flags SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE world_characters DROP CONSTRAINT IF EXISTS world_characters_char_name_key;
 
 DROP INDEX IF EXISTS idx_world_chars_account;
@@ -155,6 +182,32 @@ DROP INDEX IF EXISTS idx_world_chars_name_lower;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_world_chars_name_lower
     ON world_characters (LOWER(char_name))
     WHERE is_deleted = FALSE;
+
+CREATE TABLE IF NOT EXISTS world_character_sfcont (
+    char_serial    BIGINT NOT NULL REFERENCES world_characters(serial) ON DELETE CASCADE,
+    cont_code      SMALLINT NOT NULL CHECK (cont_code BETWEEN 0 AND 1),
+    slot_index     SMALLINT NOT NULL CHECK (slot_index BETWEEN 0 AND 7),
+    effect_code    SMALLINT NOT NULL,
+    effect_index   INTEGER NOT NULL,
+    lv             SMALLINT NOT NULL DEFAULT 1,
+    rem_sec        INTEGER NOT NULL DEFAULT 0 CHECK (rem_sec >= 0),
+    eff_serial     BIGINT NOT NULL DEFAULT 0,
+    caster_serial  BIGINT NOT NULL DEFAULT 0,
+    caster_name    VARCHAR(17) NOT NULL DEFAULT '',
+    att_mul_delta  REAL NOT NULL DEFAULT 0.0,
+    def_mul_delta  REAL NOT NULL DEFAULT 0.0,
+    stun           BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (char_serial, cont_code, slot_index)
+);
+
+CREATE TABLE IF NOT EXISTS world_character_buddies (
+    char_serial    BIGINT NOT NULL REFERENCES world_characters(serial) ON DELETE CASCADE,
+    buddy_serial   BIGINT NOT NULL,
+    buddy_name     VARCHAR(17) NOT NULL DEFAULT '',
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (char_serial, buddy_serial)
+);
 "#;
 
 #[derive(Debug, Error)]
@@ -193,6 +246,23 @@ impl Default for DbPoolConfig {
     }
 }
 
+/// Persisted active `SFCont` timed buff/debuff entry (`world_character_sfcont`, Milestone S2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PersistedSfContRow {
+    pub cont_code: u8,
+    pub slot_index: u8,
+    pub effect_code: u8,
+    pub effect_index: u16,
+    pub lv: u8,
+    pub rem_sec: u16,
+    pub eff_serial: u32,
+    pub caster_serial: u32,
+    pub caster_name: String,
+    pub att_mul_delta: f32,
+    pub def_mul_delta: f32,
+    pub stun: bool,
+}
+
 /// Complete persisted character snapshot loaded on `[1, 14]` (`db_Load_Avator` @ `0x140141910`)
 /// and saved on `[1, 6]` / disconnect (`Exit_Account_Request` @ `0x1400C9460`).
 #[derive(Debug, Clone, PartialEq)]
@@ -222,8 +292,12 @@ pub struct CharacterRecord {
     pub macro_raw: Option<Vec<u8>>,
     pub link_board: [u16; LINK_BOARD_SLOTS],
     pub link_lock: u8,
+    pub window_info: [u32; WINDOW_INFO_WORDS],
+    pub block_flags: u8,
+    pub buddies: Vec<(u32, String)>,
     pub items: Vec<PersistedItemRow>,
     pub trunk: Option<PersistedTrunkRecord>,
+    pub sf_cont: Vec<PersistedSfContRow>,
     pub last_conn_unix: u32,
 }
 
@@ -286,6 +360,145 @@ pub fn validate_cash_debit(
         });
     }
     Ok(available - cost)
+}
+
+/// Loads all active `SFCont` timed buffs/debuffs for `char_serial` from `world_character_sfcont`.
+pub async fn pg_load_character_sfcont(
+    pool: &PgPool,
+    char_serial: u32,
+) -> Result<Vec<PersistedSfContRow>, DbError> {
+    let rows = sqlx::query(
+        "SELECT cont_code, slot_index, effect_code, effect_index, lv, rem_sec, \
+         eff_serial, caster_serial, caster_name, att_mul_delta, def_mul_delta, stun \
+         FROM world_character_sfcont \
+         WHERE char_serial = $1 AND rem_sec > 0 \
+         ORDER BY cont_code ASC, slot_index ASC",
+    )
+    .bind(i64::from(char_serial))
+    .fetch_all(pool)
+    .await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        out.push(PersistedSfContRow {
+            cont_code: r.try_get::<i16, _>("cont_code").unwrap_or(0).clamp(0, 1) as u8,
+            slot_index: r.try_get::<i16, _>("slot_index").unwrap_or(0).clamp(0, 7) as u8,
+            effect_code: r.try_get::<i16, _>("effect_code").unwrap_or(0).clamp(0, 255) as u8,
+            effect_index: r
+                .try_get::<i32, _>("effect_index")
+                .unwrap_or(0)
+                .clamp(0, i32::from(u16::MAX)) as u16,
+            lv: r.try_get::<i16, _>("lv").unwrap_or(1).clamp(1, 7) as u8,
+            rem_sec: r
+                .try_get::<i32, _>("rem_sec")
+                .unwrap_or(0)
+                .clamp(0, i32::from(u16::MAX)) as u16,
+            eff_serial: r
+                .try_get::<i64, _>("eff_serial")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            caster_serial: r
+                .try_get::<i64, _>("caster_serial")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            caster_name: r.try_get::<String, _>("caster_name").unwrap_or_default(),
+            att_mul_delta: r.try_get::<f32, _>("att_mul_delta").unwrap_or(0.0),
+            def_mul_delta: r.try_get::<f32, _>("def_mul_delta").unwrap_or(0.0),
+            stun: r.try_get::<bool, _>("stun").unwrap_or(false),
+        });
+    }
+    Ok(out)
+}
+
+/// Atomically replaces all active `SFCont` timed buffs/debuffs for `char_serial` inside an open transaction.
+pub async fn pg_save_character_sfcont_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    char_serial: u32,
+    rows: &[PersistedSfContRow],
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM world_character_sfcont WHERE char_serial = $1")
+        .bind(i64::from(char_serial))
+        .execute(&mut **tx)
+        .await?;
+
+    for row in rows {
+        if row.rem_sec == 0 {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO world_character_sfcont \
+             (char_serial, cont_code, slot_index, effect_code, effect_index, lv, rem_sec, \
+              eff_serial, caster_serial, caster_name, att_mul_delta, def_mul_delta, stun) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+        )
+        .bind(i64::from(char_serial))
+        .bind(i16::from(row.cont_code.min(1)))
+        .bind(i16::from(row.slot_index.min(7)))
+        .bind(i16::from(row.effect_code))
+        .bind(i32::from(row.effect_index))
+        .bind(i16::from(row.lv.max(1)))
+        .bind(i32::from(row.rem_sec))
+        .bind(i64::from(row.eff_serial))
+        .bind(i64::from(row.caster_serial))
+        .bind(&row.caster_name)
+        .bind(row.att_mul_delta)
+        .bind(row.def_mul_delta)
+        .bind(row.stun)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Loads persisted buddy list `(buddy_serial, buddy_name)` for `char_serial`.
+pub async fn pg_load_character_buddies(
+    pool: &PgPool,
+    char_serial: u32,
+) -> Result<Vec<(u32, String)>, DbError> {
+    let rows = sqlx::query(
+        "SELECT buddy_serial, buddy_name FROM world_character_buddies \
+         WHERE char_serial = $1 ORDER BY buddy_serial ASC",
+    )
+    .bind(i64::from(char_serial))
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let serial = r
+            .try_get::<i64, _>("buddy_serial")
+            .unwrap_or(0)
+            .clamp(0, i64::from(u32::MAX)) as u32;
+        let name = r.try_get::<String, _>("buddy_name").unwrap_or_default();
+        if serial != 0 {
+            out.push((serial, name));
+        }
+    }
+    Ok(out)
+}
+
+/// Atomically replaces all buddies for `char_serial` within an open transaction.
+pub async fn pg_save_character_buddies_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    char_serial: u32,
+    buddies: &[(u32, String)],
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM world_character_buddies WHERE char_serial = $1")
+        .bind(i64::from(char_serial))
+        .execute(&mut **tx)
+        .await?;
+    for (buddy_serial, buddy_name) in buddies {
+        sqlx::query(
+            "INSERT INTO world_character_buddies (char_serial, buddy_serial, buddy_name) \
+             VALUES ($1, $2, $3) ON CONFLICT (char_serial, buddy_serial) DO UPDATE SET \
+             buddy_name = EXCLUDED.buddy_name, updated_at = NOW()",
+        )
+        .bind(i64::from(char_serial))
+        .bind(i64::from(*buddy_serial))
+        .bind(buddy_name)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Async requests pushed from `CMainThread::OnRun` (`PushDQSData` @ `0x140189680` replacement)
@@ -539,6 +752,12 @@ impl WorldRepository {
             .flatten();
         let link_board = decode_link_board_raw(link_board_raw.as_deref());
         let link_lock = r.try_get::<i16, _>("link_lock").unwrap_or(0).clamp(0, 255) as u8;
+        let window_info_raw = r
+            .try_get::<Option<Vec<u8>>, _>("window_info_raw")
+            .ok()
+            .flatten();
+        let window_info = decode_window_info_raw(window_info_raw.as_deref());
+        let block_flags = r.try_get::<i16, _>("block_flags").unwrap_or(0).clamp(0, 255) as u8;
 
         CharacterRecord {
             serial: r
@@ -600,8 +819,12 @@ impl WorldRepository {
             macro_raw,
             link_board,
             link_lock,
+            window_info,
+            block_flags,
+            buddies: Vec::new(),
             items: Vec::new(),
             trunk: None,
+            sf_cont: Vec::new(),
             last_conn_unix: r
                 .try_get::<i64, _>("last_conn_unix")
                 .unwrap_or(0)
@@ -737,8 +960,12 @@ impl WorldRepository {
             macro_raw: None,
             link_board: [u16::MAX; LINK_BOARD_SLOTS],
             link_lock: 0,
+            window_info: [0; WINDOW_INFO_WORDS],
+            block_flags: 0,
+            buddies: Vec::new(),
             items: Vec::new(),
             trunk: None,
+            sf_cont: Vec::new(),
             last_conn_unix: now_unix,
         };
         (DB_RET_OK, Some(rec.to_reged_avator_db()))
@@ -771,7 +998,7 @@ impl WorldRepository {
             "SELECT serial, account_serial, account_id, slot_index, char_name, race_sex_code, \
              class_code, level, dalant, gold, base_shape, map_index, pos_x, pos_y, pos_z, \
              hp, fp, sp, dp, exp, bag_num, equip_keys, equip_upt, stat_cum, \
-             macro_raw, link_board_raw, link_lock, last_conn_unix \
+             macro_raw, link_board_raw, link_lock, window_info_raw, block_flags, last_conn_unix \
              FROM world_characters \
              WHERE serial = $1 AND account_serial = $2 AND is_deleted = FALSE LIMIT 1",
         )
@@ -789,8 +1016,16 @@ impl WorldRepository {
                 let Ok(trunk) = pg_load_account_trunk(&self.pool, account_serial).await else {
                     return (DB_RET_QUERY_ERR, None);
                 };
+                let Ok(sf_cont) = pg_load_character_sfcont(&self.pool, rec.serial).await else {
+                    return (DB_RET_QUERY_ERR, None);
+                };
+                let buddies = pg_load_character_buddies(&self.pool, rec.serial)
+                    .await
+                    .unwrap_or_default();
                 rec.items = items;
                 rec.trunk = if trunk.slot_num > 0 { Some(trunk) } else { None };
+                rec.sf_cont = sf_cont;
+                rec.buddies = buddies;
                 (DB_RET_OK, Some(rec))
             }
             _ => (DB_RET_QUERY_ERR, None),
@@ -808,6 +1043,7 @@ impl WorldRepository {
             .as_deref()
             .filter(|b| b.len() == MACRO_RAW_LEN);
         let link_board_raw = encode_link_board_raw(&rec.link_board);
+        let window_info_raw = encode_window_info_raw(&rec.window_info);
         let now_unix = current_unix_u32();
 
         let Ok(mut tx) = self.pool.begin().await else {
@@ -820,8 +1056,9 @@ impl WorldRepository {
              pos_x = $7, pos_y = $8, pos_z = $9, hp = $10, fp = $11, sp = $12, dp = $13, \
              exp = $14, bag_num = $15, equip_keys = $16, equip_upt = $17, stat_cum = $18, \
              macro_raw = $19, link_board_raw = $20, link_lock = $21, \
-             last_conn_unix = $22, updated_at = NOW() \
-             WHERE serial = $23 AND account_serial = $24 AND is_deleted = FALSE",
+             window_info_raw = $22, block_flags = $23, \
+             last_conn_unix = $24, updated_at = NOW() \
+             WHERE serial = $25 AND account_serial = $26 AND is_deleted = FALSE",
         )
         .bind(&rec.class_code)
         .bind(i64::from(rec.base_shape))
@@ -844,6 +1081,8 @@ impl WorldRepository {
         .bind(macro_raw)
         .bind(link_board_raw)
         .bind(i16::from(rec.link_lock))
+        .bind(window_info_raw)
+        .bind(i16::from(rec.block_flags))
         .bind(i64::from(now_unix))
         .bind(i64::from(rec.serial))
         .bind(i64::from(rec.account_serial))
@@ -866,6 +1105,18 @@ impl WorldRepository {
             if pg_save_account_trunk_tx(&mut tx, trunk).await.is_err() {
                 return DB_RET_QUERY_ERR;
             }
+        }
+        if pg_save_character_sfcont_tx(&mut tx, rec.serial, &rec.sf_cont)
+            .await
+            .is_err()
+        {
+            return DB_RET_QUERY_ERR;
+        }
+        if pg_save_character_buddies_tx(&mut tx, rec.serial, &rec.buddies)
+            .await
+            .is_err()
+        {
+            return DB_RET_QUERY_ERR;
         }
 
         match tx.commit().await {
@@ -1263,9 +1514,13 @@ impl InMemoryCharacterStore {
                     macro_raw: None,
                     link_board: [u16::MAX; LINK_BOARD_SLOTS],
                     link_lock: 0,
+                    window_info: [0; WINDOW_INFO_WORDS],
+                    block_flags: 0,
+                    buddies: Vec::new(),
                     last_conn_unix: current_unix_u32(),
                     items: Vec::new(),
                     trunk: None,
+                    sf_cont: Vec::new(),
                 };
                 let reged = rec.to_reged_avator_db();
                 st.records.insert(serial, (false, rec));

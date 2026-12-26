@@ -11,7 +11,9 @@ members = [
     "crates/zs-auth-link",
     "crates/zs-modsync",
     "bins/synaptix-zoned",
+    "bins/zs-seed",
 ]
+exclude = ["bins/zs-bot"]
 
 [workspace.package]
 version = "0.1.0"
@@ -64,6 +66,7 @@ subtle = "2"
 zeroize = "1"
 rand = "0.8"
 hex = "0.4"
+argon2 = "0.5"
 
 # Unified PostgreSQL 17 persistence (shared ledger with SynaptixAuthServer)
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "json"] }

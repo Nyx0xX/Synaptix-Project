@@ -10,10 +10,11 @@
 
 use zs_db::current_unix_u32;
 use zs_protocol::atmosphere_wire::{
-    AtmosphereSnapshot, AtmosphereSyncRequest, ChipWarPhaseSync, SnapshotChipWar, SnapshotWeather,
-    WeatherStateSync, WorldTimeSync, ATMOSPHERE_CONTRACT_VERSION,
+    AtmosphereSnapshot, AtmosphereSyncRequest, ChipWarPhaseSync, ServerCapabilities,
+    SnapshotChipWar, SnapshotWeather, WeatherStateSync, WorldTimeSync, ATMOSPHERE_CONTRACT_VERSION,
+    CAP_FLAG_ATMOSPHERE_SYNC, CAP_FLAG_STAT_UNCAP32,
 };
-use zs_protocol::{WireMode, MAX_PLAYER};
+use zs_protocol::{WireMode, MAX_PLAYER, PROTOCOL_VER_NATIVE_CLIENT_415};
 use zs_world::PlayerBitset;
 
 use crate::{CMainThread, ClientGateCommand};
@@ -99,8 +100,25 @@ impl CMainThread {
         }
     }
 
+    /// Builds `[251, 11]` `ServerCapabilities` (OQ-04) for modern clients.
+    pub fn build_server_capabilities(&self) -> ServerCapabilities {
+        let is_uncap = self.cfg.wire_mode == WireMode::StatUncap32;
+        let mut flags = CAP_FLAG_ATMOSPHERE_SYNC;
+        if is_uncap {
+            flags |= CAP_FLAG_STAT_UNCAP32;
+        }
+        ServerCapabilities {
+            contract_version: ATMOSPHERE_CONTRACT_VERSION,
+            wire_mode: u8::from(is_uncap),
+            max_party_size: 8,
+            flags,
+            protocol_version: PROTOCOL_VER_NATIVE_CLIENT_415,
+        }
+    }
+
     /// Handles C→S `[251, 10]` `AtmosphereSyncRequest`: marks the session as modern-client opted-in
-    /// (`m_bSupportsAtmosphereSync = true`) and immediately responds with `[251, 4]` `AtmosphereSnapshot`.
+    /// (`m_bSupportsAtmosphereSync = true`) and immediately responds with `[251, 4]` `AtmosphereSnapshot`
+    /// plus `[251, 11]` `ServerCapabilities` (never sent to stock `RF_Online_415.bin`).
     pub fn handle_atmosphere_sync_request(
         &mut self,
         slot: u16,
@@ -119,6 +137,10 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: snap.encode(),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: self.build_server_capabilities().encode(),
         });
     }
 
@@ -268,6 +290,10 @@ mod tests {
             .iter()
             .filter_map(|c| c.frame_for_slot(1))
             .any(|f| (f.type0, f.type1) == (251, 4)));
+        assert!(out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(1))
+            .any(|f| (f.type0, f.type1) == (251, 11)));
         assert!(out.iter().filter_map(|c| c.frame_for_slot(0)).next().is_none());
 
         // Weather + Chip War phase broadcast reaches ONLY slot 1, NEVER slot 0

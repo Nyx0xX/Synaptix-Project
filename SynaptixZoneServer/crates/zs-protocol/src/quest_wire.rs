@@ -265,6 +265,30 @@ impl _npc_quest_list_result_zocl {
     }
 }
 
+/// C→S `[24, 3]` `SelectWaitedQuestReport` (1B: `u8 bySelectQuestIndex`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _select_waited_quest_report_clzo {
+    pub bySelectQuestIndex: u8,
+}
+
+impl _select_waited_quest_report_clzo {
+    pub const WIRE_SIZE: usize = 1;
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        let idx = *buf.first().ok_or(ProtocolError::TruncatedFrame {
+            expected: 1,
+            actual: 0,
+        })?;
+        Ok(Self {
+            bySelectQuestIndex: idx,
+        })
+    }
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_QUEST, 3, vec![self.bySelectQuestIndex])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -371,6 +371,120 @@ impl CMainThread {
             .encode(12),
         });
     }
+
+    /// Native: `CNetworkEX::ATradeAdjustPriceRequest` (`[30, 9]` -> `[30, 10]`).
+    pub fn pc_ATradeAdjustPriceRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::economy_social_wire::_a_trade_price_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || req.dwNewPrice == 0 {
+            return;
+        }
+        let seller_serial = self.players[idx].m_dwAvatorSerial;
+        let ret = if let Some(listing) = self.m_AuctionMgr.m_Listings.get_mut(&req.dwRegistSerial) {
+            if listing.m_bActive && listing.m_dwSellerSerial == seller_serial {
+                listing.m_dwPrice = req.dwNewPrice;
+                0
+            } else {
+                1
+            }
+        } else {
+            1
+        };
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _unmannedtrader_result_zocl {
+                byRetCode: ret,
+                dwRegistSerial: req.dwRegistSerial,
+                dwTaxPaid: 0,
+            }
+            .encode(10),
+        });
+    }
+
+    /// Native: `CNetworkEX::ATradeTaxRateRequest` (`[30, 23]` -> `[30, 24]`).
+    pub fn pc_ATradeTaxRateRequest(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
+            return;
+        }
+        let race = self.players[idx].race_index();
+        let tax_rate = self
+            .m_Patriarch
+            .m_byTaxRate
+            .get(usize::from(race))
+            .copied()
+            .unwrap_or(5)
+            .clamp(5, 20);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::economy_social_wire::_a_trade_tax_rate_result_zocl {
+                byRetCode: 0,
+                byTaxRate: tax_rate,
+            }
+            .encode(),
+        });
+    }
+
+    /// Native: `CNetworkEX::ATradeReRegistRequest` (`[30, 34]` -> `[30, 35]`).
+    pub fn pc_ATradeReRegistRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::economy_social_wire::_a_trade_price_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || req.dwNewPrice == 0 {
+            return;
+        }
+        let seller_serial = self.players[idx].m_dwAvatorSerial;
+        let race = self.players[idx].race_index();
+        let tax_rate = self
+            .m_Patriarch
+            .m_byTaxRate
+            .get(usize::from(race))
+            .copied()
+            .unwrap_or(5)
+            .clamp(5, 20);
+        let reg_fee = ((u64::from(req.dwNewPrice) * u64::from(tax_rate)) / 100).max(1) as u32;
+        if self.players[idx].m_dwDalant < reg_fee {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _unmannedtrader_result_zocl {
+                    byRetCode: 3,
+                    dwRegistSerial: req.dwRegistSerial,
+                    dwTaxPaid: 0,
+                }
+                .encode(35),
+            });
+            return;
+        }
+        let ret = if let Some(listing) = self.m_AuctionMgr.m_Listings.get_mut(&req.dwRegistSerial) {
+            if listing.m_dwSellerSerial == seller_serial {
+                listing.m_dwPrice = req.dwNewPrice;
+                listing.m_byTaxRate = tax_rate;
+                listing.m_bActive = true;
+                self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_sub(reg_fee);
+                0
+            } else {
+                1
+            }
+        } else {
+            1
+        };
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _unmannedtrader_result_zocl {
+                byRetCode: ret,
+                dwRegistSerial: req.dwRegistSerial,
+                dwTaxPaid: if ret == 0 { reg_fee } else { 0 },
+            }
+            .encode(35),
+        });
+    }
 }
 
 #[cfg(test)]

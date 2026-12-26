@@ -1,0 +1,95 @@
+# ==============================================================================
+# SynaptixZoneServer (`synaptix-zoned`) — Local Development Profile (Loopback-Only)
+# Usage: `synaptix-zoned --config zoneserver.dev.toml`
+#
+# SECURITY GUARD (P0-6):
+#   `synaptix-zoned` REFUSES to start if `dev_mock_bypass = true` (or `--dev-mock-license`)
+#   is combined with any non-loopback bind address (such as `0.0.0.0`).
+#   All listeners below bind strictly to `127.0.0.1`.
+# NEVER put real production passwords or license keys in this tracked file!
+# ==============================================================================
+
+[world]
+world_name = "Novus"
+world_type = 0
+run_mode = 0
+max_users = 2532
+tick_interval_ms = 50
+aoi_dense_sector_threshold = 120
+aoi_dense_sector_peer_cap = 150
+aoi_dense_move_coalesce_ms = 200
+mau_key_destroy_on_zero_hp = false
+
+[network]
+# Strictly loopback for local development (enforced by P0-6 guard)
+gate_bind = "127.0.0.1:27780"
+gate_public_ipv4 = "127.0.0.1"
+gate_public_port = 27780
+max_packets_per_tick = 20
+enable_speed_hack_check = true
+
+[wire]
+mode = "vanilla415"
+# Keep 100644 during S0-S5 for live comparison against stock RF_Online_415.bin
+accepted_protocol_versions = [126455, 100644]
+client_ver_check_key = "4ec74e3e8d40705eaf389410eb131999"
+require_hackshield_handshake = false
+require_uilock = false
+gate_atmosphere_sync_to_modern_clients = true
+
+[auth_link]
+auth_addr = "127.0.0.1:29000"
+reconnect_interval_ms = 5000
+ping_interval_ms = 10000
+population_report_interval_ms = 60000
+account_system_bin_path = ""
+
+[modsync]
+enabled = true
+# Strictly loopback for local development (enforced by P0-6 guard)
+bind = "127.0.0.1:10005"
+strict_session_auth = true
+
+[database]
+# Override with your local PostgreSQL 17 credentials via local copy or SYNAPTIX_DATABASE_URL,
+# or leave unreachable to use ephemeral InMemoryCharacterStore in dev mode.
+url = "postgres://synaptix:CHANGE_ME_LOCAL_DEV@127.0.0.1:5432/synaptix_auth"
+max_connections = 16
+min_connections = 2
+connect_timeout_secs = 5
+autosave_interval_secs = 60
+allow_in_memory_fallback = true
+
+[paths]
+rf_bin_dir = "../RFO_AoP_415/Server/Zoneserver/RF_Bin"
+
+[license]
+customer_id = "synaptix-dev"
+license_url = ""
+cache_dir = "./license_cache"
+refresh_interval_secs = 21600
+# Allowed ONLY because all bind addresses above are 127.0.0.1 (P0-6 guard)
+dev_mock_bypass = true
+
+[observability]
+http_bind = "127.0.0.1:28180"
+log_filter = "info,synaptix_zoned=debug,zs_auth_link=info,zs_net=info"
+json_logs = false
+log_file = "logs/synaptix-zoned.dev.log"
+
+[rates]
+exp_rate = 1.0
+animus_exp_rate = 1.0
+pt_rate = 1.0
+skill_force_rate = 1.0
+drop_rate = 1.0
+mining_rate = 1.0
+
+[gm.aliases]
+tp = "move"
+god = "neverdie"
+cw = "chipwar"
+
+[gm.min_dgr]
+chipwar = 2
+ban = 2

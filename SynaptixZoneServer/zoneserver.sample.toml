@@ -120,3 +120,14 @@ pt_rate = 1.0
 skill_force_rate = 1.0
 drop_rate = 1.0
 mining_rate = 1.0
+
+[gm.aliases]
+# Custom GM command aliases (`alias = "canonical"`).
+tp = "move"
+god = "neverdie"
+cw = "chipwar"
+
+[gm.min_dgr]
+# Optional per-command minimum GM degree overrides (`1..=4`).
+chipwar = 2
+ban = 2

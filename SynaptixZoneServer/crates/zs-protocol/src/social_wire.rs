@@ -755,6 +755,378 @@ impl _guild_battle_score_inform_zocl {
     }
 }
 
+// ============================================================================
+// Milestone S4 Social, Party, Buddy, Guild, Gesture & Group Target Wire Codecs
+// ============================================================================
+
+/// C→S `[16, 4]` `PartyJoinApplication` (2B: `u16 wBossIndex`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _party_join_application_clzo {
+    pub wBossIndex: u16,
+}
+impl _party_join_application_clzo {
+    pub const WIRE_SIZE: usize = 2;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            wBossIndex: read_u16_le(buf, 0)?,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_PARTY, 4, self.wBossIndex.to_le_bytes().to_vec())
+    }
+}
+
+/// C→S `[16, 6]` `PartyJoinApplicatiohAnswer` (6B: `_CLID idApplicant`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _party_join_application_answer_clzo {
+    pub idApplicant: _CLID,
+}
+impl _party_join_application_answer_clzo {
+    pub const WIRE_SIZE: usize = 6;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            idApplicant: _CLID {
+                wIndex: read_u16_le(buf, 0)?,
+                dwSerial: read_u32_le(buf, 2)?,
+            },
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(6);
+        out.extend_from_slice(&self.idApplicant.wIndex.to_le_bytes());
+        out.extend_from_slice(&self.idApplicant.dwSerial.to_le_bytes());
+        RfFrame::new(MSG_TYPE_PARTY, 6, out)
+    }
+}
+
+/// C→S `[16, 31]` `AwayPartyInvitation` (17B: `char wszCharName[17]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _away_party_invitation_request_clzo {
+    pub wszCharName: String,
+}
+impl _away_party_invitation_request_clzo {
+    pub const WIRE_SIZE: usize = 17;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        let end = buf[..17].iter().position(|&b| b == 0).unwrap_or(17);
+        Ok(Self {
+            wszCharName: String::from_utf8_lossy(&buf[..end]).into_owned(),
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![0u8; 17];
+        let b = self.wszCharName.as_bytes();
+        let n = b.len().min(16);
+        out[..n].copy_from_slice(&b[..n]);
+        RfFrame::new(MSG_TYPE_PARTY, 31, out)
+    }
+}
+
+/// C→S `[16, 34]` `AwayPartyInvitationAnswer` (7B: `u8 byRetCode`, `_CLID idBoss`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _away_party_join_invitation_answer_clzo {
+    pub byRetCode: u8,
+    pub idBoss: _CLID,
+}
+impl _away_party_join_invitation_answer_clzo {
+    pub const WIRE_SIZE: usize = 7;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        Ok(Self {
+            byRetCode: buf[0],
+            idBoss: _CLID {
+                wIndex: read_u16_le(buf, 1)?,
+                dwSerial: read_u32_le(buf, 3)?,
+            },
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(7);
+        out.push(self.byRetCode);
+        out.extend_from_slice(&self.idBoss.wIndex.to_le_bytes());
+        out.extend_from_slice(&self.idBoss.dwSerial.to_le_bytes());
+        RfFrame::new(MSG_TYPE_PARTY, 34, out)
+    }
+}
+
+/// C→S `[31, 8]` `BuddyAddRequest` (23B: `u16 wDstIndex`, `u32 dwDstSerial`, `char wszDstName[17]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _buddy_add_request_clzo {
+    pub wDstIndex: u16,
+    pub dwDstSerial: u32,
+    pub wszDstName: String,
+}
+impl _buddy_add_request_clzo {
+    pub const WIRE_SIZE: usize = 23;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        let end = buf[6..23].iter().position(|&b| b == 0).unwrap_or(17);
+        Ok(Self {
+            wDstIndex: read_u16_le(buf, 0)?,
+            dwDstSerial: read_u32_le(buf, 2)?,
+            wszDstName: String::from_utf8_lossy(&buf[6..6 + end]).into_owned(),
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![0u8; 23];
+        out[0..2].copy_from_slice(&self.wDstIndex.to_le_bytes());
+        out[2..6].copy_from_slice(&self.dwDstSerial.to_le_bytes());
+        let b = self.wszDstName.as_bytes();
+        let n = b.len().min(16);
+        out[6..6 + n].copy_from_slice(&b[..n]);
+        RfFrame::new(31, 8, out)
+    }
+}
+
+/// C→S `[31, 12]` `BuddyAddAnswer` (7B: `bool bAccept`, `u16 wAskerIndex`, `u32 dwAskerSerial`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _buddy_add_answer_clzo {
+    pub bAccept: bool,
+    pub wAskerIndex: u16,
+    pub dwAskerSerial: u32,
+}
+impl _buddy_add_answer_clzo {
+    pub const WIRE_SIZE: usize = 7;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        Ok(Self {
+            bAccept: buf[0] != 0,
+            wAskerIndex: read_u16_le(buf, 1)?,
+            dwAskerSerial: read_u32_le(buf, 3)?,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(7);
+        out.push(u8::from(self.bAccept));
+        out.extend_from_slice(&self.wAskerIndex.to_le_bytes());
+        out.extend_from_slice(&self.dwAskerSerial.to_le_bytes());
+        RfFrame::new(31, 12, out)
+    }
+}
+
+/// C→S `[31, 15]` `BuddyDelRequest` (4B: `u32 dwSerial`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _buddy_del_request_clzo {
+    pub dwSerial: u32,
+}
+impl _buddy_del_request_clzo {
+    pub const WIRE_SIZE: usize = 4;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            dwSerial: read_u32_le(buf, 0)?,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(31, 15, self.dwSerial.to_le_bytes().to_vec())
+    }
+}
+
+/// C→S `[13, 22]` `GustureRequest` (1B: `u8 byGestureType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _gesture_request_clzo {
+    pub byGestureType: u8,
+}
+impl _gesture_request_clzo {
+    pub const WIRE_SIZE: usize = 1;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        let g = *buf.first().ok_or(ProtocolError::TruncatedFrame {
+            expected: 1,
+            actual: 0,
+        })?;
+        Ok(Self { byGestureType: g })
+    }
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(13, 22, vec![self.byGestureType])
+    }
+}
+
+/// C→S `[13, 106]` `SetGroupTargetObjectRequest` (8B: `byGroupType`, `byID`, `wIndex`, `dwSerial`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _set_group_target_object_request_clzo {
+    pub byGroupType: u8,
+    pub byID: u8,
+    pub wIndex: u16,
+    pub dwSerial: u32,
+}
+impl _set_group_target_object_request_clzo {
+    pub const WIRE_SIZE: usize = 8;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < 8 {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: 8,
+                actual: buf.len(),
+            });
+        }
+        Ok(Self {
+            byGroupType: buf[0],
+            byID: buf[1],
+            wIndex: read_u16_le(buf, 2)?,
+            dwSerial: read_u32_le(buf, 4)?,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(8);
+        out.push(self.byGroupType);
+        out.push(self.byID);
+        out.extend_from_slice(&self.wIndex.to_le_bytes());
+        out.extend_from_slice(&self.dwSerial.to_le_bytes());
+        RfFrame::new(13, 106, out)
+    }
+}
+
+/// C→S `[13, 108]` `ReleaseGroupTargetObjectRequest` (1B: `u8 byGroupType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _release_group_target_object_request_clzo {
+    pub byGroupType: u8,
+}
+impl _release_group_target_object_request_clzo {
+    pub const WIRE_SIZE: usize = 1;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        let g = *buf.first().ok_or(ProtocolError::TruncatedFrame {
+            expected: 1,
+            actual: 0,
+        })?;
+        Ok(Self { byGroupType: g })
+    }
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(13, 108, vec![self.byGroupType])
+    }
+}
+
+/// C→S `[27, 19]` `GuildOfferSuggestRequest` (18B+ header + comment).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _guild_offer_suggest_request_clzo {
+    pub byMatterType: u8,
+    pub dwMatterDst: u32,
+    pub dwMatterObj1: u32,
+    pub dwMatterObj2: u32,
+    pub dwMatterObj3: u32,
+    pub wszComment: String,
+}
+impl _guild_offer_suggest_request_clzo {
+    pub const MIN_WIRE_SIZE: usize = 18;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < Self::MIN_WIRE_SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::MIN_WIRE_SIZE,
+                actual: buf.len(),
+            });
+        }
+        let comment_len = usize::from(buf[17]).min(buf.len().saturating_sub(18)).min(64);
+        let slice = &buf[18..18 + comment_len];
+        let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+        Ok(Self {
+            byMatterType: buf[0],
+            dwMatterDst: read_u32_le(buf, 1)?,
+            dwMatterObj1: read_u32_le(buf, 5)?,
+            dwMatterObj2: read_u32_le(buf, 9)?,
+            dwMatterObj3: read_u32_le(buf, 13)?,
+            wszComment: String::from_utf8_lossy(&slice[..end]).into_owned(),
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let b = self.wszComment.as_bytes();
+        let n = b.len().min(64);
+        let mut out = Vec::with_capacity(18 + n + 1);
+        out.push(self.byMatterType);
+        out.extend_from_slice(&self.dwMatterDst.to_le_bytes());
+        out.extend_from_slice(&self.dwMatterObj1.to_le_bytes());
+        out.extend_from_slice(&self.dwMatterObj2.to_le_bytes());
+        out.extend_from_slice(&self.dwMatterObj3.to_le_bytes());
+        out.push((n + 1) as u8);
+        out.extend_from_slice(&b[..n]);
+        out.push(0);
+        RfFrame::new(MSG_TYPE_GUILD, 19, out)
+    }
+}
+
+/// C→S `[27, 25]` `GuildVoteRequest` (5B: `u32 dwMatterVoteSynKey`, `u8 byVoteCode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _guild_vote_request_clzo {
+    pub dwMatterVoteSynKey: u32,
+    pub byVoteCode: u8,
+}
+impl _guild_vote_request_clzo {
+    pub const WIRE_SIZE: usize = 5;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() < 5 {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: 5,
+                actual: buf.len(),
+            });
+        }
+        Ok(Self {
+            dwMatterVoteSynKey: read_u32_le(buf, 0)?,
+            byVoteCode: buf[4],
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(5);
+        out.extend_from_slice(&self.dwMatterVoteSynKey.to_le_bytes());
+        out.push(self.byVoteCode);
+        RfFrame::new(MSG_TYPE_GUILD, 25, out)
+    }
+}
+
+/// C→S `[27, 70]` `GuildBattleTakeGravityStoneRequest` (4B: `i32 iPortalInx`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _guild_battle_take_gravity_stone_request_clzo {
+    pub iPortalInx: i32,
+}
+impl _guild_battle_take_gravity_stone_request_clzo {
+    pub const WIRE_SIZE: usize = 4;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            iPortalInx: read_u32_le(buf, 0)? as i32,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_GUILD, 70, self.iPortalInx.to_le_bytes().to_vec())
+    }
+}
+
+/// C→S `[27, 71]` `GuildBattleGetGravityStoneRequest` (6B: `u16 wIndex`, `u32 dwObjSerial`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _guild_battle_get_gravity_stone_request_clzo {
+    pub wIndex: u16,
+    pub dwObjSerial: u32,
+}
+impl _guild_battle_get_gravity_stone_request_clzo {
+    pub const WIRE_SIZE: usize = 6;
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            wIndex: read_u16_le(buf, 0)?,
+            dwObjSerial: read_u32_le(buf, 2)?,
+        })
+    }
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(6);
+        out.extend_from_slice(&self.wIndex.to_le_bytes());
+        out.extend_from_slice(&self.dwObjSerial.to_le_bytes());
+        RfFrame::new(MSG_TYPE_GUILD, 71, out)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -162,6 +162,24 @@ pub struct BspManifestSummary {
 
 /// Native: `class CBsp` (`LoadBsp` @ `0x140442E50`, `LoadExtBsp` @ `0x140444600`).
 /// Thread-safe (`Send + Sync`) immutable collision representation shareable via `Arc<CBsp>`
+/// Horizontal invisible floor patch registered by `wall_edits::apply` (e.g. Crag Mine `SectorRMPlug`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FloorPatch {
+    pub name: &'static str,
+    pub y: f32,
+    pub x_min: f32,
+    pub x_max: f32,
+    pub z_min: f32,
+    pub z_max: f32,
+}
+
+impl FloorPatch {
+    #[inline]
+    pub fn contains_xz(&self, x: f32, z: f32) -> bool {
+        x >= self.x_min && x <= self.x_max && z >= self.z_min && z <= self.z_max
+    }
+}
+
 /// across channel maps (`_ch2`, `_ch3`) that reference identical `.bsp`/`.ebp` binaries.
 #[derive(Debug, Clone)]
 pub struct CBsp {
@@ -183,6 +201,8 @@ pub struct CBsp {
     pub mCFLineId: Vec<u16>,
     pub mCFLeaf: Vec<_TOOL_COL_LEAF>,
     pub mCFNormal: Vec<[f32; 4]>,
+    /// Invisible floor patches applied in-memory without mutating `.bsp` files.
+    pub extra_floors: Vec<FloorPatch>,
 }
 
 impl Default for CBsp {
@@ -206,6 +226,7 @@ impl Default for CBsp {
             mCFLineId: Vec::new(),
             mCFLeaf: Vec::new(),
             mCFNormal: Vec::new(),
+            extra_floors: Vec::new(),
         }
     }
 }
@@ -748,6 +769,7 @@ impl CBsp {
             mCFLineId: Vec::new(),
             mCFLeaf: Vec::new(),
             mCFNormal: Vec::new(),
+            extra_floors: Vec::new(),
         };
         bsp.MakeEdgeNormal();
         Ok(bsp)
@@ -1299,7 +1321,7 @@ impl CBsp {
         leaf_num: i32,
     ) -> f32 {
         if self.mCNEdgeNormal.is_empty() {
-            return 0.0;
+            return -32_000.0;
         }
         let mut best_y = -32_000.0f32;
         if leaf_num < 0 {
@@ -1396,6 +1418,17 @@ impl CBsp {
             }
         }
 
+        for patch in &self.extra_floors {
+            if patch.contains_xz(next_pos[0], next_pos[2])
+                && (base_y + SERVER_Y_SNAP_ABLE) > patch.y
+                && patch.y > (base_y - SERVER_Y_SNAP_ABLE)
+                && patch.y > best_y
+            {
+                found = true;
+                best_y = patch.y;
+            }
+        }
+
         if found {
             Some(best_y)
         } else {
@@ -1441,6 +1474,18 @@ impl CBsp {
                     } else if cross[1] > best_y {
                         best_y = cross[1];
                     }
+                }
+            }
+        }
+
+        for patch in &self.extra_floors {
+            if patch.contains_xz(pos[0], pos[2]) {
+                if find_lowest {
+                    if patch.y < best_y {
+                        best_y = patch.y;
+                    }
+                } else if patch.y > best_y {
+                    best_y = patch.y;
                 }
             }
         }

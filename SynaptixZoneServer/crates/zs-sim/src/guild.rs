@@ -529,6 +529,262 @@ impl CMainThread {
             });
         }
     }
+
+    /// Native: `CNetworkEX::GuildDownloadRequest` (`[27, 5]` -> `[27, 4]`).
+    pub fn pc_GuildDownloadRequest(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let gid = self.players[idx].m_dwGuildSerial;
+        let mut out = Vec::new();
+        if let Some(g) = self.m_GuildMgr.m_Guilds.get(&gid) {
+            out.push(0u8); // OK
+            out.extend_from_slice(&g.m_dwSerial.to_le_bytes());
+            let mut name_buf = [0u8; 17];
+            let nb = g.m_wszName.as_bytes();
+            let n = nb.len().min(16);
+            name_buf[..n].copy_from_slice(&nb[..n]);
+            out.extend_from_slice(&name_buf);
+            out.push(g.m_byGrade);
+            out.push(g.m_Members.len().min(255) as u8);
+            out.extend_from_slice(&(g.m_qwBankDalant as u32).to_le_bytes());
+            out.extend_from_slice(&(g.m_qwBankGold as u32).to_le_bytes());
+        } else {
+            out.push(1u8); // not in guild
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 4, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildJoinApplyCancelRequest` (`[27, 10]` -> `[27, 11]`).
+    pub fn pc_GuildJoinApplyCancelRequest(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let char_serial = self.players[idx].m_dwAvatorSerial;
+        let mut removed = false;
+        for g in self.m_GuildMgr.m_Guilds.values_mut() {
+            let before = g.m_Appliers.len();
+            g.m_Appliers.retain(|a| a.0 != char_serial);
+            if g.m_Appliers.len() < before {
+                removed = true;
+            }
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 11, vec![if removed { 0 } else { 1 }]),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildOfferSuggestRequest` (`[27, 19]` -> `[27, 20]`).
+    pub fn pc_GuildOfferSuggestRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_guild_offer_suggest_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let gid = self.players[idx].m_dwGuildSerial;
+        let ok = gid != 0 && self.m_GuildMgr.m_Guilds.contains_key(&gid);
+        let mut out = Vec::with_capacity(6);
+        out.push(if ok { 0 } else { 1 });
+        out.push(req.byMatterType);
+        out.extend_from_slice(&gid.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 20, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildCancelSuggestRequest` (`[27, 21]` -> `[27, 22]`).
+    pub fn pc_GuildCancelSuggestRequest(
+        &mut self,
+        slot: u16,
+        syn_key: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut out = Vec::with_capacity(5);
+        out.push(0u8);
+        out.extend_from_slice(&syn_key.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 22, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildVoteRequest` (`[27, 25]` -> `[27, 26]`).
+    pub fn pc_GuildVoteRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_guild_vote_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let ok = idx < MAX_PLAYER
+            && self.players[idx].m_bLoad
+            && self.players[idx].m_dwGuildSerial != 0;
+        let mut out = Vec::with_capacity(6);
+        out.push(if ok { 0 } else { 1 });
+        out.extend_from_slice(&req.dwMatterVoteSynKey.to_le_bytes());
+        out.push(req.byVoteCode);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 26, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildQueryInfoRequest` (`[27, 33]` -> `[27, 34]`).
+    pub fn pc_GuildQueryInfoRequest(
+        &self,
+        slot: u16,
+        guild_serial: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut out = Vec::new();
+        if let Some(g) = self.m_GuildMgr.m_Guilds.get(&guild_serial) {
+            out.push(0u8);
+            out.extend_from_slice(&g.m_dwSerial.to_le_bytes());
+            let mut name_buf = [0u8; 17];
+            let nb = g.m_wszName.as_bytes();
+            let n = nb.len().min(16);
+            name_buf[..n].copy_from_slice(&nb[..n]);
+            out.extend_from_slice(&name_buf);
+            out.push(g.m_byGrade);
+            out.push(g.m_Members.len().min(255) as u8);
+        } else {
+            out.push(1u8);
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 34, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildRoomRestTimeRequest` (`[27, 108]` -> `[27, 109]`).
+    pub fn pc_GuildRoomRestTimeRequest(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        let gid = if idx < MAX_PLAYER {
+            self.players[idx].m_dwGuildSerial
+        } else {
+            0
+        };
+        let rest_sec: u32 = self
+            .m_GuildMgr
+            .m_Guilds
+            .get(&gid)
+            .map(|g| {
+                if g.m_Room.m_u64ExpireTick > self.tick_count {
+                    ((g.m_Room.m_u64ExpireTick - self.tick_count) / 20) as u32
+                } else {
+                    0
+                }
+            })
+            .unwrap_or(0);
+        let mut out = Vec::with_capacity(5);
+        out.push(0u8);
+        out.extend_from_slice(&rest_sec.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 109, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::GuildListRequest` (`[27, 115]` -> `[27, 116]`).
+    pub fn pc_GuildListRequest(
+        &self,
+        slot: u16,
+        page: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let race = self.players[idx].race_index();
+        let guilds: Vec<_> = self
+            .m_GuildMgr
+            .m_Guilds
+            .values()
+            .filter(|g| g.m_byRaceCode == race)
+            .collect();
+        let start = usize::from(page) * 10;
+        let slice = guilds.get(start..).unwrap_or(&[]);
+        let take = slice.len().min(10);
+        let mut out = Vec::with_capacity(2 + take * 22);
+        out.push(0u8);
+        out.push(take as u8);
+        for g in &slice[..take] {
+            out.extend_from_slice(&g.m_dwSerial.to_le_bytes());
+            let mut nb = [0u8; 17];
+            let b = g.m_wszName.as_bytes();
+            let n = b.len().min(16);
+            nb[..n].copy_from_slice(&b[..n]);
+            out.extend_from_slice(&nb);
+            out.push(g.m_byGrade);
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 116, out),
+        });
+    }
+
+    /// Native: `GuildSetHonorRequest` (`[27, 113]` -> `[27, 114]`) & `GuildNextHonorListRequest` (`[27, 118]` -> `[27, 119]`).
+    pub fn pc_GuildHonorSimpleAck(
+        &self,
+        slot: u16,
+        reply_sub: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, reply_sub, vec![0u8, 0u8]),
+        });
+    }
+
+    /// Native: `TotalGuildRankRequest` (`[13, 37]` -> `[13, 38]`) & `WeeklyGuildRankRequest` (`[13, 39]` -> `[13, 40]`).
+    pub fn pc_GuildRankListRequest(
+        &self,
+        slot: u16,
+        race: u8,
+        reply_sub: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut guilds: Vec<_> = self
+            .m_GuildMgr
+            .m_Guilds
+            .values()
+            .filter(|g| race == 0xFF || g.m_byRaceCode == race)
+            .collect();
+        guilds.sort_by_key(|b| std::cmp::Reverse(b.m_dwBattleWins));
+        let take = guilds.len().min(10);
+        let mut out = Vec::with_capacity(2 + take * 25);
+        out.push(0u8);
+        out.push(take as u8);
+        for g in &guilds[..take] {
+            out.extend_from_slice(&g.m_dwSerial.to_le_bytes());
+            let mut nb = [0u8; 17];
+            let b = g.m_wszName.as_bytes();
+            let n = b.len().min(16);
+            nb[..n].copy_from_slice(&b[..n]);
+            out.extend_from_slice(&nb);
+            out.extend_from_slice(&g.m_dwBattleWins.to_le_bytes());
+        }
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(13, reply_sub, out),
+        });
+    }
 }
 
 #[cfg(test)]

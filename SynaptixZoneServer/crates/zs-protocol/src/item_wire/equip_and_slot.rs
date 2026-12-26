@@ -362,3 +362,180 @@ impl _other_shape_change_zocl {
         })
     }
 }
+
+/// Native: `struct _make_item_request_clzo` (`[7, 15]` C->S, `9 + 4*N` B).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _make_item_request_clzo {
+    pub ipMakeTool: _STORAGE_POS_INDIV,
+    pub wManualIndex: u16,
+    pub byMaterialNum: u8,
+    pub ipMaterials: Vec<_STORAGE_POS_INDIV>,
+}
+
+impl _make_item_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 15;
+
+    pub fn encode(&self) -> RfFrame {
+        let n = self.ipMaterials.len().min(5);
+        let mut b = BytesMut::with_capacity(7 + n * 4);
+        self.ipMakeTool.write_into(&mut b);
+        b.put_u16_le(self.wManualIndex);
+        b.put_u8(n as u8);
+        for m in self.ipMaterials.iter().take(n) {
+            m.write_into(&mut b);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 7)?;
+        let n = usize::from(p[6]).min(5);
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 7 + n * 4)?;
+        let mut ipMaterials = Vec::with_capacity(n);
+        for i in 0..n {
+            let off = 7 + i * 4;
+            ipMaterials.push(_STORAGE_POS_INDIV::from_bytes(&p[off..off + 4]));
+        }
+        Ok(Self {
+            ipMakeTool: _STORAGE_POS_INDIV::from_bytes(&p[0..4]),
+            wManualIndex: u16::from_le_bytes([p[4], p[5]]),
+            byMaterialNum: n as u8,
+            ipMaterials,
+        })
+    }
+}
+
+impl_u8_res!(_make_item_result_zocl, byErrCode, 7, 16);
+
+/// Native: `struct _combine_item_request_clzo` (`[7, 28]` C->S, `1 + 4*N` B).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _combine_item_request_clzo {
+    pub byMaterialNum: u8,
+    pub ipMaterials: Vec<_STORAGE_POS_INDIV>,
+}
+
+impl _combine_item_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 28;
+
+    pub fn encode(&self) -> RfFrame {
+        let n = self.ipMaterials.len().min(5);
+        let mut b = BytesMut::with_capacity(1 + n * 4);
+        b.put_u8(n as u8);
+        for m in self.ipMaterials.iter().take(n) {
+            m.write_into(&mut b);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
+        let n = usize::from(p[0]).min(5);
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1 + n * 4)?;
+        let mut ipMaterials = Vec::with_capacity(n);
+        for i in 0..n {
+            let off = 1 + i * 4;
+            ipMaterials.push(_STORAGE_POS_INDIV::from_bytes(&p[off..off + 4]));
+        }
+        Ok(Self {
+            byMaterialNum: n as u8,
+            ipMaterials,
+        })
+    }
+}
+
+/// Native: `struct _combine_item_result_zocl` (`[7, 29]` S->C, `5B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _combine_item_result_zocl {
+    pub byErrCode: u8,
+    pub byDlgType: u8,
+    pub dwDalant: u32,
+}
+
+impl _combine_item_result_zocl {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 29;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(6);
+        b.put_u8(self.byErrCode);
+        b.put_u8(self.byDlgType);
+        b.put_u32_le(self.dwDalant);
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, 6)?;
+        Ok(Self {
+            byErrCode: p[0],
+            byDlgType: p[1],
+            dwDalant: u32::from_le_bytes([p[2], p[3], p[4], p[5]]),
+        })
+    }
+}
+
+/// Native: `struct _combine_ex_item_request_clzo` (`[7, 32]` C->S, `1 + 4*N` B).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _combine_ex_item_request_clzo {
+    pub byMaterialNum: u8,
+    pub ipMaterials: Vec<_STORAGE_POS_INDIV>,
+}
+
+impl _combine_ex_item_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 32;
+
+    pub fn encode(&self) -> RfFrame {
+        let n = self.ipMaterials.len().min(5);
+        let mut b = BytesMut::with_capacity(1 + n * 4);
+        b.put_u8(n as u8);
+        for m in self.ipMaterials.iter().take(n) {
+            m.write_into(&mut b);
+        }
+        RfFrame::new(Self::TYPE0, Self::TYPE1, b.freeze())
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1)?;
+        let n = usize::from(p[0]).min(5);
+        check_min_len(Self::TYPE0, Self::TYPE1, p, 1 + n * 4)?;
+        let mut ipMaterials = Vec::with_capacity(n);
+        for i in 0..n {
+            let off = 1 + i * 4;
+            ipMaterials.push(_STORAGE_POS_INDIV::from_bytes(&p[off..off + 4]));
+        }
+        Ok(Self {
+            byMaterialNum: n as u8,
+            ipMaterials,
+        })
+    }
+}
+
+impl_u8_res!(_combine_ex_item_result_zocl, byErrCode, 7, 33);
+
+/// Native: `struct _combine_ex_item_accept_request_clzo` (`[7, 35]` C->S, `2B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _combine_ex_item_accept_request_clzo {
+    pub bySelectIndex: u8,
+    pub byAccept: u8,
+}
+
+impl _combine_ex_item_accept_request_clzo {
+    pub const TYPE0: u8 = 7;
+    pub const TYPE1: u8 = 35;
+
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(Self::TYPE0, Self::TYPE1, vec![self.bySelectIndex, self.byAccept])
+    }
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(Self::TYPE0, Self::TYPE1, p, 2)?;
+        Ok(Self {
+            bySelectIndex: p[0],
+            byAccept: p[1],
+        })
+    }
+}
+
+impl_u8_res!(_combine_ex_item_accept_result_zocl, byErrCode, 7, 36);

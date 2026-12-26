@@ -246,6 +246,59 @@ impl CMainThread {
             self.broadcast_gvg_score(idx, gate_out);
         }
     }
+
+    /// Native: `[27, 47/50/58]` guild battle possible list / rank list / reserved schedule queries.
+    pub fn pc_GuildBattleListAck(
+        &self,
+        slot: u16,
+        reply_sub: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let count = self.m_GuildBattleMgr.m_Matches.len().min(255) as u8;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, reply_sub, vec![0u8, count]),
+        });
+    }
+
+    /// Native: `GuildBattleTakeGravityStoneRequest` (`[27, 70]`) & `GuildBattleGetGravityStoneRequest` (`[27, 71]`) -> `[27, 72]`.
+    pub fn pc_GuildBattleGravityStoneRequest(
+        &mut self,
+        slot: u16,
+        portal_inx: i32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let gid = self.players[idx].m_dwGuildSerial;
+        let has_match = gid != 0 && self.m_GuildBattleMgr.find_active_for_guild(gid).is_some();
+        if has_match {
+            self.players[idx].m_bCarryingGravityStone = true;
+        }
+        let guild_name = self
+            .m_GuildMgr
+            .m_Guilds
+            .get(&gid)
+            .map(|g| g.m_wszName.clone())
+            .unwrap_or_default();
+        let char_name = self.players[idx].m_wszAvatorName.clone();
+        let mut out = vec![0u8; 40];
+        out[0] = if has_match { 0 } else { 1 };
+        let gb = guild_name.as_bytes();
+        let gn = gb.len().min(16);
+        out[1..1 + gn].copy_from_slice(&gb[..gn]);
+        let cb = char_name.as_bytes();
+        let cn = cb.len().min(16);
+        out[18..18 + cn].copy_from_slice(&cb[..cn]);
+        out[35..39].copy_from_slice(&portal_inx.to_le_bytes());
+        out[39] = 0;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(27, 72, out),
+        });
+    }
 }
 
 #[cfg(test)]

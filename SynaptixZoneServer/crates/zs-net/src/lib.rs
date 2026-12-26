@@ -163,7 +163,19 @@ pub async fn serve_client_gate(
                                 }
                             }
                         }
-                        Ok(ClientGateCommand::CloseSlot { slot }) => {
+                        Ok(ClientGateCommand::CloseSlot {
+                            slot,
+                            account_serial,
+                            opcode,
+                            reason,
+                        }) => {
+                            tracing::warn!(
+                                slot,
+                                account_serial,
+                                opcode = ?opcode,
+                                reason,
+                                "Gate releasing client slot on CloseSlot"
+                            );
                             cmd_net.release_slot(slot);
                         }
                         Err(_) => break,

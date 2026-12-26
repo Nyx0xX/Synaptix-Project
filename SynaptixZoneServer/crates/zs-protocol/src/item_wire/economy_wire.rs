@@ -313,3 +313,52 @@ impl _buy_store_success_zocl {
         })
     }
 }
+
+/// Native: `_potion_socket_separation_request_clzo` (`[13, 12]` C->S, `3B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _potion_socket_separation_request_clzo {
+    pub wStartSerial: u16,
+    pub byMoveAmount: u8,
+}
+
+impl _potion_socket_separation_request_clzo {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(3);
+        b.put_u16_le(self.wStartSerial);
+        b.put_u8(self.byMoveAmount);
+        RfFrame::new(13, 12, b.freeze())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(13, 12, p, 3)?;
+        Ok(Self {
+            wStartSerial: u16::from_le_bytes([p[0], p[1]]),
+            byMoveAmount: p[2],
+        })
+    }
+}
+
+/// Native: `_potion_socket_division_request_clzo` (`[13, 14]` C->S, `5B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _potion_socket_division_request_clzo {
+    pub wStartSerial: u16,
+    pub wTarSerial: u16,
+    pub byMoveAmount: u8,
+}
+
+impl _potion_socket_division_request_clzo {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(5);
+        b.put_u16_le(self.wStartSerial);
+        b.put_u16_le(self.wTarSerial);
+        b.put_u8(self.byMoveAmount);
+        RfFrame::new(13, 14, b.freeze())
+    }
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_exact_len(13, 14, p, 5)?;
+        Ok(Self {
+            wStartSerial: u16::from_le_bytes([p[0], p[1]]),
+            wTarSerial: u16::from_le_bytes([p[2], p[3]]),
+            byMoveAmount: p[4],
+        })
+    }
+}

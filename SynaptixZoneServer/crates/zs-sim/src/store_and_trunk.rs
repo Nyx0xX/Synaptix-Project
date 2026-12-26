@@ -1247,6 +1247,197 @@ impl CMainThread {
         ));
     }
 
+    /// Native: `CPlayer::pc_TrunkChangePasswdRequest` (`[34, 5]` -> `[34, 6]`).
+    pub fn pc_TrunkChangePasswdRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_trunk_change_passwd_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
+        };
+        let old_pw = read_fixed_cstr(&req.wszOldPasswd);
+        let new_pw = read_fixed_cstr(&req.wszNewPasswd);
+        let byRetCode = if player.m_Trunk.m_byTrunkSlotNum == 0 {
+            2
+        } else if old_pw != player.m_Trunk.m_wszTrunkPasswd {
+            1
+        } else if new_pw.len() < 2 || new_pw.len() > 12 {
+            3
+        } else {
+            player.m_Trunk.m_wszTrunkPasswd = new_pw;
+            0
+        };
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_trunk_change_passwd_result_zocl { byRetCode }.encode(),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_TrunkAlterItemSlotRequest` (`[34, 9]`).
+    pub fn pc_TrunkAlterItemSlotRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_trunk_alter_item_slot_request_clzo,
+    ) {
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
+        };
+        if !player.m_Trunk.m_bTrunkOpen {
+            return;
+        }
+        let max_slots = player.m_Trunk.m_byTrunkSlotNum.min(100);
+        for entry in &req.list {
+            if entry.byClientSlotIndex < max_slots {
+                if let Ok(ser) = u16::try_from(entry.dwItemSerial) {
+                    if let Some(item) = player.m_Trunk.m_dbTrunk.GetPtrFromSerialMut(ser) {
+                        item.m_byClientIndex = entry.byClientSlotIndex;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Native: `CPlayer::pc_TrunkResDivisionRequest` (`[34, 10]` -> `[34, 11]`) and
+    /// `pc_TrunkPotionDivisionRequest` (`[34, 12]` -> `[34, 13]`).
+    pub fn pc_TrunkDivisionRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_trunk_division_request_clzo,
+        res_minor: u8,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
+        };
+        if !player.m_Trunk.m_bTrunkOpen || req.byMoveAmount == 0 || req.wStartSerial == req.wTarSerial {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_trunk_division_result_zocl {
+                    byErrCode: 1,
+                    ..Default::default()
+                }
+                .encode(res_minor),
+            ));
+            return;
+        }
+        let Some(src_idx) = player.m_Trunk.m_dbTrunk.find_by_serial(req.wStartSerial) else {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_trunk_division_result_zocl {
+                    byErrCode: 2,
+                    ..Default::default()
+                }
+                .encode(res_minor),
+            ));
+            return;
+        };
+        let Some(tar_idx) = player.m_Trunk.m_dbTrunk.find_by_serial(req.wTarSerial) else {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_trunk_division_result_zocl {
+                    byErrCode: 2,
+                    ..Default::default()
+                }
+                .encode(res_minor),
+            ));
+            return;
+        };
+        let src = player.m_Trunk.m_dbTrunk.m_pStorageList[src_idx].clone();
+        let tar = player.m_Trunk.m_dbTrunk.m_pStorageList[tar_idx].clone();
+        if !src.m_bLoad
+            || !tar.m_bLoad
+            || src.m_byTableCode != tar.m_byTableCode
+            || src.m_wItemIndex != tar.m_wItemIndex
+            || src.m_dwDur < u64::from(req.byMoveAmount)
+            || tar.m_dwDur >= 99
+        {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_trunk_division_result_zocl {
+                    byErrCode: 3,
+                    ..Default::default()
+                }
+                .encode(res_minor),
+            ));
+            return;
+        }
+        let room = 99u64.saturating_sub(tar.m_dwDur);
+        let move_amt = u64::from(req.byMoveAmount).min(room);
+        let new_src_dur = src.m_dwDur.saturating_sub(move_amt);
+        let new_tar_dur = tar.m_dwDur.saturating_add(move_amt);
+        if new_src_dur == 0 {
+            player.m_Trunk.m_dbTrunk.m_pStorageList[src_idx].clear_preserving_index();
+        } else {
+            player.m_Trunk.m_dbTrunk.m_pStorageList[src_idx].m_dwDur = new_src_dur;
+        }
+        player.m_Trunk.m_dbTrunk.m_pStorageList[tar_idx].m_dwDur = new_tar_dur;
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_trunk_division_result_zocl {
+                byErrCode: 0,
+                wParentSerial: src.m_wSerial,
+                byParentAmount: new_src_dur.min(99) as u8,
+                wChildSerial: tar.m_wSerial,
+                byChildAmount: new_tar_dur.min(99) as u8,
+            }
+            .encode(res_minor),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_TrunkPwHintIndexRequest` (`[34, 20]` -> `[34, 21]`).
+    pub fn pc_TrunkPwHintIndexRequest(&self, slot: u16, out: &mut Vec<ClientGateCommand>) {
+        let Some(player) = self.players.get(usize::from(slot)) else {
+            return;
+        };
+        let (byRetCode, byHintIndex) = if player.m_Trunk.m_byTrunkSlotNum == 0 {
+            (2, 0)
+        } else {
+            (0, player.m_Trunk.m_byTrunkHintIndex)
+        };
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_trunk_pw_hint_index_result_zocl {
+                byRetCode,
+                byHintIndex,
+            }
+            .encode(),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_TrunkHintAnswerRequest` (`[34, 22]` -> `[34, 23]`).
+    pub fn pc_TrunkHintAnswerRequest(
+        &self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_trunk_hint_answer_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get(usize::from(slot)) else {
+            return;
+        };
+        let answer = read_fixed_cstr(&req.wszHintAnswer);
+        let mut pw_buf = [0u8; 13];
+        let byRetCode = if player.m_Trunk.m_byTrunkSlotNum == 0 {
+            2
+        } else if answer != player.m_Trunk.m_wszTrunkHintAnswer {
+            1
+        } else {
+            let bytes = player.m_Trunk.m_wszTrunkPasswd.as_bytes();
+            let n = bytes.len().min(12);
+            pw_buf[..n].copy_from_slice(&bytes[..n]);
+            0
+        };
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_trunk_hint_answer_result_zocl {
+                byRetCode,
+                wszPassword: pw_buf,
+            }
+            .encode(),
+        ));
+    }
+
     /// Native: `CashItemRemoteStore::BuyByCash` @ `0x14026B410` (`[57, 3]` -> async ACID PostgreSQL 17 debit -> `[57, 4]`).
     /// Prepares a validated `PendingCashOrder` ready to be pushed to `zs-db` (`DqsRequest::PurchaseCashItems`).
     pub fn prepare_cash_shop_purchase(

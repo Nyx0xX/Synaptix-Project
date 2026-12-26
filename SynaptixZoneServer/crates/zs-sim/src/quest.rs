@@ -312,6 +312,49 @@ impl CMainThread {
             frame: _npc_quest_list_result_zocl::default().encode(),
         });
     }
+
+    /// Native: `CNetworkEX::SelectWaitedQuestReport` (`[24, 3]` -> `[24, 4]`).
+    pub fn pc_SelectWaitedQuestReport(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::quest_wire::_select_waited_quest_report_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let quest_index = u16::from(req.bySelectQuestIndex);
+        let db_slot = self.players[idx]
+            .m_QuestMgr
+            .m_Slots
+            .iter()
+            .position(|s| !s.m_bLoad);
+        let err = if let Some(s_idx) = db_slot {
+            self.players[idx].m_QuestMgr.m_Slots[s_idx] = ActiveQuestSlot {
+                m_bLoad: true,
+                m_dwQuestIndex: u32::from(quest_index),
+                m_ActCounts: [0; 3],
+                m_ActTargets: [1, 0, 0],
+                ..Default::default()
+            };
+            0u8
+        } else {
+            1u8
+        };
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(24, 4, vec![err, req.bySelectQuestIndex]),
+        });
+    }
+
+    /// Native: `CNetworkEX::NPCWatchingRequest` (`[24, 11]` -> `[24, 12]`) & `BriefPassReport` (`[24, 14]`).
+    pub fn pc_NPCWatchingAck(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(24, 12, vec![0u8]),
+        });
+    }
 }
 
 #[cfg(test)]

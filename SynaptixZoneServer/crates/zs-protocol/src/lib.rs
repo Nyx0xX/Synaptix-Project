@@ -19,6 +19,7 @@ pub mod quest_wire;
 pub mod social_wire;
 pub mod stat_uncap;
 pub mod summon_wire;
+pub mod world_special_wire;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -272,4 +273,298 @@ pub fn check_exact_len(type0: u8, type1: u8, payload: &[u8], expected: usize) ->
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod s3_contract_tests {
+    use crate::economy_social_wire::{
+        _d_trade_add_request_clzo, _d_trade_bet_request_clzo, _post_serial_request_clzo,
+        _unmannedtrader_buy_item_request_clzo,
+    };
+    use crate::item_wire::{
+        _exchange_gold_for_dalant_request_clzo, _trunk_io_move_request_clzo,
+    };
+
+    #[test]
+    fn s3_golden_hex_fixtures_match_contract() {
+        // 1. [12, 11] exchange_gold_for_dalant_12_11: 64 00 00 00 (dwGold = 100)
+        let f1 = _exchange_gold_for_dalant_request_clzo { dwGold: 100 }.encode();
+        assert_eq!((f1.type0, f1.type1), (12, 11));
+        assert_eq!(f1.payload.as_ref(), &[0x64, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            _exchange_gold_for_dalant_request_clzo::decode(&f1.payload).unwrap().dwGold,
+            100
+        );
+
+        // 2. [34, 14] trunk_io_move_34_14: 00 01 0a 00 00
+        let f2 = _trunk_io_move_request_clzo {
+            byStartStorageIndex: 0,
+            byTarStorageIndex: 1,
+            wItemSerial: 10,
+            byClientSlotIndex: 0,
+        }
+        .encode();
+        assert_eq!((f2.type0, f2.type1), (34, 14));
+        assert_eq!(f2.payload.as_ref(), &[0x00, 0x01, 0x0a, 0x00, 0x00]);
+        assert_eq!(
+            _trunk_io_move_request_clzo::decode(&f2.payload).unwrap().wItemSerial,
+            10
+        );
+
+        // 3. [18, 13] dtrade_add_18_13: 00 00 0c 00 01
+        let f3 = _d_trade_add_request_clzo {
+            bySlotIndex: 0,
+            byStorageCode: 0,
+            wItemSerial: 12,
+            byAmount: 1,
+        }
+        .encode();
+        assert_eq!((f3.type0, f3.type1), (18, 13));
+        assert_eq!(f3.payload.as_ref(), &[0x00, 0x00, 0x0c, 0x00, 0x01]);
+        assert_eq!(
+            _d_trade_add_request_clzo::decode(&f3.payload).unwrap().wItemSerial,
+            12
+        );
+
+        // 4. [18, 19] dtrade_bet_18_19: 00 88 13 00 00 (dalant = 5000)
+        let f4 = _d_trade_bet_request_clzo {
+            byMoneyUnit: 0,
+            dwBetAmount: 5_000,
+        }
+        .encode();
+        assert_eq!((f4.type0, f4.type1), (18, 19));
+        assert_eq!(f4.payload.as_ref(), &[0x00, 0x88, 0x13, 0x00, 0x00]);
+        assert_eq!(
+            _d_trade_bet_request_clzo::decode(&f4.payload).unwrap().dwBetAmount,
+            5_000
+        );
+
+        // 5. [30, 30] atrade_buy_30_30: 01 00 00 00 50 c3 00 00 (serial=1, price=50000)
+        let f5 = _unmannedtrader_buy_item_request_clzo {
+            dwRegistSerial: 1,
+            dwExpectedPrice: 50_000,
+        }
+        .encode();
+        assert_eq!((f5.type0, f5.type1), (30, 30));
+        assert_eq!(
+            f5.payload.as_ref(),
+            &[0x01, 0x00, 0x00, 0x00, 0x50, 0xc3, 0x00, 0x00]
+        );
+        assert_eq!(
+            _unmannedtrader_buy_item_request_clzo::decode(&f5.payload)
+                .unwrap()
+                .dwExpectedPrice,
+            50_000
+        );
+
+        // 6. [58, 9] post_claim_58_9: 01 00 00 00 (post_serial=1)
+        let f6 = _post_serial_request_clzo { dwPostSerial: 1 }.encode(9);
+        assert_eq!((f6.type0, f6.type1), (58, 9));
+        assert_eq!(f6.payload.as_ref(), &[0x01, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            _post_serial_request_clzo::decode(&f6.payload)
+                .unwrap()
+                .dwPostSerial,
+            1
+        );
+    }
+}
+
+#[cfg(test)]
+mod s4_contract_tests {
+    use crate::chat_wire::_chat_far_request_clzo;
+    use crate::quest_wire::_npc_quest_request_clzo;
+    use crate::social_wire::{
+        _alter_party_loot_share_request_clzo, _buddy_add_answer_clzo,
+        _guild_battle_suggest_request_clzo, _guild_establish_request_clzo,
+    };
+
+    #[test]
+    fn s4_golden_hex_fixtures_match_contract() {
+        // 1. [2, 3] chat_whisper_2_3 (21B): dst="Alice", text="Hi"
+        let f1 = _chat_far_request_clzo {
+            wszName: "Alice".to_string(),
+            wszChatData: "Hi".to_string(),
+        }
+        .encode(3);
+        assert_eq!((f1.type0, f1.type1), (2, 3));
+        let mut expected_f1 = vec![0u8; 21];
+        expected_f1[0..5].copy_from_slice(b"Alice");
+        expected_f1[17] = 3;
+        expected_f1[18..20].copy_from_slice(b"Hi");
+        assert_eq!(f1.payload.as_ref(), expected_f1.as_slice());
+        let d1 = _chat_far_request_clzo::decode(3, &f1.payload).unwrap();
+        assert_eq!(d1.wszName, "Alice");
+        assert_eq!(d1.wszChatData, "Hi");
+
+        // 2. [16, 28] party_loot_share_16_28 (1B): mode=2
+        let f2 = _alter_party_loot_share_request_clzo { byLootShareMode: 2 }.encode();
+        assert_eq!((f2.type0, f2.type1), (16, 28));
+        assert_eq!(f2.payload.as_ref(), &[0x02]);
+        assert_eq!(
+            _alter_party_loot_share_request_clzo::decode(&f2.payload)
+                .unwrap()
+                .byLootShareMode,
+            2
+        );
+
+        // 3. [27, 1] guild_establish_27_1 (17B): "Vanguard"
+        let f3 = _guild_establish_request_clzo {
+            wszGuildName: "Vanguard".to_string(),
+        }
+        .encode();
+        assert_eq!((f3.type0, f3.type1), (27, 1));
+        let mut expected_f3 = vec![0u8; 17];
+        expected_f3[0..8].copy_from_slice(b"Vanguard");
+        assert_eq!(f3.payload.as_ref(), expected_f3.as_slice());
+        assert_eq!(
+            _guild_establish_request_clzo::decode(&f3.payload)
+                .unwrap()
+                .wszGuildName,
+            "Vanguard"
+        );
+
+        // 4. [27, 56] guild_battle_suggest_27_56 (5B): dest=2, map=1
+        let f4 = _guild_battle_suggest_request_clzo {
+            dwDestGuildSerial: 2,
+            byMapIdx: 1,
+        }
+        .encode();
+        assert_eq!((f4.type0, f4.type1), (27, 56));
+        assert_eq!(f4.payload.as_ref(), &[0x02, 0x00, 0x00, 0x00, 0x01]);
+        let d4 = _guild_battle_suggest_request_clzo::decode(&f4.payload).unwrap();
+        assert_eq!((d4.dwDestGuildSerial, d4.byMapIdx), (2, 1));
+
+        // 5. [31, 12] buddy_add_answer_31_12 (7B): accept=true, asker_idx=0, asker_serial=1001
+        let f5 = _buddy_add_answer_clzo {
+            bAccept: true,
+            wAskerIndex: 0,
+            dwAskerSerial: 1001,
+        }
+        .encode();
+        assert_eq!((f5.type0, f5.type1), (31, 12));
+        assert_eq!(
+            f5.payload.as_ref(),
+            &[0x01, 0x00, 0x00, 0xE9, 0x03, 0x00, 0x00]
+        );
+        let d5 = _buddy_add_answer_clzo::decode(&f5.payload).unwrap();
+        assert_eq!((d5.bAccept, d5.wAskerIndex, d5.dwAskerSerial), (true, 0, 1001));
+
+        // 6. [24, 17] quest_npc_accept_24_17 (8B): store=1, quest=10
+        let f6 = _npc_quest_request_clzo {
+            dwStoreIndex: 1,
+            dwNPCQuestIndex: 10,
+        }
+        .encode();
+        assert_eq!((f6.type0, f6.type1), (24, 17));
+        assert_eq!(
+            f6.payload.as_ref(),
+            &[0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00]
+        );
+        let d6 = _npc_quest_request_clzo::decode(&f6.payload).unwrap();
+        assert_eq!((d6.dwStoreIndex, d6.dwNPCQuestIndex), (1, 10));
+    }
+}
+
+#[cfg(test)]
+mod s5_contract_tests {
+    use crate::atmosphere_wire::{
+        AtmosphereSyncRequest, WorldTimeSync, ATMOSPHERE_CONTRACT_VERSION,
+    };
+    use crate::world_special_wire::{
+        _cast_vote_request_clzo, _darkhole_enter_request_clzo, _darkhole_open_request_clzo,
+        _enter_return_gate_request_clzo, _storage_inven_change_request_clzo,
+        _transform_siege_mode_request_clzo,
+    };
+
+    #[test]
+    fn s5_golden_hex_fixtures_match_contract() {
+        // 1. [35, 201] darkhole_open_35_201 (4B): dwItemSerial=100
+        let f1 = _darkhole_open_request_clzo { dwItemSerial: 100 }.encode();
+        assert_eq!((f1.type0, f1.type1), (35, 201));
+        assert_eq!(f1.payload.as_ref(), &[0x64, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            _darkhole_open_request_clzo::decode(&f1.payload)
+                .unwrap()
+                .dwItemSerial,
+            100
+        );
+
+        // 2. [35, 203] darkhole_enter_35_203 (6B): wHoleIndex=1, dwHoleSerial=500
+        let f2 = _darkhole_enter_request_clzo {
+            wHoleIndex: 1,
+            dwHoleSerial: 500,
+        }
+        .encode();
+        assert_eq!((f2.type0, f2.type1), (35, 203));
+        assert_eq!(f2.payload.as_ref(), &[0x01, 0x00, 0xF4, 0x01, 0x00, 0x00]);
+        let d2 = _darkhole_enter_request_clzo::decode(&f2.payload).unwrap();
+        assert_eq!((d2.wHoleIndex, d2.dwHoleSerial), (1, 500));
+
+        // 3. [28, 1] siege_transform_28_1 (2B): wItemSerial=42
+        let f3 = _transform_siege_mode_request_clzo { wItemSerial: 42 }.encode();
+        assert_eq!((f3.type0, f3.type1), (28, 1));
+        assert_eq!(f3.payload.as_ref(), &[0x2A, 0x00]);
+        assert_eq!(
+            _transform_siege_mode_request_clzo::decode(&f3.payload)
+                .unwrap()
+                .wItemSerial,
+            42
+        );
+
+        // 4. [26, 5] cast_vote_26_5 (5B): nVoteSerial=7, byCode=1
+        let f4 = _cast_vote_request_clzo {
+            nVoteSerial: 7,
+            byCode: 1,
+        }
+        .encode();
+        assert_eq!((f4.type0, f4.type1), (26, 5));
+        assert_eq!(f4.payload.as_ref(), &[0x07, 0x00, 0x00, 0x00, 0x01]);
+        let d4 = _cast_vote_request_clzo::decode(&f4.payload).unwrap();
+        assert_eq!((d4.nVoteSerial, d4.byCode), (7, 1));
+
+        // 5. [8, 9] enter_return_gate_8_9 (2B): wGateInx=3
+        let f5 = _enter_return_gate_request_clzo { wGateInx: 3 }.encode();
+        assert_eq!((f5.type0, f5.type1), (8, 9));
+        assert_eq!(f5.payload.as_ref(), &[0x03, 0x00]);
+        assert_eq!(
+            _enter_return_gate_request_clzo::decode(&f5.payload)
+                .unwrap()
+                .wGateInx,
+            3
+        );
+
+        // 6. [13, 2] force_inven_change_13_2 (6B): storage=0, serial=10, num=1, replace=20
+        let f6 = _storage_inven_change_request_clzo {
+            byStorageCode: 0,
+            wItemSerial: 10,
+            byNum: 1,
+            wReplaceSerial: 20,
+        }
+        .encode(2);
+        assert_eq!((f6.type0, f6.type1), (13, 2));
+        assert_eq!(f6.payload.as_ref(), &[0x00, 0x0A, 0x00, 0x01, 0x14, 0x00]);
+        let d6 = _storage_inven_change_request_clzo::decode(2, &f6.payload).unwrap();
+        assert_eq!(
+            (d6.byStorageCode, d6.wItemSerial, d6.byNum, d6.wReplaceSerial),
+            (0, 10, 1, 20)
+        );
+
+        // 7. [251, 10] & [251, 1] Atmosphere Sync gated wire parity
+        let pull = AtmosphereSyncRequest {
+            version: ATMOSPHERE_CONTRACT_VERSION,
+            map_id: "resources".to_string(),
+        }
+        .encode();
+        assert_eq!((pull.type0, pull.type1, pull.payload.len()), (251, 10, 11));
+        let wt = WorldTimeSync {
+            version: ATMOSPHERE_CONTRACT_VERSION,
+            slew: true,
+            day_fraction: 0.5,
+            day_length_sec: 6000.0,
+            server_unix_ms: Some(1_700_000_000_000),
+        }
+        .encode();
+        assert_eq!((wt.type0, wt.type1, wt.payload.len()), (251, 1, 18));
+    }
 }

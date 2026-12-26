@@ -337,11 +337,11 @@ impl CMainThread {
         let plus = self.players[idx].m_byPlusKey;
         let xor = self.players[idx].m_wXorKey;
         let Ok(req) = _move_request_clzo::decode_encrypted(payload, plus, xor) else {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((4, 1)), "move_request_decode_failed", gate_out);
             return;
         };
         if req.byMoveType > 2 {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((4, 1)), "move_request_invalid_move_type", gate_out);
             return;
         }
         if req.dwSerial <= self.players[idx].m_dwMoveCount {
@@ -461,7 +461,7 @@ impl CMainThread {
         let plus = self.players[idx].m_byPlusKey;
         let xor = self.players[idx].m_wXorKey;
         let Ok(req) = _real_movpos_request_clzo::decode_encrypted(payload, plus, xor) else {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((4, 2)), "real_movpos_decode_failed", gate_out);
             return;
         };
         if req.dwSerial <= self.players[idx].m_dwMoveCount {
@@ -512,7 +512,7 @@ impl CMainThread {
         let plus = self.players[idx].m_byPlusKey;
         let xor = self.players[idx].m_wXorKey;
         let Ok(req) = _player_stop_clzo::decode_encrypted(payload, plus, xor) else {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((4, 4)), "player_stop_decode_failed", gate_out);
             return;
         };
         if req.dwSerial <= self.players[idx].m_dwMoveCount {
@@ -599,7 +599,7 @@ impl CMainThread {
             return;
         };
         if req.byMoveType > 2 {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((4, 22)), "move_type_change_invalid_code", gate_out);
             return;
         }
         let idx = usize::from(slot);
@@ -663,7 +663,7 @@ impl CMainThread {
                 next_state = prev_state,
                 "ModeChangeRequest [13, 21] invalid code; closing slot"
             );
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((13, 21)), "mode_change_invalid_code", gate_out);
             return;
         }
         self.players[idx].m_byModeType = req.byModeCode;
@@ -930,14 +930,31 @@ mod mode_change_tests {
         assert_eq!(sim.players[0].m_byModeType, 0);
         assert_eq!(sim.players[0].m_byStandType, 1);
 
-        // 4. Invalid byModeCode (2) and invalid byStandCode (2) must CloseSlot
+        // 4. Invalid byModeCode (2) and invalid byStandCode (2) must CloseSlot with structured reason & opcode
+        sim.users[0].m_dwAccountSerial = 7771;
         out.clear();
         sim.ModeChangeRequest(0, &[2, 0], &mut out);
-        assert!(matches!(out.as_slice(), [ClientGateCommand::CloseSlot { slot: 0 }]));
+        assert!(matches!(
+            out.as_slice(),
+            [ClientGateCommand::CloseSlot {
+                slot: 0,
+                account_serial: 7771,
+                opcode: Some((13, 21)),
+                reason: "mode_change_invalid_code",
+            }]
+        ));
 
         out.clear();
         sim.ModeChangeRequest(0, &[0, 2], &mut out);
-        assert!(matches!(out.as_slice(), [ClientGateCommand::CloseSlot { slot: 0 }]));
+        assert!(matches!(
+            out.as_slice(),
+            [ClientGateCommand::CloseSlot {
+                slot: 0,
+                account_serial: 7771,
+                opcode: Some((13, 21)),
+                reason: "mode_change_invalid_code",
+            }]
+        ));
     }
 
     #[test]

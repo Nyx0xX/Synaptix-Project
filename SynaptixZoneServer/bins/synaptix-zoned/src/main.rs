@@ -2,6 +2,7 @@
 //! for RF Online Age of Patron 4.15 (`Track 8`).
 
 mod config;
+mod export_data;
 mod license;
 
 use std::path::{Path, PathBuf};
@@ -49,6 +50,10 @@ struct CliArgs {
     /// Development-only offline license bypass flag (never enable in production).
     #[arg(long)]
     dev_mock_license: bool,
+
+    /// Export the exact loaded `RF_Bin` tables and all 77 maps/portals + 278 stores to `<DIR>` as JSON, then exit `0`.
+    #[arg(long, value_name = "DIR")]
+    export_client_data: Option<PathBuf>,
 }
 
 /// Resolves the runtime config path: an explicit `--config <path>` is returned verbatim (failing fast
@@ -146,13 +151,83 @@ async fn metrics_handler(State(st): State<HttpAppState>) -> String {
     )
 }
 
+/// Built-in size cap (`50 MiB`) for `observability.log_file` before rotating `<path>` -> `<path>.1`.
+const LOG_FILE_MAX_BYTES: u64 = 50 * 1024 * 1024;
+
+struct RotatingLogFile {
+    path: PathBuf,
+    file: std::fs::File,
+    written: u64,
+    max_bytes: u64,
+}
+
+impl RotatingLogFile {
+    fn open(path: &Path, max_bytes: u64) -> std::io::Result<Self> {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let written = file.metadata().map(|m| m.len()).unwrap_or(0);
+        Ok(Self {
+            path: path.to_path_buf(),
+            file,
+            written,
+            max_bytes: max_bytes.max(1024),
+        })
+    }
+
+    fn backup_path(path: &Path) -> PathBuf {
+        let mut os = path.as_os_str().to_os_string();
+        os.push(".1");
+        PathBuf::from(os)
+    }
+
+    fn rotate_if_needed(&mut self, incoming_len: usize) {
+        let next_size = self.written.saturating_add(incoming_len as u64);
+        if next_size <= self.max_bytes {
+            return;
+        }
+        let _ = std::io::Write::flush(&mut self.file);
+        let backup = Self::backup_path(&self.path);
+        let _ = std::fs::remove_file(&backup);
+        if std::fs::rename(&self.path, &backup).is_ok() {
+            if let Ok(fresh) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.path)
+            {
+                self.file = fresh;
+                self.written = 0;
+                return;
+            }
+        }
+        // Cross-platform fallback (e.g., Windows sharing lock on open handle): copy to `.1` and truncate.
+        let _ = std::fs::copy(&self.path, &backup);
+        if self.file.set_len(0).is_ok() {
+            let _ = std::io::Seek::seek(&mut self.file, std::io::SeekFrom::Start(0));
+            self.written = 0;
+        }
+    }
+
+    fn write_all(&mut self, buf: &[u8]) {
+        self.rotate_if_needed(buf.len());
+        if std::io::Write::write_all(&mut self.file, buf).is_ok() {
+            self.written = self.written.saturating_add(buf.len() as u64);
+        }
+    }
+
+    fn flush(&mut self) {
+        let _ = std::io::Write::flush(&mut self.file);
+    }
+}
+
 #[derive(Clone)]
 struct TeeMakeWriter {
-    file: Option<Arc<parking_lot::Mutex<std::fs::File>>>,
+    file: Option<Arc<parking_lot::Mutex<RotatingLogFile>>>,
 }
 
 struct TeeWriter {
-    file: Option<Arc<parking_lot::Mutex<std::fs::File>>>,
+    file: Option<Arc<parking_lot::Mutex<RotatingLogFile>>>,
 }
 
 impl std::io::Write for TeeWriter {
@@ -161,7 +236,7 @@ impl std::io::Write for TeeWriter {
         let _ = stdout.write_all(buf);
         if let Some(f) = &self.file {
             let mut guard = f.lock();
-            let _ = guard.write_all(buf);
+            guard.write_all(buf);
         }
         Ok(buf.len())
     }
@@ -170,7 +245,7 @@ impl std::io::Write for TeeWriter {
         let _ = std::io::Write::flush(&mut std::io::stdout().lock());
         if let Some(f) = &self.file {
             let mut guard = f.lock();
-            let _ = std::io::Write::flush(&mut *guard);
+            guard.flush();
         }
         Ok(())
     }
@@ -186,7 +261,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for TeeMakeWriter {
     }
 }
 
-fn open_log_file(log_file: &str) -> Option<Arc<parking_lot::Mutex<std::fs::File>>> {
+fn open_log_file(log_file: &str) -> Option<Arc<parking_lot::Mutex<RotatingLogFile>>> {
     let trimmed = log_file.trim();
     if trimmed.is_empty() {
         return None;
@@ -203,11 +278,7 @@ fn open_log_file(log_file: &str) -> Option<Arc<parking_lot::Mutex<std::fs::File>
             }
         }
     }
-    match std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
+    match RotatingLogFile::open(path, LOG_FILE_MAX_BYTES) {
         Ok(f) => Some(Arc::new(parking_lot::Mutex::new(f))),
         Err(e) => {
             eprintln!(
@@ -329,7 +400,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new("zoneserver.toml"),
         Path::new("zoneserver.sample.toml"),
     );
-    let cfg = ZoneServerConfig::from_file(&cfg_path)?;
+    let mut cfg = ZoneServerConfig::from_file(&cfg_path)?;
+    if let Ok(env_db_url) = std::env::var("SYNAPTIX_DATABASE_URL") {
+        if !env_db_url.trim().is_empty() {
+            cfg.database.url = env_db_url;
+        }
+    }
     init_tracing(
         &cfg.observability.log_filter,
         cfg.observability.json_logs,
@@ -342,8 +418,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         load_and_verify_world_hash(Path::new(cfg.auth_link.account_system_bin_path.trim()))?
     };
 
+    // P0-6 guard: refuse mock license bypass on non-loopback bind addresses (fail fast)
+    if let Err(err) = cfg.validate_mock_license_bind_guard(args.dev_mock_license) {
+        tracing::error!(error = %err, "Startup refused by P0-6 mock-license bind guard");
+        return Err(err.into());
+    }
+
     if args.check_config {
         return run_check_config(&cfg_path, &cfg);
+    }
+
+    if let Some(export_dir) = args.export_client_data.as_deref() {
+        let rf_bin = &cfg.paths.rf_bin_dir;
+        if !rf_bin.exists() {
+            return Err(format!("--export-client-data requires RF_Bin directory at {}", rf_bin.display()).into());
+        }
+        let vfs = CaseSafeFs::build(rf_bin)?;
+        let tables = GameDataTables::DataFileInit(&vfs)?;
+        let (map_oper, _) = CMapOperation::LoadMaps(&vfs, Some(&tables.monster_set_ini))?;
+        let manifest = export_data::export_client_data(export_dir, &tables, &map_oper)?;
+        tracing::info!(
+            out_dir = %export_dir.display(),
+            maps = manifest.map_count,
+            stores = manifest.store_count,
+            monsters = manifest.monster_count,
+            npcs = manifest.npc_count,
+            portals = manifest.total_portals,
+            "--export-client-data completed successfully"
+        );
+        return Ok(());
     }
 
     // 1. Verify SynaptixLicense v1 startup gate BEFORE opening game sockets
@@ -449,6 +552,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         min_connections: cfg.database.min_connections,
         connect_timeout: Duration::from_secs(cfg.database.connect_timeout_secs),
     };
+    let (audit_tx, audit_rx) = flume::bounded::<zs_db::SecurityAuditEvent>(1024);
+    let mut audit_repo: Option<WorldRepository> = None;
     let dqs_task = match WorldRepository::connect(&db_cfg).await {
         Ok(repo) => {
             if let Err(e) = repo.ensure_world_schema().await {
@@ -466,6 +571,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "PostgreSQL 17 WorldRepository connected & M1-M10 world/trunk/summons/war/social/audit schema verified"
                 );
             }
+            audit_repo = Some(repo.clone());
             repo.spawn_dqs_worker(dqs_req_rx, dqs_done_tx, shutdown_rx.clone())
         }
         Err(e) => {
@@ -549,6 +655,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|t| t.world_system_ini.Ver_CheckKey.clone())
         .unwrap_or_else(|| cfg.wire.client_ver_check_key.clone());
 
+    let _audit_task = tokio::spawn(async move {
+        while let Ok(ev) = audit_rx.recv_async().await {
+            if let Some(ref repo) = audit_repo {
+                if let Err(e) = zs_db::pg_log_security_event(repo.pool(), &ev).await {
+                    tracing::warn!(event_type = %ev.event_type, "world_security_audit_log write error: {e}");
+                }
+            } else {
+                tracing::info!(event_type = %ev.event_type, detail = %ev.detail_json, "security_audit (in-memory)");
+            }
+        }
+    });
+
     let sim_cfg = SimConfig {
         world_name: cfg.world.world_name.clone(),
         world_type: cfg.world.world_type,
@@ -568,6 +686,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         population_report_interval: Duration::from_millis(
             cfg.auth_link.population_report_interval_ms,
         ),
+        gm: zs_sim::chat_and_gm::GmRegistryConfig {
+            aliases: cfg.gm.aliases.clone(),
+            min_dgr: cfg.gm.min_dgr.clone(),
+        },
     };
     let tick_interval = Duration::from_millis(cfg.world.tick_interval_ms);
     let sim_shutdown = shutdown_rx.clone();
@@ -587,6 +709,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &dqs_done_rx,
                     &dqs_req_tx,
                 );
+                for ev in main_thread.pending_audit_events.drain(..) {
+                    let _ = audit_tx.try_send(ev);
+                }
                 sim_telemetry
                     .world_open
                     .store(main_thread.m_bWorldOpen, Ordering::Relaxed);
@@ -649,6 +774,26 @@ mod tests {
         assert_eq!(resolved_omitted, sample);
     }
 
+    #[test]
+    fn mock_license_refuses_public_bind_and_allows_loopback_dev_profile() {
+        let mut cfg = ZoneServerConfig::default();
+        // Default binds gate_bind=0.0.0.0:27780 and modsync.bind=0.0.0.0:10005
+        assert!(cfg.validate_mock_license_bind_guard(false).is_ok());
+        assert!(cfg.validate_mock_license_bind_guard(true).is_err());
+
+        cfg.license.dev_mock_bypass = true;
+        assert!(cfg.validate_mock_license_bind_guard(false).is_err());
+
+        // Switching gate_bind only still fails because modsync.bind is 0.0.0.0:10005
+        cfg.network.gate_bind = std::net::SocketAddr::from(([127, 0, 0, 1], 27780));
+        assert!(cfg.validate_mock_license_bind_guard(false).is_err());
+
+        // All loopback binds pass cleanly
+        cfg.modsync.bind = std::net::SocketAddr::from(([127, 0, 0, 1], 10005));
+        cfg.observability.http_bind = std::net::SocketAddr::from(([127, 0, 0, 1], 28180));
+        assert!(cfg.validate_mock_license_bind_guard(true).is_ok());
+    }
+
     #[tokio::test]
     async fn bounded_m4_dqs_channels_roundtrip_trunk_and_billing_without_blocking() {
         let (req_tx, req_rx) = flume::bounded::<DqsRequest>(64);
@@ -706,5 +851,38 @@ mod tests {
 
         let _ = shutdown_tx.send(true);
         let _ = worker.await;
+    }
+
+    #[test]
+    fn rotating_log_file_rotates_to_backup_when_exceeding_cap() {
+        let base = std::env::temp_dir().join(format!(
+            "synaptix_zoned_rotate_test_{}.log",
+            std::process::id()
+        ));
+        let backup = RotatingLogFile::backup_path(&base);
+        let _ = std::fs::remove_file(&base);
+        let _ = std::fs::remove_file(&backup);
+
+        let mut log = RotatingLogFile::open(&base, 1024).unwrap();
+        let chunk = vec![b'A'; 700];
+        log.write_all(&chunk);
+        log.flush();
+        assert!(!backup.exists(), "must not rotate below 1024B cap");
+
+        // Second 700B write exceeds 1024B cap -> rotates first chunk to `.1` and writes fresh.
+        let chunk2 = vec![b'B'; 700];
+        log.write_all(&chunk2);
+        log.flush();
+        drop(log);
+
+        assert!(backup.exists(), "backup `.1` file must exist after rotation");
+        let backup_bytes = std::fs::read(&backup).unwrap();
+        let active_bytes = std::fs::read(&base).unwrap();
+        assert_eq!(backup_bytes.len(), 700);
+        assert_eq!(active_bytes.len(), 700);
+        assert!(active_bytes.iter().all(|&b| b == b'B'));
+
+        let _ = std::fs::remove_file(&base);
+        let _ = std::fs::remove_file(&backup);
     }
 }

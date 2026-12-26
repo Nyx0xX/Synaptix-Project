@@ -369,6 +369,41 @@ impl CMainThread {
             .encode(12),
         });
     }
+
+    /// Native: `CPlayer::pc_PostReturnConfirmRequest` (`[58, 14]` -> `[58, 15]`).
+    /// Returns an unclaimed mail back to its original sender cleanly without losing escrow.
+    pub fn pc_PostReturnConfirmRequest(
+        &mut self,
+        slot: u16,
+        req: &_post_serial_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER {
+            return;
+        }
+        let my_serial = self.players[idx].m_dwAvatorSerial;
+        let ret = if let Some(mail) = self.m_PostMgr.m_Mails.get_mut(&req.dwPostSerial) {
+            if mail.m_dwReceiverSerial == my_serial && mail.m_dwSenderSerial != 0 {
+                std::mem::swap(&mut mail.m_dwSenderSerial, &mut mail.m_dwReceiverSerial);
+                std::mem::swap(&mut mail.m_wszSenderName, &mut mail.m_wszReceiverName);
+                mail.m_byState = 0;
+                0
+            } else {
+                1
+            }
+        } else {
+            1
+        };
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _post_result_zocl {
+                byErrCode: ret,
+                dwPostSerial: req.dwPostSerial,
+            }
+            .encode(15),
+        });
+    }
 }
 
 #[cfg(test)]

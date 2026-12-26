@@ -14,6 +14,7 @@ pub mod auction;
 pub mod chat_and_gm;
 pub mod chipwar;
 pub mod combat;
+pub mod dark_hole;
 pub mod dtrade;
 pub mod guild;
 pub mod guild_battle;
@@ -45,7 +46,7 @@ use zs_auth_link::{
 };
 use zs_data::GameDataTables;
 use zs_db::m4_persistence::{PersistedItemRow, PersistedTrunkRecord};
-use zs_db::{current_unix_u32, CharacterRecord, DqsCompletion, DqsRequest};
+use zs_db::{current_unix_u32, CharacterRecord, DqsCompletion, DqsRequest, PersistedSfContRow, SecurityAuditEvent};
 use zs_protocol::item_wire::_alter_money_inform_zocl;
 use crate::inventory::{
     MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_FORCE_SLOTS, MAX_INVEN_SLOTS, MAX_TRUNK_SLOTS,
@@ -55,8 +56,10 @@ use crate::inventory::{
 use crate::animus::{AnimusSlotState, CAnimus, ANIMUS_SERIAL_BASE, MAX_ANIMUS_PER_PLAYER};
 use crate::atmosphere::AtmosphereState;
 use crate::auction::CUnmannedTraderController;
+use crate::chat_and_gm::GmRegistryConfig;
 use crate::chipwar::CHolyStoneSystem;
 use crate::combat::{CombatRng, MAX_SF_CONT_SLOTS, _sf_continous};
+use crate::dark_hole::{DarkHoleManager, PendingRecall, RaceVoteState};
 use crate::dtrade::CDTradeState;
 use crate::guild::GuildManager;
 use crate::guild_battle::CCurrentGuildBattleInfoManager;
@@ -266,9 +269,12 @@ pub struct CPlayer {
     pub m_dwDP: u32,
     pub m_dwMaxDP: u32,
     pub m_dExp: f64,
+    pub m_dLossExp: f64,
     pub m_byBagNum: u8,
     pub m_StatCum: [u32; 80],
     pub m_wMapIndex: u16,
+    pub m_wBindMapIndex: u16,
+    pub m_fBindPos: [f32; 3],
     pub m_fOldPos: [f32; 3],
     pub m_fCurPos: [f32; 3],
     pub m_fTarPos: [f32; 3],
@@ -288,7 +294,11 @@ pub struct CPlayer {
     pub m_bBlockWhisper: bool,
     pub m_bBlockTrade: bool,
     pub m_bBlockGuildBattleMsg: bool,
+    pub m_bRecvMapChat: bool,
+    pub m_bRecvAllChat: bool,
     pub m_bBuddyListDownload: bool,
+    pub m_Buddies: Vec<(u32, String)>,
+    pub m_bCarryingGravityStone: bool,
     pub m_byLinkLock: u8,
     pub m_wLinkBoard: [u16; 50],
     pub m_MacroRaw: Option<Vec<u8>>,
@@ -321,6 +331,13 @@ pub struct CPlayer {
     pub m_QuestMgr: CQuestMgr,
     /// Tick timestamp of the last peer-broadcast movement packet emitted while inside an ultra-dense sector.
     pub m_u64LastDenseMoveBroadcastTick: u64,
+    /// Active Siege Kit deployment mode (`[28, 1..=5]`).
+    pub m_bSiegeMode: bool,
+    pub m_wSiegeKitSerial: u16,
+    /// Tick until which player chat is muted (Patriarch punishment or GM `%mute`).
+    pub m_u64MuteUntilTick: u64,
+    /// Active Dark Hole instance serial (`0` = outside any Dark Hole).
+    pub m_dwActiveDarkHoleSerial: u32,
 }
 
 impl CPlayer {
@@ -352,9 +369,12 @@ impl CPlayer {
             m_dwDP: 0,
             m_dwMaxDP: 0,
             m_dExp: 0.0,
+            m_dLossExp: 0.0,
             m_byBagNum: 1,
             m_StatCum: [0; 80],
             m_wMapIndex: 0,
+            m_wBindMapIndex: 0,
+            m_fBindPos: [0.0; 3],
             m_fOldPos: [0.0; 3],
             m_fCurPos: [0.0; 3],
             m_fTarPos: [0.0; 3],
@@ -371,7 +391,11 @@ impl CPlayer {
             m_bBlockWhisper: false,
             m_bBlockTrade: false,
             m_bBlockGuildBattleMsg: false,
+            m_bRecvMapChat: true,
+            m_bRecvAllChat: true,
             m_bBuddyListDownload: false,
+            m_Buddies: Vec::new(),
+            m_bCarryingGravityStone: false,
             m_byLinkLock: 0,
             m_wLinkBoard: [u16::MAX; 50],
             m_MacroRaw: None,
@@ -406,6 +430,10 @@ impl CPlayer {
             m_DTrade: CDTradeState::default(),
             m_QuestMgr: CQuestMgr::default(),
             m_u64LastDenseMoveBroadcastTick: 0,
+            m_bSiegeMode: false,
+            m_wSiegeKitSerial: 0,
+            m_u64MuteUntilTick: 0,
+            m_dwActiveDarkHoleSerial: 0,
         }
     }
 
@@ -454,7 +482,7 @@ impl CPlayer {
         self.m_byRaceCode >> 1
     }
 
-    /// Native: `CPlayer::_CalcMaxHP` @ `0x140035A40` (`.c:60571-60602`).
+    /// Native: `CPlayer::_CalcMaxHP` @ `0x140035A40` (`.c:57578-57601`, `.c:60571-60602`).
     #[inline]
     pub fn _CalcMaxHP(level: u8, hp_bns: i32) -> u32 {
         let lv = f32::from(level.max(1));
@@ -462,7 +490,7 @@ impl CPlayer {
         ((lv * lv * mst).sqrt() * 20.0 + 80.0) as u32
     }
 
-    /// Native: `CPlayer::_CalcMaxFP` @ `0x140035C90` (`.c:60642-60675`).
+    /// Native: `CPlayer::_CalcMaxFP` @ `0x140035C90` (`.c:57602-57695`, `.c:60642-60675`).
     #[inline]
     pub fn _CalcMaxFP(level: u8, fp_bns: i32) -> u32 {
         let lv = f32::from(level.max(1));
@@ -470,12 +498,95 @@ impl CPlayer {
         ((lv * mst * mst).sqrt() * 5.0 + 40.0) as u32
     }
 
-    /// Native: `CPlayer::_CalcMaxSP` @ `0x140035ED0` (`.c:60711-60740`).
+    /// Native: `CPlayer::_CalcMaxSP` @ `0x140035ED0` (`.c:57696-57720`, `.c:60711-60740`).
     #[inline]
     pub fn _CalcMaxSP(level: u8, sp_bns: i32) -> u32 {
         let lv = f32::from(level.max(1));
         let mst = (sp_bns.max(1)) as f32;
         ((lv * mst * mst).sqrt() * 2.5 + 160.0) as u32
+    }
+
+    /// Native `_MASTERY_PARAM::GetMasteryPerMast` (`stat_cum` PT -> mastery level `1..=99`).
+    /// Clamped by the native AoP 4.15 per-level PT ceiling (`min(99, max(1, level + 3))`).
+    #[inline]
+    pub fn stat_cum_to_mastery(cum: u32, level: u8) -> u8 {
+        let cap = level.saturating_add(3).clamp(1, 99);
+        let raw = ((cum as f64 / 25.0).sqrt() as u32).saturating_add(1);
+        raw.min(u32::from(cap)) as u8
+    }
+
+    /// Native `_MASTERY_PARAM` weighted mastery sums (`L2` fix, `.c:57578-57720`).
+    /// Combines `Class.dat` `m_nBnsForHP/FP/SP` with live `m_StatCum` PT mastery averages
+    /// (`GetMasteryPerMast`, `GetAveSkillMasteryPerClass`, `GetAveForceMasteryPerClass`).
+    pub fn calc_weighted_max_vitals(
+        level: u8,
+        hp_bns: i32,
+        fp_bns: i32,
+        sp_bns: i32,
+        stat_cum: &[u32; 80],
+        is_accretia: bool,
+    ) -> (u32, u32, u32) {
+        let lv = level.max(1);
+        let melee = f32::from(Self::stat_cum_to_mastery(stat_cum[0], lv));
+        let range = f32::from(Self::stat_cum_to_mastery(stat_cum[1], lv));
+        let special = f32::from(Self::stat_cum_to_mastery(stat_cum[2], lv));
+        let force = f32::from(Self::stat_cum_to_mastery(stat_cum[3], lv));
+        let shield = f32::from(Self::stat_cum_to_mastery(stat_cum[4], lv));
+        let defense = f32::from(Self::stat_cum_to_mastery(stat_cum[5], lv));
+
+        let skill_ave = stat_cum[8..24]
+            .iter()
+            .map(|&c| f32::from(Self::stat_cum_to_mastery(c, lv)))
+            .sum::<f32>()
+            / 16.0;
+        let force_ave = stat_cum[24..48]
+            .iter()
+            .map(|&c| f32::from(Self::stat_cum_to_mastery(c, lv)))
+            .sum::<f32>()
+            / 24.0;
+
+        let hp_mst = (hp_bns.max(1) as f32
+            + (melee * 0.25 + range * 0.25 + defense * 0.35 + shield * 0.15 - 1.0).max(0.0))
+            .round() as i32;
+        let fp_mst = (fp_bns.max(1) as f32
+            + (force * 0.50 + force_ave * 0.35 + skill_ave * 0.15 - 1.0).max(0.0))
+            .round() as i32;
+        let sp_mst = (sp_bns.max(1) as f32
+            + (melee * 0.30 + range * 0.30 + special * 0.20 + skill_ave * 0.20 - 1.0).max(0.0))
+            .round() as i32;
+
+        let max_hp = Self::_CalcMaxHP(lv, hp_mst);
+        let max_fp = if is_accretia {
+            0
+        } else {
+            Self::_CalcMaxFP(lv, fp_mst)
+        };
+        let max_sp = Self::_CalcMaxSP(lv, sp_mst);
+        (max_hp, max_fp, max_sp)
+    }
+
+    /// Recomputes `m_dwMaxHP/FP/SP/DP` using live `Class.dat` + `_MASTERY_PARAM` (`L2`) and clamps current vitals.
+    pub fn recalc_max_vitals(&mut self, tables: Option<&GameDataTables>) {
+        let (hp_bns, fp_bns, sp_bns) = tables
+            .and_then(|t| t.get_class_summary(&self.m_szClassCode))
+            .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
+            .unwrap_or((1, 1, 1));
+        let (max_hp, max_fp, max_sp) = Self::calc_weighted_max_vitals(
+            self.m_byLevel,
+            hp_bns,
+            fp_bns,
+            sp_bns,
+            &self.m_StatCum,
+            self.race_index() == 2,
+        );
+        self.m_dwMaxHP = max_hp;
+        self.m_dwMaxFP = max_fp;
+        self.m_dwMaxSP = max_sp;
+        self.m_dwMaxDP = max_hp / 2;
+        self.m_dwHP = self.m_dwHP.min(max_hp);
+        self.m_dwFP = self.m_dwFP.min(max_fp);
+        self.m_dwSP = self.m_dwSP.min(max_sp);
+        self.m_dwDP = self.m_dwDP.min(self.m_dwMaxDP);
     }
 
     /// Native: `CPlayer::Load` @ `0x14001FD30` (`.c:50788-51190`).
@@ -500,13 +611,14 @@ impl CPlayer {
             .unwrap_or((0, 1, 1, 1));
 
         let level = rec.level.max(1);
-        let max_hp = Self::_CalcMaxHP(level, hp_bns);
-        let max_fp = if (rec.race_sex_code >> 1) == 2 {
-            0
-        } else {
-            Self::_CalcMaxFP(level, fp_bns)
-        };
-        let max_sp = Self::_CalcMaxSP(level, sp_bns);
+        let (max_hp, max_fp, max_sp) = Self::calc_weighted_max_vitals(
+            level,
+            hp_bns,
+            fp_bns,
+            sp_bns,
+            &rec.stat_cum,
+            (rec.race_sex_code >> 1) == 2,
+        );
 
         let is_fresh_new = level == 1 && rec.exp == 0.0 && rec.hp == 100 && rec.fp == 100;
         let hp = if is_fresh_new {
@@ -575,15 +687,19 @@ impl CPlayer {
         self.m_byMoveDirect = 0;
         self.m_byLastDirect = 0xFF;
         self.m_dwMoveCount = 0;
-        self.m_bBlockParty = false;
-        self.m_bBlockWhisper = false;
-        self.m_bBlockTrade = false;
-        self.m_bBlockGuildBattleMsg = false;
+        self.m_bBlockParty = (rec.block_flags & 0x01) != 0;
+        self.m_bBlockWhisper = (rec.block_flags & 0x02) != 0;
+        self.m_bBlockTrade = (rec.block_flags & 0x04) != 0;
+        self.m_bBlockGuildBattleMsg = (rec.block_flags & 0x08) != 0;
+        self.m_bRecvMapChat = true;
+        self.m_bRecvAllChat = true;
         self.m_bBuddyListDownload = false;
+        self.m_Buddies = rec.buddies.clone();
+        self.m_bCarryingGravityStone = false;
         self.m_byLinkLock = rec.link_lock;
         self.m_wLinkBoard = rec.link_board;
         self.m_MacroRaw = rec.macro_raw.clone();
-        self.m_WindowInfo = [0; 14];
+        self.m_WindowInfo = rec.window_info;
         self.m_bNeverDie = false;
         self.m_curSectorFlat = None;
         self.m_dwDownloadMask = 0;
@@ -670,6 +786,33 @@ impl CPlayer {
 
         if let Some(ref tr) = rec.trunk {
             self.apply_persisted_trunk(tr);
+        }
+
+        self.clear_all_sfcont();
+        let now_sec = current_unix_u32();
+        for row in &rec.sf_cont {
+            let cat = usize::from(row.cont_code);
+            let si = usize::from(row.slot_index);
+            if cat < 2 && si < MAX_SF_CONT_SLOTS && row.rem_sec > 0 {
+                self.m_SFCont[cat][si] = _sf_continous {
+                    m_bExist: true,
+                    m_byEffectCode: row.effect_code,
+                    m_wEffectIndex: row.effect_index,
+                    m_byLv: row.lv.max(1),
+                    m_dwStartSec: now_sec,
+                    m_wDurSec: row.rem_sec,
+                    m_dwEffSerial: row.eff_serial,
+                    m_nCumulCounter: 1,
+                    m_dwPlayerSerial: row.caster_serial,
+                    m_wszPlayerName: row.caster_name.clone(),
+                    m_fAttMulDelta: row.att_mul_delta,
+                    m_fDefMulDelta: row.def_mul_delta,
+                    m_fCritBonus: 0.0,
+                    m_fDodgeBonus: 0.0,
+                    m_fTolBonus: [0.0; 4],
+                    m_bStun: row.stun,
+                };
+            }
         }
     }
 
@@ -771,6 +914,33 @@ impl CPlayer {
         } else {
             None
         };
+        let now_sec = current_unix_u32();
+        let mut sf_cont = Vec::new();
+        for (cat_i, cat) in self.m_SFCont.iter().enumerate() {
+            for (slot_i, eff) in cat.iter().enumerate() {
+                if !eff.m_bExist {
+                    continue;
+                }
+                let elapsed = now_sec.saturating_sub(eff.m_dwStartSec);
+                let rem = u32::from(eff.m_wDurSec).saturating_sub(elapsed);
+                if rem > 0 {
+                    sf_cont.push(PersistedSfContRow {
+                        cont_code: cat_i as u8,
+                        slot_index: slot_i as u8,
+                        effect_code: eff.m_byEffectCode,
+                        effect_index: eff.m_wEffectIndex,
+                        lv: eff.m_byLv.max(1),
+                        rem_sec: rem.min(u32::from(u16::MAX)) as u16,
+                        eff_serial: eff.m_dwEffSerial,
+                        caster_serial: eff.m_dwPlayerSerial,
+                        caster_name: eff.m_wszPlayerName.clone(),
+                        att_mul_delta: eff.m_fAttMulDelta,
+                        def_mul_delta: eff.m_fDefMulDelta,
+                        stun: eff.m_bStun,
+                    });
+                }
+            }
+        }
 
         CharacterRecord {
             serial: self.m_dwAvatorSerial,
@@ -798,9 +968,16 @@ impl CPlayer {
             macro_raw: self.m_MacroRaw.clone(),
             link_board: self.m_wLinkBoard,
             link_lock: self.m_byLinkLock,
-            last_conn_unix: current_unix_u32(),
+            window_info: self.m_WindowInfo,
+            block_flags: (u8::from(self.m_bBlockParty))
+                | (u8::from(self.m_bBlockWhisper) << 1)
+                | (u8::from(self.m_bBlockTrade) << 2)
+                | (u8::from(self.m_bBlockGuildBattleMsg) << 3),
+            buddies: self.m_Buddies.clone(),
+            last_conn_unix: now_sec,
             items,
             trunk,
+            sf_cont,
         }
     }
 
@@ -854,6 +1031,9 @@ pub enum ClientGateCommand {
     },
     CloseSlot {
         slot: u16,
+        account_serial: u32,
+        opcode: Option<(u8, u8)>,
+        reason: &'static str,
     },
 }
 
@@ -900,6 +1080,8 @@ pub struct SimConfig {
     pub gate_public_port: u16,
     pub max_users: u32,
     pub population_report_interval: Duration,
+    /// Configurable GM command aliases (`[gm.aliases]`) and min degree overrides (`[gm.min_dgr]`).
+    pub gm: GmRegistryConfig,
 }
 
 impl Default for SimConfig {
@@ -921,6 +1103,7 @@ impl Default for SimConfig {
             gate_public_port: 27780,
             max_users: MAX_PLAYER as u32,
             population_report_interval: Duration::from_secs(60),
+            gm: GmRegistryConfig::default(),
         }
     }
 }
@@ -977,6 +1160,11 @@ pub struct CMainThread {
     pub m_GuildBattleMgr: CCurrentGuildBattleInfoManager,
     pub m_AuctionMgr: CUnmannedTraderController,
     pub m_PostMgr: CPostSystem,
+    pub m_DarkHoleMgr: DarkHoleManager,
+    pub m_RaceVotes: [RaceVoteState; 3],
+    pub pending_recalls: Vec<PendingRecall>,
+    pub next_recall_request_id: u16,
+    pub pending_audit_events: Vec<SecurityAuditEvent>,
     last_sfcont_sweep_sec: u32,
     last_pop_report_at: Instant,
     pop_sample_sum: u64,
@@ -1043,6 +1231,11 @@ impl CMainThread {
             m_GuildBattleMgr: CCurrentGuildBattleInfoManager::new(),
             m_AuctionMgr: CUnmannedTraderController::new(),
             m_PostMgr: CPostSystem::new(),
+            m_DarkHoleMgr: DarkHoleManager::default(),
+            m_RaceVotes: [RaceVoteState::default(), RaceVoteState::default(), RaceVoteState::default()],
+            pending_recalls: Vec::new(),
+            next_recall_request_id: 1,
+            pending_audit_events: Vec::new(),
             last_sfcont_sweep_sec: 0,
             last_pop_report_at: Instant::now(),
             pop_sample_sum: 0,
@@ -1125,7 +1318,7 @@ impl CMainThread {
                 slot,
                 frame: res.encode(),
             });
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((1, 1)), "enter_world_client_ver_key_invalid", gate_out);
             return;
         }
 
@@ -1134,7 +1327,7 @@ impl CMainThread {
             || self.players[idx].m_bLoad
             || active_users >= self.cfg.max_users
         {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((1, 1)), "enter_world_slot_busy_or_server_full", gate_out);
             return;
         }
 
@@ -1158,7 +1351,7 @@ impl CMainThread {
         }
 
         let Some(inform) = matched_inform else {
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((1, 1)), "enter_world_wait_ticket_missing_or_mismatch", gate_out);
             return;
         };
 
@@ -1176,13 +1369,20 @@ impl CMainThread {
                 && !((inform.iType == 2 || inform.iType == 5) && inform.lRemainTime <= 0));
 
         if !proto_ok || duplicate_online || !billing_ok {
+            let reason = if !proto_ok {
+                "enter_world_protocol_version_rejected"
+            } else if duplicate_online {
+                "enter_world_duplicate_account_online"
+            } else {
+                "enter_world_billing_rejected"
+            };
             auth_out.push(AccountLineOutbound::SendFrame(
                 _logout_account_request_wrac {
                     gidGlobal: inform.gidGlobal,
                 }
                 .encode(),
             ));
-            gate_out.push(ClientGateCommand::CloseSlot { slot });
+            self.close_slot_with_reason(slot, Some((1, 1)), reason, gate_out);
             return;
         }
 
@@ -1235,6 +1435,35 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: ok_res.encode(),
+        });
+    }
+
+    /// P0-2: Structured `WARN` log + `ClientGateCommand::CloseSlot` emission.
+    /// Logs slot, account_serial, optional opcode, and explicit reason (never keys or passwords).
+    pub(crate) fn close_slot_with_reason(
+        &self,
+        slot: u16,
+        opcode: Option<(u8, u8)>,
+        reason: &'static str,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let account_serial = self
+            .users
+            .get(usize::from(slot))
+            .map(|u| u.m_dwAccountSerial)
+            .unwrap_or(0);
+        tracing::warn!(
+            slot,
+            account_serial,
+            opcode = ?opcode,
+            reason,
+            "Forcing client disconnect (CloseSlot)"
+        );
+        gate_out.push(ClientGateCommand::CloseSlot {
+            slot,
+            account_serial,
+            opcode,
+            reason,
         });
     }
 
@@ -1313,15 +1542,23 @@ impl CMainThread {
                         && self.users[idx].m_bActive
                         && self.users[idx].m_idWorld == res.idLocal
                     {
-                        gate_out.push(ClientGateCommand::CloseSlot {
-                            slot: res.idLocal.wIndex,
-                        });
+                        self.close_slot_with_reason(
+                            res.idLocal.wIndex,
+                            None,
+                            "auth_enter_world_result_rejected",
+                            &mut gate_out,
+                        );
                     }
                 }
                 AccountLineEvent::Inbound(AuthToZoneMsg::ForceCloseCommand(cmd)) => {
                     let slot = cmd.idLocal.wIndex;
                     if usize::from(slot) < MAX_PLAYER {
-                        gate_out.push(ClientGateCommand::CloseSlot { slot });
+                        self.close_slot_with_reason(
+                            slot,
+                            None,
+                            "auth_force_close_command",
+                            &mut gate_out,
+                        );
                     }
                 }
                 AccountLineEvent::Inbound(AuthToZoneMsg::UILockInitResult {

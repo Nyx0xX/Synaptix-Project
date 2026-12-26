@@ -988,6 +988,65 @@ impl CMainThread {
         }
     }
 
+    /// Native: `CPlayer::pc_PotionSocketSeparation` (`[13, 12]` -> `[13, 13]`).
+    pub fn pc_PotionSocketSeparation(
+        &mut self,
+        slot: u16,
+        req: zs_protocol::item_wire::_potion_socket_separation_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut inner_out = Vec::new();
+        self.pc_ResSeparation(
+            slot,
+            _res_separation_request_clzo {
+                wStartSerial: req.wStartSerial,
+                byMoveAmount: req.byMoveAmount,
+            },
+            &mut inner_out,
+        );
+        for cmd in inner_out {
+            match cmd {
+                ClientGateCommand::SendFrame { slot: s, mut frame }
+                    if frame.type0 == 13 && frame.type1 == 7 =>
+                {
+                    frame.type1 = 13;
+                    out.push(ClientGateCommand::SendFrame { slot: s, frame });
+                }
+                other => out.push(other),
+            }
+        }
+    }
+
+    /// Native: `CPlayer::pc_PotionSocketDivision` (`[13, 14]` -> `[13, 15]`).
+    pub fn pc_PotionSocketDivision(
+        &mut self,
+        slot: u16,
+        req: zs_protocol::item_wire::_potion_socket_division_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut inner_out = Vec::new();
+        self.pc_ResDivision(
+            slot,
+            _res_division_request_clzo {
+                wStartSerial: req.wStartSerial,
+                wTarSerial: req.wTarSerial,
+                byMoveAmount: req.byMoveAmount,
+            },
+            &mut inner_out,
+        );
+        for cmd in inner_out {
+            match cmd {
+                ClientGateCommand::SendFrame { slot: s, mut frame }
+                    if frame.type0 == 13 && frame.type1 == 9 =>
+                {
+                    frame.type1 = 15;
+                    out.push(ClientGateCommand::SendFrame { slot: s, frame });
+                }
+                other => out.push(other),
+            }
+        }
+    }
+
     /// Utility helper referencing `GameDataTables` for item sellability/groundability checks.
     pub fn item_proto_flags(
         tables: Option<&GameDataTables>,

@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use zs_data::m5_tables::SkillEffectSummary;
+use zs_db::{SecurityAuditEvent, AUDIT_SEVERITY_HIGH, AUDIT_SEVERITY_INFO, AUDIT_SEVERITY_WARN};
 use zs_protocol::chat_wire::{
     is_whisper_layout, _chat_circle_request_clzo, _chat_far_failure_zocl, _chat_far_request_clzo,
     _chat_message_receipt_udp, _chat_trade_request_clzo, _trans_gm_msg_inform_zocl,
@@ -20,6 +21,160 @@ use zs_world::PlayerBitset;
 
 use crate::inventory::{MAX_FORCE_SLOTS, _STORAGE_LIST_db_con};
 use crate::{CMainThread, CPlayer, ClientGateCommand};
+
+/// Categories for `%gm [category]` help output (System 6.17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GmCategory {
+    Help,
+    Item,
+    Level,
+    Money,
+    Skills,
+    Spawn,
+    Kill,
+    Teleport,
+    God,
+    ChipWar,
+    Time,
+    Weather,
+    Kick,
+    Mute,
+    Ban,
+}
+
+impl GmCategory {
+    pub const ALL: &'static [GmCategory] = &[
+        Self::Item,
+        Self::Level,
+        Self::Money,
+        Self::Skills,
+        Self::Spawn,
+        Self::Kill,
+        Self::Teleport,
+        Self::God,
+        Self::ChipWar,
+        Self::Time,
+        Self::Weather,
+        Self::Kick,
+        Self::Mute,
+        Self::Ban,
+    ];
+
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Help => "help",
+            Self::Item => "item",
+            Self::Level => "level",
+            Self::Money => "money",
+            Self::Skills => "skills",
+            Self::Spawn => "spawn",
+            Self::Kill => "kill",
+            Self::Teleport => "teleport",
+            Self::God => "god",
+            Self::ChipWar => "chipwar",
+            Self::Time => "time",
+            Self::Weather => "weather",
+            Self::Kick => "kick",
+            Self::Mute => "mute",
+            Self::Ban => "ban",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "help" | "gm" => Some(Self::Help),
+            "item" | "items" | "loot" => Some(Self::Item),
+            "level" | "lv" => Some(Self::Level),
+            "money" | "currency" | "dalant" | "gold" => Some(Self::Money),
+            "skills" | "skill" | "force" | "pt" => Some(Self::Skills),
+            "spawn" | "mob" | "monster" => Some(Self::Spawn),
+            "kill" => Some(Self::Kill),
+            "teleport" | "tp" | "move" | "warp" => Some(Self::Teleport),
+            "god" | "buff" | "debug" => Some(Self::God),
+            "chipwar" | "cw" | "war" => Some(Self::ChipWar),
+            "time" | "clock" => Some(Self::Time),
+            "weather" | "sky" => Some(Self::Weather),
+            "kick" | "notice" | "mod" => Some(Self::Kick),
+            "mute" => Some(Self::Mute),
+            "ban" => Some(Self::Ban),
+            _ => None,
+        }
+    }
+}
+
+/// Static specification for a registered GM command (System 6.17).
+#[derive(Debug, Clone, Copy)]
+pub struct GmCommandSpec {
+    pub canonical: &'static str,
+    pub category: GmCategory,
+    pub default_min_dgr: u8,
+    pub usage: &'static str,
+    pub summary: &'static str,
+}
+
+pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
+    GmCommandSpec { canonical: "gm", category: GmCategory::Help, default_min_dgr: 1, usage: "%gm [category]", summary: "List GM categories or commands" },
+    GmCommandSpec { canonical: "help", category: GmCategory::Help, default_min_dgr: 1, usage: "%help [category]", summary: "Alias for %gm" },
+    GmCommandSpec { canonical: "item", category: GmCategory::Item, default_min_dgr: 1, usage: "%item <code> [cnt] [tal] [upg]", summary: "Grant item to bag" },
+    GmCommandSpec { canonical: "loot", category: GmCategory::Item, default_min_dgr: 1, usage: "%loot <code> [cnt]", summary: "Alias for %item" },
+    GmCommandSpec { canonical: "lv", category: GmCategory::Level, default_min_dgr: 1, usage: "%lv <1..80>", summary: "Set character level" },
+    GmCommandSpec { canonical: "level", category: GmCategory::Level, default_min_dgr: 1, usage: "%level <1..80>", summary: "Alias for %lv" },
+    GmCommandSpec { canonical: "dalant", category: GmCategory::Money, default_min_dgr: 1, usage: "%dalant <amt>", summary: "Set Dalant/Disena/CP" },
+    GmCommandSpec { canonical: "gold", category: GmCategory::Money, default_min_dgr: 1, usage: "%gold <amt>", summary: "Set Gold" },
+    GmCommandSpec { canonical: "allskill", category: GmCategory::Skills, default_min_dgr: 1, usage: "%allskill <cum>", summary: "Set all skill/PT cum" },
+    GmCommandSpec { canonical: "allskillpt", category: GmCategory::Skills, default_min_dgr: 1, usage: "%allskillpt <1..99>", summary: "Set all PT levels" },
+    GmCommandSpec { canonical: "fullforce", category: GmCategory::Skills, default_min_dgr: 1, usage: "%fullforce", summary: "Grant all force reavers" },
+    GmCommandSpec { canonical: "upskill", category: GmCategory::Skills, default_min_dgr: 1, usage: "%upskill <idx> <cum>", summary: "Set one skill cum" },
+    GmCommandSpec { canonical: "upforce", category: GmCategory::Skills, default_min_dgr: 1, usage: "%upforce <idx> <cum>", summary: "Set one force cum" },
+    GmCommandSpec { canonical: "spawn", category: GmCategory::Spawn, default_min_dgr: 1, usage: "%spawn <rec_idx> [cnt]", summary: "Spawn monster(s) nearby" },
+    GmCommandSpec { canonical: "kill", category: GmCategory::Kill, default_min_dgr: 1, usage: "%kill <name|mob>", summary: "Kill player or nearest mob" },
+    GmCommandSpec { canonical: "move", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%move <map> [x z]", summary: "Teleport to map/coords" },
+    GmCommandSpec { canonical: "goto", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%goto <player>", summary: "Teleport to player" },
+    GmCommandSpec { canonical: "recall", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%recall <player>", summary: "Summon player to GM" },
+    GmCommandSpec { canonical: "pos", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%pos", summary: "Show current map/pos" },
+    GmCommandSpec { canonical: "where", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%where", summary: "Alias for %pos" },
+    GmCommandSpec { canonical: "neverdie", category: GmCategory::God, default_min_dgr: 1, usage: "%neverdie", summary: "Toggle god mode" },
+    GmCommandSpec { canonical: "full", category: GmCategory::God, default_min_dgr: 1, usage: "%full", summary: "Restore HP/FP/SP" },
+    GmCommandSpec { canonical: "fullpoint", category: GmCategory::God, default_min_dgr: 1, usage: "%fullpoint", summary: "Alias for %full" },
+    GmCommandSpec { canonical: "100succ", category: GmCategory::God, default_min_dgr: 1, usage: "%100succ", summary: "Toggle 100% upgrade/craft" },
+    GmCommandSpec { canonical: "chipwar", category: GmCategory::ChipWar, default_min_dgr: 2, usage: "%chipwar <start|status|phase N>", summary: "Control Chip War" },
+    GmCommandSpec { canonical: "time", category: GmCategory::Time, default_min_dgr: 1, usage: "%time <0..24>", summary: "Set world clock hour" },
+    GmCommandSpec { canonical: "weather", category: GmCategory::Weather, default_min_dgr: 1, usage: "%weather <id> [0..1]", summary: "Set & broadcast weather" },
+    GmCommandSpec { canonical: "kick", category: GmCategory::Kick, default_min_dgr: 1, usage: "%kick <player>", summary: "Disconnect player" },
+    GmCommandSpec { canonical: "notice", category: GmCategory::Kick, default_min_dgr: 1, usage: "%notice <msg>", summary: "Broadcast world GM notice" },
+    GmCommandSpec { canonical: "mute", category: GmCategory::Mute, default_min_dgr: 1, usage: "%mute <player> [mins]", summary: "Mute player chat" },
+    GmCommandSpec { canonical: "ban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%ban <player> [reason]", summary: "Ban & disconnect player" },
+];
+
+/// Runtime-configurable GM command alias & min-degree overrides (`zoneserver.toml` `[gm.aliases]` / `[gm.min_dgr]`).
+#[derive(Debug, Clone, Default)]
+pub struct GmRegistryConfig {
+    pub aliases: HashMap<String, String>,
+    pub min_dgr: HashMap<String, u8>,
+}
+
+impl GmRegistryConfig {
+    /// Resolves `raw_verb` (checking configured `[gm.aliases]` first) to its static `GmCommandSpec`.
+    pub fn resolve(&self, raw_verb: &str) -> Option<&'static GmCommandSpec> {
+        let lower = raw_verb.to_ascii_lowercase();
+        let canonical = self
+            .aliases
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(&lower))
+            .map(|(_, v)| v.to_ascii_lowercase())
+            .unwrap_or(lower);
+        GM_COMMAND_SPECS.iter().find(|s| s.canonical == canonical)
+    }
+
+    /// Returns effective minimum GM authority degree for `spec` (defaulting to `spec.default_min_dgr`).
+    pub fn required_dgr(&self, spec: &GmCommandSpec) -> u8 {
+        self.min_dgr
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(spec.canonical))
+            .map(|(_, &d)| d.max(1))
+            .unwrap_or(spec.default_min_dgr)
+    }
+}
 
 /// Native `byMessageType` values inside `[2, 10]` `_chat_message_receipt_udp`:
 pub const CHAT_TYPE_SYSTEM: u8 = 0;
@@ -133,7 +288,7 @@ impl CMainThread {
                     self.pc_ChatPartyRequest(slot, &req.wszChatData, gate_out);
                 }
             }
-            6 | 8 => {
+            6 => {
                 if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload) {
                     self.broadcast_filtered_channel_chat(
                         slot,
@@ -153,6 +308,44 @@ impl CMainThread {
                         .unwrap_or(&req.wszChatData)
                         .to_string();
                     let _ = self.ProcessCheatCommand(slot, &cmd, gate_out);
+                }
+            }
+            8 | 12 | 14 | 17 | 18 | 19 | 104 => {
+                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload) {
+                    let ctype = if matches!(sub_opcode, 8 | 17) {
+                        CHAT_TYPE_SYSTEM
+                    } else if sub_opcode == 19 {
+                        CHAT_TYPE_GUILD
+                    } else {
+                        CHAT_TYPE_RACE
+                    };
+                    self.broadcast_filtered_channel_chat(
+                        slot,
+                        ctype,
+                        &req.wszChatData,
+                        !matches!(sub_opcode, 8 | 17),
+                        false,
+                        gate_out,
+                    );
+                }
+            }
+            9 => {
+                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(9, payload) {
+                    if self.users[idx].m_byUserDgr > 0 {
+                        self.broadcast_filtered_channel_chat(
+                            slot,
+                            CHAT_TYPE_GM_WHISPER,
+                            &req.wszChatData,
+                            false,
+                            false,
+                            gate_out,
+                        );
+                    }
+                }
+            }
+            10 => {
+                if let Some(&b) = payload.first() {
+                    self.players[idx].m_bRecvMapChat = b != 0;
                 }
             }
             11 => {
@@ -177,6 +370,22 @@ impl CMainThread {
                         false,
                         gate_out,
                     );
+                } else if let Ok(req) =
+                    _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload)
+                {
+                    self.broadcast_filtered_channel_chat(
+                        slot,
+                        CHAT_TYPE_TRADE,
+                        &req.wszChatData,
+                        true,
+                        false,
+                        gate_out,
+                    );
+                }
+            }
+            15 => {
+                if let Some(&b) = payload.first() {
+                    self.players[idx].m_bRecvAllChat = b != 0;
                 }
             }
             16 => {
@@ -192,22 +401,81 @@ impl CMainThread {
                 }
             }
             4 | 99 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload) {
-                    // M6 links CGuild roster; in M3 echoes back cleanly to sender if not chat-locked.
+                // Native `[2, 99]` `_chat_guild_request_clzo`: `u32 dwDstSerial + u8 bySize + text`
+                // (also accept compact `u8 bySize + text`). Broadcasts to all online guild members.
+                let chat_text = if payload.len() >= 6 && usize::from(payload[4]) <= payload.len() - 5
+                {
+                    let len = usize::from(payload[4]).min(payload.len().saturating_sub(5));
+                    let slice = &payload[5..5 + len];
+                    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+                    Some(String::from_utf8_lossy(&slice[..end]).into_owned())
+                } else {
+                    _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload)
+                        .ok()
+                        .map(|r| r.wszChatData)
+                };
+                if let Some(text) = chat_text {
                     if !self.users[idx].m_bChatLock {
-                        let p = &self.players[idx];
-                        self.SendData_ChatTrans(
-                            slot,
-                            CHAT_TYPE_GUILD,
-                            p.m_dwAvatorSerial,
-                            p.race_index(),
-                            false,
-                            &req.wszChatData,
-                            0,
-                            &p.m_wszAvatorName,
-                            gate_out,
-                        );
+                        let sender_serial = self.players[idx].m_dwAvatorSerial;
+                        let sender_race = self.players[idx].race_index();
+                        let sender_name = self.players[idx].m_wszAvatorName.clone();
+                        let gid = self.players[idx].m_dwGuildSerial;
+                        if gid != 0 {
+                            let mut targets = Vec::new();
+                            for (i, other) in self.players.iter().enumerate() {
+                                if other.m_bLoad && other.m_bLive && other.m_dwGuildSerial == gid {
+                                    targets.push(i as u16);
+                                }
+                            }
+                            for dst_slot in targets {
+                                self.SendData_ChatTrans(
+                                    dst_slot,
+                                    CHAT_TYPE_GUILD,
+                                    sender_serial,
+                                    sender_race,
+                                    false,
+                                    &text,
+                                    0,
+                                    &sender_name,
+                                    gate_out,
+                                );
+                            }
+                        } else {
+                            self.SendData_ChatTrans(
+                                slot,
+                                CHAT_TYPE_GUILD,
+                                sender_serial,
+                                sender_race,
+                                false,
+                                &text,
+                                0,
+                                &sender_name,
+                                gate_out,
+                            );
+                        }
                     }
+                }
+            }
+            101 => {
+                // Native `[2, 101]` `ChatMultiFarRequest` (`u16 wSize + sData`).
+                if payload.len() >= 3 {
+                    let n = usize::from(u16::from_le_bytes([payload[0], payload[1]]))
+                        .min(payload.len().saturating_sub(2));
+                    let slice = &payload[2..2 + n];
+                    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+                    let text = String::from_utf8_lossy(&slice[..end]).into_owned();
+                    let p = &self.players[idx];
+                    self.SendData_ChatTrans(
+                        slot,
+                        CHAT_TYPE_WHISPER,
+                        p.m_dwAvatorSerial,
+                        p.race_index(),
+                        false,
+                        &text,
+                        0,
+                        &p.m_wszAvatorName,
+                        gate_out,
+                    );
                 }
             }
             105 if self.users[idx].m_byUserDgr > 0 => {
@@ -463,9 +731,115 @@ impl CMainThread {
         }
     }
 
+    fn send_gm_help_chunks(
+        &self,
+        slot: u16,
+        category_arg: Option<&str>,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let mut lines: Vec<String> = Vec::new();
+        if let Some(cat_str) = category_arg {
+            let Some(cat) = GmCategory::parse(cat_str) else {
+                self.SendData_ChatTrans(
+                    slot,
+                    CHAT_TYPE_SYSTEM,
+                    u32::MAX,
+                    0xFF,
+                    false,
+                    "Unknown GM category. Use %gm to list categories.",
+                    0xFF,
+                    "",
+                    gate_out,
+                );
+                return false;
+            };
+            for spec in GM_COMMAND_SPECS.iter().filter(|s| s.category == cat) {
+                let dgr = self.cfg.gm.required_dgr(spec);
+                lines.push(format!("[d{}] {} - {}", dgr, spec.usage, spec.summary));
+            }
+        } else {
+            let slugs: Vec<&str> = GmCategory::ALL.iter().map(|c| c.slug()).collect();
+            lines.push(format!("GM categories (%gm <cat>): {}", slugs.join(", ")));
+        }
+
+        // Pack into <= 200B chat chunks so native RF chat packets never truncate.
+        let mut buf = String::new();
+        for line in lines {
+            if !buf.is_empty() && buf.len() + 3 + line.len() > 200 {
+                self.SendData_ChatTrans(
+                    slot,
+                    CHAT_TYPE_SYSTEM,
+                    u32::MAX,
+                    0xFF,
+                    false,
+                    &buf,
+                    0xFF,
+                    "",
+                    gate_out,
+                );
+                buf.clear();
+            }
+            if !buf.is_empty() {
+                buf.push_str(" | ");
+            }
+            if line.len() > 200 {
+                let truncated: String = line.chars().take(196).collect();
+                buf.push_str(&truncated);
+            } else {
+                buf.push_str(&line);
+            }
+        }
+        if !buf.is_empty() {
+            self.SendData_ChatTrans(
+                slot,
+                CHAT_TYPE_SYSTEM,
+                u32::MAX,
+                0xFF,
+                false,
+                &buf,
+                0xFF,
+                "",
+                gate_out,
+            );
+        }
+        true
+    }
+
+    fn record_gm_audit(
+        &mut self,
+        slot: u16,
+        event_type: &str,
+        severity: i16,
+        canonical: &str,
+        raw_command: &str,
+        ok: bool,
+    ) {
+        let idx = usize::from(slot);
+        let acct = self.users[idx].m_dwAccountSerial;
+        let char_serial = self.players[idx].m_dwAvatorSerial;
+        let ip = self.users[idx].m_dwIP;
+        let dgr = self.users[idx].m_byUserDgr;
+        let sanitized_raw: String = raw_command
+            .chars()
+            .take(180)
+            .map(|c| if c == '"' || c == '\\' { '\'' } else { c })
+            .collect();
+        self.pending_audit_events.push(SecurityAuditEvent::new(
+            event_type,
+            severity,
+            acct,
+            char_serial,
+            ip,
+            format!(
+                "{{\"cmd\":\"{canonical}\",\"raw\":\"{sanitized_raw}\",\"dgr\":{dgr},\"ok\":{ok}}}"
+            ),
+        ));
+    }
+
     /// Native: `ProcessCheatCommand` @ `0x14020DB80` (`.c:278434-278556`).
-    /// Validates GM authority (`m_byUserDgr >= 1`), rejects nested `%`, executes native `CPlayer::dev_*`
-    /// commands, and replies `"<cmd> >> OK"` / `"FAIL(grammar or logic)"` / `"ERROR (authority)"` / `"ERROR (command)"`.
+    /// Resolves via `GmCommandSpec` registry (`[gm.aliases]` / `[gm.min_dgr]`), validates GM authority,
+    /// audits every execution to `world_security_audit_log`, and replies `"<cmd> >> OK"` /
+    /// `"FAIL(grammar or logic)"` / `"ERROR (authority)"` / `"ERROR (command)"`.
     pub fn ProcessCheatCommand(
         &mut self,
         slot: u16,
@@ -505,31 +879,8 @@ impl CMainThread {
         } else {
             (first, if tokens.len() > 1 { &tokens[1..] } else { &[] })
         };
-        let known = matches!(
-            verb.as_str(),
-            "lv" | "level"
-                | "dalant"
-                | "gold"
-                | "full"
-                | "fullpoint"
-                | "neverdie"
-                | "move"
-                | "goto"
-                | "recall"
-                | "kick"
-                | "notice"
-                | "pos"
-                | "where"
-                | "item"
-                | "loot"
-                | "100succ"
-                | "allskill"
-                | "allskillpt"
-                | "fullforce"
-                | "upskill"
-                | "upforce"
-        );
-        if !known {
+
+        let Some(spec) = self.cfg.gm.resolve(&verb) else {
             let reply = format!("{raw_command} >> ERROR (command)");
             self.SendData_ChatTrans(
                 slot,
@@ -543,9 +894,18 @@ impl CMainThread {
                 gate_out,
             );
             return false;
-        }
+        };
 
-        if self.users[idx].m_byUserDgr == 0 {
+        let req_dgr = self.cfg.gm.required_dgr(spec);
+        if self.users[idx].m_byUserDgr < req_dgr {
+            self.record_gm_audit(
+                slot,
+                "gm_command_denied",
+                AUDIT_SEVERITY_WARN,
+                spec.canonical,
+                cmd_str,
+                false,
+            );
             let reply = format!("{raw_command} >> ERROR (authority)");
             self.SendData_ChatTrans(
                 slot,
@@ -561,7 +921,13 @@ impl CMainThread {
             return false;
         }
 
-        let ok = self.execute_gm_cheat_verb(slot, &verb, args, gate_out);
+        let ok = self.execute_gm_cheat_verb(slot, spec.canonical, args, gate_out);
+        let sev = match spec.category {
+            GmCategory::Ban | GmCategory::Kick | GmCategory::ChipWar => AUDIT_SEVERITY_HIGH,
+            _ => AUDIT_SEVERITY_INFO,
+        };
+        self.record_gm_audit(slot, "gm_command", sev, spec.canonical, cmd_str, ok);
+
         let reply = if ok {
             format!("{raw_command} >> OK")
         } else {
@@ -590,6 +956,139 @@ impl CMainThread {
     ) -> bool {
         let idx = usize::from(slot);
         match verb {
+            "gm" | "help" => self.send_gm_help_chunks(slot, args.first().copied(), gate_out),
+            "spawn" => {
+                let Some(rec_idx) = args.first().and_then(|s| s.parse::<u16>().ok()) else {
+                    return false;
+                };
+                let count = args
+                    .get(1)
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .clamp(1, 10);
+                let map_idx = self.players[idx].m_wMapIndex;
+                let base_pos = self.players[idx].m_fCurPos;
+                let mut spawned = 0usize;
+                for i in 0..count {
+                    let pos = [base_pos[0] + (i as f32) * 5.0 + 10.0, base_pos[1], base_pos[2] + 10.0];
+                    if self.spawn_monster(map_idx, rec_idx, pos, None, None, gate_out).is_some() {
+                        spawned += 1;
+                    }
+                }
+                spawned > 0
+            }
+            "kill" => {
+                let Some(&target) = args.first() else {
+                    return false;
+                };
+                if target.eq_ignore_ascii_case("mob") || target.eq_ignore_ascii_case("monster") {
+                    let gm_map = self.players[idx].m_wMapIndex;
+                    if let Some(&m_slot) = self
+                        .active_monster_slots
+                        .iter()
+                        .find(|&&ms| self.monsters[usize::from(ms)].m_bLive && self.monsters[usize::from(ms)].m_wMapIndex == gm_map)
+                    {
+                        self.despawn_monster(
+                            m_slot,
+                            zs_protocol::monster_wire::MONSTER_DESTROY_DIE,
+                            gate_out,
+                        );
+                        return true;
+                    }
+                    return false;
+                }
+                let Some((t_slot, _)) = self.players.iter().enumerate().find(|(_, p)| {
+                    p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(target)
+                }) else {
+                    return false;
+                };
+                self.players[t_slot].m_dwHP = 0;
+                self.players[t_slot].m_bLive = false;
+                true
+            }
+            "chipwar" => {
+                let sub = args.first().copied().unwrap_or("status").to_ascii_lowercase();
+                match sub.as_str() {
+                    "start" => {
+                        self.start_chipwar_battle(20 * 3600, gate_out);
+                        true
+                    }
+                    "status" => {
+                        let msg = format!(
+                            "ChipWar scene={:?} master={} seq={}",
+                            self.m_HolySys.m_Scene,
+                            self.m_HolySys.m_byMasterRace,
+                            self.m_HolySys.m_u64WarSequence
+                        );
+                        self.SendData_ChatTrans(slot, CHAT_TYPE_SYSTEM, u32::MAX, 0xFF, false, &msg, 0xFF, "", gate_out);
+                        true
+                    }
+                    "phase" => {
+                        let Some(ph) = args.get(1).and_then(|s| s.parse::<u8>().ok()) else {
+                            return false;
+                        };
+                        self.m_HolySys.m_Scene = match ph {
+                            0 => crate::chipwar::ChipWarScene::Idle,
+                            1 => crate::chipwar::ChipWarScene::Omen,
+                            2 => crate::chipwar::ChipWarScene::Battle,
+                            3 => crate::chipwar::ChipWarScene::KeeperActive,
+                            _ => crate::chipwar::ChipWarScene::Aftermath,
+                        };
+                        self.broadcast_chipwar_phase_sync(gate_out);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            "time" => {
+                let Some(hour) = args.first().and_then(|s| s.parse::<f32>().ok()) else {
+                    return false;
+                };
+                if !(0.0..=24.0).contains(&hour) {
+                    return false;
+                }
+                self.m_Atmosphere.day_fraction = (hour / 24.0).rem_euclid(1.0);
+                self.broadcast_atmosphere_world_time(true, gate_out);
+                true
+            }
+            "weather" => {
+                let Some(&state_id) = args.first() else {
+                    return false;
+                };
+                let intensity = args.get(1).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.6);
+                let map_id = self
+                    .maps
+                    .get(usize::from(self.players[idx].m_wMapIndex))
+                    .map(|m| m.m_pMapSet.m_strCode.clone())
+                    .unwrap_or_else(|| "world".to_string());
+                self.set_and_broadcast_weather(state_id.to_string(), intensity, 5.0, map_id, gate_out);
+                true
+            }
+            "mute" => {
+                let Some(&target_name) = args.first() else {
+                    return false;
+                };
+                let mins = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(10).clamp(1, 1440);
+                let Some((t_slot, _)) = self.players.iter().enumerate().find(|(_, p)| {
+                    p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(target_name)
+                }) else {
+                    return false;
+                };
+                self.players[t_slot].m_u64MuteUntilTick = self.tick_count.saturating_add(mins * 1200);
+                true
+            }
+            "ban" => {
+                let Some(&target_name) = args.first() else {
+                    return false;
+                };
+                let Some((t_slot, _)) = self.players.iter().enumerate().find(|(i, p)| {
+                    *i != idx && p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(target_name)
+                }) else {
+                    return false;
+                };
+                self.close_slot_with_reason(t_slot as u16, Some((2, 7)), "gm_ban_command", gate_out);
+                true
+            }
             "lv" | "level" => {
                 let Some(lv) = args.first().and_then(|s| s.parse::<u8>().ok()) else {
                     return false;
@@ -819,9 +1318,12 @@ impl CMainThread {
                 }) else {
                     return false;
                 };
-                gate_out.push(ClientGateCommand::CloseSlot {
-                    slot: t_slot as u16,
-                });
+                self.close_slot_with_reason(
+                    t_slot as u16,
+                    Some((2, 7)),
+                    "gm_kick_command",
+                    gate_out,
+                );
                 true
             }
             "notice" => {

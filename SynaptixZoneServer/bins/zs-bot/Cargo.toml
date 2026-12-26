@@ -1,0 +1,31 @@
+# Standalone workspace so `SynaptixZoneServer` builds cleanly on Linux CI
+# (`cargo build --release -p synaptix-zoned`) without requiring `../SynaptixClient/`.
+# Run cross-repo E2E tests via:
+#   cargo test --manifest-path bins/zs-bot/Cargo.toml
+[workspace]
+
+[package]
+name = "zs-bot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "UNLICENSED"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+synaptix-protocol = { path = "../../../SynaptixClient/gdext/crates/synaptix-protocol" }
+zs-protocol = { path = "../../crates/zs-protocol" }
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+
+[dev-dependencies]
+zs-auth-link = { path = "../../crates/zs-auth-link" }
+zs-crypto = { path = "../../crates/zs-crypto" }
+zs-data = { path = "../../crates/zs-data" }
+zs-db = { path = "../../crates/zs-db" }
+zs-sim = { path = "../../crates/zs-sim" }
+zs-world = { path = "../../crates/zs-world" }

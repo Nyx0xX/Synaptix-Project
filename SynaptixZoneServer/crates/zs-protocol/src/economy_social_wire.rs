@@ -394,7 +394,10 @@ impl _unmannedtrader_buy_item_request_clzo {
     }
 }
 
-/// C→S `[30, 32]` `CNetworkEX::ATradeRegedListRequest` (`0x140168A70`, `4B`).
+/// C→S `[30, 32]` `CNetworkEX::ATradeRegedListRequest` (`0x140168A70`).
+/// Native 4.15 `_unmannedtrader_search_list_request_clzo` is **14B**:
+/// `byStoreIndex(0), byDivision(1), byClass(2), bySubClass(3), bySortType(4), dwVer(5..9), byPage(9), bUseNpcLink(10..14)`.
+/// `decode` accepts both native 14B and legacy 4B compact payloads for seamless compatibility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _unmannedtrader_search_list_request_clzo {
     pub byTableCode: u8,
@@ -404,9 +407,18 @@ pub struct _unmannedtrader_search_list_request_clzo {
 }
 
 impl _unmannedtrader_search_list_request_clzo {
-    pub const WIRE_SIZE: usize = 4;
+    pub const NATIVE_WIRE_SIZE: usize = 14;
+    pub const WIRE_SIZE: usize = 14;
 
     pub fn decode(buf: &[u8]) -> Result<Self> {
+        if buf.len() >= Self::NATIVE_WIRE_SIZE {
+            return Ok(Self {
+                byTableCode: read_u8(buf, 1)?,
+                byPage: read_u8(buf, 9)?,
+                bySortType: read_u8(buf, 4)?,
+                byRaceFilter: 0xFF,
+            });
+        }
         Ok(Self {
             byTableCode: read_u8(buf, 0)?,
             byPage: read_u8(buf, 1)?,
@@ -416,16 +428,16 @@ impl _unmannedtrader_search_list_request_clzo {
     }
 
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(
-            MSG_TYPE_UNMANNED_TRADER,
-            32,
-            vec![
-                self.byTableCode,
-                self.byPage,
-                self.bySortType,
-                self.byRaceFilter,
-            ],
-        )
+        let mut out = Vec::with_capacity(Self::NATIVE_WIRE_SIZE);
+        out.push(0u8); // byStoreIndex
+        out.push(self.byTableCode); // byDivision
+        out.push(0xFFu8); // byClass
+        out.push(0xFFu8); // bySubClass
+        out.push(self.bySortType); // bySortType
+        out.extend_from_slice(&0u32.to_le_bytes()); // dwVer
+        out.push(self.byPage); // byPage
+        out.extend_from_slice(&0i32.to_le_bytes()); // bUseNpcLink
+        RfFrame::new(MSG_TYPE_UNMANNED_TRADER, 32, out)
     }
 }
 
@@ -621,6 +633,49 @@ impl _post_content_result_zocl {
         out.extend_from_slice(&self.dwGold.to_le_bytes());
         out.push(u8::from(self.bHasItem));
         RfFrame::new(MSG_TYPE_POST, 6, out)
+    }
+}
+
+/// C→S `[30, 9]` / `[30, 34]` auction adjust-price / re-register request (`8B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _a_trade_price_request_clzo {
+    pub dwRegistSerial: u32,
+    pub dwNewPrice: u32,
+}
+
+impl _a_trade_price_request_clzo {
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            dwRegistSerial: read_u32_le(buf, 0)?,
+            dwNewPrice: read_u32_le(buf, 4)?,
+        })
+    }
+
+    pub fn encode(&self, minor: u8) -> RfFrame {
+        let mut out = Vec::with_capacity(8);
+        out.extend_from_slice(&self.dwRegistSerial.to_le_bytes());
+        out.extend_from_slice(&self.dwNewPrice.to_le_bytes());
+        RfFrame::new(MSG_TYPE_UNMANNED_TRADER, minor, out)
+    }
+}
+
+/// S→C `[30, 24]` auction tax rate query result (`2B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _a_trade_tax_rate_result_zocl {
+    pub byRetCode: u8,
+    pub byTaxRate: u8,
+}
+
+impl _a_trade_tax_rate_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_UNMANNED_TRADER, 24, vec![self.byRetCode, self.byTaxRate])
+    }
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        Ok(Self {
+            byRetCode: read_u8(buf, 0)?,
+            byTaxRate: read_u8(buf, 1)?,
+        })
     }
 }
 

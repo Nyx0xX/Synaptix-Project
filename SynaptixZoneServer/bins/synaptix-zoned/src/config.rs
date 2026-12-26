@@ -1,5 +1,6 @@
 //! TOML runtime configuration schema for `synaptix-zoned` (`zoneserver.toml` / `zoneserver.sample.toml`).
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
@@ -24,6 +25,11 @@ pub enum ConfigError {
     },
     #[error("invalid world.tick_interval_ms {0} (must be 5..=1000 ms)")]
     InvalidTickInterval(u64),
+    #[error("refusing to start with mock license bypass on non-loopback bind `{field} = {addr}` (bind to 127.0.0.1 for local dev)")]
+    InsecurePublicMockBind {
+        field: &'static str,
+        addr: SocketAddr,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -39,6 +45,7 @@ pub struct ZoneServerConfig {
     pub license: LicenseSection,
     pub observability: ObservabilitySection,
     pub rates: RatesSection,
+    pub gm: GmSection,
 }
 
 impl ZoneServerConfig {
@@ -59,6 +66,33 @@ impl ZoneServerConfig {
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !(5..=1_000).contains(&self.world.tick_interval_ms) {
             return Err(ConfigError::InvalidTickInterval(self.world.tick_interval_ms));
+        }
+        Ok(())
+    }
+
+    /// P0-6 security guard: refuses to start when `dev_mock_bypass` or `--dev-mock-license`
+    /// is combined with any non-loopback listening socket (e.g., `0.0.0.0`).
+    pub fn validate_mock_license_bind_guard(&self, cli_dev_mock: bool) -> Result<(), ConfigError> {
+        if !(cli_dev_mock || self.license.dev_mock_bypass) {
+            return Ok(());
+        }
+        if !self.network.gate_bind.ip().is_loopback() {
+            return Err(ConfigError::InsecurePublicMockBind {
+                field: "network.gate_bind",
+                addr: self.network.gate_bind,
+            });
+        }
+        if self.modsync.enabled && !self.modsync.bind.ip().is_loopback() {
+            return Err(ConfigError::InsecurePublicMockBind {
+                field: "modsync.bind",
+                addr: self.modsync.bind,
+            });
+        }
+        if !self.observability.http_bind.ip().is_loopback() {
+            return Err(ConfigError::InsecurePublicMockBind {
+                field: "observability.http_bind",
+                addr: self.observability.http_bind,
+            });
         }
         Ok(())
     }
@@ -284,6 +318,15 @@ impl Default for RatesSection {
             mining_rate: 1.0,
         }
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GmSection {
+    /// Custom GM command aliases (`alias = "canonical"`), e.g. `tp = "move"`.
+    pub aliases: HashMap<String, String>,
+    /// Minimum GM degree overrides (`canonical = 1..=4`), e.g. `chipwar = 3`.
+    pub min_dgr: HashMap<String, u8>,
 }
 
 #[cfg(test)]

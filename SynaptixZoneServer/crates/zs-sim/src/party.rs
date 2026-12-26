@@ -410,6 +410,282 @@ impl CMainThread {
             }
         }
     }
+
+    /// Native: `CNetworkEX::PartyJoinApplication` (`[16, 4]` -> `[16, 5]` to boss).
+    pub fn pc_PartyJoinApplication(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_party_join_application_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let boss_idx = usize::from(req.wBossIndex);
+        if idx >= MAX_PLAYER
+            || boss_idx >= MAX_PLAYER
+            || idx == boss_idx
+            || !self.players[idx].m_bLoad
+            || !self.players[boss_idx].m_bLoad
+            || self.players[idx].m_wPartyIndex.is_some()
+            || self.players[boss_idx].m_bBlockParty
+            || self.players[idx].race_index() != self.players[boss_idx].race_index()
+        {
+            return;
+        }
+        let mut out = Vec::with_capacity(6);
+        out.extend_from_slice(&slot.to_le_bytes());
+        out.extend_from_slice(&self.players[idx].m_dwAvatorSerial.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: req.wBossIndex,
+            frame: zs_protocol::frame::RfFrame::new(16, 5, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::PartyJoinApplicatiohAnswer` (`[16, 6]`).
+    pub fn pc_PartyJoinApplicationAnswer(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_party_join_application_answer_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let app_idx = usize::from(req.idApplicant.wIndex);
+        let boss_idx = usize::from(slot);
+        if app_idx >= MAX_PLAYER
+            || boss_idx >= MAX_PLAYER
+            || !self.players[app_idx].m_bLoad
+            || self.players[app_idx].m_dwAvatorSerial != req.idApplicant.dwSerial
+        {
+            return;
+        }
+        self.players[app_idx].m_PendingPartyInvite = Some(slot);
+        let ans = _party_join_invitation_answer_clzo {
+            idBoss: _CLID {
+                wIndex: slot,
+                dwSerial: self.players[boss_idx].m_dwAvatorSerial,
+            },
+        };
+        self.pc_PartyJoinInvitationAnswer(req.idApplicant.wIndex, &ans, gate_out);
+    }
+
+    /// Native: `CNetworkEX::AwayPartyInvitation` (`[16, 31]` -> `[16, 32]` to target + `[16, 33]` result).
+    pub fn pc_AwayPartyInvitation(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_away_party_invitation_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let my_race = self.players[idx].race_index();
+        let target_slot = self.players.iter().enumerate().find_map(|(i, p)| {
+            if i != idx
+                && p.m_bLoad
+                && p.m_bLive
+                && p.race_index() == my_race
+                && !p.m_bBlockParty
+                && p.m_wPartyIndex.is_none()
+                && p.m_wszAvatorName.eq_ignore_ascii_case(&req.wszCharName)
+            {
+                Some(i as u16)
+            } else {
+                None
+            }
+        });
+        let Some(dst_slot) = target_slot else {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: zs_protocol::frame::RfFrame::new(16, 33, vec![1u8]),
+            });
+            return;
+        };
+        self.players[usize::from(dst_slot)].m_PendingPartyInvite = Some(slot);
+        let mut q = vec![0u8; 23];
+        q[0..2].copy_from_slice(&slot.to_le_bytes());
+        q[2..6].copy_from_slice(&self.players[idx].m_dwAvatorSerial.to_le_bytes());
+        let nb = self.players[idx].m_wszAvatorName.as_bytes();
+        let n = nb.len().min(16);
+        q[6..6 + n].copy_from_slice(&nb[..n]);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: dst_slot,
+            frame: zs_protocol::frame::RfFrame::new(16, 32, q),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(16, 33, vec![0u8]),
+        });
+    }
+
+    /// Native: `CNetworkEX::AwayPartyInvitationAnswer` (`[16, 34]`).
+    pub fn pc_AwayPartyInvitationAnswer(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_away_party_join_invitation_answer_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        if req.byRetCode != 0 {
+            let idx = usize::from(slot);
+            if idx < MAX_PLAYER {
+                self.players[idx].m_PendingPartyInvite = None;
+            }
+            return;
+        }
+        let ans = _party_join_invitation_answer_clzo { idBoss: req.idBoss };
+        self.pc_PartyJoinInvitationAnswer(slot, &ans, gate_out);
+    }
+
+    /// Native: `CNetworkEX::BuddyAddRequest` (`[31, 8]` -> `[31, 11]` ask to target + `[31, 9]` ack).
+    pub fn pc_BuddyAddRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_buddy_add_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let my_race = self.players[idx].race_index();
+        let dst_slot = if usize::from(req.wDstIndex) < MAX_PLAYER
+            && self.players[usize::from(req.wDstIndex)].m_bLoad
+            && self.players[usize::from(req.wDstIndex)].m_dwAvatorSerial == req.dwDstSerial
+        {
+            Some(req.wDstIndex)
+        } else {
+            self.players.iter().enumerate().find_map(|(i, p)| {
+                if i != idx
+                    && p.m_bLoad
+                    && p.race_index() == my_race
+                    && (p.m_dwAvatorSerial == req.dwDstSerial
+                        || (!req.wszDstName.is_empty()
+                            && p.m_wszAvatorName.eq_ignore_ascii_case(&req.wszDstName)))
+                {
+                    Some(i as u16)
+                } else {
+                    None
+                }
+            })
+        };
+        let Some(target) = dst_slot else {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: zs_protocol::frame::RfFrame::new(31, 9, vec![1u8]),
+            });
+            return;
+        };
+        let mut ask = vec![0u8; 23];
+        ask[0..2].copy_from_slice(&slot.to_le_bytes());
+        ask[2..6].copy_from_slice(&self.players[idx].m_dwAvatorSerial.to_le_bytes());
+        let nb = self.players[idx].m_wszAvatorName.as_bytes();
+        let n = nb.len().min(16);
+        ask[6..6 + n].copy_from_slice(&nb[..n]);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: target,
+            frame: zs_protocol::frame::RfFrame::new(31, 11, ask),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(31, 9, vec![0u8]),
+        });
+    }
+
+    /// Native: `CNetworkEX::BuddyAddAnswer` (`[31, 12]` -> `[31, 13]` mutual result).
+    pub fn pc_BuddyAddAnswer(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_buddy_add_answer_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let asker_idx = usize::from(req.wAskerIndex);
+        if idx >= MAX_PLAYER
+            || asker_idx >= MAX_PLAYER
+            || !self.players[idx].m_bLoad
+            || !self.players[asker_idx].m_bLoad
+            || self.players[asker_idx].m_dwAvatorSerial != req.dwAskerSerial
+        {
+            return;
+        }
+        if !req.bAccept {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot: req.wAskerIndex,
+                frame: zs_protocol::frame::RfFrame::new(31, 13, vec![1u8]),
+            });
+            return;
+        }
+        let my_serial = self.players[idx].m_dwAvatorSerial;
+        let my_name = self.players[idx].m_wszAvatorName.clone();
+        let asker_serial = self.players[asker_idx].m_dwAvatorSerial;
+        let asker_name = self.players[asker_idx].m_wszAvatorName.clone();
+        if !self.players[idx]
+            .m_Buddies
+            .iter()
+            .any(|(s, _)| *s == asker_serial)
+        {
+            self.players[idx]
+                .m_Buddies
+                .push((asker_serial, asker_name.clone()));
+        }
+        if !self.players[asker_idx]
+            .m_Buddies
+            .iter()
+            .any(|(s, _)| *s == my_serial)
+        {
+            self.players[asker_idx]
+                .m_Buddies
+                .push((my_serial, my_name.clone()));
+        }
+        for (dst, peer_serial, peer_name) in [
+            (slot, asker_serial, asker_name),
+            (req.wAskerIndex, my_serial, my_name),
+        ] {
+            let mut out = vec![0u8; 22];
+            out[0] = 0; // OK
+            out[1..5].copy_from_slice(&peer_serial.to_le_bytes());
+            let nb = peer_name.as_bytes();
+            let n = nb.len().min(16);
+            out[5..5 + n].copy_from_slice(&nb[..n]);
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot: dst,
+                frame: zs_protocol::frame::RfFrame::new(31, 13, out),
+            });
+        }
+    }
+
+    /// Native: `CNetworkEX::BuddyDelRequest` (`[31, 15]` -> `[31, 16]` result).
+    pub fn pc_BuddyDelRequest(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::social_wire::_buddy_del_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let before = self.players[idx].m_Buddies.len();
+        self.players[idx]
+            .m_Buddies
+            .retain(|(s, _)| *s != req.dwSerial);
+        let my_serial = self.players[idx].m_dwAvatorSerial;
+        for other in &mut self.players {
+            if other.m_bLoad && other.m_dwAvatorSerial == req.dwSerial {
+                other.m_Buddies.retain(|(s, _)| *s != my_serial);
+            }
+        }
+        let err = if self.players[idx].m_Buddies.len() < before {
+            0u8
+        } else {
+            1u8
+        };
+        let mut out = Vec::with_capacity(5);
+        out.push(err);
+        out.extend_from_slice(&req.dwSerial.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: zs_protocol::frame::RfFrame::new(31, 16, out),
+        });
+    }
 }
 
 #[cfg(test)]

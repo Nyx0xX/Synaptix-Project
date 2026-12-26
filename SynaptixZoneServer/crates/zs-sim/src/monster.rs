@@ -319,6 +319,13 @@ impl CMainThread {
         } else {
             mon.m_strCode = format!("mon_{rec_index}");
             mon.m_strName = format!("Monster #{rec_index}");
+            if boss_schedule_index.is_some()
+                || spawner_index
+                    .and_then(|i| self.m_Spawners.get(i))
+                    .is_some_and(|s| s.is_pit_boss)
+            {
+                mon.m_nMobGrade = 3;
+            }
             mon.m_dwMaxHP = 250;
             mon.m_dwHP = 250;
             mon.m_fAttFcStd = 35.0;
@@ -341,7 +348,9 @@ impl CMainThread {
             });
         }
 
-        if is_boss {
+        // P0-3: Only announce true scheduled Pit Boss spawns (`CBossSchedule` @ 0x14035EFB0),
+        // never static `_mon_block` map wake-ups that would spam ~23 notices on first login.
+        if is_boss && boss_schedule_index.is_some() {
             self.broadcast_pit_boss_announcement(
                 format!("[Pit Boss] {boss_name} has appeared!"),
                 gate_out,
@@ -576,12 +585,45 @@ impl CMainThread {
                 .GetLooter()
                 .unwrap_or((attacker_slot, att_serial));
 
-            // Award EXP & melee/combat PT to looter
+            // Award native scaled EXP (with party share), melee PT, and Dalant money drop
+            let mon_lv = self.monsters[m_idx].m_byLevel.max(1);
             let l_idx = usize::from(looter_slot);
             if l_idx < MAX_PLAYER && self.players[l_idx].m_bLoad {
-                self.players[l_idx].m_dExp += f64::from(exp_reward);
-                self.players[l_idx].m_StatCum[0] =
-                    self.players[l_idx].m_StatCum[0].saturating_add(1);
+                if let Some(party_id) = self.players[l_idx].m_wPartyIndex {
+                    let members: Vec<u16> = self
+                        .players
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| {
+                            p.m_bLoad
+                                && p.m_bLive
+                                && p.m_wPartyIndex == Some(party_id)
+                                && p.m_wMapIndex == map_index
+                        })
+                        .map(|(i, _)| i as u16)
+                        .collect();
+                    let share_cnt = members.len().max(1) as f64;
+                    let party_bonus = 1.0 + 0.10 * (share_cnt - 1.0).min(7.0);
+                    let per_member_exp = (f64::from(exp_reward) * party_bonus) / share_cnt;
+                    for m_slot in members {
+                        self.grant_exp_and_check_levelup(m_slot, per_member_exp, mon_lv, gate_out);
+                    }
+                } else {
+                    self.grant_exp_and_check_levelup(
+                        looter_slot,
+                        f64::from(exp_reward),
+                        mon_lv,
+                        gate_out,
+                    );
+                }
+                let money_drop = u32::from(mon_lv).saturating_mul(25);
+                self.players[l_idx].m_dwDalant =
+                    self.players[l_idx].m_dwDalant.saturating_add(money_drop);
+                let money_frame = self.players[l_idx].SendMsg_AlterMoneyInform(0);
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot: looter_slot,
+                    frame: money_frame,
+                });
             }
 
             // Dispatch ItemLooting.dat drops into M4's 5,064-slot CItemBox arena
@@ -1257,8 +1299,13 @@ mod tests {
         sim.pc_PlayAttack_Gen(0, &req, &mut out);
 
         assert_eq!(sim.active_monster_count(), 0);
-        assert!(sim.players[0].m_dExp >= 250.0);
-        assert_eq!(sim.players[0].m_StatCum[0], 1);
+        assert!(
+            sim.players[0].m_byLevel >= 2 || sim.players[0].m_dExp >= 250.0,
+            "250 EXP kill must either level up player (lv={}) or retain >=250 EXP (exp={})",
+            sim.players[0].m_byLevel,
+            sim.players[0].m_dExp
+        );
+        assert!(sim.players[0].m_StatCum[0] >= 1);
         assert!(out
             .iter()
             .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (5, 7))));
@@ -1442,5 +1489,65 @@ mod tests {
         let f_rel = zs_protocol::chat_wire::_release_target_object_request_clzo { sDum: 0 }.encode();
         sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_rel, &mut out, &mut auth_out, &mut dqs_out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn map_wakeup_mon_block_pit_boss_emits_zero_announcements() {
+        let mut sim = make_monster_world(WireMode::Vanilla415);
+        spawn_player(&mut sim, 0, 6001, [0.0, 0.0, 0.0]);
+        sim.users[0].m_bActive = true;
+
+        // 1. Static `_mon_block` Pit Boss spawner waking up on map entry must NOT emit [2, 14] spam.
+        sim.m_Spawners.push(MonsterSpawnerEntry {
+            map_index: 0,
+            monster_code: "pb_wakeup".to_string(),
+            monster_rec_index: 77,
+            spawn_pos: [25.0, 0.0, 0.0],
+            spawn_dummies: Vec::new(),
+            spawn_cursor: 0,
+            max_live: 1,
+            current_live: 0,
+            regen_ticks: 500,
+            next_respawn_tick: 0,
+            is_pit_boss: true,
+        });
+
+        let mut out = Vec::new();
+        sim.tick_spawners_and_bosses(&mut out);
+        assert_eq!(sim.active_monster_count(), 1);
+        let wakeup_slot = sim.active_monster_slots[0];
+        assert!(sim.monsters[usize::from(wakeup_slot)].is_pit_boss());
+        let wakeup_notices = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (2, 14)))
+            .count();
+        assert_eq!(
+            wakeup_notices, 0,
+            "P0-3: _mon_block Pit Boss wake-up must emit 0 [2, 14] login announcements"
+        );
+
+        // 2. True scheduled `CBossSchedule` Pit Boss spawn MUST emit exactly 1 [2, 14] announcement.
+        sim.register_boss_schedule(CBossScheduleEntry {
+            map_index: 0,
+            monster_rec_index: 88,
+            boss_name: "Rockjaw".to_string(),
+            spawn_pos: [40.0, 0.0, 0.0],
+            interval_ticks: 1000,
+            next_spawn_tick: 15,
+            max_lifetime_ticks: Some(200),
+            active_monster_slot: None,
+            despawn_at_tick: None,
+        });
+        sim.tick_count = 15;
+        out.clear();
+        sim.tick_spawners_and_bosses(&mut out);
+        let sched_notices = out
+            .iter()
+            .filter(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (2, 14)))
+            .count();
+        assert_eq!(
+            sched_notices, 1,
+            "P0-3: scheduled CBossSchedule Pit Boss spawn must emit 1 [2, 14] announcement"
+        );
     }
 }

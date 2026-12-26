@@ -939,6 +939,247 @@ impl CMainThread {
             }
         }
     }
+
+    /// Native: `CPlayer::pc_MakeItem` (`[7, 15]` -> `[7, 16]`, Milestone S3 `F-COMB`).
+    /// Validates tool + all materials BEFORE consuming a single item (anti-dupe invariant).
+    pub fn pc_MakeItem(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_make_item_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
+        };
+        if !player.m_bMapIn || !player.m_bLive || player.m_DTrade.m_bTrading || req.ipMaterials.is_empty() {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 1 }.encode(),
+            ));
+            return;
+        }
+        // Verify tool exists and is unlocked
+        let Some(tool) = player.m_dbInven.GetPtrFromSerial(req.ipMakeTool.wItemSerial) else {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 2 }.encode(),
+            ));
+            return;
+        };
+        if tool.m_bLock {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 2 }.encode(),
+            ));
+            return;
+        }
+        // Verify all materials exist, are unlocked, and have sufficient quantity
+        let mut mat_indices = Vec::with_capacity(req.ipMaterials.len());
+        for m in &req.ipMaterials {
+            let Some(inv_i) = player.m_dbInven.find_by_serial(m.wItemSerial) else {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 3 }.encode(),
+                ));
+                return;
+            };
+            let item = &player.m_dbInven.m_pStorageList[inv_i];
+            let need = u64::from(m.byNum.max(1));
+            if !item.m_bLoad || item.m_bLock || item.m_dwDur < need || mat_indices.contains(&inv_i) {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 3 }.encode(),
+                ));
+                return;
+            }
+            mat_indices.push(inv_i);
+        }
+        // Ensure bag has an empty slot for crafted output
+        let bag_cap = player.active_inven_capacity();
+        if player.m_dbInven.find_empty_slot(bag_cap).is_none() {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 4 }.encode(),
+            ));
+            return;
+        }
+        // Atomic consumption of materials + creation of crafted item
+        for (idx_pos, m) in mat_indices.iter().zip(req.ipMaterials.iter()) {
+            let need = u64::from(m.byNum.max(1));
+            let cell = &mut player.m_dbInven.m_pStorageList[*idx_pos];
+            let left = cell.m_dwDur.saturating_sub(need);
+            if left == 0 {
+                cell.clear_preserving_index();
+            } else {
+                cell.m_dwDur = left;
+            }
+        }
+        let new_serial = player.GetNewItemSerial();
+        let crafted = _STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byTableCode: 6, // Weapon/Crafted output item
+            m_wItemIndex: req.wManualIndex,
+            m_dwDur: 1,
+            m_wSerial: new_serial,
+            m_dwLv: GetBitAfterSetLimSocket(4),
+            ..Default::default()
+        };
+        let _ = player.Emb_AddInven(crafted);
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_make_item_result_zocl { byErrCode: 0 }.encode(),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_CombineItem` (`[7, 28]` -> `[7, 29]`, Milestone S3 `F-COMB`).
+    pub fn pc_CombineItem(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_combine_item_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
+        };
+        const COMBINE_DALANT_FEE: u32 = 10_000;
+        if !player.m_bMapIn
+            || !player.m_bLive
+            || player.m_DTrade.m_bTrading
+            || req.ipMaterials.is_empty()
+            || player.m_dwDalant < COMBINE_DALANT_FEE
+        {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_combine_item_result_zocl {
+                    byErrCode: 1,
+                    byDlgType: 0,
+                    dwDalant: player.m_dwDalant,
+                }
+                .encode(),
+            ));
+            return;
+        }
+        let mut mat_indices = Vec::with_capacity(req.ipMaterials.len());
+        for m in &req.ipMaterials {
+            let Some(inv_i) = player.m_dbInven.find_by_serial(m.wItemSerial) else {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_combine_item_result_zocl {
+                        byErrCode: 2,
+                        byDlgType: 0,
+                        dwDalant: player.m_dwDalant,
+                    }
+                    .encode(),
+                ));
+                return;
+            };
+            let item = &player.m_dbInven.m_pStorageList[inv_i];
+            let need = u64::from(m.byNum.max(1));
+            if !item.m_bLoad || item.m_bLock || item.m_dwDur < need || mat_indices.contains(&inv_i) {
+                out.push(Self::frame_for_slot(
+                    slot,
+                    zs_protocol::item_wire::_combine_item_result_zocl {
+                        byErrCode: 2,
+                        byDlgType: 0,
+                        dwDalant: player.m_dwDalant,
+                    }
+                    .encode(),
+                ));
+                return;
+            }
+            mat_indices.push(inv_i);
+        }
+        let bag_cap = player.active_inven_capacity();
+        if player.m_dbInven.find_empty_slot(bag_cap).is_none() {
+            out.push(Self::frame_for_slot(
+                slot,
+                zs_protocol::item_wire::_combine_item_result_zocl {
+                    byErrCode: 3,
+                    byDlgType: 0,
+                    dwDalant: player.m_dwDalant,
+                }
+                .encode(),
+            ));
+            return;
+        }
+        let primary_item = player.m_dbInven.m_pStorageList[mat_indices[0]].clone();
+        for (idx_pos, m) in mat_indices.iter().zip(req.ipMaterials.iter()) {
+            let need = u64::from(m.byNum.max(1));
+            let cell = &mut player.m_dbInven.m_pStorageList[*idx_pos];
+            let left = cell.m_dwDur.saturating_sub(need);
+            if left == 0 {
+                cell.clear_preserving_index();
+            } else {
+                cell.m_dwDur = left;
+            }
+        }
+        player.m_dwDalant = player.m_dwDalant.saturating_sub(COMBINE_DALANT_FEE);
+        let new_serial = player.GetNewItemSerial();
+        let combined = _STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byTableCode: primary_item.m_byTableCode,
+            m_wItemIndex: primary_item.m_wItemIndex,
+            m_dwDur: 1,
+            m_wSerial: new_serial,
+            m_dwLv: primary_item.m_dwLv,
+            ..Default::default()
+        };
+        let _ = player.Emb_AddInven(combined);
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_combine_item_result_zocl {
+                byErrCode: 0,
+                byDlgType: 0,
+                dwDalant: player.m_dwDalant,
+            }
+            .encode(),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_CombineItemEx` (`[7, 32]` -> `[7, 33]`, Hero NPC combination).
+    pub fn pc_CombineItemEx(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_combine_ex_item_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mut inner = Vec::new();
+        self.pc_CombineItem(
+            slot,
+            &zs_protocol::item_wire::_combine_item_request_clzo {
+                byMaterialNum: req.byMaterialNum,
+                ipMaterials: req.ipMaterials.clone(),
+            },
+            &mut inner,
+        );
+        let err = inner
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 7 && frame.type1 == 29 => {
+                    frame.payload.first().copied()
+                }
+                _ => None,
+            })
+            .unwrap_or(1);
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_combine_ex_item_result_zocl { byErrCode: err }.encode(),
+        ));
+    }
+
+    /// Native: `CPlayer::pc_CombineItemExAccept` (`[7, 35]` -> `[7, 36]`).
+    pub fn pc_CombineItemExAccept(
+        &mut self,
+        slot: u16,
+        req: &zs_protocol::item_wire::_combine_ex_item_accept_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let err = if req.byAccept == 1 { 0 } else { 1 };
+        out.push(Self::frame_for_slot(
+            slot,
+            zs_protocol::item_wire::_combine_ex_item_accept_result_zocl { byErrCode: err }.encode(),
+        ));
+    }
 }
 
 #[cfg(test)]

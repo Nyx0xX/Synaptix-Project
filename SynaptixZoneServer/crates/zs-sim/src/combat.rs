@@ -28,14 +28,42 @@ use zs_protocol::combat_wire::{
     _effect_remove_inform_zocl, _effect_start_inform_zocl, _force_request_clzo, _player_die_zocl,
     _player_revival_zocl, _stun_inform_zocl,
 };
+use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::float_to_short3;
+use zs_protocol::move_wire::_level_up_zocl;
 use zs_protocol::stat_uncap::{
-    _attack_dam_list_t_32, _effect_cancel_request_zocl, _recover_zocl_32,
+    _attack_dam_list_t_32, _effect_cancel_request_zocl, _max_hfsp_zocl_32, _recover_zocl_32,
 };
 use zs_protocol::MAX_PLAYER;
 use zs_world::CMapOperation;
 
 use crate::{CMainThread, CPlayer, ClientGateCommand};
+
+/// Native AoP 4.15 max character level cap.
+pub const MAX_PLAYER_LEVEL: u8 = 66;
+
+/// Native AoP 4.15 EXP required to advance from `level` to `level + 1` (`Exp.dat` curve).
+pub fn exp_required_for_level(level: u8) -> f64 {
+    let lv = f64::from(level.clamp(1, MAX_PLAYER_LEVEL));
+    100.0 * lv * lv * (1.0 + 0.12 * (lv - 1.0))
+}
+
+/// Native mob level-difference EXP multiplier (`CPlayer::AlterExp` / `CMonster::Exp` curve).
+/// Gray mobs (`diff <= -8`) yield reduced EXP (`0.25x`); higher-level mobs grant up to `1.30x`.
+pub fn mob_level_diff_exp_multiplier(player_lv: u8, mon_lv: u8) -> f64 {
+    let diff = i32::from(mon_lv) - i32::from(player_lv);
+    if diff <= -8 {
+        0.25
+    } else if diff < -3 {
+        0.65
+    } else if diff <= 2 {
+        1.0
+    } else if diff <= 6 {
+        1.15
+    } else {
+        1.30
+    }
+}
 
 /// Native `m_SFCont[2][8]` slot count per category (`.h:17885`, `UpdateSFCont` @ `0x14011B800`).
 pub const MAX_SF_CONT_SLOTS: usize = 8;
@@ -510,6 +538,9 @@ impl CMainThread {
             self.apply_mau_damage(dst_slot, damage, gate_out);
             return false;
         }
+        // Natural Defense PT gain on taking damage (stat_cum[5] = Defense)
+        self.award_combat_pt(dst_slot, 5, 2);
+
         let new_hp = self.players[dst_idx].m_dwHP.saturating_sub(damage);
         self.players[dst_idx].m_dwHP = new_hp;
 
@@ -522,6 +553,13 @@ impl CMainThread {
             self.players[dst_idx].m_bLive = false;
             self.players[dst_idx].m_bMove = false;
             self.players[dst_idx].clear_all_sfcont();
+            // Native 1% EXP death penalty tracked in m_dLossExp for recovery capsules
+            if self.players[dst_idx].m_byLevel > 1 {
+                let req_exp = exp_required_for_level(self.players[dst_idx].m_byLevel);
+                let loss = (req_exp * 0.01).min(self.players[dst_idx].m_dExp);
+                self.players[dst_idx].m_dExp = (self.players[dst_idx].m_dExp - loss).max(0.0);
+                self.players[dst_idx].m_dLossExp += loss;
+            }
             let serial = self.players[dst_idx].m_dwAvatorSerial;
             let aoi = self.gather_combat_aoi(dst_slot);
             gate_out.push(ClientGateCommand::CircleReport {
@@ -673,6 +711,11 @@ impl CMainThread {
             &mut self.m_CombatRng,
         );
 
+        // Natural Melee (0) or Range (1) PT gain on hit
+        if !roll.missed {
+            let pt_idx = if req.wBulletSerial != 0xFFFF { 1 } else { 0 };
+            self.award_combat_pt(slot, pt_idx, 3);
+        }
         if roll.damage > 0 {
             if is_monster {
                 self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
@@ -798,6 +841,9 @@ impl CMainThread {
             &mut self.m_CombatRng,
         );
 
+        if !roll.missed {
+            self.award_combat_pt(slot, 8 + usize::from(req.wSkillIndex % 16), 4);
+        }
         if roll.damage > 0 {
             if is_monster {
                 self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
@@ -919,6 +965,10 @@ impl CMainThread {
             &mut self.m_CombatRng,
         );
 
+        if !roll.missed {
+            self.award_combat_pt(slot, 3, 4);
+            self.award_combat_pt(slot, 24 + usize::from(req.wForceSerial % 24), 4);
+        }
         if roll.damage > 0 {
             if is_monster {
                 self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
@@ -1235,6 +1285,7 @@ impl CMainThread {
             return;
         }
         self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
+        self.award_combat_pt(slot, 3, 2);
 
         self.InsertSFContEffect(
             slot,
@@ -1295,6 +1346,7 @@ impl CMainThread {
         }
         self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
         self.players[caster_idx].m_dwSP = self.players[caster_idx].m_dwSP.saturating_sub(need_sp);
+        self.award_combat_pt(slot, 8 + usize::from(req.wSkillIndex % 16), 2);
         let delta = if same_race { 0.20 } else { -0.15 };
 
         self.InsertSFContEffect(
@@ -1384,6 +1436,231 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: rec.encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Awards natural combat PT (`CPlayer::Emb_AlterStat`), clamped by per-level PT cap,
+    /// and recalculates `L2` weighted max vitals when a mastery tier increases.
+    pub fn award_combat_pt(&mut self, slot: u16, stat_idx: usize, delta: u32) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || stat_idx >= 80 || !self.players[idx].m_bLoad || delta == 0 {
+            return;
+        }
+        let lv = self.players[idx].m_byLevel.max(1);
+        let cap = u32::from(lv.saturating_add(3).clamp(1, 99));
+        let max_cum = cap.saturating_mul(cap).saturating_mul(25);
+        let prev_m = CPlayer::stat_cum_to_mastery(self.players[idx].m_StatCum[stat_idx], lv);
+        self.players[idx].m_StatCum[stat_idx] = self.players[idx].m_StatCum[stat_idx]
+            .saturating_add(delta)
+            .min(max_cum);
+        let next_m = CPlayer::stat_cum_to_mastery(self.players[idx].m_StatCum[stat_idx], lv);
+        if next_m > prev_m {
+            self.players[idx].recalc_max_vitals(self.data_tables.as_deref());
+        }
+    }
+
+    /// Grants scaled EXP from a kill, emits `[11, 13]` (`_alter_exp_inform_zocl`), and processes
+    /// native level-ups (`[11, 1]` + `L2` `[11, 3]` + full vital restore `[11, 2]`).
+    pub fn grant_exp_and_check_levelup(
+        &mut self,
+        slot: u16,
+        raw_exp: f64,
+        mon_lv: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || raw_exp <= 0.0 {
+            return;
+        }
+        let mult = mob_level_diff_exp_multiplier(self.players[idx].m_byLevel, mon_lv);
+        self.players[idx].m_dExp += raw_exp * mult;
+
+        let mut leveled = false;
+        while self.players[idx].m_byLevel < MAX_PLAYER_LEVEL {
+            let req = exp_required_for_level(self.players[idx].m_byLevel);
+            if self.players[idx].m_dExp < req {
+                break;
+            }
+            self.players[idx].m_dExp -= req;
+            self.players[idx].m_byLevel += 1;
+            self.players[idx].recalc_max_vitals(self.data_tables.as_deref());
+            self.players[idx].m_dwHP = self.players[idx].m_dwMaxHP;
+            self.players[idx].m_dwFP = self.players[idx].m_dwMaxFP;
+            self.players[idx].m_dwSP = self.players[idx].m_dwMaxSP;
+            leveled = true;
+        }
+
+        let req_now = exp_required_for_level(self.players[idx].m_byLevel).max(1.0);
+        let exp_rate = ((self.players[idx].m_dExp / req_now) * 10_000.0).clamp(0.0, 10_000.0) as u16;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(11, 13, exp_rate.to_le_bytes().to_vec()),
+        });
+
+        if leveled {
+            let serial = self.players[idx].m_dwAvatorSerial;
+            let new_lv = self.players[idx].m_byLevel;
+            let max_hp = self.players[idx].m_dwMaxHP;
+            let max_fp = self.players[idx].m_dwMaxFP;
+            let max_sp = self.players[idx].m_dwMaxSP;
+            let hp = self.players[idx].m_dwHP;
+            let fp = self.players[idx].m_dwFP;
+            let sp = self.players[idx].m_dwSP;
+            let dp = self.players[idx].m_dwDP;
+            let aoi = self.gather_combat_aoi(slot);
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: aoi,
+                except_slot: None,
+                frame: _level_up_zocl {
+                    dwSerial: serial,
+                    byLevel: new_lv,
+                }
+                .encode(),
+            });
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _max_hfsp_zocl_32 {
+                    dwMaxHP: max_hp,
+                    dwMaxFP: max_fp,
+                    dwMaxST: max_sp,
+                }
+                .encode_for_mode(self.cfg.wire_mode),
+            });
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _recover_zocl_32 {
+                    dwHP: hp,
+                    dwFP: fp,
+                    dwST: sp,
+                    dwDP: dp,
+                }
+                .encode_for_mode(self.cfg.wire_mode),
+            });
+        }
+    }
+
+    /// Native: `CNetworkEX::SelectClassRequest` (`[11, 6]` -> `[11, 7]`, level 30/40+ promotion).
+    pub fn pc_SelectClassRequest(
+        &mut self,
+        slot: u16,
+        payload: &[u8],
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || payload.len() < 2 {
+            return;
+        }
+        let target_class_idx = u16::from_le_bytes([payload[0], payload[1]]);
+        let (ret_code, _) = self.players[idx].pc_CanSelectClassRequest();
+        if ret_code != 0 {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: RfFrame::new(11, 7, vec![ret_code, payload[0], payload[1]]),
+            });
+            return;
+        }
+        self.players[idx].m_wClassRecordIndex = target_class_idx;
+        if let Some(cls) = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.m_tblClass.GetRecord(usize::from(target_class_idx)))
+            .and_then(zs_data::_base_fld::from_row_prefix)
+        {
+            self.players[idx].m_szClassCode = cls.m_strCode;
+        }
+        self.players[idx].recalc_max_vitals(self.data_tables.as_deref());
+        let max_hp = self.players[idx].m_dwMaxHP;
+        let max_fp = self.players[idx].m_dwMaxFP;
+        let max_sp = self.players[idx].m_dwMaxSP;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(11, 7, vec![0, payload[0], payload[1]]),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _max_hfsp_zocl_32 {
+                dwMaxHP: max_hp,
+                dwMaxFP: max_fp,
+                dwMaxST: max_sp,
+            }
+            .encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CNetworkEX::InitClassCostRequest` (`[11, 26]` -> `[11, 27]`, `5B`: `u8 ret`, `u32 cost`).
+    pub fn pc_InitClassCostRequest(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let cost = u32::from(self.players[idx].m_byLevel.max(1)).saturating_mul(10_000);
+        let mut out = Vec::with_capacity(5);
+        out.push(0u8);
+        out.extend_from_slice(&cost.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(11, 27, out),
+        });
+    }
+
+    /// Native: `CNetworkEX::InitClassRequest` (`[11, 24]` -> `[11, 25]`, `1B` `ret_code`).
+    pub fn pc_InitClassRequest(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        let cost = u32::from(self.players[idx].m_byLevel.max(1)).saturating_mul(10_000);
+        if self.players[idx].m_dwDalant < cost {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: RfFrame::new(11, 25, vec![1u8]),
+            });
+            return;
+        }
+        self.players[idx].m_dwDalant -= cost;
+        let base_code = match self.players[idx].race_index() {
+            0 => "BWB0",
+            1 => "CWB0",
+            _ => "AWB0",
+        };
+        self.players[idx].m_szClassCode = base_code.to_string();
+        self.players[idx].m_wClassRecordIndex = 0;
+        self.players[idx].recalc_max_vitals(self.data_tables.as_deref());
+        let money_frame = self.players[idx].SendMsg_AlterMoneyInform(0);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: money_frame,
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(11, 25, vec![0u8]),
+        });
+    }
+
+    /// Native: `CNetworkEX::UseRecoverLossExpItemRequest` (`[7, 26]` -> `[7, 27]`, `1B` `ret_code`).
+    pub fn pc_UseRecoverLossExpItemRequest(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
+            return;
+        }
+        if self.players[idx].m_dLossExp <= 0.0 {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: RfFrame::new(7, 27, vec![1u8]),
+            });
+            return;
+        }
+        let recovered = self.players[idx].m_dLossExp;
+        self.players[idx].m_dLossExp = 0.0;
+        let lv = self.players[idx].m_byLevel;
+        self.grant_exp_and_check_levelup(slot, recovered, lv, gate_out);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(7, 27, vec![0u8]),
         });
     }
 }
@@ -1705,5 +1982,67 @@ mod tests {
             .iter()
             .filter_map(|c| c.frame_for_slot(0))
             .any(|f| (f.type0, f.type1) == (11, 2)));
+    }
+
+    #[test]
+    fn s2_l2_mastery_vitals_exp_levelup_class_change_and_death_exp_recovery() {
+        let mut sim = make_combat_world(WireMode::Vanilla415);
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0, 0.0, 0.0]);
+        sim.players[0].m_byLevel = 1;
+        sim.players[0].m_dExp = 0.0;
+        sim.players[0].m_StatCum = [0; 80];
+        sim.players[0].recalc_max_vitals(None);
+        let base_hp = sim.players[0].m_dwMaxHP;
+        let base_fp = sim.players[0].m_dwMaxFP;
+        let base_sp = sim.players[0].m_dwMaxSP;
+
+        // L2: raising mastery PT must increase weighted max HP/FP/SP
+        sim.players[0].m_byLevel = 30;
+        sim.players[0].m_StatCum[0] = 20_000;
+        sim.players[0].m_StatCum[3] = 20_000;
+        sim.players[0].m_StatCum[5] = 20_000;
+        sim.players[0].recalc_max_vitals(None);
+        assert!(sim.players[0].m_dwMaxHP > base_hp);
+        assert!(sim.players[0].m_dwMaxFP > base_fp);
+        assert!(sim.players[0].m_dwMaxSP > base_sp);
+        assert!(sim.players[0].m_dwMaxHP > CPlayer::_CalcMaxHP(30, 1));
+
+        // EXP + level-up + mob level-diff multiplier
+        let mut gate_out = Vec::new();
+        assert!(mob_level_diff_exp_multiplier(30, 10) < 0.5);
+        assert!(mob_level_diff_exp_multiplier(30, 40) > 1.1);
+        let req = exp_required_for_level(30);
+        sim.grant_exp_and_check_levelup(0, req + 50.0, 30, &mut gate_out);
+        assert_eq!(sim.players[0].m_byLevel, 31);
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 1)));
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 3)));
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 13)));
+
+        // Class select (lv >= 30), init class cost, init class reset
+        gate_out.clear();
+        sim.pc_SelectClassRequest(0, &4u16.to_le_bytes(), &mut gate_out);
+        assert_eq!(sim.players[0].m_wClassRecordIndex, 4);
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 7) && f.payload[0] == 0));
+
+        gate_out.clear();
+        sim.pc_InitClassCostRequest(0, &mut gate_out);
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 27)));
+        sim.players[0].m_dwDalant = 500_000;
+        gate_out.clear();
+        sim.pc_InitClassRequest(0, &mut gate_out);
+        assert_eq!(sim.players[0].m_szClassCode, "BWB0");
+        assert!(gate_out.iter().filter_map(|c| c.frame_for_slot(0)).any(|f| (f.type0, f.type1) == (11, 25) && f.payload[0] == 0));
+
+        // Death EXP loss & recovery capsule ([7, 26] -> [7, 27])
+        sim.players[0].m_dExp = 5_000.0;
+        gate_out.clear();
+        assert!(sim.apply_player_damage(0, sim.players[0].m_dwHP + 100, &mut gate_out));
+        assert!(sim.players[0].m_dLossExp > 0.0);
+        assert!(sim.players[0].m_dExp < 5_000.0);
+        sim.pc_Revival(0, &mut gate_out);
+        gate_out.clear();
+        sim.pc_UseRecoverLossExpItemRequest(0, &mut gate_out);
+        assert_eq!(sim.players[0].m_dLossExp, 0.0);
+        assert!((sim.players[0].m_dExp - 5_000.0).abs() < 1e-3);
     }
 }

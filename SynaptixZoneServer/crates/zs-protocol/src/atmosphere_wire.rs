@@ -25,6 +25,12 @@ pub const SUB_WEATHER_STATE_SYNC: u8 = 2;
 pub const SUB_CHIP_WAR_PHASE_SYNC: u8 = 3;
 pub const SUB_ATMOSPHERE_SNAPSHOT: u8 = 4;
 pub const SUB_ATMOSPHERE_SYNC_REQUEST: u8 = 10;
+pub const SUB_SERVER_CAPABILITIES: u8 = 11;
+
+/// `ServerCapabilities::flags` bitmask (`[251, 11]`).
+pub const CAP_FLAG_STAT_UNCAP32: u16 = 0x0001;
+pub const CAP_FLAG_RELIC_COLLECTION: u16 = 0x0002;
+pub const CAP_FLAG_ATMOSPHERE_SYNC: u16 = 0x0004;
 
 /// `WorldTimeSync::flags` bit 0: smooth ~3s glide.
 pub const WORLD_TIME_FLAG_SLEW: u8 = 0x01;
@@ -536,6 +542,58 @@ impl AtmosphereSyncRequest {
     }
 }
 
+/// `[251, 11]` `ServerCapabilities` (S→C, fixed `9B`, OQ-04 modern-client handshake).
+/// Emitted strictly to modern clients alongside `[251, 10]` opt-in; NEVER sent to stock `RF_Online_415.bin`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerCapabilities {
+    pub contract_version: u8,
+    pub wire_mode: u8,
+    pub max_party_size: u8,
+    pub flags: u16,
+    pub protocol_version: u32,
+}
+
+impl ServerCapabilities {
+    pub const SIZE: usize = 9;
+
+    #[inline]
+    pub fn stat_uncap32(&self) -> bool {
+        (self.flags & CAP_FLAG_STAT_UNCAP32) != 0
+    }
+
+    #[inline]
+    pub fn relic_collection(&self) -> bool {
+        (self.flags & CAP_FLAG_RELIC_COLLECTION) != 0
+    }
+
+    pub fn encode(&self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::SIZE);
+        buf.put_u8(self.contract_version);
+        buf.put_u8(self.wire_mode);
+        buf.put_u8(self.max_party_size);
+        buf.put_u16_le(self.flags);
+        buf.put_u32_le(self.protocol_version);
+        RfFrame::new(MSG_TYPE_ATMOSPHERE, SUB_SERVER_CAPABILITIES, buf.freeze())
+    }
+
+    pub fn decode(b: &[u8]) -> Result<Self> {
+        if b.len() < Self::SIZE {
+            return Err(ProtocolError::TruncatedFrame {
+                expected: Self::SIZE,
+                actual: b.len(),
+            });
+        }
+        let mut off = 0;
+        Ok(Self {
+            contract_version: read_u8(b, &mut off)?,
+            wire_mode: read_u8(b, &mut off)?,
+            max_party_size: read_u8(b, &mut off)?,
+            flags: read_u16(b, &mut off)?,
+            protocol_version: read_u32(b, &mut off)?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,5 +676,28 @@ mod tests {
             AtmosphereSyncRequest::decode(&f_req.payload).unwrap(),
             req
         );
+    }
+
+    #[test]
+    fn server_capabilities_golden_hex_fixture_matches_contract() {
+        let caps = ServerCapabilities {
+            contract_version: 1,
+            wire_mode: 0,
+            max_party_size: 8,
+            flags: CAP_FLAG_ATMOSPHERE_SYNC,
+            protocol_version: crate::PROTOCOL_VER_NATIVE_CLIENT_415,
+        };
+        let frame = caps.encode();
+        assert_eq!((frame.type0, frame.type1), (251, 11));
+        // Golden hex fixture shared verbatim with docs/contract/protocol.json and gdext:
+        // 01 00 08 04 00 24 89 01 00
+        assert_eq!(
+            frame.payload.as_ref(),
+            &[0x01, 0x00, 0x08, 0x04, 0x00, 0x24, 0x89, 0x01, 0x00]
+        );
+        let decoded = ServerCapabilities::decode(&frame.payload).unwrap();
+        assert_eq!(decoded, caps);
+        assert!(!decoded.stat_uncap32());
+        assert!(!decoded.relic_collection());
     }
 }

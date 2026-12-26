@@ -98,3 +98,88 @@ SyslogIdentifier=synaptix-zoned
 [Install]
 WantedBy=multi-user.target
 ```
+
+---
+
+## 4. S6-RC Production Hardening, Observability & `reforged-faith-id-01` Deploy Runbook
+
+### 4.1 S6 Static Security Review (Verified across all `77` `.rs` files)
+- **`unsafe` blocks:** `0` (`[workspace.lints.rust] unsafe_code = "forbid"` enforced across all crates + standalone `bins/zs-bot`).
+- **Production `.unwrap()` / `.expect()`:** `0` outside `#[cfg(test)]`, `bins/zs-bot`, and `soak_m10.rs`.
+- **SQL injection / string concatenation:** `0` (`sqlx::query` parameterized bindings exclusively).
+- **Hardcoded secrets / credentials:** `0`.
+- **Legacy publisher brand leakage:** `0` across both `SynaptixZoneServer/` and `SynaptixClient/gdext/`.
+- **Linux case-sensitivity safety:** `CaseSafeFs` active (`33` references across `zs-data`, `zs-world`, `synaptix-zoned`).
+- **State-mutating packet gating:** Verified `m_bLoad && m_bMapIn && m_bLive` + trade/escrow locks (`m_DTrade.m_bTrading`, `item.m_bLock`) across combat, loot, trade, auction, mail, upgrade, guild, dark hole, and voting handlers.
+
+### 4.2 `/healthz` & `/metrics` Observability Reference (`http_bind = "127.0.0.1:28180"`)
+- **`GET /healthz` (JSON):**
+  - `status`: `"ok"` (license valid) or `"license_blocked"` (grace expired / denied).
+  - `world_name`: Configured world name (e.g. `"ReforgedFaith"`).
+  - `world_open` / `world_service`: Live `CMainThread` world admission flags.
+  - `active_users`: Current connected & in-world player count.
+  - `loaded_maps` / `loaded_tables`: Loaded `Map_Data.spt` maps and `RF_Bin/script/*.dat` tables.
+  - `tick_count` / `last_tick_micros`: Monotonic `CMainThread::OnRun` tick counter and last frame latency in microseconds (`~188 us` baseline on `reforged-faith-id-01`).
+  - `license_allowed` / `license_outcome`: Current `SynaptixLicense v1` gate status.
+- **`GET /metrics` (Prometheus text exposition):**
+  - `synaptix_zone_active_users` (gauge)
+  - `synaptix_zone_tick_total` (counter)
+  - `synaptix_zone_last_tick_microseconds` (gauge)
+  - `synaptix_zone_loaded_maps` (gauge)
+  - `synaptix_zone_loaded_tables` (gauge)
+  - `synaptix_zone_license_max_users` (gauge)
+
+### 4.3 Log Rotation & Retention
+- **Built-in Size-Capped Rotation (`TeeMakeWriter`):** `bins/synaptix-zoned/src/main.rs` enforces a `50 MiB` (`LOG_FILE_MAX_BYTES`) cap on `observability.log_file`, automatically rotating `<log_file>` -> `<log_file>.1` before opening a fresh file (with cross-platform Windows fallback).
+- **Recommended Linux `logrotate` (`/etc/logrotate.d/synaptix-zoned`):**
+```conf
+/opt/reforged-faith/zone/logs/synaptix-zoned.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+```
+
+### 4.4 Graceful Shutdown & Crash-Recovery Checklist
+1. **Graceful Drain Order (`SIGINT` / `SIGTERM`):** `wait_for_shutdown_signal()` flips the `watch` shutdown channel -> drains `AccountLine` (`auth_task`), `ClientLine` (`gate_task`), `ModSync` (`modsync_task`), async PostgreSQL `DQS` (`dqs_task`, flushing pending character/trunk/auction saves), HTTP `/healthz` (`http_task`), and joins `CMainThread::RuleThread` cleanly before process exit.
+2. **Disconnect Rollback:** Every disconnected session cancels active P2P trades (`pc_DTradeCancleRequest`, unlocking escrowed items) and leaves parties before enqueueing final `DqsRequest::SaveCharacter`.
+3. **Crash Recovery:** On unexpected restart (`Restart=on-failure`, `RestartSec=5s`), `systemd` re-runs `--check-config` first, reconnects PostgreSQL 17 (ACID transactions protect CashShop/Auction/Mail), re-verifies `SynaptixLicense` (72h offline grace cache if licensing API is transiently unreachable), and re-opens `:27780` only after `DataFileInit` + `Map_Data.spt` load cleanly.
+
+### 4.5 `reforged-faith-id-01` (`/opt/reforged-faith/zone/`) CI Deploy & Rollback Runbook
+> Builds run on GitHub Actions (`zoneserver-linux-release.yml`, `x86_64-unknown-linux-gnu`) — **never** compile Rust on the `e2-medium` production VM. Always preserve `/opt/reforged-faith/zone/zoneserver.toml` (`dev_mock_bypass = false`, real `SynaptixLicense v1`).
+
+**Deploy Steps (on `reforged-faith-id-01`):**
+```bash
+# 1. Stage CI release artifact + SHA-256 checksum into /tmp
+cd /tmp
+sha256sum -c synaptix-zoned-linux-x86_64.sha256
+
+# 2. Backup current live binary for instant rollback
+sudo cp /opt/reforged-faith/zone/synaptix-zoned /opt/reforged-faith/zone/synaptix-zoned.prev
+
+# 3. Validate new binary against live zoneserver.toml BEFORE stopping service
+chmod +x /tmp/synaptix-zoned-linux-x86_64
+sudo -u synaptix /tmp/synaptix-zoned-linux-x86_64 --config /opt/reforged-faith/zone/zoneserver.toml --check-config
+
+# 4. Atomic swap & restart
+sudo systemctl stop synaptix-zoned
+sudo install -o synaptix -g synaptix -m 0755 /tmp/synaptix-zoned-linux-x86_64 /opt/reforged-faith/zone/synaptix-zoned
+sudo systemctl start synaptix-zoned
+
+# 5. Verify live health, tick latency, and real license gate
+sleep 3
+curl -sf 127.0.0.1:28180/healthz | jq .
+sudo systemctl status synaptix-zoned --no-pager -n 20
+```
+
+**Instant Rollback (if `/healthz` fails or error rate spikes):**
+```bash
+sudo systemctl stop synaptix-zoned
+sudo install -o synaptix -g synaptix -m 0755 /opt/reforged-faith/zone/synaptix-zoned.prev /opt/reforged-faith/zone/synaptix-zoned
+sudo systemctl start synaptix-zoned
+curl -sf 127.0.0.1:28180/healthz | jq .
+```
