@@ -365,10 +365,10 @@ impl CPlayer {
                 if !proto.code.is_empty() {
                     equipped_codes.push(proto.code.to_ascii_lowercase());
                 }
-                if proto.equip_speed.is_finite() {
-                    self.m_fEquipSpeedBonus += proto.equip_speed;
-                }
-                if proto.booster_speed.is_finite() {
+                // Note: `proto.equip_speed` (`@348` armor/shield, `@620` weapon) is native `CPlayer::m_fEquipSpeed`
+                // (SP drain multiplier while running, `.exe.c:96187, 106334`), NOT movement speed!
+                // Only `m_nEffCode == 12` (`EFF_PLUS(0x14)`) and `SFCont` affect ground move speed.
+                if proto.booster_speed.is_finite() && proto.booster_speed > 0.0 {
                     self.m_fBoosterSpeedBonus = self.m_fBoosterSpeedBonus.max(proto.booster_speed);
                 }
                 if proto.def_fc.is_finite() && proto.def_fc > 0.0 {
@@ -391,14 +391,7 @@ impl CPlayer {
             let Some(set_def) = tables.decode_set_item_eff(i) else {
                 continue;
             };
-            let matched_pieces = set_def
-                .slot_codes
-                .iter()
-                .filter(|c| {
-                    let lc = c.trim().to_ascii_lowercase();
-                    !lc.is_empty() && lc != "0" && equipped_codes.iter().any(|eq| eq == &lc)
-                })
-                .count();
+            let matched_pieces = count_matched_set_pieces(&set_def.slot_codes, &equipped_codes);
             if matched_pieces == 0 {
                 continue;
             }
@@ -409,45 +402,55 @@ impl CPlayer {
         }
     }
 
-    /// Maps native RF AoP 4.15 item/set `m_nEffCode` / `m_fEffUnit` bonuses into cached player fields.
+    /// Maps native RF AoP 4.15 `CPlayer::apply_normal_item_std_effect` (`.exe.c:59742`)
+    /// `m_nEffCode` / `m_fEffUnit` bonuses into cached player fields.
     fn apply_item_eff_code(&mut self, eff_code: i32, eff_unit: f32) {
         if eff_code <= 0 || !eff_unit.is_finite() || eff_unit == 0.0 {
             return;
         }
         match eff_code {
-            1 => self.m_fEquipHpMulDelta += eff_unit,       // MAX_HP rate
-            2 => self.m_fEquipFpMulDelta += eff_unit,       // MAX_FP rate
-            3 => self.m_fEquipSpMulDelta += eff_unit,       // MAX_SP rate
-            4 => self.m_fEquipHpFlatBonus += eff_unit,      // MAX_HP flat
-            5 => self.m_fEquipFpFlatBonus += eff_unit,      // MAX_FP flat
-            6 => self.m_fEquipSpFlatBonus += eff_unit,      // MAX_SP flat
-            7 => self.m_fEquipAttMulDelta += eff_unit,      // Attack rate %
-            8 => self.m_fEquipDefMulDelta += eff_unit,      // Defense rate %
-            9 | 10 => self.m_fEquipDefFlat += eff_unit,     // Flat defense
-            11..=14 => self.m_fEquipAttMulDelta += eff_unit,// Weapon/Force/Launcher atk rate
-            15 | 16 => self.m_fEquipCritBonus += eff_unit,  // Critical bonus
-            17 | 18 => self.m_fEquipDodgeBonus += eff_unit, // Dodge bonus
-            19 | 20 => self.m_fEquipRangeBonus += eff_unit, // Range bonus
-            21 | 22 => self.m_fEquipDelayBonus += eff_unit, // Attack delay bonus
-            23 => self.m_fEquipTolBonus[0] += eff_unit,     // Fire resist
-            24 => self.m_fEquipTolBonus[1] += eff_unit,     // Aqua resist
-            25 => self.m_fEquipTolBonus[2] += eff_unit,     // Terra resist
-            26 => self.m_fEquipTolBonus[3] += eff_unit,     // Wind resist
-            27 => self.m_fEquipSpeedBonus += eff_unit,      // Move speed (e.g. cloak/ring)
-            28..=31 => self.m_fEquipSpeedBonus += eff_unit * 0.01,
+            1 => self.m_fEquipFpMulDelta += eff_unit,       // EFF_RATE(0x0B)
+            2 => self.m_fEquipDefMulDelta += eff_unit,      // EFF_RATE(0x07)
+            5 => {
+                // EFF_RATE(0x09, 0x0A) — Max HP & FP rate
+                self.m_fEquipHpMulDelta += eff_unit;
+                self.m_fEquipFpMulDelta += eff_unit;
+            }
+            6 => self.m_fEquipAttMulDelta += eff_unit,      // EFF_RATE(0..=4, 0x1D) — All Attack rate %
+            7 | 21 => self.m_fEquipDefMulDelta += eff_unit, // EFF_RATE(0x06) — Defense rate %
+            8 => self.m_fEquipCritBonus += eff_unit,        // EFF_PLUS(0x13) — Critical
+            12 => self.m_fEquipSpeedBonus += eff_unit,      // EFF_PLUS(0x14) — Move Speed
+            15 => self.m_fEquipAttMulDelta += eff_unit,     // EFF_RATE(0x04) — Force/Launcher Attack rate %
+            16 => self.m_fEquipHpMulDelta += eff_unit,      // EFF_RATE(0x0A) — Max HP rate %
+            17 => self.m_fEquipFpMulDelta += eff_unit,      // EFF_RATE(0x0C) — Max FP rate %
+            18 => self.m_fEquipSpMulDelta += eff_unit,      // EFF_RATE(0x0D) — Max SP rate %
+            19 => self.m_fEquipDodgeBonus += eff_unit * 0.01, // EFF_PLUS(0x0E) — Dodge
+            20 => self.m_fEquipRangeBonus += eff_unit,      // EFF_PLUS(4..=7, 0x24) — Attack Range
+            23 => self.m_fEquipDodgeBonus += eff_unit,      // EFF_RATE(0x0E) — Dodge rate
+            25 | 35 => self.m_fEquipDelayBonus += eff_unit, // EFF_PLUS(0x0B / 0x0D) — Attack Delay
+            29 => {
+                // EFF_PLUS(0x0F..=0x12) — All 4 elemental resists (Fire, Aqua, Terra, Wind)
+                for tol in &mut self.m_fEquipTolBonus {
+                    *tol += eff_unit;
+                }
+            }
+            30 => self.m_fEquipHpMulDelta += eff_unit,      // EFF_RATE(0x09) — Max HP/FP rate %
+            34 => self.m_fEquipCritBonus += eff_unit * 0.01,// EFF_PLUS(0x0C) — Crit / Accuracy
             _ => {}
         }
     }
 
-    /// Native: `CPlayer::GetAddSpeed` @ `0x14003D810` (`.exe.c:60756`).
-    /// Encodes active `SFCont` + equipment + set-item move speed bonus (plus `booster_speed` while
-    /// flying `m_byMoveType == 2`) in fixed-point `0.01` units (`bonus * 100.0`).
+    /// Native: `CPlayer::GetAddSpeed` @ `0x14003D7D0` (`.exe.c:60742`).
+    /// Encodes `EFF_PLUS(0x14)` (active `SFCont` + item/set `m_nEffCode == 12`) in fixed-point
+    /// `0.01` units (`bonus * 100.0`). When flying (`m_byMoveType == 2`) with a booster cloak
+    /// equipped, native returns `booster_speed * 100.0` directly.
     #[inline]
     pub fn calc_add_speed(&self) -> i16 {
-        let mut bonus = self.calc_sfcont_modifiers().move_speed_bonus;
-        if self.m_byMoveType == 2 {
-            bonus += self.m_fBoosterSpeedBonus;
-        }
+        let bonus = if self.m_byMoveType == 2 && self.m_fBoosterSpeedBonus > 0.0 {
+            self.m_fBoosterSpeedBonus
+        } else {
+            self.calc_sfcont_modifiers().move_speed_bonus
+        };
         (bonus * 100.0)
             .round()
             .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
@@ -495,6 +498,25 @@ impl CPlayer {
         let base = 15.0 + level * 3.0 + armor_pieces * 12.0 + self.m_fEquipDefFlat;
         (base * (1.0 + self.m_fEquipDefMulDelta).clamp(0.1, 5.0)).max(0.0)
     }
+}
+
+/// Counts how many `SetItemEff.dat` slot codes are satisfied by `equipped_codes`, consuming each
+/// equipped item at most once so duplicate ring/amulet slots (e.g. `ring1 = ring2 = "iibda01"`)
+/// require two equipped copies to count as two pieces.
+pub fn count_matched_set_pieces(slot_codes: &[String; 12], equipped_codes: &[String]) -> usize {
+    let mut pool: Vec<&str> = equipped_codes.iter().map(|s| s.as_str()).collect();
+    let mut matched = 0usize;
+    for slot_code in slot_codes {
+        let lc = slot_code.trim().to_ascii_lowercase();
+        if lc.is_empty() || lc == "0" || lc == "-1" {
+            continue;
+        }
+        if let Some(pos) = pool.iter().position(|&eq| eq == lc.as_str()) {
+            pool.swap_remove(pos);
+            matched += 1;
+        }
+    }
+    matched
 }
 
 /// Parses native `_SetItemEff_fld::m_strEffrule` (pairs of 2-digit `(pieces, eff_count)` like `"0301050306040708"`).
@@ -1977,14 +1999,7 @@ impl CMainThread {
                             }
                         }
                     }
-                    let matched = set_def
-                        .slot_codes
-                        .iter()
-                        .filter(|c| {
-                            let lc = c.trim().to_ascii_lowercase();
-                            !lc.is_empty() && lc != "0" && equipped_codes.iter().any(|eq| eq == &lc)
-                        })
-                        .count();
+                    let matched = count_matched_set_pieces(&set_def.slot_codes, &equipped_codes);
                     let active_eff = parse_set_item_active_eff_count(&set_def.eff_rule, matched);
                     if active_eff == 0 {
                         by_result = 1;
@@ -3072,7 +3087,8 @@ mod tests {
 
     #[test]
     fn batch2_equip_effects_set_item_check_and_booster_fly_speed() {
-        // Synthetic UpperItem (0, 540B): code "iubwa04", equip_speed=0.5, def_fc=25.0, eff1=(1, 0.2) (+20% HP)
+        // Synthetic UpperItem (0, 540B): code "iubwa04", equip_speed=1.2 (SP drain, NOT move speed!),
+        // def_fc=25.0, eff1=(16, 0.2) (native EFF_RATE 0x0A: +20% Max HP), eff2=(29, 50.0) (all 4 resists, NOT speed)
         let mut upper_raw = Vec::new();
         upper_raw.extend_from_slice(&1u32.to_le_bytes());
         upper_raw.extend_from_slice(&1u32.to_le_bytes());
@@ -3080,14 +3096,16 @@ mod tests {
         let mut urow = vec![0u8; 540];
         urow[0..4].copy_from_slice(&0u32.to_le_bytes());
         urow[4..11].copy_from_slice(b"iubwa04");
-        urow[348..352].copy_from_slice(&0.5f32.to_le_bytes());
+        urow[348..352].copy_from_slice(&1.2f32.to_le_bytes()); // m_fEquipSpeed (SP drain multiplier)
         urow[384..388].copy_from_slice(&25.0f32.to_le_bytes());
-        urow[408..412].copy_from_slice(&1i32.to_le_bytes());
+        urow[408..412].copy_from_slice(&16i32.to_le_bytes()); // native eff_code 16: Max HP rate
         urow[412..416].copy_from_slice(&0.2f32.to_le_bytes());
+        urow[416..420].copy_from_slice(&29i32.to_le_bytes()); // native eff_code 29: all 4 resists
+        urow[420..424].copy_from_slice(&50.0f32.to_le_bytes());
         urow[444..448].copy_from_slice(&1i32.to_le_bytes());
         upper_raw.extend_from_slice(&urow);
 
-        // Synthetic CloakItem (7, 544B): code "ikbb001", booster_speed=8.0 @ 540
+        // Synthetic CloakItem (7, 544B): code "ikbb001", eff1=(27, 10.0) (NOT move speed!), booster_speed=8.0 @ 540
         let mut cloak_raw = Vec::new();
         cloak_raw.extend_from_slice(&1u32.to_le_bytes());
         cloak_raw.extend_from_slice(&1u32.to_le_bytes());
@@ -3095,11 +3113,13 @@ mod tests {
         let mut crow = vec![0u8; 544];
         crow[0..4].copy_from_slice(&0u32.to_le_bytes());
         crow[4..11].copy_from_slice(b"ikbb001");
+        crow[408..412].copy_from_slice(&27i32.to_le_bytes()); // native EFF_PLUS(0x25), NOT move speed
+        crow[412..416].copy_from_slice(&10.0f32.to_le_bytes());
         crow[444..448].copy_from_slice(&1i32.to_le_bytes());
         crow[540..544].copy_from_slice(&8.0f32.to_le_bytes());
         cloak_raw.extend_from_slice(&crow);
 
-        // Synthetic SetItemEff.dat (1028B): 1-piece rule "0101" -> eff1=(7, 0.25) (+25% Atk)
+        // Synthetic SetItemEff.dat (1028B): 1-piece rule "0102" -> eff1=(6, 0.25) (+25% Atk), eff2=(12, 0.5) (+0.5 speed)
         let mut set_raw = Vec::new();
         set_raw.extend_from_slice(&1u32.to_le_bytes());
         set_raw.extend_from_slice(&1u32.to_le_bytes());
@@ -3108,9 +3128,11 @@ mod tests {
         srow[0..4].copy_from_slice(&0u32.to_le_bytes());
         srow[4..11].copy_from_slice(b"setwb01");
         srow[196..203].copy_from_slice(b"iubwa04"); // upper slot (132 + 64)
-        srow[900..904].copy_from_slice(b"0101"); // 1 piece -> 1 effect
-        srow[964..968].copy_from_slice(&7i32.to_le_bytes()); // eff1 code: atk rate
+        srow[900..904].copy_from_slice(b"0102"); // 1 piece -> 2 effects
+        srow[964..968].copy_from_slice(&6i32.to_le_bytes()); // native eff_code 6: All Attack rate %
         srow[968..972].copy_from_slice(&0.25f32.to_le_bytes()); // +25% atk
+        srow[972..976].copy_from_slice(&12i32.to_le_bytes()); // native eff_code 12: EFF_PLUS(0x14) move speed
+        srow[976..980].copy_from_slice(&0.5f32.to_le_bytes()); // +0.5 move speed -> +50 nAddSpeed
         set_raw.extend_from_slice(&srow);
 
         let mut tables = zs_data::tables::GameDataTables::default();
@@ -3156,15 +3178,27 @@ mod tests {
         assert!(gate_out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (11, 3))));
         assert!(sim.players[0].base_defense_power() > base_def);
         let (boosted_atk, _, _, _) = sim.players[0].base_attack_profile(sim.data_tables.as_deref());
-        assert!(boosted_atk > base_atk, "SetItemEff.dat +25% atk bonus must apply");
+        assert!(boosted_atk > base_atk, "SetItemEff.dat eff_code=6 (+25% atk) must apply");
+        // Only eff_code=12 (+0.5 -> +50) contributes to ground nAddSpeed; equip_speed=1.2, eff_code=27, eff_code=29 must NOT.
         assert_eq!(sim.players[0].calc_add_speed(), 50);
+        assert_eq!(sim.players[0].m_fEquipTolBonus, [50.0, 50.0, 50.0, 50.0]);
 
-        // Booster fly mode (m_byMoveType == 2) adds booster_speed (+800) and STATE_FLAG_FLY
+        // Duplicate ring slots (ring1 = ring2 = "iibda01") must consume each equipped copy once
+        let mut dup_slots: [String; 12] = std::array::from_fn(|_| "-1".to_string());
+        dup_slots[9] = "iibda01".to_string();
+        dup_slots[10] = "iibda01".to_string();
+        assert_eq!(count_matched_set_pieces(&dup_slots, &["iibda01".to_string()]), 1);
+        assert_eq!(
+            count_matched_set_pieces(&dup_slots, &["iibda01".to_string(), "iibda01".to_string()]),
+            2
+        );
+
+        // Native CPlayer::GetAddSpeed: fly mode (m_byMoveType == 2) with booster returns booster_speed * 100 (800), NOT 850
         sim.players[0].m_byMoveType = 2;
-        assert_eq!(sim.players[0].calc_add_speed(), 850);
+        assert_eq!(sim.players[0].calc_add_speed(), 800);
         assert_ne!(sim.players[0].compute_state_flag() & zs_protocol::move_wire::STATE_FLAG_FLY, 0);
 
-        // [7, 45] SetItemCheckRequest -> [7, 46] byResult == 0, bySetEffectNum == 1
+        // [7, 45] SetItemCheckRequest -> [7, 46] byResult == 0, bySetEffectNum == 2
         gate_out.clear();
         sim.pc_SetItemCheckRequest(
             0,
@@ -3172,7 +3206,7 @@ mod tests {
                 bSet: 1,
                 dwSetIndex: 0,
                 bySetItemNum: 1,
-                bySetEffectNum: 1,
+                bySetEffectNum: 2,
             },
             &mut gate_out,
         );
@@ -3181,7 +3215,7 @@ mod tests {
             .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (7, 46)))
             .expect("expected [7, 46] set_item_check_result");
         assert_eq!(res.payload[0], 0);
-        assert_eq!(res.payload[5], 1);
+        assert_eq!(res.payload[5], 2);
 
         // Unequip UpperItem -> bonuses revert cleanly
         sim.players[0].m_dbEquip.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con::default();
