@@ -13,7 +13,8 @@ source_paths:
 # Synaptix Studio Invariants and NO-GOs
 
 - **Keep embedded assets tracked:** `crates/synaptix-parser/schemas/links/aop.json` (`build.rs`) and `docs/{CASHSHOP_REFERENCE.md,POTION_EFFECTS_REFERENCE.md}` (`docs_view.rs`) are compile-time `include_str!` dependencies.
-- **Never delete `SynaptixStudio/dist/`:** holds ~5 GB portable 4.15/4.55 datasets and `item_sheets` consumed by `SynaptixWebsite`.
+- **Never delete `SynaptixStudio/dist/`:** holds ~5 GB portable 4.15/4.55 datasets and `item_sheets` consumed by `SynaptixWebsite`. `ensure_directories()` does **NOT** touch `dist/Synaptix Studio/{4.15,4.55}/` when in `RfoModern` mode (`SynaptixData/`).
+- **ADR-0001 crate safety (`synaptix-data-schema`, `synaptix-data-tool`, `modern_view.rs`):** enforce `#![forbid(unsafe_code)]`, zero `.unwrap()`/`.expect()`, no `bincode`/`rkyv`, deny-by-default `Visibility::Server`, and strictly read-only legacy ingestion. `synaptix-sprite` passes `clippy --no-deps --all-targets -- -D warnings` with `0` warnings (remaining pre-existing Rust `1.96` lints sit only in legacy `synaptix-studio` files).
 - **Save asymmetry:** Parser saves (`doc.rs`) write `<path>.synaptix-tmp`, back up into `<parent>/.synaptix-backup/<name>.<unix_secs>.bak`, and rename atomically. Sprite saves (`format.rs`) overwrite directly via `fs::write` with **no backup**. Never run save tests directly against `RFO_AoP_415/Client/DataTable/*`.
 - **NO-GO on 11 `examples/*.rs`:** One-off utilities under `crates/{synaptix-parser,synaptix-studio}/examples/` hardcode mutating `RFO_AoP_415`, `TW 455`, `_synaptix_backup_455`, stale spaced `Synaptix Studio\`, retired `Synaptix SpriteStudio\`, and personal paths — never run blindly against live data.
 - **Licensing & release security hygiene:**

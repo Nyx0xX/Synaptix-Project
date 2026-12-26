@@ -13,7 +13,7 @@ source_paths:
 
 ## Single-Door Staging & Deploy Law (Mandatory for ALL Dev Roles)
 
-- **Zero direct writes to `RFO_AoP_415/`:** No dev track (Tracks 1–6 or `.Aether` specialists) may write, copy, or patch files directly into `RFO_AoP_415/Client/` or `RFO_AoP_415/Server/`.
+- **Zero direct writes to `RFO_AoP_415/`:** No dev track (Tracks 1–8 or `.Aether` specialists) may write, copy, or patch files directly into `RFO_AoP_415/Client/` or `RFO_AoP_415/Server/`.
 - **Canonical staging roots under `SynaptixGuard/`:**
   - `SynaptixGuard/content/` (`client/`, `server/`, `launcher/`) — master source for all edited game files (`.edf`, `ND*.edf`, `.dat`, Lua, maps, `.msh`/`.bn`/`.ani`/`.dds`/`.spr`/`.eff`, configs).
   - `SynaptixGuard/prebuilt/` — prebuilt/vendor runtime binaries.

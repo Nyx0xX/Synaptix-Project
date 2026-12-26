@@ -18,7 +18,7 @@ Track 8 owns `SynaptixZoneServer/` — the fresh, clean-room, **cross-platform (
 
 ## Owner-Approved Division of Labor
 
-- **Primary Architect & Author — Gemini Desktop/Web App (Gemini Carbon):** Researches native ZoneServer 4.15 via read-only 0-RAM IDA SQLite/MCP `Tools/ZoneServer_RE_MCP/` (`23,564` functions, `31,159` ASM procs, `16,794` types, `1,957` globals, `35,620` call edges) with unbounded parallel subagents and authors architecture, specs, and complete Rust crate files.
+- **Primary Architect & Author — Gemini Desktop/Web App (`Gemini Neon`):** Researches native ZoneServer 4.15 via read-only 0-RAM IDA SQLite/MCP `Tools/ZoneServer_RE_MCP/` (`23,564` functions, `31,159` ASM procs, `16,794` types, `1,957` globals, `35,620` call edges) with unbounded parallel subagents and authors architecture, specs, and complete Rust crate files.
 - **Sync, Build, Test & QA Runner — Antigravity Track 8 (`8. [Synaptix] - ZoneServer Rebuild`):** Applies/syncs deliverables into `SynaptixZoneServer/`, runs `cargo check`/`clippy`/`test`/`build --release`, validates PostgreSQL schemas and live boots, and applies only surgical compile fixes when needed.
 
 ## Core Architecture & Verified M0–M10 State — COMPLETE (`10` Crates, `unsafe_code = "forbid"`)

@@ -1,6 +1,6 @@
 # Synaptix Licensing v1 Contract Index
 
-> Frozen cross-team contract (approved `2026-12-16`). Owned by Synaptix Master; implemented by Track 6 (`SynaptixLicense/`) and consumed by Tracks 1–5.
+> Frozen cross-team contract (approved `2026-12-16`). Owned by Synaptix Master; implemented by Track 6 (`SynaptixLicense/`) and consumed by Tracks 1–4, 7 & 8 (`Track 5` frozen read-only reference).
 
 | File | Open when... | Approx. |
 |---|---|---|

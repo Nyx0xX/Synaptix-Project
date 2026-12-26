@@ -1,7 +1,7 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: c48bccb
+last_verified_commit: a41428b
 last_verified_date: 2026-12-26
 source_paths: []
 ---
@@ -24,7 +24,7 @@ Canonical reference for the live production VM serving **Reforged Faith Online**
 
 - **GCP Public TCP Ports (`rfo-game-node`):** `80`, `443` (Caddy), `10001` (Login), `27780` (Zone Gate), `10005` (ModSync). **Keep closed:** `5432`, `29000`, `28080`, `28180`, `4150`.
 - **Server Layout (`/opt/reforged-faith/`, owner non-root `synaptix`):** `auth/` (`synaptix-authd`, `authserver.toml`), `zone/` (`synaptix-zoned`, `zoneserver.toml`), `web/` (`public/`, `.env`), `data/RF_Bin/` (`1.9 GB`, `8,292` files), `logs/`, `.secrets/` (`chmod 600`), `src/`.
-- **Services:** `rfo-web` (`127.0.0.1:4150`, currently `RF_GAME_DRIVER=sandbox`, `RF_ALLOW_LIVE_WRITES=false`), `rfo-authd` (`:10001`, `127.0.0.1:29000`, `127.0.0.1:28080`), `rfo-zoned` (`:27780`, `:10005`, `127.0.0.1:28180/healthz`, clean commit `c48bccb`).
+- **Services:** `rfo-web` (`127.0.0.1:4150`, currently `RF_GAME_DRIVER=sandbox`, `RF_ALLOW_LIVE_WRITES=false`), `rfo-authd` (`:10001`, `127.0.0.1:29000`, `127.0.0.1:28080`), `rfo-zoned` (`:27780`, `:10005`, `127.0.0.1:28180/healthz`, **LIVE `a41428b` / `v0.1.0-s6rc`** via GitHub Actions `#2`).
 
 ## Safe Self-Service Update Law (Per-Track Ownership)
 
