@@ -1399,6 +1399,9 @@ impl CMainThread {
 
     /// SynaptixGuard `[17, 110]` right-click buff cancel (`_effect_cancel_request_zocl`).
     /// Only allows cancelling beneficial buffs (`SF_CONT_CODE_ASSIST = 1`).
+    /// Matches `SynaptixGuard/src/server/mods/RightClickBuff.cpp:175-221` two-pass matching:
+    /// Pass 1 (exact): hex-parsed `m_strCode` (`dwRawCode` or low-16 `wEffectCode`) OR `CalcEffectBit`.
+    /// Pass 2 (fuzzy): 12-bit index + 4-bit effect-code (or `0xF` wildcard) against hex `m_strCode` or slot index.
     pub fn pc_EffectCancelRequest(
         &mut self,
         slot: u16,
@@ -1409,13 +1412,60 @@ impl CMainThread {
         if idx >= MAX_PLAYER || (req.byContType != 0 && req.byContType != 1) {
             return;
         }
-        let matched = self.players[idx].m_SFCont[SF_CONT_CODE_ASSIST]
-            .iter()
-            .position(|s| {
-                s.m_bExist
-                    && CalcEffectBit(u16::from(s.m_byEffectCode), s.m_wEffectIndex)
-                        == req.wEffectCode
+        let dw_raw = req.dwRawCode;
+        let req_code = req.wEffectCode;
+        let req_eff = (req_code >> 12) & 0x000F;
+        let req_idx = req_code & 0x0FFF;
+
+        let resolve_hex_code = |eff_code: u8, eff_index: u16| -> u32 {
+            let Some(tables) = self.data_tables.as_deref() else {
+                return 0;
+            };
+            let Some(tbl) = tables.m_tblEffectData.get(usize::from(eff_code)) else {
+                return 0;
+            };
+            let Some(row) = tbl.GetRecord(usize::from(eff_index)) else {
+                return 0;
+            };
+            let Some(base) = zs_data::_base_fld::from_row_prefix(row) else {
+                return 0;
+            };
+            u32::from_str_radix(base.m_strCode.trim(), 16).unwrap_or(0)
+        };
+
+        let slots = &self.players[idx].m_SFCont[SF_CONT_CODE_ASSIST];
+
+        // Pass 1: exact match against hex m_strCode (full u32 or low u16) or CalcEffectBit
+        let mut matched = slots.iter().position(|s| {
+            if !s.m_bExist {
+                return false;
+            }
+            let packed = CalcEffectBit(u16::from(s.m_byEffectCode), s.m_wEffectIndex);
+            if packed == req_code {
+                return true;
+            }
+            let parsed_code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
+            let parsed_low16 = (parsed_code & 0xFFFF) as u16;
+            (dw_raw != 0 && parsed_code != 0 && parsed_code == dw_raw)
+                || (parsed_low16 != 0 && parsed_low16 == req_code)
+        });
+
+        // Pass 2: fuzzy fallback matching 12-bit index + 4-bit type (with 0xF wildcard)
+        if matched.is_none() {
+            matched = slots.iter().position(|s| {
+                if !s.m_bExist {
+                    return false;
+                }
+                let parsed_code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
+                let hex_fuzzy = parsed_code != 0
+                    && ((parsed_code & 0x0FFF) as u16) == req_idx
+                    && (req_eff == 0x000F || req_eff == (((parsed_code >> 12) & 0x000F) as u16));
+                let idx_fuzzy = s.m_wEffectIndex == req_idx
+                    && (req_eff == 0x000F || req_eff == u16::from(s.m_byEffectCode));
+                hex_fuzzy || idx_fuzzy
             });
+        }
+
         if let Some(slot_i) = matched {
             self.RemoveSFContEffect(slot, SF_CONT_CODE_ASSIST, slot_i, gate_out);
         }
@@ -2131,6 +2181,7 @@ mod tests {
         let mut sim = make_combat_world(WireMode::StatUncap32);
         sim.data_tables = Some(std::sync::Arc::new(tables));
         spawn_fighter(&mut sim, 0, 2, 2001, [0.0, 0.0, 0.0]); // Cora Male
+        sim.users[0].m_bActive = true;
 
         // Place ForceItem[5] ("Velocity") in m_dbForce with item serial 0 (would previously hit force.dat[0] = "Dark"!)
         let reaver = crate::inventory::_STORAGE_LIST_db_con {
@@ -2164,5 +2215,193 @@ mod tests {
         assert!(slot.m_bExist);
         assert_eq!(slot.m_wEffectIndex, 1);
         assert!(!sim.players[0].m_SFCont[SF_CONT_CODE_DAMAGE][0].m_bExist);
+    }
+
+    #[test]
+    fn cora_force_0based_serials_zero_shift_and_right_click_buff_cancel() {
+        // Native Cora Dark/Force rows:
+        // FI[8] (icdms02, "8004") -> FD[4] ("8004", Vista / Broad Outlook)
+        // FI[9] (icdms03, "8005") -> FD[5] ("8005", Velocity / Increase Speed)
+        // FI[10] (icdhs01, "8006") -> FD[6] ("8006", Celerity)
+        let mut fi = Vec::new();
+        fi.extend_from_slice(&11u32.to_le_bytes());
+        fi.extend_from_slice(&1u32.to_le_bytes());
+        fi.extend_from_slice(&452u32.to_le_bytes());
+        for i in 0u32..11 {
+            let mut row = vec![0u8; 452];
+            row[0..4].copy_from_slice(&i.to_le_bytes());
+            let code = match i {
+                8 => "icdms02",
+                9 => "icdms03",
+                10 => "icdhs01",
+                _ => "fc_pad",
+            };
+            row[4..4 + code.len()].copy_from_slice(code.as_bytes());
+            if let Some(key) = match i {
+                8 => Some(b"8004"),
+                9 => Some(b"8005"),
+                10 => Some(b"8006"),
+                _ => None,
+            } {
+                row[304..308].copy_from_slice(key);
+            }
+            fi.extend_from_slice(&row);
+        }
+
+        let mut fd = Vec::new();
+        fd.extend_from_slice(&7u32.to_le_bytes());
+        fd.extend_from_slice(&1u32.to_le_bytes());
+        fd.extend_from_slice(&1088u32.to_le_bytes());
+        for i in 0u32..7 {
+            let mut row = vec![0u8; 1088];
+            row[0..4].copy_from_slice(&i.to_le_bytes());
+            let key = match i {
+                4 => "8004",
+                5 => "8005",
+                6 => "8006",
+                _ => "0000",
+            };
+            row[4..4 + key.len()].copy_from_slice(key.as_bytes());
+            row[344..348].copy_from_slice(&1i32.to_le_bytes()); // m_bEnable
+            row[624..628].copy_from_slice(&10i32.to_le_bytes()); // m_nNeedFP
+            row[868..872].copy_from_slice(&1i32.to_le_bytes()); // m_nContEffectType = Assist
+            row[1056..1060].copy_from_slice(&120i32.to_le_bytes()); // m_nContEffectSec[0]
+            fd.extend_from_slice(&row);
+        }
+
+        let mut tables = zs_data::tables::GameDataTables::default();
+        tables.m_tblItemData[15] =
+            zs_data::CRecordData::LoadRecordData_FromBytes("ForceItem.dat", &fi, Some(452))
+                .expect("ForceItem.dat");
+        tables.m_tblEffectData[1] =
+            zs_data::CRecordData::LoadRecordData_FromBytes("force.dat", &fd, Some(1088))
+                .expect("force.dat");
+
+        let mut sim = make_combat_world(WireMode::StatUncap32);
+        sim.data_tables = Some(std::sync::Arc::new(tables));
+        spawn_fighter(&mut sim, 0, 2, 2001, [0.0, 0.0, 0.0]); // Cora Male
+        sim.users[0].m_bActive = true;
+
+        // Populate 1 equipped weapon + 1 inven potion + 3 force reavers (Vista, Velocity, Celerity)
+        // and run native AppointSerialStorageItem() -> 0-based sequential serials:
+        // equip=0, inven=1, Force[0](Vista)=2, Force[1](Velocity)=3, Force[2](Celerity)=4
+        sim.players[0].m_dbEquip.m_pStorageList[6] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 6,
+            m_byTableCode: 6,
+            m_wItemIndex: 1,
+            m_wSerial: crate::inventory::INVALID_ITEM_SERIAL,
+            ..Default::default()
+        };
+        sim.players[0].m_dbInven.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 0,
+            m_byTableCode: 13,
+            m_wItemIndex: 1,
+            m_dwDur: 200,
+            m_wSerial: crate::inventory::INVALID_ITEM_SERIAL,
+            ..Default::default()
+        };
+        for (slot_i, fi_idx) in [(0usize, 8u16), (1, 9), (2, 10)] {
+            sim.players[0].m_dbForce.m_pStorageList[slot_i] =
+                crate::inventory::_STORAGE_LIST_db_con {
+                    m_bLoad: true,
+                    m_byStorageIndex: slot_i as u8,
+                    m_byTableCode: 15,
+                    m_wItemIndex: fi_idx,
+                    m_wSerial: crate::inventory::INVALID_ITEM_SERIAL,
+                    ..Default::default()
+                };
+        }
+        sim.players[0].m_wNextItemSerial = 0;
+        sim.players[0].AppointSerialStorageItem();
+
+        assert_eq!(sim.players[0].m_dbEquip.m_pStorageList[6].m_wSerial, 0);
+        assert!(sim.players[0].m_dbEquip.GetPtrFromSerial(0).is_some());
+        assert_eq!(sim.players[0].m_dbInven.m_pStorageList[0].m_wSerial, 1);
+        assert_eq!(sim.players[0].m_dbForce.m_pStorageList[0].m_wSerial, 2); // Vista (FI[8])
+        assert_eq!(sim.players[0].m_dbForce.m_pStorageList[1].m_wSerial, 3); // Velocity (FI[9])
+        assert_eq!(sim.players[0].m_dbForce.m_pStorageList[2].m_wSerial, 4); // Celerity (FI[10])
+
+        let dst = zs_protocol::combat_wire::_CHRID {
+            byID: 0,
+            wIndex: 0,
+            dwSerial: 2001,
+        };
+
+        // 1. Cast Velocity (client-assigned 0-based serial 3) -> [17, 10] must carry wEffectIndex == 5 (FD[5])
+        let mut gate_out = Vec::new();
+        sim.pc_ForceRequest(
+            0,
+            &_force_request_clzo {
+                wForceSerial: 3,
+                idDst: dst,
+                wConsumeItemSerial: [0xFFFF; 3],
+                byAttackSerial: 1,
+            },
+            1_000,
+            &mut gate_out,
+        );
+        let add_vel = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (17, 10)))
+            .expect("expected [17, 10] effect_add_inform for Velocity");
+        let vel_eff_code = u16::from_le_bytes([add_vel.payload[1], add_vel.payload[2]]);
+        assert_eq!(vel_eff_code & 0x0FFF, 5, "Velocity must emit FD[5], not shifted +1");
+        assert_eq!(sim.players[0].m_SFCont[SF_CONT_CODE_ASSIST][0].m_wEffectIndex, 5);
+
+        // 2. Cast Celerity (client-assigned 0-based serial 4) -> [17, 10] must carry wEffectIndex == 6 (FD[6])
+        gate_out.clear();
+        sim.pc_ForceRequest(
+            0,
+            &_force_request_clzo {
+                wForceSerial: 4,
+                idDst: dst,
+                wConsumeItemSerial: [0xFFFF; 3],
+                byAttackSerial: 2,
+            },
+            2_000,
+            &mut gate_out,
+        );
+        let add_cel = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (17, 10)))
+            .expect("expected [17, 10] effect_add_inform for Celerity");
+        let cel_eff_code = u16::from_le_bytes([add_cel.payload[1], add_cel.payload[2]]);
+        assert_eq!(cel_eff_code & 0x0FFF, 6, "Celerity must emit FD[6], not shifted +1");
+
+        // 3. Right-click cancel Velocity via Synaptix.dll [17, 110] carrying hex m_strCode 0x8005
+        gate_out.clear();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+        let cancel_frame = zs_protocol::stat_uncap::_effect_cancel_request_zocl {
+            byContType: SF_CONT_CODE_ASSIST as u8,
+            byReserved: 0,
+            wEffectCode: 0x8005,
+            dwRawCode: 0x8005,
+        }
+        .encode();
+        sim.ClientLineAnalysis(
+            0,
+            [127, 0, 0, 1],
+            &cancel_frame,
+            &mut gate_out,
+            &mut auth_out,
+            &mut dqs_out,
+        );
+        assert!(
+            !sim.players[0].m_SFCont[SF_CONT_CODE_ASSIST][0].m_bExist,
+            "Velocity buff slot must be cleared by [17, 110]"
+        );
+        assert!(
+            sim.players[0].m_SFCont[SF_CONT_CODE_ASSIST][1].m_bExist,
+            "Celerity buff slot must remain active"
+        );
+        let rem_frame = gate_out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (17, 11)))
+            .expect("expected [17, 11] effect_remove_inform after right-click cancel");
+        let rem_eff_code = u16::from_le_bytes([rem_frame.payload[0], rem_frame.payload[1]]);
+        assert_eq!(rem_eff_code & 0x0FFF, 5);
     }
 }

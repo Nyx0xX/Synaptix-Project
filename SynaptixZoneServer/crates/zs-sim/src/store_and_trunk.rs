@@ -525,7 +525,7 @@ impl CMainThread {
                 return;
             };
             let amt = if IsOverLapItem(cat.table_code) {
-                u64::from(line.byAmount.clamp(1, 99))
+                u64::from(line.byAmount.clamp(1, MAX_OVERLAP_STACK as u8))
             } else {
                 1u64
             };
@@ -1397,7 +1397,7 @@ impl CMainThread {
             || src.m_byTableCode != tar.m_byTableCode
             || src.m_wItemIndex != tar.m_wItemIndex
             || src.m_dwDur < u64::from(req.byMoveAmount)
-            || tar.m_dwDur >= 99
+            || tar.m_dwDur >= crate::inventory::MAX_OVERLAP_STACK
         {
             out.push(Self::frame_for_slot(
                 slot,
@@ -1409,7 +1409,7 @@ impl CMainThread {
             ));
             return;
         }
-        let room = 99u64.saturating_sub(tar.m_dwDur);
+        let room = crate::inventory::MAX_OVERLAP_STACK.saturating_sub(tar.m_dwDur);
         let move_amt = u64::from(req.byMoveAmount).min(room);
         let new_src_dur = src.m_dwDur.saturating_sub(move_amt);
         let new_tar_dur = tar.m_dwDur.saturating_add(move_amt);
@@ -1424,9 +1424,9 @@ impl CMainThread {
             zs_protocol::item_wire::_trunk_division_result_zocl {
                 byErrCode: 0,
                 wParentSerial: src.m_wSerial,
-                byParentAmount: new_src_dur.min(99) as u8,
+                byParentAmount: new_src_dur.min(crate::inventory::MAX_OVERLAP_STACK) as u8,
                 wChildSerial: tar.m_wSerial,
-                byChildAmount: new_tar_dur.min(99) as u8,
+                byChildAmount: new_tar_dur.min(crate::inventory::MAX_OVERLAP_STACK) as u8,
             }
             .encode(res_minor),
         ));
@@ -1523,7 +1523,7 @@ impl CMainThread {
             }
             total_cost = total_cost.saturating_add(unit_cost);
             let dur = if IsOverLapItem(line.byTblCode) {
-                u64::from(line.byOverlapNum.clamp(1, 99))
+                u64::from(line.byOverlapNum.clamp(1, MAX_OVERLAP_STACK as u8))
             } else {
                 1
             };
@@ -1535,7 +1535,7 @@ impl CMainThread {
                 m_wItemIndex: line.wItemIdx,
                 m_dwDur: dur,
                 m_dwLv: GetBitAfterSetLimSocket(sock),
-                m_wSerial: 0,
+                m_wSerial: crate::inventory::INVALID_ITEM_SERIAL,
                 m_bLock: false,
                 m_byClientIndex: 0,
                 m_byCsMethod: 0,
@@ -2073,5 +2073,123 @@ mod tests {
             .GetPtrFromSerial(pot.m_wSerial)
             .expect("remaining potion stack");
         assert_eq!(rem.m_dwDur, 30);
+    }
+
+    #[test]
+    fn stack_200_buy_drop_pickup_sell_roundtrip_without_99_truncation() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_dwAvatorSerial = 4001;
+        sim.players[0].m_byRaceCode = 2; // Cora Male
+        sim.players[0].m_dwDalant = 500_000;
+        sim.players[0].m_wMapIndex = 0;
+        sim.players[0].m_fCurPos = [10.0, 0.0, 10.0];
+        sim.tick_count = 100;
+
+        sim.m_Stores.push(CItemStore {
+            m_dwStoreIndex: 21,
+            m_strStoreCode: "CoraPotion200".to_string(),
+            m_wMapIndex: 0,
+            m_byNpcRaceCode: 1,
+            m_fCenterPos: [10.0, 0.0, 10.0],
+            m_nStoreTrade: 3,
+            m_items: vec![Some(StoreOfferItem {
+                table_code: 13, // Potion (IsOverLapItem = true)
+                item_index: 1,
+                item_code: "ipphp01".to_string(),
+                dalant_price: 100,
+                gold_price: 0,
+                default_dur: 1,
+                max_sockets: 0,
+            })],
+        });
+
+        // 1. Buy 200 stacked potions
+        let mut out = Vec::new();
+        sim.pc_BuyItemStore(
+            0,
+            &_buy_store_request_clzo {
+                dwStoreIndex: 21,
+                bUseNPCLinkIntem: 0,
+                OfferList: vec![_buy_store_request_clzo_list {
+                    byStorageCode: STORAGE_POS_INVEN,
+                    dwGoodSerial: 0,
+                    byAmount: 200,
+                }],
+            },
+            &mut out,
+        );
+        let pot = sim.players[0]
+            .m_dbInven
+            .m_pStorageList
+            .iter()
+            .find(|c| c.m_bLoad && c.m_byTableCode == 13)
+            .cloned()
+            .expect("bought 200-stack potion");
+        assert_eq!(pot.m_dwDur, 200, "buy must preserve full 200 stack");
+
+        // 2. Drop all 200 on ground
+        out.clear();
+        sim.pc_ThrowStorageItem(
+            0,
+            zs_protocol::item_wire::_STORAGE_POS_INDIV {
+                byStorageCode: STORAGE_POS_INVEN,
+                wItemSerial: pot.m_wSerial,
+                byNum: 200,
+            },
+            &mut out,
+        );
+        let box_idx = sim
+            .m_ItemBoxes
+            .iter()
+            .position(|b| b.m_bLive && b.m_Item.m_byTableCode == 13)
+            .expect("dropped itembox");
+        assert_eq!(sim.m_ItemBoxes[box_idx].m_Item.m_dwDur, 200, "ground box must hold 200");
+
+        // 3. Pick up all 200 back into inventory
+        out.clear();
+        sim.tick_count = 120;
+        sim.pc_TakeGroundingItem(
+            0,
+            zs_protocol::item_wire::_itembox_take_request_clzo {
+                wItemBoxIndex: box_idx as u16,
+                wAddSerial: crate::inventory::INVALID_ITEM_SERIAL,
+            },
+            &mut out,
+        );
+        let picked = sim.players[0]
+            .m_dbInven
+            .m_pStorageList
+            .iter()
+            .find(|c| c.m_bLoad && c.m_byTableCode == 13)
+            .cloned()
+            .expect("picked up 200-stack potion");
+        assert_eq!(picked.m_dwDur, 200, "pickup must preserve full 200 stack (no 99 clamp)");
+
+        // 4. Sell all 200 back to NPC store -> must succeed (bSucc == 1, byRetCode == 0)
+        out.clear();
+        sim.pc_SellItemStore(
+            0,
+            &_sell_store_request_clzo {
+                dwStoreIndex: 21,
+                bUseNPCLinkIntem: 0,
+                Item: vec![_sell_store_request_clzo_list {
+                    byStorageCode: STORAGE_POS_INVEN,
+                    byAmount: 200,
+                    wSerial: picked.m_wSerial,
+                }],
+            },
+            &mut out,
+        );
+        let sell_resp = out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (12, 5)))
+            .expect("expected [12, 5] sell result");
+        assert_eq!(sell_resp.payload[0], 1, "selling 200 stack must succeed (bSucc=1)");
+        assert!(
+            sim.players[0].m_dbInven.GetPtrFromSerial(picked.m_wSerial).is_none(),
+            "sold 200 stack must be removed from inventory"
+        );
     }
 }

@@ -206,9 +206,30 @@ impl Decoder for EncryptedZoneCodec {
     type Error = ProtocolError;
 
     /// Native: `CNetProcess::_PopRecvMsg` @ `0x1403CA2A0` (RVA `0x3CA2A0`, `.c:521187-521340`)
+    /// Also intercepts raw plaintext 8-byte `Synaptix.dll` ping frames
+    /// (`[0x08, 0x00, 0xF8, 0xFF, tick_ms: u32_le]`, `SynaptixGuard/src/client/mods/Ping.cpp:28-42`)
+    /// before VCAES envelope validation so the ping probe does not trip `InvalidEncryptedLength(8)`.
     fn decode(&mut self, src: &mut BytesMut) -> Result<Option<Self::Item>, Self::Error> {
         if src.len() < AES_ENVELOPE_HEADER_LEN {
             return Ok(None);
+        }
+        // Synaptix.dll raw plaintext ping: `[len: u16_le = 8][opcode: u16_le = 0xFFF8][tick_ms: u32_le]`
+        if src[0] == 0x08 && src[1] == 0x00 && src[2] == 0xF8 {
+            if src.len() < 4 {
+                return Ok(None);
+            }
+            if src[3] == 0xFF {
+                if src.len() < 8 {
+                    src.reserve(8 - src.len());
+                    return Ok(None);
+                }
+                let raw = src.split_to(8);
+                return Ok(Some(RfFrame {
+                    type0: 0xF8,
+                    type1: 0xFF,
+                    payload: Bytes::copy_from_slice(&raw[4..8]),
+                }));
+            }
         }
         let enc_size_u16 = u16::from_le_bytes([src[0], src[1]]);
         let pad = src[2];
@@ -399,5 +420,30 @@ mod tests {
             SpeedHackVerdict::WarnFastResponse { elapsed_ms: 4_600 }
         );
         assert_eq!(ans.verify(&ask.dwKey, 5_050), SpeedHackVerdict::Valid);
+    }
+
+    #[test]
+    fn encrypted_zone_codec_decodes_plaintext_synaptix_ping_without_desync() {
+        let mut client_codec =
+            EncryptedZoneCodec::with_aes(VCAES::new_client_counterpart(), MAX_WIRE_FRAME_SIZE);
+        let mut server_codec = EncryptedZoneCodec::new_server();
+
+        let mut wire = BytesMut::new();
+        // Raw 8-byte plaintext Synaptix.dll ping: [len=8][0xF8, 0xFF][tick_ms=0x12345678]
+        let tick_bytes = 0x1234_5678u32.to_le_bytes();
+        wire.extend_from_slice(&[0x08, 0x00, 0xF8, 0xFF]);
+        wire.extend_from_slice(&tick_bytes);
+
+        // Immediately followed by a normal VCAES-encrypted RF frame
+        let normal_req = RfFrame::new(1, 1, vec![0xBB; 32]);
+        client_codec.encode(normal_req.clone(), &mut wire).unwrap();
+
+        let ping_frame = server_codec.decode(&mut wire).unwrap().unwrap();
+        assert_eq!(ping_frame.type0, 0xF8);
+        assert_eq!(ping_frame.type1, 0xFF);
+        assert_eq!(ping_frame.payload.as_ref(), &tick_bytes);
+
+        let decoded_normal = server_codec.decode(&mut wire).unwrap().unwrap();
+        assert_eq!(decoded_normal, normal_req);
     }
 }

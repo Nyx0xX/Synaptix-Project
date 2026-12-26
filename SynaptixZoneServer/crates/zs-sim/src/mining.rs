@@ -142,13 +142,13 @@ impl CMainThread {
                 c.m_bLoad
                     && c.m_byTableCode == TBL_CODE_ORE
                     && c.m_wItemIndex == u16::from(ore_index)
-                    && c.m_dwDur < 99
+                    && c.m_dwDur < crate::inventory::MAX_OVERLAP_STACK
             });
 
         let (ore_serial, ore_dur) = if let Some(s) = existing_ore {
             let item = &mut self.players[idx].m_dbInven.m_pStorageList[s];
             item.m_dwDur = item.m_dwDur.saturating_add(1);
-            (item.m_wSerial, item.m_dwDur.min(99) as u8)
+            (item.m_wSerial, item.m_dwDur.min(crate::inventory::MAX_OVERLAP_STACK) as u8)
         } else if let Some(empty) = self.players[idx].m_dbInven.find_empty_slot(cap) {
             let ser = self.players[idx].GetNewItemSerial();
             self.players[idx].m_dbInven.m_pStorageList[empty] = _STORAGE_LIST_db_con {
@@ -226,7 +226,7 @@ impl CMainThread {
         if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
             return;
         }
-        let count = req.byProcessNum.clamp(1, 99);
+        let count = req.byProcessNum.clamp(1, crate::inventory::MAX_OVERLAP_STACK as u8);
         let Some(inv_idx) = self.players[idx].m_dbInven.find_by_serial(req.wOreSerial) else {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
@@ -307,7 +307,7 @@ impl CMainThread {
             slot,
             frame: _ore_cutting_result_zocl {
                 byErrCode: 0,
-                byLeftNum: left_ore.min(99) as u8,
+                byLeftNum: left_ore.min(crate::inventory::MAX_OVERLAP_STACK) as u8,
                 dwLeftDalant: left_dalant,
                 dwConsumDalant: fee,
                 ResList: res_list,

@@ -37,7 +37,8 @@ pub const MAX_FORCE_SLOTS: usize = 88;
 pub const MAX_TRUNK_SLOTS: usize = 100;
 pub const MAX_BAG_COUNT: u8 = 5;
 pub const SLOTS_PER_BAG: usize = 20;
-pub const MAX_OVERLAP_STACK: u64 = 99;
+/// Stackable item cap: 200 (RF Online 4.55 / `Synaptix.dll` `MaxStackSize.cpp:9`; native AoP 4.15 was 99).
+pub const MAX_OVERLAP_STACK: u64 = 200;
 pub const INVALID_ITEM_SERIAL: u16 = 0xFFFF;
 
 /// Native: `struct _STORAGE_LIST::_db_con` (`.h:18530-18565`).
@@ -120,9 +121,11 @@ impl _STORAGE_LIST {
         }
     }
 
-    /// Native: `_STORAGE_LIST::GetPtrFromSerial`
+    /// Native: `_STORAGE_LIST::GetPtrFromSerial` @ `0x1400C75B0` (`.exe.c:123746-123764`).
+    /// Serial `0` is valid in native RF Online (`CPlayerDB::GetNewItemSerial` starts at `0`);
+    /// only `INVALID_ITEM_SERIAL` (`0xFFFF`) is empty.
     pub fn GetPtrFromSerial(&self, wSerial: u16) -> Option<&_STORAGE_LIST_db_con> {
-        if wSerial == 0 || wSerial == INVALID_ITEM_SERIAL {
+        if wSerial == INVALID_ITEM_SERIAL {
             return None;
         }
         self.m_pStorageList
@@ -131,7 +134,7 @@ impl _STORAGE_LIST {
     }
 
     pub fn GetPtrFromSerialMut(&mut self, wSerial: u16) -> Option<&mut _STORAGE_LIST_db_con> {
-        if wSerial == 0 || wSerial == INVALID_ITEM_SERIAL {
+        if wSerial == INVALID_ITEM_SERIAL {
             return None;
         }
         self.m_pStorageList
@@ -164,7 +167,7 @@ impl _STORAGE_LIST {
     }
 
     pub fn find_by_serial(&self, wSerial: u16) -> Option<usize> {
-        if wSerial == 0 || wSerial == INVALID_ITEM_SERIAL {
+        if wSerial == INVALID_ITEM_SERIAL {
             return None;
         }
         self.m_pStorageList
@@ -183,14 +186,17 @@ impl CPlayer {
         (usize::from(self.m_byBagNum.clamp(1, MAX_BAG_COUNT)) * SLOTS_PER_BAG).min(MAX_INVEN_SLOTS)
     }
 
-    /// Allocates a collision-free `u16` item serial (`1..=0xFFFE`) across Inven/Equip/Embellish/Trunk.
+    /// Native: `CPlayerDB::GetNewItemSerial` @ `0x1400C5C60` (`.exe.c:122752-122765`).
+    /// Post-increments `m_wNextItemSerial` starting at `0` (`0..=0xFFFE`) so server item
+    /// serials stay in 1:1 lockstep with `RF_Online_415.bin`'s local counter during
+    /// `[3, 2]` / `[3, 6]` / `[3, 10]` login downloads.
     pub fn GetNewItemSerial(&mut self) -> u16 {
         for _ in 0..u16::MAX {
-            self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
-            if self.m_wNextItemSerial == 0 || self.m_wNextItemSerial == INVALID_ITEM_SERIAL {
-                self.m_wNextItemSerial = 1;
-            }
             let cand = self.m_wNextItemSerial;
+            self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
+            if cand == INVALID_ITEM_SERIAL {
+                continue;
+            }
             if !self.m_dbInven.contains_serial(cand)
                 && !self.m_dbEquip.contains_serial(cand)
                 && !self.m_dbEmbellish.contains_serial(cand)
@@ -200,7 +206,43 @@ impl CPlayer {
                 return cand;
             }
         }
-        1
+        0
+    }
+
+    /// Native: `CPlayerDB::AppointSerialStorageItem` @ `0x1400C54B0` (`.exe.c:122507-122575`).
+    /// Resets `m_wNextItemSerial = 0` and assigns sequential 0-based serials across
+    /// Equip -> Embellish -> Inven -> Force in the exact order `RF_Online_415.bin` assigns
+    /// local serials on `[3, 2]` BaseDownload -> `[3, 6]` InvenDownload -> `[3, 10]` ForceDownload.
+    pub fn AppointSerialStorageItem(&mut self) {
+        self.m_wNextItemSerial = 0;
+        for slot in &mut self.m_dbEquip.m_pStorageList {
+            if slot.m_bLoad {
+                let s = self.m_wNextItemSerial;
+                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
+                slot.m_wSerial = s;
+            }
+        }
+        for slot in &mut self.m_dbEmbellish.m_pStorageList {
+            if slot.m_bLoad {
+                let s = self.m_wNextItemSerial;
+                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
+                slot.m_wSerial = s;
+            }
+        }
+        for slot in &mut self.m_dbInven.m_pStorageList {
+            if slot.m_bLoad {
+                let s = self.m_wNextItemSerial;
+                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
+                slot.m_wSerial = s;
+            }
+        }
+        for slot in &mut self.m_dbForce.m_pStorageList {
+            if slot.m_bLoad {
+                let s = self.m_wNextItemSerial;
+                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
+                slot.m_wSerial = s;
+            }
+        }
     }
 
     /// Native: `CPlayer::Emb_EquipLink` @ `0x140031DC0` (`.c:56240-56278`).
@@ -223,7 +265,7 @@ impl CPlayer {
     pub fn Emb_AddInven(&mut self, mut item: _STORAGE_LIST_db_con) -> Option<u8> {
         let cap = self.active_inven_capacity();
         let idx = self.m_dbInven.GetIndexEmptyCon(cap)?;
-        if item.m_wSerial == 0 || item.m_wSerial == INVALID_ITEM_SERIAL {
+        if item.m_wSerial == INVALID_ITEM_SERIAL {
             item.m_wSerial = self.GetNewItemSerial();
         }
         item.m_bLoad = true;
@@ -236,7 +278,7 @@ impl CPlayer {
     /// Inserts a Force reaver into `m_dbForce` (`STORAGE_POS_FORCE = 3`, up to 88 slots).
     pub fn Emb_AddForce(&mut self, mut item: _STORAGE_LIST_db_con) -> Option<u8> {
         let idx = self.m_dbForce.GetIndexEmptyCon(MAX_FORCE_SLOTS)?;
-        if item.m_wSerial == 0 || item.m_wSerial == INVALID_ITEM_SERIAL {
+        if item.m_wSerial == INVALID_ITEM_SERIAL {
             item.m_wSerial = self.GetNewItemSerial();
         }
         item.m_bLoad = true;
@@ -399,7 +441,7 @@ impl CMainThread {
             };
             (proto.item_index, dur, proto.max_upgrade_sockets)
         } else {
-            let dur = if IsOverLapItem(nTable) { 99 } else { 1 };
+            let dur = if IsOverLapItem(nTable) { MAX_OVERLAP_STACK } else { 1 };
             let sock = if nTable <= 7 { 7 } else { 0 };
             (0u16, dur, sock)
         };

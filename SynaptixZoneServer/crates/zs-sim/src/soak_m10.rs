@@ -745,9 +745,8 @@ mod tests {
             .iter()
             .find(|c| c.m_bLoad && c.m_wItemIndex == 77)
             .map(|c| c.m_wSerial)
-            .unwrap_or(0);
+            .expect("receiver must hold exactly the traded item");
         assert_eq!(p0_count, 0, "sender must not retain traded item");
-        assert_ne!(p1_item_serial, 0, "receiver must hold exactly the traded item");
 
         // Now slot 1 mails the item + 50,000 Dalant back to slot 0, and slot 0 claims it
         sim.pc_PostSendRequest(

@@ -310,7 +310,7 @@ impl GameDataTables {
                 std_price: 100,
                 gold_point: 0,
                 storage_price: 10,
-                dur_unit: if IsOverLapItem(table_code) { 99 } else { 1 },
+                dur_unit: if IsOverLapItem(table_code) { 200 } else { 1 },
                 max_upgrade_sockets: 0,
                 is_sellable: table_code != 19,
                 is_groundable: table_code != 19,

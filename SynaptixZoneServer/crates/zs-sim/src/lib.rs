@@ -410,7 +410,7 @@ impl CPlayer {
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
             m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
             m_Trunk: TrunkState::default(),
-            m_wNextItemSerial: 1,
+            m_wNextItemSerial: 0,
             m_u64LastPotionTick: 0,
             m_u64LastTakeItemTick: 0,
             m_bCheat_100SuccMake: false,
@@ -713,7 +713,7 @@ impl CPlayer {
         self.m_dbEmbellish = _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS);
         self.m_dbForce = _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS);
         self.m_Trunk = TrunkState::default();
-        self.m_wNextItemSerial = 1;
+        self.m_wNextItemSerial = 0;
         self.m_u64LastPotionTick = 0;
         self.m_u64LastTakeItemTick = 0;
         self.m_bCheat_100SuccMake = false;
@@ -783,6 +783,10 @@ impl CPlayer {
                 }
             }
         }
+        // Native: CPlayerDB::AppointSerialStorageItem @ 0x1400C54B0 (.exe.c:122507-122575)
+        // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force order
+        // so server serials match RF_Online_415.bin's local download counter 1:1.
+        self.AppointSerialStorageItem();
 
         if let Some(ref tr) = rec.trunk {
             self.apply_persisted_trunk(tr);

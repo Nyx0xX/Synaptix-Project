@@ -267,6 +267,19 @@ async fn drive_client_socket(
             continue;
         }
 
+        // Synaptix.dll Ping Overlay (`0xFFF8`): echo exact 8 plaintext bytes `[8u16, 0xFFF8u16, tick_ms: u32]`
+        // (`SynaptixGuard/src/client/mods/Ping.cpp:28-55`).
+        if (frame.type0, frame.type1) == (0xF8, 0xFF) && frame.payload.len() == 4 {
+            let mut pong = [0u8; 8];
+            pong[0] = 0x08;
+            pong[1] = 0x00;
+            pong[2] = 0xF8;
+            pong[3] = 0xFF;
+            pong[4..8].copy_from_slice(&frame.payload[..4]);
+            let _ = out_tx.try_send(Bytes::copy_from_slice(&pong));
+            continue;
+        }
+
         // Intercept Anti-SpeedHack `[102, 3]` (`CNetProcess::_InternalPacketProcess` @ `0x1403CC040`)
         if (frame.type0, frame.type1) == (102, 3) {
             if let (Some((expected_key, issued_at)), Ok(ans)) = (

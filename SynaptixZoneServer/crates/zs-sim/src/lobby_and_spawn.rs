@@ -707,6 +707,15 @@ impl CMainThread {
                     self.pc_EffectCancelRequest(slot, &req, gate_out);
                 }
             }
+            (0xF8, 0xFF) => {
+                // Synaptix.dll Ping Overlay (`0xFFF8`) echo fallback for encrypted/sim callers
+                if frame.payload.len() == 4 {
+                    gate_out.push(ClientGateCommand::SendFrame {
+                        slot,
+                        frame: RfFrame::new(0xF8, 0xFF, frame.payload.clone()),
+                    });
+                }
+            }
             (11, 6) => self.pc_SelectClassRequest(slot, &frame.payload, gate_out),
             (11, 24) => self.pc_InitClassRequest(slot, gate_out),
             (11, 26) => self.pc_InitClassCostRequest(slot, gate_out),
@@ -3154,5 +3163,41 @@ mod billing_inform_tests {
             ClientGateCommand::SendFrame { slot: 1, frame }
                 if frame.type0 == 3 && frame.type1 == 50 && frame.payload.as_ref() == macro_blob.as_slice()
         )));
+    }
+
+    #[test]
+    fn synaptix_ping_0xfff8_echoes_4byte_timestamp_unchanged() {
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+
+        let tick_ms = 0xDEAD_BEEFu32.to_le_bytes().to_vec();
+        let ping = RfFrame::new(0xF8, 0xFF, tick_ms.clone());
+        let mut gate_out = Vec::new();
+        let mut auth_out = Vec::new();
+        let mut dqs_out = Vec::new();
+
+        sim.ClientLineAnalysis(
+            0,
+            [127, 0, 0, 1],
+            &ping,
+            &mut gate_out,
+            &mut auth_out,
+            &mut dqs_out,
+        );
+
+        let pong = gate_out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { slot: 0, frame }
+                    if frame.type0 == 0xF8 && frame.type1 == 0xFF =>
+                {
+                    Some(frame)
+                }
+                _ => None,
+            })
+            .expect("expected (0xF8, 0xFF) pong echo");
+        assert_eq!(pong.payload.as_ref(), tick_ms.as_slice());
     }
 }

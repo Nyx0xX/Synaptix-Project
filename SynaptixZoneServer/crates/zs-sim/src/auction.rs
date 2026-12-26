@@ -176,7 +176,7 @@ impl CMainThread {
                 dwRegistSerial: l.m_dwRegistSerial,
                 byTableCode: l.m_EscrowItem.m_byTableCode,
                 wItemIndex: l.m_EscrowItem.m_wItemIndex,
-                byAmount: l.m_EscrowItem.m_dwDur.min(99) as u8,
+                byAmount: l.m_EscrowItem.m_dwDur.min(crate::inventory::MAX_OVERLAP_STACK) as u8,
                 dwUpgradeLv: l.m_EscrowItem.m_dwLv,
                 dwPrice: l.m_dwPrice,
             })

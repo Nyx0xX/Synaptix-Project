@@ -133,7 +133,7 @@ impl CMainThread {
         }
 
         // Validate optional item attachment BEFORE mutating anything
-        let item_inv_idx = if req.wItemSerial != 0xFFFF && req.wItemSerial != 0 {
+        let item_inv_idx = if req.wItemSerial != 0xFFFF {
             let Some(inv_i) = self.players[idx]
                 .m_dbInven
                 .find_by_serial(req.wItemSerial)
