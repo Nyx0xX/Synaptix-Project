@@ -132,6 +132,38 @@ pub struct GameDataTables {
     pub mob_messages: Vec<MobMessageEntry>,
 }
 
+impl Default for GameDataTables {
+    fn default() -> Self {
+        Self {
+            world_system_ini: WorldSystemIni::default(),
+            server_rate_ini: _server_rate_ini_data::default(),
+            monster_set_ini: MonsterSetIni::default(),
+            m_tblItemData: vec![CRecordData::default(); 36],
+            m_tblEffectData: vec![CRecordData::default(); 4],
+            m_tblPotionEffectData: CRecordData::default(),
+            m_tblClass: CRecordData::default(),
+            m_tblGrade: CRecordData::default(),
+            m_tblPlayer: CRecordData::default(),
+            m_tblMonster: CRecordData::default(),
+            m_tblNPC: CRecordData::default(),
+            m_tblExp: CRecordData::default(),
+            m_tblItemLoot: CRecordData::default(),
+            m_tblOreCutting: CRecordData::default(),
+            m_tblItemMakeData: CRecordData::default(),
+            m_tblItemCombineData: CRecordData::default(),
+            m_tblItemExchangeData: CRecordData::default(),
+            m_tblItemUpgrade: CRecordData::default(),
+            m_tblUnitPart: vec![CRecordData::default(); 6],
+            m_tblUnitBullet: CRecordData::default(),
+            m_tblUnitFrame: CRecordData::default(),
+            m_tblMonsterAI: CRecordData::default(),
+            m_tblStore: CRecordData::default(),
+            m_tblCashShop: None,
+            mob_messages: Vec::new(),
+        }
+    }
+}
+
 impl GameDataTables {
     fn load_table(
         vfs: &CaseSafeFs,

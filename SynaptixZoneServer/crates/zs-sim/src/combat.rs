@@ -67,9 +67,9 @@ pub fn mob_level_diff_exp_multiplier(player_lv: u8, mon_lv: u8) -> f64 {
 
 /// Native `m_SFCont[2][8]` slot count per category (`.h:17885`, `UpdateSFCont` @ `0x14011B800`).
 pub const MAX_SF_CONT_SLOTS: usize = 8;
-/// Beneficial / buff continuous effect category (`m_SFCont[0]`).
+/// Harmful / debuff continuous effect category (`m_SFCont[0]`, native `SF_CONT_CODE_DAMAGE = 0`).
 pub const SF_CONT_CODE_DAMAGE: usize = 0;
-/// Harmful / debuff continuous effect category (`m_SFCont[1]`).
+/// Beneficial / buff continuous effect category (`m_SFCont[1]`, native `SF_CONT_CODE_ASSIST = 1`).
 pub const SF_CONT_CODE_ASSIST: usize = 1;
 
 /// Native attack error codes (`CPlayer::SendMsg_AttackResult_Error` @ `0x1400979D0`).
@@ -882,6 +882,22 @@ impl CMainThread {
         });
     }
 
+    /// Resolves a client `wForceSerial` (`m_dbForce` item serial) to its `force.dat` effect index
+    /// via `m_dbForce` -> `ForceItem.dat` (`m_strForce_Codekey` @ offset `304`) -> `force.dat`
+    /// (native `CPlayer::pc_ForceRequest` @ `.exe.c:79782-79796`).
+    fn resolve_force_effect_index(&self, caster_idx: usize, force_serial: u16) -> u16 {
+        if let Some(item) = self.players[caster_idx].m_dbForce.GetPtrFromSerial(force_serial) {
+            if let Some(eff_idx) = self
+                .data_tables
+                .as_deref()
+                .and_then(|t| t.resolve_force_effect_index_from_item(item.m_wItemIndex))
+            {
+                return eff_idx;
+            }
+        }
+        force_serial
+    }
+
     /// Native: `CPlayer::pc_PlayAttack_Force` @ `0x1400551F0` (RVA `0x551F0`, `[5, 3]` -> `[5, 9]`).
     pub fn pc_PlayAttack_Force(
         &mut self,
@@ -893,10 +909,11 @@ impl CMainThread {
         if att_idx >= MAX_PLAYER {
             return;
         }
+        let force_idx = self.resolve_force_effect_index(att_idx, req.wForceSerial);
         let force = self
             .data_tables
             .as_deref()
-            .and_then(|t| t.decode_force_effect(usize::from(req.wForceSerial)));
+            .and_then(|t| t.decode_force_effect(usize::from(force_idx)));
         let (need_fp, delay_ticks, formula_const, act_dist, elem_prop) = match force.as_ref() {
             Some(f) => (
                 f.m_nNeedFP.max(0) as u32,
@@ -908,7 +925,7 @@ impl CMainThread {
             None => (25, 20, 1.4, 180.0, 0),
         };
 
-        let cd_key = (1u32 << 16) | u32::from(req.wForceSerial);
+        let cd_key = (1u32 << 16) | u32::from(force_idx);
         if let Some(&ready_tick) = self.players[att_idx].m_SkillCooldownReadyTick.get(&cd_key) {
             if self.tick_count < ready_tick {
                 self.emit_attack_error(slot, ATTACK_ERR_COOLDOWN, gate_out);
@@ -967,7 +984,7 @@ impl CMainThread {
 
         if !roll.missed {
             self.award_combat_pt(slot, 3, 4);
-            self.award_combat_pt(slot, 24 + usize::from(req.wForceSerial % 24), 4);
+            self.award_combat_pt(slot, 24 + usize::from(force_idx % 24), 4);
         }
         if roll.damage > 0 {
             if is_monster {
@@ -980,7 +997,7 @@ impl CMainThread {
         let res = _attack_force_result_zocl {
             byAtterID: 0,
             dwAtterSerial: att_serial,
-            byForceIndex: (req.wForceSerial & 0xFF) as u8,
+            byForceIndex: (force_idx & 0xFF) as u8,
             byForceLv: 1,
             zAreaPos: req.zAreaPos,
             byAttackPart: 0,
@@ -1260,23 +1277,31 @@ impl CMainThread {
         if !self.players[caster_idx].m_bLive || !self.players[dst_idx].m_bLive {
             return;
         }
+        let force_idx = self.resolve_force_effect_index(caster_idx, req.wForceSerial);
         let same_race = self.players[caster_idx].race_index() == self.players[dst_idx].race_index();
-        let cont_code = if same_race {
-            SF_CONT_CODE_DAMAGE
-        } else {
-            SF_CONT_CODE_ASSIST
-        };
-        let (need_fp, dur_sec, att_delta, def_delta) = self
+        let decoded = self
             .data_tables
             .as_deref()
-            .and_then(|t| t.decode_force_effect(usize::from(req.wForceSerial)))
+            .and_then(|t| t.decode_force_effect(usize::from(force_idx)));
+        let cont_code = match decoded.as_ref().map(|f| f.m_nContEffectType) {
+            Some(0) => SF_CONT_CODE_DAMAGE,
+            Some(1) => SF_CONT_CODE_ASSIST,
+            _ => {
+                if same_race {
+                    SF_CONT_CODE_ASSIST
+                } else {
+                    SF_CONT_CODE_DAMAGE
+                }
+            }
+        };
+        let (need_fp, dur_sec, att_delta, def_delta) = decoded
             .map(|f| {
                 let dur = f.duration_sec_for_lv(1).max(30);
-                let delta = if same_race { 0.15 } else { -0.15 };
+                let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.15 } else { -0.15 };
                 (f.m_nNeedFP.max(0) as u32, dur, delta, delta)
             })
             .unwrap_or_else(|| {
-                let delta = if same_race { 0.15 } else { -0.15 };
+                let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.15 } else { -0.15 };
                 (20, 120, delta, delta)
             });
 
@@ -1292,7 +1317,7 @@ impl CMainThread {
             dst_slot,
             cont_code,
             1,
-            req.wForceSerial,
+            force_idx,
             1,
             dur_sec,
             now_sec,
@@ -1322,15 +1347,22 @@ impl CMainThread {
             return;
         }
         let same_race = self.players[caster_idx].race_index() == self.players[dst_idx].race_index();
-        let cont_code = if same_race {
-            SF_CONT_CODE_DAMAGE
-        } else {
-            SF_CONT_CODE_ASSIST
-        };
-        let (need_fp, need_sp, dur_sec) = self
+        let decoded = self
             .data_tables
             .as_deref()
-            .and_then(|t| t.decode_skill_effect(effect_code, usize::from(req.wSkillIndex)))
+            .and_then(|t| t.decode_skill_effect(effect_code, usize::from(req.wSkillIndex)));
+        let cont_code = match decoded.as_ref().map(|s| s.m_nContEffectType) {
+            Some(0) => SF_CONT_CODE_DAMAGE,
+            Some(1) => SF_CONT_CODE_ASSIST,
+            _ => {
+                if same_race {
+                    SF_CONT_CODE_ASSIST
+                } else {
+                    SF_CONT_CODE_DAMAGE
+                }
+            }
+        };
+        let (need_fp, need_sp, dur_sec) = decoded
             .map(|s| {
                 (
                     s.m_nNeedFP.max(0) as u32,
@@ -1347,7 +1379,7 @@ impl CMainThread {
         self.players[caster_idx].m_dwFP = self.players[caster_idx].m_dwFP.saturating_sub(need_fp);
         self.players[caster_idx].m_dwSP = self.players[caster_idx].m_dwSP.saturating_sub(need_sp);
         self.award_combat_pt(slot, 8 + usize::from(req.wSkillIndex % 16), 2);
-        let delta = if same_race { 0.20 } else { -0.15 };
+        let delta = if cont_code == SF_CONT_CODE_ASSIST { 0.20 } else { -0.15 };
 
         self.InsertSFContEffect(
             slot,
@@ -1366,7 +1398,7 @@ impl CMainThread {
     }
 
     /// SynaptixGuard `[17, 110]` right-click buff cancel (`_effect_cancel_request_zocl`).
-    /// Only allows cancelling beneficial buffs (`byContType == 0`).
+    /// Only allows cancelling beneficial buffs (`SF_CONT_CODE_ASSIST = 1`).
     pub fn pc_EffectCancelRequest(
         &mut self,
         slot: u16,
@@ -1374,10 +1406,10 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || req.byContType != 0 {
+        if idx >= MAX_PLAYER || (req.byContType != 0 && req.byContType != 1) {
             return;
         }
-        let matched = self.players[idx].m_SFCont[SF_CONT_CODE_DAMAGE]
+        let matched = self.players[idx].m_SFCont[SF_CONT_CODE_ASSIST]
             .iter()
             .position(|s| {
                 s.m_bExist
@@ -1385,7 +1417,7 @@ impl CMainThread {
                         == req.wEffectCode
             });
         if let Some(slot_i) = matched {
-            self.RemoveSFContEffect(slot, SF_CONT_CODE_DAMAGE, slot_i, gate_out);
+            self.RemoveSFContEffect(slot, SF_CONT_CODE_ASSIST, slot_i, gate_out);
         }
     }
 
@@ -1895,7 +1927,7 @@ mod tests {
         assert!(sim.InsertSFContEffect(
             0,
             0,
-            SF_CONT_CODE_DAMAGE,
+            SF_CONT_CODE_ASSIST,
             1,
             12,
             5,
@@ -1917,7 +1949,7 @@ mod tests {
         sim.pc_EffectCancelRequest(
             0,
             &_effect_cancel_request_zocl {
-                byContType: 0,
+                byContType: 1,
                 byReserved: 0,
                 wEffectCode: CalcEffectBit(1, 12),
                 dwRawCode: 0,
@@ -1935,7 +1967,7 @@ mod tests {
         assert!(sim.InsertSFContEffect(
             0,
             0,
-            SF_CONT_CODE_DAMAGE,
+            SF_CONT_CODE_ASSIST,
             1,
             12,
             5,
@@ -2044,5 +2076,93 @@ mod tests {
         sim.pc_UseRecoverLossExpItemRequest(0, &mut gate_out);
         assert_eq!(sim.players[0].m_dLossExp, 0.0);
         assert!((sim.players[0].m_dExp - 5_000.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn live_bug2_force_cast_resolves_force_item_to_force_dat_and_assist_category() {
+        // Build minimal synthetic ForceItem.dat (452B) + force.dat (1088B):
+        // ForceItem[5] has m_strForce_Codekey = "fr_vel" at offset 304 -> force.dat index 1 (NOT 0 = "fr_dark").
+        let mut force_item_bytes = Vec::new();
+        force_item_bytes.extend_from_slice(&6u32.to_le_bytes()); // record_count = 6
+        force_item_bytes.extend_from_slice(&1u32.to_le_bytes()); // col_count
+        force_item_bytes.extend_from_slice(&452u32.to_le_bytes()); // record_size = 452
+        for i in 0..6u32 {
+            let mut row = vec![0u8; 452];
+            row[0..4].copy_from_slice(&i.to_le_bytes());
+            let code = format!("fc_it{i}");
+            row[4..4 + code.len()].copy_from_slice(code.as_bytes());
+            if i == 5 {
+                row[304..310].copy_from_slice(b"fr_vel");
+            }
+            force_item_bytes.extend_from_slice(&row);
+        }
+
+        let mut force_eff_bytes = Vec::new();
+        force_eff_bytes.extend_from_slice(&2u32.to_le_bytes()); // record_count = 2
+        force_eff_bytes.extend_from_slice(&1u32.to_le_bytes()); // col_count
+        force_eff_bytes.extend_from_slice(&1088u32.to_le_bytes()); // record_size = 1088
+        for (i, name, cont_type) in [(0u32, "fr_drk", 0i32), (1u32, "fr_vel", 1i32)] {
+            let mut row = vec![0u8; 1088];
+            row[0..4].copy_from_slice(&i.to_le_bytes());
+            row[4..4 + name.len()].copy_from_slice(name.as_bytes());
+            row[344..348].copy_from_slice(&1i32.to_le_bytes()); // m_bEnable
+            row[624..628].copy_from_slice(&10i32.to_le_bytes()); // m_nNeedFP
+            row[868..872].copy_from_slice(&cont_type.to_le_bytes()); // m_nContEffectType
+            row[1056..1060].copy_from_slice(&120i32.to_le_bytes()); // m_nContEffectSec[0]
+            force_eff_bytes.extend_from_slice(&row);
+        }
+
+        let mut tables = zs_data::tables::GameDataTables::default();
+        tables.m_tblItemData[15] = zs_data::CRecordData::LoadRecordData_FromBytes(
+            "ForceItem.dat",
+            &force_item_bytes,
+            Some(452),
+        )
+        .expect("valid ForceItem.dat");
+        tables.m_tblEffectData[1] = zs_data::CRecordData::LoadRecordData_FromBytes(
+            "force.dat",
+            &force_eff_bytes,
+            Some(1088),
+        )
+        .expect("valid force.dat");
+
+        assert_eq!(tables.resolve_force_effect_index_from_item(5), Some(1));
+
+        let mut sim = make_combat_world(WireMode::StatUncap32);
+        sim.data_tables = Some(std::sync::Arc::new(tables));
+        spawn_fighter(&mut sim, 0, 2, 2001, [0.0, 0.0, 0.0]); // Cora Male
+
+        // Place ForceItem[5] ("Velocity") in m_dbForce with item serial 0 (would previously hit force.dat[0] = "Dark"!)
+        let reaver = crate::inventory::_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byTableCode: 15,
+            m_wItemIndex: 5,
+            m_wSerial: 10,
+            ..Default::default()
+        };
+        sim.players[0].m_dbForce.m_pStorageList[0] = reaver;
+
+        let mut gate_out = Vec::new();
+        sim.pc_ForceRequest(
+            0,
+            &_force_request_clzo {
+                wForceSerial: 10,
+                idDst: zs_protocol::combat_wire::_CHRID {
+                    byID: 0,
+                    wIndex: 0,
+                    dwSerial: 2001,
+                },
+                wConsumeItemSerial: [0xFFFF; 3],
+                byAttackSerial: 0,
+            },
+            1_000,
+            &mut gate_out,
+        );
+
+        // Must land in SF_CONT_CODE_ASSIST (1) with wEffectIndex == 1 ("fr_vel"), NOT 0 ("fr_drk")
+        let slot = &sim.players[0].m_SFCont[SF_CONT_CODE_ASSIST][0];
+        assert!(slot.m_bExist);
+        assert_eq!(slot.m_wEffectIndex, 1);
+        assert!(!sim.players[0].m_SFCont[SF_CONT_CODE_DAMAGE][0].m_bExist);
     }
 }

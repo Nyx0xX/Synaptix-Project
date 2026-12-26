@@ -207,7 +207,7 @@ impl _base_fld {
 
 /// Native: `class CRecordData` (`LoadRecordData` @ `0x14001C460`, RVA `0x1C460`, `.c:48413-48461`).
 /// Holds a validated binary `.dat` table and provides `O(1)` index & case-insensitive `m_strCode` lookup.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CRecordData {
     pub m_szFileName: String,
     pub m_Header: _record_bin_header,

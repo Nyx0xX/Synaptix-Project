@@ -2150,8 +2150,8 @@ impl CMainThread {
             return;
         }
         let my_map = me.m_wMapIndex;
-        let (ret_code, hp_rate, grade) = match req.byID {
-            0 => {
+        let (ret_code, hp_rate, grade) = match (req.byKind, req.byID) {
+            (_, 0) => {
                 if let Some(target) = self.players.get(usize::from(req.wIndex)).filter(|p| {
                     p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == req.dwSerial && p.m_wMapIndex == my_map
                 }) {
@@ -2165,7 +2165,7 @@ impl CMainThread {
                     (1u8, 0u16, 0u8)
                 }
             }
-            1 => {
+            (_, 1) => {
                 if let Some(mon) = self.monsters.get(usize::from(req.wIndex)).filter(|m| {
                     m.m_bLive && m.m_dwObjSerial == req.dwSerial && m.m_wMapIndex == my_map
                 }) {
@@ -2179,18 +2179,83 @@ impl CMainThread {
                     (1u8, 0u16, 0u8)
                 }
             }
-            2 => {
-                let found = self
+            (1, 2) => {
+                // `obj_kind_item (1) + id_holy_stone (2)` (Chip War Holy Stones)
+                if let Some(st) = self
+                    .m_HolySys
+                    .m_Stones
+                    .iter()
+                    .find(|s| s.m_bLive && s.m_dwObjSerial == req.dwSerial)
+                {
+                    let pct = if st.m_dwMaxHP > 0 {
+                        ((u64::from(st.m_dwHP) * 100) / u64::from(st.m_dwMaxHP)).min(100) as u16
+                    } else {
+                        100
+                    };
+                    (0u8, pct, 0u8)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            (_, 2) => {
+                // Match server-managed `CMerchant` NPCs by either `m_dwSerial` (`0x0200_0000 + slot`)
+                // OR `m_dwStoreIndex`, and also match `m_Stores` directly (client spawns store NPCs
+                // from `[12, 9]` `_store_list_result_zocl` with `dwSerial = dwStoreIndex`).
+                let found_npc = self
                     .m_Npcs
                     .get(usize::from(req.wIndex))
-                    .filter(|n| n.m_bLive && n.m_dwSerial == req.dwSerial && n.m_wMapIndex == my_map)
+                    .filter(|n| {
+                        n.m_bLive
+                            && n.m_wMapIndex == my_map
+                            && (n.m_dwSerial == req.dwSerial || n.m_dwStoreIndex == req.dwSerial)
+                    })
                     .or_else(|| {
-                        self.m_Npcs
-                            .iter()
-                            .find(|n| n.m_bLive && n.m_dwSerial == req.dwSerial && n.m_wMapIndex == my_map)
-                    });
-                if found.is_some() {
+                        self.m_Npcs.iter().find(|n| {
+                            n.m_bLive
+                                && n.m_wMapIndex == my_map
+                                && (n.m_dwSerial == req.dwSerial || n.m_dwStoreIndex == req.dwSerial)
+                        })
+                    })
+                    .is_some();
+                let found_store = found_npc
+                    || self
+                        .m_Stores
+                        .iter()
+                        .any(|s| s.m_dwStoreIndex == req.dwSerial && s.m_wMapIndex == my_map);
+                if found_store {
                     (0u8, 100u16, 0u8)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            (_, 3) => {
+                if let Some(ani) = self
+                    .animus
+                    .iter()
+                    .find(|a| a.m_bLive && a.m_dwObjSerial == req.dwSerial && a.m_wMapIndex == my_map)
+                {
+                    let pct = if ani.m_dwMaxHP > 0 {
+                        ((u64::from(ani.m_dwHP) * 100) / u64::from(ani.m_dwMaxHP)).min(100) as u16
+                    } else {
+                        100
+                    };
+                    (0u8, pct, ani.m_byLevel)
+                } else {
+                    (1u8, 0u16, 0u8)
+                }
+            }
+            (_, 4) => {
+                if let Some(tw) = self
+                    .guard_towers
+                    .iter()
+                    .find(|t| t.m_bLive && t.m_dwObjSerial == req.dwSerial && t.m_wMapIndex == my_map)
+                {
+                    let pct = if tw.m_dwMaxHP > 0 {
+                        ((u64::from(tw.m_dwHP) * 100) / u64::from(tw.m_dwMaxHP)).min(100) as u16
+                    } else {
+                        100
+                    };
+                    (0u8, pct, 0u8)
                 } else {
                     (1u8, 0u16, 0u8)
                 }

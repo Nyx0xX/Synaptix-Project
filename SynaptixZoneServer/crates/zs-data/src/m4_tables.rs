@@ -159,6 +159,9 @@ pub struct StoreRecordSummary {
     pub m_strStore_MAPcode: String,
     pub m_nStore_trade: i32,
     pub m_nStore_LISTcount: usize,
+    pub m_nLimit_Listcount: usize,
+    pub m_nPriceSet: i32,
+    pub m_strLimitItemlist: Vec<String>,
     pub m_strItemlist: Vec<String>,
 }
 
@@ -352,12 +355,35 @@ impl GameDataTables {
         })
     }
 
+    /// Native: `CItemStore::GetNpcRaceCode` (`.exe.c:256435-256453`) reading `_npc_fld::m_nRace`
+    /// (`NPCharacter.dat`, offset `132`, `i32`: `0`=Bellato, `1`=Cora, `2`=Accretia, else `0xFF`).
+    pub fn get_npc_race_by_code(&self, npc_code: &str) -> Option<u8> {
+        let (_, row) = self.m_tblNPC.GetRecordByCode(npc_code.trim())?;
+        if row.len() < 136 {
+            return None;
+        }
+        let race = i32_at(row, 132);
+        Some(match race {
+            0..=2 => race as u8,
+            _ => 0xFF,
+        })
+    }
+
     pub fn decode_store_row(row: &[u8]) -> Option<StoreRecordSummary> {
         if row.len() < 14_284 {
             return None;
         }
         let base = _base_fld::from_row_prefix(row)?;
         let count = usize::try_from(i32_at(row, 376).clamp(0, 200)).unwrap_or(0);
+        let limit_count = usize::try_from(i32_at(row, 380).clamp(0, 16)).unwrap_or(0);
+        let price_set = i32_at(row, 388);
+        let mut limit_items = Vec::with_capacity(limit_count);
+        for i in 0..limit_count {
+            let code = cstr64_at(row, 13_196 + i * 68);
+            if !code.is_empty() && code != "0" {
+                limit_items.push(code);
+            }
+        }
         let mut items = Vec::with_capacity(count);
         for i in 0..count {
             items.push(cstr64_at(row, 396 + i * 64));
@@ -370,6 +396,9 @@ impl GameDataTables {
             m_strStore_MAPcode: cstr64_at(row, 260),
             m_nStore_trade: i32_at(row, 324),
             m_nStore_LISTcount: count,
+            m_nLimit_Listcount: limit_count,
+            m_nPriceSet: price_set,
+            m_strLimitItemlist: limit_items,
             m_strItemlist: items,
         })
     }

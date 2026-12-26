@@ -37,8 +37,8 @@ enable_speed_hack_check = true
 
 [wire]
 # Wire framing width mode:
-# - "vanilla415"  : Stock AoP 4.15 16-bit vitals/damage (`RF_Online_415.bin` without StatUncap)
-# - "stat_uncap32": Synaptix 32-bit widened vitals/damage (`SynaptixGuard` + `SynaptixClient` Track 7)
+# - "vanilla415"  : Stock AoP 4.15 16-bit vitals/damage (ONLY for stock `RF_Online_415.bin` WITHOUT `Synaptix.dll`)
+# - "stat_uncap32": Synaptix 32-bit widened vitals/damage (REQUIRED for `RF_Online_415.bin + Synaptix.dll` AND `SynaptixClient` Track 7)
 mode = "vanilla415"
 # Accepted client protocol versions in `[1, 1]` `_enter_world_request_zone::dwProtocolVer` (`CUserDB::Enter_Account` @ `0x1400C89F0`):
 # - 126455: Default protocol version sent by `SynaptixClient` (`CUserDB::Enter_Account`, `.c:124353`)

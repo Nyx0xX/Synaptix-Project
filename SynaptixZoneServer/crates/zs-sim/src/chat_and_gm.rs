@@ -1202,17 +1202,30 @@ impl CMainThread {
                 true
             }
             "full" | "fullpoint" => {
+                let tables = self.data_tables.as_deref();
                 let p = &mut self.players[idx];
+                p.recalc_max_vitals(tables);
                 p.m_dwHP = p.m_dwMaxHP;
                 p.m_dwFP = p.m_dwMaxFP;
                 p.m_dwSP = p.m_dwMaxSP;
-                let rec_frame = _recover_zocl {
+                p.m_dwDP = p.m_dwMaxDP;
+                let max_frame = zs_protocol::stat_uncap::_max_hfsp_zocl_32 {
+                    dwMaxHP: p.m_dwMaxHP,
+                    dwMaxFP: p.m_dwMaxFP,
+                    dwMaxST: p.m_dwMaxSP,
+                }
+                .encode_for_mode(self.cfg.wire_mode);
+                let rec_frame = zs_protocol::stat_uncap::_recover_zocl_32 {
                     dwHP: p.m_dwHP,
                     dwFP: p.m_dwFP,
                     dwST: p.m_dwSP,
                     dwDP: p.m_dwDP,
                 }
-                .encode(self.cfg.wire_mode);
+                .encode_for_mode(self.cfg.wire_mode);
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot,
+                    frame: max_frame,
+                });
                 gate_out.push(ClientGateCommand::SendFrame {
                     slot,
                     frame: rec_frame,
@@ -1850,5 +1863,58 @@ mod tests {
         assert_eq!(tgt_resp.byRetCode, 0);
         assert_eq!(tgt_resp.wHPRate, 100);
         assert_eq!(tgt_resp.dwSerial, NPC_SERIAL_BASE);
+
+        // Live Bug #4: client clicking a store NPC spawned from [12, 9] sends dwSerial = dwStoreIndex (42)
+        out.clear();
+        let f_tgt_store = _set_target_object_request_clzo {
+            byKind: 0,
+            byID: 2,
+            wIndex: 0,
+            dwSerial: 42,
+        }
+        .encode();
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_tgt_store, &mut out, &mut auth_out, &mut dqs_out);
+        let tgt_store_resp = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. }
+                    if frame.type0 == 13 && frame.type1 == 27 =>
+                {
+                    _set_target_object_result_zocl::decode(&frame.payload).ok()
+                }
+                _ => None,
+            })
+            .expect("expected [13, 27] response for store serial");
+        assert_eq!(tgt_store_resp.byRetCode, 0);
+        assert_eq!(tgt_store_resp.dwSerial, 42);
+
+        // Live Bug #3: `%full` in StatUncap32 emits 12B [11, 3] + 16B [11, 2] with exact 32-bit HP/FP/SP/DP
+        sim.cfg.wire_mode = zs_protocol::WireMode::StatUncap32;
+        sim.players[0].m_dwHP = 1;
+        out.clear();
+        assert!(sim.ProcessCheatCommand(0, "full", &mut out));
+        let max_frame = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 11 && frame.type1 == 3 => Some(frame),
+                _ => None,
+            })
+            .expect("expected [11, 3] max_hfsp frame");
+        assert_eq!(max_frame.payload.len(), 12);
+        let rec_frame = out
+            .iter()
+            .find_map(|c| match c {
+                ClientGateCommand::SendFrame { frame, .. } if frame.type0 == 11 && frame.type1 == 2 => Some(frame),
+                _ => None,
+            })
+            .expect("expected [11, 2] recover frame");
+        assert_eq!(rec_frame.payload.len(), 16);
+        let hp_wire = u32::from_le_bytes([
+            rec_frame.payload[0],
+            rec_frame.payload[1],
+            rec_frame.payload[2],
+            rec_frame.payload[3],
+        ]);
+        assert_eq!(hp_wire, sim.players[0].m_dwMaxHP);
     }
 }

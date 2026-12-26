@@ -295,6 +295,27 @@ impl GameDataTables {
         let row = tbl.GetRecord(index)?;
         WeaponCombatSummary::decode_row(row)
     }
+
+    /// Resolves a `ForceItem.dat` (`m_tblItemData[15]`, `_ForceItem_fld`, `452B`) record index
+    /// to its corresponding `force.dat` (`m_tblEffectData[1]`) effect index via
+    /// `_ForceItem_fld::m_strForce_Codekey` (offset `304..368`, `.exe.h:90272-90295`,
+    /// native `CPlayer::SetStaticMember` @ `.exe.c:61467-61489`).
+    pub fn resolve_force_effect_index_from_item(&self, force_item_index: u16) -> Option<u16> {
+        let force_item_tbl = self.m_tblItemData.get(15)?;
+        let row = force_item_tbl.GetRecord(usize::from(force_item_index))?;
+        if row.len() < 368 {
+            return None;
+        }
+        let slice = &row[304..368];
+        let end = slice.iter().position(|&b| b == 0).unwrap_or(64);
+        let code = String::from_utf8_lossy(&slice[..end]).trim().to_string();
+        if code.is_empty() || code == "0" {
+            return None;
+        }
+        let force_tbl = self.m_tblEffectData.get(1)?;
+        let (idx, _) = force_tbl.GetRecordByCode(&code)?;
+        u16::try_from(idx).ok()
+    }
 }
 
 #[cfg(test)]

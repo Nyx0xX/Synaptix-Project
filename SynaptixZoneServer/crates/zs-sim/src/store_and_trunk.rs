@@ -24,8 +24,9 @@ use zs_protocol::move_wire::_exchange_money_result_zocl;
 use zs_protocol::read_fixed_cstr;
 
 use crate::inventory::{
-    MAX_OVERLAP_STACK, MAX_TRUNK_SLOTS, STORAGE_POS_INVEN, STORAGE_POS_TRUNK, _STORAGE_LIST,
-    _STORAGE_LIST_db_con,
+    MAX_FORCE_SLOTS, MAX_OVERLAP_STACK, MAX_TRUNK_SLOTS, STORAGE_POS_ANIMUS,
+    STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
+    STORAGE_POS_TRUNK, _STORAGE_LIST, _STORAGE_LIST_db_con,
 };
 use crate::upgrade_and_loot::GetBitAfterSetLimSocket;
 use crate::{CMainThread, ClientGateCommand};
@@ -234,14 +235,21 @@ impl CMainThread {
                 [0.0, 0.0, 0.0]
             };
 
-            let npc_race = match summary.m_nStore_trade {
-                1 => 0,
-                2 => 1,
-                3 => 2,
-                _ => 0xFF,
-            };
-            let mut offer_items = Vec::with_capacity(summary.m_strItemlist.len());
-            for code in &summary.m_strItemlist {
+            // Native `CItemStore::GetNpcRaceCode` (`.exe.c:256435-256453`): read `_npc_fld::m_nRace`
+            // from `NPCharacter.dat` (offset `132`), NOT `m_nStore_trade`.
+            let npc_race = tables
+                .get_npc_race_by_code(&summary.m_strStore_NPCcode)
+                .unwrap_or(0xFF);
+            // Native `CItemStore::Init` (`.exe.c:255924-256025`): prepend `m_sellLimitList`
+            // before `m_strItemlist` so `dwGoodSerial` indices match the client catalog.
+            let mut offer_items = Vec::with_capacity(
+                summary.m_strLimitItemlist.len() + summary.m_strItemlist.len(),
+            );
+            for code in summary
+                .m_strLimitItemlist
+                .iter()
+                .chain(summary.m_strItemlist.iter())
+            {
                 if code.is_empty() || code == "0" {
                     offer_items.push(None);
                     continue;
@@ -494,21 +502,23 @@ impl CMainThread {
             out.push(fail(player.m_dwDalant, player.m_dwGold, 2));
             return;
         }
-        let empty = player
-            .m_dbInven
-            .GetNumEmptyCon(player.active_inven_capacity());
-        if empty < req.OfferList.len() {
-            out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
-            return;
-        }
-
+        let mut need_inven = 0usize;
+        let mut need_force = 0usize;
+        let mut need_equip = 0usize;
+        let mut need_embellish = 0usize;
         let mut total_dalant = 0u64;
         let mut total_gold = 0u64;
-        let mut planned: Vec<(StoreOfferItem, u64)> = Vec::with_capacity(req.OfferList.len());
+        let mut planned: Vec<(u8, StoreOfferItem, u64)> = Vec::with_capacity(req.OfferList.len());
         for line in &req.OfferList {
-            if line.byStorageCode != STORAGE_POS_INVEN {
-                out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
-                return;
+            match line.byStorageCode {
+                STORAGE_POS_INVEN | STORAGE_POS_ANIMUS => need_inven += 1,
+                STORAGE_POS_FORCE => need_force += 1,
+                STORAGE_POS_EQUIP => need_equip += 1,
+                STORAGE_POS_EMBELLISH => need_embellish += 1,
+                _ => {
+                    out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
+                    return;
+                }
             }
             let Some(Some(cat)) = store.m_items.get(line.dwGoodSerial as usize) else {
                 out.push(fail(player.m_dwDalant, player.m_dwGold, 5));
@@ -521,7 +531,19 @@ impl CMainThread {
             };
             total_dalant = total_dalant.saturating_add(u64::from(cat.dalant_price) * amt);
             total_gold = total_gold.saturating_add(u64::from(cat.gold_price) * amt);
-            planned.push((cat.clone(), amt));
+            planned.push((line.byStorageCode, cat.clone(), amt));
+        }
+
+        if player.m_dbInven.GetNumEmptyCon(player.active_inven_capacity()) < need_inven
+            || player.m_dbForce.GetNumEmptyCon(MAX_FORCE_SLOTS) < need_force
+            || player.m_dbEquip.GetNumEmptyCon(player.m_dbEquip.m_pStorageList.len()) < need_equip
+            || player
+                .m_dbEmbellish
+                .GetNumEmptyCon(player.m_dbEmbellish.m_pStorageList.len())
+                < need_embellish
+        {
+            out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
+            return;
         }
 
         if total_dalant > u64::from(player.m_dwDalant) || total_gold > u64::from(player.m_dwGold) {
@@ -532,14 +554,14 @@ impl CMainThread {
         player.m_dwDalant -= total_dalant as u32;
         player.m_dwGold -= total_gold as u32;
         let mut OfferList = Vec::with_capacity(planned.len());
-        for (cat, amt) in planned {
+        for (storage_code, cat, amt) in planned {
             let serial = player.GetNewItemSerial();
             let dur = if IsOverLapItem(cat.table_code) {
                 amt
             } else {
                 cat.default_dur.max(1)
             };
-            let item = _STORAGE_LIST_db_con {
+            let mut item = _STORAGE_LIST_db_con {
                 m_bLoad: true,
                 m_byStorageIndex: 0,
                 m_byTableCode: cat.table_code,
@@ -552,7 +574,31 @@ impl CMainThread {
                 m_byCsMethod: 0,
                 m_dwT: 0,
             };
-            let _ = player.Emb_AddInven(item);
+            match storage_code {
+                STORAGE_POS_FORCE => {
+                    let _ = player.Emb_AddForce(item);
+                }
+                STORAGE_POS_EQUIP => {
+                    let equip_len = player.m_dbEquip.m_pStorageList.len();
+                    if let Some(idx) = player.m_dbEquip.GetIndexEmptyCon(equip_len) {
+                        item.m_byStorageIndex = idx;
+                        item.m_byClientIndex = idx;
+                        player.m_dbEquip.m_pStorageList[usize::from(idx)] = item;
+                        player.Emb_EquipLink();
+                    }
+                }
+                STORAGE_POS_EMBELLISH => {
+                    let emb_len = player.m_dbEmbellish.m_pStorageList.len();
+                    if let Some(idx) = player.m_dbEmbellish.GetIndexEmptyCon(emb_len) {
+                        item.m_byStorageIndex = idx;
+                        item.m_byClientIndex = idx;
+                        player.m_dbEmbellish.m_pStorageList[usize::from(idx)] = item;
+                    }
+                }
+                _ => {
+                    let _ = player.Emb_AddInven(item);
+                }
+            }
             OfferList.push(_buy_store_success_zocl_list {
                 wSerial: serial,
                 byCsMethod: 0,
@@ -1899,5 +1945,133 @@ mod tests {
         // 10 Gold * 1000 rate = 10,000 gross; native 10% tax => 9,000 Dalant net.
         assert_eq!(sim.players[0].m_dwGold, 0);
         assert_eq!(sim.players[0].m_dwDalant, 9_000);
+    }
+
+    #[test]
+    fn live_bugs1_and_5_cora_npc_race_lookup_buy_stacked_and_force_and_sell_partial_stack() {
+        // Build synthetic NPCharacter.dat (488B/row) with Cora Sundries NPC (m_nRace = 1 at offset 132)
+        let mut npc_bytes = Vec::new();
+        npc_bytes.extend_from_slice(&1u32.to_le_bytes());
+        npc_bytes.extend_from_slice(&1u32.to_le_bytes());
+        npc_bytes.extend_from_slice(&488u32.to_le_bytes());
+        let mut npc_row = vec![0u8; 488];
+        npc_row[0..4].copy_from_slice(&0u32.to_le_bytes());
+        npc_row[4..12].copy_from_slice(b"cn_pot01");
+        npc_row[132..136].copy_from_slice(&1i32.to_le_bytes()); // m_nRace = 1 (Cora)
+        npc_bytes.extend_from_slice(&npc_row);
+
+        let tables = zs_data::tables::GameDataTables {
+            m_tblNPC: zs_data::CRecordData::LoadRecordData_FromBytes(
+                "NPCharacter.dat",
+                &npc_bytes,
+                Some(488),
+            )
+            .expect("valid NPCharacter.dat"),
+            ..Default::default()
+        };
+        assert_eq!(tables.get_npc_race_by_code("cn_pot01"), Some(1));
+
+        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_byRaceCode = 2; // Cora Male -> race_index() == 1
+        sim.players[0].m_dwDalant = 100_000;
+        sim.players[0].m_wMapIndex = 0;
+        sim.players[0].m_fCurPos = [10.0, 0.0, 10.0];
+
+        sim.m_Stores.push(CItemStore {
+            m_dwStoreIndex: 11,
+            m_strStoreCode: "CoraSundries".to_string(),
+            m_wMapIndex: 0,
+            m_byNpcRaceCode: tables.get_npc_race_by_code("cn_pot01").unwrap_or(0xFF),
+            m_fCenterPos: [10.0, 0.0, 10.0],
+            m_nStoreTrade: 3, // previously mis-mapped to Accretia (2)!
+            m_items: vec![
+                Some(StoreOfferItem {
+                    table_code: 13, // Potion (IsOverLapItem = true)
+                    item_index: 1,
+                    item_code: "ipphp01".to_string(),
+                    dalant_price: 100,
+                    gold_price: 0,
+                    default_dur: 1,
+                    max_sockets: 0,
+                }),
+                Some(StoreOfferItem {
+                    table_code: 15, // Force reaver -> STORAGE_POS_FORCE (3)
+                    item_index: 5,
+                    item_code: "icvel01".to_string(),
+                    dalant_price: 2_000,
+                    gold_price: 0,
+                    default_dur: 1,
+                    max_sockets: 0,
+                }),
+            ],
+        });
+
+        // Buy 50 stacked potions into INVEN + 1 Force reaver into FORCE
+        let mut out = Vec::new();
+        sim.pc_BuyItemStore(
+            0,
+            &_buy_store_request_clzo {
+                dwStoreIndex: 11,
+                bUseNPCLinkIntem: 0,
+                OfferList: vec![
+                    _buy_store_request_clzo_list {
+                        byStorageCode: STORAGE_POS_INVEN,
+                        dwGoodSerial: 0,
+                        byAmount: 50,
+                    },
+                    _buy_store_request_clzo_list {
+                        byStorageCode: STORAGE_POS_FORCE,
+                        dwGoodSerial: 1,
+                        byAmount: 1,
+                    },
+                ],
+            },
+            &mut out,
+        );
+        assert!(out
+            .iter()
+            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (12, 2))));
+        assert_eq!(sim.players[0].m_dwDalant, 100_000 - (50 * 100 + 2_000));
+        let pot = sim.players[0]
+            .m_dbInven
+            .m_pStorageList
+            .iter()
+            .find(|c| c.m_bLoad && c.m_byTableCode == 13)
+            .cloned()
+            .expect("bought potion stack");
+        assert_eq!(pot.m_dwDur, 50);
+        assert!(sim.players[0]
+            .m_dbForce
+            .m_pStorageList
+            .iter()
+            .any(|c| c.m_bLoad && c.m_byTableCode == 15 && c.m_wItemIndex == 5));
+
+        // Sell 20 of 50 stacked potions back to the same Cora store -> must succeed (byRetCode == 0)
+        out.clear();
+        sim.pc_SellItemStore(
+            0,
+            &_sell_store_request_clzo {
+                dwStoreIndex: 11,
+                bUseNPCLinkIntem: 0,
+                Item: vec![_sell_store_request_clzo_list {
+                    byStorageCode: STORAGE_POS_INVEN,
+                    byAmount: 20,
+                    wSerial: pot.m_wSerial,
+                }],
+            },
+            &mut out,
+        );
+        let sell_resp = out
+            .iter()
+            .find_map(|c| c.frame_for_slot(0).filter(|f| (f.type0, f.type1) == (12, 5)))
+            .expect("expected [12, 5] sell result");
+        assert_eq!(sell_resp.payload[0], 1, "bSucc must be 1");
+        let rem = sim.players[0]
+            .m_dbInven
+            .GetPtrFromSerial(pot.m_wSerial)
+            .expect("remaining potion stack");
+        assert_eq!(rem.m_dwDur, 30);
     }
 }

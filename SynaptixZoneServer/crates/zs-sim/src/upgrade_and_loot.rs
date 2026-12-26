@@ -17,8 +17,8 @@ use zs_protocol::item_wire::{
 };
 
 use crate::inventory::{
-    INVALID_ITEM_SERIAL, MAX_OVERLAP_STACK, STORAGE_POS_EQUIP, STORAGE_POS_INVEN,
-    _STORAGE_LIST_db_con,
+    INVALID_ITEM_SERIAL, MAX_OVERLAP_STACK, STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP,
+    STORAGE_POS_INVEN, _STORAGE_LIST_db_con,
 };
 use crate::{CMainThread, ClientGateCommand};
 
@@ -717,18 +717,19 @@ impl CMainThread {
             let Some(player) = self.players.get_mut(usize::from(slot)) else {
                 return;
             };
-            if pos_req.byStorageCode != STORAGE_POS_INVEN {
-                out.push(Self::frame_for_slot(
-                    slot,
-                    _throw_storage_result_zocl { byErrCode: 2 }.encode(),
-                ));
-                return;
-            }
-            let Some(item) = player
-                .m_dbInven
-                .GetPtrFromSerial(pos_req.wItemSerial)
-                .cloned()
-            else {
+            let container = match pos_req.byStorageCode {
+                STORAGE_POS_INVEN => &player.m_dbInven,
+                STORAGE_POS_EQUIP => &player.m_dbEquip,
+                STORAGE_POS_EMBELLISH => &player.m_dbEmbellish,
+                _ => {
+                    out.push(Self::frame_for_slot(
+                        slot,
+                        _throw_storage_result_zocl { byErrCode: 2 }.encode(),
+                    ));
+                    return;
+                }
+            };
+            let Some(item) = container.GetPtrFromSerial(pos_req.wItemSerial).cloned() else {
                 out.push(Self::frame_for_slot(
                     slot,
                     _throw_storage_result_zocl { byErrCode: 2 }.encode(),
@@ -747,7 +748,22 @@ impl CMainThread {
                 ));
                 return;
             }
-            let removed = player.Emb_DelStorage(STORAGE_POS_INVEN, item.m_byStorageIndex);
+            let removed = if IsOverLapItem(item.m_byTableCode)
+                && pos_req.byNum > 0
+                && u64::from(pos_req.byNum) < item.m_dwDur
+            {
+                let drop_amt = u64::from(pos_req.byNum);
+                let _ = player.Emb_AlterDurPoint(
+                    pos_req.byStorageCode,
+                    item.m_byStorageIndex,
+                    -(drop_amt as i64),
+                );
+                let mut partial = item.clone();
+                partial.m_dwDur = drop_amt;
+                Some(partial)
+            } else {
+                player.Emb_DelStorage(pos_req.byStorageCode, item.m_byStorageIndex)
+            };
             (
                 removed,
                 player.m_wMapIndex,
@@ -757,7 +773,7 @@ impl CMainThread {
                     wIndex: slot,
                     dwSerial: player.m_dwAvatorSerial,
                 },
-                player.m_byRaceCode,
+                player.race_index(),
             )
         };
 
@@ -1203,5 +1219,61 @@ mod tests {
         upt = GetBitAfterDowngrade(upt, 7);
         assert_eq!(GetItemUpgedLv(upt), 6);
         assert_eq!(GetTalikFromSocket(upt, 6), 0x0F);
+    }
+
+    #[test]
+    fn live_bug6_cora_partial_stack_drop_uses_race_index_and_can_be_picked_up() {
+        let mut sim = CMainThread::new(crate::SimConfig::default(), vec![]);
+        sim.users[0].m_bActive = true;
+        sim.players[0].m_bLoad = true;
+        sim.players[0].m_bLive = true;
+        sim.players[0].m_bMapIn = true;
+        sim.players[0].m_dwAvatorSerial = 3001;
+        sim.players[0].m_byRaceCode = 2; // Cora Male -> race_index() == 1
+        sim.players[0].m_wMapIndex = 0;
+        sim.players[0].m_fCurPos = [100.0, 0.0, 100.0];
+
+        // Add stack of 50 potions (table 13 = overlap item)
+        let pot = _STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byTableCode: 13,
+            m_wItemIndex: 1,
+            m_dwDur: 50,
+            ..Default::default()
+        };
+        let idx = sim.players[0].Emb_AddInven(pot).expect("add potion stack");
+        let serial = sim.players[0].m_dbInven.m_pStorageList[usize::from(idx)].m_wSerial;
+
+        // Drop 10 of 50
+        let mut out = Vec::new();
+        sim.pc_ThrowStorageItem(
+            0,
+            _STORAGE_POS_INDIV {
+                byStorageCode: STORAGE_POS_INVEN,
+                wItemSerial: serial,
+                byNum: 10,
+            },
+            &mut out,
+        );
+        // 40 must remain in inventory; 10 on ground with thrower race == 1 (Cora), NOT 2 (Accretia)!
+        assert_eq!(sim.players[0].m_dbInven.m_pStorageList[usize::from(idx)].m_dwDur, 40);
+        let bx = sim.m_ItemBoxes.iter().find(|b| b.m_bLive).expect("live itembox");
+        let box_idx = bx.m_wBoxIndex;
+        assert_eq!(bx.m_byThrowerRaceCode, 1);
+        assert_eq!(bx.m_Item.m_dwDur, 10);
+
+        // Pick back up into existing stack (after cooldown tick advance)
+        sim.tick_count += 20;
+        out.clear();
+        sim.pc_TakeGroundingItem(
+            0,
+            _itembox_take_request_clzo {
+                wItemBoxIndex: box_idx,
+                wAddSerial: serial,
+            },
+            &mut out,
+        );
+        assert!(!sim.m_ItemBoxes[usize::from(box_idx)].m_bLive);
+        assert_eq!(sim.players[0].m_dbInven.m_pStorageList[usize::from(idx)].m_dwDur, 50);
     }
 }

@@ -166,20 +166,20 @@ chmod +x /tmp/synaptix-zoned-linux-x86_64
 sudo -u synaptix /tmp/synaptix-zoned-linux-x86_64 --config /opt/reforged-faith/zone/zoneserver.toml --check-config
 
 # 4. Atomic swap & restart
-sudo systemctl stop synaptix-zoned
+sudo systemctl stop rfo-zoned
 sudo install -o synaptix -g synaptix -m 0755 /tmp/synaptix-zoned-linux-x86_64 /opt/reforged-faith/zone/synaptix-zoned
-sudo systemctl start synaptix-zoned
+sudo systemctl start rfo-zoned
 
 # 5. Verify live health, tick latency, and real license gate
 sleep 3
-curl -sf 127.0.0.1:28180/healthz | jq .
-sudo systemctl status synaptix-zoned --no-pager -n 20
+curl -fsS http://127.0.0.1:28180/healthz | jq .
+sudo systemctl status rfo-zoned --no-pager -n 20
 ```
 
 **Instant Rollback (if `/healthz` fails or error rate spikes):**
 ```bash
-sudo systemctl stop synaptix-zoned
+sudo systemctl stop rfo-zoned
 sudo install -o synaptix -g synaptix -m 0755 /opt/reforged-faith/zone/synaptix-zoned.prev /opt/reforged-faith/zone/synaptix-zoned
-sudo systemctl start synaptix-zoned
-curl -sf 127.0.0.1:28180/healthz | jq .
+sudo systemctl start rfo-zoned
+curl -fsS http://127.0.0.1:28180/healthz | jq .
 ```
