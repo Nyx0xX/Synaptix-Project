@@ -4315,24 +4315,71 @@ body.entered .weather-caption {
 }
 
 @media (max-width: 620px) {
+  .site-header {
+    gap: 8px;
+    padding: 8px 12px 10px;
+    height: 74px;
+    min-height: 74px;
+    overflow: visible;
+  }
+  .site-header .wordmark {
+    font-size: 10px;
+    max-width: 112px;
+    letter-spacing: 0.14em;
+  }
+  .site-header .download-link,
+  .site-header .staff-link {
+    display: none;
+  }
+  .site-header .login-link {
+    padding: 0 8px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
   .dossier {
     position: fixed;
-    top: 90px;
-    right: 16px;
-    width: calc(100vw - 32px);
-    max-height: calc(100dvh - 260px);
-    background: rgba(5, 11, 18, 0.94);
-    padding: 18px;
+    top: 82px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100dvh - 210px);
+    overflow-y: auto;
+    z-index: 44;
+    background: rgba(5, 11, 18, 0.96);
+    padding: 16px;
+  }
+  .altitude-tag {
+    display: none;
+  }
+  .utility-row {
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .studio-dock-wrap {
+    max-width: calc(100vw - 116px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .studio-dock-wrap::-webkit-scrollbar {
+    display: none;
+  }
+  .studio-dock {
+    padding: 4px 6px;
+    gap: 4px;
   }
   .ether-footer {
     flex-wrap: wrap;
     justify-content: center;
-    gap: 9px;
+    gap: 8px;
+    padding-bottom: 4px;
   }
   .animus {
-    width: 72px;
-    min-height: 62px;
-    padding: 9px 6px;
+    width: 68px;
+    min-height: 56px;
+    padding: 8px 4px;
   }
   .animus .ep {
     display: none;
@@ -4340,6 +4387,9 @@ body.entered .weather-caption {
   .modes {
     width: 100%;
     align-items: center;
+  }
+  .modes .hint {
+    display: none;
   }
   .mode-switch {
     margin: auto;
@@ -4369,9 +4419,11 @@ body.entered .weather-caption {
     grid-template-columns: 1fr;
   }
   .hero-cta-cluster {
-    bottom: calc(var(--bar) + 216px);
-    width: calc(100vw - 32px);
-    max-width: 280px;
+    bottom: calc(var(--bar) + 178px);
+    left: 12px;
+    width: calc(100vw - 24px);
+    max-width: 248px;
+    gap: 6px;
   }
   .photo-sliders {
     grid-template-columns: 1fr;

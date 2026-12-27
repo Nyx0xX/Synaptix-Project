@@ -878,8 +878,8 @@ export function WebStorePage(): React.ReactElement {
                 ))}
               </div>
               <p className="catalog-note">
-                All skins carry zero combat stats and are delivered to your selected character via
-                tbl_ItemCharge.
+                All skins carry zero combat stats and are delivered directly to your selected character
+                in-game.
               </p>
             </>
           ) : null}

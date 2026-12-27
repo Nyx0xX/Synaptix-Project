@@ -262,7 +262,9 @@ function AppRouter(): React.ReactElement {
   const [capturingPhoto, setCapturingPhoto] = useState(false);
 
   const [audioEnabled, setAudioEnabled] = useState(false);
-  const [dossierOpen, setDossierOpen] = useState(true);
+  const [dossierOpen, setDossierOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 620 : true
+  );
   const [dossierSwapKey, setDossierSwapKey] = useState(0);
   const [announceVisible, setAnnounceVisible] = useState(false);
 

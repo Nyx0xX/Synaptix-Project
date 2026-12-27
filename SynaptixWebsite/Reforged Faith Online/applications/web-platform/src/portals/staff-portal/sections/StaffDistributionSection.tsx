@@ -204,7 +204,7 @@ export function StaffDistributionSection({
           </div>
           <div className="login-form">
             <span className="eyebrow" style={{ color: 'var(--cora-gold)' }}>
-              tbl_ItemCharge Delivery
+              Direct In-Game Delivery
             </span>
             <h3 style={{ marginTop: '4px' }}>Distribute Item</h3>
             <label htmlFor="dist-arch">3D Preview Archetype</label>
@@ -488,7 +488,7 @@ export function StaffDistributionSection({
                 onRequestConfirm({
                   kind: 'ITEM_DISTRIBUTE',
                   phrase: 'CONFIRM_ITEM_DISTRIBUTE',
-                  title: 'Distribute Item via tbl_ItemCharge',
+                  title: 'Distribute Item In-Game',
                   message: `Send ${distQuantity}x ${distItemCode.trim()} (${currentUpgradeSummary} · ${distTalics.length}/${distUpgradeSlots} slots · U=${currentBitmaskHex}) to character ${targetDisplay}.`,
                   payload: {
                     characterSerial: distCharSerial,

@@ -559,8 +559,7 @@ export function WorldAtlasPage(): React.ReactElement {
             <strong>{totalOnlineInAtlas.toLocaleString()} Warriors</strong>
           </div>
           <p className="order-note">
-            Sector population synchronizes directly with Novus realm telemetry and{' '}
-            <code>ServerDisplay.ini</code>.
+            Sector population synchronizes directly with live Novus realm telemetry.
           </p>
           <div style={{ display: 'grid', gap: '10px' }}>
             <button

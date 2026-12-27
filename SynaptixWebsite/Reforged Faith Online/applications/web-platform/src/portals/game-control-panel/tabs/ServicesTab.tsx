@@ -202,7 +202,7 @@ export const ServicesTab = React.memo(function ServicesTab({
         <span className="eyebrow">Covenant Voucher</span>
         <h3>Coupon Redemption</h3>
         <p className="order-note" style={{ marginTop: '6px', marginBottom: '14px' }}>
-          Delivers rewards directly to <code>tbl_ItemCharge</code> with idempotency protection.
+          Delivers rewards directly to your in-game character mailbox with idempotency protection.
         </p>
         <form onSubmit={handleCouponRedeem} className="login-form">
           <label htmlFor="gcp-coupon-code">Coupon Code</label>

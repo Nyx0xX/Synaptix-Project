@@ -401,7 +401,7 @@ export function ServerStatusPage(): React.ReactElement {
             </dl>
             <p className="order-note">
               Telemetry synchronized via {streamMode === 'live' ? 'EventSource SSE' : 'REST'} from
-              ServerDisplay.ini and platform-api.
+              the live realm telemetry stream.
             </p>
           </aside>
         </div>

@@ -129,10 +129,24 @@ reforgedfaith.id {
         reverse_proxy 127.0.0.1:4150
     }
 
-    handle {
+    @staticAsset path /assets/* /fonts/* /models/* /textures/*
+    handle @staticAsset {
         root * /opt/rfo-web/current/applications/web-platform/dist
-        @immutable path /assets/* /fonts/* /models/* /textures/*
-        header @immutable Cache-Control "public, max-age=31536000, immutable"
+        header Cache-Control "public, max-age=31536000, immutable"
+        header X-Content-Type-Options "nosniff"
+        file_server
+    }
+
+    handle {
+        header {
+            Strict-Transport-Security "max-age=31536000; includeSubDomains"
+            X-Frame-Options "DENY"
+            X-Content-Type-Options "nosniff"
+            Referrer-Policy "strict-origin-when-cross-origin"
+            Permissions-Policy "camera=(), microphone=(), geolocation=()"
+            Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' https://app.midtrans.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://app.midtrans.com https://api.midtrans.com; frame-src 'self' https://app.midtrans.com; worker-src 'self' blob:; upgrade-insecure-requests"
+        }
+        root * /opt/rfo-web/current/applications/web-platform/dist
         try_files {path} /index.html
         file_server
     }

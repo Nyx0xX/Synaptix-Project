@@ -33,7 +33,7 @@ const CHARACTER_EDF_81: Record<AnimusKey, CharacterEdfStats> = {
     defense: 3779,
     elements: '50 / 50 / 50 / 50',
     maxHp: 59710,
-    source: 'Character.edf · Isi!A83:AW83',
+    source: 'Holy Alliance Cora · Grade Ani Codex',
     scale: '1.00× native',
   },
   paimon: {
@@ -43,7 +43,7 @@ const CHARACTER_EDF_81: Record<AnimusKey, CharacterEdfStats> = {
     defense: 66000,
     elements: '0 / 0 / 0 / 0',
     maxHp: 60000,
-    source: 'Character.edf · Pai!A83:AW83',
+    source: 'Holy Alliance Cora · Grade Ani Codex',
     scale: '1.00× native',
   },
   hecate: {
@@ -53,7 +53,7 @@ const CHARACTER_EDF_81: Record<AnimusKey, CharacterEdfStats> = {
     defense: 5813,
     elements: '10 / 10 / 10 / 10',
     maxHp: 59710,
-    source: 'Character.edf · Hec!A83:AW83',
+    source: 'Holy Alliance Cora · Grade Ani Codex',
     scale: '1.00× native',
   },
   inanna: {
@@ -63,7 +63,7 @@ const CHARACTER_EDF_81: Record<AnimusKey, CharacterEdfStats> = {
     defense: 5813,
     elements: '0 / 0 / 0 / 0',
     maxHp: 60000,
-    source: 'Character.edf · Ina!A83:AW83',
+    source: 'Holy Alliance Cora · Grade Ani Codex',
     scale: '1.95 m calibrated',
   },
 };

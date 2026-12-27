@@ -2162,6 +2162,8 @@ export class SanctuaryController {
 
   private readonly onWheel = (e: WheelEvent): void => {
     if (this.disposed || this.paused) return;
+    // Allow browser pinch-zoom accessibility gestures (Ctrl+wheel)
+    if (e.ctrlKey) return;
     e.preventDefault();
 
     const delta = clamp(e.deltaY, -240, 240);
