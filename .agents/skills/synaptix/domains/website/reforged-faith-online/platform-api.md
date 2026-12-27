@@ -17,12 +17,13 @@ source_paths:
 
 - Stack: Express `^4.21.2`, TypeScript `^5.7.2` (ESM), `dotenv`, `helmet`, `cors`, `jsonwebtoken`, `zod`, `mssql`, built-in `node:sqlite` (`DatabaseSync`), `tsx`.
 - Default listen: `HOST=127.0.0.1`, `PORT=4150` (`environment.ts`, `index.ts`). No `express.static` — serve `web-platform/dist` behind a reverse proxy forwarding `/api` → `127.0.0.1:4150`.
-- Tests: **13** backend test suites (**`103`** tests total, incl. `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
+- Tests: **14** backend test suites (**`108`** tests total, incl. `midtransPayments.test.ts`, `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
 
 ## SQLite Performance, Store Saga & Audit Chain v2
 
 - **SQLite pragmas & covering indexes (`sqliteConnection.ts`, `migrations.ts`):** `WAL`, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, `journal_size_limit=1048576`, `cache_size=-32768`, startup `wal_checkpoint(TRUNCATE)`, and 14+ composite covering indexes (14/14 hot queries verified zero full-table `SCAN` and zero `USE TEMP B-TREE`).
 - **Store saga & idempotency (`storeSagaReconciler.ts`, `idempotency.ts`):** Per-`accountId` FIFO mutex (`withAccountWalletLock`), explicit saga states, 30s background crash reconciler, `res.on('close')` lock cleanup, and retry key preservation in `WebStorePage.tsx`.
+- **Midtrans Snap Top-Up (`modules/payments/midtrans{Packages,Client,Routes}.ts`):** SQLite `payment_orders` + 3 covering indexes (`idx_payment_orders_{user_idempotency,user_created,status_updated}`); mounted at `/api/v1/payments/midtrans/{config,checkout,webhook,orders,orders/:orderId/reconcile,orders/:orderId/expire}` with server-authoritative IDR→Cash Coin catalog (`cc_10k`..`cc_500k`), `SHA-512` + `crypto.timingSafeEqual` webhook verification, `withAccountWalletLock` single-credit idempotency, and `AuditLogInput` (`actorRole: StaffRole | 'player' | 'system'`, `targetType: ... | 'PAYMENT'`).
 - **Write batching & Audit Chain v2 (`publicRoutes.ts`, `ticketSyncService.ts`, `auditHelper.ts`):** 15s batched news `view_count` flusher, 20s single-flight Discord ticket sync debounce, canonical JSON `hash_version=2` + `UNIQUE(prev_hash)` + `SAVEPOINT` + keyset `verifyAuditLogChain`.
 
 ## Catalog, MSSQL & Staff ItemCharge (`+0..+7` Talics)

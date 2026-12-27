@@ -1,7 +1,7 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: c7918b7
+last_verified_commit: a80026e
 last_verified_date: 2026-12-26
 source_paths:
   - SynaptixZoneServer/README.md
@@ -37,7 +37,16 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
-- **Move-Speed / SP-Drain, Item Eff Switch & Set Dedup Fixes (`c7918b7`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
+- **Stage 1/6 Native Parity Audit (`a80026e`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
+  - `docs/audit/NATIVE_PARITY_AUDIT.md`: **`160` workspace + `5` `zs-bot` = `165` PASS** (reported by Dev Claude), `clippy -D warnings`, `--release` green, `0` legacy publisher hits.
+  - **Loot (`ItemLooting.dat`):** native `0..=0x7FFF7FFF` (`i32::MAX`) roll, `OperationCount == 0` disabled, `[DROPRATE]` from `MonsterSet.ini`, truncate at `"0"`, monster speed `speed * 15 * seconds` (`5.628` vs `5.623` native items/kill).
+  - **Combat:** `m_fActDelay` unit fixed (ms, not sec), non-native `CanYouGoThere` LoS removed from monster attacks, width/prev-pos range check, area forces (groups `4` & `6`), `[5, 6]` native error codes, hit-before-death order, AOI `[17, 3/6/9]` cast informs.
+  - **Booster/Set/Store:** `Skill.dat` row `47` (`AF1F1`) → fly mode (`[4, 25]` bit `26`) + `SenseState` on spawn; `[7, 46]` result codes (`0/1/8`) + 7 embellish slots (`Infernal Dragon` has no `SetItemEff.dat` entry; `setwc02` verified); `[12, 15]` emitted at spawn using `e_nTaxDft = 10` (`1..=30%`) and `e_nMgrDft = 1000` (`WorldSystem.ini` defaults unused by native exe), fixing `100%` initial tax / `0` Sell tab preview, plus gold-currency store checks.
+- **Gold-Point Wallet Guard, Attack Range & Multi-Bucket Loot Fixes (`c407d50`, prior commit):**
+  - `SynaptixZoneServer`: **`148/148` standalone** (`zs-sim 58`, `zs-data 9`) + `zs-bot 5/5` = **`153/153` PASS**, `clippy -D warnings` green, `--release` green (`2m 18s`), `0` legacy publisher hits.
+  - `store_and_trunk.rs`: fail-closed `Gold Point` / `money_type >= 2` purchase rejection (`byErrCode = 10`) when point wallet is `0`/unhydrated (`StoreOfferItem::{money_type, point_price}`); `combat.rs`: `ATTACK_RANGE_LATENCY_TOLERANCE = 25.0` + `mon.m_fAttExt` in `validate_monster_target` and `att_mods.range_bonus` in `pc_PlayAttack_Force`; `m6_tables.rs` & `monster.rs`: `find_all_item_looting_by_code` rolls all consecutive `ItemLooting.dat` buckets sharing `m_strCode`.
+  - Track 8 surgical fixes: `mon.m_fWidth -> mon.m_fAttExt`, removed duplicate `point_price`, `SimConfig::default(), Vec::new()`, and added `money_type`/`point_price` in `bins/zs-bot/src/main.rs`.
+- **Move-Speed / SP-Drain, Item Eff Switch & Set Dedup Fixes (`c7918b7`, prior commit):**
   - `SynaptixZoneServer`: **`147/147` standalone** (`zs-data 9`, `zs-sim 57`) + `zs-bot 5/5` = **`152/152` PASS**, `clippy -D warnings` green, `--release` green (`2m 57s`), `0` legacy publisher hits.
   - `crates/zs-sim/src/combat.rs`: `m_fEquipSpeed` (`@348`/`@620`) is native **SP drain multiplier** (`1.0–1.407`), NOT move speed (removed from `m_fEquipSpeedBonus` to fix walking blink/stutter regression from `d37e9c0`); only `SFCont` `MOVE_SPEED` and item/set `m_nEffCode == 12` feed ground `nAddSpeed` (`0.01` units) while flying (`m_byMoveType == 2`) returns `booster_speed * 100.0`; replaced guessed `1..=31` `apply_item_eff_code` with native `CPlayer::apply_normal_item_std_effect` switch (`.exe.c:59742`); added `count_matched_set_pieces` (consumes each equipped copy at most once for duplicate ring/amulet slots e.g. `setwb01`).
 - **Equip/Set/Booster, Mount Prefix, Sell Offsets & `[17, 110]` Refresh (`d37e9c0`, prior commit):**

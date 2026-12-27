@@ -16,7 +16,7 @@ source_paths:
 
 - Stack: React `^18.3.1`, Vite `^6.0.5`, TypeScript `^5.7.2`, Tailwind CSS `^3.4.17`, Three.js `0.187.0`, `postprocessing` `6.39.6`, `lucide-react`.
 - `src/` layout: `configuration/`, `contexts/`, `engine-3d/`, `portals/`, `shared-interface/`, `App.tsx`, `ether-shell.css`, `index.css`, `main.tsx`.
-- Routes & lazy 3D mount: `/atlas` routes to `WorldAtlasPage` alongside `/world`; `/reset-password` opens `AuthModal.tsx` live recovery. `<EtherStageCanvas>` mounts lazily exclusively on `/` — guaranteeing a single active WebGL2 context across all routes and `< 200 KB` raw 2D entry JS (`index-*.js` ~`193.5 kB`, `0` 3D `modulepreload`).
+- Routes & lazy 3D mount: `/atlas` routes to `WorldAtlasPage` alongside `/world`; `/reset-password` opens `AuthModal.tsx` live recovery; `/store` (`WebStorePage.tsx` + `midtransSnapLoader.ts`) dynamically loads Midtrans `snap.js` from `GET /api/v1/payments/midtrans/config` (zero rebuild on key rotation) with Top-Up checkout & order history/reconcile/cancel UI. `<EtherStageCanvas>` mounts lazily exclusively on `/` — guaranteeing a single active WebGL2 context across all routes and `< 200 KB` raw 2D entry JS (`index-*.js` ~`193.9 kB`, `0` 3D `modulepreload`).
 - Dev server & self-hosted fonts: Vite binds loopback `127.0.0.1:5173`, proxying `/api` → `http://127.0.0.1:4150` (`vite.config.ts`). 8 variable `.woff2` fonts are self-hosted in `public/fonts/`. Tests live in `platform-api` (0 frontend test suites).
 
 ## Dual Hero Sets, 4K PBR Pipeline & WebGL NO-GOs
