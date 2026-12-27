@@ -5,4 +5,4 @@
 | File | Open when... | Approx. |
 |---|---|---|
 | [architecture-and-workflow.md](./architecture-and-workflow.md) | Checking `SynaptixZoneServer/` stack (10-crate Rust `tokio` + PG 17 `sqlx`, **M0–M10 COMPLETE**), as-is PDB naming law, or split workflow | ~42 lines |
-| [build-and-guardrails.md](./build-and-guardrails.md) | Running gates (**`a80026e` `165` PASS**, Stage 1/6 native audit: loot, combat, fly/set, `[12, 15]` `10%` tax), NO-GOs | ~108 lines |
+| [build-and-guardrails.md](./build-and-guardrails.md) | Running gates (**`50b502c` `188` PASS**, Stage 2/6 native audit: `buddy`/`link_board`/`trunk`, Mail `[58,x]`, Booster `[17,4]`), NO-GOs | ~114 lines |

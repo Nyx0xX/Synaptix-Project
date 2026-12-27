@@ -1,7 +1,7 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: a80026e
+last_verified_commit: 50b502c
 last_verified_date: 2026-12-26
 source_paths:
   - SynaptixZoneServer/README.md
@@ -37,7 +37,13 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
-- **Stage 1/6 Native Parity Audit (`a80026e`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
+- **Stage 2/6 Native Parity Audit (`50b502c`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
+  - `docs/audit/NATIVE_PARITY_AUDIT.md`: **`183` workspace + `5` `zs-bot` = `188` PASS**, `clippy -D warnings`, `--release` green, `0` legacy publisher hits.
+  - New `zs-sim` modules: `buddy.rs`, `link_board.rs`, `trunk.rs`.
+  - Fixed all 5 live Stage 1 follow-ups: Mailbox `[58, x]` native rewrite; Set Item `setem01` re-query code `0`; Booster `[17, 4]` `15B` native payload (unblocking normal skill buffs); force range effect `26` (`+60` on `>1,600` armor pieces) + `AF002`/`AF00F`; 50-slot LinkBoard `byLinkCode + storage_pos` persistence.
+  - Audited & aligned: Bank/Trunk (`6` bank NPCs distance check, HQ withdraw), Trade (`[18, 13]` `7B`), Party HP & lobby leave, Buddy list, Chat (`[2, 11]` native channels + blocked non-GM system broadcast security hole), and Login/Spawn download burst.
+  - Cross-track & open items: `docs/contract/{protocol.json,PROTOCOL.md,bridge.md}` updated (`SynaptixClient` must align Mail, Trade, Buddy, Chat `[2, 11]`/`[2, 20]`, Quest packets; `SynaptixData` needs `Quest.dat` + 2 trunk item flags). Queued for Stages 3–6: Mail/AH/Guild DB persistence, native AH & Guild rewrites, `Quest.dat` loader.
+- **Stage 1/6 Native Parity Audit (`a80026e`, prior commit):**
   - `docs/audit/NATIVE_PARITY_AUDIT.md`: **`160` workspace + `5` `zs-bot` = `165` PASS** (reported by Dev Claude), `clippy -D warnings`, `--release` green, `0` legacy publisher hits.
   - **Loot (`ItemLooting.dat`):** native `0..=0x7FFF7FFF` (`i32::MAX`) roll, `OperationCount == 0` disabled, `[DROPRATE]` from `MonsterSet.ini`, truncate at `"0"`, monster speed `speed * 15 * seconds` (`5.628` vs `5.623` native items/kill).
   - **Combat:** `m_fActDelay` unit fixed (ms, not sec), non-native `CanYouGoThere` LoS removed from monster attacks, width/prev-pos range check, area forces (groups `4` & `6`), `[5, 6]` native error codes, hit-before-death order, AOI `[17, 3/6/9]` cast informs.

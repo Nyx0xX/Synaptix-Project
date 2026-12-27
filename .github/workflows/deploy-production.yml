@@ -214,7 +214,11 @@ jobs:
             cp -r /tmp/rfo-web-stage/packages/design-system/dist/* /opt/reforged-faith/src/SynaptixWebsite/packages/design-system/dist/
             rm -rf /tmp/rfo-web-stage /tmp/web-dist.tar.gz
             sudo -n systemctl restart rfo-web
-            sleep 3 && curl -fsS http://127.0.0.1:4150/api/v1/health
+            for i in \$(seq 1 15); do
+              if curl -fsS http://127.0.0.1:4150/api/v1/health; then exit 0; fi
+              sleep 2
+            done
+            exit 1
           "'
 
       - name: Deploy authd (atomic swap + restart rfo-authd)
@@ -226,7 +230,11 @@ jobs:
             [ -f /opt/reforged-faith/auth/synaptix-authd ] && cp /opt/reforged-faith/auth/synaptix-authd /opt/reforged-faith/auth/synaptix-authd.prev
             mv -f /tmp/synaptix-authd.new /opt/reforged-faith/auth/synaptix-authd
             sudo -n systemctl restart rfo-authd
-            sleep 3 && systemctl is-active rfo-authd
+            for i in \$(seq 1 15); do
+              if curl -fsS http://127.0.0.1:28080/healthz; then exit 0; fi
+              sleep 2
+            done
+            exit 1
           "'
 
       - name: Deploy zoned (atomic swap + restart rfo-zoned)

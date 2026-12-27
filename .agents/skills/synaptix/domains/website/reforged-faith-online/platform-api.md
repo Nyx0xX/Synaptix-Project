@@ -17,7 +17,7 @@ source_paths:
 
 - Stack: Express `^4.21.2`, TypeScript `^5.7.2` (ESM), `dotenv`, `helmet`, `cors`, `jsonwebtoken`, `zod`, `mssql`, built-in `node:sqlite` (`DatabaseSync`), `tsx`.
 - Default listen: `HOST=127.0.0.1`, `PORT=4150` (`environment.ts`, `index.ts`). No `express.static` — serve `web-platform/dist` behind a reverse proxy forwarding `/api` → `127.0.0.1:4150`.
-- Tests: **14** backend test suites (**`108`** tests total, incl. `midtransPayments.test.ts`, `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
+- Tests: **15** backend test suites (**`109`** tests total, incl. `linuxNoMssqlFallback.test.ts`, `midtransPayments.test.ts`, `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
 
 ## SQLite Performance, Store Saga & Audit Chain v2
 
@@ -29,7 +29,7 @@ source_paths:
 ## Catalog, MSSQL & Staff ItemCharge (`+0..+7` Talics)
 
 - **Tracked catalog (4 files, required by runtime & tests):** `data/catalog/{items.json,classes.json,maps.json,sprites.json}` — never gitignore. `itemCodeDecoder.ts` pre-indexes `72,831` items asynchronously into a `Uint32Array` trigram/prefix index (~`0.08 ms`/search).
-- **Live MSSQL & Windows `sqlcmd` invariant (`mssqlGameDriver.ts`):** Consolidated `getCharacterDetails` to 1 query with 5s timeout & 6-slot semaphore. When `RF_MSSQL_PASSWORD` is empty (`sqlcmd -E`), **CRITICAL:** pass `-y 0` ONLY (never combine `-h -1` with `-y 0`, which throws `The -h and the -y 0 options are mutually exclusive`).
+- **Live MSSQL & Windows `sqlcmd` invariant (`mssqlGameDriver.ts`):** Consolidated `getCharacterDetails` to 1 query with 5s timeout & 6-slot semaphore. When `RF_MSSQL_PASSWORD` is empty (`sqlcmd -E`), **CRITICAL:** pass `-y 0` ONLY (never combine `-h -1` with `-y 0`, which throws `The -h and the -y 0 options are mutually exclusive`). In `RF_GAME_DRIVER=synaptix` on non-Windows hosts with empty `RF_MSSQL_PASSWORD`, `isWorldMssqlUnavailable()` skips `sqlcmd -E` (returning `[]`/`null` for world reads and `503 GAME_DB_UNAVAILABLE` for world writes/`ENOENT`).
 - **Staff ItemCharge & Talic Builder (`administrationRoutes.ts`, `accountRoutes.ts`, `TalicUpgradeBuilder.tsx`):** `GET /api/v1/administration/characters/lookup` (`characters:items:distribute`, level cap `99`), `store_products` (`upgrade_slots`, `talics_json`) & `coupons` (`reward_upgrade_slots`, `reward_talics_json`), `talics.length <= upgradeSlots` (`contracts.ts`), and `<TalicUpgradeBuilder />` across Staff Distribution/Store/Coupons supporting all 14 RF AoP 4.15 Talics + live `nItemCode_U` hex preview.
 
 ## Runtime Storage & Cross-Team Contracts
