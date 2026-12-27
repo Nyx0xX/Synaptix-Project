@@ -17,6 +17,7 @@
 
 #![allow(non_snake_case, non_camel_case_types)]
 
+use zs_data::MonsterSetIni;
 use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::item_wire::_CHRID;
 use zs_protocol::monster_wire::{
@@ -30,7 +31,7 @@ use zs_protocol::stat_uncap::_attack_dam_list_t_32;
 use zs_protocol::MAX_PLAYER;
 use zs_world::PlayerBitset;
 
-use crate::combat::{calc_gen_damage_params, GenDamageParams, SfContStatModifiers};
+use crate::combat::{calc_gen_damage_params, CombatRng, GenDamageParams, SfContStatModifiers};
 use crate::inventory::_STORAGE_LIST_db_con;
 use crate::monster_ai::{
     CMonsterAggroMgr, CLootingMgr, MonsterAiState, DEFAULT_AGGRO_EXPIRE_TICKS,
@@ -65,6 +66,10 @@ pub struct CMonster {
     pub m_fTol: [f32; 4],
     pub m_fViewExt: f32,
     pub m_fAttExt: f32,
+    /// Body width; native attack range adds half of it.
+    pub m_fWidth: f32,
+    pub m_bMonsterCondition: i32,
+    pub m_nUpLooting: i32,
     pub m_fMovSpd: f32,
     pub m_fWarMovSpd: f32,
     pub m_fMaxMoveArea: f32,
@@ -72,6 +77,8 @@ pub struct CMonster {
     pub m_wMapIndex: u16,
     pub m_fSpawnPos: [f32; 3],
     pub m_fCurPos: [f32; 3],
+    /// Position before the last step; native range checks accept either one.
+    pub m_fOldPos: [f32; 3],
     pub m_fTarPos: [f32; 3],
     pub m_byYAngle: u8,
     pub m_wStateInfo: u16,
@@ -110,6 +117,9 @@ impl CMonster {
             m_fTol: [0.0; 4],
             m_fViewExt: 120.0,
             m_fAttExt: 45.0,
+            m_fWidth: 0.0,
+            m_bMonsterCondition: 0,
+            m_nUpLooting: 0,
             m_fMovSpd: 2.0,
             m_fWarMovSpd: 3.5,
             m_fMaxMoveArea: 320.0,
@@ -117,6 +127,7 @@ impl CMonster {
             m_wMapIndex: 0,
             m_fSpawnPos: [0.0; 3],
             m_fCurPos: [0.0; 3],
+            m_fOldPos: [0.0; 3],
             m_fTarPos: [0.0; 3],
             m_byYAngle: 0,
             m_wStateInfo: 0,
@@ -205,6 +216,45 @@ fn yaw_byte_toward(from: [f32; 3], to: [f32; 3]) -> u8 {
     (norm.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
+/// `tbl_code_unitkey`: native `GetItemKindCode` puts it outside both lootable kinds.
+const TBL_CODE_UNIT_KEY: u8 = 19;
+
+struct LootDrop {
+    table_code: u8,
+    item_index: u16,
+    dur: u32,
+    sockets: u8,
+}
+
+/// Native loot roll: `(rand() << 16) + rand()` (`.c:145494`), so the top value is `0x7FFF_7FFF`.
+/// `ItemLooting.dat` rates are on this scale, not percent and not per ten thousand.
+#[inline]
+fn native_loot_roll(rng: &mut CombatRng) -> u32 {
+    let high = rng.next_u32() & 0x7FFF;
+    let low = rng.next_u32() & 0x7FFF;
+    (high << 16) + low
+}
+
+/// Native drop count (`.c:145485`): operations times item rate, rounded on the first decimal.
+/// Zero operations means the row is switched off.
+/// TODO(stage 3): player loot effects (Have 8/73/74/75, Rate 36) and the play-time penalty.
+#[inline]
+fn monster_loot_roll_count(operation_count: i32, item_prof: f32) -> i32 {
+    let scaled = operation_count.max(0) as f32 * item_prof;
+    let first_decimal = (scaled * 10.0) as i32 % 10;
+    scaled as i32 + i32::from(first_decimal >= 5)
+}
+
+/// Native level-gap adjustment (`.c:145506-145541`). `m_nUpLooting` of `-1` or `0` turns it off.
+#[inline]
+fn monster_loot_rate(loot_rate: u32, level_gap: i32, up_looting: i32, ini: &MonsterSetIni) -> u32 {
+    if up_looting == -1 || up_looting == 0 {
+        return loot_rate;
+    }
+    let percent = ini.GetMonsterDropRate(level_gap - up_looting).max(1);
+    percent.wrapping_mul(loot_rate / 100)
+}
+
 impl CMainThread {
     /// Returns the number of currently live monsters (`O(1)` via active-index tracking).
     #[inline]
@@ -288,6 +338,7 @@ impl CMainThread {
         mon.m_wMapIndex = map_index;
         mon.m_fSpawnPos = spawn_pos;
         mon.m_fCurPos = spawn_pos;
+        mon.m_fOldPos = spawn_pos;
         mon.m_fTarPos = spawn_pos;
         mon.m_spawnerIndex = spawner_index;
         mon.m_bossScheduleIndex = boss_schedule_index;
@@ -311,6 +362,9 @@ impl CMainThread {
             mon.m_fTol = [r.m_fFireTol, r.m_fWaterTol, r.m_fSoilTol, r.m_fWindTol];
             mon.m_fViewExt = r.m_fViewExt.clamp(60.0, 400.0);
             mon.m_fAttExt = r.m_fAttExt.clamp(35.0, 220.0);
+            mon.m_fWidth = r.m_fWidth.max(0.0);
+            mon.m_bMonsterCondition = r.m_bMonsterCondition;
+            mon.m_nUpLooting = r.m_nUpLooting;
             mon.m_fMovSpd = r.m_fMovSpd.clamp(1.0, 12.0);
             mon.m_fWarMovSpd = r.m_fWarMovSpd.clamp(1.5, 16.0);
             mon.m_fMaxMoveArea = (r.m_nMaxMoveArea as f32).clamp(120.0, 900.0);
@@ -672,27 +726,74 @@ impl CMainThread {
         looter_serial: u32,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let mut drops: Vec<(u8, u16)> = Vec::new();
+        let mut drops: Vec<LootDrop> = Vec::new();
         if let Some(tables) = self.data_tables.as_deref() {
+            let is_boss = self.monsters[usize::from(mon_slot)].m_bMonsterCondition == 1;
+            let up_looting = self.monsters[usize::from(mon_slot)].m_nUpLooting;
+            let level_gap = i32::from(self.monsters[usize::from(mon_slot)].m_byLevel)
+                - i32::from(self.players[usize::from(looter_slot)].m_byLevel);
+            let item_prof = tables.server_rate_ini.ItemRootRate;
             for loot in tables.find_all_item_looting_by_code(monster_code) {
-                let ops = loot.m_nOperationCount.clamp(1, 5) as usize;
-                let rate = loot.m_nLootRate.clamp(0, 10_000) as u32;
-                if rate == 0 {
-                    continue;
-                }
-                for _ in 0..ops {
-                    let roll = self.m_CombatRng.next_u32() % 10_000;
-                    if roll < rate {
-                        let pick = (self.m_CombatRng.next_u32() as usize) % loot.item_codes.len();
-                        if let Some(resolved) = tables.resolve_item_code(&loot.item_codes[pick]) {
-                            drops.push(resolved);
-                        }
+                let rate = monster_loot_rate(
+                    loot.m_nLootRate as u32,
+                    level_gap,
+                    up_looting,
+                    &tables.monster_set_ini,
+                );
+                for _ in 0..monster_loot_roll_count(loot.m_nOperationCount, item_prof) {
+                    if native_loot_roll(&mut self.m_CombatRng) >= rate {
+                        continue;
                     }
+                    // Native gives up after ten picks that hit an unknown item code.
+                    let resolved = (0..10).find_map(|_| {
+                        let pick = self
+                            .m_CombatRng
+                            .next_range_u32(loot.item_codes.len() as u32);
+                        loot.item_codes
+                            .get(pick as usize)
+                            .and_then(|code| tables.resolve_item_code(code))
+                    });
+                    let Some((table_code, item_index)) = resolved else {
+                        continue;
+                    };
+                    // Native `MakeLoot` (`.c:216230`) has no item for the unit-key kind.
+                    if table_code == TBL_CODE_UNIT_KEY {
+                        continue;
+                    }
+                    let dur = tables.GetItemDurPoint(table_code, item_index);
+                    if dur == 0 && zs_data::m4_tables::IsOverLapItem(table_code) {
+                        continue;
+                    }
+                    let max_sockets = tables
+                        .get_item_proto(table_code, item_index)
+                        .map_or(0, |proto| proto.max_upgrade_sockets);
+                    let sockets = match max_sockets {
+                        0 => 0,
+                        max => self.m_CombatRng.next_range_u32(u32::from(max)) as u8 + 1,
+                    };
+                    drops.push(LootDrop {
+                        table_code,
+                        item_index,
+                        dur,
+                        sockets,
+                    });
                 }
             }
+            tracing::debug!(
+                monster = monster_code,
+                is_boss,
+                level_gap,
+                drops = drops.len(),
+                "monster loot rolled"
+            );
         } else {
             // Deterministic fallback booty drop when running lightweight unit tests without RF_Bin
-            drops.push((20, 0)); // tbl_code_booty = 20, rec 0
+            drops.push(LootDrop {
+                table_code: 20, // tbl_code_booty
+                item_index: 0,
+                dur: 1,
+                sockets: 0,
+            });
         }
 
         let thrower = _CHRID {
@@ -700,16 +801,15 @@ impl CMainThread {
             wIndex: mon_slot,
             dwSerial: mon_serial,
         };
-        for (i, (table_code, item_index)) in drops.into_iter().enumerate() {
-            let offset_x = ((i as f32) - 1.0) * 6.0;
-            let drop_pos = [pos[0] + offset_x, pos[1], pos[2] + 4.0];
+        for drop in drops {
+            let drop_pos = self.loot_rand_pos_in_range(map_index, pos, 10);
             let item = _STORAGE_LIST_db_con {
                 m_bLoad: true,
                 m_byStorageIndex: 0xFF,
-                m_byTableCode: table_code,
-                m_wItemIndex: item_index,
-                m_dwDur: 1,
-                m_dwLv: GetBitAfterSetLimSocket(7),
+                m_byTableCode: drop.table_code,
+                m_wItemIndex: drop.item_index,
+                m_dwDur: u64::from(drop.dur),
+                m_dwLv: GetBitAfterSetLimSocket(drop.sockets),
                 m_wSerial: 0xFFFF,
                 m_bLock: false,
                 m_byClientIndex: 0,
@@ -722,13 +822,33 @@ impl CMainThread {
                 Some(looter_serial),
                 thrower,
                 0xFF,
-                1, // create_code = monster drop
+                0, // native passes create code 0 for monster loot (`.c:145575`)
                 map_index,
                 drop_pos,
                 false,
                 gate_out,
             );
         }
+    }
+
+    /// Native: `CMapData::GetRandPosInRange` (`.c:169806`): up to 51 whole-unit offsets inside
+    /// `range`, taking the first one that can be reached. Falls back to `std_pos`.
+    fn loot_rand_pos_in_range(&mut self, map_index: u16, std_pos: [f32; 3], range: u32) -> [f32; 3] {
+        let half = (range / 2) as f32;
+        for _ in 0..=50 {
+            let new_pos = [
+                std_pos[0] - half + self.m_CombatRng.next_range_u32(range) as f32,
+                std_pos[1],
+                std_pos[2] - half + self.m_CombatRng.next_range_u32(range) as f32,
+            ];
+            let reachable = self.maps.get(usize::from(map_index)).is_none_or(|map| {
+                !map.m_Bsp.m_bLoaded || map.m_Bsp.CanYouGoThere(std_pos, new_pos)
+            });
+            if reachable {
+                return new_pos;
+            }
+        }
+        std_pos
     }
 
     /// Native: `CMonster::Loop` @ `0x1400F7A20` (RVA `0xF7A20`).
@@ -835,7 +955,9 @@ impl CMainThread {
             return true;
         }
 
-        let step = speed.min(dist_xz);
+        // Native `CCharacter::Move` (`.c:162334`): `R3GetLoopTime() * 15 * speed` units per frame.
+        // The client moves the monster with the same formula, so both must agree.
+        let step = (speed * 15.0 * self.cfg.tick_interval_ms as f32 / 1000.0).min(dist_xz);
         let mut next = [
             cur[0] + (dx / dist_xz) * step,
             cur[1],
@@ -855,6 +977,7 @@ impl CMainThread {
             }
         }
 
+        self.monsters[m_idx].m_fOldPos = cur;
         self.monsters[m_idx].m_fCurPos = next;
         self.monsters[m_idx].m_fTarPos = target_pos;
         self.monsters[m_idx].m_byYAngle = yaw_byte_toward(cur, next);
@@ -1130,7 +1253,6 @@ impl CMainThread {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::CombatRng;
     use crate::spawner::{CBossScheduleEntry, MonsterSpawnerEntry};
     use crate::SimConfig;
     use zs_data::_map_fld;
@@ -1316,6 +1438,123 @@ mod tests {
             .iter()
             .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 20))));
         assert!(sim.m_ItemBoxes.iter().any(|b| b.m_bLive && b.m_dwOwnerSerial == 2001));
+    }
+
+    #[test]
+    fn loot_roll_count_follows_native_rounding_and_zero_disables_the_row() {
+        assert_eq!(monster_loot_roll_count(0, 1.0), 0);
+        assert_eq!(monster_loot_roll_count(-1, 1.0), 0);
+        assert_eq!(monster_loot_roll_count(1, 1.0), 1);
+        assert_eq!(monster_loot_roll_count(50, 1.0), 50);
+        assert_eq!(monster_loot_roll_count(1, 1.5), 2);
+        assert_eq!(monster_loot_roll_count(1, 1.4), 1);
+        assert_eq!(monster_loot_roll_count(1, 0.4), 0);
+    }
+
+    #[test]
+    fn loot_rate_uses_the_native_level_gap_table() {
+        let mut ini = MonsterSetIni::default();
+        ini.m_iMonsterLootingRateUp[9] = 20;
+        ini.m_iMonsterLootingRateDown[3] = 60;
+        ini.m_iMonsterLootingRateDown[9] = 0;
+        // -1 and 0 switch the adjustment off.
+        assert_eq!(monster_loot_rate(5_000_000, 60, -1, &ini), 5_000_000);
+        assert_eq!(monster_loot_rate(5_000_000, 60, 0, &ini), 5_000_000);
+        // Gap 2 minus m_nUpLooting 2 = same level.
+        assert_eq!(monster_loot_rate(5_000_000, 2, 2, &ini), 5_000_000);
+        assert_eq!(monster_loot_rate(5_000_000, 40, 2, &ini), 1_000_000);
+        assert_eq!(monster_loot_rate(5_000_000, -2, 2, &ini), 3_000_000);
+        // A zero percentage still leaves one percent.
+        assert_eq!(monster_loot_rate(5_000_000, -60, 2, &ini), 50_000);
+    }
+
+    /// Regression for the "every monster drops everything" playtest bug, on the real tables.
+    #[test]
+    fn live_rf_bin_loot_drops_match_native_expectation_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        let mut sim = make_monster_world(WireMode::Vanilla415).with_data_tables(Some(tables.clone()));
+        spawn_player(&mut sim, 0, 1001, [0.0, 0.0, 0.0]);
+
+        // Every fifth monster that has loot rows, each killed 100 times at the player's level.
+        let mut seen = std::collections::BTreeSet::new();
+        let codes: Vec<String> = (0..tables.m_tblItemLoot.record_count())
+            .filter_map(|i| tables.decode_item_looting(i))
+            .filter(|row| seen.insert(row.m_strCode.clone()))
+            .map(|row| row.m_strCode)
+            .step_by(5)
+            .collect();
+        assert!(codes.len() > 100);
+
+        const KILLS: u32 = 100;
+        let (mut expected, mut old_expected, mut dropped) = (0.0f64, 0.0f64, 0u64);
+        let mut out = Vec::new();
+        for code in &codes {
+            for row in tables.find_all_item_looting_by_code(code) {
+                let usable = row
+                    .item_codes
+                    .iter()
+                    .filter(|c| {
+                        tables.resolve_item_code(c).is_some_and(|(t, i)| {
+                            t != TBL_CODE_UNIT_KEY
+                                && !(tables.GetItemDurPoint(t, i) == 0
+                                    && zs_data::m4_tables::IsOverLapItem(t))
+                        })
+                    })
+                    .count() as f64
+                    / row.item_codes.len() as f64;
+                let found = 1.0 - (1.0 - usable).powi(10);
+                let chance = (f64::from(row.m_nLootRate as u32) / f64::from(0x7FFF_7FFFu32)).min(1.0);
+                expected += f64::from(row.m_nOperationCount) * chance * found;
+                old_expected += f64::from(row.m_nOperationCount.clamp(1, 5))
+                    * (f64::from(row.m_nLootRate.clamp(0, 10_000)) / 10_000.0)
+                    * found;
+            }
+            sim.monsters[0].m_nUpLooting = -1;
+            for _ in 0..KILLS {
+                sim.spawn_monster_loot_boxes(0, 1, code, 0, [0.0; 3], 0, 1001, &mut out);
+                dropped += sim.m_ItemBoxes.iter_mut().fold(0, |n, b| {
+                    let live = u64::from(b.m_bLive);
+                    if b.m_bLive {
+                        assert_eq!(b.m_byCreateCode, 0);
+                        assert!(b.m_fCurPos[0].abs() <= 5.0 && b.m_fCurPos[2].abs() <= 5.0);
+                        b.m_bLive = false;
+                    }
+                    n + live
+                });
+                out.clear();
+            }
+        }
+        let expected = expected * f64::from(KILLS);
+        let old_expected = old_expected * f64::from(KILLS);
+        let ratio = dropped as f64 / expected;
+        println!(
+            "monsters={} native={:.3}/kill measured={:.3}/kill before_fix={:.3}/kill",
+            codes.len(),
+            expected / f64::from(KILLS) / codes.len() as f64,
+            dropped as f64 / f64::from(KILLS) / codes.len() as f64,
+            old_expected / f64::from(KILLS) / codes.len() as f64,
+        );
+        assert!((0.95..1.05).contains(&ratio), "dropped {dropped}, native expects {expected:.0}");
+    }
+
+    #[test]
+    fn monster_speed_is_fifteen_units_per_second_per_speed_point_at_any_tick_rate() {
+        for tick_ms in [50, 100] {
+            let mut sim = make_monster_world(WireMode::Vanilla415);
+            sim.cfg.tick_interval_ms = tick_ms;
+            let mut out = Vec::new();
+            let mon = sim
+                .spawn_monster(0, 1, [0.0; 3], None, None, &mut out)
+                .unwrap();
+            for tick in 0..1000 / tick_ms {
+                sim.move_monster_toward(mon, [400.0, 0.0, 0.0], 4.0, tick, &mut out);
+            }
+            let m = &sim.monsters[usize::from(mon)];
+            assert!((m.m_fCurPos[0] - 60.0).abs() < 0.01, "{:?}", m.m_fCurPos);
+            assert!(m.m_fOldPos[0] < m.m_fCurPos[0]);
+        }
     }
 
     #[test]

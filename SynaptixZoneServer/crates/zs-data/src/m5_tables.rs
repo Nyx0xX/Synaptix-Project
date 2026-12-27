@@ -78,6 +78,8 @@ pub struct SkillEffectSummary {
     pub m_ContParamList: [_cont_param_list; 5],
     pub m_nContEffectSec: [i32; 7],
     pub m_nEffectClass: i32,
+    /// `m_strFixWeapon[12] == '1'` (@544): the skill needs a cloak in equipment slot 7.
+    pub m_bNeedCloak: bool,
 }
 
 impl SkillEffectSummary {
@@ -126,6 +128,7 @@ impl SkillEffectSummary {
             m_ContParamList: cont_params,
             m_nContEffectSec: cont_sec,
             m_nEffectClass: i32_at(row, 1164),
+            m_bNeedCloak: row[544 + 12] == b'1',
         })
     }
 

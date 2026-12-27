@@ -52,7 +52,9 @@
 | `[251, 10]` | C->S | `AtmosphereSyncRequest` (modern opt-in) | `2+N` | 6.4 | `DONE` |
 | `[251, 11]` | S->C | `ServerCapabilities` (OQ-04, modern only) | 9B | 6.1 | `DONE` |
 | `[5, 1]` / `[5, 2]` / `[5, 3]` | C->S | `_attack_gen/skill/force_request_clzo` | 7B / 12B / 11B | 6.5 | `DONE` |
-| `[5, 6]` | S->C | `_attack_error_result_zocl` (`-2` OOR, `-4` CD, `-5` cost) | 1B | 6.5 | `DONE` |
+| `[5, 6]` | S->C | `_attack_error_result_zocl` (native codes: `-3` range, `-5` delay, `-6` target, `-16` no force, `-25` cost, `-37` state, `-41` flying) | 1B | 6.5 | `DONE` |
+| `[12, 14]` / `[12, 15]` | S->C | `_economy_history/rate_inform_zocl`, once per spawn (tax for NPC prices) | 72B / 21B | 6.9 | `DONE` |
+| `[17, 3]` / `[17, 6]` / `[17, 9]` | S->C | `_force/skill/class_skill_result_other_zocl`, to players nearby | 18B | 6.5 | `DONE` |
 | `[7, 2]` / `[7, 3]` | C<->S | `_itembox_take_request_clzo` / `_result_zocl` (`0` OK, `11` BAG_FULL) | 4B / 1B or 23B | 6.9 | `DONE` |
 | `[7, 26]` | C->S | `_use_recover_loss_exp_item_request_clzo` | 2B | 6.7 | `PARTIAL` |
 | `[11, 1]` / `[11, 13]` / `[11, 19]` | S->C | Level-up / EXP rate / Money alter | 5B / 2B / 9B | 6.7 | `DONE` |
@@ -95,7 +97,7 @@
 | `itembox_take_request_7_2` | `[7, 2]` C->S | `05 00 ff ff` | `box_index=5`, `add_item_serial=0xFFFF` |
 | `level_up_11_1` | `[11, 1]` S->C | `e9 03 00 00 1f` | `player_serial=1001`, `new_level=31` |
 | `alter_exp_inform_11_13` | `[11, 13]` S->C | `c4 09` | `exp_rate=2500` (`25.00%`) |
-| `attack_error_5_6` | `[5, 6]` S->C | `fe` | `ATTACK_ERR_OUT_OF_RANGE = -2` (`0xFE`) |
+| `attack_error_5_6` | `[5, 6]` S->C | `fd` | `ATTACK_ERR_OUT_OF_RANGE = -3` (`0xFD`) |
 | `itembox_take_bag_full_7_3` | `[7, 3]` S->C | `0b` | `sErrorCode = 11` (`BAG_FULL`) |
 | `exchange_gold_for_dalant_12_11` | `[12, 11]` C->S | `64 00 00 00` | `dwGold = 100` (S3) |
 | `trunk_io_move_34_14` | `[34, 14]` C->S | `00 01 0a 00 00` | Inven->Trunk, `serial=10`, `slot=0` (S3) |

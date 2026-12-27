@@ -360,7 +360,10 @@ impl CMainThread {
         if req.dwDstSerial == 0 {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _attack_error_result_zocl { sFailureCode: -1 }.encode(),
+                frame: _attack_error_result_zocl {
+                    sFailureCode: crate::combat::ATTACK_ERR_INVALID_TARGET,
+                }
+                .encode(),
             });
             return;
         }
@@ -388,7 +391,10 @@ impl CMainThread {
         if self.players[idx].m_MountedUnitSlot.is_none() || req.dwDstSerial == 0 {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _attack_error_result_zocl { sFailureCode: -1 }.encode(),
+                frame: _attack_error_result_zocl {
+                    sFailureCode: crate::combat::ATTACK_ERR_INVALID_TARGET,
+                }
+                .encode(),
             });
             return;
         }

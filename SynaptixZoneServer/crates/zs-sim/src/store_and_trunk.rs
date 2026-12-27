@@ -3,13 +3,14 @@
 //!
 //! Verified 1:1 against `ZoneServer_Regular_1_0_x64 (Default).exe` (`ImageBase = 0x140000000`).
 
-#![allow(non_snake_case, non_camel_case_types)]
+#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 use zs_data::m4_tables::IsOverLapItem;
 use zs_protocol::item_wire::{
     _Exttrunk_extend_result_zocl, _alter_money_inform_zocl, _buy_store_failure_zocl,
     _buy_store_request_clzo, _buy_store_success_zocl, _buy_store_success_zocl_list,
-    _delete_storage_inform_zocl, _limit_item_num_info_zocl, _request_csi_buy_clzo,
+    _delete_storage_inform_zocl, _economy_history_inform_zocl, _economy_rate_inform_zocl,
+    _limit_item_num_info_zocl, _request_csi_buy_clzo,
     _result_csi_buy_zocl, _result_csi_buy_zocl_item, _result_csi_goods_list_zocl,
     _sell_store_request_clzo, _sell_store_result_zocl, _store_list_result_zocl,
     _store_list_result_zocl_store_pos, _trunk_create_cost_is_free_result_zocl,
@@ -193,7 +194,53 @@ fn dist3(a: [f32; 3], b: [f32; 3]) -> f32 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// Base NPC tax in percent (`.c:31846`). A constant: native never reads `Default_TaxVal`.
+const e_nTaxDft: u32 = 10;
+/// Base manage value (`.c:31845`). A constant: native never reads `Default_MgrVal`.
+const e_nMgrDft: u16 = 1000;
+
+/// Native: `IsAbrItem` (`.c:45352`): items whose price falls with their durability.
+fn IsAbrItem(table_code: u8) -> bool {
+    matches!(table_code, 10 | 11 | 16 | 19 | 25 | 27)
+}
+
 impl CMainThread {
+    /// NPC trade tax in 1/10000. Native: `eGetTexRate` (`.c:287915`), limited to 1%..30%.
+    ///
+    /// Native scales `e_nTaxDft` with the trade volume of each race (`_UpdateNewEconomy`,
+    /// `.c:288082`). This server keeps no trade history, and then every race gets the base value.
+    pub fn eGetTexRate(&self) -> u32 {
+        (e_nTaxDft * 100).clamp(100, 3000)
+    }
+
+    /// Native: `SendMsg_EconomyHistoryInform` and `SendMsg_EconomyRateInform` in `CPlayer::Create`
+    /// (`.c:50290`). See [`_economy_rate_inform_zocl`] for what the client does without them.
+    pub(crate) fn SendMsg_EconomyInform(&self, slot: u16, out: &mut Vec<ClientGateCommand>) {
+        // 100 is the native guide value of a race with average trade.
+        const AVERAGE_GUIDE: u16 = 100;
+        let race = self.players[usize::from(slot)].race_index();
+        out.push(Self::frame_for_slot(
+            slot,
+            _economy_history_inform_zocl {
+                wEconomyGuide: [[AVERAGE_GUIDE; 12]; 3],
+            }
+            .encode(),
+        ));
+        out.push(Self::frame_for_slot(
+            slot,
+            _economy_rate_inform_zocl {
+                bStart: true,
+                fPayExgRate: self.m_EconomyRate.eGetRate(race) as f32,
+                fTexRate: self.eGetTexRate() as f32 / 10_000.0,
+                wMgrValue: e_nMgrDft,
+                wEconomyGuide: [AVERAGE_GUIDE; 3],
+                // Native value while no ore is mined or cut.
+                fOreSellRate: 1.0,
+            }
+            .encode(),
+        ));
+    }
+
     /// Hydrates `m_Stores` and `m_Npcs` (`CMerchant`) from `StoreList.dat` (`14,284B` rows),
     /// `NPCharacter.dat` (`488B` rows), and `<map>.spt` `*sd` store dummies (`CMapData::_LoadStoreDummy`).
     pub fn hydrate_stores_from_tables(&mut self) {
@@ -458,7 +505,9 @@ impl CMainThread {
         req: &_buy_store_request_clzo,
         out: &mut Vec<ClientGateCommand>,
     ) {
+        let tax = u64::from(self.eGetTexRate());
         let fail = |p_dalant: u32, p_gold: u32, err: u8| -> ClientGateCommand {
+            tracing::debug!(slot, err, "store buy rejected");
             Self::frame_for_slot(
                 slot,
                 _buy_store_failure_zocl {
@@ -536,8 +585,10 @@ impl CMainThread {
             } else {
                 1u64
             };
-            total_dalant = total_dalant.saturating_add(u64::from(cat.dalant_price) * amt);
-            total_gold = total_gold.saturating_add(u64::from(cat.gold_price) * amt);
+            // Native `CItemStore::IsSell` (`.c:256100` area) adds the tax to each line.
+            let with_tax = |price: u32| u64::from(price) * amt * (10_000 + tax) / 10_000;
+            total_dalant = total_dalant.saturating_add(with_tax(cat.dalant_price));
+            total_gold = total_gold.saturating_add(with_tax(cat.gold_price));
             if cat.money_type >= 2 {
                 // Fail-closed on point currencies (Gold Point / Processing / Act / PvP Point):
                 // never allow free purchase while player point wallet is 0 or not yet hydrated.
@@ -656,11 +707,13 @@ impl CMainThread {
             return;
         };
 
+        let tax = u64::from(self.eGetTexRate());
         let tables_ref = self.data_tables.clone();
         let Some(player) = self.players.get_mut(usize::from(slot)) else {
             return;
         };
         let send_err = |p_d: u32, p_g: u32, code: u8| -> ClientGateCommand {
+            tracing::debug!(slot, code, "store sell rejected");
             Self::frame_for_slot(
                 slot,
                 _sell_store_result_zocl {
@@ -693,6 +746,7 @@ impl CMainThread {
 
         let mut seen_serials = Vec::with_capacity(req.Item.len());
         let mut profit_dalant = 0u64;
+        let mut profit_gold = 0u64;
         let mut mutations: Vec<(u8, u64)> = Vec::with_capacity(req.Item.len());
         for line in &req.Item {
             if line.byStorageCode != STORAGE_POS_INVEN {
@@ -734,11 +788,35 @@ impl CMainThread {
             } else {
                 1u64
             };
-            profit_dalant = profit_dalant.saturating_add(u64::from(std_price / 2) * amt);
+            // Native `CItemStore::IsBuy` (`.c:256275`): half price, less for worn items, less tax
+            // for items of the seller's own race, paid in gold for gold items.
+            let mut price = amt * u64::from(std_price) / 2;
+            let tables = tables_ref.as_deref();
+            let proto = tables.and_then(|t| t.get_item_proto(item.m_byTableCode, item.m_wItemIndex));
+            if IsAbrItem(item.m_byTableCode) {
+                let full = tables.map_or(0, |t| t.GetItemDurPoint(item.m_byTableCode, item.m_wItemIndex));
+                if full > 0 {
+                    let rate = (item.m_dwDur as f64 / f64::from(full)).min(1.0);
+                    price = price * (rate * 10_000.0) as u64 / 10_000;
+                }
+            }
+            let own_race = proto.as_ref().is_none_or(|p| {
+                p.civil.as_bytes().get(usize::from(player.race_index()) * 2) == Some(&b'1')
+            });
+            if own_race {
+                price = price * (10_000 - tax) / 10_000;
+            }
+            if matches!(proto.map_or(0, |p| p.money_type), 1 | 3) {
+                profit_gold = profit_gold.saturating_add(price);
+            } else {
+                profit_dalant = profit_dalant.saturating_add(price);
+            }
             mutations.push((item.m_byStorageIndex, amt));
         }
 
-        if u64::from(player.m_dwDalant).saturating_add(profit_dalant) > u64::from(MAX_DALANT) {
+        if u64::from(player.m_dwDalant).saturating_add(profit_dalant) > u64::from(MAX_DALANT)
+            || u64::from(player.m_dwGold).saturating_add(profit_gold) > u64::from(MAX_GOLD)
+        {
             out.push(send_err(player.m_dwDalant, player.m_dwGold, 18));
             return;
         }
@@ -752,6 +830,7 @@ impl CMainThread {
             }
         }
         player.m_dwDalant += profit_dalant as u32;
+        player.m_dwGold += profit_gold as u32;
 
         out.push(Self::frame_for_slot(
             slot,
@@ -760,7 +839,7 @@ impl CMainThread {
                 dwLeftDalant: player.m_dwDalant,
                 dwLeftGold: player.m_dwGold,
                 dwProfitDanlant: profit_dalant as u32,
-                dwProfitGold: 0,
+                dwProfitGold: profit_gold as u32,
                 byDiscountRate: 0,
                 byRetCode: 0,
             }
@@ -1853,7 +1932,8 @@ mod tests {
             },
             &mut out,
         );
-        assert_eq!(sim.players[0].m_dwDalant, dalant_before - 5_000);
+        // 5,000 plus the 10% trade tax.
+        assert_eq!(sim.players[0].m_dwDalant, dalant_before - 5_500);
 
         let bought_ser = sim.players[0]
             .m_dbInven
@@ -1965,6 +2045,84 @@ mod tests {
         assert_eq!(sim.players[0].m_dwDalant, 9_000);
     }
 
+    /// The server must pay what the client shows in the Sell tab: half price less 10% tax for an
+    /// item of the seller's race, half price for another race, and gold for a gold item.
+    #[test]
+    fn live_rf_bin_sell_price_follows_tax_race_and_currency_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        let find = |table: u8, race_digit: usize, civil: u8, money: i32| {
+            (0..tables.m_tblItemData[usize::from(table)].record_count() as u16)
+                .find_map(|i| {
+                    let p = tables.get_item_proto(table, i)?;
+                    (p.exist
+                        && p.is_sellable
+                        && p.std_price >= 100
+                        && p.money_type == money
+                        && p.civil.as_bytes().get(race_digit) == Some(&civil))
+                    .then_some((i, u64::from(p.std_price)))
+                })
+                .unwrap()
+        };
+        // The fighter is Bellato (race 0).
+        let own = find(0, 0, b'1', 0);
+        let foreign = find(0, 0, b'0', 0);
+        let gold = find(8, 0, b'1', 1);
+        for (table, (index, std), taxed, in_gold) in [
+            (0u8, own, true, false),
+            (0, foreign, false, false),
+            (8, gold, true, true),
+        ] {
+            let mut sim =
+                CMainThread::new(SimConfig::default(), vec![]).with_data_tables(Some(tables.clone()));
+            sim.players[0].m_bLoad = true;
+            sim.players[0].m_bLive = true;
+            sim.players[0].m_byRaceCode = 0;
+            sim.m_Stores.push(CItemStore {
+                m_dwStoreIndex: 7,
+                m_strStoreCode: "Test".to_string(),
+                m_wMapIndex: 0,
+                m_byNpcRaceCode: 0xFF,
+                m_fCenterPos: [0.0; 3],
+                m_nStoreTrade: 0,
+                m_items: Vec::new(),
+            });
+            sim.players[0].m_dbInven.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
+                m_bLoad: true,
+                m_byTableCode: table,
+                m_wItemIndex: index,
+                m_dwDur: 1,
+                m_wSerial: 77,
+                ..Default::default()
+            };
+            let before = (sim.players[0].m_dwDalant, sim.players[0].m_dwGold);
+            let mut out = Vec::new();
+            sim.pc_SellItemStore(
+                0,
+                &_sell_store_request_clzo {
+                    dwStoreIndex: 7,
+                    bUseNPCLinkIntem: 1,
+                    Item: vec![_sell_store_request_clzo_list {
+                        byStorageCode: STORAGE_POS_INVEN,
+                        byAmount: 1,
+                        wSerial: 77,
+                    }],
+                },
+                &mut out,
+            );
+            let half = std / 2;
+            let expected = if taxed { half * 9_000 / 10_000 } else { half } as u32;
+            let gained = (
+                sim.players[0].m_dwDalant - before.0,
+                sim.players[0].m_dwGold - before.1,
+            );
+            assert!(expected > 0);
+            let wanted = if in_gold { (0, expected) } else { (expected, 0) };
+            assert_eq!(gained, wanted, "table {table} item {index}");
+        }
+    }
+
     #[test]
     fn live_bugs1_and_5_cora_npc_race_lookup_buy_stacked_and_force_and_sell_partial_stack() {
         // Build synthetic NPCharacter.dat (488B/row) with Cora Sundries NPC (m_nRace = 1 at offset 132)
@@ -2055,7 +2213,8 @@ mod tests {
         assert!(out
             .iter()
             .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (12, 2))));
-        assert_eq!(sim.players[0].m_dwDalant, 100_000 - (50 * 100 + 2_000));
+        // 7,000 plus the 10% trade tax.
+        assert_eq!(sim.players[0].m_dwDalant, 100_000 - 7_700);
         let pot = sim.players[0]
             .m_dbInven
             .m_pStorageList

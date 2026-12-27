@@ -274,6 +274,38 @@ impl GameDataTables {
         })
     }
 
+    /// Native: `GetItemDurPoint` (`.c:42843`), the duration or stack amount of a new item.
+    /// Unlike `ItemProtoSummary::dur_unit` this keeps a real zero and covers every table.
+    pub fn GetItemDurPoint(&self, table_code: u8, item_index: u16) -> u32 {
+        let offset = match table_code {
+            0..=5 => 344,
+            6 => 616,
+            10 => 440,
+            11 => 316,
+            15 | 24 => return 0,
+            16 => 304,
+            25 => 452,
+            26 => 404,
+            27 => 340,
+            33 => 388,
+            _ => return 1,
+        };
+        let row = self
+            .m_tblItemData
+            .get(usize::from(table_code))
+            .and_then(|tbl| tbl.GetRecord(usize::from(item_index)));
+        match row {
+            Some(row) if row.len() >= offset + 4 => {
+                if table_code == 26 {
+                    f32_at(row, offset) as u32
+                } else {
+                    i32_at(row, offset).max(0) as u32
+                }
+            }
+            _ => 1,
+        }
+    }
+
     pub fn decode_item_proto_row(
         table_code: u8,
         item_index: u16,

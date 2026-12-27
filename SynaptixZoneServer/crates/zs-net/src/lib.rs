@@ -559,6 +559,11 @@ mod tests {
         for _ in 0..9 {
             let _ = reader.next().await.unwrap().unwrap();
         }
+        // Spawn: trade guide, trade rates, own state, then the position (native order).
+        for expected in [(12, 14), (12, 15), (4, 25)] {
+            let f = reader.next().await.unwrap().unwrap();
+            assert_eq!((f.type0, f.type1), expected);
+        }
         let f_spawn = reader.next().await.unwrap().unwrap();
         assert_eq!((f_spawn.type0, f_spawn.type1), (3, 2));
         assert_eq!(_new_pos_start_result_zocl::decode(&f_spawn.payload).unwrap().byMapInMode, 0);

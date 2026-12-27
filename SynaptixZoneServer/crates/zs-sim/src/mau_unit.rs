@@ -737,6 +737,7 @@ impl CMainThread {
             return;
         }
 
+        self.break_cloak_booster(slot, gate_out);
         self.despawn_parking_unit(slot, 1, gate_out);
         self.players[idx].m_MountedUnitSlot = Some(unit_slot);
         self.players[idx].m_wEquipVer = self.players[idx].m_wEquipVer.wrapping_add(1);

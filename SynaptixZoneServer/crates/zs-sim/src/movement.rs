@@ -606,6 +606,9 @@ impl CMainThread {
         if !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
             return;
         }
+        if req.byMoveType != 2 {
+            self.break_cloak_booster(slot, gate_out);
+        }
         self.players[idx].m_byMoveType = req.byMoveType;
         self.SenseState(slot, gate_out);
     }

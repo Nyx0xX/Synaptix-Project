@@ -843,7 +843,7 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert_eq!(adapter.phase(), SessionPhase::InWorldActive);
 
-        // 2. Failure Case 1: Out-of-range normal attack -> [5, 6] failure_code == -2
+        // 2. Failure Case 1: Out-of-range normal attack -> [5, 6] failure_code == -3
         evs.clear();
         adapter.handle_command(
             ClientCommand::SendAttackGen {
@@ -858,8 +858,8 @@ mod tests {
         );
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
-            evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -2 })),
-            "out-of-range attack must return [5, 6] ATTACK_ERR_OUT_OF_RANGE (-2)"
+            evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -3 })),
+            "out-of-range attack must return [5, 6] ATTACK_ERR_OUT_OF_RANGE (-3)"
         );
 
         // Move monster into melee range of the spawned player
@@ -913,7 +913,7 @@ mod tests {
             "casting [17, 1/4/7] buffs must emit NetworkEvent::BuffUpdated (inserted=true)"
         );
 
-        // 4. Normal attack [5, 1], Skill attack [5, 2], Failure Case 2: immediate repeat Skill [5, 2] -> Cooldown (-4)
+        // 4. Normal attack [5, 1], Skill attack [5, 2], Failure Case 2: immediate repeat Skill [5, 2] -> Cooldown (-5)
         evs.clear();
         adapter.handle_command(
             ClientCommand::SendAttackGen {
@@ -952,7 +952,7 @@ mod tests {
             "skill attack [5, 2] must resolve combat"
         );
 
-        // Immediate repeat without advancing server tick -> cooldown failure (-4)
+        // Immediate repeat without advancing server tick -> cooldown failure (-5)
         evs.clear();
         adapter.handle_command(
             ClientCommand::SendAttackSkill {
@@ -968,8 +968,8 @@ mod tests {
         );
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
-            evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -4 })),
-            "immediate repeat skill attack must return [5, 6] ATTACK_ERR_COOLDOWN (-4)"
+            evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -5 })),
+            "immediate repeat skill attack must return [5, 6] ATTACK_ERR_COOLDOWN (-5)"
         );
 
         // 5. Force attack [5, 3] and finish killing the monster -> EXP, LevelUp, Money, ItemBox drop

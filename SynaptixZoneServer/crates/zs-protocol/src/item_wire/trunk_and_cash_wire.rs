@@ -80,6 +80,52 @@ impl _sell_store_request_clzo {
     }
 }
 
+/// Trade guide of the last twelve days. Native: `_economy_history_inform_zocl` (`[12, 14]`, `72B`,
+/// `.c:102801`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _economy_history_inform_zocl {
+    pub wEconomyGuide: [[u16; 12]; 3],
+}
+
+impl _economy_history_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(72);
+        for guide in self.wEconomyGuide.iter().flatten() {
+            b.put_u16_le(*guide);
+        }
+        RfFrame::new(12, 14, b.freeze())
+    }
+}
+
+/// Tax and exchange rates. Native: `_economy_rate_inform_zocl` (`[12, 15]`, `21B`, `.c:102830`).
+///
+/// The client starts with a tax of 100% (`sub_402110`, float 5665 = 1.0) and shows a sell price of
+/// `price * (1 - tax)` (`sub_463F20`), so without this packet the NPC Sell tab always shows 0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct _economy_rate_inform_zocl {
+    pub bStart: bool,
+    pub fPayExgRate: f32,
+    pub fTexRate: f32,
+    pub wMgrValue: u16,
+    pub wEconomyGuide: [u16; 3],
+    pub fOreSellRate: f32,
+}
+
+impl _economy_rate_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(21);
+        b.put_u8(u8::from(self.bStart));
+        b.put_f32_le(self.fPayExgRate);
+        b.put_f32_le(self.fTexRate);
+        b.put_u16_le(self.wMgrValue);
+        for guide in self.wEconomyGuide {
+            b.put_u16_le(guide);
+        }
+        b.put_f32_le(self.fOreSellRate);
+        RfFrame::new(12, 15, b.freeze())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _sell_store_result_zocl {
     pub bSucc: u8,

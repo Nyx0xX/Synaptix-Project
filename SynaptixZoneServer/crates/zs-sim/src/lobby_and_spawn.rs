@@ -2640,7 +2640,15 @@ impl CMainThread {
         self.players[idx].m_bMapIn = true;
         self.players[idx].m_bMove = false;
         self.players[idx].m_dwMoveCount = 0;
-        self.players[idx].m_dwLastState = self.players[idx].compute_state_flag();
+        if self.players[idx].booster_effect_slot().is_some() {
+            self.players[idx].m_byMoveType = 2;
+        }
+        // Native `CPlayer::Create` clears the cached state and calls `SenseState` (`.c:50120`,
+        // `.c:50364`), so the player also receives `[4, 25]` about itself. The client enables the
+        // Booster skill icon only from that packet (`sub_4521B0` -> `sub_48F650`).
+        self.SendMsg_EconomyInform(slot, gate_out);
+        self.players[idx].m_dwLastState = 0;
+        self.SenseState(slot, gate_out);
 
         let user = &self.users[idx];
         let emit_billing = Self::should_emit_billing_inform(

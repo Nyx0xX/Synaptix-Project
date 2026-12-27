@@ -32,6 +32,8 @@ pub mod quest;
 pub mod soak_m10;
 pub mod spawner;
 pub mod store_and_trunk;
+#[cfg(test)]
+mod test_support;
 pub mod tower_trap;
 pub mod upgrade_and_loot;
 
@@ -311,6 +313,8 @@ pub struct CPlayer {
     pub m_dbInven: _STORAGE_LIST,
     pub m_dbEquip: _STORAGE_LIST,
     pub m_dbEmbellish: _STORAGE_LIST,
+    /// Sets the client has switched on (`CSetItemEffect::m_setCount`).
+    pub m_setCount: [Option<combat::SetOnInfo>; 6],
     pub m_dbForce: _STORAGE_LIST,
     pub m_Trunk: TrunkState,
     pub m_wNextItemSerial: u16,
@@ -425,6 +429,7 @@ impl CPlayer {
             m_dbInven: _STORAGE_LIST::new(STORAGE_POS_INVEN, MAX_INVEN_SLOTS),
             m_dbEquip: _STORAGE_LIST::new(STORAGE_POS_EQUIP, MAX_EQUIP_SLOTS),
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
+            m_setCount: [None; 6],
             m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
             m_Trunk: TrunkState::default(),
             m_wNextItemSerial: 0,
@@ -507,6 +512,14 @@ impl CPlayer {
             flag |= STATE_FLAG_FLY;
         }
         flag
+    }
+
+    /// Index of the running Cloak Booster effect in `m_SFCont[SF_CONT_CODE_ASSIST]`.
+    /// Native: `CEquipItemSFAgent::IsUseBooster`.
+    pub fn booster_effect_slot(&self) -> Option<usize> {
+        self.m_SFCont[combat::SF_CONT_CODE_ASSIST]
+            .iter()
+            .position(|e| combat::is_booster_effect(e.m_bExist, e.m_byEffectCode, e.m_wEffectIndex))
     }
 
     /// Returns faction index `0` (Bellato), `1` (Cora), or `2` (Accretia).
@@ -763,6 +776,7 @@ impl CPlayer {
         self.m_dbInven = _STORAGE_LIST::new(STORAGE_POS_INVEN, MAX_INVEN_SLOTS);
         self.m_dbEquip = _STORAGE_LIST::new(STORAGE_POS_EQUIP, MAX_EQUIP_SLOTS);
         self.m_dbEmbellish = _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS);
+        self.m_setCount = [None; 6];
         self.m_dbForce = _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS);
         self.m_Trunk = TrunkState::default();
         self.m_wNextItemSerial = 0;
@@ -1116,6 +1130,8 @@ impl ClientGateCommand {
 pub struct SimConfig {
     pub world_name: String,
     pub world_type: u8,
+    /// Length of one simulation tick; `.dat` delays and speeds are converted with it.
+    pub tick_interval_ms: u64,
     pub wire_mode: WireMode,
     pub accepted_protocol_versions: Vec<u32>,
     pub client_ver_check_key: String,
@@ -1147,6 +1163,7 @@ impl Default for SimConfig {
         Self {
             world_name: "Novus".to_string(),
             world_type: 0,
+            tick_interval_ms: 50,
             wire_mode: WireMode::Vanilla415,
             accepted_protocol_versions: vec![126_455, 100_644],
             client_ver_check_key: "4ec74e3e8d40705eaf389410eb131999".to_string(),
@@ -2195,14 +2212,24 @@ mod tests {
         assert_eq!(main.maps[0].occupied_sector_count(), 1);
 
         let p0_burst: Vec<_> = gate_cmd_rx.drain().collect();
-        // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits [3,2] (no [29,2] for free/zero-date accounts) = 11 frames!
-        assert_eq!(p0_burst.len(), 11);
+        // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits
+        // the trade rates [12,14] and [12,15], the player's own [4,25], and [3,2] (no [29,2] for
+        // free/zero-date accounts) = 14 frames!
+        assert_eq!(p0_burst.len(), 14);
+        let rate = p0_burst[11].frame_for_slot(0).unwrap();
+        assert_eq!((rate.type0, rate.type1, rate.payload.len()), (12, 15, 21));
+        // The client shows `price * (1 - tax)` in the NPC Sell tab: 100% would show 0.
+        assert_eq!(rate.payload[5..9], 0.10f32.to_le_bytes());
+        // The client enables the Booster skill icon only from its own [4,25].
+        assert!(p0_burst[12]
+            .frame_for_slot(0)
+            .is_some_and(|f| (f.type0, f.type1) == (4, 25)));
         if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[0] {
             let base = _base_download_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(base.wZoneIndex, 0);
             assert_eq!(base.dwHP, base.dwMaxHP);
         }
-        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[10] {
+        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[13] {
             let start = _new_pos_start_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(start.byMapInMode, 0);
         }

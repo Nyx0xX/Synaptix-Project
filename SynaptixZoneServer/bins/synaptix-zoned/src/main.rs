@@ -670,6 +670,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sim_cfg = SimConfig {
         world_name: cfg.world.world_name.clone(),
         world_type: cfg.world.world_type,
+        tick_interval_ms: cfg.world.tick_interval_ms,
         wire_mode: cfg.wire.mode,
         accepted_protocol_versions: cfg.wire.accepted_protocol_versions.clone(),
         client_ver_check_key: client_ver_key,

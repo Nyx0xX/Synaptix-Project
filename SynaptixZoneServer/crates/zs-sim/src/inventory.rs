@@ -23,6 +23,8 @@ use crate::upgrade_and_loot::{
 };
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
+/// Equipment slot of the cloak (`tbl_code_cloak`).
+pub const CLOAK_PART: u8 = 7;
 pub const STORAGE_POS_INVEN: u8 = 0;
 pub const STORAGE_POS_EQUIP: u8 = 1;
 pub const STORAGE_POS_EMBELLISH: u8 = 2;
@@ -589,6 +591,9 @@ impl CMainThread {
                 });
             if let Some(byPart) = part {
                 self.SendMsg_EquipPartChange(slot, byPart, out);
+                if byPart == CLOAK_PART {
+                    self.break_cloak_booster(slot, out);
+                }
             }
             self.refresh_vitals_after_equip_change(slot, out);
         }
@@ -654,6 +659,9 @@ impl CMainThread {
         ));
         if let Some(byPart) = changed_equip_part {
             self.SendMsg_EquipPartChange(slot, byPart, out);
+            if byPart == CLOAK_PART {
+                self.break_cloak_booster(slot, out);
+            }
         }
         if byErrCode == 0 {
             self.refresh_vitals_after_equip_change(slot, out);

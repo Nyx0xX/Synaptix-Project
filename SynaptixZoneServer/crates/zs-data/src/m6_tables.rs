@@ -46,6 +46,8 @@ pub struct MonsterRecordSummary {
     pub m_nPreAttRange: i32,
     pub m_nMaxMoveArea: i32,
     pub m_fLevel: f32,
+    /// `_monster_fld::m_bMonsterCondition` @272, read by native `CMonster::IsBossMonster`.
+    pub m_bMonsterCondition: i32,
     pub m_nUpLooting: i32,
     pub m_nDnLooting: i32,
     pub m_fExt: f32,
@@ -89,6 +91,7 @@ impl MonsterRecordSummary {
             m_nPreAttRange: i32_at(row, 220),
             m_nMaxMoveArea: i32_at(row, 240),
             m_fLevel: f32_at(row, 268),
+            m_bMonsterCondition: i32_at(row, 272),
             m_nUpLooting: i32_at(row, 284),
             m_nDnLooting: i32_at(row, 288),
             m_fExt: f32_at(row, 292),
@@ -185,6 +188,7 @@ pub struct ItemLootingSummary {
     pub m_nLootTime: i32,
     pub m_nOperationCount: i32,
     pub m_nLootListCount: i32,
+    /// Codes up to the first `"0"`; native cuts the list there (`.c:217400`).
     pub item_codes: Vec<String>,
 }
 
@@ -200,15 +204,17 @@ impl ItemLootingSummary {
         let m_nLootListCount = i32_at(row, 80);
 
         let max_slots = usize::try_from(m_nLootListCount.clamp(0, 200)).unwrap_or(0);
-        let scan_slots = if max_slots > 0 { max_slots } else { 200 };
         let mut item_codes = Vec::new();
-        for i in 0..scan_slots {
+        for i in 0..max_slots {
             let off = 84 + i * 8;
             let code = read_fixed_cstr(&row[off..off + 8]);
             let trimmed = code.trim();
-            if !trimmed.is_empty() && trimmed != "0" {
-                item_codes.push(trimmed.to_string());
+            if trimmed == "0" {
+                break;
             }
+            // An empty or unknown code stays in the list: native keeps the slot with
+            // `bExist == 0`, and picking it costs one of the ten tries.
+            item_codes.push(trimmed.to_string());
         }
 
         Some(Self {
@@ -269,10 +275,12 @@ impl GameDataTables {
             let Some(row) = self.m_tblItemLoot.GetRecord(i) else {
                 continue;
             };
-            let Some(base) = _base_fld::from_row_prefix(row) else {
+            // Compare the raw code bytes: this scan runs over 10,864 rows on every kill.
+            let Some(code) = row.get(4..68) else {
                 continue;
             };
-            if base.m_strCode.eq_ignore_ascii_case(target) {
+            let len = code.iter().position(|&b| b == 0).unwrap_or(code.len());
+            if code[..len].eq_ignore_ascii_case(target.as_bytes()) {
                 if let Some(summary) = ItemLootingSummary::from_row(row) {
                     if !summary.item_codes.is_empty() {
                         out.push(summary);
@@ -352,6 +360,9 @@ mod tests {
         loot[80..84].copy_from_slice(&2i32.to_le_bytes());
         loot[84..91].copy_from_slice(b"iyyyy01");
         loot[92..99].copy_from_slice(b"ipaaa01");
+        loot[80..84].copy_from_slice(&5i32.to_le_bytes());
+        loot[100..101].copy_from_slice(b"0");
+        loot[108..115].copy_from_slice(b"ipaaa02");
         let l = ItemLootingSummary::from_row(&loot).unwrap();
         assert_eq!(l.m_nLootRate, 8000);
         assert_eq!(l.m_nOperationCount, 3);

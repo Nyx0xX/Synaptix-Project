@@ -247,7 +247,7 @@ All events serialize via `serde_json` externally tagged enum format (`{"VariantN
 ```
 
 ### S2 Combat, Buff, Loot, Level-Up & Class Events
-- `AttackError` (`[5, 6]`: `-2` out-of-range, `-4` cooldown, `-5` insufficient cost)
+- `AttackError` (`[5, 6]`: `-3` out-of-range, `-5` cooldown, `-6` invalid target, `-16` no such force, `-25` insufficient cost, `-37` blocked by a state, `-41` flying)
 - `PlayerDied` (`[3, 23]`) / `PlayerRevived` (`[3, 38]`)
 - `ItemBoxTaken` (`[7, 3]`: `0` OK, `11` `BAG_FULL`) / `ItemBoxTakeOther` (`[7, 4]`)
 - `LevelUp` (`[11, 1]`), `MaxVitalAltered` (`[11, 3]`), `ClassSelected` (`[11, 7]`), `ExpAltered` (`[11, 13]`), `StatAltered` (`[11, 14]`), `MoneyAltered` (`[11, 19]`)

@@ -702,6 +702,43 @@ impl _skill_result_one_zocl {
     }
 }
 
+/// What the players around a caster receive when a force or skill succeeds (`18B`).
+/// Native: `_force_result_other_zocl` (`[17, 3]`), `_skill_result_other_zocl` (`[17, 6]`,
+/// `.h:105881`) and `_class_skill_result_other_zocl` (`[17, 9]`, `.h:105892`).
+/// `wEffect` holds index and level bytes for a force or a skill, and a 16-bit index for a class
+/// skill. A force puts it right after `byRetCode` (`.h:105870`), the other two after the ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _sf_result_other_zocl {
+    pub byRetCode: u8,
+    pub idPerformer: _CHRID,
+    pub idDster: _CHRID,
+    pub wEffect: [u8; 2],
+    pub byAttackSerial: u8,
+}
+
+impl _sf_result_other_zocl {
+    pub const TYPE0: u8 = 17;
+    pub const FORCE_TYPE1: u8 = 3;
+    pub const SKILL_TYPE1: u8 = 6;
+    pub const CLASS_SKILL_TYPE1: u8 = 9;
+    pub const PAYLOAD_LEN: usize = 18;
+
+    pub fn encode(self, type1: u8) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u8(self.byRetCode);
+        if type1 == Self::FORCE_TYPE1 {
+            buf.put_slice(&self.wEffect);
+        }
+        self.idPerformer.write_to(&mut buf);
+        self.idDster.write_to(&mut buf);
+        if type1 != Self::FORCE_TYPE1 {
+            buf.put_slice(&self.wEffect);
+        }
+        buf.put_u8(self.byAttackSerial);
+        RfFrame::new(Self::TYPE0, type1, buf.freeze())
+    }
+}
+
 /// Native: `struct _effect_start_inform_zocl` (`[17, 25]` S→C, `5B`,
 /// `CPlayer::SendMsg_StartContSF` @ `0x1400A4340`, `.h:83763`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1360,7 +1360,7 @@
                                             "offset":  0,
                                             "size":  1,
                                             "type":  "i8",
-                                            "notes":  "-2=OUT_OF_RANGE, -4=COOLDOWN, -5=INSUFFICIENT_COST"
+                                            "notes":  "-3=OUT_OF_RANGE, -5=COOLDOWN, -6=INVALID_TARGET, -16=NO_FORCE, -25=INSUFFICIENT_COST, -37=ACTOR_STATE, -41=FLYING"
                                         }
                                     ]
                      },
@@ -2824,8 +2824,8 @@
                                                    6
                                                ],
                                     "direction":  "S2C",
-                                    "payload_hex":  "fe",
-                                    "description":  "sFailureCode=-2 (OUT_OF_RANGE)",
+                                    "payload_hex":  "fd",
+                                    "description":  "sFailureCode=-3 (OUT_OF_RANGE)",
                                     "server_test":  "zs_bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence",
                                     "client_test":  "synaptix_protocol::packets::tests::s2_golden_hex_fixtures_match_zoneserver_contract"
                                 },

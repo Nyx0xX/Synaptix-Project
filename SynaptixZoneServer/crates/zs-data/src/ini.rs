@@ -128,7 +128,9 @@ pub struct WorldSystemIni {
     pub RankJobHour: u32,
     pub RankJobMin: u32,
     pub AttackSpareDelay: u32,
+    /// In the shipped file, but native never reads it (`_ReadEconomyIniFile`, `.c:288166`).
     pub Default_MgrVal: i32,
+    /// In the shipped file, but native never reads it. The tax base is `e_nTaxDft` in `zs-sim`.
     pub Default_TaxVal: i32,
     pub Default_OreVal: i32,
     pub KeeperCreateMap: String,
@@ -356,6 +358,12 @@ pub struct MonsterSetIni {
     pub MonsterForcePowerRate: u32,
     pub MonsDebuffTol: [u32; 7],
     pub rotate_blocks: Vec<(String, String)>,
+    /// `[DROPRATE] SAME_WITH_MONSTER`: loot rate in percent when the level gap is zero.
+    pub m_iMonsterLootRateSame: u32,
+    /// `[DROPRATE] BIG_1..10_MONSTER`: monster above the player (index = gap - 1).
+    pub m_iMonsterLootingRateUp: [u32; 10],
+    /// `[DROPRATE] SMALL_1..10_MONSTER`: monster below the player (index = gap - 1).
+    pub m_iMonsterLootingRateDown: [u32; 10],
 }
 
 impl Default for MonsterSetIni {
@@ -371,6 +379,9 @@ impl Default for MonsterSetIni {
             MonsterForcePowerRate: 30,
             MonsDebuffTol: [60; 7],
             rotate_blocks: Vec::new(),
+            m_iMonsterLootRateSame: 100,
+            m_iMonsterLootingRateUp: [100; 10],
+            m_iMonsterLootingRateDown: [100; 10],
         }
     }
 }
@@ -399,6 +410,23 @@ impl MonsterSetIni {
             *slot = doc.get_u32("MonsDebuffTol", &key, 60);
         }
 
+        // Native `.c:154979-155007`: a missing or zero entry repeats the previous one.
+        out.m_iMonsterLootRateSame = doc.get_u32("DROPRATE", "SAME_WITH_MONSTER", 100);
+        for (prefix, rates) in [
+            ("BIG", &mut out.m_iMonsterLootingRateUp),
+            ("SMALL", &mut out.m_iMonsterLootingRateDown),
+        ] {
+            let mut previous = 100;
+            for (i, slot) in rates.iter_mut().enumerate() {
+                let key = format!("{prefix}_{}_MONSTER", i + 1);
+                let rate = doc.get_u32("DROPRATE", &key, 0);
+                if rate != 0 {
+                    previous = rate;
+                }
+                *slot = previous;
+            }
+        }
+
         let blk_count = doc.get_u32("MonsRotBlk", "m_nMonBlkCount", 0) as usize;
         for idx in 0..blk_count.min(2048) {
             let key = format!("Blk_{idx}");
@@ -421,6 +449,17 @@ impl MonsterSetIni {
         Ok(Self::from_ini(&doc))
     }
 
+    /// Native: `MonsterSetInfoData::GetMonsterDropRate` (`.c:155175`).
+    /// `diff_level` is monster level minus player level (already reduced by `m_nUpLooting`).
+    pub fn GetMonsterDropRate(&self, diff_level: i32) -> u32 {
+        let step = (diff_level.unsigned_abs().min(10) as usize).saturating_sub(1);
+        match diff_level.signum() {
+            0 => self.m_iMonsterLootRateSame,
+            1 => self.m_iMonsterLootingRateUp[step],
+            _ => self.m_iMonsterLootingRateDown[step],
+        }
+    }
+
     /// Native: `MonsterSetInfoData::IsRotateBlock` (`.c:168249`)
     pub fn IsRotateBlock(&self, map_code: &str, block_code: &str) -> bool {
         let m = map_code.to_ascii_lowercase();
@@ -428,5 +467,27 @@ impl MonsterSetIni {
         self.rotate_blocks
             .iter()
             .any(|(mc, bc)| mc == &m && bc == &b)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monster_drop_rate_table_repeats_the_previous_entry_when_missing() {
+        let ini = MonsterSetIni::from_ini(&IniDocument::parse(
+            "[DROPRATE]\nSAME_WITH_MONSTER = 95\nBIG_1_MONSTER = 90\nBIG_3_MONSTER = 80\n\
+             BIG_10_MONSTER = 20\nSMALL_1_MONSTER = 100\nSMALL_4_MONSTER = 60\n",
+        ));
+        assert_eq!(ini.GetMonsterDropRate(0), 95);
+        assert_eq!(ini.GetMonsterDropRate(1), 90);
+        assert_eq!(ini.GetMonsterDropRate(2), 90);
+        assert_eq!(ini.GetMonsterDropRate(9), 80);
+        assert_eq!(ini.GetMonsterDropRate(10), 20);
+        assert_eq!(ini.GetMonsterDropRate(200), 20);
+        assert_eq!(ini.GetMonsterDropRate(-3), 100);
+        assert_eq!(ini.GetMonsterDropRate(-4), 60);
+        assert_eq!(ini.GetMonsterDropRate(-200), 60);
     }
 }
