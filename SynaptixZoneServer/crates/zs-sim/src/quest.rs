@@ -1,18 +1,22 @@
 //! Milestone 9 (`M9`) Quest Manager (`CQuestMgr` @ `0x1401FD100..0x140201440`, Major `24`).
 //!
-//! Handles NPC quest acceptance (`[24, 17]` -> `[24, 18]`), objective progress (`[24, 1]`),
-//! reward selection & completion (`[24, 9]` -> `[24, 2]`), and quest abandonment
+//! Handles NPC quest acceptance (`[24, 17]` -> `[24, 1]`, `[24, 18]`), objective progress
+//! (`[24, 6]`), completion (`[24, 9]` -> `[24, 5]`), and quest abandonment
 //! (`[24, 49]` -> `[24, 50]`).
+//!
+//! OPEN: `Quest.dat` and the event tables are not loaded. Goals and rewards below are placeholders
+//! and nothing in the game moves a quest on yet.
 
 #![allow(non_snake_case, non_camel_case_types)]
 
 use std::collections::HashSet;
 
 use zs_protocol::quest_wire::{
-    _npc_dialog_request_clzo, _npc_quest_list_request_clzo, _npc_quest_list_result_zocl,
-    _npc_quest_request_clzo, _npc_quest_result_zocl, _quest_complete_inform_zocl,
-    _quest_give_up_request_clzo, _quest_give_up_result_zocl, _quest_process_inform_zocl,
-    _quest_select_reward_repart_clzo, MAX_ACTIVE_QUESTS,
+    _insert_new_quest_inform_zocl, _npc_dialog_request_clzo, _npc_quest_list_request_clzo,
+    _npc_quest_list_result_zocl, _npc_quest_request_clzo, _npc_quest_result_zocl,
+    _quest_complete_inform_zocl, _quest_give_up_request_clzo, _quest_give_up_result_zocl,
+    _quest_process_inform_zocl, _quest_select_reward_repart_clzo, MAX_ACTIVE_QUESTS,
+    _QUEST_DB_BASE_LIST,
 };
 use zs_protocol::MAX_PLAYER;
 
@@ -75,11 +79,7 @@ impl CMainThread {
         {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _npc_quest_result_zocl {
-                    byErrCode: 1,
-                    byQuestDBSlot: 0xFF,
-                    dwQuestIndex: req.dwNPCQuestIndex,
-                }
+                frame: _npc_quest_result_zocl { bSuccess: false }
                 .encode(),
             });
             return;
@@ -87,11 +87,7 @@ impl CMainThread {
         let Some(free_slot) = qmgr.m_Slots.iter().position(|s| !s.m_bLoad) else {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _npc_quest_result_zocl {
-                    byErrCode: 2,
-                    byQuestDBSlot: 0xFF,
-                    dwQuestIndex: req.dwNPCQuestIndex,
-                }
+                frame: _npc_quest_result_zocl { bSuccess: false }
                 .encode(),
             });
             return;
@@ -111,16 +107,24 @@ impl CMainThread {
 
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _npc_quest_result_zocl {
-                byErrCode: 0,
+            frame: _insert_new_quest_inform_zocl {
                 byQuestDBSlot: free_slot as u8,
-                dwQuestIndex: req.dwNPCQuestIndex,
+                NewQuestData: _QUEST_DB_BASE_LIST {
+                    byQuestType: 1,
+                    wIndex: req.dwNPCQuestIndex as u16,
+                    wNum: [0, 0xFFFF, 0xFFFF],
+                    dwPassSec: 0,
+                },
             }
             .encode(),
         });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _npc_quest_result_zocl { bSuccess: true }.encode(),
+        });
     }
 
-    /// Native: `CQuestMgr::CheckReqAct` (`0x1401FEC80`) — advances objective progress and emits `[24, 1]`.
+    /// Native: `CQuestMgr::CheckReqAct` (`0x1401FEC80`) — advances objective progress and emits `[24, 6]`.
     pub fn advance_quest_progress(
         &mut self,
         slot: u16,
@@ -141,21 +145,19 @@ impl CMainThread {
         let target = q.m_ActTargets[act_idx];
         q.m_ActCounts[act_idx] = q.m_ActCounts[act_idx].saturating_add(delta).min(target);
         let count = q.m_ActCounts[act_idx];
-        let ready = q.is_ready_to_complete();
 
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _quest_process_inform_zocl {
                 byQuestDBSlot: quest_db_slot,
                 byActIndex: act_idx as u8,
-                wCount: count,
-                bCompleted: ready,
+                wCount: if count >= target { u16::MAX } else { count },
             }
             .encode(),
         });
     }
 
-    /// Native: `CNetworkEX::QuestSelectRewardReport` (`0x140164640`, `[24, 9]` -> `[24, 2]`).
+    /// Native: `CNetworkEX::QuestSelectRewardReport` (`0x140164640`, `[24, 9]` -> `[24, 5]`).
     pub fn pc_QuestSelectRewardReport(
         &mut self,
         slot: u16,
@@ -168,17 +170,7 @@ impl CMainThread {
             return;
         }
         if !self.players[idx].m_QuestMgr.m_Slots[q_slot].is_ready_to_complete() {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _quest_complete_inform_zocl {
-                    byQuestDBSlot: req.byQuestDBSlot,
-                    byErrCode: 1,
-                    dwRewardDalant: 0,
-                    dwRewardGold: 0,
-                    dwRewardExp: 0,
-                }
-                .encode(),
-            });
+            // Not answered (`.exe.c:98350`).
             return;
         }
 
@@ -199,10 +191,6 @@ impl CMainThread {
             slot,
             frame: _quest_complete_inform_zocl {
                 byQuestDBSlot: req.byQuestDBSlot,
-                byErrCode: 0,
-                dwRewardDalant: finished.m_dwRewardDalant,
-                dwRewardGold: finished.m_dwRewardGold,
-                dwRewardExp: finished.m_dwRewardExp,
             }
             .encode(),
         });
@@ -224,8 +212,7 @@ impl CMainThread {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
                 frame: _quest_give_up_result_zocl {
-                    byErrCode: 1,
-                    byQuestDBSlot: req.byQuestDBSlot,
+                    byQuestDBSlot: 0xFF,
                 }
                 .encode(),
             });
@@ -235,7 +222,6 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _quest_give_up_result_zocl {
-                byErrCode: 0,
                 byQuestDBSlot: req.byQuestDBSlot,
             }
             .encode(),
@@ -267,7 +253,7 @@ impl CMainThread {
         let dx = p_pos[0] - store.m_fCenterPos[0];
         let dy = p_pos[1] - store.m_fCenterPos[1];
         let dz = p_pos[2] - store.m_fCenterPos[2];
-        if (dx * dx + dy * dy + dz * dz).sqrt() > 100.0 {
+        if (dx * dx + dy * dy + dz * dz).sqrt() > 60.0 {
             return;
         }
         if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != p_race {
@@ -301,7 +287,7 @@ impl CMainThread {
         let dx = p_pos[0] - store.m_fCenterPos[0];
         let dy = p_pos[1] - store.m_fCenterPos[1];
         let dz = p_pos[2] - store.m_fCenterPos[2];
-        if (dx * dx + dy * dy + dz * dz).sqrt() > 100.0 {
+        if (dx * dx + dy * dy + dz * dz).sqrt() > 80.0 {
             return;
         }
         if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != p_race {
@@ -310,49 +296,6 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _npc_quest_list_result_zocl::default().encode(),
-        });
-    }
-
-    /// Native: `CNetworkEX::SelectWaitedQuestReport` (`[24, 3]` -> `[24, 4]`).
-    pub fn pc_SelectWaitedQuestReport(
-        &mut self,
-        slot: u16,
-        req: &zs_protocol::quest_wire::_select_waited_quest_report_clzo,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
-            return;
-        }
-        let quest_index = u16::from(req.bySelectQuestIndex);
-        let db_slot = self.players[idx]
-            .m_QuestMgr
-            .m_Slots
-            .iter()
-            .position(|s| !s.m_bLoad);
-        let err = if let Some(s_idx) = db_slot {
-            self.players[idx].m_QuestMgr.m_Slots[s_idx] = ActiveQuestSlot {
-                m_bLoad: true,
-                m_dwQuestIndex: u32::from(quest_index),
-                m_ActCounts: [0; 3],
-                m_ActTargets: [1, 0, 0],
-                ..Default::default()
-            };
-            0u8
-        } else {
-            1u8
-        };
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: zs_protocol::frame::RfFrame::new(24, 4, vec![err, req.bySelectQuestIndex]),
-        });
-    }
-
-    /// Native: `CNetworkEX::NPCWatchingRequest` (`[24, 11]` -> `[24, 12]`) & `BriefPassReport` (`[24, 14]`).
-    pub fn pc_NPCWatchingAck(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: zs_protocol::frame::RfFrame::new(24, 12, vec![0u8]),
         });
     }
 }

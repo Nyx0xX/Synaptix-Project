@@ -10,10 +10,13 @@ use std::collections::HashMap;
 use zs_data::m5_tables::SkillEffectSummary;
 use zs_db::{SecurityAuditEvent, AUDIT_SEVERITY_HIGH, AUDIT_SEVERITY_INFO, AUDIT_SEVERITY_WARN};
 use zs_protocol::chat_wire::{
-    is_whisper_layout, _chat_circle_request_clzo, _chat_far_failure_zocl, _chat_far_request_clzo,
-    _chat_message_receipt_udp, _chat_trade_request_clzo, _trans_gm_msg_inform_zocl,
+    chat_multi_far_failure, chat_multi_far_trans, is_whisper_layout, _announ_message_receipt_udp,
+    _chat_circle_request_clzo, _chat_far_failure_zocl, _chat_far_request_clzo,
+    _chat_guild_request_clzo, _chat_message_receipt_udp, _chat_multi_far_request_clzo,
+    _chat_operator_request_clzo, _chat_trade_request_clzo, _trans_gm_msg_inform_zocl,
     _whisper_block_report_clzo,
 };
+use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::_stat_inform_zocl;
 use zs_protocol::move_wire::{_exchange_money_result_zocl, _level_up_zocl, _recover_zocl};
 use zs_protocol::MAX_PLAYER;
@@ -176,17 +179,33 @@ impl GmRegistryConfig {
     }
 }
 
-/// Native `byMessageType` values inside `[2, 10]` `_chat_message_receipt_udp`:
+/// `byMessageType` of `[2, 10]` `_chat_message_receipt_udp` (`.exe.c:76692-77440`).
 pub const CHAT_TYPE_SYSTEM: u8 = 0;
 pub const CHAT_TYPE_CIRCLE: u8 = 1;
 pub const CHAT_TYPE_WHISPER: u8 = 2;
 pub const CHAT_TYPE_PARTY: u8 = 3;
-pub const CHAT_TYPE_GUILD: u8 = 4;
-pub const CHAT_TYPE_RACE: u8 = 5;
-pub const CHAT_TYPE_MAP: u8 = 10;
+/// Between operators (`mgr_whisper`).
+pub const CHAT_TYPE_OPERATORS: u8 = 5;
+pub const CHAT_TYPE_MAP: u8 = 9;
+/// Whisper from an operator.
 pub const CHAT_TYPE_GM_WHISPER: u8 = 12;
-pub const CHAT_TYPE_ALL: u8 = 15;
-pub const CHAT_TYPE_TRADE: u8 = 19;
+
+/// `byMessageType` of `[2, 11]` `_announ_message_receipt_udp` (`.exe.c:77116-77800`).
+pub const ANNOUNCE_TYPE_RACE: u8 = 4;
+pub const ANNOUNCE_TYPE_GUILD: u8 = 7;
+pub const ANNOUNCE_TYPE_GUILD_MEMBER: u8 = 8;
+pub const ANNOUNCE_TYPE_RACE_LEADERS: u8 = 10;
+pub const ANNOUNCE_TYPE_GUILD_COMMITTEE: u8 = 11;
+pub const ANNOUNCE_TYPE_REPRESENTATION: u8 = 13;
+pub const ANNOUNCE_TYPE_ALL: u8 = 14;
+pub const ANNOUNCE_TYPE_RACE_CRY: u8 = 18;
+pub const ANNOUNCE_TYPE_TRADE: u8 = 19;
+
+/// Dalant for one line of trade chat (`.exe.c:77628`).
+const TRADE_CHAT_FEE: u32 = 1_000;
+/// `[2, 100]` codes: no guild or no such member (-54), member offline (-49).
+const GUILD_CHAT_NO_MEMBER: u8 = 0xCA;
+const GUILD_CHAT_OFFLINE: u8 = 0xCF;
 
 impl CMainThread {
     /// Native: `CPlayer::SendData_ChatTrans` @ `0x1400A03B0` (`.c:105256-105304`).
@@ -252,24 +271,35 @@ impl CMainThread {
             return;
         }
 
+        let line = || _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload).ok();
+        let grade = self.users[idx].m_byUserDgr;
         match sub_opcode {
-            1 => {
-                if self.users[idx].m_byUserDgr > 0 {
-                    if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(1, payload) {
-                        self.broadcast_filtered_channel_chat(
-                            slot,
-                            CHAT_TYPE_SYSTEM,
-                            &req.wszChatData,
-                            false,
-                            false,
-                            gate_out,
-                        );
+            // `pc_ChatOperatorRequest` (`.exe.c:76692`).
+            1 if grade >= 2 => {
+                if let Ok(req) = _chat_operator_request_clzo::decode(payload) {
+                    for (i, p) in self.players.iter().enumerate() {
+                        let reached = req.byRaceCode == 0xFF
+                            || self.users[i].m_byUserDgr > 0
+                            || p.race_index() == req.byRaceCode;
+                        if p.m_bLoad && p.m_bLive && reached {
+                            self.SendData_ChatTrans(
+                                i as u16,
+                                CHAT_TYPE_SYSTEM,
+                                u32::MAX,
+                                req.byRaceCode,
+                                false,
+                                &req.wszChatData,
+                                0xFF,
+                                "",
+                                gate_out,
+                            );
+                        }
                     }
                 }
             }
             2 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(2, payload) {
-                    if self.users[idx].m_byUserDgr > 0 && req.wszChatData.starts_with('%') {
+                if let Some(req) = line() {
+                    if grade > 0 && req.wszChatData.starts_with('%') {
                         let stripped = req.wszChatData.trim_start_matches('%').to_string();
                         let _ = self.ProcessCheatCommand(slot, &stripped, gate_out);
                     } else {
@@ -282,26 +312,18 @@ impl CMainThread {
                     if let Ok(req) = _chat_far_request_clzo::decode(sub_opcode, payload) {
                         self.pc_ChatFarRequest(slot, &req.wszName, &req.wszChatData, gate_out);
                     }
-                } else if let Ok(req) =
-                    _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload)
-                {
+                } else if let Some(req) = line() {
                     self.pc_ChatPartyRequest(slot, &req.wszChatData, gate_out);
                 }
             }
-            6 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload) {
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        CHAT_TYPE_RACE,
-                        &req.wszChatData,
-                        true,
-                        false,
-                        gate_out,
-                    );
+            // The original ignores `[2, 8]`; `SynaptixClient` sends race chat with it.
+            6 | 8 => {
+                if let Some(req) = line() {
+                    self.pc_ChatRaceRequest(slot, &req.wszChatData, gate_out);
                 }
             }
             7 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(7, payload) {
+                if let Some(req) = line() {
                     let cmd = req
                         .wszChatData
                         .strip_prefix('%')
@@ -310,36 +332,24 @@ impl CMainThread {
                     let _ = self.ProcessCheatCommand(slot, &cmd, gate_out);
                 }
             }
-            8 | 12 | 14 | 17 | 18 | 19 | 104 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload) {
-                    let ctype = if matches!(sub_opcode, 8 | 17) {
-                        CHAT_TYPE_SYSTEM
-                    } else if sub_opcode == 19 {
-                        CHAT_TYPE_GUILD
-                    } else {
-                        CHAT_TYPE_RACE
-                    };
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        ctype,
-                        &req.wszChatData,
-                        !matches!(sub_opcode, 8 | 17),
-                        false,
-                        gate_out,
-                    );
-                }
-            }
-            9 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(9, payload) {
-                    if self.users[idx].m_byUserDgr > 0 {
-                        self.broadcast_filtered_channel_chat(
-                            slot,
-                            CHAT_TYPE_GM_WHISPER,
-                            &req.wszChatData,
-                            false,
-                            false,
-                            gate_out,
-                        );
+            // `mgr_whisper` (`.exe.c:91988`): operators talk to each other.
+            9 if grade >= 2 => {
+                if let Some(req) = line() {
+                    let p = &self.players[idx];
+                    for i in (0..MAX_PLAYER).filter(|&i| self.users[i].m_byUserDgr >= 2) {
+                        if self.players[i].m_bLoad {
+                            self.SendData_ChatTrans(
+                                i as u16,
+                                CHAT_TYPE_OPERATORS,
+                                p.m_dwAvatorSerial,
+                                p.race_index(),
+                                false,
+                                &req.wszChatData,
+                                0,
+                                &p.m_wszAvatorName,
+                                gate_out,
+                            );
+                        }
                     }
                 }
             }
@@ -349,38 +359,24 @@ impl CMainThread {
                 }
             }
             11 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(11, payload) {
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        CHAT_TYPE_MAP,
-                        &req.wszChatData,
-                        true,
-                        true,
-                        gate_out,
-                    );
+                if let Some(req) = line() {
+                    self.pc_ChatMapRequest(slot, &req.wszChatData, gate_out);
                 }
             }
-            13 | 20 => {
-                if let Ok(req) = _chat_trade_request_clzo::decode(sub_opcode, payload) {
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        CHAT_TYPE_TRADE,
-                        &req.wszChatData,
-                        true,
-                        false,
-                        gate_out,
-                    );
-                } else if let Ok(req) =
-                    _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload)
-                {
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        CHAT_TYPE_TRADE,
-                        &req.wszChatData,
-                        true,
-                        false,
-                        gate_out,
-                    );
+            // Race leaders among themselves. Only the race leader is known here, not the group.
+            12 | 14 => {
+                if let Some(req) = line().filter(|_| self.is_race_leader(slot)) {
+                    let kind = if sub_opcode == 12 {
+                        ANNOUNCE_TYPE_RACE_LEADERS
+                    } else {
+                        ANNOUNCE_TYPE_REPRESENTATION
+                    };
+                    self.announce(slot, kind, 0xFF, 0, &req.wszChatData, |i| i == idx, gate_out);
+                }
+            }
+            13 => {
+                if let Some(req) = line() {
+                    self.pc_ChatGuildEstSenRequest(slot, &req.wszChatData, gate_out);
                 }
             }
             15 => {
@@ -388,97 +384,49 @@ impl CMainThread {
                     self.players[idx].m_bRecvAllChat = b != 0;
                 }
             }
+            // `pc_ChatAllRequest` (`.exe.c:77441`): the own race only.
             16 => {
-                if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(16, payload) {
-                    self.broadcast_filtered_channel_chat(
-                        slot,
-                        CHAT_TYPE_ALL,
-                        &req.wszChatData,
-                        false,
-                        false,
-                        gate_out,
-                    );
+                if let Some(req) = line() {
+                    let race = self.players[idx].race_index();
+                    let same_race = |i: usize| self.players[i].race_index() == race;
+                    let text = &req.wszChatData;
+                    self.announce(slot, ANNOUNCE_TYPE_ALL, 0, 0, text, same_race, gate_out);
                 }
             }
-            4 | 99 => {
-                // Native `[2, 99]` `_chat_guild_request_clzo`: `u32 dwDstSerial + u8 bySize + text`
-                // (also accept compact `u8 bySize + text`). Broadcasts to all online guild members.
-                let chat_text = if payload.len() >= 6 && usize::from(payload[4]) <= payload.len() - 5
-                {
-                    let len = usize::from(payload[4]).min(payload.len().saturating_sub(5));
-                    let slice = &payload[5..5 + len];
-                    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-                    Some(String::from_utf8_lossy(&slice[..end]).into_owned())
-                } else {
-                    _chat_circle_request_clzo::decode_with_sub(sub_opcode, payload)
-                        .ok()
-                        .map(|r| r.wszChatData)
-                };
-                if let Some(text) = chat_text {
-                    if !self.users[idx].m_bChatLock {
-                        let sender_serial = self.players[idx].m_dwAvatorSerial;
-                        let sender_race = self.players[idx].race_index();
-                        let sender_name = self.players[idx].m_wszAvatorName.clone();
-                        let gid = self.players[idx].m_dwGuildSerial;
-                        if gid != 0 {
-                            let mut targets = Vec::new();
-                            for (i, other) in self.players.iter().enumerate() {
-                                if other.m_bLoad && other.m_bLive && other.m_dwGuildSerial == gid {
-                                    targets.push(i as u16);
-                                }
-                            }
-                            for dst_slot in targets {
-                                self.SendData_ChatTrans(
-                                    dst_slot,
-                                    CHAT_TYPE_GUILD,
-                                    sender_serial,
-                                    sender_race,
-                                    false,
-                                    &text,
-                                    0,
-                                    &sender_name,
-                                    gate_out,
-                                );
-                            }
-                        } else {
-                            self.SendData_ChatTrans(
-                                slot,
-                                CHAT_TYPE_GUILD,
-                                sender_serial,
-                                sender_race,
-                                false,
-                                &text,
-                                0,
-                                &sender_name,
-                                gate_out,
-                            );
-                        }
-                    }
+            20 => {
+                if let Ok(req) = _chat_trade_request_clzo::decode(sub_opcode, payload) {
+                    self.pc_ChatTradeRequestMsg(slot, &req, gate_out);
+                }
+            }
+            // `[2, 4]` is the short form without a receiver that `SynaptixClient` sends.
+            4 => {
+                if let Some(req) = line() {
+                    self.pc_ChatGuildRequest(slot, u32::MAX, &req.wszChatData, gate_out);
+                }
+            }
+            99 => {
+                if let Ok(req) = _chat_guild_request_clzo::decode(payload) {
+                    self.pc_ChatGuildRequest(slot, req.dwDstSerial, &req.wszChatData, gate_out);
                 }
             }
             101 => {
-                // Native `[2, 101]` `ChatMultiFarRequest` (`u16 wSize + sData`).
-                if payload.len() >= 3 {
-                    let n = usize::from(u16::from_le_bytes([payload[0], payload[1]]))
-                        .min(payload.len().saturating_sub(2));
-                    let slice = &payload[2..2 + n];
-                    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-                    let text = String::from_utf8_lossy(&slice[..end]).into_owned();
-                    let p = &self.players[idx];
-                    self.SendData_ChatTrans(
-                        slot,
-                        CHAT_TYPE_WHISPER,
-                        p.m_dwAvatorSerial,
-                        p.race_index(),
-                        false,
-                        &text,
-                        0,
-                        &p.m_wszAvatorName,
-                        gate_out,
-                    );
+                if let Ok(req) = _chat_multi_far_request_clzo::decode(payload) {
+                    self.pc_ChatMultiFarRequest(slot, &req, gate_out);
                 }
             }
-            105 if self.users[idx].m_byUserDgr > 0 => {
+            // `pc_ChatRaceBossCryRequest` (`.exe.c:77280`).
+            104 => {
+                if let Some(req) = line().filter(|_| self.is_race_leader(slot)) {
+                    let (race, map) = (self.players[idx].race_index(), self.players[idx].m_wMapIndex);
+                    let near = |i: usize| {
+                        let p = &self.players[i];
+                        p.race_index() == race && p.m_bMapIn && p.m_wMapIndex == map
+                    };
+                    let text = &req.wszChatData;
+                    self.announce(slot, ANNOUNCE_TYPE_RACE_CRY, 0xFF, 0, text, near, gate_out);
+                }
+            }
+            105 if grade >= 2 => {
                 if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(105, payload) {
                     self.pc_AllUserGMNoticeInform(&req.wszChatData, gate_out);
                 }
@@ -629,19 +577,18 @@ impl CMainThread {
             &me.m_wszAvatorName,
             gate_out,
         );
-        if dst_idx != idx {
-            self.SendData_ChatTrans(
-                slot,
-                msg_type,
-                me.m_dwAvatorSerial,
-                sender_race,
-                false,
-                chat_text,
-                0,
-                &me.m_wszAvatorName,
-                gate_out,
-            );
-        }
+        // The sender's own line names the receiver (`.exe.c:77012`).
+        self.SendData_ChatTrans(
+            slot,
+            msg_type,
+            me.m_dwAvatorSerial,
+            sender_race,
+            false,
+            chat_text,
+            0,
+            &dst.m_wszAvatorName,
+            gate_out,
+        );
     }
 
     pub fn pc_ChatPartyRequest(
@@ -656,12 +603,12 @@ impl CMainThread {
         }
         let me = &self.players[idx];
         let mut recips = PlayerBitset::EMPTY;
-        for &m_slot in &self.parties[idx].m_members {
-            if usize::from(m_slot) < MAX_PLAYER && self.players[usize::from(m_slot)].m_bLoad {
-                recips.insert(m_slot);
-            }
+        for m_slot in self.party_members(slot) {
+            recips.insert(m_slot);
         }
-        recips.insert(slot);
+        if recips.count() == 0 {
+            return;
+        }
         gate_out.push(ClientGateCommand::CircleReport {
             recipients: recips,
             except_slot: None,
@@ -671,62 +618,254 @@ impl CMainThread {
                 wszSenderName: me.m_wszAvatorName.clone(),
                 byRaceCode: me.race_index(),
                 bFiltering: false,
-                byPvpGrade: 0,
+                byPvpGrade: 0xFF,
                 wszChatData: chat_text.to_string(),
             }
             .encode(),
         });
     }
 
-    fn broadcast_filtered_channel_chat(
+    /// Native: `CPlayer::pc_ChatMapRequest` (`.exe.c:77361`): own race, own map, unless switched off.
+    fn pc_ChatMapRequest(&self, slot: u16, text: &str, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        let me = &self.players[idx];
+        if self.users[idx].m_bChatLock || !me.m_bMapIn {
+            return;
+        }
+        let mut recipients = PlayerBitset::EMPTY;
+        for (i, p) in self.players.iter().enumerate() {
+            if p.m_bMapIn
+                && p.m_wMapIndex == me.m_wMapIndex
+                && p.race_index() == me.race_index()
+                && p.m_bRecvMapChat
+            {
+                recipients.insert(i as u16);
+            }
+        }
+        if recipients.count() > 0 {
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients,
+                except_slot: None,
+                frame: _chat_message_receipt_udp {
+                    byMessageType: CHAT_TYPE_MAP,
+                    dwSenderSerial: me.m_dwAvatorSerial,
+                    wszSenderName: me.m_wszAvatorName.clone(),
+                    byRaceCode: me.race_index(),
+                    bFiltering: false,
+                    byPvpGrade: 0,
+                    wszChatData: text.to_string(),
+                }
+                .encode(),
+            });
+        }
+    }
+
+    /// Sends `[2, 11]` to every living player that `reached` accepts.
+    #[allow(clippy::too_many_arguments)]
+    fn announce(
         &self,
         slot: u16,
-        msg_type: u8,
-        chat_text: &str,
-        same_race_only: bool,
-        same_map_only: bool,
+        byMessageType: u8,
+        byPvpGrade: u8,
+        bySubType: u8,
+        text: &str,
+        reached: impl Fn(usize) -> bool,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bLoad {
+        if self.users[idx].m_bChatLock || !self.players[idx].m_bMapIn {
+            return;
+        }
+        let mut recipients = PlayerBitset::EMPTY;
+        for (i, p) in self.players.iter().enumerate() {
+            if p.m_bLoad && p.m_bLive && reached(i) {
+                recipients.insert(i as u16);
+            }
+        }
+        if recipients.count() == 0 {
             return;
         }
         let me = &self.players[idx];
-        let my_race = me.race_index();
-        let my_map = me.m_wMapIndex;
-        let sender_is_gm = self.users[idx].m_byUserDgr >= 2;
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients,
+            except_slot: None,
+            frame: _announ_message_receipt_udp {
+                byMessageType,
+                bySenderRace: me.race_index(),
+                dwSenderSerial: me.m_dwAvatorSerial,
+                wszSenderName: me.m_wszAvatorName.clone(),
+                byPvpGrade,
+                bySubType,
+                wszChatData: text.to_string(),
+            }
+            .encode(),
+        });
+    }
 
-        let mut recips = PlayerBitset::EMPTY;
-        for (i, p) in self.players.iter().enumerate() {
-            if !p.m_bLoad {
-                continue;
-            }
-            if same_map_only && (!p.m_bMapIn || p.m_wMapIndex != my_map) {
-                continue;
-            }
-            if same_race_only
-                && !sender_is_gm
-                && self.users[i].m_byUserDgr < 2
-                && p.race_index() != my_race
-            {
-                continue;
-            }
-            recips.insert(i as u16);
+    /// Native: `GetCurrentRaceBossSerial`. The rest of the race boss group is not known here.
+    fn is_race_leader(&self, slot: u16) -> bool {
+        let p = &self.players[usize::from(slot)];
+        let leader = self
+            .m_Patriarch
+            .m_dwPatriarchSerial
+            .get(usize::from(p.race_index()))
+            .copied()
+            .unwrap_or(0);
+        leader != 0 && leader == p.m_dwAvatorSerial
+    }
+
+    /// Native: `CPlayer::pc_ChatRaceRequest` (`.exe.c:77216`): only the race leaders may speak.
+    fn pc_ChatRaceRequest(&self, slot: u16, text: &str, gate_out: &mut Vec<ClientGateCommand>) {
+        if !self.is_race_leader(slot) {
+            return;
         }
-        if recips.count() > 0 {
-            gate_out.push(ClientGateCommand::CircleReport {
-                recipients: recips,
-                except_slot: None,
-                frame: _chat_message_receipt_udp {
-                    byMessageType: msg_type,
-                    dwSenderSerial: me.m_dwAvatorSerial,
-                    wszSenderName: me.m_wszAvatorName.clone(),
-                    byRaceCode: my_race,
-                    bFiltering: false,
-                    byPvpGrade: 0,
-                    wszChatData: chat_text.to_string(),
+        let race = self.players[usize::from(slot)].race_index();
+        let reached = |i: usize| {
+            self.users[i].m_byUserDgr >= 2 || self.players[i].race_index() == race
+        };
+        self.announce(slot, ANNOUNCE_TYPE_RACE, 0xFF, 0, text, reached, gate_out);
+    }
+
+    /// Native: `CPlayer::pc_ChatTradeRequestMsg` (`.exe.c:77611`): own race, 1000 Dalant a line.
+    fn pc_ChatTradeRequestMsg(
+        &mut self,
+        slot: u16,
+        req: &_chat_trade_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let me = &mut self.players[idx];
+        if self.users[idx].m_bChatLock || !me.m_bMapIn || me.m_dwDalant < TRADE_CHAT_FEE {
+            return;
+        }
+        me.m_dwDalant -= TRADE_CHAT_FEE;
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: me.SendMsg_AlterMoneyInform(0),
+        });
+        let race = me.race_index();
+        let same_race = |i: usize| self.players[i].race_index() == race;
+        let (kind, text) = (ANNOUNCE_TYPE_TRADE, &req.wszChatData);
+        self.announce(slot, kind, 0, req.bySubType, text, same_race, gate_out);
+    }
+
+    /// Native: `CPlayer::pc_ChatGuildRequest` (`.exe.c:77116`).
+    ///
+    /// Deviation: a muted player cannot speak here either; the original forgets that check.
+    fn pc_ChatGuildRequest(
+        &self,
+        slot: u16,
+        dwDstSerial: u32,
+        text: &str,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let guild = self.players[usize::from(slot)].m_dwGuildSerial;
+        let in_guild = |i: usize| self.players[i].m_dwGuildSerial == guild;
+        // `SynaptixClient` sends 0 for "everybody".
+        let everybody = dwDstSerial == u32::MAX || dwDstSerial == 0;
+        let is_member = guild != 0
+            && (everybody
+                || self.m_GuildMgr.m_Guilds.get(&guild).is_some_and(|g| {
+                    g.m_Members.iter().any(|m| m.m_dwCharSerial == dwDstSerial)
+                }));
+        let refuse = |code| ClientGateCommand::SendFrame {
+            slot,
+            frame: RfFrame::new(2, 100, vec![code]),
+        };
+        if !is_member {
+            gate_out.push(refuse(GUILD_CHAT_NO_MEMBER));
+            return;
+        }
+        if everybody {
+            self.announce(slot, ANNOUNCE_TYPE_GUILD, 0, 0, text, in_guild, gate_out);
+            return;
+        }
+        let target = |i: usize| in_guild(i) && self.players[i].m_dwAvatorSerial == dwDstSerial;
+        if (0..MAX_PLAYER).any(|i| self.players[i].m_bLoad && target(i)) {
+            let kind = ANNOUNCE_TYPE_GUILD_MEMBER;
+            self.announce(slot, kind, 0, 0, text, target, gate_out);
+        } else {
+            gate_out.push(refuse(GUILD_CHAT_OFFLINE));
+        }
+    }
+
+    /// Native: `CPlayer::pc_ChatGuildEstSenRequest` (`.exe.c:77756`): guild master and committee.
+    fn pc_ChatGuildEstSenRequest(
+        &self,
+        slot: u16,
+        text: &str,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let guild = self.players[usize::from(slot)].m_dwGuildSerial;
+        let Some(guild) = self.m_GuildMgr.m_Guilds.get(&guild) else {
+            return;
+        };
+        let committee = |i: usize| {
+            guild.m_Members.iter().any(|m| {
+                m.m_byGrade >= 1 && m.m_dwCharSerial == self.players[i].m_dwAvatorSerial
+            })
+        };
+        if committee(usize::from(slot)) {
+            let kind = ANNOUNCE_TYPE_GUILD_COMMITTEE;
+            self.announce(slot, kind, 0xFF, 0, text, committee, gate_out);
+        }
+    }
+
+    /// Native: `CPlayer::pc_ChatMultiFarRequest` (`.exe.c:77815`), at most 4 receivers.
+    ///
+    /// Deviation: a muted player cannot speak here either; the original forgets that check.
+    fn pc_ChatMultiFarRequest(
+        &self,
+        slot: u16,
+        req: &_chat_multi_far_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        if self.users[idx].m_bChatLock || !self.players[idx].m_bMapIn {
+            return;
+        }
+        let is_operator = |i: usize| self.users[i].m_byUserDgr >= 2;
+        let mut found: Vec<usize> = Vec::new();
+        for name in &req.Names {
+            let target = self
+                .players
+                .iter()
+                .position(|p| p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(name));
+            let code = match target {
+                None => 1,
+                Some(i) if self.players[i].m_bBlockWhisper => 2,
+                Some(i) if i == idx => 4,
+                Some(i) if found.contains(&i) => 5,
+                Some(i)
+                    if !is_operator(idx)
+                        && !is_operator(i)
+                        && self.players[i].race_index() != self.players[idx].race_index() =>
+                {
+                    3
                 }
-                .encode(),
+                Some(i) => {
+                    found.push(i);
+                    continue;
+                }
+            };
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: chat_multi_far_failure(name, code),
+            });
+        }
+        if found.is_empty() {
+            return;
+        }
+        let names: Vec<String> = found
+            .iter()
+            .map(|&i| self.players[i].m_wszAvatorName.clone())
+            .collect();
+        let me = &self.players[idx].m_wszAvatorName;
+        let frame = chat_multi_far_trans(me, &names, &req.wszMsg);
+        for i in found.into_iter().chain([idx]) {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot: i as u16,
+                frame: frame.clone(),
             });
         }
     }
@@ -1916,5 +2055,108 @@ mod tests {
             rec_frame.payload[3],
         ]);
         assert_eq!(hp_wire, sim.players[0].m_dwMaxHP);
+    }
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+    use crate::SimConfig;
+
+    /// `(receivers, opcode, message type)` of every chat frame.
+    fn heard(out: Vec<ClientGateCommand>) -> Vec<(Vec<u16>, u8, u8)> {
+        out.into_iter()
+            .filter_map(|c| match c {
+                ClientGateCommand::SendFrame { slot, frame } if frame.type0 == 2 => {
+                    Some((vec![slot], frame.type1, frame.payload[0]))
+                }
+                ClientGateCommand::CircleReport {
+                    recipients, frame, ..
+                } => Some((recipients.iter_slots().collect(), frame.type1, frame.payload[0])),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Players 0 and 1 share race and guild; player 2 is of another race.
+    fn world() -> CMainThread {
+        let mut sim = CMainThread::new(SimConfig::default(), Vec::new());
+        for i in 0..3usize {
+            let p = &mut sim.players[i];
+            p.m_bLoad = true;
+            p.m_bLive = true;
+            p.m_bMapIn = true;
+            p.m_dwAvatorSerial = 100 + i as u32;
+            p.m_wszAvatorName = format!("Voice{i}");
+            p.m_bRecvMapChat = true;
+            p.m_dwDalant = 1_500;
+        }
+        sim.players[2].m_byRaceCode = sim.players[0].m_byRaceCode ^ 2;
+        sim
+    }
+
+    fn say(sim: &mut CMainThread, slot: u16, sub: u8, payload: &[u8]) -> Vec<(Vec<u16>, u8, u8)> {
+        let mut out = Vec::new();
+        sim.dispatch_chat_packet(slot, sub, payload, &mut out);
+        heard(out)
+    }
+
+    #[test]
+    fn channels_use_the_native_packet_and_type() {
+        let mut sim = world();
+        let hi = [3u8, b'h', b'i', 0];
+        assert_eq!(say(&mut sim, 0, 11, &hi), vec![(vec![0, 1], 10, 9)]);
+        assert_eq!(say(&mut sim, 0, 16, &hi), vec![(vec![0, 1], 11, 14)]);
+
+        // Trade chat costs 1000 Dalant a line.
+        let trade = [2u8, 3, b'h', b'i', 0];
+        assert_eq!(say(&mut sim, 0, 20, &trade), vec![(vec![0, 1], 11, 19)]);
+        assert_eq!(sim.players[0].m_dwDalant, 500);
+        assert!(say(&mut sim, 0, 20, &trade).is_empty());
+
+        // Race chat needs the race leader; a plain player cannot fake a system line.
+        assert!(say(&mut sim, 0, 6, &hi).is_empty());
+        assert!(say(&mut sim, 0, 17, &hi).is_empty());
+        assert!(say(&mut sim, 0, 1, &trade).is_empty());
+        let race = usize::from(sim.players[0].race_index());
+        sim.m_Patriarch.m_dwPatriarchSerial[race] = 100;
+        assert_eq!(say(&mut sim, 0, 6, &hi), vec![(vec![0, 1], 11, 4)]);
+    }
+
+    #[test]
+    fn guild_chat_reaches_the_guild_or_one_member() {
+        let mut sim = world();
+        let all = [0xFF, 0xFF, 0xFF, 0xFF, 3, b'h', b'i', 0];
+        assert_eq!(say(&mut sim, 0, 99, &all), vec![(vec![0], 100, 0xCA)]);
+        sim.players[0].m_dwGuildSerial = 7;
+        sim.players[1].m_dwGuildSerial = 7;
+        assert_eq!(say(&mut sim, 0, 99, &all), vec![(vec![0, 1], 11, 7)]);
+    }
+
+    #[test]
+    fn party_chat_works_for_every_member() {
+        let mut sim = world();
+        let hi = [3u8, b'h', b'i', 0];
+        assert!(say(&mut sim, 1, 5, &[&hi[..], &[0; 253]].concat()).is_empty());
+        sim.parties[0].m_members = vec![0, 1];
+        sim.players[0].m_wPartyIndex = Some(0);
+        sim.players[1].m_wPartyIndex = Some(0);
+        let heard = say(&mut sim, 1, 5, &[&hi[..], &[0; 253]].concat());
+        assert_eq!(heard, vec![(vec![0, 1], 10, 3)]);
+    }
+
+    #[test]
+    fn whisper_to_several_players_names_the_failures() {
+        let mut sim = world();
+        let mut body = vec![3u8];
+        for name in ["Voice1", "Voice2", "Nobody"] {
+            body.push(name.len() as u8);
+            body.extend_from_slice(name.as_bytes());
+        }
+        body.extend_from_slice(&[3, b'h', b'i', 0]);
+        let req = [&(body.len() as u16).to_le_bytes()[..], &body].concat();
+        let sent = say(&mut sim, 0, 101, &req);
+        let shape: Vec<_> = sent.iter().map(|s| (s.0[0], s.1)).collect();
+        assert_eq!(shape, vec![(0, 103), (0, 103), (1, 102), (0, 102)]);
     }
 }

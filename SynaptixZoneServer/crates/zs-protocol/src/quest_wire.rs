@@ -105,82 +105,86 @@ impl _quest_give_up_request_clzo {
     }
 }
 
-/// S→C `[24, 1]` quest progress counter update (`5B`).
+/// `_QUEST_DB_BASE::_LIST` (`13B`), one running quest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct _quest_process_inform_zocl {
-    pub byQuestDBSlot: u8,
-    pub byActIndex: u8,
-    pub wCount: u16,
-    pub bCompleted: bool,
+pub struct _QUEST_DB_BASE_LIST {
+    pub byQuestType: u8,
+    pub wIndex: u16,
+    /// `0xFFFF` = this part is done or does not exist.
+    pub wNum: [u16; 3],
+    pub dwPassSec: u32,
 }
 
-impl _quest_process_inform_zocl {
-    pub const WIRE_SIZE: usize = 5;
+/// S→C `[24, 1]` a quest was added (`14B`, `.exe.c:107821`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _insert_new_quest_inform_zocl {
+    pub byQuestDBSlot: u8,
+    pub NewQuestData: _QUEST_DB_BASE_LIST,
+}
 
+impl _insert_new_quest_inform_zocl {
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
-        out.push(self.byQuestDBSlot);
-        out.push(self.byActIndex);
-        out.extend_from_slice(&self.wCount.to_le_bytes());
-        out.push(u8::from(self.bCompleted));
+        let q = &self.NewQuestData;
+        let mut out = vec![self.byQuestDBSlot, q.byQuestType];
+        out.extend_from_slice(&q.wIndex.to_le_bytes());
+        for n in q.wNum {
+            out.extend_from_slice(&n.to_le_bytes());
+        }
+        out.extend_from_slice(&q.dwPassSec.to_le_bytes());
         RfFrame::new(MSG_TYPE_QUEST, 1, out)
     }
 }
 
-/// S→C `[24, 2]` quest complete & reward inform (`14B`).
+/// S→C `[24, 6]` one part of a quest moved on (`4B`, `.exe.c:107949`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _quest_process_inform_zocl {
+    pub byQuestDBSlot: u8,
+    pub byActIndex: u8,
+    /// `0xFFFF` when this part is done.
+    pub wCount: u16,
+}
+
+impl _quest_process_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![self.byQuestDBSlot, self.byActIndex];
+        out.extend_from_slice(&self.wCount.to_le_bytes());
+        RfFrame::new(MSG_TYPE_QUEST, 6, out)
+    }
+}
+
+/// S→C `[24, 5]` the quest is finished and was removed (`1B`, `.exe.c:107922`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _quest_complete_inform_zocl {
     pub byQuestDBSlot: u8,
-    pub byErrCode: u8,
-    pub dwRewardDalant: u32,
-    pub dwRewardGold: u32,
-    pub dwRewardExp: u32,
 }
 
 impl _quest_complete_inform_zocl {
-    pub const WIRE_SIZE: usize = 14;
-
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
-        out.push(self.byQuestDBSlot);
-        out.push(self.byErrCode);
-        out.extend_from_slice(&self.dwRewardDalant.to_le_bytes());
-        out.extend_from_slice(&self.dwRewardGold.to_le_bytes());
-        out.extend_from_slice(&self.dwRewardExp.to_le_bytes());
-        RfFrame::new(MSG_TYPE_QUEST, 2, out)
+        RfFrame::new(MSG_TYPE_QUEST, 5, vec![self.byQuestDBSlot])
     }
 }
 
-/// S→C `[24, 18]` NPC quest start result (`6B`).
+/// S→C `[24, 18]` answer to `[24, 17]` (`1B`, `.exe.c:106569`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _npc_quest_result_zocl {
-    pub byErrCode: u8,
-    pub byQuestDBSlot: u8,
-    pub dwQuestIndex: u32,
+    pub bSuccess: bool,
 }
 
 impl _npc_quest_result_zocl {
-    pub const WIRE_SIZE: usize = 6;
-
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
-        out.push(self.byErrCode);
-        out.push(self.byQuestDBSlot);
-        out.extend_from_slice(&self.dwQuestIndex.to_le_bytes());
-        RfFrame::new(MSG_TYPE_QUEST, 18, out)
+        RfFrame::new(MSG_TYPE_QUEST, 18, vec![u8::from(self.bSuccess)])
     }
 }
 
-/// S→C `[24, 50]` quest giveup result (`2B`).
+/// S→C `[24, 50]` quest given up, `0xFF` when refused (`1B`, `.exe.c:107992`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _quest_give_up_result_zocl {
-    pub byErrCode: u8,
     pub byQuestDBSlot: u8,
 }
 
 impl _quest_give_up_result_zocl {
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(MSG_TYPE_QUEST, 50, vec![self.byErrCode, self.byQuestDBSlot])
+        RfFrame::new(MSG_TYPE_QUEST, 50, vec![self.byQuestDBSlot])
     }
 }
 
@@ -316,15 +320,19 @@ mod tests {
             rew
         );
 
-        let done = _quest_complete_inform_zocl {
-            byQuestDBSlot: 1,
-            byErrCode: 0,
-            dwRewardDalant: 5_000,
-            dwRewardGold: 0,
-            dwRewardExp: 12_500,
+        let done = _quest_complete_inform_zocl { byQuestDBSlot: 1 }.encode();
+        assert_eq!([done.type0, done.type1], [24, 5]);
+        let new = _insert_new_quest_inform_zocl {
+            byQuestDBSlot: 0,
+            NewQuestData: _QUEST_DB_BASE_LIST {
+                byQuestType: 1,
+                wIndex: 2,
+                wNum: [0, 0xFFFF, 0xFFFF],
+                dwPassSec: 0,
+            },
         }
         .encode();
-        assert_eq!([done.type0, done.type1], [24, 2]);
-        assert_eq!(done.payload.len(), _quest_complete_inform_zocl::WIRE_SIZE);
+        assert_eq!([new.type0, new.type1], [24, 1]);
+        assert_eq!(new.payload.len(), 14);
     }
 }

@@ -59,18 +59,27 @@
 | `[7, 26]` | C->S | `_use_recover_loss_exp_item_request_clzo` | 2B | 6.7 | `PARTIAL` |
 | `[11, 1]` / `[11, 13]` / `[11, 19]` | S->C | Level-up / EXP rate / Money alter | 5B / 2B / 9B | 6.7 | `DONE` |
 | `[11, 6]` / `[11, 24]` / `[11, 26]` | C->S | SelectClass / InitClass / InitClassCost | var | 6.7 | `PARTIAL` |
-| `[17, 1]` / `[17, 4]` / `[17, 7]` | C->S | Force / Skill / ClassSkill buff cast | 16B / 16B / 16B | 6.6 | `DONE` |
+| `[17, 1]` / `[17, 4]` / `[17, 7]` | C->S | Force / Skill / ClassSkill buff cast (`[17, 4]`: `u8` index; the old 16B form is still accepted) | 16B / 15B / 16B | 6.6 | `DONE` |
 | `[7, 17]` / `[7, 18]` | C<->S | Talic item upgrade request / result | var / 1B | 6.8 | `DONE` |
 | `[12, 1]` / `[12, 4]` / `[12, 10]` / `[12, 11]` | C->S | NPC Store buy/sell & Dalant<->Gold exchange (10% tax) | var / 4B | 6.9 | `DONE` |
-| `[18, 1/4/10/13/19/22]` | C->S | Direct Trade ask/answer/lock/add/bet/ok (`[18, 22]` = 16B `dwKey[4]`) | 2..16B | 6.10 | `DONE` |
-| `[30, 3/30/32]` | C->S | Auction House register (16B) / buy (8B) / search (14B native) | 16B / 8B / 14B | 6.10 | `DONE` |
-| `[34, 1/3/14/18]` | C->S | Account Trunk establish / download / move / money | var / 5B / 9B | 6.9 | `DONE` |
-| `[58, 1/3/9/11/14]` | C->S | Post mail send / list / claim / delete / return confirm | var / 4B | 6.10 | `DONE` |
+| `[18, 1/4/10/13/19/22]` | C->S | Direct Trade ask/answer/lock/add (7B)/bet/ok (`[18, 22]` = 16B `dwKey[4]`, must be the key calculated from `[18, 6]`) | 2..16B | 6.10 | `DONE` |
+| `[18, 3/6/15/18/21/25]` | S->C | Direct Trade ask / start with key / item / item removed / money / done | 6 / 30 / 23 / 2 / 5 / 11B | 6.10 | `DONE` |
+| `[30, 3/30/32]` | C->S | Auction House register (16B) / buy (8B, native is 93B) / search (14B) | 16B / 8B / 14B | 6.10 | `PARTIAL` |
+| `[34, 1/3/14/18]` | C->S | Account Trunk establish / download / move / money (needs the bank NPC nearby) | var / 5B / 9B | 6.9 | `DONE` |
+| `[34, 5/9/10/12]` | C->S | Account Trunk new password / place / split / potion split | 44 / 6 / 7 / 7B | 6.9 | `DONE` |
+| `[34, 8/11/13/25]` | S->C | Account Trunk extension / split / potion split / state (2 has one, 1 must pay, 0 free) | 10 / 9 / 9 / 1B | 6.9 | `DONE` |
+| `[58, 1/3/5/9/11/14]` | C->S | Post mail send / list / read / claim / delete / return confirm (value = place in the mailbox) | 247B / 4B | 6.10 | `DONE` |
+| `[58, 2/4/6/10/12/15]` | S->C | Post mail send result / one row / content / claim / delete / return | 5 / 46 / 225 / 1 / 5 / 5B | 6.10 | `DONE` |
 | `[2, 2/3/5/6/7/99]` | C->S | Local / Whisper (`[2, 3]`) / Party / Race / GM / Guild (`[2, 99]`) chat | var | 6.11 | `DONE` |
+| `[2, 11]` | S->C | `_announ_message_receipt_udp`: race 4, guild 7, one member 8, committee 11, all 14, trade 19 | 26+N | 6.11 | `DONE` |
+| `[2, 13/20/101]` | C->S | Guild committee / Trade (1000 Dalant a line) / Whisper to 4 players | var | 6.11 | `DONE` |
 | `[16, 1/3/9/11/13/15/17/28/31]` | C->S | Party invite / answer / leave / kick / disjoint / succession / lock / loot share / away invite | 0..17B | 6.12 | `DONE` |
-| `[27, 1/5/6/13/16/35/56/70/71/73/115]` | C->S | Guild establish / download / apply / accept / leave / bank / GvG suggest / gravity stone / goal / list | 0..17B | 6.12 | `DONE` |
+| `[16, 19..26]` | S->C | Party member state, then HP / FP / SP rate / level / place / effect | 17+3N, 5..9B | 6.12 | `DONE` |
+| `[27, 1/5/6/13/16/35/56/70/71/73/115]` | C->S | Guild establish / download / apply / accept / leave / bank / GvG suggest / gravity stone / goal / list | 0..17B | 6.12 | `PARTIAL` |
 | `[31, 3/8/12/15]` | C->S | Buddy download / add / add answer (7B) / delete | 1..23B | 6.12 | `DONE` |
-| `[24, 3/9/10/17/49]` | C->S | Quest waited select / reward select / NPC dialog / NPC accept / give up | 1..8B | 6.13 | `DONE` |
+| `[31, 1/2/4/5/10/11/13/16]` | S->C | Buddy online / offline / list / moved / refused / question / answer / removed | 6 / 4 / 2+N / 6 / 18 / 23 / 29 / 5B | 6.12 | `DONE` |
+| `[24, 3/9/10/17/49]` | C->S | Quest waited select / reward select / NPC dialog / NPC accept / give up | 1..8B | 6.13 | `PARTIAL` |
+| `[24, 1/5/6/18/50]` | S->C | Quest added / finished / progress / NPC result / given up | 14 / 1 / 4 / 1 / 1B | 6.13 | `DONE` |
 | `[13, 22/25/30/31/32/35/106/108]` | C->S | Gesture / WindowInfo (56B) / Block flags / Group target | 1..56B | 6.16 | `DONE` |
 | `[8, 9]` / `[8, 10]` | C<->S | Return Gate enter request / result | 2B / 1B | 6.14 | `DONE` |
 | `[13, 2/4/115/120]` | C->S | Force/Animus Inven Swap (6B) / Patriarch Punishment / Patriarch Tax Rate | 1..20B+N | 6.14–6.15 | `DONE` |
@@ -101,7 +110,7 @@
 | `itembox_take_bag_full_7_3` | `[7, 3]` S->C | `0b` | `sErrorCode = 11` (`BAG_FULL`) |
 | `exchange_gold_for_dalant_12_11` | `[12, 11]` C->S | `64 00 00 00` | `dwGold = 100` (S3) |
 | `trunk_io_move_34_14` | `[34, 14]` C->S | `00 01 0a 00 00` | Inven->Trunk, `serial=10`, `slot=0` (S3) |
-| `dtrade_add_18_13` | `[18, 13]` C->S | `00 00 0c 00 01` | `slot=0`, Inven, `serial=12`, `amount=1` (S3) |
+| `dtrade_add_18_13` | `[18, 13]` C->S | `00 0c 00 00 00 00 01` | Inven, `serial=12`, `slot=0`, `amount=1` (S3) |
 | `dtrade_bet_18_19` | `[18, 19]` C->S | `00 88 13 00 00` | Dalant, `amount=5000` (S3) |
 | `atrade_buy_30_30` | `[30, 30]` C->S | `01 00 00 00 50 c3 00 00` | `regist=1`, `price=50000` (S3) |
 | `post_claim_58_9` | `[58, 9]` C->S | `01 00 00 00` | `post_serial=1` (S3) |

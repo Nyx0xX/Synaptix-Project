@@ -31,6 +31,7 @@ use zs_protocol::combat_wire::{
 };
 use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::float_to_short3;
+use zs_protocol::social_wire::_party_member_upd;
 use zs_protocol::move_wire::{_level_up_zocl, _player_move_zocl};
 use zs_protocol::stat_uncap::{
     _attack_dam_list_t_32, _effect_cancel_request_zocl, _max_hfsp_zocl_32, _recover_zocl_32,
@@ -82,6 +83,7 @@ const RIDE_MOUNT_SKILL_INDEX: u16 = 48;
 const SKILL_CLASS_ITEM: i32 = 2;
 
 /// Native error codes of `CPlayer::skill_process` (`.c:80554`), sent in `[17, 5]` and `[17, 8]`.
+const SKILL_ERR_TARGET: u8 = 5;
 const SKILL_ERR_GAUGE: u8 = 6;
 const SKILL_ERR_DELAY: u8 = 9;
 const SKILL_ERR_COMBAT_MODE: u8 = 13;
@@ -111,6 +113,9 @@ pub const ATTACK_ERR_INSUFFICIENT_COST: i8 = -25;
 pub const ATTACK_ERR_ACTOR_STATE: i8 = -37;
 /// The attacker is flying with a booster (`m_byMoveType == 2`).
 pub const ATTACK_ERR_FLYING: i8 = -41;
+
+/// Every `GuardTowerItem.dat` row has width 20 (`m_nWidth` @356).
+const GUARD_TOWER_HALF_WIDTH: f32 = 10.0;
 
 /// Native: `s_nLimitRadius` (`.c:31435`), area radius by `m_nLv` of the skill or force.
 const AREA_LIMIT_RADIUS: [i32; 4] = [42, 56, 70, 84];
@@ -193,7 +198,10 @@ pub struct SfContDeltas {
     pub dodge_bonus: f32,
     pub tol_bonus: [f32; 4],
     pub move_speed_bonus: f32,
-    pub range_bonus: f32,
+    /// `EFF_PLUS(4)` and `(5)`: range of near and far weapons (`AF002`, `AF00F`, `8F0C7`).
+    pub weapon_range_bonus: [f32; 2],
+    /// `EFF_PLUS(8)`: force range only.
+    pub force_range_bonus: f32,
     pub delay_bonus: f32,
     pub max_hp_mul_delta: f32,
     pub max_fp_mul_delta: f32,
@@ -234,7 +242,9 @@ pub fn extract_cont_param_deltas(
             // EFF_PLUS
             1 => match p.m_nContParamIndex {
                 0..=3 => out.tol_bonus[p.m_nContParamIndex as usize] += val,
-                8 => out.range_bonus += val,
+                // The tables always give a class the same normal (4, 5) and skill (6, 7) bonus.
+                4 | 5 => out.weapon_range_bonus[(p.m_nContParamIndex - 4) as usize] += val,
+                8 => out.force_range_bonus += val,
                 14 | 15 | 30 => out.dodge_bonus += val * 0.01,
                 16 | 31 => out.crit_bonus += val * 0.01,
                 20 => out.move_speed_bonus += val,
@@ -271,7 +281,8 @@ pub struct _sf_continous {
     pub m_fDodgeBonus: f32,
     pub m_fTolBonus: [f32; 4],
     pub m_fMoveSpeedBonus: f32,
-    pub m_fRangeBonus: f32,
+    pub m_fWeaponRangeBonus: [f32; 2],
+    pub m_fForceRangeBonus: f32,
     pub m_fDelayBonus: f32,
     pub m_fMaxHpMulDelta: f32,
     pub m_fMaxFpMulDelta: f32,
@@ -288,7 +299,10 @@ pub struct SfContStatModifiers {
     pub dodge_rate_bonus: f32,
     pub tol_bonus: [f32; 4],
     pub move_speed_bonus: f32,
-    pub range_bonus: f32,
+    /// Buff part of `EFF_PLUS(4..=7)` by weapon class. The item part is `m_fEquipRangeBonus`.
+    pub weapon_range_bonus: [f32; 2],
+    /// `EFF_PLUS(8)`: force range only.
+    pub force_range_bonus: f32,
     pub delay_bonus: f32,
     pub max_hp_mul: f32,
     pub max_fp_mul: f32,
@@ -305,7 +319,8 @@ impl Default for SfContStatModifiers {
             dodge_rate_bonus: 0.0,
             tol_bonus: [0.0; 4],
             move_speed_bonus: 0.0,
-            range_bonus: 0.0,
+            weapon_range_bonus: [0.0; 2],
+            force_range_bonus: 0.0,
             delay_bonus: 0.0,
             max_hp_mul: 1.0,
             max_fp_mul: 1.0,
@@ -342,7 +357,9 @@ impl CPlayer {
                     *dst += *src;
                 }
                 out.move_speed_bonus += slot.m_fMoveSpeedBonus;
-                out.range_bonus += slot.m_fRangeBonus;
+                out.weapon_range_bonus[0] += slot.m_fWeaponRangeBonus[0];
+                out.weapon_range_bonus[1] += slot.m_fWeaponRangeBonus[1];
+                out.force_range_bonus += slot.m_fForceRangeBonus;
                 out.delay_bonus += slot.m_fDelayBonus;
                 out.max_hp_mul += slot.m_fMaxHpMulDelta;
                 out.max_fp_mul += slot.m_fMaxFpMulDelta;
@@ -360,7 +377,7 @@ impl CPlayer {
             *dst += *src;
         }
         out.move_speed_bonus += self.m_fEquipSpeedBonus;
-        out.range_bonus += self.m_fEquipRangeBonus;
+        out.force_range_bonus += self.m_fEquipForceRangeBonus;
         out.delay_bonus += self.m_fEquipDelayBonus;
         out.max_hp_mul = (out.max_hp_mul + self.m_fEquipHpMulDelta).clamp(0.2, 5.0);
         out.max_fp_mul = (out.max_fp_mul + self.m_fEquipFpMulDelta).clamp(0.2, 5.0);
@@ -385,6 +402,7 @@ impl CPlayer {
         self.m_fEquipCritBonus = 0.0;
         self.m_fEquipDodgeBonus = 0.0;
         self.m_fEquipRangeBonus = 0.0;
+        self.m_fEquipForceRangeBonus = 0.0;
         self.m_fEquipDelayBonus = 0.0;
         self.m_fEquipTolBonus = [0.0; 4];
 
@@ -488,6 +506,7 @@ impl CPlayer {
             18 => self.m_fEquipSpMulDelta += eff_unit,      // EFF_RATE(0x0D) — Max SP rate %
             19 => self.m_fEquipDodgeBonus += eff_unit * 0.01, // EFF_PLUS(0x0E) — Dodge
             20 => self.m_fEquipRangeBonus += eff_unit,      // EFF_PLUS(4..=7, 0x24) — Attack Range
+            26 => self.m_fEquipForceRangeBonus += eff_unit, // EFF_PLUS(8) — Force Range (`.c:59854`)
             23 => self.m_fEquipDodgeBonus += eff_unit,      // EFF_RATE(0x0E) — Dodge rate
             25 | 35 => self.m_fEquipDelayBonus += eff_unit, // EFF_PLUS(0x0B / 0x0D) — Attack Delay
             29 => {
@@ -524,6 +543,28 @@ impl CPlayer {
             for slot in cat {
                 *slot = _sf_continous::default();
             }
+        }
+    }
+
+    /// `(normal, skill)` range that buffs add to the equipped weapon. Native: `GetWeaponClass`
+    /// (`.c:46491`) picks the bonus; a launcher (type 7) ignores it for normal attacks (`.c:73195`).
+    fn buff_weapon_range(
+        &self,
+        tables: Option<&zs_data::GameDataTables>,
+        mods: &SfContStatModifiers,
+    ) -> (f32, f32) {
+        let weapon_type = self
+            .m_dbEquip
+            .m_pStorageList
+            .get(6)
+            .filter(|w| w.m_bLoad)
+            .and_then(|w| tables?.decode_weapon_combat(usize::from(w.m_wItemIndex)))
+            .map_or(0, |w| w.m_nType);
+        let bonus = mods.weapon_range_bonus[usize::from(matches!(weapon_type, 5..=8 | 11))];
+        if weapon_type == 7 {
+            (0.0, bonus)
+        } else {
+            (bonus, bonus * 2.0)
         }
     }
 
@@ -598,8 +639,6 @@ const SET_RESULT_MISSING_PIECES: u8 = 3;
 const SET_RESULT_BAD_TIER: u8 = 4;
 const SET_RESULT_NOT_ON: u8 = 6;
 const SET_RESULT_CHANGED: u8 = 8;
-/// Grade too low, or this tier is already on (native turns its internal code 5 into 9).
-const SET_RESULT_REFUSED: u8 = 9;
 
 /// `true` if the rule has exactly this `(pieces, effects)` pair.
 fn set_rule_has_tier(eff_rule: &str, pieces: u8, effects: u8) -> bool {
@@ -880,6 +919,7 @@ impl CMainThread {
 
     /// Extra range against monsters. Native has none; it stays until monster movement is audited,
     /// because our monsters can still stand slightly away from where the client draws them.
+    /// It also stands in for the half width of animus, holy stones and the keeper (stage 3).
     pub const ATTACK_RANGE_LATENCY_TOLERANCE: f32 = 25.0;
 
     /// Validates a monster target (`byID == 1`, `CMonster` slab index `mon_slot`): alive, same map
@@ -1129,7 +1169,11 @@ impl CMainThread {
         let (min_af, max_af, range, prop) =
             self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
         let att_mods = self.players[att_idx].calc_sfcont_modifiers();
-        let effective_range = range + att_mods.range_bonus.max(0.0);
+        // `.c:73199`: weapon range (with the item bonus) + `EFF_PLUS(class + 4)`.
+        let effective_range = range
+            + self.players[att_idx]
+                .buff_weapon_range(self.data_tables.as_deref(), &att_mods)
+                .0;
         let att_serial = self.players[att_idx].m_dwAvatorSerial;
         let att_race = self.players[att_idx].race_index();
         let att_map = self.players[att_idx].m_wMapIndex;
@@ -1150,7 +1194,8 @@ impl CMainThread {
             {
                 Err(ATTACK_ERR_INVALID_TARGET)
             } else if self.animus[a_idx].m_wMapIndex != att_map
-                || Self::dist_3d(att_pos, self.animus[a_idx].m_fCurPos) > effective_range
+                || Self::dist_3d(att_pos, self.animus[a_idx].m_fCurPos)
+                    > effective_range + Self::ATTACK_RANGE_LATENCY_TOLERANCE
             {
                 Err(ATTACK_ERR_OUT_OF_RANGE)
             } else {
@@ -1163,7 +1208,8 @@ impl CMainThread {
             {
                 Err(ATTACK_ERR_INVALID_TARGET)
             } else if self.guard_towers[t_idx].m_wMapIndex != att_map
-                || Self::dist_3d(att_pos, self.guard_towers[t_idx].m_fCurPos) > effective_range
+                || Self::dist_3d(att_pos, self.guard_towers[t_idx].m_fCurPos)
+                    > effective_range + GUARD_TOWER_HALF_WIDTH
             {
                 Err(ATTACK_ERR_OUT_OF_RANGE)
             } else {
@@ -1178,7 +1224,7 @@ impl CMainThread {
                 Err(ATTACK_ERR_INVALID_TARGET)
             } else if self.m_HolySys.m_wMapIndex != att_map
                 || Self::dist_3d(att_pos, self.m_HolySys.m_Stones[s_idx].m_fCurPos)
-                    > effective_range
+                    > effective_range + Self::ATTACK_RANGE_LATENCY_TOLERANCE
             {
                 Err(ATTACK_ERR_OUT_OF_RANGE)
             } else {
@@ -1189,7 +1235,8 @@ impl CMainThread {
             if !k.m_bLive {
                 Err(ATTACK_ERR_INVALID_TARGET)
             } else if self.m_HolySys.m_wMapIndex != att_map
-                || Self::dist_3d(att_pos, k.m_fCurPos) > effective_range
+                || Self::dist_3d(att_pos, k.m_fCurPos)
+                    > effective_range + Self::ATTACK_RANGE_LATENCY_TOLERANCE
             {
                 Err(ATTACK_ERR_OUT_OF_RANGE)
             } else {
@@ -1333,7 +1380,14 @@ impl CMainThread {
         let (min_af, max_af, range, prop) =
             self.players[att_idx].base_attack_profile(self.data_tables.as_deref());
         let att_mods = self.players[att_idx].calc_sfcont_modifiers();
-        let max_range = range + bonus_dist + att_mods.range_bonus.max(0.0);
+        // `.c:73560`: a skill adds both the normal (`class + 4`) and the skill (`class + 6`)
+        // bonus. Item effect 20 raises both, so it counts twice here.
+        let max_range = range
+            + self.players[att_idx].m_fEquipRangeBonus
+            + self.players[att_idx]
+                .buff_weapon_range(self.data_tables.as_deref(), &att_mods)
+                .1
+            + bonus_dist;
         let effect_group = skill.as_ref().map_or(0, |s| s.m_nAttType[0]);
         let effect_lv = skill.as_ref().map_or(0, |s| s.m_nLv);
         let (targets, attack_pos) = match self.resolve_attack_targets(
@@ -1522,7 +1576,8 @@ impl CMainThread {
             return;
         }
         let att_mods = self.players[att_idx].calc_sfcont_modifiers();
-        let max_range = act_dist + 40.0 + att_mods.range_bonus.max(0.0);
+        // `.c:73771`. The 4.15 client adds the same bonus (`sub_413F00`, case 1).
+        let max_range = act_dist + 40.0 + att_mods.force_range_bonus;
         let effect_group = force.as_ref().map_or(0, |f| f.m_nEffectGroup);
         let effect_lv = force.as_ref().map_or(0, |f| f.m_nLv);
         let (targets, area_pos) = match self.resolve_attack_targets(
@@ -1717,7 +1772,8 @@ impl CMainThread {
             m_fDodgeBonus: deltas.dodge_bonus,
             m_fTolBonus: deltas.tol_bonus,
             m_fMoveSpeedBonus: deltas.move_speed_bonus,
-            m_fRangeBonus: deltas.range_bonus,
+            m_fWeaponRangeBonus: deltas.weapon_range_bonus,
+            m_fForceRangeBonus: deltas.force_range_bonus,
             m_fDelayBonus: deltas.delay_bonus,
             m_fMaxHpMulDelta: deltas.max_hp_mul_delta,
             m_fMaxFpMulDelta: deltas.max_fp_mul_delta,
@@ -1746,6 +1802,9 @@ impl CMainThread {
             }
             .encode(),
         });
+        // Native: `.exe.c:107162`.
+        let upd = _party_member_upd::Effect(0, eff_bit, byLv.max(1));
+        self.send_party_member_upd(dst_slot, upd, gate_out);
 
         if byContCode == SF_CONT_CODE_ASSIST && is_booster_effect(true, byEffectCode, wEffectIndex)
         {
@@ -1826,6 +1885,7 @@ impl CMainThread {
         let eff_bit = CalcEffectBit(u16::from(eff.m_byEffectCode), eff.m_wEffectIndex);
         let was_booster = byContCode == SF_CONT_CODE_ASSIST
             && is_booster_effect(true, eff.m_byEffectCode, eff.m_wEffectIndex);
+        let effect_lv = eff.m_byLv;
         *eff = _sf_continous::default();
         let dst_serial = self.players[dst_idx].m_dwAvatorSerial;
 
@@ -1837,6 +1897,9 @@ impl CMainThread {
             }
             .encode(),
         });
+        // Native: `.exe.c:107191`.
+        let upd = _party_member_upd::Effect(1, eff_bit, effect_lv);
+        self.send_party_member_upd(dst_slot, upd, gate_out);
         if was_booster {
             self.end_booster_flight(dst_slot, gate_out);
         }
@@ -2090,7 +2153,24 @@ impl CMainThread {
             return;
         }
         let is_class_skill = effect_code == 2;
+        let is_booster = is_booster_effect(true, effect_code, req.wSkillIndex);
+        let caster = &self.players[caster_idx];
+        let has_cloak = caster.m_dbEquip.m_pStorageList[usize::from(CLOAK_PART)].m_bLoad;
+        let (move_type, mode_type) = (caster.m_byMoveType, caster.m_byModeType);
         let emit_result = |err: u8, out: &mut Vec<ClientGateCommand>| {
+            if is_booster {
+                tracing::info!(
+                    slot,
+                    type0 = 17,
+                    type1 = 4,
+                    skill_idx = req.wSkillIndex,
+                    has_cloak,
+                    move_type,
+                    mode_type,
+                    err_code = err,
+                    "cloak booster cast"
+                );
+            }
             if err != 0 {
                 tracing::debug!(
                     slot,
@@ -2111,6 +2191,11 @@ impl CMainThread {
             };
             out.push(ClientGateCommand::SendFrame { slot, frame });
         };
+        // `byID` 1 is a monster: its index must not be read as a player slot.
+        if req.idDst.byID != 0 {
+            emit_result(SKILL_ERR_TARGET, gate_out);
+            return;
+        }
         let dst_slot = req.idDst.wIndex;
         let dst_idx = usize::from(dst_slot);
         if dst_idx >= MAX_PLAYER
@@ -2138,7 +2223,7 @@ impl CMainThread {
             && req.wSkillIndex != RIDE_MOUNT_SKILL_INDEX
             && decoded.as_ref().is_some_and(|s| s.m_bNeedCloak)
         {
-            if !self.players[caster_idx].m_dbEquip.m_pStorageList[usize::from(CLOAK_PART)].m_bLoad {
+            if !has_cloak {
                 emit_result(SKILL_ERR_NO_CLOAK, gate_out);
                 return;
             }
@@ -2423,7 +2508,11 @@ impl CMainThread {
                     SET_RESULT_BAD_TIER
                 } else if let Some(i) = on_slot {
                     if p.m_setCount[i] == Some(wanted) {
-                        SET_RESULT_REFUSED
+                        // Native answers 5 (`.c:313440`). The client ignores 5, but it also
+                        // clears its own set list at every `[3, 2]` (login, gate, teleport,
+                        // `sub_4189D0`) and asks again, so the tooltip would lose the effect.
+                        // Code 0 is safe to repeat: the client removes the old count first.
+                        SET_RESULT_ON
                     } else {
                         p.m_setCount[i] = Some(wanted);
                         SET_RESULT_CHANGED
@@ -2437,17 +2526,16 @@ impl CMainThread {
                 }
             }
         };
-        if !matches!(result, SET_RESULT_ON | SET_RESULT_OFF | SET_RESULT_CHANGED) {
-            tracing::debug!(
-                slot,
-                set = req.dwSetIndex,
-                on = req.bSet,
-                pieces = req.bySetItemNum,
-                matched,
-                result,
-                "set effect request refused"
-            );
-        }
+        tracing::info!(
+            slot,
+            set_index = req.dwSetIndex,
+            on = req.bSet,
+            pieces = req.bySetItemNum,
+            matched_pieces = matched,
+            active_eff_count = req.bySetEffectNum,
+            reply_ret = result,
+            "[7, 45] set effect request"
+        );
         self.refresh_vitals_after_equip_change(slot, gate_out);
         let known = result != SET_RESULT_NO_SET;
         gate_out.push(ClientGateCommand::SendFrame {
@@ -2589,6 +2677,7 @@ impl CMainThread {
                 }
                 .encode(),
             });
+            self.send_party_member_upd(slot, _party_member_upd::Lv(new_lv), gate_out);
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
                 frame: _max_hfsp_zocl_32 {
@@ -2969,6 +3058,67 @@ mod tests {
         assert_eq!(attack_error(&out), Some(-6));
     }
 
+    /// A caster in full armour (item effect 26) must reach as far as the 4.15 client allows
+    /// (`sub_413F00`): force distance + 40 + the item bonus.
+    #[test]
+    fn live_rf_bin_caster_armour_extends_force_range_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        let mut sim =
+            make_combat_world(WireMode::Vanilla415).with_data_tables(Some(tables.clone()));
+        spawn_fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+        let mut out = Vec::new();
+        for (part, code) in ["iubfa04", "ilbfa04", "igbfa04", "isbfa04", "ihbfa04"]
+            .iter()
+            .enumerate()
+        {
+            let proto = tables.get_item_proto_by_code(code).unwrap();
+            let item = &mut sim.players[0].m_dbEquip.m_pStorageList[part];
+            item.m_bLoad = true;
+            item.m_byTableCode = proto.table_code;
+            item.m_wItemIndex = proto.item_index;
+        }
+        sim.refresh_vitals_after_equip_change(0, &mut out);
+        let mods = sim.players[0].calc_sfcont_modifiers();
+        assert_eq!(mods.force_range_bonus, 60.0);
+        assert_eq!(sim.players[0].m_fEquipRangeBonus, 0.0);
+        let force = (0..)
+            .map_while(|i| tables.decode_force_effect(i))
+            .find(|f| f.m_nEffectGroup == 0 && f.m_bAttackable)
+            .unwrap();
+        assert_eq!(force.m_nActDistance, 120);
+    }
+
+    /// `AF00F` level 7 gives far weapons +100 (normal), counted twice for skills; near weapons none.
+    #[test]
+    fn live_rf_bin_weapon_range_buff_follows_the_weapon_class_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        let skill = tables.decode_skill_effect(0, 33).unwrap();
+        assert_eq!(skill.m_strCode, "AF00F");
+        let deltas = extract_cont_param_deltas(&skill.m_ContParamList, 7);
+        assert_eq!(deltas.weapon_range_bonus, [0.0, 100.0]);
+        let mods = SfContStatModifiers {
+            weapon_range_bonus: deltas.weapon_range_bonus,
+            ..Default::default()
+        };
+        let mut player = CPlayer::new(0);
+        assert_eq!(player.buff_weapon_range(Some(&tables), &mods), (0.0, 0.0));
+        for (weapon_type, expected) in [(5, (100.0, 200.0)), (7, (0.0, 100.0)), (0, (0.0, 0.0))] {
+            let index = (0..)
+                .map_while(|i| tables.decode_weapon_combat(i))
+                .position(|w| w.m_nType == weapon_type)
+                .unwrap();
+            let weapon = &mut player.m_dbEquip.m_pStorageList[6];
+            weapon.m_bLoad = true;
+            weapon.m_byTableCode = 6;
+            weapon.m_wItemIndex = index as u16;
+            assert_eq!(player.buff_weapon_range(Some(&tables), &mods), expected);
+        }
+    }
+
     #[test]
     fn attack_result_is_sent_before_the_monster_is_destroyed() {
         let mut sim = make_combat_world(WireMode::Vanilla415);
@@ -3014,6 +3164,47 @@ mod tests {
             wConsumeItemSerial: [0xFFFF; 3],
             wEffBulletSerial: 0xFFFF,
         }
+    }
+
+    /// `setem01` is made of two amulets and two rings only. Goes through the real `[7, 45]` route.
+    #[test]
+    fn live_rf_bin_setem01_accessories_turn_the_set_on_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        let (set_index, def) = (0..tables.set_item_eff_count())
+            .find_map(|i| Some((i, tables.decode_set_item_eff(i)?)).filter(|(_, d)| d.m_strCode == "setem01"))
+            .unwrap();
+        // The client finds the row by position, and its own row 1340 is the same set.
+        assert_eq!((set_index, def.eff_rule.as_str()), (1340, "0403"));
+        assert_eq!(&def.eff_codes[..3], &[6, 7, 10]);
+
+        let mut sim =
+            make_combat_world(WireMode::Vanilla415).with_data_tables(Some(tables.clone()));
+        spawn_fighter(&mut sim, 0, 2, 1001, [0.0; 3]);
+        for (slot, code) in ["iieam01", "iieam02", "iaeam01", "iaeam02"].iter().enumerate() {
+            let proto = tables.get_item_proto_by_code(code).unwrap();
+            let slot_item = &mut sim.players[0].m_dbEmbellish.m_pStorageList[slot];
+            slot_item.m_bLoad = true;
+            slot_item.m_byTableCode = proto.table_code;
+            slot_item.m_wItemIndex = proto.item_index;
+        }
+        let frame = zs_protocol::item_wire::_set_item_check_request_clzo {
+            bSet: 1,
+            dwSetIndex: set_index as u32,
+            bySetItemNum: 4,
+            bySetEffectNum: 3,
+        }
+        .encode();
+        let (mut out, mut auth, mut dqs) = (Vec::new(), Vec::new(), Vec::new());
+        sim.users[0].m_bActive = true;
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &frame, &mut out, &mut auth, &mut dqs);
+        let reply = out
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (7, 46))
+            .unwrap();
+        assert_eq!(reply.payload.as_ref(), [0, 0x3C, 0x05, 0, 0, 3]);
     }
 
     /// Proves `setwc02` (Cora Warrior level 45, rule `0502`) end to end on the real tables.
@@ -3105,7 +3296,7 @@ mod tests {
         assert!((hp_gain - def.eff_units[1]).abs() < 1e-4, "{hp_gain}");
 
         assert_eq!(ask(&mut sim, set_index, 1, 5, 2), (SET_RESULT_ON, 2));
-        assert_eq!(ask(&mut sim, set_index, 1, 5, 2).0, SET_RESULT_REFUSED);
+        assert_eq!(ask(&mut sim, set_index, 1, 5, 2).0, SET_RESULT_ON);
         assert_eq!(ask(&mut sim, set_index, 1, 5, 1).0, SET_RESULT_BAD_TIER);
         // Taking a piece off: the client asks to switch the set off and must get code 1.
         sim.players[0].m_dbEquip.m_pStorageList[4] = Default::default();
@@ -3171,6 +3362,10 @@ mod tests {
                 byAttackSerial: 0,
                 wConsumeItemSerial: [0xFFFF; 3],
             };
+            // The 15-byte form is what the 4.15 client sends.
+            let frame = req.encode(_class_skill_request_clzo::SKILL_TYPE1);
+            assert_eq!(frame.payload.len(), 15);
+            let req = _class_skill_request_clzo::decode(4, &frame.payload).unwrap();
             sim.pc_SkillRequest(0, 0, &req, now_sec, &mut out);
             let result = out
                 .iter()

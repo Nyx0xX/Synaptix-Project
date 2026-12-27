@@ -238,6 +238,8 @@ impl CMainThread {
 
         // 3. Stream monster (`[4, 11]`/`[4, 22]`/`[3, 24]`) and NPC (`[4, 12]`/`[3, 25]`) AOI diffs
         self.stream_monster_aoi_diff_for_player(slot, map_idx, old_sec, new_sec, gate_out);
+        // Native: `CPlayer::AlterSec` (`.exe.c:53997`).
+        self.send_party_member_pos(slot, gate_out);
         self.stream_npc_aoi_diff_for_player(slot, map_idx, old_sec, new_sec, gate_out);
     }
 

@@ -5,7 +5,7 @@
 //! - Registering an item atomically moves the `_STORAGE_LIST_db_con` out of inventory into
 //!   `AuctionListing::m_EscrowItem` (rejects locked items).
 //! - Buying checks buyer Dalant + empty bag slot BEFORE mutating; credits net proceeds (`price - tax`)
-//!   directly to online seller or delivers via `CPostSystem` escrow mail if seller is offline.
+//!   directly to online seller or keeps it in `CPostSystem` until the next login if the seller is offline.
 //! - Canceling checks seller empty bag slot BEFORE removing the listing from escrow.
 
 #![allow(non_snake_case, non_camel_case_types)]
@@ -277,7 +277,7 @@ impl CMainThread {
         let settle_tax = ((u64::from(price) * u64::from(tax_rate)) / 100) as u32;
         let net_payout = price.saturating_sub(settle_tax);
 
-        // Credit seller directly if online, else deliver via Post escrow mail
+        // Credit seller directly if online, else keep the Dalant for the next login
         let mut credited_online = false;
         for p in &mut self.players {
             if p.m_bLoad && p.m_dwAvatorSerial == removed.m_dwSellerSerial {
@@ -287,15 +287,7 @@ impl CMainThread {
             }
         }
         if !credited_online {
-            self.enqueue_system_post_mail(
-                removed.m_dwSellerSerial,
-                removed.m_wszSellerName,
-                "Auction Sold",
-                "Your Unmanned Trader item sold.",
-                None,
-                net_payout,
-                0,
-            );
+            self.credit_offline_seller(removed.m_dwSellerSerial, net_payout, gate_out);
         }
 
         gate_out.push(ClientGateCommand::SendFrame {

@@ -305,7 +305,9 @@ impl _force_request_clzo {
     }
 }
 
-/// Native: `struct _skill_request_clzo` / `_class_skill_request_clzo` (`[17, 4]` & `[17, 7]` C→S, `16B`,
+/// Native: `_skill_request_clzo` (`[17, 4]` C→S, `15B`, index is one byte, `.h:105385`) and
+/// `_class_skill_request_clzo` (`[17, 7]` C→S, `16B`, `.h:105394`). The 4.15 client sends exactly
+/// these sizes (`sub_57ED40`, `sub_57F000`,
 /// `CNetworkEX::ClientLineAnalysis` outer `case 16` => `type0 = 17`, `switch (--v52)` `case 3/6` => `type1 = 4/7`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _class_skill_request_clzo {
@@ -320,8 +322,18 @@ impl _class_skill_request_clzo {
     pub const SKILL_TYPE1: u8 = 4;
     pub const CLASS_SKILL_TYPE1: u8 = 7;
     pub const PAYLOAD_LEN: usize = 16;
+    pub const SKILL_PAYLOAD_LEN: usize = 15;
 
+    /// A 16-byte `[17, 4]` is also accepted, because the Godot client still sends that form.
     pub fn decode(type1: u8, p: &[u8]) -> Result<Self, ProtocolError> {
+        let mut wide = [0u8; Self::PAYLOAD_LEN];
+        let p = if type1 == Self::SKILL_TYPE1 && p.len() == Self::SKILL_PAYLOAD_LEN {
+            wide[0] = p[0];
+            wide[2..].copy_from_slice(&p[1..]);
+            &wide[..]
+        } else {
+            p
+        };
         check_exact_len(Self::TYPE0, type1, p, Self::PAYLOAD_LEN)?;
         Ok(Self {
             wSkillIndex: u16::from_le_bytes([p[0], p[1]]),
@@ -337,7 +349,11 @@ impl _class_skill_request_clzo {
 
     pub fn encode(self, type1: u8) -> RfFrame {
         let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
-        buf.put_u16_le(self.wSkillIndex);
+        if type1 == Self::SKILL_TYPE1 {
+            buf.put_u8(self.wSkillIndex as u8);
+        } else {
+            buf.put_u16_le(self.wSkillIndex);
+        }
         self.idDst.write_to(&mut buf);
         buf.put_u8(self.byAttackSerial);
         for s in self.wConsumeItemSerial {
@@ -1124,7 +1140,8 @@ mod tests {
             wConsumeItemSerial: [0xFFFF; 3],
         };
         let sf = skill_req.encode(_class_skill_request_clzo::SKILL_TYPE1);
-        assert_eq!((sf.type0, sf.type1, sf.payload.len()), (17, 4, 16));
+        assert_eq!((sf.type0, sf.type1, sf.payload.len()), (17, 4, 15));
+        assert_eq!(&sf.payload[..2], &[11, dst.byID]);
         assert_eq!(
             _class_skill_request_clzo::decode(4, &sf.payload).ok(),
             Some(skill_req)

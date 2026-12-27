@@ -191,15 +191,23 @@ impl _trunk_extend_request_clzo {
     }
 }
 
+/// Native: `_trunk_extend_result_zocl` (`[34, 8]` S->C, `10B`, `.exe.h:107794`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct _Exttrunk_extend_result_zocl {
+pub struct _trunk_extend_result_zocl {
     pub byRetCode: u8,
     pub byPackNum: u8,
-    pub byExtendNum: u8,
+    pub dwLeftDalant: u32,
+    pub dwConsumDanlant: u32,
 }
-impl _Exttrunk_extend_result_zocl {
+
+impl _trunk_extend_result_zocl {
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(34, 8, vec![self.byRetCode, self.byPackNum, self.byExtendNum])
+        let mut b = BytesMut::with_capacity(10);
+        b.put_u8(self.byRetCode);
+        b.put_u8(self.byPackNum);
+        b.put_u32_le(self.dwLeftDalant);
+        b.put_u32_le(self.dwConsumDanlant);
+        RfFrame::new(34, 8, b.freeze())
     }
 }
 
@@ -512,30 +520,34 @@ impl _result_csi_goods_list_zocl {
     }
 }
 
-/// Native: `_trunk_change_passwd_request_clzo` (`[34, 5]` C->S, `26B`).
+/// Native: `_trunk_change_passwd_request_clzo` (`[34, 5]` C->S, `44B`, `.exe.h:104368`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _trunk_change_passwd_request_clzo {
-    pub wszOldPasswd: [u8; 13],
-    pub wszNewPasswd: [u8; 13],
+    pub wszPrevPasswd: [u8; 13],
+    pub wszChngPasswd: [u8; 13],
+    pub byHintIndex: u8,
+    pub wszHintAnswer: [u8; 17],
 }
 
 impl _trunk_change_passwd_request_clzo {
     pub fn encode(&self) -> RfFrame {
-        let mut b = BytesMut::with_capacity(26);
-        b.put_slice(&self.wszOldPasswd);
-        b.put_slice(&self.wszNewPasswd);
+        let mut b = BytesMut::with_capacity(44);
+        b.put_slice(&self.wszPrevPasswd);
+        b.put_slice(&self.wszChngPasswd);
+        b.put_u8(self.byHintIndex);
+        b.put_slice(&self.wszHintAnswer);
         RfFrame::new(34, 5, b.freeze())
     }
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
-        check_exact_len(34, 5, p, 26)?;
-        let mut wszOldPasswd = [0u8; 13];
-        wszOldPasswd.copy_from_slice(&p[0..13]);
-        let mut wszNewPasswd = [0u8; 13];
-        wszNewPasswd.copy_from_slice(&p[13..26]);
-        Ok(Self {
-            wszOldPasswd,
-            wszNewPasswd,
-        })
+        check_exact_len(34, 5, p, 44)?;
+        let mut req = Self {
+            byHintIndex: p[26],
+            ..Default::default()
+        };
+        req.wszPrevPasswd.copy_from_slice(&p[..13]);
+        req.wszChngPasswd.copy_from_slice(&p[13..26]);
+        req.wszHintAnswer.copy_from_slice(&p[27..44]);
+        Ok(req)
     }
 }
 
@@ -549,106 +561,85 @@ impl _trunk_change_passwd_result_zocl {
     pub fn encode(&self) -> RfFrame {
         RfFrame::new(34, 6, vec![self.byRetCode])
     }
-    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
-        check_exact_len(34, 6, p, 1)?;
-        Ok(Self { byRetCode: p[0] })
-    }
 }
 
-/// Native: `_trunk_alter_item_slot_request_clzo` (`[34, 9]` C->S, `1 + 5*N` B).
+/// Native: `_trunk_alter_item_slot_request_clzo` (`[34, 9]` C->S, `6B`, `.exe.h:104411`): one
+/// item for each packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct _trunk_alter_item_slot_entry {
+pub struct _trunk_alter_item_slot_request_clzo {
     pub dwItemSerial: u32,
     pub byClientSlotIndex: u8,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct _trunk_alter_item_slot_request_clzo {
-    pub list: Vec<_trunk_alter_item_slot_entry>,
+    pub byStorageIndex: u8,
 }
 
 impl _trunk_alter_item_slot_request_clzo {
     pub fn encode(&self) -> RfFrame {
-        let n = self.list.len().min(100);
-        let mut b = BytesMut::with_capacity(1 + n * 5);
-        b.put_u8(n as u8);
-        for it in self.list.iter().take(n) {
-            b.put_u32_le(it.dwItemSerial);
-            b.put_u8(it.byClientSlotIndex);
-        }
+        let mut b = BytesMut::with_capacity(6);
+        b.put_u32_le(self.dwItemSerial);
+        b.put_u8(self.byClientSlotIndex);
+        b.put_u8(self.byStorageIndex);
         RfFrame::new(34, 9, b.freeze())
     }
     pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
-        check_min_len(34, 9, p, 1)?;
-        let n = usize::from(p[0]).min(100);
-        check_min_len(34, 9, p, 1 + n * 5)?;
-        let mut list = Vec::with_capacity(n);
-        for i in 0..n {
-            let o = 1 + i * 5;
-            list.push(_trunk_alter_item_slot_entry {
-                dwItemSerial: u32::from_le_bytes([p[o], p[o + 1], p[o + 2], p[o + 3]]),
-                byClientSlotIndex: p[o + 4],
-            });
-        }
-        Ok(Self { list })
-    }
-}
-
-/// Native: `_trunk_res_division_request_clzo` (`[34, 10]` / `[34, 12]` C->S, `5B`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct _trunk_division_request_clzo {
-    pub wStartSerial: u16,
-    pub wTarSerial: u16,
-    pub byMoveAmount: u8,
-}
-
-impl _trunk_division_request_clzo {
-    pub fn encode(&self, minor: u8) -> RfFrame {
-        let mut b = BytesMut::with_capacity(5);
-        b.put_u16_le(self.wStartSerial);
-        b.put_u16_le(self.wTarSerial);
-        b.put_u8(self.byMoveAmount);
-        RfFrame::new(34, minor, b.freeze())
-    }
-    pub fn decode(minor: u8, p: &[u8]) -> Result<Self, ProtocolError> {
-        check_exact_len(34, minor, p, 5)?;
+        check_exact_len(34, 9, p, 6)?;
         Ok(Self {
-            wStartSerial: u16::from_le_bytes([p[0], p[1]]),
-            wTarSerial: u16::from_le_bytes([p[2], p[3]]),
-            byMoveAmount: p[4],
+            dwItemSerial: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            byClientSlotIndex: p[4],
+            byStorageIndex: p[5],
         })
     }
 }
 
-/// Native: `_trunk_res_division_result_zocl` (`[34, 11]` / `[34, 13]` S->C, `7B`).
+/// Native: `_trunk_res_division_request_clzo` (`[34, 10]`) and
+/// `_trunk_potionsocket_division_request_clzo` (`[34, 12]`), C->S, `7B`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct _trunk_division_result_zocl {
-    pub byErrCode: u8,
-    pub wParentSerial: u16,
-    pub byParentAmount: u8,
-    pub wChildSerial: u16,
-    pub byChildAmount: u8,
+pub struct _trunk_division_request_clzo {
+    pub wStartSerial: u16,
+    pub wTarSerial: u16,
+    pub wMoveAmount: u16,
+    pub byStorageIndex: u8,
 }
 
-impl _trunk_division_result_zocl {
+impl _trunk_division_request_clzo {
     pub fn encode(&self, minor: u8) -> RfFrame {
         let mut b = BytesMut::with_capacity(7);
-        b.put_u8(self.byErrCode);
-        b.put_u16_le(self.wParentSerial);
-        b.put_u8(self.byParentAmount);
-        b.put_u16_le(self.wChildSerial);
-        b.put_u8(self.byChildAmount);
+        b.put_u16_le(self.wStartSerial);
+        b.put_u16_le(self.wTarSerial);
+        b.put_u16_le(self.wMoveAmount);
+        b.put_u8(self.byStorageIndex);
         RfFrame::new(34, minor, b.freeze())
     }
     pub fn decode(minor: u8, p: &[u8]) -> Result<Self, ProtocolError> {
         check_exact_len(34, minor, p, 7)?;
         Ok(Self {
-            byErrCode: p[0],
-            wParentSerial: u16::from_le_bytes([p[1], p[2]]),
-            byParentAmount: p[3],
-            wChildSerial: u16::from_le_bytes([p[4], p[5]]),
-            byChildAmount: p[6],
+            wStartSerial: u16::from_le_bytes([p[0], p[1]]),
+            wTarSerial: u16::from_le_bytes([p[2], p[3]]),
+            wMoveAmount: u16::from_le_bytes([p[4], p[5]]),
+            byStorageIndex: p[6],
         })
+    }
+}
+
+/// Native: `_trunk_res_division_result_zocl` (`[34, 11]`) and
+/// `_trunk_potionsocket_division_result_zocl` (`[34, 13]`), S->C, `9B`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _trunk_division_result_zocl {
+    pub byErrCode: u8,
+    pub wParentSerial: u16,
+    pub wParentAmount: u16,
+    pub wChildSerial: u16,
+    pub wChildAmount: u16,
+}
+
+impl _trunk_division_result_zocl {
+    pub fn encode(&self, minor: u8) -> RfFrame {
+        let mut b = BytesMut::with_capacity(9);
+        b.put_u8(self.byErrCode);
+        b.put_u16_le(self.wParentSerial);
+        b.put_u16_le(self.wParentAmount);
+        b.put_u16_le(self.wChildSerial);
+        b.put_u16_le(self.wChildAmount);
+        RfFrame::new(34, minor, b.freeze())
     }
 }
 

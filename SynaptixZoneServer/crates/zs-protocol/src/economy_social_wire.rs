@@ -98,19 +98,17 @@ impl _d_trade_ask_result_zocl {
     }
 }
 
-/// S→C `[18, 3]` trade ask notification to target (`23B`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// S→C `[18, 3]` (`6B`, `_d_trade_ask_inform_zocl`, `.exe.c:107354`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _d_trade_ask_inform_zocl {
     pub idAsker: _CLID,
-    pub wszAskerName: String,
 }
 
 impl _d_trade_ask_inform_zocl {
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(23);
+        let mut out = Vec::with_capacity(6);
         out.extend_from_slice(&self.idAsker.wIndex.to_le_bytes());
         out.extend_from_slice(&self.idAsker.dwSerial.to_le_bytes());
-        write_cstr(&mut out, &self.wszAskerName, 17);
         RfFrame::new(MSG_TYPE_DTRADE, 3, out)
     }
 }
@@ -139,58 +137,137 @@ impl _d_trade_answer_request_clzo {
     }
 }
 
-/// S→C `[18, 6]` trade session start inform (`14B`).
+/// S→C `[18, 6]` trade window opens (`30B`, `_d_trade_start_inform_zocl`, `.exe.c:107406`).
+/// Each side gets its own `dwKey`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _d_trade_start_inform_zocl {
     pub idAsker: _CLID,
+    pub byAskerEmptyNum: u8,
     pub idAnswer: _CLID,
-    pub byEmptyInvenNum: u8,
-    pub byDstEmptyInvenNum: u8,
+    pub byAnswerEmptyNum: u8,
+    pub dwKey: [u32; 4],
 }
 
 impl _d_trade_start_inform_zocl {
-    pub const WIRE_SIZE: usize = 14;
+    pub const WIRE_SIZE: usize = 30;
 
     pub fn encode(&self) -> RfFrame {
         let mut out = Vec::with_capacity(Self::WIRE_SIZE);
         out.extend_from_slice(&self.idAsker.wIndex.to_le_bytes());
         out.extend_from_slice(&self.idAsker.dwSerial.to_le_bytes());
+        out.push(self.byAskerEmptyNum);
         out.extend_from_slice(&self.idAnswer.wIndex.to_le_bytes());
         out.extend_from_slice(&self.idAnswer.dwSerial.to_le_bytes());
-        out.push(self.byEmptyInvenNum);
-        out.push(self.byDstEmptyInvenNum);
+        out.push(self.byAnswerEmptyNum);
+        for k in self.dwKey {
+            out.extend_from_slice(&k.to_le_bytes());
+        }
         RfFrame::new(MSG_TYPE_DTRADE, 6, out)
     }
 }
 
-/// C→S `[18, 13]` `CNetworkEX::DTradeAddRequest` (`0x140168360`, `5B`).
+/// Native: `CalcCodeKey` (`.exe.c:522431`). The client answers `[18, 22]` with this value.
+pub fn CalcCodeKey(code: [u32; 4]) -> [u32; 4] {
+    const S_DW_KEY: u32 = 313_210_060;
+    let dw0 = code[2].wrapping_add(code[0]);
+    let dw1 = code[3].wrapping_add(code[1]);
+    let mask = dw0.wrapping_sub(dw1).wrapping_mul(S_DW_KEY);
+    code.map(|c| mask ^ c)
+}
+
+/// C→S `[18, 13]` `CNetworkEX::DTradeAddRequest` (`7B`, `.exe.c:198477`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _d_trade_add_request_clzo {
-    pub bySlotIndex: u8,
     pub byStorageCode: u8,
-    pub wItemSerial: u16,
+    pub dwSerial: u32,
+    pub bySlotIndex: u8,
     pub byAmount: u8,
 }
 
 impl _d_trade_add_request_clzo {
-    pub const WIRE_SIZE: usize = 5;
+    pub const WIRE_SIZE: usize = 7;
 
     pub fn decode(buf: &[u8]) -> Result<Self> {
         Ok(Self {
-            bySlotIndex: read_u8(buf, 0)?,
-            byStorageCode: read_u8(buf, 1)?,
-            wItemSerial: read_u16_le(buf, 2)?,
-            byAmount: read_u8(buf, 4)?,
+            byStorageCode: read_u8(buf, 0)?,
+            dwSerial: read_u32_le(buf, 1)?,
+            bySlotIndex: read_u8(buf, 5)?,
+            byAmount: read_u8(buf, 6)?,
         })
     }
 
     pub fn encode(&self) -> RfFrame {
         let mut out = Vec::with_capacity(Self::WIRE_SIZE);
-        out.push(self.bySlotIndex);
         out.push(self.byStorageCode);
-        out.extend_from_slice(&self.wItemSerial.to_le_bytes());
+        out.extend_from_slice(&self.dwSerial.to_le_bytes());
+        out.push(self.bySlotIndex);
         out.push(self.byAmount);
         RfFrame::new(MSG_TYPE_DTRADE, 13, out)
+    }
+}
+
+/// S→C `[18, 15]` the other side put an item in the window (`23B`, `.exe.c:107542`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _d_trade_add_inform_zocl {
+    pub bySlotIndex: u8,
+    pub byTableCode: u8,
+    pub wItemIndex: u16,
+    pub dwDurPoint: u64,
+    pub dwUdtInfo: u32,
+    pub byAmount: u8,
+    pub byEmptyInvenNum: u8,
+    pub byCsMethod: u8,
+    pub dwT: u32,
+}
+
+impl _d_trade_add_inform_zocl {
+    pub const WIRE_SIZE: usize = 23;
+
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
+        out.push(self.bySlotIndex);
+        out.push(self.byTableCode);
+        out.extend_from_slice(&self.wItemIndex.to_le_bytes());
+        out.extend_from_slice(&self.dwDurPoint.to_le_bytes());
+        out.extend_from_slice(&self.dwUdtInfo.to_le_bytes());
+        out.push(self.byAmount);
+        out.push(self.byEmptyInvenNum);
+        out.push(self.byCsMethod);
+        out.extend_from_slice(&self.dwT.to_le_bytes());
+        RfFrame::new(MSG_TYPE_DTRADE, 15, out)
+    }
+}
+
+/// S→C `[18, 18]` the other side took an item back (`2B`, `.exe.c:107585`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _d_trade_del_inform_zocl {
+    pub bySlotIndex: u8,
+    pub byEmptyInvenNum: u8,
+}
+
+impl _d_trade_del_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(
+            MSG_TYPE_DTRADE,
+            18,
+            vec![self.bySlotIndex, self.byEmptyInvenNum],
+        )
+    }
+}
+
+/// S→C `[18, 21]` the other side offers money (`5B`, `.exe.c:107628`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _d_trade_bet_inform_zocl {
+    pub byMoneyUnit: u8,
+    pub dwBetAmount: u32,
+}
+
+impl _d_trade_bet_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(5);
+        out.push(self.byMoneyUnit);
+        out.extend_from_slice(&self.dwBetAmount.to_le_bytes());
+        RfFrame::new(MSG_TYPE_DTRADE, 21, out)
     }
 }
 
@@ -267,35 +344,39 @@ impl _d_trade_ok_request_clzo {
     }
 }
 
-/// S→C `[18, minor]` generic trade status / cancel / lock / add / del / bet / ok / accom result (`2B`).
+/// S→C one-byte trade answers and notices (`1B`): `[18, 5/8/11/14/17/20/23]` carry `byErrCode`,
+/// `[18, 9/12/24]` a dummy byte, `[18, 26]` `byCloseCode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct _d_trade_status_zocl {
-    pub byErrCode: u8,
-    pub byExtra: u8,
+pub struct _d_trade_code_zocl {
+    pub byCode: u8,
 }
 
-impl _d_trade_status_zocl {
+impl _d_trade_code_zocl {
     pub fn encode(&self, minor: u8) -> RfFrame {
-        RfFrame::new(MSG_TYPE_DTRADE, minor, vec![self.byErrCode, self.byExtra])
+        RfFrame::new(MSG_TYPE_DTRADE, minor, vec![self.byCode])
     }
 }
 
-/// S→C `[18, 25]` trade accomplished inform (`9B`).
+/// S→C `[18, 25]` trade done (`11B`, `_d_trade_accomplish_inform_zocl`, `.exe.c:107693`).
+/// `wStartSerial` is the serial of the first received item (`0xFFFF` when none); the client
+/// numbers the others from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct _d_trade_accom_inform_zocl {
+pub struct _d_trade_accomplish_inform_zocl {
+    pub dwDalant: u32,
+    pub dwGold: u32,
+    pub wStartSerial: u16,
     pub bSucc: bool,
-    pub dwNewDalant: u32,
-    pub dwNewGold: u32,
 }
 
-impl _d_trade_accom_inform_zocl {
-    pub const WIRE_SIZE: usize = 9;
+impl _d_trade_accomplish_inform_zocl {
+    pub const WIRE_SIZE: usize = 11;
 
     pub fn encode(&self) -> RfFrame {
         let mut out = Vec::with_capacity(Self::WIRE_SIZE);
+        out.extend_from_slice(&self.dwDalant.to_le_bytes());
+        out.extend_from_slice(&self.dwGold.to_le_bytes());
+        out.extend_from_slice(&self.wStartSerial.to_le_bytes());
         out.push(u8::from(self.bSucc));
-        out.extend_from_slice(&self.dwNewDalant.to_le_bytes());
-        out.extend_from_slice(&self.dwNewGold.to_le_bytes());
         RfFrame::new(MSG_TYPE_DTRADE, 25, out)
     }
 }
@@ -501,54 +582,75 @@ impl _unmannedtrader_search_list_result_zocl {
 // 3. Post / Mail (`CPostData` / `CPlayer::pc_Post*`, Major `58`)
 // ============================================================================
 
-/// C→S `[58, 1]` `CNetworkEX::PostSendRequest` (`0x140164190`, `250B`).
+/// Item part of a mail: `_INVENKEY`, `dwDur`, `dwLv` (`15B` on the wire).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _post_item_part {
+    pub byTableCode: u8,
+    pub wItemIndex: u16,
+    pub dwDur: u64,
+    pub dwLv: u32,
+}
+
+impl _post_item_part {
+    /// Native: `_INVENKEY::SetRelease`, the mail carries no item.
+    pub const NONE: Self = Self {
+        byTableCode: 0xFF,
+        wItemIndex: 0xFFFF,
+        dwDur: 0,
+        dwLv: 0x0FFF_FFFF,
+    };
+
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(self.byTableCode);
+        out.extend_from_slice(&self.wItemIndex.to_le_bytes());
+        out.extend_from_slice(&self.dwDur.to_le_bytes());
+        out.extend_from_slice(&self.dwLv.to_le_bytes());
+    }
+}
+
+/// C→S `[58, 1]` `_post_request_clzo` (`247B`, `.exe.h:104091`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _post_request_clzo {
     pub wszRecvName: String,
     pub wszTitle: String,
     pub wszContent: String,
+    pub byStorageCode: u8,
+    /// `0xFFFF` when no item is attached.
     pub wItemSerial: u16,
-    pub byItemAmount: u8,
-    pub dwDalant: u32,
+    pub byNum: u8,
     pub dwGold: u32,
 }
 
 impl _post_request_clzo {
-    pub const WIRE_SIZE: usize = 17 + MAX_POST_TITLE_LEN + MAX_POST_CONTENT_LEN + 2 + 1 + 4 + 4;
+    pub const PAYLOAD_LEN: usize = 247;
 
     pub fn decode(buf: &[u8]) -> Result<Self> {
-        let recv = read_cstr(buf, 0, 17)?;
-        let title = read_cstr(buf, 17, MAX_POST_TITLE_LEN)?;
-        let content = read_cstr(buf, 38, MAX_POST_CONTENT_LEN)?;
-        let wItemSerial = read_u16_le(buf, 239)?;
-        let byItemAmount = read_u8(buf, 241)?;
-        let dwDalant = read_u32_le(buf, 242)?;
-        let dwGold = read_u32_le(buf, 246)?;
         Ok(Self {
-            wszRecvName: recv,
-            wszTitle: title,
-            wszContent: content,
-            wItemSerial,
-            byItemAmount,
-            dwDalant,
-            dwGold,
+            wszRecvName: read_cstr(buf, 0, 17)?,
+            wszTitle: read_cstr(buf, 17, MAX_POST_TITLE_LEN)?,
+            wszContent: read_cstr(buf, 38, MAX_POST_CONTENT_LEN)?,
+            byStorageCode: read_u8(buf, 239)?,
+            wItemSerial: read_u16_le(buf, 240)?,
+            byNum: read_u8(buf, 242)?,
+            dwGold: read_u32_le(buf, 243)?,
         })
     }
 
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
+        let mut out = Vec::with_capacity(Self::PAYLOAD_LEN);
         write_cstr(&mut out, &self.wszRecvName, 17);
         write_cstr(&mut out, &self.wszTitle, MAX_POST_TITLE_LEN);
         write_cstr(&mut out, &self.wszContent, MAX_POST_CONTENT_LEN);
+        out.push(self.byStorageCode);
         out.extend_from_slice(&self.wItemSerial.to_le_bytes());
-        out.push(self.byItemAmount);
-        out.extend_from_slice(&self.dwDalant.to_le_bytes());
+        out.push(self.byNum);
         out.extend_from_slice(&self.dwGold.to_le_bytes());
         RfFrame::new(MSG_TYPE_POST, 1, out)
     }
 }
 
-/// C→S `[58, 5/9/11]` post content / claim / delete request (`4B`).
+/// C→S `[58, 5/9/11/14]` (`4B`). For minors `5`, `9` and `11` the value is the mailbox
+/// storage index (`0..=49`); only `14` carries a real serial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _post_serial_request_clzo {
     pub dwPostSerial: u32,
@@ -566,73 +668,112 @@ impl _post_serial_request_clzo {
     }
 }
 
-/// S→C `[58, 2/10/12]` post send / claim / delete result (`5B`).
+/// S→C `[58, 2]` send reply (`5B`): `byErrCode` then the sender's gold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct _post_result_zocl {
+pub struct _post_send_reply_zocl {
     pub byErrCode: u8,
-    pub dwPostSerial: u32,
+    pub dwGold: u32,
 }
 
-impl _post_result_zocl {
-    pub fn encode(&self, minor: u8) -> RfFrame {
+impl _post_send_reply_zocl {
+    pub fn encode(&self) -> RfFrame {
         let mut out = Vec::with_capacity(5);
         out.push(self.byErrCode);
-        out.extend_from_slice(&self.dwPostSerial.to_le_bytes());
-        RfFrame::new(MSG_TYPE_POST, minor, out)
+        out.extend_from_slice(&self.dwGold.to_le_bytes());
+        RfFrame::new(MSG_TYPE_POST, 2, out)
     }
 }
 
-/// S→C `[58, 4]` inbox summary entry (`43B` per entry).
+/// S→C `[58, 4]` one mail row (`46B`). The server sends one packet for each mail.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct _post_list_entry_zocl {
+pub struct _post_delivery_zocl {
+    pub byIndex: u8,
+    /// Mailbox storage index (`0..=49`), used by the client as the key of the mail.
     pub dwPostSerial: u32,
-    pub byState: u8,
     pub wszSendName: String,
     pub wszTitle: String,
+    pub bItem: bool,
+    pub bGold: bool,
+    pub byState: u8,
 }
 
-/// S→C `[58, 4]` inbox list result.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct _post_list_result_zocl {
-    pub Entries: Vec<_post_list_entry_zocl>,
-}
-
-impl _post_list_result_zocl {
+impl _post_delivery_zocl {
     pub fn encode(&self) -> RfFrame {
-        let count = self.Entries.len().min(50);
-        let mut out = Vec::with_capacity(1 + count * 43);
-        out.push(count as u8);
-        for e in self.Entries.iter().take(count) {
-            out.extend_from_slice(&e.dwPostSerial.to_le_bytes());
-            out.push(e.byState);
-            write_cstr(&mut out, &e.wszSendName, 17);
-            write_cstr(&mut out, &e.wszTitle, MAX_POST_TITLE_LEN);
-        }
+        let mut out = Vec::with_capacity(46);
+        out.push(self.byIndex);
+        out.extend_from_slice(&self.dwPostSerial.to_le_bytes());
+        write_cstr(&mut out, &self.wszSendName, 17);
+        write_cstr(&mut out, &self.wszTitle, MAX_POST_TITLE_LEN);
+        out.push(u8::from(self.bItem));
+        out.push(u8::from(self.bGold));
+        out.push(self.byState);
         RfFrame::new(MSG_TYPE_POST, 4, out)
     }
 }
 
-/// S→C `[58, 6]` post full content result.
+/// S→C `[58, 6]` mail content (`225B`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct _post_content_result_zocl {
+pub struct _post_content_zocl {
     pub byErrCode: u8,
     pub dwPostSerial: u32,
     pub wszContent: String,
-    pub dwDalant: u32,
+    pub Item: _post_item_part,
     pub dwGold: u32,
-    pub bHasItem: bool,
 }
 
-impl _post_content_result_zocl {
+impl _post_content_zocl {
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(1 + 4 + MAX_POST_CONTENT_LEN + 9);
+        let mut out = Vec::with_capacity(225);
         out.push(self.byErrCode);
         out.extend_from_slice(&self.dwPostSerial.to_le_bytes());
         write_cstr(&mut out, &self.wszContent, MAX_POST_CONTENT_LEN);
-        out.extend_from_slice(&self.dwDalant.to_le_bytes());
+        self.Item.put(&mut out);
         out.extend_from_slice(&self.dwGold.to_le_bytes());
-        out.push(u8::from(self.bHasItem));
         RfFrame::new(MSG_TYPE_POST, 6, out)
+    }
+}
+
+/// S→C `[58, 10]` claim result (`1B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _post_item_gold_zocl {
+    pub byErrCode: u8,
+}
+
+impl _post_item_gold_zocl {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_POST, 10, vec![self.byErrCode])
+    }
+}
+
+/// S→C `[58, 12]` delete result (`5B`). The index comes first, unlike `[58, 15]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _post_delete_zocl {
+    pub dwPostSerial: u32,
+    pub byErrCode: u8,
+}
+
+impl _post_delete_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(5);
+        out.extend_from_slice(&self.dwPostSerial.to_le_bytes());
+        out.push(self.byErrCode);
+        RfFrame::new(MSG_TYPE_POST, 12, out)
+    }
+}
+
+/// S→C `[58, 15]` return confirm result (`5B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _post_return_confirm_zocl {
+    pub byErrCode: u8,
+    pub dwPostSerial: u32,
+}
+
+impl _post_return_confirm_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(5);
+        out.push(self.byErrCode);
+        out.extend_from_slice(&self.dwPostSerial.to_le_bytes());
+        RfFrame::new(MSG_TYPE_POST, 15, out)
     }
 }
 
@@ -686,14 +827,14 @@ mod tests {
     #[test]
     fn dtrade_and_unmanned_trader_codecs_roundtrip() {
         let add = _d_trade_add_request_clzo {
-            bySlotIndex: 2,
             byStorageCode: 0,
-            wItemSerial: 45,
+            dwSerial: 45,
+            bySlotIndex: 2,
             byAmount: 10,
         };
         let a_frame = add.encode();
         assert_eq!([a_frame.type0, a_frame.type1], [18, 13]);
-        assert_eq!(a_frame.payload.len(), 5);
+        assert_eq!(a_frame.payload.len(), 7);
         assert_eq!(_d_trade_add_request_clzo::decode(&a_frame.payload).unwrap(), add);
 
         let reg = _a_trade_reg_item_request_clzo {
@@ -722,13 +863,13 @@ mod tests {
             wszTitle: "Supply Drop".to_string(),
             wszContent: "Enjoy the talics and dalant.".to_string(),
             wItemSerial: 12,
-            byItemAmount: 3,
-            dwDalant: 50_000,
+            byNum: 3,
+            byStorageCode: 0,
             dwGold: 100,
         };
         let frame = send.encode();
         assert_eq!([frame.type0, frame.type1], [58, 1]);
-        assert_eq!(frame.payload.len(), _post_request_clzo::WIRE_SIZE);
+        assert_eq!(frame.payload.len(), _post_request_clzo::PAYLOAD_LEN);
         assert_eq!(_post_request_clzo::decode(&frame.payload).unwrap(), send);
     }
 }

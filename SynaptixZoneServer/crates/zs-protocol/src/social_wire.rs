@@ -15,11 +15,10 @@ pub const MSG_TYPE_GUILD: u8 = 27;
 /// Native max character/guild name length (`17B` null-terminated).
 pub const MAX_NAME_LEN: usize = 17;
 
-/// Party loot sharing modes (`CPartyPlayer::m_byLootShareMode`).
+/// Party loot sharing (`m_byLootShareSystem`, `CPartyPlayer::GetLootAuthor`, `.exe.c:49019`).
 pub const LOOT_SHARE_FREE: u8 = 0;
-pub const LOOT_SHARE_ORDER: u8 = 1;
-pub const LOOT_SHARE_RANDOM: u8 = 2;
-pub const LOOT_SHARE_LEADER: u8 = 3;
+pub const LOOT_SHARE_LEADER: u8 = 1;
+pub const LOOT_SHARE_ORDER: u8 = 2;
 
 fn read_u16_le(buf: &[u8], off: usize) -> Result<u16> {
     let b = buf.get(off..off + 2).ok_or(ProtocolError::TruncatedFrame {
@@ -89,23 +88,69 @@ impl _party_join_invitation_clzo {
     }
 }
 
-/// S→C `[16, 2]` party invitation prompt forwarded to invitee (`23B`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// S→C `[16, 2]` party invitation, sent to the invited player (`6B`, `.exe.c:105335`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _party_join_invitation_question_zocl {
     pub idBoss: _CLID,
-    pub wszBossName: String,
 }
 
 impl _party_join_invitation_question_zocl {
-    pub const WIRE_SIZE: usize = 23;
+    pub const WIRE_SIZE: usize = 6;
 
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
-        out.extend_from_slice(&self.idBoss.wIndex.to_le_bytes());
-        out.extend_from_slice(&self.idBoss.dwSerial.to_le_bytes());
-        write_cstr(&mut out, &self.wszBossName, MAX_NAME_LEN);
-        RfFrame::new(MSG_TYPE_PARTY, 2, out)
+        RfFrame::new(MSG_TYPE_PARTY, 2, clid_bytes(self.idBoss))
     }
+}
+
+/// S→C `[16, 5]` somebody asks to join, sent to the leader (`6B`, `.exe.c:105432`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _party_join_application_question_zocl {
+    pub idApplicant: _CLID,
+}
+
+impl _party_join_application_question_zocl {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_PARTY, 5, clid_bytes(self.idApplicant))
+    }
+}
+
+/// S→C `[16, 66]` the level gap is too big (`1B` dummy, `.exe.c:105452`).
+pub fn party_join_fail_level_inform() -> RfFrame {
+    RfFrame::new(MSG_TYPE_PARTY, 66, vec![0u8])
+}
+
+/// S→C `[16, 32]` answer to an invitation by name (`1B`, `.exe.c:110332`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _away_party_invitation_result_zocl {
+    pub byRetCode: u8,
+}
+
+impl _away_party_invitation_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        RfFrame::new(MSG_TYPE_PARTY, 32, vec![self.byRetCode])
+    }
+}
+
+/// S→C `[16, 33]` invitation by name, sent to the invited player (`23B`, `.exe.c:110357`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _away_party_join_invitation_question_zocl {
+    pub idBoss: _CLID,
+    pub wszCharName: String,
+}
+
+impl _away_party_join_invitation_question_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = clid_bytes(self.idBoss);
+        write_cstr(&mut out, &self.wszCharName, MAX_NAME_LEN);
+        RfFrame::new(MSG_TYPE_PARTY, 33, out)
+    }
+}
+
+fn clid_bytes(id: _CLID) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6);
+    out.extend_from_slice(&id.wIndex.to_le_bytes());
+    out.extend_from_slice(&id.dwSerial.to_le_bytes());
+    out
 }
 
 /// C→S `[16, 3]` `CNetworkEX::PartyJoinInvitationAnswer` (`0x140162BB0`, `6B`).
@@ -313,44 +358,108 @@ impl _party_lock_request_clzo {
 /// S→C `[16, 18]` party lock result (`1B`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _party_lock_result_zocl {
-    pub bLock: bool,
+    /// 0 open, 1 locked, `0xFF` refused.
+    pub byLock: u8,
 }
 
 impl _party_lock_result_zocl {
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(MSG_TYPE_PARTY, 18, vec![u8::from(self.bLock)])
+        RfFrame::new(MSG_TYPE_PARTY, 18, vec![self.byLock])
     }
 }
 
-/// S→C `[16, 19]` party member HP/FP/SP/Map/Pos synchronization (`20B`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// S→C `[16, 19]` everything about one party member (`17B` + 3 for each effect, `.exe.c:105571`).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _party_member_info_upd_zocl {
     pub dwMemSerial: u32,
-    pub wHP: u16,
-    pub wFP: u16,
-    pub wSP: u16,
-    pub wMaxHP: u16,
+    /// Rates run from 0 to 10000.
+    pub wHPRate: u16,
+    pub wFPRate: u16,
+    pub wSPRate: u16,
+    pub byLv: u8,
     pub byMapCode: u8,
-    pub byLevel: u8,
-    pub zPos: [i16; 3],
+    /// x and z.
+    pub zPos: [i16; 2],
+    /// `(wEffectCode, byEffectLv)`, at most 16.
+    pub Effect: Vec<(u16, u8)>,
 }
 
 impl _party_member_info_upd_zocl {
-    pub const WIRE_SIZE: usize = 20;
+    pub const HEAD_SIZE: usize = 17;
 
     pub fn encode(&self) -> RfFrame {
-        let mut out = Vec::with_capacity(Self::WIRE_SIZE);
+        let count = self.Effect.len().min(16);
+        let mut out = Vec::with_capacity(Self::HEAD_SIZE + count * 3);
         out.extend_from_slice(&self.dwMemSerial.to_le_bytes());
-        out.extend_from_slice(&self.wHP.to_le_bytes());
-        out.extend_from_slice(&self.wFP.to_le_bytes());
-        out.extend_from_slice(&self.wSP.to_le_bytes());
-        out.extend_from_slice(&self.wMaxHP.to_le_bytes());
+        out.extend_from_slice(&self.wHPRate.to_le_bytes());
+        out.extend_from_slice(&self.wFPRate.to_le_bytes());
+        out.extend_from_slice(&self.wSPRate.to_le_bytes());
+        out.push(self.byLv);
         out.push(self.byMapCode);
-        out.push(self.byLevel);
         for c in self.zPos {
             out.extend_from_slice(&c.to_le_bytes());
         }
+        out.push(count as u8);
+        for (code, lv) in self.Effect.iter().take(count) {
+            out.extend_from_slice(&code.to_le_bytes());
+            out.push(*lv);
+        }
         RfFrame::new(MSG_TYPE_PARTY, 19, out)
+    }
+}
+
+/// S→C small updates about one party member (`.exe.c:105689-105955`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum _party_member_upd {
+    /// `[16, 20]`, 6B.
+    HpRate(u16),
+    /// `[16, 21]`, 6B.
+    FpRate(u16),
+    /// `[16, 22]`, 6B.
+    SpRate(u16),
+    /// `[16, 23]`, 5B.
+    Lv(u8),
+    /// `[16, 24]`, 9B: map code, x and z.
+    Pos(u8, [i16; 2]),
+    /// `[16, 26]`, 8B: `byAlterCode` 0 = added, 1 = removed, effect code, level.
+    Effect(u8, u16, u8),
+}
+
+impl _party_member_upd {
+    pub fn encode(&self, dwMemSerial: u32) -> RfFrame {
+        let mut out = dwMemSerial.to_le_bytes().to_vec();
+        let minor = match *self {
+            Self::HpRate(v) => {
+                out.extend_from_slice(&v.to_le_bytes());
+                20
+            }
+            Self::FpRate(v) => {
+                out.extend_from_slice(&v.to_le_bytes());
+                21
+            }
+            Self::SpRate(v) => {
+                out.extend_from_slice(&v.to_le_bytes());
+                22
+            }
+            Self::Lv(v) => {
+                out.push(v);
+                23
+            }
+            Self::Pos(map, pos) => {
+                out.push(map);
+                for c in pos {
+                    out.extend_from_slice(&c.to_le_bytes());
+                }
+                24
+            }
+            Self::Effect(alter, code, lv) => {
+                out.push(alter);
+                out.extend_from_slice(&code.to_le_bytes());
+                out.push(lv);
+                26
+            }
+        };
+        RfFrame::new(MSG_TYPE_PARTY, minor, out)
     }
 }
 
@@ -379,13 +488,12 @@ impl _alter_party_loot_share_request_clzo {
 /// S→C `[16, 29]` party loot share change result (`2B`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _alter_party_loot_share_result_zocl {
-    pub byRetCode: u8,
     pub byLootShareMode: u8,
 }
 
 impl _alter_party_loot_share_result_zocl {
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(MSG_TYPE_PARTY, 29, vec![self.byRetCode, self.byLootShareMode])
+        RfFrame::new(MSG_TYPE_PARTY, 29, vec![self.byLootShareMode])
     }
 }
 
@@ -941,6 +1049,93 @@ impl _buddy_del_request_clzo {
     }
 }
 
+/// S→C `[31, 1]` buddy came online (`6B`) and `[31, 5]` buddy moved (`6B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _buddy_pos_inform_zocl {
+    pub dwSerial: u32,
+    pub byMapIndex: u8,
+    pub byPositionCode: u8,
+}
+
+impl _buddy_pos_inform_zocl {
+    pub fn encode(&self, minor: u8) -> RfFrame {
+        let mut out = self.dwSerial.to_le_bytes().to_vec();
+        out.push(self.byMapIndex);
+        out.push(self.byPositionCode);
+        RfFrame::new(31, minor, out)
+    }
+}
+
+/// S→C `[31, 2]` buddy went offline (`4B`, `.exe.c:109141`).
+pub fn buddy_logoff_inform(dwSerial: u32) -> RfFrame {
+    RfFrame::new(31, 2, dwSerial.to_le_bytes().to_vec())
+}
+
+/// S→C `[31, 10]` the request was refused (`18B`, `.exe.c:109190`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _buddy_add_fail_zocl {
+    pub byRetCode: u8,
+    pub wszDstName: String,
+}
+
+impl _buddy_add_fail_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![self.byRetCode];
+        write_cstr(&mut out, &self.wszDstName, MAX_NAME_LEN);
+        RfFrame::new(31, 10, out)
+    }
+}
+
+/// S→C `[31, 11]` somebody wants to be your buddy (`23B`, `.exe.c:109168`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _buddy_add_ask_zocl {
+    pub idAsker: _CLID,
+    pub wszAskerName: String,
+}
+
+impl _buddy_add_ask_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = clid_bytes(self.idAsker);
+        write_cstr(&mut out, &self.wszAskerName, MAX_NAME_LEN);
+        RfFrame::new(31, 11, out)
+    }
+}
+
+/// S→C `[31, 13]` the answer, sent to both sides (`29B`, `.exe.c:109227`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _buddy_add_result_zocl {
+    pub byRetCode: u8,
+    pub bAccept: bool,
+    pub dwAskerSerial: u32,
+    pub idAdder: _CLID,
+    pub wszAdderName: String,
+}
+
+impl _buddy_add_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![self.byRetCode, u8::from(self.bAccept)];
+        out.extend_from_slice(&self.dwAskerSerial.to_le_bytes());
+        out.extend_from_slice(&clid_bytes(self.idAdder));
+        write_cstr(&mut out, &self.wszAdderName, MAX_NAME_LEN);
+        RfFrame::new(31, 13, out)
+    }
+}
+
+/// S→C `[31, 16]` buddy removed (`5B`, `.exe.c:109249`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _buddy_del_result_zocl {
+    pub byRetCode: u8,
+    pub dwSerial: u32,
+}
+
+impl _buddy_del_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![self.byRetCode];
+        out.extend_from_slice(&self.dwSerial.to_le_bytes());
+        RfFrame::new(31, 16, out)
+    }
+}
+
 /// C→S `[13, 22]` `GustureRequest` (1B: `u8 byGestureType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _gesture_request_clzo {
@@ -991,6 +1186,28 @@ impl _set_group_target_object_request_clzo {
         out.extend_from_slice(&self.wIndex.to_le_bytes());
         out.extend_from_slice(&self.dwSerial.to_le_bytes());
         RfFrame::new(13, 106, out)
+    }
+}
+
+/// S→C `[13, 107]` (`20B`, `.exe.c:109530`). With an error only `byRetCode` counts.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct _set_group_target_object_result_zocl {
+    pub byRetCode: u8,
+    /// 0 party, 1 guild, 2 race.
+    pub byGroupType: u8,
+    pub byMapCode: u8,
+    pub byID: u8,
+    pub dwSerial: u32,
+    pub fPos: [f32; 3],
+}
+impl _set_group_target_object_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = vec![self.byRetCode, self.byGroupType, self.byMapCode, self.byID];
+        out.extend_from_slice(&self.dwSerial.to_le_bytes());
+        for c in self.fPos {
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+        RfFrame::new(13, 107, out)
     }
 }
 
@@ -1155,17 +1372,17 @@ mod tests {
 
         let upd = _party_member_info_upd_zocl {
             dwMemSerial: 123,
-            wHP: 1500,
-            wFP: 400,
-            wSP: 300,
-            wMaxHP: 2000,
+            wHPRate: 10_000,
+            wFPRate: 400,
+            wSPRate: 300,
+            byLv: 50,
             byMapCode: 1,
-            byLevel: 50,
-            zPos: [10, 20, -30],
+            zPos: [10, -30],
+            Effect: vec![(7, 2)],
         };
         let u_frame = upd.encode();
         assert_eq!([u_frame.type0, u_frame.type1], [16, 19]);
-        assert_eq!(u_frame.payload.len(), _party_member_info_upd_zocl::WIRE_SIZE);
+        assert_eq!(u_frame.payload.len(), _party_member_info_upd_zocl::HEAD_SIZE + 3);
     }
 
     #[test]

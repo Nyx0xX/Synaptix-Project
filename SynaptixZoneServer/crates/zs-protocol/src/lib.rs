@@ -311,18 +311,18 @@ mod s3_contract_tests {
             10
         );
 
-        // 3. [18, 13] dtrade_add_18_13: 00 00 0c 00 01
+        // 3. [18, 13] dtrade_add_18_13: 00 0c 00 00 00 00 01
         let f3 = _d_trade_add_request_clzo {
-            bySlotIndex: 0,
             byStorageCode: 0,
-            wItemSerial: 12,
+            dwSerial: 12,
+            bySlotIndex: 0,
             byAmount: 1,
         }
         .encode();
         assert_eq!((f3.type0, f3.type1), (18, 13));
-        assert_eq!(f3.payload.as_ref(), &[0x00, 0x00, 0x0c, 0x00, 0x01]);
+        assert_eq!(f3.payload.as_ref(), &[0x00, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x01]);
         assert_eq!(
-            _d_trade_add_request_clzo::decode(&f3.payload).unwrap().wItemSerial,
+            _d_trade_add_request_clzo::decode(&f3.payload).unwrap().dwSerial,
             12
         );
 

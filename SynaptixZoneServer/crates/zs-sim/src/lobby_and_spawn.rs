@@ -61,7 +61,7 @@ use zs_protocol::gate_wire::{
 };
 use zs_protocol::init_wire::{
     float_to_short3, _STAT_DB_BASE, _alter_link_slot_request_clzo, _animus_download_result_zocl,
-    _buddy_download_result_zocl, _cum_download_result_zocl, _exit_world_result_zocl,
+    _cum_download_result_zocl, _exit_world_result_zocl,
     _force_download_result_zocl, _force_download_result_zocl_list, _guild_honor_list_requst_clzo,
     _guild_honor_list_result_zocl, _inven_download_result_zocl, _linkboard_download_result_zocl,
     _map_env_code_inform_zocl, _notify_raceboss_cry_msg_request_zocl, _other_new_view_zocl,
@@ -185,6 +185,14 @@ impl CMainThread {
         }
     }
 
+    /// Closes the trade window, leaves the party and tells the buddies, before a character
+    /// leaves the world (`.exe.c:51210`, `51275`).
+    fn leave_social(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        self.pc_DTradeCancleRequest(slot, gate_out);
+        self.pc_PartyLeaveSelfRequest(slot, true, gate_out);
+        self.buddy_logoff(slot, gate_out);
+    }
+
     /// Native: `CMainThread::ClientExit` / socket teardown (`CUserDB::Exit_Account_Request` @ `0x1400C9460`).
     pub fn handle_client_disconnect(
         &mut self,
@@ -199,8 +207,7 @@ impl CMainThread {
         }
 
         // M9 anti-dupe rollback on disconnect: unlock staged trade items & leave party before DB save
-        self.pc_DTradeCancleRequest(slot, gate_out);
-        self.pc_PartyLeaveSelfRequest(slot, true, gate_out);
+        self.leave_social(slot, gate_out);
         self.despawn_animus(slot, ANIMUS_DESTROY_RETURN, gate_out);
         self.despawn_parking_unit(slot, 1, gate_out);
         self.remove_player_from_map_aoi(slot, 0, gate_out);
@@ -414,6 +421,7 @@ impl CMainThread {
                 };
 
                 self.players[idx].Load(&rec, self.data_tables.as_deref(), &self.maps);
+                self.pay_pending_dalant(slot);
                 let gid = self.users[idx].m_gidGlobal;
                 let char_name = self.players[idx].m_wszAvatorName.clone();
                 let avator_serial = self.players[idx].m_dwAvatorSerial;
@@ -916,11 +924,8 @@ impl CMainThread {
                 }
             }
             // M9/S4 Quests (Major 24)
-            (24, 3) => {
-                if let Ok(req) = zs_protocol::quest_wire::_select_waited_quest_report_clzo::decode(&frame.payload) {
-                    self.pc_SelectWaitedQuestReport(slot, &req, gate_out);
-                }
-            }
+            // No quest is ever offered for selection yet, so there is nothing to select.
+            (24, 3) => {}
             (24, 9) => {
                 if let Ok(req) = _quest_select_reward_repart_clzo::decode(&frame.payload) {
                     self.pc_QuestSelectRewardReport(slot, &req, gate_out);
@@ -931,7 +936,8 @@ impl CMainThread {
                     self.pc_RequestDialogWithNPC(slot, &req, gate_out);
                 }
             }
-            (24, 11) | (24, 14) => self.pc_NPCWatchingAck(slot, gate_out),
+            // Neither has a reply; `[24, 12]` does not exist.
+            (24, 11) | (24, 14) => {}
             (24, 17) => {
                 if let Ok(req) = _npc_quest_request_clzo::decode(&frame.payload) {
                     self.pc_NPCQuestRequest(slot, &req, gate_out);
@@ -1412,45 +1418,13 @@ impl CMainThread {
                 self.pc_GuildRankListRequest(slot, race, 40, gate_out);
             }
             (13, 106) => {
-                // Native: `CNetworkEX::SetGroupTargetObjectRequest` -> `[13, 107]` party/self broadcast.
                 if let Ok(req) = zs_protocol::social_wire::_set_group_target_object_request_clzo::decode(&frame.payload) {
-                    if self.players[idx].m_bLoad {
-                        let mut out = Vec::with_capacity(8);
-                        out.push(req.byGroupType);
-                        out.push(req.byID);
-                        out.extend_from_slice(&req.dwSerial.to_le_bytes());
-                        out.push(req.byGroupType);
-                        out.push(0u8);
-                        let reply = zs_protocol::frame::RfFrame::new(13, 107, out);
-                        if let Some(pid) = self.players[idx].m_wPartyIndex {
-                            for &m_slot in &self.parties[usize::from(pid)].m_members {
-                                gate_out.push(ClientGateCommand::SendFrame {
-                                    slot: m_slot,
-                                    frame: reply.clone(),
-                                });
-                            }
-                        } else {
-                            gate_out.push(ClientGateCommand::SendFrame { slot, frame: reply });
-                        }
-                    }
+                    self.pc_SetGroupTargetObjectRequest(slot, &req, gate_out);
                 }
             }
             (13, 108) => {
-                // Native: `CNetworkEX::ReleaseGroupTargetObjectRequest` -> `[13, 109]` party/self broadcast.
                 if let Ok(req) = zs_protocol::social_wire::_release_group_target_object_request_clzo::decode(&frame.payload) {
-                    if self.players[idx].m_bLoad {
-                        let reply = zs_protocol::frame::RfFrame::new(13, 109, vec![req.byGroupType]);
-                        if let Some(pid) = self.players[idx].m_wPartyIndex {
-                            for &m_slot in &self.parties[usize::from(pid)].m_members {
-                                gate_out.push(ClientGateCommand::SendFrame {
-                                    slot: m_slot,
-                                    frame: reply.clone(),
-                                });
-                            }
-                        } else {
-                            gate_out.push(ClientGateCommand::SendFrame { slot, frame: reply });
-                        }
-                    }
+                    self.pc_ReleaseGroupTargetObjectRequest(slot, &req, gate_out);
                 }
             }
             (34, 1) => {
@@ -1533,7 +1507,7 @@ impl CMainThread {
                 }
             }
             (27, 111) => self.handle_guild_honor_list_request(slot, &frame.payload, gate_out),
-            (31, 3) => self.handle_buddy_download_request(slot, gate_out),
+            (31, 3) => self.pc_BuddyDownloadRequest(slot, gate_out),
             (31, 8) => {
                 if let Ok(req) = zs_protocol::social_wire::_buddy_add_request_clzo::decode(&frame.payload) {
                     self.pc_BuddyAddRequest(slot, &req, gate_out);
@@ -1853,6 +1827,7 @@ impl CMainThread {
         if !self.players[idx].m_bLoad || self.users[idx].m_bDBWait {
             return;
         }
+        self.leave_social(slot, gate_out);
         self.remove_player_from_map_aoi(slot, 0, gate_out);
         let rec = self.players[idx]
             .to_character_record(self.users[idx].m_dwAccountSerial, &self.users[idx].m_szAccountID);
@@ -2379,7 +2354,7 @@ impl CMainThread {
         }
         p.m_dwDownloadMask |= 1 << 7;
         let linkboard = _linkboard_download_result_zocl {
-            wLinkBoard: p.m_wLinkBoard,
+            wLinkBoard: p.link_board_for_client(),
             byLinkLock: p.m_byLinkLock,
             ..Default::default()
         };
@@ -2431,12 +2406,7 @@ impl CMainThread {
         }
         let p = &mut self.players[idx];
         for entry in &req.list {
-            let slot_idx = usize::from(entry.bySlotIndex);
-            p.m_wLinkBoard[slot_idx] = if entry.byLinkCode == 0xFF {
-                u16::MAX
-            } else {
-                entry.wIndex
-            };
+            p.set_link(entry);
         }
         p.m_byLinkLock = req.byLinkLock;
     }
@@ -2538,38 +2508,6 @@ impl CMainThread {
         }
     }
 
-    /// Native: `CNetworkEX::BuddyDownloadRequest` (`[31, 3]`) -> `CPlayer::pc_BuddyDownloadRequest` @
-    /// `0x14005FCF0` (`[31, 4]`, `3B` when empty).
-    pub fn handle_buddy_download_request(
-        &mut self,
-        slot: u16,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER
-            || !self.players[idx].m_bLoad
-            || self.players[idx].m_bBuddyListDownload
-        {
-            return;
-        }
-        self.players[idx].m_bBuddyListDownload = true;
-        let count = self.players[idx].m_Buddies.len().min(50);
-        let mut s_data = Vec::with_capacity(1 + count * 21);
-        s_data.push(count as u8);
-        for (buddy_serial, buddy_name) in self.players[idx].m_Buddies.iter().take(count) {
-            s_data.extend_from_slice(&buddy_serial.to_le_bytes());
-            let mut nb = [0u8; 17];
-            let b = buddy_name.as_bytes();
-            let n = b.len().min(16);
-            nb[..n].copy_from_slice(&b[..n]);
-            s_data.extend_from_slice(&nb);
-        }
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _buddy_download_result_zocl { sData: s_data }.encode(),
-        });
-    }
-
     /// Native: `CNetworkEX::NewPosStartRequest` (`0x140160050`) -> `CPlayer::pc_NewPosStart` (`0x14008A920`)
     /// & `CPlayer::Create` (`0x140020F80`).
     /// Returns `true` when `[29, 2]` `_billing_inform_zocl` carries a valid non-zero expiration
@@ -2639,6 +2577,12 @@ impl CMainThread {
         }
         self.players[idx].m_bMapIn = true;
         self.players[idx].m_bMove = false;
+        if std::mem::replace(&mut self.players[idx].m_bBuddyLogin, true) {
+            self.buddy_pos_inform(slot, gate_out);
+        } else {
+            self.buddy_login(slot, gate_out);
+        }
+        self.send_party_member_pos(slot, gate_out);
         self.players[idx].m_dwMoveCount = 0;
         if self.players[idx].booster_effect_slot().is_some() {
             self.players[idx].m_byMoveType = 2;
@@ -3050,10 +2994,10 @@ mod billing_inform_tests {
         let f_lb_empty = RfFrame::new(13, 17, vec![1u8, 0u8]);
         sim.ClientLineAnalysis(0, ip, &f_lb_empty, &mut gate_out, &mut auth_out, &mut dqs_out);
         assert_eq!(sim.players[0].m_byLinkLock, 1);
-        let f_lb_set = RfFrame::new(13, 17, vec![0u8, 1u8, 4u8, 1u8, 0x34u8, 0x12u8]);
+        let f_lb_set = RfFrame::new(13, 17, vec![0u8, 1u8, 4u8, 1u8, 0x34u8, 0x02u8]);
         sim.ClientLineAnalysis(0, ip, &f_lb_set, &mut gate_out, &mut auth_out, &mut dqs_out);
         assert_eq!(sim.players[0].m_byLinkLock, 0);
-        assert_eq!(sim.players[0].m_wLinkBoard[4], 0x1234);
+        assert_eq!(sim.players[0].m_wLinkBoard[4], 0x1234, "force 0x234 with code 1");
 
         // 3. [13, 36] PlayerMacroUpdate (954B) persists into [3, 49] -> [3, 50] download
         let mut macro_raw = vec![0u8; 954];
@@ -3132,7 +3076,7 @@ mod billing_inform_tests {
         let f_lb = RfFrame::new(13, 17, vec![1u8, 1u8, 7u8, 2u8, 0x56u8, 0x04u8]);
         sim.ClientLineAnalysis(0, ip, &f_lb, &mut gate_out, &mut auth_out, &mut dqs_out);
         assert_eq!(sim.players[0].m_byLinkLock, 1);
-        assert_eq!(sim.players[0].m_wLinkBoard[7], 0x0456);
+        assert_eq!(sim.players[0].m_wLinkBoard[7], 0x2456);
 
         // Mutate 954B macro blob via [13, 36]
         let mut macro_blob = vec![0u8; 954];
@@ -3145,13 +3089,13 @@ mod billing_inform_tests {
         // Export on logout and reload into a fresh slot via CPlayer::Load
         let saved_rec = sim.players[0].to_character_record(9001, "hotbar_acct");
         assert_eq!(saved_rec.link_lock, 1);
-        assert_eq!(saved_rec.link_board[7], 0x0456);
+        assert_eq!(saved_rec.link_board[7], 0x2456);
         assert_eq!(saved_rec.macro_raw.as_deref(), Some(macro_blob.as_slice()));
 
         sim.players[1].Load(&saved_rec, None, &[]);
         sim.users[1].m_bActive = true;
         assert_eq!(sim.players[1].m_byLinkLock, 1);
-        assert_eq!(sim.players[1].m_wLinkBoard[7], 0x0456);
+        assert_eq!(sim.players[1].m_wLinkBoard[7], 0x2456);
         assert_eq!(sim.players[1].m_wLinkBoard[0], u16::MAX);
         assert_eq!(
             sim.players[1].m_MacroRaw.as_deref(),
@@ -3175,7 +3119,7 @@ mod billing_inform_tests {
             })
             .expect("[3, 45] linkboard download frame expected");
         assert_eq!(lb_frame.payload.len(), _linkboard_download_result_zocl::PAYLOAD_LEN);
-        assert_eq!(u16::from_le_bytes([lb_frame.payload[14], lb_frame.payload[15]]), 0x0456);
+        assert_eq!(u16::from_le_bytes([lb_frame.payload[14], lb_frame.payload[15]]), 0x2456);
 
         assert!(gate_out.iter().any(|c| matches!(
             c,

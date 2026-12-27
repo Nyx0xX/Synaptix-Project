@@ -371,6 +371,7 @@ mod tests {
     use zs_data::{_map_fld, _portal_fld};
     use zs_db::InMemoryCharacterStore;
     use zs_protocol::frame::RfFrame;
+    use zs_protocol::economy_social_wire::_post_request_clzo;
     use zs_protocol::{_GLBID, _SYSTEMTIME};
     use zs_sim::monster::CMonster;
     use zs_sim::store_and_trunk::{CItemStore, CMerchant, StoreOfferItem};
@@ -520,6 +521,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// One packet sent to a client: slot, opcode, payload.
+    type Sent = (u16, (u8, u8), Vec<u8>);
+
+    /// Sends one packet in its native 4.15 layout, straight to the server. Used for the packets that
+    /// the Godot bridge still builds or reads in an older layout (see `docs/contract/bridge.md`).
+    fn native(sim: &mut CMainThread, slot: u16, op: (u8, u8), payload: &[u8]) -> Vec<Sent> {
+        let mut gate_out = Vec::new();
+        let mut auth_out: Vec<AccountLineOutbound> = Vec::new();
+        let mut dqs_out = Vec::new();
+        let frame = RfFrame::new(op.0, op.1, payload.to_vec());
+        sim.ClientLineAnalysis(slot, [127, 0, 0, 1], &frame, &mut gate_out, &mut auth_out, &mut dqs_out);
+        let mut sent = Vec::new();
+        for cmd in gate_out {
+            match cmd {
+                ClientGateCommand::SendFrame { slot, frame } => {
+                    sent.push((slot, (frame.type0, frame.type1), frame.payload.to_vec()));
+                }
+                ClientGateCommand::CircleReport { recipients, except_slot, frame } => {
+                    // The tests use two players.
+                    for to in [0u16, 1] {
+                        if recipients.contains(to) && except_slot != Some(to) {
+                            sent.push((to, (frame.type0, frame.type1), frame.payload.to_vec()));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        sent
+    }
+
+    /// Native `[18, 13]`: storage, serial, window place, amount.
+    fn dtrade_add_bytes(serial: u16) -> Vec<u8> {
+        [&[0u8][..], &u32::from(serial).to_le_bytes(), &[0, 1]].concat()
     }
 
     /// Milestone S1 Deliverable E — Full in-process E2E proving:
@@ -1524,7 +1561,38 @@ mod tests {
             .m_dwLv;
         assert_eq!(GetItemUpgedLv(upgraded_lv), 1, "weapon must now be +1");
 
-        // 4. Account Trunk [34, 1/3/14/18]: establish -> deposit -> download -> withdraw -> money
+        // 4. Account Trunk [34, 1/3/14/18]: establish -> deposit -> download -> withdraw -> money.
+        // Native needs the bank NPC nearby, and the home map of the race to take items out.
+        evs_a.clear();
+        bot_a.handle_command(
+            ClientCommand::TrunkEstablish {
+                password: "1234".to_string(),
+                hint_index: 1,
+                hint_answer: "rf".to_string(),
+            },
+            now_ms,
+            &mut out_a,
+            &mut evs_a,
+        );
+        pump_two_bots(
+            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
+            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
+        );
+        assert!(
+            evs_a.iter().any(|e| matches!(e, NetworkEvent::TrunkEstablished { result } if result.ret_code != 0)),
+            "no bank NPC nearby: refused"
+        );
+        sim.m_Stores.push(CItemStore {
+            m_dwStoreIndex: 1,
+            m_strStoreCode: "S3_BANK".to_string(),
+            m_wMapIndex: sim.players[0].m_wMapIndex,
+            m_byNpcRaceCode: 0xFF,
+            m_fCenterPos: base_pos,
+            m_nStoreTrade: 10,
+            m_items: Vec::new(),
+        });
+        let home = usize::from(sim.players[0].m_wMapIndex);
+        sim.maps[home].m_pMapSet.m_strCode = "NeutralB".to_string();
         evs_a.clear();
         bot_a.handle_command(
             ClientCommand::TrunkEstablish {
@@ -1625,17 +1693,8 @@ mod tests {
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
-        bot_a.handle_command(
-            ClientCommand::DTradeAdd {
-                slot_index: 0,
-                storage_code: 0,
-                item_serial: weapon_serial,
-                amount: 1,
-            },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
+        let sent = native(&mut sim, 0, (18, 13), &dtrade_add_bytes(weapon_serial));
+        assert!(sent.iter().any(|s| s.0 == 1 && s.1 == (18, 15)), "Bot B must see the offered item");
         bot_b.handle_command(
             ClientCommand::DTradeBet {
                 money_unit: 0,
@@ -1655,12 +1714,15 @@ mod tests {
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
-        bot_a.handle_command(ClientCommand::DTradeOk { key_code: 0 }, now_ms, &mut out_a, &mut evs_a);
-        bot_b.handle_command(ClientCommand::DTradeOk { key_code: 0 }, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
+        for slot in [0u16, 1] {
+            let key: Vec<u8> = sim.players[usize::from(slot)]
+                .m_DTrade
+                .m_dwKey
+                .iter()
+                .flat_map(|k| k.to_le_bytes())
+                .collect();
+            native(&mut sim, slot, (18, 22), &key);
+        }
         assert_eq!(sim.players[0].m_dwDalant, a_dalant_pre_trade + 12_000);
         assert_eq!(sim.players[1].m_dwDalant, b_dalant_pre_trade - 12_000);
         assert!(sim.players[0].m_dbInven.GetPtrFromSerial(weapon_serial).is_none());
@@ -1746,58 +1808,33 @@ mod tests {
             .expect("Bot A must own the AH-purchased weapon")
             .m_wSerial;
 
-        // 7. Post Mail [58, 1/3/9]: Bot A sends weapon + 3,000 Dalant -> Bot B lists & claims
-        evs_a.clear();
-        evs_b.clear();
-        let b_dalant_pre_post = sim.players[1].m_dwDalant;
-        bot_a.handle_command(
-            ClientCommand::PostSend {
-                recv_name: "S3TraderB".to_string(),
-                title: "S3 Weapon".to_string(),
-                content: "Enjoy +1".to_string(),
-                item_serial: a_ah_weapon_serial,
-                item_amount: 1,
-                dalant: 3_000,
-                gold: 0,
-            },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        let post_serial = evs_a
-            .iter()
-            .find_map(|e| match e {
-                NetworkEvent::PostCompleted { result } if result.sub_type == 2 && result.err_code == 0 => {
-                    Some(result.post_serial)
-                }
-                _ => None,
-            })
-            .expect("Post send [58, 1] must succeed");
+        // 7. Post Mail [58, 1/3/9]: Bot A sends weapon + 3 Gold (fee 5 Gold) -> Bot B lists & claims
+        sim.players[0].m_dwGold = 10;
+        let b_gold_pre_post = sim.players[1].m_dwGold;
+        let mail = _post_request_clzo {
+            wszRecvName: "S3TraderB".to_string(),
+            wszTitle: "S3 Weapon".to_string(),
+            wszContent: "Enjoy +1".to_string(),
+            byStorageCode: 0,
+            wItemSerial: a_ah_weapon_serial,
+            byNum: 1,
+            dwGold: 3,
+        }
+        .encode();
+        let sent = native(&mut sim, 0, (58, 1), &mail.payload);
+        assert!(sent.contains(&(0, (58, 2), vec![0, 2, 0, 0, 0])), "Post send [58, 1] must succeed");
+        assert!(sim.players[0].m_dbInven.GetPtrFromSerial(a_ah_weapon_serial).is_none());
 
-        bot_b.handle_command(ClientCommand::PostList, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(evs_b.iter().any(|e| matches!(
-            e,
-            NetworkEvent::PostListReceived { entries } if entries.iter().any(|m| m.post_serial == post_serial)
-        )));
-
-        bot_b.handle_command(ClientCommand::PostClaim { post_serial }, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(evs_b.iter().any(|e| matches!(
-            e,
-            NetworkEvent::PostCompleted { result } if result.sub_type == 10 && result.err_code == 0
-        )));
-        assert_eq!(sim.players[1].m_dwDalant, b_dalant_pre_post + 3_000);
+        let row = sent
+            .into_iter()
+            .chain(native(&mut sim, 1, (58, 3), &[0]))
+            .find(|s| s.0 == 1 && s.1 == (58, 4))
+            .expect("Bot B must get the mail row [58, 4]")
+            .2;
+        assert_eq!(row.len(), 46);
+        let sent = native(&mut sim, 1, (58, 9), &row[1..5]);
+        assert!(sent.contains(&(1, (58, 10), vec![0])), "Post claim [58, 9] must succeed");
+        assert_eq!(sim.players[1].m_dwGold, b_gold_pre_post + 3);
         let b_post_weapon_serial = sim.players[1]
             .m_dbInven
             .m_pStorageList
@@ -1826,21 +1863,7 @@ mod tests {
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
-        bot_b.handle_command(
-            ClientCommand::DTradeAdd {
-                slot_index: 0,
-                storage_code: 0,
-                item_serial: b_post_weapon_serial,
-                amount: 1,
-            },
-            now_ms,
-            &mut out_b,
-            &mut evs_b,
-        );
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
+        native(&mut sim, 1, (18, 13), &dtrade_add_bytes(b_post_weapon_serial));
         assert!(
             sim.players[1].m_dbInven.GetPtrFromSerial(b_post_weapon_serial).expect("staged item").m_bLock,
             "staged item must be locked while in trade"
@@ -2133,12 +2156,9 @@ mod tests {
         assert_eq!(sim.players[0].m_dwGuildSerial, sim.players[1].m_dwGuildSerial);
 
         evs_b.clear();
-        bot_a.handle_command(
-            ClientCommand::SendGuildChat { dst_serial: 0, text: "guild-rally".to_string() },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
+        let text = b"guild-rally";
+        let chat = [&0u32.to_le_bytes()[..], &[text.len() as u8], text].concat();
+        let sent = native(&mut sim, 0, (2, 99), &chat);
         bot_a.handle_command(ClientCommand::GuildPushMoney { gold: 0, dalant: 10_000 }, now_ms, &mut out_a, &mut evs_a);
         bot_a.handle_command(ClientCommand::GuildList { page: 0 }, now_ms, &mut out_a, &mut evs_a);
         pump_two_bots(
@@ -2146,8 +2166,11 @@ mod tests {
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
         assert!(
-            evs_b.iter().any(|e| matches!(e, NetworkEvent::ChatReceived { chat } if chat.text.contains("guild-rally"))),
-            "Bot B must receive guild chat [2, 99]"
+            sent.iter().any(|s| s.0 == 1
+                && s.1 == (2, 11)
+                && s.2[0] == 7
+                && s.2.windows(text.len()).any(|w| w == text)),
+            "Bot B must receive guild chat [2, 99] as [2, 11] type 7"
         );
 
         // Bot B leaves and creates rival guild for GvG
@@ -2199,13 +2222,9 @@ mod tests {
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
-        bot_a.handle_command(ClientCommand::BuddyDownload, now_ms, &mut out_a, &mut evs_a);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
+        let sent = native(&mut sim, 0, (31, 3), &[0]);
         assert!(
-            evs_a.iter().any(|e| matches!(e, NetworkEvent::BuddyListReceived { entries } if entries.iter().any(|x| x.name == "S4HeroB"))),
+            sent.iter().any(|s| s.0 == 0 && s.1 == (31, 4) && s.2.windows(7).any(|w| w == b"S4HeroB")),
             "BuddyDownload [31, 4] must list accepted buddy S4HeroB"
         );
 

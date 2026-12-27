@@ -274,6 +274,68 @@ impl GameDataTables {
         })
     }
 
+    /// Offset of `m_bExchange` in each item table. `m_bGround` and `m_bStoragePossible` are the
+    /// next two fields.
+    const fn exchange_flag_offset(table_code: u8) -> Option<usize> {
+        Some(match table_code {
+            0..=5 | 7 => 448,
+            6 => 752,
+            8 | 9 => 380,
+            10 => 544,
+            11 => 336,
+            12 | 20 => 308,
+            13 => 568,
+            15 | 21 => 372,
+            16 | 24 => 312,
+            17 => 256,
+            18 => 476,
+            19 => 276,
+            22 | 28 => 444,
+            23 => 540,
+            25 => 692,
+            26 => 564,
+            27 => 412,
+            30 => 324,
+            31 => 320,
+            32 => 328,
+            33 => 424,
+            34 => 436,
+            35 => 408,
+            36 => 332,
+            _ => return None,
+        })
+    }
+
+    fn item_flag(&self, table_code: u8, item_index: u16, offset: Option<usize>) -> bool {
+        let row = self
+            .m_tblItemData
+            .get(usize::from(table_code))
+            .and_then(|tbl| tbl.GetRecord(usize::from(item_index)));
+        match (row, offset) {
+            (Some(row), Some(offset)) => row.len() >= offset + 4 && i32_at(row, offset) != 0,
+            _ => false,
+        }
+    }
+
+    /// Native: `IsExchangeItem` (`.c:47612`): the item may change owner by trade or mail.
+    pub fn IsExchangeItem(&self, table_code: u8, item_index: u16) -> bool {
+        self.item_flag(
+            table_code,
+            item_index,
+            Self::exchange_flag_offset(table_code),
+        )
+    }
+
+    /// Native: `IsTrunkIOAble` (`.c:45933`): the item may go into the account bank. Tables 12
+    /// and 19 never can.
+    pub fn IsTrunkIOAble(&self, table_code: u8, item_index: u16) -> bool {
+        let offset = match table_code {
+            12 | 19 => None,
+            _ => Self::exchange_flag_offset(table_code).map(|offset| offset + 8),
+        };
+        self.item_flag(table_code, item_index, offset)
+    }
+
     /// Native: `GetItemDurPoint` (`.c:42843`), the duration or stack amount of a new item.
     /// Unlike `ItemProtoSummary::dur_unit` this keeps a real zero and covers every table.
     pub fn GetItemDurPoint(&self, table_code: u8, item_index: u16) -> u32 {

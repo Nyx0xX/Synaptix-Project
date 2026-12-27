@@ -14,8 +14,8 @@ use crate::{check_exact_len, check_min_len, read_fixed_cstr, write_fixed_cstr, P
 /// Decodes a `1B bySize + wszChatData` C→S chat request (`_chat_circle_request_clzo` `[2, 2]`,
 /// `_chat_party_request_clzo` `[2, 5]`, `_chat_race_request_clzo` `[2, 6]`,
 /// `_chat_cheat_request_clzo` `[2, 7]`, `_chat_map_request_clzo` `[2, 11]`,
-/// `_chat_all_request_clzo` `[2, 16]`, `_chat_guild_request_clzo` `[2, 99]`,
-/// `_chat_gm_notice_request_clzo` `[2, 105]`, and `_chat_operator_request_clzo` `[2, 1]`).
+/// `_chat_all_request_clzo` `[2, 16]`,
+/// and `_chat_gm_notice_request_clzo` `[2, 105]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _chat_circle_request_clzo {
     pub wszChatData: String,
@@ -268,6 +268,134 @@ impl _chat_message_receipt_udp {
             wszChatData: read_fixed_cstr(&p[26..26 + by_size]),
         })
     }
+}
+
+/// Native: `struct _announ_message_receipt_udp` (`[2, 11]` S→C, `26 + bySize` B, `.h` size 282):
+/// race, guild, trade and all-race chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _announ_message_receipt_udp {
+    pub byMessageType: u8,
+    pub bySenderRace: u8,
+    pub dwSenderSerial: u32,
+    pub wszSenderName: String,
+    pub byPvpGrade: u8,
+    pub bySubType: u8,
+    pub wszChatData: String,
+}
+
+impl _announ_message_receipt_udp {
+    pub fn encode(&self) -> RfFrame {
+        let text = self.wszChatData.as_bytes();
+        let text = &text[..text.len().min(254)];
+        let mut buf = BytesMut::with_capacity(27 + text.len());
+        buf.put_u8(self.byMessageType);
+        buf.put_u8(self.bySenderRace);
+        buf.put_u32_le(self.dwSenderSerial);
+        buf.put_slice(&write_fixed_cstr::<17>(&self.wszSenderName));
+        buf.put_u8(self.byPvpGrade);
+        buf.put_u8(self.bySubType);
+        buf.put_u8((text.len() + 1) as u8);
+        buf.put_slice(text);
+        buf.put_u8(0);
+        RfFrame::new(2, 11, buf.freeze())
+    }
+}
+
+/// Native: `struct _chat_operator_request_clzo` (`[2, 1]` C→S: `byRaceCode`, `bySize`, text).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _chat_operator_request_clzo {
+    pub byRaceCode: u8,
+    pub wszChatData: String,
+}
+
+impl _chat_operator_request_clzo {
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(2, 1, p, 2)?;
+        let text = _chat_circle_request_clzo::decode_with_sub(1, &p[1..])?;
+        Ok(Self {
+            byRaceCode: p[0],
+            wszChatData: text.wszChatData,
+        })
+    }
+}
+
+/// Native: `struct _chat_guild_request_clzo` (`[2, 99]` C→S: `dwDstSerial`, `bySize`, text).
+/// `dwDstSerial == 0xFFFFFFFF` speaks to the whole guild.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _chat_guild_request_clzo {
+    pub dwDstSerial: u32,
+    pub wszChatData: String,
+}
+
+impl _chat_guild_request_clzo {
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        check_min_len(2, 99, p, 5)?;
+        let text = _chat_circle_request_clzo::decode_with_sub(99, &p[4..])?;
+        Ok(Self {
+            dwDstSerial: u32::from_le_bytes([p[0], p[1], p[2], p[3]]),
+            wszChatData: text.wszChatData,
+        })
+    }
+}
+
+/// Native: `_chat_multi_far_request_clzo` (`[2, 101]` C→S): `wSize`, then a count, for each name its
+/// length and text, and the message with its length (`.exe.c:192665`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct _chat_multi_far_request_clzo {
+    pub Names: Vec<String>,
+    pub wszMsg: String,
+}
+
+impl _chat_multi_far_request_clzo {
+    pub const MAX_NAMES: u8 = 4;
+
+    pub fn decode(p: &[u8]) -> Result<Self, ProtocolError> {
+        fn take<'a>(p: &mut &'a [u8], len: usize) -> Result<&'a [u8], ProtocolError> {
+            check_min_len(2, 101, p, len)?;
+            let (head, tail) = p.split_at(len);
+            *p = tail;
+            Ok(head)
+        }
+        let mut rest = p;
+        take(&mut rest, 2)?;
+        let count = take(&mut rest, 1)?[0].min(Self::MAX_NAMES);
+        let mut Names = Vec::with_capacity(usize::from(count));
+        for _ in 0..count {
+            let len = usize::from(take(&mut rest, 1)?[0]);
+            Names.push(read_fixed_cstr(take(&mut rest, len)?));
+        }
+        let len = usize::from(take(&mut rest, 1)?[0]);
+        let wszMsg = read_fixed_cstr(take(&mut rest, len)?);
+        Ok(Self { Names, wszMsg })
+    }
+}
+
+/// `[2, 102]` S→C: sender, receivers and text of a whisper to several players (`.exe.c:77930`).
+pub fn chat_multi_far_trans(sender: &str, receivers: &[String], text: &str) -> RfFrame {
+    fn put(out: &mut Vec<u8>, bytes: &[u8]) {
+        out.push(bytes.len() as u8);
+        out.extend_from_slice(bytes);
+    }
+    let name = |s: &str| s.as_bytes()[..s.len().min(16)].to_vec();
+    let mut body = Vec::new();
+    put(&mut body, &name(sender));
+    body.push(receivers.len() as u8);
+    for r in receivers {
+        put(&mut body, &name(r));
+    }
+    let mut msg = text.as_bytes()[..text.len().min(254)].to_vec();
+    msg.push(0);
+    put(&mut body, &msg);
+    let mut out = (body.len() as u16).to_le_bytes().to_vec();
+    out.extend_from_slice(&body);
+    RfFrame::new(2, 102, out)
+}
+
+/// `[2, 103]` S→C: one receiver of `[2, 101]` was refused (`18B`).
+pub fn chat_multi_far_failure(name: &str, byFailCode: u8) -> RfFrame {
+    let mut out = write_fixed_cstr::<17>(name).to_vec();
+    out.push(byFailCode);
+    RfFrame::new(2, 103, out)
 }
 
 /// Native: `struct _trans_gm_msg_inform_zocl` (`[2, 14]` S→C, `2 + wMsgSize` B)

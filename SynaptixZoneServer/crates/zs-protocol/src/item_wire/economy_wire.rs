@@ -362,3 +362,32 @@ impl _potion_socket_division_request_clzo {
         })
     }
 }
+
+/// Native: `_reward_add_item_zocl` (`[11, 9]`, `23B`, `CPlayer::SendMsg_RewardAddItem`
+/// `.exe.c:106179`): a new bag item given by the server. `byReason` `5` = mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _reward_add_item_zocl {
+    pub byTableCode: u8,
+    pub wItemIndex: u16,
+    pub dwDur: u64,
+    pub dwLv: u32,
+    pub wItemSerial: u16,
+    pub byReason: u8,
+    pub byCsMethod: u8,
+    pub dwT: u32,
+}
+
+impl _reward_add_item_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut b = BytesMut::with_capacity(23);
+        b.put_u8(self.byTableCode);
+        b.put_u16_le(self.wItemIndex);
+        b.put_u64_le(self.dwDur);
+        b.put_u32_le(self.dwLv);
+        b.put_u16_le(self.wItemSerial);
+        b.put_u8(self.byReason);
+        b.put_u8(self.byCsMethod);
+        b.put_u32_le(self.dwT);
+        RfFrame::new(11, 9, b.freeze())
+    }
+}

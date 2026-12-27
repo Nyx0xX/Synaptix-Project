@@ -11,6 +11,7 @@
 pub mod animus;
 pub mod atmosphere;
 pub mod auction;
+pub mod buddy;
 pub mod chat_and_gm;
 pub mod chipwar;
 pub mod combat;
@@ -19,6 +20,7 @@ pub mod dtrade;
 pub mod guild;
 pub mod guild_battle;
 pub mod inventory;
+pub mod link_board;
 pub mod lobby_and_spawn;
 pub mod mau_unit;
 pub mod mining;
@@ -32,6 +34,7 @@ pub mod quest;
 pub mod soak_m10;
 pub mod spawner;
 pub mod store_and_trunk;
+pub mod trunk;
 #[cfg(test)]
 mod test_support;
 pub mod tower_trap;
@@ -300,9 +303,18 @@ pub struct CPlayer {
     pub m_bRecvAllChat: bool,
     pub m_bBuddyListDownload: bool,
     pub m_Buddies: Vec<(u32, String)>,
+    /// Serials asked by `[31, 8]` that did not answer yet (`_BUDDY_LIST::m_LastApply`).
+    pub m_BuddyLastApply: Vec<u32>,
+    /// The buddies already know that this character is online.
+    pub m_bBuddyLogin: bool,
     pub m_bCarryingGravityStone: bool,
+    /// The mailbox list was sent in this login (native `m_bPostLoad`).
+    pub m_bPostLoad: bool,
     pub m_byLinkLock: u8,
+    /// Packed link keys; see `link_board.rs`.
     pub m_wLinkBoard: [u16; 50],
+    /// Item serial of each item link in this login (native `m_QLink`).
+    pub m_wQLink: [u16; 50],
     pub m_MacroRaw: Option<Vec<u8>>,
     pub m_WindowInfo: [u32; 14],
     pub m_bNeverDie: bool,
@@ -330,6 +342,10 @@ pub struct CPlayer {
     pub m_Mining: PlayerMiningState,
     pub m_wPartyIndex: Option<u16>,
     pub m_PendingPartyInvite: Option<u16>,
+    /// Last HP/FP/SP rates the party was told (`m_wPointRate_PartySend`).
+    pub m_wPointRate_PartySend: [u16; 3],
+    /// The party leader marked a target for this player (`m_GroupTargetObject[0]`).
+    pub m_bPartyTarget: bool,
     pub m_dwGuildSerial: u32,
     pub m_DTrade: CDTradeState,
     pub m_QuestMgr: CQuestMgr,
@@ -357,6 +373,8 @@ pub struct CPlayer {
     pub m_fEquipCritBonus: f32,
     pub m_fEquipDodgeBonus: f32,
     pub m_fEquipRangeBonus: f32,
+    /// Item effect 26: `EFF_PLUS(8)`, force range.
+    pub m_fEquipForceRangeBonus: f32,
     pub m_fEquipDelayBonus: f32,
     pub m_fEquipTolBonus: [f32; 4],
 }
@@ -416,9 +434,13 @@ impl CPlayer {
             m_bRecvAllChat: true,
             m_bBuddyListDownload: false,
             m_Buddies: Vec::new(),
+            m_BuddyLastApply: Vec::new(),
+            m_bBuddyLogin: false,
             m_bCarryingGravityStone: false,
+            m_bPostLoad: false,
             m_byLinkLock: 0,
             m_wLinkBoard: [u16::MAX; 50],
+            m_wQLink: [u16::MAX; 50],
             m_MacroRaw: None,
             m_WindowInfo: [0; 14],
             m_bNeverDie: false,
@@ -448,6 +470,8 @@ impl CPlayer {
             m_Mining: PlayerMiningState::default(),
             m_wPartyIndex: None,
             m_PendingPartyInvite: None,
+            m_wPointRate_PartySend: [0; 3],
+            m_bPartyTarget: false,
             m_dwGuildSerial: 0,
             m_DTrade: CDTradeState::default(),
             m_QuestMgr: CQuestMgr::default(),
@@ -470,6 +494,7 @@ impl CPlayer {
             m_fEquipCritBonus: 0.0,
             m_fEquipDodgeBonus: 0.0,
             m_fEquipRangeBonus: 0.0,
+            m_fEquipForceRangeBonus: 0.0,
             m_fEquipDelayBonus: 0.0,
             m_fEquipTolBonus: [0.0; 4],
         }
@@ -761,8 +786,8 @@ impl CPlayer {
         self.m_bBuddyListDownload = false;
         self.m_Buddies = rec.buddies.clone();
         self.m_bCarryingGravityStone = false;
+        self.m_bPostLoad = false;
         self.m_byLinkLock = rec.link_lock;
-        self.m_wLinkBoard = rec.link_board;
         self.m_MacroRaw = rec.macro_raw.clone();
         self.m_WindowInfo = rec.window_info;
         self.m_bNeverDie = false;
@@ -853,6 +878,7 @@ impl CPlayer {
         // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force order
         // so server serials match RF_Online_415.bin's local download counter 1:1.
         self.AppointSerialStorageItem();
+        self.load_link_board(rec.link_board);
 
         if let Some(ref tr) = rec.trunk {
             self.apply_persisted_trunk(tr);
@@ -1038,7 +1064,7 @@ impl CPlayer {
             equip_upt: self.m_EquipUpt,
             stat_cum: self.m_StatCum,
             macro_raw: self.m_MacroRaw.clone(),
-            link_board: self.m_wLinkBoard,
+            link_board: self.link_board_for_db(),
             link_lock: self.m_byLinkLock,
             window_info: self.m_WindowInfo,
             block_flags: (u8::from(self.m_bBlockParty))
@@ -1758,6 +1784,7 @@ impl CMainThread {
         if now_sec > self.last_sfcont_sweep_sec {
             self.last_sfcont_sweep_sec = now_sec;
             self.UpdateSFCont_AllPlayers(now_sec, &mut gate_out);
+            self.check_hp_send_party(&mut gate_out);
         }
 
         // 4. Periodic `[50, 100]` population report to `SynaptixAuthServer` (`CheckConnNumLog` @ `0x14018B2C0`)

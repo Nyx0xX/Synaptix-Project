@@ -693,7 +693,7 @@ mod tests {
             &_d_trade_add_request_clzo {
                 byStorageCode: 0,
                 bySlotIndex: 0,
-                wItemSerial: 701,
+                dwSerial: 701,
                 byAmount: 1,
             },
             &mut out,
@@ -707,14 +707,14 @@ mod tests {
                 wszTitle: "DupeAttempt".to_string(),
                 wszContent: "Blocked".to_string(),
                 wItemSerial: 701,
-                byItemAmount: 1,
-                dwDalant: 100_000,
+                byStorageCode: 0,
+                byNum: 1,
                 dwGold: 0,
             },
             &mut out,
         );
         assert!(
-            sim.m_PostMgr.m_Mails.is_empty(),
+            sim.m_PostMgr.m_Storage.is_empty(),
             "Post send must be blocked while P2P trade window is open"
         );
 
@@ -729,8 +729,10 @@ mod tests {
         );
         sim.pc_DTradeLockRequest(0, &mut out);
         sim.pc_DTradeLockRequest(1, &mut out);
-        sim.pc_DTradeOKRequest(0, &_d_trade_ok_request_clzo { dwKey: [0; 4] }, &mut out);
-        sim.pc_DTradeOKRequest(1, &_d_trade_ok_request_clzo { dwKey: [0; 4] }, &mut out);
+        let dwKey = sim.players[0].m_DTrade.m_dwKey;
+        sim.pc_DTradeOKRequest(0, &_d_trade_ok_request_clzo { dwKey }, &mut out);
+        let dwKey = sim.players[1].m_DTrade.m_dwKey;
+        sim.pc_DTradeOKRequest(1, &_d_trade_ok_request_clzo { dwKey }, &mut out);
 
         // Verify item (m_wItemIndex 77) moved exclusively to slot 1 (with fresh serial assigned on commit)
         let p0_count = sim.players[0]
@@ -748,7 +750,7 @@ mod tests {
             .expect("receiver must hold exactly the traded item");
         assert_eq!(p0_count, 0, "sender must not retain traded item");
 
-        // Now slot 1 mails the item + 50,000 Dalant back to slot 0, and slot 0 claims it
+        // Now slot 1 mails the item + 100 gold back to slot 0, and slot 0 claims it
         sim.pc_PostSendRequest(
             1,
             &_post_request_clzo {
@@ -756,18 +758,17 @@ mod tests {
                 wszTitle: "Return".to_string(),
                 wszContent: "Thanks".to_string(),
                 wItemSerial: p1_item_serial,
-                byItemAmount: 1,
-                dwDalant: 50_000,
+                byStorageCode: 0,
+                byNum: 1,
                 dwGold: 100,
             },
             &mut out,
         );
-        assert_eq!(sim.m_PostMgr.m_Mails.len(), 1);
-        let mail_serial = *sim.m_PostMgr.m_Mails.keys().next().unwrap_or(&0);
+        assert_eq!(sim.m_PostMgr.m_Storage.len(), 1);
         sim.pc_PostItemGoldRequest(
             0,
             &_post_serial_request_clzo {
-                dwPostSerial: mail_serial,
+                dwPostSerial: 0,
             },
             &mut out,
         );
@@ -776,7 +777,7 @@ mod tests {
             u64::from(sim.players[0].m_dwDalant) + u64::from(sim.players[1].m_dwDalant);
         let final_gold = u64::from(sim.players[0].m_dwGold) + u64::from(sim.players[1].m_dwGold);
         assert_eq!(init_dalant, final_dalant, "Dalant must be strictly conserved");
-        assert_eq!(init_gold, final_gold, "Gold must be strictly conserved");
+        assert_eq!(init_gold, final_gold + 5, "only the mail fee may leave");
         let p0_final = sim.players[0]
             .m_dbInven
             .m_pStorageList

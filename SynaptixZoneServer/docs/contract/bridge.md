@@ -54,6 +54,19 @@
 - `send_party_succession(successor_serial: int) -> bool` / `send_party_lock(locked: bool) -> bool` / `send_party_loot_share(mode: int) -> bool` / `send_away_party_invite(char_name: String) -> bool` — `[16, 15]` / `[16, 17]` / `[16, 28]` / `[16, 31]`.
 - `request_atmosphere_sync(map_id: String) -> bool` — sends `[251, 10]`; modern `synaptix-zoned` replies with `[251, 4]` (`AtmosphereSnapshotReceived`) AND `[251, 11]` (`ServerCapabilitiesReceived`).
 
+### Bridge changes that stage 2 of the native parity audit needs (2026-12-27)
+
+The server follows the native layouts now. These exports or decoders are out of date until the bridge
+is changed. Details: `docs/audit/NATIVE_PARITY_AUDIT.md`, "Contract changes of stage 2".
+
+- `cast_skill`: `[17, 4]` is 15B with a `u8` index. The 16B form is still accepted.
+- `dtrade_add`: `[18, 13]` is 7B (`u8` storage, `u32` serial, `u8` slot, `u8` amount). The 5B form is refused.
+- `dtrade_ok`: `dwKey[4]` must be calculated from the key in `[18, 6]`. Zeros are refused.
+- `post_*`: `[58, 1]` is 247B and has no Dalant. Read, claim and delete use the place in the mailbox.
+- `buddy_download`: `[31, 4]` rows are name length, name, serial, online flag, then map and region when online.
+- Chat: decode `[2, 11]` for race, guild, trade and "all". Send trade chat as `[2, 20]`, not `[2, 13]`.
+- Quests: `[24, 1]` is "added" (14B), `[24, 6]` progress, `[24, 5]` finished.
+
 ### Economy, Inventory, Trunk, Direct Trade, Auction & Post (S3 — 26 Exports)
 - **Inventory & Upgrade:** `equip_item(storage_code, item_serial)`, `unequip_item(storage_code, item_serial)`, `drop_item(storage_code, item_serial, amount)`, `upgrade_item(upg_storage, upg_serial, talik_serial, tool_serial)` (`[7, 5/13/15/17]`).
 - **NPC Store & Currency Exchange:** `store_buy(store_index, good_serial, amount)`, `store_sell(store_index, storage_code, item_serial, amount)`, `exchange_dalant_for_gold(dalant)`, `exchange_gold_for_dalant(gold)` (`[12, 1/4/10/11]`, native 10% tax).
