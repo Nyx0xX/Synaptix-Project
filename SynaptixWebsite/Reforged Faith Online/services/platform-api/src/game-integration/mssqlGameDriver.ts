@@ -391,6 +391,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     SQLCMD_MAX_QUEUE,
   );
   private readonly sqlcmdPath = 'sqlcmd';
+  private readonly platform: NodeJS.Platform;
 
   constructor(
     env: PlatformEnvironment,
@@ -401,6 +402,7 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
       worldDb: string,
       rows: ItemChargeInsertRow[],
     ) => Promise<number[]>,
+    platform: NodeJS.Platform = process.platform,
   ) {
     this.env = env;
     this.driverName = env.RF_GAME_DRIVER === 'synaptix' ? 'synaptix' : 'mssql';
@@ -408,10 +410,17 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     this.serverDisplayReader = serverDisplayReader;
     this.authClient = authClient ?? new SynaptixAuthClient(env);
     this.customItemChargeExecutor = customItemChargeExecutor;
+    this.platform = platform;
     if (!env.RF_MSSQL_PASSWORD && env.NODE_ENV !== 'test') {
-      console.warn(
-        '[platform-api] RF_MSSQL_PASSWORD is empty: falling back to sqlcmd (one process per query). Configure a least-privilege SQL login for pooled connections.',
-      );
+      if (this.driverName === 'synaptix' && this.platform !== 'win32') {
+        console.warn(
+          '[platform-api] RF_MSSQL_PASSWORD is empty on non-Windows host: world character queries (characters/armory/leaderboards) return empty results instead of spawning sqlcmd. Configure a least-privilege SQL login to enable live world DB access.',
+        );
+      } else {
+        console.warn(
+          '[platform-api] RF_MSSQL_PASSWORD is empty: falling back to sqlcmd (one process per query). Configure a least-privilege SQL login for pooled connections.',
+        );
+      }
     }
   }
 
@@ -492,14 +501,39 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     return !this.env.RF_MSSQL_PASSWORD;
   }
 
+  /**
+   * Returns true when running in `synaptix` mode on a non-Windows host without
+   * SQL Server credentials. Windows Integrated Auth (`sqlcmd -E`) is unavailable
+   * on Linux, so world-DB reads gracefully return empty results instead of
+   * crashing with `spawn sqlcmd ENOENT`.
+   */
+  private isWorldMssqlUnavailable(): boolean {
+    return (
+      this.driverName === 'synaptix' &&
+      !this.env.RF_MSSQL_PASSWORD &&
+      this.platform !== 'win32'
+    );
+  }
+
   private async execSqlcmd(args: string[]): Promise<string> {
     return this.sqlcmdSemaphore.run(async () => {
-      const { stdout } = await execFileAsync(this.sqlcmdPath, args, {
-        timeout: SQLCMD_TIMEOUT_MS,
-        maxBuffer: SQLCMD_MAX_BUFFER_BYTES,
-        windowsHide: true,
-      });
-      return stdout;
+      try {
+        const { stdout } = await execFileAsync(this.sqlcmdPath, args, {
+          timeout: SQLCMD_TIMEOUT_MS,
+          maxBuffer: SQLCMD_MAX_BUFFER_BYTES,
+          windowsHide: true,
+        });
+        return stdout;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+          throw new AppError(
+            503,
+            'GAME_DB_UNAVAILABLE',
+            'Game character database is not configured on this server.',
+          );
+        }
+        throw err;
+      }
     });
   }
 
@@ -708,6 +742,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
   }
 
   public async getCharactersByAccount(accountSerial: number): Promise<CharacterSummary[]> {
+    if (this.isWorldMssqlUnavailable()) {
+      return [];
+    }
     const worldDb = this.getValidatedWorldDbName();
     const [rows, sessions] = await Promise.all([
       this.queryWorldRows(
@@ -781,6 +818,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     accountSerial: number,
     characterSerial: number,
   ): Promise<CharacterFullDetails | null> {
+    if (this.isWorldMssqlUnavailable()) {
+      return null;
+    }
     const worldDb = this.getValidatedWorldDbName();
     const fetchConsolidated = async (): Promise<ConsolidatedCharacterDetailsPayload | null> => {
       const params = { serial: characterSerial, accountSerial };
@@ -934,6 +974,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
   public async getPublicCharacterArmory(
     characterName: string,
   ): Promise<PublicArmoryProfile | null> {
+    if (this.isWorldMssqlUnavailable()) {
+      return null;
+    }
     const trimmed = characterName.trim();
     if (!trimmed || trimmed.length > 32) {
       return null;
@@ -1007,6 +1050,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     query: string,
     limit = 10,
   ): Promise<CharacterLookupResult[]> {
+    if (this.isWorldMssqlUnavailable()) {
+      return [];
+    }
     const worldDb = this.getValidatedWorldDbName();
     const built = buildCharacterLookupSql(worldDb, query, limit);
     if (!built) {
@@ -1028,6 +1074,13 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     characterSerial: number,
   ): Promise<CharacterUnstuckResult> {
     this.assertLiveWritesAllowed('unstuckCharacterToHq');
+    if (this.isWorldMssqlUnavailable()) {
+      throw new AppError(
+        503,
+        'GAME_DB_UNAVAILABLE',
+        'Game character database is not configured on this server.',
+      );
+    }
     const worldDb = this.getValidatedWorldDbName();
 
     const rows = await this.queryWorldRows(
@@ -1115,6 +1168,9 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     category: LeaderboardCategory,
     limit: number,
   ): Promise<LeaderboardEntry[]> {
+    if (this.isWorldMssqlUnavailable()) {
+      return [];
+    }
     const worldDb = this.getValidatedWorldDbName();
     const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit) || 25)));
 
@@ -1222,6 +1278,12 @@ export class MssqlAoP415GameDriver implements IGameWorldGateway {
     if (this.customItemChargeExecutor) {
       const inserted = await this.customItemChargeExecutor(worldDb, chargeRows);
       serials.push(...inserted);
+    } else if (this.isWorldMssqlUnavailable()) {
+      throw new AppError(
+        503,
+        'GAME_DB_UNAVAILABLE',
+        'Game character database is not configured on this server.',
+      );
     } else if (!this.isWindowsAuth()) {
       const pool = await this.getPool();
       for (const row of chargeRows) {
