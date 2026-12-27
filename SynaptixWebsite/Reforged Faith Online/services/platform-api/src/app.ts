@@ -46,6 +46,8 @@ import { createAdministrationRouter } from './modules/administration/administrat
 import { createAuthRouter } from './modules/auth/authRoutes.js';
 import { createHealthRouter } from './modules/health/healthRoutes.js';
 import { createInternalDiscordTicketsRouter } from './modules/internal/internalDiscordTicketsRoutes.js';
+import { MidtransClient, type IMidtransClient } from './modules/payments/midtransClient.js';
+import { createMidtransRouter } from './modules/payments/midtransRoutes.js';
 import { createPublicRouter } from './modules/public/publicRoutes.js';
 
 export interface PlatformAppContext {
@@ -60,8 +62,13 @@ export interface PlatformAppContext {
   close: () => Promise<void>;
 }
 
+export interface CreatePlatformAppOptions {
+  midtransClient?: IMidtransClient;
+}
+
 export function createPlatformApp(
   envOverrides: Partial<Record<string, string | undefined>> = {},
+  options: CreatePlatformAppOptions = {},
 ): PlatformAppContext {
   const env = loadEnvironment(envOverrides);
 
@@ -74,6 +81,7 @@ export function createPlatformApp(
   const serverDisplayReader = new ServerDisplayReader(env.SERVER_DISPLAY_INI_PATH);
   const authClient = new SynaptixAuthClient(env);
   const discordBridge = new DiscordTicketBridgeClient(env);
+  const midtransClient = options.midtransClient ?? new MidtransClient(env);
 
   let gameDb: DatabaseSync | null = null;
   let gameGateway: IGameWorldGateway;
@@ -102,11 +110,23 @@ export function createPlatformApp(
 
   const app = express();
   app.set('trust proxy', parseTrustProxySetting(env.TRUST_PROXY, { nodeEnv: env.NODE_ENV }));
+  const midtransScriptHosts = env.MIDTRANS_IS_PRODUCTION
+    ? ['https://app.midtrans.com']
+    : ['https://app.sandbox.midtrans.com', 'https://app.midtrans.com'];
+  const midtransConnectHosts = env.MIDTRANS_IS_PRODUCTION
+    ? ['https://app.midtrans.com', 'https://api.midtrans.com']
+    : [
+        'https://app.sandbox.midtrans.com',
+        'https://api.sandbox.midtrans.com',
+        'https://app.midtrans.com',
+        'https://api.midtrans.com',
+      ];
   const connectSrc =
     env.NODE_ENV === 'production'
-      ? ["'self'"]
+      ? ["'self'", ...midtransConnectHosts]
       : [
           "'self'",
+          ...midtransConnectHosts,
           'http://localhost:4150',
           'http://127.0.0.1:4150',
           'http://localhost:5173',
@@ -122,11 +142,12 @@ export function createPlatformApp(
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", ...midtransScriptHosts],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:'],
           connectSrc,
+          frameSrc: ["'self'", ...midtransScriptHosts],
           workerSrc: ["'self'", 'blob:'],
           frameAncestors: ["'none'"],
         },
@@ -150,7 +171,10 @@ export function createPlatformApp(
   app.use(express.json({ limit: '1mb' }));
   const csrfProtection = createCsrfProtection(env);
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/v1/internal/')) {
+    if (
+      req.path.startsWith('/api/v1/internal/') ||
+      req.path === '/api/v1/payments/midtrans/webhook'
+    ) {
       next();
       return;
     }
@@ -194,6 +218,12 @@ export function createPlatformApp(
     maxRequests: env.RATE_LIMIT_TICKET_MAX ?? (env.NODE_ENV === 'production' ? 10 : 300),
     keyPrefix: 'ticket',
     keyFn: (req) => req.auth?.accountId ?? req.ip ?? 'unknown',
+  });
+
+  const webhookRateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: env.NODE_ENV === 'production' ? 120 : 600,
+    keyPrefix: 'midtrans-webhook',
   });
 
   const sseLimiter = createSseConnectionLimiter({
@@ -256,6 +286,17 @@ export function createPlatformApp(
     }),
   );
   app.use('/api/v1/internal', createInternalDiscordTicketsRouter({ platformDb, env }));
+  app.use(
+    '/api/v1/payments/midtrans',
+    createMidtransRouter({
+      platformDb,
+      env,
+      gameGateway,
+      midtransClient,
+      commerceRateLimiter,
+      webhookRateLimiter,
+    }),
+  );
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'API endpoint not found.');

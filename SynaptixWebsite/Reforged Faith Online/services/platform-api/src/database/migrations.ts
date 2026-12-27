@@ -230,6 +230,35 @@ export function runPlatformMigrations(db: DatabaseSync): void {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS payment_orders (
+      order_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      game_account_serial INTEGER NOT NULL,
+      package_id TEXT NOT NULL,
+      idr_amount INTEGER NOT NULL,
+      cash_coin_amount INTEGER NOT NULL,
+      provider TEXT NOT NULL DEFAULT 'midtrans',
+      status TEXT NOT NULL DEFAULT 'pending',
+      snap_token TEXT,
+      redirect_url TEXT,
+      payment_type TEXT,
+      provider_transaction_id TEXT,
+      idempotency_key TEXT,
+      credited_at TEXT,
+      raw_status_json TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES platform_users(id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_orders_user_idempotency
+      ON payment_orders(user_id, idempotency_key)
+      WHERE idempotency_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_payment_orders_user_created
+      ON payment_orders(user_id, created_at DESC, order_id DESC);
+    CREATE INDEX IF NOT EXISTS idx_payment_orders_status_updated
+      ON payment_orders(status, updated_at DESC, order_id DESC);
+
     CREATE INDEX IF NOT EXISTS idx_auth_sessions_account_id ON auth_sessions(account_id);
     CREATE INDEX IF NOT EXISTS idx_auth_sessions_account_created ON auth_sessions(account_id, created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_store_orders_account_id ON store_orders(account_id);

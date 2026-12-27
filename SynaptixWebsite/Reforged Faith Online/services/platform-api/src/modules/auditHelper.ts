@@ -10,9 +10,9 @@ const AUDIT_VERIFY_BATCH_SIZE = 1000;
 export interface AuditLogInput {
   actorAccountId: string;
   actorUsername: string;
-  actorRole: StaffRole;
+  actorRole: StaffRole | 'player' | 'system';
   action: string;
-  targetType: 'ACCOUNT' | 'CHARACTER' | 'STORE' | 'SERVER' | 'TICKET';
+  targetType: 'ACCOUNT' | 'CHARACTER' | 'STORE' | 'SERVER' | 'TICKET' | 'PAYMENT';
   targetId: string;
   reason: string;
   metadata?: Record<string, unknown>;

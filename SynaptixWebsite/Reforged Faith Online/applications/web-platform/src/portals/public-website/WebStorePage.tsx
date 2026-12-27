@@ -1,6 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CharacterSummary,
+  MidtransCheckoutResponse,
+  MidtransConfigResponse,
+  MidtransPackage,
+  PaymentOrder,
+  PaymentOrderStatus,
   StoreOrder,
   StoreProduct,
 } from '@reforged-faith/shared-contracts';
@@ -9,15 +14,9 @@ import { useIdempotencyIntent } from '../../configuration/idempotencyIntent.js';
 import { navigateTo, ROUTES } from '../../configuration/navigation.js';
 import { getCachedQuery, setCachedQuery } from '../../configuration/queryCache.js';
 import { useAuth } from '../../contexts/AuthContext.js';
+import { loadMidtransSnap } from './midtransSnapLoader.js';
 
 type CatalogTab = 'cash' | 'premium' | 'items';
-
-interface CashOption {
-  id: string;
-  amount: number;
-  title: string;
-  priceLabel: string;
-}
 
 interface PremiumOption {
   id: string;
@@ -26,12 +25,51 @@ interface PremiumOption {
   priceCashPoints: number;
 }
 
-const CASH_OPTIONS: readonly CashOption[] = [
-  { id: 'cc-1000', amount: 1000, title: '1,000 CC', priceLabel: '$9.99 · Sandbox' },
-  { id: 'cc-2500', amount: 2500, title: '2,500 CC', priceLabel: '$24.99 · Sandbox' },
-  { id: 'cc-5000', amount: 5000, title: '5,000 CC', priceLabel: '$49.99 · Sandbox' },
-  { id: 'cc-10000', amount: 10000, title: '10,000 CC', priceLabel: '$99.99 · Sandbox' },
+const FALLBACK_CASH_PACKAGES: readonly MidtransPackage[] = [
+  { id: 'cc_10k', name: '1,000 Cash Coin', idrAmount: 10_000, cashCoinAmount: 1_000, bonusCashCoin: 0, badge: 'Starter' },
+  { id: 'cc_25k', name: '2,600 Cash Coin', idrAmount: 25_000, cashCoinAmount: 2_600, bonusCashCoin: 100, badge: '+100 Bonus' },
+  { id: 'cc_50k', name: '5,400 Cash Coin', idrAmount: 50_000, cashCoinAmount: 5_400, bonusCashCoin: 400, badge: '+400 Bonus' },
+  { id: 'cc_100k', name: '11,200 Cash Coin', idrAmount: 100_000, cashCoinAmount: 11_200, bonusCashCoin: 1_200, badge: 'Popular · +1,200' },
+  { id: 'cc_250k', name: '29,000 Cash Coin', idrAmount: 250_000, cashCoinAmount: 29_000, bonusCashCoin: 4_000, badge: '+4,000 Bonus' },
+  { id: 'cc_500k', name: '60,000 Cash Coin', idrAmount: 500_000, cashCoinAmount: 60_000, bonusCashCoin: 10_000, badge: 'Best Value · +10,000' },
 ];
+
+function formatIdr(amount: number): string {
+  return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
+function formatPaymentStatusLabel(status: PaymentOrderStatus): string {
+  switch (status) {
+    case 'credited':
+      return 'Credited';
+    case 'paid':
+      return 'Paid · Crediting';
+    case 'challenge':
+      return 'Under Review';
+    case 'expired':
+      return 'Expired';
+    case 'failed':
+      return 'Failed';
+    case 'pending':
+    default:
+      return 'Pending';
+  }
+}
+
+function getPaymentStatusAccent(status: PaymentOrderStatus): string {
+  switch (status) {
+    case 'credited':
+      return 'var(--rfo-status-success, #4ea885)';
+    case 'paid':
+    case 'pending':
+    case 'challenge':
+      return 'var(--rfo-accent-gold, #d8b065)';
+    case 'expired':
+    case 'failed':
+    default:
+      return 'var(--rfo-status-danger, #c95a5a)';
+  }
+}
 
 const PREMIUM_OPTIONS: readonly PremiumOption[] = [
   { id: 'premium-1', days: 1, title: 'Premium 1D', priceCashPoints: 500 },
@@ -84,9 +122,16 @@ export function WebStorePage(): React.ReactElement {
   const [selectedPremiumIdx, setSelectedPremiumIdx] = useState(1);
   const cachedItems = getCachedQuery<StoreProduct[]>('/public/store/catalog?kind=ITEM')?.data;
   const cachedPremium = getCachedQuery<StoreProduct[]>('/public/store/catalog?kind=PREMIUM')?.data;
+  const cachedMidtrans = getCachedQuery<MidtransConfigResponse>('/payments/midtrans/config')?.data;
   const mountedRef = useRef(true);
   const [products, setProducts] = useState<StoreProduct[]>(cachedItems ?? []);
   const [premiumProducts, setPremiumProducts] = useState<StoreProduct[]>(cachedPremium ?? []);
+  const [midtransConfig, setMidtransConfig] = useState<MidtransConfigResponse | null>(
+    cachedMidtrans ?? null
+  );
+  const [topUpOrders, setTopUpOrders] = useState<PaymentOrder[]>([]);
+  const [reconcilingOrderId, setReconcilingOrderId] = useState<string | null>(null);
+  const [expiringOrderId, setExpiringOrderId] = useState<string | null>(null);
   const { keyFor: orderKeyFor, release: releaseOrderKey } = useIdempotencyIntent();
   const [selectedProductId, setSelectedProductId] = useState<string | null>(
     cachedItems?.[0]?.id ?? null
@@ -96,12 +141,56 @@ export function WebStorePage(): React.ReactElement {
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const loadTopUpOrders = useCallback(
+    async (signal?: AbortSignal): Promise<void> => {
+      if (!isAuthenticated) {
+        setTopUpOrders([]);
+        return;
+      }
+      try {
+        const list = await apiClient.get<PaymentOrder[]>('/payments/midtrans/orders', {
+          query: { limit: 10 },
+          signal,
+        });
+        if (mountedRef.current && Array.isArray(list)) {
+          setTopUpOrders(list);
+        }
+      } catch {
+        // Ignore transient history fetch errors
+      }
+    },
+    [isAuthenticated]
+  );
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let mounted = true;
+    apiClient
+      .get<MidtransConfigResponse>('/payments/midtrans/config', { signal: controller.signal })
+      .then((cfg) => {
+        if (!mounted || !cfg) return;
+        setMidtransConfig(cfg);
+        setCachedQuery('/payments/midtrans/config', cfg);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTopUpOrders(controller.signal);
+    return () => controller.abort();
+  }, [loadTopUpOrders]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -180,7 +269,12 @@ export function WebStorePage(): React.ReactElement {
     };
   }, [isAuthenticated]);
 
-  const selectedCash = CASH_OPTIONS[selectedCashIdx] ?? CASH_OPTIONS[0]!;
+  const cashPackages =
+    midtransConfig && midtransConfig.packages.length > 0
+      ? midtransConfig.packages
+      : FALLBACK_CASH_PACKAGES;
+  const selectedCash = cashPackages[selectedCashIdx] ?? cashPackages[0]!;
+  const midtransEnabled = Boolean(midtransConfig?.enabled);
   const selectedPremium = PREMIUM_OPTIONS[selectedPremiumIdx] ?? PREMIUM_OPTIONS[1]!;
   const premiumProductFor = (days: number): StoreProduct | undefined =>
     premiumProducts.find((p) => p.itemCode === `prem_service_${days}d`);
@@ -195,12 +289,17 @@ export function WebStorePage(): React.ReactElement {
   const orderSummary = useMemo(() => {
     if (tab === 'cash') {
       return {
-        name: selectedCash.title,
+        name: selectedCash.name,
         kind: 'Reforged Faith Cash Coin',
-        duration: 'CC package',
-        price: selectedCash.priceLabel,
-        description:
-          'Sandbox denomination. Use Game CP or Staff Portal to credit test Cash Coins.',
+        duration: selectedCash.bonusCashCoin > 0
+          ? `Includes +${selectedCash.bonusCashCoin.toLocaleString('en-US')} bonus CC`
+          : 'Instant Cash Coin Top-Up',
+        price: formatIdr(selectedCash.idrAmount),
+        description: midtransEnabled
+          ? midtransConfig?.isProduction
+            ? 'Pay securely via QRIS, Virtual Account, E-Wallet, or Card (Midtrans Snap).'
+            : 'Sandbox checkout mode active via Midtrans Snap. Use test payment methods.'
+          : 'Payment gateway is currently offline. Top-up packages will activate once enabled.',
       };
     }
     if (tab === 'premium') {
@@ -210,7 +309,7 @@ export function WebStorePage(): React.ReactElement {
         duration: `${selectedPremium.days} ${selectedPremium.days === 1 ? 'day' : 'days'}`,
         price: `${selectedPremiumPrice.toLocaleString('en-US')} CC`,
         description:
-          'Activates account-wide EXP, Animus EXP, and Drop Rate bonuses in the sandbox realm.',
+          'Activates account-wide EXP, Animus EXP, and Drop Rate bonuses on your account.',
       };
     }
     return {
@@ -222,13 +321,73 @@ export function WebStorePage(): React.ReactElement {
         : '—',
       description:
         selectedItemProduct?.description ??
-        'Delivered directly to your selected character via tbl_ItemCharge.',
+        'Delivered directly to your selected character in-game.',
     };
-  }, [tab, selectedCash, selectedPremium, selectedPremiumPrice, selectedItemProduct]);
+  }, [tab, selectedCash, midtransEnabled, midtransConfig?.isProduction, selectedPremium, selectedPremiumPrice, selectedItemProduct]);
 
-  const cashPurchaseUnavailable = isAuthenticated && tab === 'cash';
+  const cashPurchaseUnavailable = isAuthenticated && tab === 'cash' && !midtransEnabled;
   const premiumPurchaseUnavailable =
     isAuthenticated && tab === 'premium' && !selectedPremiumProduct;
+
+  const handleReconcileOrder = async (orderId: string): Promise<void> => {
+    if (reconcilingOrderId) return;
+    setReconcilingOrderId(orderId);
+    setStatusMessage(null);
+    try {
+      const updated = await apiClient.post<PaymentOrder>(
+        `/payments/midtrans/orders/${encodeURIComponent(orderId)}/reconcile`,
+        {}
+      );
+      if (mountedRef.current) {
+        setTopUpOrders((prev) =>
+          prev.map((item) => (item.orderId === updated.orderId ? updated : item))
+        );
+        setStatusMessage(
+          updated.status === 'credited'
+            ? `Order ${updated.orderId} confirmed — ${updated.cashCoinAmount.toLocaleString('en-US')} CC credited to your wallet.`
+            : `Order ${updated.orderId} status: ${formatPaymentStatusLabel(updated.status)}.`
+        );
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setStatusMessage(
+          err instanceof ApiClientError ? err.message : 'Unable to check order status right now.'
+        );
+      }
+    } finally {
+      if (mountedRef.current) {
+        setReconcilingOrderId(null);
+      }
+    }
+  };
+
+  const handleExpireOrder = async (orderId: string): Promise<void> => {
+    if (expiringOrderId) return;
+    setExpiringOrderId(orderId);
+    setStatusMessage(null);
+    try {
+      const updated = await apiClient.post<PaymentOrder>(
+        `/payments/midtrans/orders/${encodeURIComponent(orderId)}/expire`,
+        {}
+      );
+      if (mountedRef.current) {
+        setTopUpOrders((prev) =>
+          prev.map((item) => (item.orderId === updated.orderId ? updated : item))
+        );
+        setStatusMessage(`Order ${updated.orderId} has been cancelled.`);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setStatusMessage(
+          err instanceof ApiClientError ? err.message : 'Unable to cancel order right now.'
+        );
+      }
+    } finally {
+      if (mountedRef.current) {
+        setExpiringOrderId(null);
+      }
+    }
+  };
 
   const handleConfirmOrder = async (): Promise<void> => {
     if (!isAuthenticated) {
@@ -238,9 +397,82 @@ export function WebStorePage(): React.ReactElement {
     setStatusMessage(null);
 
     if (tab === 'cash') {
-      setStatusMessage(
-        `Sandbox preview: ${selectedCash.title} selected. Visit Game CP to view your Cash Coin balance.`
-      );
+      if (!midtransEnabled || !midtransConfig) {
+        setStatusMessage('Top-up payment gateway is not currently enabled.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const checkoutPayload = { packageId: selectedCash.id };
+        const checkout = await apiClient.post<MidtransCheckoutResponse>(
+          '/payments/midtrans/checkout',
+          checkoutPayload,
+          {
+            idempotencyKey: orderKeyFor(JSON.stringify(checkoutPayload)),
+          }
+        );
+        releaseOrderKey();
+        void loadTopUpOrders();
+
+        try {
+          const snap = await loadMidtransSnap(midtransConfig.snapJsUrl, midtransConfig.clientKey);
+          snap.pay(checkout.snapToken, {
+            onSuccess: () => {
+              if (!mountedRef.current) return;
+              setStatusMessage(
+                `Payment received for ${checkout.orderId}. Syncing Cash Coin balance...`
+              );
+              void handleReconcileOrder(checkout.orderId);
+            },
+            onPending: () => {
+              if (!mountedRef.current) return;
+              setStatusMessage(
+                `Order ${checkout.orderId} is awaiting payment. Use "Check Status" below once paid.`
+              );
+              void loadTopUpOrders();
+            },
+            onError: () => {
+              if (!mountedRef.current) return;
+              setStatusMessage(
+                `Payment could not be completed for ${checkout.orderId}. You can retry anytime.`
+              );
+              void loadTopUpOrders();
+            },
+            onClose: () => {
+              if (!mountedRef.current) return;
+              setStatusMessage(
+                `Checkout closed for ${checkout.orderId}. Resume or check status in Top-Up History below.`
+              );
+              void loadTopUpOrders();
+            },
+          });
+        } catch {
+          if (checkout.redirectUrl) {
+            window.open(checkout.redirectUrl, '_blank', 'noopener,noreferrer');
+            if (mountedRef.current) {
+              setStatusMessage(
+                `Opened hosted checkout for ${checkout.orderId}. Click "Check Status" below once paid.`
+              );
+            }
+          } else if (mountedRef.current) {
+            setStatusMessage(
+              `Order ${checkout.orderId} created, but the payment popup was blocked by your browser.`
+            );
+          }
+        }
+      } catch (err) {
+        if (shouldReleaseOrderKeyOnError(err)) {
+          releaseOrderKey();
+        }
+        if (mountedRef.current) {
+          setStatusMessage(formatOrderErrorMessage(err));
+        }
+      } finally {
+        if (mountedRef.current) {
+          setSubmitting(false);
+        }
+      }
       return;
     }
 
@@ -407,11 +639,17 @@ export function WebStorePage(): React.ReactElement {
 
               <div className="package-heading">
                 <h4>Select your CC package</h4>
-                <span>Sandbox denominations</span>
+                <span>
+                  {midtransEnabled
+                    ? midtransConfig?.isProduction
+                      ? 'IDR · Instant Top-Up'
+                      : 'IDR · Sandbox Test Mode'
+                    : 'IDR · Gateway Offline'}
+                </span>
               </div>
 
               <div className="package-options">
-                {CASH_OPTIONS.map((pkg, idx) => (
+                {cashPackages.map((pkg, idx) => (
                   <button
                     key={pkg.id}
                     type="button"
@@ -419,15 +657,126 @@ export function WebStorePage(): React.ReactElement {
                     onClick={() => setSelectedCashIdx(idx)}
                   >
                     <span className="package-check" aria-hidden="true" />
-                    <strong>{pkg.amount.toLocaleString('en-US')}</strong>
-                    <span>Cash Coin</span>
-                    <small>{pkg.priceLabel}</small>
+                    <strong style={{ color: 'var(--rfo-accent-gold, var(--cora-gold))' }}>
+                      {pkg.cashCoinAmount.toLocaleString('en-US')}
+                    </strong>
+                    <span>{pkg.badge ? `Cash Coin · ${pkg.badge}` : 'Cash Coin'}</span>
+                    <small>{formatIdr(pkg.idrAmount)}</small>
                   </button>
                 ))}
               </div>
               <p className="catalog-note">
-                Cash Coin purchases require a verified payment gateway. Payment gateway coming soon.
+                {midtransEnabled
+                  ? 'Cash Coins are credited automatically upon verified payment settlement.'
+                  : 'Top-up checkout will unlock automatically once payment gateway keys are configured.'}
               </p>
+
+              {isAuthenticated && topUpOrders.length > 0 ? (
+                <div
+                  style={{
+                    marginTop: '24px',
+                    padding: '16px',
+                    border: '1px solid var(--rfo-border-hairline, var(--rule))',
+                    background: 'var(--rfo-bg-surface, rgba(7, 12, 21, 0.72))',
+                  }}
+                >
+                  <div className="package-heading" style={{ marginTop: 0, marginBottom: '12px' }}>
+                    <h4>Recent Top-Up Orders</h4>
+                    <span>{topUpOrders.length} orders</span>
+                  </div>
+                  <div style={{ display: 'grid', gap: '10px' }}>
+                    {topUpOrders.map((ord) => (
+                      <div
+                        key={ord.orderId}
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '10px 12px',
+                          border: '1px solid var(--rfo-border-hairline, var(--rule))',
+                          background: 'var(--rfo-bg-elevated, rgba(11, 18, 32, 0.65))',
+                          fontSize: '12px',
+                        }}
+                      >
+                        <div style={{ display: 'grid', gap: '2px' }}>
+                          <strong style={{ color: 'var(--rfo-text-primary, var(--frost-100))' }}>
+                            {ord.packageName}{' '}
+                            <span style={{ color: 'var(--rfo-accent-gold, var(--cora-gold))' }}>
+                              ({formatIdr(ord.idrAmount)})
+                            </span>
+                          </strong>
+                          <span style={{ color: 'var(--rfo-text-muted, var(--frost-400))', fontSize: '11px' }}>
+                            {ord.orderId} · {new Date(ord.createdAt).toLocaleString()}
+                            {ord.paymentType ? ` · ${ord.paymentType}` : ''}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span
+                            style={{
+                              padding: '3px 8px',
+                              border: `1px solid ${getPaymentStatusAccent(ord.status)}`,
+                              color: getPaymentStatusAccent(ord.status),
+                              fontSize: '10px',
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.08em',
+                            }}
+                          >
+                            {formatPaymentStatusLabel(ord.status)}
+                          </span>
+                          {(ord.status === 'pending' || ord.status === 'challenge' || ord.status === 'paid') ? (
+                            <button
+                              type="button"
+                              className="editorial-link"
+                              disabled={reconcilingOrderId === ord.orderId}
+                              onClick={() => void handleReconcileOrder(ord.orderId)}
+                              style={{ fontSize: '11px', padding: '4px 8px' }}
+                            >
+                              {reconcilingOrderId === ord.orderId ? 'Checking...' : 'Check Status'}
+                            </button>
+                          ) : null}
+                          {ord.status === 'pending' && ord.snapToken && midtransEnabled && midtransConfig ? (
+                            <button
+                              type="button"
+                              className="editorial-link"
+                              onClick={() => {
+                                void loadMidtransSnap(midtransConfig.snapJsUrl, midtransConfig.clientKey)
+                                  .then((snap) =>
+                                    snap.pay(ord.snapToken!, {
+                                      onSuccess: () => void handleReconcileOrder(ord.orderId),
+                                      onPending: () => void loadTopUpOrders(),
+                                      onClose: () => void loadTopUpOrders(),
+                                    })
+                                  )
+                                  .catch(() => {
+                                    if (ord.redirectUrl) {
+                                      window.open(ord.redirectUrl, '_blank', 'noopener,noreferrer');
+                                    }
+                                  });
+                              }}
+                              style={{ fontSize: '11px', padding: '4px 8px' }}
+                            >
+                              Pay Now
+                            </button>
+                          ) : null}
+                          {ord.status === 'pending' ? (
+                            <button
+                              type="button"
+                              className="editorial-link"
+                              disabled={expiringOrderId === ord.orderId}
+                              onClick={() => void handleExpireOrder(ord.orderId)}
+                              style={{ fontSize: '11px', padding: '4px 8px' }}
+                            >
+                              {expiringOrderId === ord.orderId ? 'Cancelling...' : 'Cancel'}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </>
           ) : null}
 
@@ -642,11 +991,13 @@ export function WebStorePage(): React.ReactElement {
               {submitting
                 ? 'Processing...'
                 : cashPurchaseUnavailable
-                  ? 'Payment gateway coming soon'
+                  ? 'Payment gateway offline'
                   : premiumPurchaseUnavailable
                     ? 'Package unavailable'
                     : isAuthenticated
-                      ? 'Confirm selection'
+                      ? tab === 'cash'
+                        ? 'Top Up Cash Coin'
+                        : 'Confirm selection'
                       : 'Log in to order'}
             </span>
             <span>→</span>
@@ -662,7 +1013,13 @@ export function WebStorePage(): React.ReactElement {
             </button>
           ) : null}
 
-          <p className="checkout-note">Sandbox billing · No real charges.</p>
+          <p className="checkout-note">
+            {tab === 'cash' && midtransEnabled
+              ? midtransConfig?.isProduction
+                ? 'Secured by Midtrans Snap · Instant IDR to Cash Coin.'
+                : 'Midtrans Sandbox Mode · Test transactions only.'
+              : 'Protected by Synaptix · Instant account delivery.'}
+          </p>
         </aside>
       </div>
 

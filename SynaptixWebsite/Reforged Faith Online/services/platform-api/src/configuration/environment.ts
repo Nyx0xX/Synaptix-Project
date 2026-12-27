@@ -191,6 +191,13 @@ const RawEnvironmentSchema = z.object({
   SYNAPTIX_LICENSE_BASE_URL: z.string().trim().default(''),
   DISCORD_BRIDGE_URL: z.string().default('http://127.0.0.1:28085'),
   DISCORD_BRIDGE_TOKEN: z.string().default(''),
+  MIDTRANS_IS_PRODUCTION: z.preprocess(
+    emptyStringToUndefined,
+    booleanFromString.default(false),
+  ),
+  MIDTRANS_SERVER_KEY: z.string().trim().default(''),
+  MIDTRANS_SIGNATURE_SECRET_KEY: z.string().trim().default(''),
+  MIDTRANS_CLIENT_KEY: z.string().trim().default(''),
   JWT_SECRET: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
   JWT_EXPIRES_IN: z.preprocess(
     emptyStringToUndefined,

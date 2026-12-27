@@ -81,7 +81,10 @@ export function createCsrfProtection(
     }
 
     const requestPath = (req.originalUrl || req.path).split('?')[0] ?? req.path;
-    if (requestPath.startsWith('/api/v1/internal/')) {
+    if (
+      requestPath.startsWith('/api/v1/internal/') ||
+      requestPath === '/api/v1/payments/midtrans/webhook'
+    ) {
       next();
       return;
     }

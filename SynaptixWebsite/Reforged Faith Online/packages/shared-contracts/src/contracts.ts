@@ -771,3 +771,76 @@ export const PopulationDisplayConfigSchema = z.object({
 });
 
 export type PopulationDisplayConfig = z.infer<typeof PopulationDisplayConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// Midtrans Snap Top-Up Payments (IDR -> Cash Coin)
+// ---------------------------------------------------------------------------
+
+export const PaymentOrderStatusSchema = z.enum([
+  'pending',
+  'challenge',
+  'paid',
+  'credited',
+  'expired',
+  'failed',
+]);
+
+export type PaymentOrderStatus = z.infer<typeof PaymentOrderStatusSchema>;
+
+export const MidtransPackageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  idrAmount: z.number().int().positive(),
+  cashCoinAmount: z.number().int().positive(),
+  bonusCashCoin: z.number().int().nonnegative(),
+  badge: z.string().nullable(),
+});
+
+export type MidtransPackage = z.infer<typeof MidtransPackageSchema>;
+
+export const MidtransConfigResponseSchema = z.object({
+  enabled: z.boolean(),
+  isProduction: z.boolean(),
+  clientKey: z.string(),
+  snapJsUrl: z.string().url(),
+  packages: z.array(MidtransPackageSchema),
+});
+
+export type MidtransConfigResponse = z.infer<typeof MidtransConfigResponseSchema>;
+
+export const MidtransCheckoutRequestSchema = z.object({
+  packageId: z.string().trim().min(1).max(64),
+});
+
+export type MidtransCheckoutRequest = z.infer<typeof MidtransCheckoutRequestSchema>;
+
+export const MidtransCheckoutResponseSchema = z.object({
+  orderId: z.string(),
+  snapToken: z.string(),
+  redirectUrl: z.string(),
+  packageId: z.string(),
+  idrAmount: z.number().int().positive(),
+  cashCoinAmount: z.number().int().positive(),
+  status: PaymentOrderStatusSchema,
+});
+
+export type MidtransCheckoutResponse = z.infer<typeof MidtransCheckoutResponseSchema>;
+
+export const PaymentOrderSchema = z.object({
+  orderId: z.string(),
+  packageId: z.string(),
+  packageName: z.string(),
+  idrAmount: z.number().int().positive(),
+  cashCoinAmount: z.number().int().positive(),
+  provider: z.string(),
+  status: PaymentOrderStatusSchema,
+  snapToken: z.string().nullable(),
+  redirectUrl: z.string().nullable(),
+  paymentType: z.string().nullable(),
+  providerTransactionId: z.string().nullable(),
+  creditedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type PaymentOrder = z.infer<typeof PaymentOrderSchema>;
