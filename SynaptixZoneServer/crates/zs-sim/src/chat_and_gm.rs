@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use zs_auth_link::wire::{encode_user_block_request_wrac, BlockType};
+use zs_auth_link::AccountLineOutbound;
 use zs_data::m5_tables::SkillEffectSummary;
 use zs_db::{SecurityAuditEvent, AUDIT_SEVERITY_HIGH, AUDIT_SEVERITY_INFO, AUDIT_SEVERITY_WARN};
 use zs_protocol::chat_wire::{
@@ -19,7 +21,7 @@ use zs_protocol::chat_wire::{
 use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::_stat_inform_zocl;
 use zs_protocol::move_wire::{_exchange_money_result_zocl, _level_up_zocl, _recover_zocl};
-use zs_protocol::MAX_PLAYER;
+use zs_protocol::{MAX_PLAYER, _CLID};
 use zs_world::PlayerBitset;
 
 use crate::inventory::{MAX_FORCE_SLOTS, _STORAGE_LIST_db_con};
@@ -140,13 +142,15 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "full", category: GmCategory::God, default_min_dgr: 1, usage: "%full", summary: "Restore HP/FP/SP" },
     GmCommandSpec { canonical: "fullpoint", category: GmCategory::God, default_min_dgr: 1, usage: "%fullpoint", summary: "Alias for %full" },
     GmCommandSpec { canonical: "100succ", category: GmCategory::God, default_min_dgr: 1, usage: "%100succ", summary: "Toggle 100% upgrade/craft" },
+    GmCommandSpec { canonical: "passdungeon", category: GmCategory::God, default_min_dgr: 1, usage: "%passdungeon", summary: "Finish the current dungeon mission" },
     GmCommandSpec { canonical: "chipwar", category: GmCategory::ChipWar, default_min_dgr: 2, usage: "%chipwar <start|status|phase N>", summary: "Control Chip War" },
     GmCommandSpec { canonical: "time", category: GmCategory::Time, default_min_dgr: 1, usage: "%time <0..24>", summary: "Set world clock hour" },
     GmCommandSpec { canonical: "weather", category: GmCategory::Weather, default_min_dgr: 1, usage: "%weather <id> [0..1]", summary: "Set & broadcast weather" },
     GmCommandSpec { canonical: "kick", category: GmCategory::Kick, default_min_dgr: 1, usage: "%kick <player>", summary: "Disconnect player" },
     GmCommandSpec { canonical: "notice", category: GmCategory::Kick, default_min_dgr: 1, usage: "%notice <msg>", summary: "Broadcast world GM notice" },
     GmCommandSpec { canonical: "mute", category: GmCategory::Mute, default_min_dgr: 1, usage: "%mute <player> [mins]", summary: "Mute player chat" },
-    GmCommandSpec { canonical: "ban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%ban <player> [reason]", summary: "Ban & disconnect player" },
+    GmCommandSpec { canonical: "ban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%ban <player> [hours] [reason]", summary: "Ban account (default: for ever) & disconnect" },
+    GmCommandSpec { canonical: "userchatban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%userchatban <player> <hours> <reason>", summary: "Lock the chat of an account" },
 ];
 
 /// Runtime-configurable GM command alias & min-degree overrides (`zoneserver.toml` `[gm.aliases]` / `[gm.min_dgr]`).
@@ -206,6 +210,8 @@ const TRADE_CHAT_FEE: u32 = 1_000;
 /// `[2, 100]` codes: no guild or no such member (-54), member offline (-49).
 const GUILD_CHAT_NO_MEMBER: u8 = 0xCA;
 const GUILD_CHAT_OFFLINE: u8 = 0xCF;
+/// Hours that the account server reads as "no end".
+const BAN_FOR_EVER: i32 = 999;
 
 impl CMainThread {
     /// Native: `CPlayer::SendData_ChatTrans` @ `0x1400A03B0` (`.c:105256-105304`).
@@ -363,15 +369,23 @@ impl CMainThread {
                     self.pc_ChatMapRequest(slot, &req.wszChatData, gate_out);
                 }
             }
-            // Race leaders among themselves. Only the race leader is known here, not the group.
+            // The council of the race among itself (`.c:77539`, `.c:77682`).
             12 | 14 => {
-                if let Some(req) = line().filter(|_| self.is_race_leader(slot)) {
+                // Kind 14 also reaches the guild masters.
+                let speaks = |p: &CPlayer| {
+                    self.boss_type(p).is_some() || sub_opcode == 14 && p.m_byGuildMasterGrade > 0
+                };
+                if let Some(req) = line().filter(|_| speaks(&self.players[idx])) {
                     let kind = if sub_opcode == 12 {
                         ANNOUNCE_TYPE_RACE_LEADERS
                     } else {
                         ANNOUNCE_TYPE_REPRESENTATION
                     };
-                    self.announce(slot, kind, 0xFF, 0, &req.wszChatData, |i| i == idx, gate_out);
+                    let race = self.players[idx].race_index();
+                    let hears = |i: usize| {
+                        self.players[i].race_index() == race && speaks(&self.players[i])
+                    };
+                    self.announce(slot, kind, 0xFF, 0, &req.wszChatData, hears, gate_out);
                 }
             }
             13 => {
@@ -416,7 +430,7 @@ impl CMainThread {
             }
             // `pc_ChatRaceBossCryRequest` (`.exe.c:77280`).
             104 => {
-                if let Some(req) = line().filter(|_| self.is_race_leader(slot)) {
+                if let Some(req) = line().filter(|_| self.is_race_boss(&self.players[idx])) {
                     let (race, map) = (self.players[idx].race_index(), self.players[idx].m_wMapIndex);
                     let near = |i: usize| {
                         let p = &self.players[i];
@@ -444,6 +458,17 @@ impl CMainThread {
         }
     }
 
+    /// Chat lock of the account, `%mute`, or a sentence of the race (told with `[13, 117]`).
+    fn chat_locked(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) -> bool {
+        let idx = usize::from(slot);
+        self.users[idx].m_bChatLock
+            || self
+                .m_Muted
+                .get(&self.users[idx].m_dwAccountSerial)
+                .is_some_and(|until| self.now_ms() < *until)
+            || self.is_punished_and_told(slot, crate::race_vote::PUNISH_CHAT, gate_out)
+    }
+
     /// Native: `CPlayer::pc_ChatCircleRequest` @ `0x140060850` (`.c:76720-76830`).
     /// Broadcasts `[2, 10]` within a 3-sector radius: same-race & GMs receive `bFiltering = false`,
     /// opposing-race non-GMs receive `bFiltering = true` via encrypt-once `CircleReport`.
@@ -454,7 +479,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bMapIn {
+        if self.chat_locked(slot, gate_out) || !self.players[idx].m_bMapIn {
             return;
         }
         let me = &self.players[idx];
@@ -465,6 +490,7 @@ impl CMainThread {
             return;
         };
         let near = map.gather_aoi_players_radius(sx, sy, 3);
+        let near = self.keep_layer(usize::from(me.m_wMapIndex), me.m_wMapLayer, near);
         let sender_is_gm = self.users[idx].m_byUserDgr >= 2;
         let sender_race = me.race_index();
 
@@ -530,7 +556,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bLoad {
+        if self.chat_locked(slot, gate_out) || !self.players[idx].m_bLoad {
             return;
         }
         let target_name = dst_name.trim();
@@ -598,7 +624,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bLoad {
+        if self.chat_locked(slot, gate_out) || !self.players[idx].m_bLoad {
             return;
         }
         let me = &self.players[idx];
@@ -629,7 +655,7 @@ impl CMainThread {
     fn pc_ChatMapRequest(&self, slot: u16, text: &str, gate_out: &mut Vec<ClientGateCommand>) {
         let idx = usize::from(slot);
         let me = &self.players[idx];
-        if self.users[idx].m_bChatLock || !me.m_bMapIn {
+        if self.chat_locked(slot, gate_out) || !me.m_bMapIn {
             return;
         }
         let mut recipients = PlayerBitset::EMPTY;
@@ -673,7 +699,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bMapIn {
+        if self.chat_locked(slot, gate_out) || !self.players[idx].m_bMapIn {
             return;
         }
         let mut recipients = PlayerBitset::EMPTY;
@@ -702,21 +728,9 @@ impl CMainThread {
         });
     }
 
-    /// Native: `GetCurrentRaceBossSerial`. The rest of the race boss group is not known here.
-    fn is_race_leader(&self, slot: u16) -> bool {
-        let p = &self.players[usize::from(slot)];
-        let leader = self
-            .m_Patriarch
-            .m_dwPatriarchSerial
-            .get(usize::from(p.race_index()))
-            .copied()
-            .unwrap_or(0);
-        leader != 0 && leader == p.m_dwAvatorSerial
-    }
-
-    /// Native: `CPlayer::pc_ChatRaceRequest` (`.exe.c:77216`): only the race leaders may speak.
+    /// Native: `CPlayer::pc_ChatRaceRequest` (`.exe.c:77216`): only the council may speak.
     fn pc_ChatRaceRequest(&self, slot: u16, text: &str, gate_out: &mut Vec<ClientGateCommand>) {
-        if !self.is_race_leader(slot) {
+        if self.boss_type(&self.players[usize::from(slot)]).is_none() {
             return;
         }
         let race = self.players[usize::from(slot)].race_index();
@@ -734,8 +748,9 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
+        let locked = self.chat_locked(slot, gate_out);
         let me = &mut self.players[idx];
-        if self.users[idx].m_bChatLock || !me.m_bMapIn || me.m_dwDalant < TRADE_CHAT_FEE {
+        if locked || !me.m_bMapIn || me.m_dwDalant < TRADE_CHAT_FEE {
             return;
         }
         me.m_dwDalant -= TRADE_CHAT_FEE;
@@ -802,7 +817,7 @@ impl CMainThread {
         };
         let committee = |i: usize| {
             guild.m_Members.iter().any(|m| {
-                m.m_byGrade >= 1 && m.m_dwCharSerial == self.players[i].m_dwAvatorSerial
+                m.m_byClassInGuild >= 1 && m.m_dwCharSerial == self.players[i].m_dwAvatorSerial
             })
         };
         if committee(usize::from(slot)) {
@@ -821,7 +836,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if self.users[idx].m_bChatLock || !self.players[idx].m_bMapIn {
+        if self.chat_locked(slot, gate_out) || !self.players[idx].m_bMapIn {
             return;
         }
         let is_operator = |i: usize| self.users[i].m_byUserDgr >= 2;
@@ -961,7 +976,11 @@ impl CMainThread {
         let sanitized_raw: String = raw_command
             .chars()
             .take(180)
-            .map(|c| if c == '"' || c == '\\' { '\'' } else { c })
+            .map(|c| match c {
+                '"' | '\\' => '\'',
+                c if c.is_control() => ' ',
+                c => c,
+            })
             .collect();
         self.pending_audit_events.push(SecurityAuditEvent::new(
             event_type,
@@ -973,6 +992,37 @@ impl CMainThread {
                 "{{\"cmd\":\"{canonical}\",\"raw\":\"{sanitized_raw}\",\"dgr\":{dgr},\"ok\":{ok}}}"
             ),
         ));
+    }
+
+    /// Native: `CPlayer::mgr_user_ban` (`.c:93958`): `[50, 110]` to the account server.
+    fn block_user(&mut self, gm: u16, target: u16, block: BlockType, hours: i32, reason: &str) {
+        let user = &self.users[usize::from(target)];
+        self.pending_auth.push(AccountLineOutbound::SendFrame(encode_user_block_request_wrac(
+            block,
+            hours,
+            user.m_gidGlobal,
+            self.users[usize::from(gm)].m_idWorld,
+            (reason, &self.players[usize::from(gm)].m_wszAvatorName),
+            user.m_dwAccountSerial,
+        )));
+    }
+
+    /// `pc_UserChatBlockResult` (`.c:215931`): tells the operator how it went.
+    pub(crate) fn user_block_result(
+        &self,
+        result: u8,
+        gm: _CLID,
+        account: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let there = self.users.get(usize::from(gm.wIndex));
+        if there.is_some_and(|u| u.m_bActive && u.m_idWorld == gm) {
+            let how = if result == 0 { "OK" } else { "FAIL (account server)" };
+            let text = format!("block account {account} >> {how}");
+            self.SendData_ChatTrans(
+                gm.wIndex, CHAT_TYPE_SYSTEM, u32::MAX, 0xFF, false, &text, 0xFF, "", gate_out,
+            );
+        }
     }
 
     /// Native: `ProcessCheatCommand` @ `0x14020DB80` (`.c:278434-278556`).
@@ -1149,7 +1199,8 @@ impl CMainThread {
                 let sub = args.first().copied().unwrap_or("status").to_ascii_lowercase();
                 match sub.as_str() {
                     "start" => {
-                        self.start_chipwar_battle(20 * 3600, gate_out);
+                        let number = args.get(1).and_then(|s| s.parse::<u8>().ok()).unwrap_or(1);
+                        self.start_war(number.clamp(1, 3), gate_out);
                         true
                     }
                     "status" => {
@@ -1166,14 +1217,7 @@ impl CMainThread {
                         let Some(ph) = args.get(1).and_then(|s| s.parse::<u8>().ok()) else {
                             return false;
                         };
-                        self.m_HolySys.m_Scene = match ph {
-                            0 => crate::chipwar::ChipWarScene::Idle,
-                            1 => crate::chipwar::ChipWarScene::Omen,
-                            2 => crate::chipwar::ChipWarScene::Battle,
-                            3 => crate::chipwar::ChipWarScene::KeeperActive,
-                            _ => crate::chipwar::ChipWarScene::Aftermath,
-                        };
-                        self.broadcast_chipwar_phase_sync(gate_out);
+                        self.set_scene(crate::chipwar::HolyScene::from_code(ph), gate_out);
                         true
                     }
                     _ => false,
@@ -1213,18 +1257,46 @@ impl CMainThread {
                 }) else {
                     return false;
                 };
-                self.players[t_slot].m_u64MuteUntilTick = self.tick_count.saturating_add(mins * 1200);
+                let now = self.now_ms();
+                self.m_Muted.retain(|_, until| *until > now);
+                self.m_Muted.insert(self.users[t_slot].m_dwAccountSerial, now + mins * 60_000);
+                true
+            }
+            // `ct_userchatban` (`.c:281470`).
+            "userchatban" => {
+                let [name, hours, reason] = args else { return false };
+                let Ok(hours) = hours.parse::<i32>() else { return false };
+                let Some(target) = self.players.iter().enumerate().position(|(i, p)| {
+                    p.m_bLoad
+                        && p.m_wszAvatorName.eq_ignore_ascii_case(name)
+                        && self.users[i].m_byUserDgr < self.users[idx].m_byUserDgr
+                }) else {
+                    return false;
+                };
+                self.users[target].m_bChatLock = true;
+                let frame = RfFrame::new(2, 12, vec![1]);
+                gate_out.push(ClientGateCommand::SendFrame { slot: target as u16, frame });
+                let hours = hours.clamp(1, BAN_FOR_EVER);
+                self.block_user(slot, target as u16, BlockType::Chat, hours, reason);
                 true
             }
             "ban" => {
                 let Some(&target_name) = args.first() else {
                     return false;
                 };
+                // An operator cannot ban one of the same or a higher degree (own rule).
                 let Some((t_slot, _)) = self.players.iter().enumerate().find(|(i, p)| {
-                    *i != idx && p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(target_name)
+                    p.m_bLoad
+                        && p.m_wszAvatorName.eq_ignore_ascii_case(target_name)
+                        && self.users[*i].m_byUserDgr < self.users[idx].m_byUserDgr
                 }) else {
                     return false;
                 };
+                let (hours, reason) = match args.get(1).map(|a| a.parse::<i32>()) {
+                    Some(Ok(hours)) => (hours.clamp(1, BAN_FOR_EVER), &args[2..]),
+                    _ => (BAN_FOR_EVER, &args[1..]),
+                };
+                self.block_user(slot, t_slot as u16, BlockType::Login, hours, &reason.join(" "));
                 self.close_slot_with_reason(t_slot as u16, Some((2, 7)), "gm_ban_command", gate_out);
                 true
             }
@@ -1235,23 +1307,11 @@ impl CMainThread {
                 if !(1..=80).contains(&lv) {
                     return false;
                 }
-                let (hp_bns, fp_bns, sp_bns) = self
-                    .data_tables
-                    .as_deref()
-                    .and_then(|t| t.get_class_summary(&self.players[idx].m_szClassCode))
-                    .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
-                    .unwrap_or((1, 1, 1));
                 let p = &mut self.players[idx];
                 p.m_byLevel = lv;
+                p.m_byMaxLevel = p.m_byMaxLevel.max(lv);
                 p.m_dExp = 0.0;
-                p.m_dwMaxHP = CPlayer::_CalcMaxHP(lv, hp_bns);
-                p.m_dwMaxFP = if p.race_index() == 2 {
-                    0
-                } else {
-                    CPlayer::_CalcMaxFP(lv, fp_bns)
-                };
-                p.m_dwMaxSP = CPlayer::_CalcMaxSP(lv, sp_bns);
-                p.m_dwMaxDP = p.m_dwMaxHP / 2;
+                p.recalc_max_vitals(self.data_tables.as_deref());
                 p.m_dwHP = p.m_dwMaxHP;
                 p.m_dwFP = p.m_dwMaxFP;
                 p.m_dwSP = p.m_dwMaxSP;
@@ -1375,6 +1435,7 @@ impl CMainThread {
                 self.players[idx].m_bNeverDie = !self.players[idx].m_bNeverDie;
                 true
             }
+            "passdungeon" => self.gm_finish_mission(slot),
             "100succ" => {
                 self.players[idx].m_bCheat_100SuccMake = !self.players[idx].m_bCheat_100SuccMake;
                 true
@@ -1570,39 +1631,6 @@ impl CMainThread {
         });
     }
 
-    fn recalc_max_hfsp_and_notify(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
-        let idx = usize::from(slot);
-        let (hp_bns, fp_bns, sp_bns) = self
-            .data_tables
-            .as_deref()
-            .and_then(|t| t.get_class_summary(&self.players[idx].m_szClassCode))
-            .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
-            .unwrap_or((1, 1, 1));
-        let p = &mut self.players[idx];
-        p.m_dwMaxHP = CPlayer::_CalcMaxHP(p.m_byLevel, hp_bns);
-        p.m_dwMaxFP = if p.race_index() == 2 {
-            0
-        } else {
-            CPlayer::_CalcMaxFP(p.m_byLevel, fp_bns)
-        };
-        p.m_dwMaxSP = CPlayer::_CalcMaxSP(p.m_byLevel, sp_bns);
-        p.m_dwMaxDP = p.m_dwMaxHP / 2;
-        p.m_dwHP = p.m_dwHP.min(p.m_dwMaxHP);
-        p.m_dwFP = p.m_dwFP.min(p.m_dwMaxFP);
-        p.m_dwSP = p.m_dwSP.min(p.m_dwMaxSP);
-        let rec_frame = _recover_zocl {
-            dwHP: p.m_dwHP,
-            dwFP: p.m_dwFP,
-            dwST: p.m_dwSP,
-            dwDP: p.m_dwDP,
-        }
-        .encode(self.cfg.wire_mode);
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: rec_frame,
-        });
-    }
-
     /// Returns per-skill divisor matching native `Skill.dat` active skill count per `m_nMastIndex`.
     fn skill_mastery_divisors(&self) -> [u32; 48] {
         let mut divs = [1u32; 48];
@@ -1664,7 +1692,7 @@ impl CMainThread {
         for (stat_idx, &val) in new_stats.iter().enumerate() {
             self.SendMsg_StatInform(slot, stat_idx as u8, val, 0, gate_out);
         }
-        self.recalc_max_hfsp_and_notify(slot, gate_out);
+        self.refresh_vitals_after_equip_change(slot, gate_out);
         true
     }
 
@@ -1723,7 +1751,7 @@ impl CMainThread {
         for (stat_idx, &val) in new_stats.iter().enumerate() {
             self.SendMsg_StatInform(slot, stat_idx as u8, val, 0, gate_out);
         }
-        self.recalc_max_hfsp_and_notify(slot, gate_out);
+        self.refresh_vitals_after_equip_change(slot, gate_out);
         true
     }
 
@@ -1951,6 +1979,7 @@ mod tests {
         sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_dlg, &mut out, &mut auth_out, &mut dqs_out);
         assert!(out.is_empty());
 
+        sim.data_tables = Some(std::sync::Arc::new(zs_data::GameDataTables::default()));
         let f_ql = _npc_quest_list_request_clzo { dwStoreIndex: 42 }.encode();
         sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_ql, &mut out, &mut auth_out, &mut dqs_out);
         let ql_resp = out
@@ -1970,6 +1999,12 @@ mod tests {
         out.clear();
         let f_csi = _request_csi_goods_list_clzo.encode();
         sim.ClientLineAnalysis(0, [127, 0, 0, 1], &f_csi, &mut out, &mut auth_out, &mut dqs_out);
+        // The database looks up the balance first.
+        let Some(zs_db::DqsRequest::QueryCashBalance { id_world, account_serial }) = dqs_out.pop() else {
+            panic!("expected a balance query");
+        };
+        let done = zs_db::DqsCompletion::CashBalanceResult { id_world, account_serial, cash_balance: 7 };
+        sim.DQSCompleteProcess(done, &mut out, &mut auth_out);
         assert!(out.iter().any(|c| matches!(
             c,
             ClientGateCommand::SendFrame { frame, .. }
@@ -2119,7 +2154,8 @@ mod channel_tests {
         assert!(say(&mut sim, 0, 17, &hi).is_empty());
         assert!(say(&mut sim, 0, 1, &trade).is_empty());
         let race = usize::from(sim.players[0].race_index());
-        sim.m_Patriarch.m_dwPatriarchSerial[race] = 100;
+        sim.m_Patriarch.m_Council[race][0] =
+            Some(crate::patriarch::Councillor { m_dwSerial: 100, ..Default::default() });
         assert_eq!(say(&mut sim, 0, 6, &hi), vec![(vec![0, 1], 11, 4)]);
     }
 

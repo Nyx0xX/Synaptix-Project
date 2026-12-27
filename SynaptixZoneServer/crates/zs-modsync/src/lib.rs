@@ -9,19 +9,26 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use parking_lot::RwLock;
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::sync::{watch, Semaphore};
 use zs_protocol::{read_fixed_cstr, write_fixed_cstr};
 
 /// `constexpr uint16_t SYN_PACKET_MAGIC = 0x5359;` (`'SY'`, `Protocol.h:8`)
 pub const SYN_PACKET_MAGIC: u16 = 0x5359;
 pub const SYN_HEADER_LEN: usize = 8;
 pub const MAX_MODSYNC_BODY_LEN: usize = 1024 * 1024;
+/// The largest request a client may send; only answers are larger.
+const MAX_REQUEST_LEN: u32 = 64 * 1024;
+/// Twice the places of the game server: a client that reconnects needs a second one for a while.
+const MAX_CONNECTIONS: usize = 2 * 2532;
+/// A request that started has to be complete within this time.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Error)]
 pub enum ModSyncError {
@@ -189,6 +196,7 @@ pub async fn serve_modsync(
     state: Arc<ModSyncState>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
+    let places = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         tokio::select! {
             _ = shutdown_rx.changed() => {
@@ -204,8 +212,13 @@ pub async fn serve_modsync(
                         continue;
                     }
                 };
+                let Ok(place) = Arc::clone(&places).try_acquire_owned() else {
+                    tracing::warn!("ModSync (:10005) is full, connection refused");
+                    continue;
+                };
                 let st = Arc::clone(&state);
                 tokio::spawn(async move {
+                    let _place = place;
                     let _ = handle_modsync_client(stream, st).await;
                 });
             }
@@ -225,9 +238,14 @@ async fn handle_modsync_client(
             return Ok(());
         }
         let hdr = SynPacketHeader::from_bytes(&hdr_buf)?;
+        if hdr.length > MAX_REQUEST_LEN {
+            return Err(ModSyncError::OversizedBody(hdr.length));
+        }
         let mut body = vec![0u8; hdr.length as usize];
         if hdr.length > 0 {
-            stream.read_exact(&mut body).await?;
+            tokio::time::timeout(REQUEST_TIMEOUT, stream.read_exact(&mut body))
+                .await
+                .map_err(std::io::Error::from)??;
         }
 
         match hdr.opcode {

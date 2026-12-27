@@ -268,6 +268,34 @@ pub fn encode_uilock_refresh_request_wrac(
     RfFrame::new(TYPE_ACCOUNT, acct_sub::UILOCK_REFRESH_REQ, buf.freeze())
 }
 
+/// What `_user_block_request_wrac::byBlockType` asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockType {
+    Login = 0,
+    Chat = 1,
+}
+
+/// `[50, 110]` `_user_block_request_wrac` (87B, `.h:88425`): blocks an account for a number of
+/// hours, 999 for ever.
+pub fn encode_user_block_request_wrac(
+    block: BlockType,
+    hours: i32,
+    target: _GLBID,
+    gm: _CLID,
+    (reason, writer): (&str, &str),
+    account_serial: u32,
+) -> RfFrame {
+    let mut buf = BytesMut::with_capacity(87);
+    buf.put_u8(block as u8);
+    buf.put_i32_le(hours);
+    buf.put_slice(&target.to_bytes());
+    buf.put_slice(&gm.to_bytes());
+    buf.put_slice(&write_fixed_cstr::<32>(reason));
+    buf.put_slice(&write_fixed_cstr::<32>(writer));
+    buf.put_u32_le(account_serial);
+    RfFrame::new(TYPE_CONTROL, ctrl_sub::USER_BLOCK_REQ, buf.freeze())
+}
+
 // ============================================================================
 // Auth -> Zone (`*_acwr`) Inbound Structs & Decoder
 // ============================================================================

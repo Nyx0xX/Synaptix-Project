@@ -25,26 +25,20 @@ pub enum MonsterAiState {
 }
 
 impl MonsterAiState {
-    /// Encodes the AI state into a compact wire `wStateInfo` bitfield for
-    /// `_monster_create_zocl` / `_monster_change_state_zocl`.
+    /// `m_nCommonStateChunk` bit 0: runs (war speed) instead of walking.
     #[inline]
-    pub fn to_wire_state_info(self) -> u16 {
-        match self {
-            Self::Idle => 0,
-            Self::Patrol => 1,
-            Self::Chase => 2,
-            Self::Attack => 3,
-            Self::Return => 4,
-            Self::Evade => 5,
-        }
+    pub fn runs(self) -> bool {
+        matches!(self, Self::Chase | Self::Attack | Self::Return | Self::Evade)
     }
 }
+
+/// Object id, index and serial of a character that a monster hunts.
+pub type AggroKey = (u8, u16, u32);
 
 /// Single threat record tracked by [`CMonsterAggroMgr`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AggroEntry {
-    pub player_slot: u16,
-    pub player_serial: u32,
+    pub target: AggroKey,
     pub threat: f32,
     pub total_damage: u32,
     pub last_hit_tick: u64,
@@ -80,11 +74,10 @@ impl CMonsterAggroMgr {
     }
 
     /// Native: `CMonsterAggroMgr::SetAggro` @ `0x140109BD0`.
-    /// Records threat and damage from `player_slot`, maintaining descending threat order.
+    /// Records threat and damage from `target`, maintaining descending threat order.
     pub fn SetAggro(
         &mut self,
-        player_slot: u16,
-        player_serial: u32,
+        target: AggroKey,
         damage: u32,
         threat_mul: f32,
         cur_tick: u64,
@@ -93,7 +86,7 @@ impl CMonsterAggroMgr {
         if let Some(existing) = self
             .entries
             .iter_mut()
-            .find(|e| e.player_slot == player_slot && e.player_serial == player_serial)
+            .find(|e| e.target == target)
         {
             existing.threat += added_threat;
             existing.total_damage = existing.total_damage.saturating_add(damage);
@@ -105,8 +98,7 @@ impl CMonsterAggroMgr {
                 if let Some(last) = self.entries.last_mut() {
                     if added_threat > last.threat {
                         *last = AggroEntry {
-                            player_slot,
-                            player_serial,
+                            target,
                             threat: added_threat,
                             total_damage: damage,
                             last_hit_tick: cur_tick,
@@ -115,8 +107,7 @@ impl CMonsterAggroMgr {
                 }
             } else {
                 self.entries.push(AggroEntry {
-                    player_slot,
-                    player_serial,
+                    target,
                     threat: added_threat,
                     total_damage: damage,
                     last_hit_tick: cur_tick,
@@ -126,9 +117,19 @@ impl CMonsterAggroMgr {
         self._ShortRank();
     }
 
-    /// Removes a specific player (e.g. on death, logout, or map change).
-    pub fn remove_player(&mut self, player_slot: u16) {
-        self.entries.retain(|e| e.player_slot != player_slot);
+    /// Forgets a character (death, logout, map change).
+    pub fn remove(&mut self, target: AggroKey) {
+        self.entries.retain(|e| e.target != target);
+    }
+
+    /// Puts a character on top of the list, whatever the others did.
+    pub fn make_top(&mut self, target: AggroKey, cur_tick: u64) {
+        self.SetAggro(target, 0, 1.0, cur_tick);
+        let top = self.entries.first().map_or(0.0, |e| e.threat);
+        if let Some(e) = self.entries.iter_mut().find(|e| e.target == target) {
+            e.threat = top + 1.0;
+        }
+        self._ShortRank();
     }
 
     /// Native: `CMonsterAggroMgr::_ShortRank` @ `0x14010A1A0` (descending threat sort).
@@ -142,18 +143,16 @@ impl CMonsterAggroMgr {
 
     /// Native: `CMonsterAggroMgr::GetTopAggroCharacter` @ `0x140109DD0`.
     #[inline]
-    pub fn GetTopAggroCharacter(&self) -> Option<(u16, u32)> {
-        self.entries
-            .first()
-            .map(|e| (e.player_slot, e.player_serial))
+    pub fn GetTopAggroCharacter(&self) -> Option<AggroKey> {
+        self.entries.first().map(|e| e.target)
     }
 
     /// Native: `CMonsterAggroMgr::GetTopDamageCharacter` @ `0x140109E30`.
-    pub fn GetTopDamageCharacter(&self) -> Option<(u16, u32)> {
+    pub fn GetTopDamageCharacter(&self) -> Option<AggroKey> {
         self.entries
             .iter()
             .max_by_key(|e| e.total_damage)
-            .map(|e| (e.player_slot, e.player_serial))
+            .map(|e| e.target)
     }
 
     /// Native: `CMonsterAggroMgr::Process` @ `0x140109F50`.

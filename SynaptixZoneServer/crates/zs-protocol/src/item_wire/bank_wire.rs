@@ -456,6 +456,12 @@ impl _result_csi_buy_zocl {
     }
 }
 
+/// Native: `_result_csi_error_zocl` (S->C, `1B`), `ICsSendInterface::SendMsg_Error` (`.c:331828`).
+/// The type bytes are the string "9", so the second one is 0.
+pub fn cash_shop_error(byRetCode: u8) -> RfFrame {
+    RfFrame::new(57, 0, vec![byRetCode])
+}
+
 /// Native: `struct _request_csi_goods_list_clzo` (`[57, 1]` C->S, empty C++ struct = `1B` on wire).
 /// Dispatched in `ClientLineAnalysis` (`case 56` => `type0 = 57`, `v79 == 1`)
 /// to `CashItemRemoteStore::GoodsList` (`.c:322617-322636`).

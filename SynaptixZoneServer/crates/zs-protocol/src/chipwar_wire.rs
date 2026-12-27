@@ -15,8 +15,9 @@ use crate::stat_uncap::_attack_dam_list_t_32;
 use crate::{ProtocolError, Result, WireMode};
 
 /// Native object IDs for Chip War world entities.
-pub const OBJ_ID_STONE: u8 = 7;
-pub const OBJ_ID_KEEPER: u8 = 8;
+/// `CMainThread::ObjectInit` (`.c:209048`, `.c:209073`): stone 5, keeper 6, trap 7.
+pub const OBJ_ID_STONE: u8 = 5;
+pub const OBJ_ID_KEEPER: u8 = 6;
 
 /// Signed `i8` minor opcodes cast to wire `u8` for Holy Stone & Holy Keeper packets.
 pub const SUB_STONE_CREATE: u8 = (-45i8) as u8; // 211
@@ -74,19 +75,6 @@ fn write_fixed_cstr(buf: &mut BytesMut, s: &str, width: usize) {
     for _ in copy_len..width {
         buf.put_u8(0);
     }
-}
-
-#[inline]
-fn read_fixed_cstr(b: &[u8], off: &mut usize, width: usize) -> Result<String> {
-    let sl = b
-        .get(*off..*off + width)
-        .ok_or(ProtocolError::TruncatedFrame {
-            expected: *off + width,
-            actual: b.len(),
-        })?;
-    *off += width;
-    let end = sl.iter().position(|&c| c == 0).unwrap_or(width);
-    Ok(String::from_utf8_lossy(&sl[..end]).into_owned())
 }
 
 // ============================================================================
@@ -170,7 +158,8 @@ impl _create_holy_master_zocl {
     pub const WIRE_SIZE: usize = 28;
     pub fn encode(&self) -> RfFrame {
         let mut buf = BytesMut::with_capacity(Self::WIRE_SIZE);
-        let name_len = self.wszName.len().min(16) as u8;
+        // `strlen + 1` (`.c:266770`).
+        let name_len = self.wszName.len().min(16) as u8 + 1;
         buf.put_u8(self.byHolyStoneRaceCode);
         buf.put_u8(self.byPlayerRaceCode);
         buf.put_u8(name_len);
@@ -372,6 +361,122 @@ impl _attack_keeper_inform_zocl {
         }
         RfFrame::new(5, SUB_KEEPER_ATTACK, buf.to_vec())
     }
+}
+
+/// `[25, 10]`: the war quest of a player; 100 is none (`.c:108030`).
+pub fn recv_hsk_quest_inform(quest: u8, pvp: i32, kills: u16, mental: u8) -> RfFrame {
+    let mut b = vec![quest];
+    b.extend(pvp.to_le_bytes());
+    b.extend(kills.to_le_bytes());
+    b.push(mental);
+    RfFrame::new(25, 10, b)
+}
+
+/// `[25, 12]`: PvP cash and kills of this war (`.c:106491`).
+pub fn hsk_quest_act_cum(pvp: i32, kills: u16, mental: u8) -> RfFrame {
+    let mut b = pvp.to_le_bytes().to_vec();
+    b.extend(kills.to_le_bytes());
+    b.push(mental);
+    RfFrame::new(25, 12, b)
+}
+
+/// `[25, 13]`.
+pub fn hsk_quest_result(success: bool) -> RfFrame {
+    RfFrame::new(25, 13, vec![0, u8::from(success)])
+}
+
+/// `[25, 15]`: the keeper went wild.
+pub fn keeper_chaos_inform(serial: u32, master: u8) -> RfFrame {
+    let mut b = serial.to_le_bytes().to_vec();
+    b.push(master);
+    RfFrame::new(25, 15, b)
+}
+
+/// `[25, 16]`: the next war starts soon; `offer` 1 asks for the move to the stones.
+pub fn next_war_inform(left_sec: u16, offer: u8) -> RfFrame {
+    let mut b = left_sec.to_le_bytes().to_vec();
+    b.push(offer);
+    RfFrame::new(25, 16, b)
+}
+
+/// `[25, 17]`: whether the one who broke the stone reached the mine.
+pub fn destroyer_arrived_inform(arrived: bool, race: u8, name: &str, serial: u32) -> RfFrame {
+    let mut b = BytesMut::with_capacity(23);
+    b.put_u8(u8::from(arrived));
+    b.put_u8(race);
+    write_fixed_cstr(&mut b, name, 17);
+    b.put_u32_le(serial);
+    RfFrame::new(25, 17, b.to_vec())
+}
+
+/// `[25, 18]`: the battle begins.
+pub fn war_started_inform(number: u8) -> RfFrame {
+    RfFrame::new(25, 18, vec![number])
+}
+
+/// `[25, 22]`.
+pub fn keeper_attackable_inform(serial: u32, master: u8, attackable: bool) -> RfFrame {
+    let mut b = serial.to_le_bytes().to_vec();
+    b.extend([master, u8::from(attackable)]);
+    RfFrame::new(25, 22, b)
+}
+
+/// `[25, 26]`: whether the move to the stones is still on offer.
+pub fn stone_map_move_inform(offer: u8) -> RfFrame {
+    RfFrame::new(25, 26, vec![offer])
+}
+
+/// `[25, 27]`: whether the race that won kept its mine.
+pub fn mine_kept_inform(kept: bool) -> RfFrame {
+    RfFrame::new(25, 27, vec![u8::from(kept)])
+}
+
+/// `[25, 28]`: PvP points of the war (`kind` 0) or lost by a long absence (1).
+pub fn race_battle_point_inform(kind: u8, points: i32) -> RfFrame {
+    let mut b = vec![kind];
+    b.extend(points.to_le_bytes());
+    RfFrame::new(25, 28, b)
+}
+
+/// `[25, 44]`: waiting for the keeper (`kind` 0) or for the end after its death (1).
+pub fn keeper_wait_inform(master: u8, kind: u8) -> RfFrame {
+    RfFrame::new(25, 44, vec![master, kind])
+}
+
+/// `[25, 45]`: no war.
+pub fn stone_wait_inform() -> RfFrame {
+    RfFrame::new(25, 45, vec![0])
+}
+
+/// `[13, 33]`: hit points of the three stones in 1/10,000, only for the council.
+pub fn stone_hp_inform(rates: [u16; 3]) -> RfFrame {
+    RfFrame::new(13, 33, rates.into_iter().flat_map(u16::to_le_bytes).collect::<Vec<u8>>())
+}
+
+/// `[13, 34]`: the council hears that a stone fell; 255 is none.
+pub fn stone_fell_inform(race: u8) -> RfFrame {
+    RfFrame::new(13, 34, vec![race])
+}
+
+/// `[17, 25]`: the war effect of a player at login.
+pub fn race_buff_start(level: u8, effect: u16) -> RfFrame {
+    let mut b = vec![level];
+    b.extend(effect.to_le_bytes());
+    b.extend([0, 0]);
+    RfFrame::new(17, 25, b)
+}
+
+/// `[17, 36]`: the war effect of a player, for everybody around.
+pub fn race_buff_set(level: u8, effect: u16, serial: u32) -> RfFrame {
+    let mut b = vec![level];
+    b.extend(effect.to_le_bytes());
+    b.extend(serial.to_le_bytes());
+    RfFrame::new(17, 36, b)
+}
+
+/// `[17, 37]`: 0 when the effect has ended.
+pub fn race_buff_released(error: i32) -> RfFrame {
+    RfFrame::new(17, 37, error.to_le_bytes().to_vec())
 }
 
 // ============================================================================
@@ -604,6 +709,31 @@ impl _cutting_complete_request_clzo {
     }
 }
 
+/// Native: `_cutting_complete_result_zocl` (`[14, 14]` S→C, `5B`, `.h:107055`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct _cutting_complete_result_zocl {
+    pub dwLeftGold: u32,
+    pub byRet: u8,
+}
+
+impl _cutting_complete_result_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut buf = self.dwLeftGold.to_le_bytes().to_vec();
+        buf.push(self.byRet);
+        RfFrame::new(14, 14, buf)
+    }
+}
+
+/// `[14, 68]` S→C, `1B`: percent of the ore that is left until the next war (`.c:111000`).
+pub fn remain_ore_rate_inform(byDepositRate: u8) -> RfFrame {
+    RfFrame::new(14, 68, vec![byDepositRate])
+}
+
+/// `[14, 69]` S→C, `1B`: ore deliveries of this war (`.c:111057`).
+pub fn ore_transfer_count_inform(byOreTransferCount: u8) -> RfFrame {
+    RfFrame::new(14, 69, vec![byOreTransferCount])
+}
+
 // ============================================================================
 // 3. Patriarch Election & Tax (`[13, 114/118/120/121]`, `[56, 1/3/4]`)
 // ============================================================================
@@ -641,81 +771,6 @@ impl _pt_result_change_tax_rate_zocl {
     pub const WIRE_SIZE: usize = 2;
     pub fn encode(&self) -> RfFrame {
         RfFrame::new(13, 121, vec![self.byRet, self.byNextTax])
-    }
-}
-
-/// Native: `_pt_request_vote_clzo` (`[56, 4]` C→S, `18B`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct _pt_request_vote_clzo {
-    pub byRank: u8,
-    pub wszAvatorName: String,
-}
-
-impl _pt_request_vote_clzo {
-    pub const WIRE_SIZE: usize = 18;
-    pub fn decode(b: &[u8]) -> Result<Self> {
-        if b.len() < Self::WIRE_SIZE {
-            return Err(ProtocolError::TruncatedFrame {
-                expected: Self::WIRE_SIZE,
-                actual: b.len(),
-            });
-        }
-        let mut off = 0;
-        let byRank = read_u8(b, &mut off)?;
-        let wszAvatorName = read_fixed_cstr(b, &mut off, 17)?;
-        Ok(Self {
-            byRank,
-            wszAvatorName,
-        })
-    }
-
-    pub fn encode(&self) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(Self::WIRE_SIZE);
-        buf.put_u8(self.byRank);
-        write_fixed_cstr(&mut buf, &self.wszAvatorName, 17);
-        RfFrame::new(56, 4, buf.to_vec())
-    }
-}
-
-/// Native: `_pt_result_code_zocl` (`[56, 5]` S→C, `1B`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct _pt_result_code_zocl {
-    pub byRetCode: u8,
-}
-
-impl _pt_result_code_zocl {
-    pub fn encode(&self, sub_type: u8) -> RfFrame {
-        RfFrame::new(56, sub_type, vec![self.byRetCode])
-    }
-}
-
-/// Native: `_pt_trans_votepaper_zocl::__body` (`39B`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct _pt_trans_votepaper_zocl_body {
-    pub byRank: u8,
-    pub wszAvatorName: String,
-    pub wszGuildName: String,
-    pub dwWinCnt: u32,
-}
-
-/// Native: `_pt_trans_votepaper_zocl` (`[56, 2]` S→C, `1 + 39N B`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct _pt_trans_votepaper_zocl {
-    pub body: Vec<_pt_trans_votepaper_zocl_body>,
-}
-
-impl _pt_trans_votepaper_zocl {
-    pub fn encode(&self) -> RfFrame {
-        let count = self.body.len().min(8);
-        let mut buf = BytesMut::with_capacity(1 + count * 39);
-        buf.put_u8(count as u8);
-        for item in self.body.iter().take(count) {
-            buf.put_u8(item.byRank);
-            write_fixed_cstr(&mut buf, &item.wszAvatorName, 17);
-            write_fixed_cstr(&mut buf, &item.wszGuildName, 17);
-            buf.put_u32_le(item.dwWinCnt);
-        }
-        RfFrame::new(56, 2, buf.to_vec())
     }
 }
 
@@ -785,7 +840,7 @@ impl _select_nuclear_pos_request_clzo {
     }
 }
 
-/// Native: `_nuclear_result_code_zocl` (`[60, 3]` S→C, `1B`).
+/// Native: `_nuclear_result_code_zocl` (`[60, 0]` S→C, `1B`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _nuclear_result_code_zocl {
     pub byRetCode: u8,
@@ -793,7 +848,7 @@ pub struct _nuclear_result_code_zocl {
 
 impl _nuclear_result_code_zocl {
     pub fn encode(&self) -> RfFrame {
-        RfFrame::new(60, 3, vec![self.byRetCode])
+        RfFrame::new(60, 0, vec![self.byRetCode])
     }
 }
 
@@ -977,24 +1032,6 @@ mod tests {
             _pt_request_change_tax_rate_clzo::decode(&tax_f.payload).unwrap(),
             tax_req
         );
-
-        let vote = _pt_request_vote_clzo {
-            byRank: 0,
-            wszAvatorName: "ArchonCora".to_string(),
-        };
-        assert_eq!(
-            _pt_request_vote_clzo::decode(&vote.encode().payload).unwrap(),
-            vote
-        );
-        let vp = _pt_trans_votepaper_zocl {
-            body: vec![_pt_trans_votepaper_zocl_body {
-                byRank: 0,
-                wszAvatorName: "ArchonCora".to_string(),
-                wszGuildName: "Synaptix".to_string(),
-                dwWinCnt: 5,
-            }],
-        };
-        assert_eq!(vp.encode().payload.len(), 1 + 39);
 
         let pos_req = _select_nuclear_pos_request_clzo {
             zPos: [100.5, 25.0, -300.25],

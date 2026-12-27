@@ -20,12 +20,13 @@
 
 #![allow(non_snake_case, non_camel_case_types)]
 
+use zs_data::native_rows::UnitBulletRow;
 use zs_protocol::init_wire::{float_to_short3, _unit_download_result_zocl_list};
-use zs_protocol::monster_wire::OBJ_ID_MONSTER;
-use zs_protocol::stat_uncap::_attack_dam_list_t_32;
+use zs_protocol::combat_wire::_alter_hp_inform_zocl;
+use zs_protocol::frame::RfFrame;
 use zs_protocol::summon_wire::{
-    MAX_UNIT_PARTS, MAX_UNIT_SLOTS, MAX_UNIT_SPARE_PACKS, _UNIT_DB_BASE_LIST,
-    _attack_unit_request_clzo, _attack_unit_result_zocl, _other_unit_ride_change_zocl,
+    MAX_UNIT_PARTS, MAX_UNIT_SPARE_PACKS, _UNIT_DB_BASE_LIST,
+    _other_unit_ride_change_zocl,
     _parkingunit_create_zocl, _parkingunit_destroy_zocl, _parkingunit_fixpositon_zocl,
     _unit_bullet_fill_request_clzo, _unit_bullet_fill_result_zocl,
     _unit_bullet_replace_request_clzo, _unit_bullet_replace_result_zocl,
@@ -38,22 +39,65 @@ use zs_protocol::summon_wire::{
 };
 use zs_protocol::MAX_PLAYER;
 
-use crate::combat::{calc_gen_damage_params, GenDamageParams};
-use crate::{CMainThread, ClientGateCommand};
+use crate::battle::dist_flat;
+use crate::inventory::{_STORAGE_LIST_db_con, STORAGE_POS_INVEN};
+use crate::player_attack::{join_unit_bullet, split_unit_bullet};
+use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// Base serial prefix for deployed `CParkingUnit` world entities (`0x4000_0001..`).
 pub const PARKING_UNIT_SERIAL_BASE: u32 = 0x4000_0001;
 
-/// Default MAU frame base price in Dalant when `.dat` table is absent in unit tests.
-pub const DEFAULT_MAU_FRAME_PRICE: u32 = 150_000;
-/// Default MAU max gauge (HP) per frame tier.
-pub const DEFAULT_MAU_MAX_GAUGE: u32 = 60_000;
-/// Default MAU part tuning price per part in Dalant.
-pub const DEFAULT_MAU_PART_PRICE: u32 = 25_000;
-/// Default MAU bullet refill cost in Dalant.
-pub const DEFAULT_MAU_BULLET_PRICE: u32 = 5_000;
-/// Default MAU delivery fee in Dalant.
-pub const DEFAULT_MAU_DELIVERY_FEE: u32 = 1_000;
+/// `m_nStore_trade` of the MAU dealer.
+const STORE_TRADE_UNIT: i32 = 4;
+/// `tbl_code_unitkey`.
+const UNIT_KEY_TABLE: u8 = 19;
+/// An empty `_unit_bullet_param`.
+const NO_BULLET: u32 = u32::MAX;
+const PART_BACK: usize = 5;
+/// Unit parts 3 and 4 hold a weapon and use `dwBullet[0]` and `dwBullet[1]`.
+const PART_FIRST_WEAPON: usize = 3;
+/// `nPullingFee` and calling the MAU without a dealer.
+const REMOTE_FEE: u32 = 1_000;
+const DELIVERY_FEE: u32 = 10_000;
+const NEAR_UNIT_DISTANCE: f32 = 540.0;
+
+/// `byRetCode` of the MAU answers (`.c:119567-121220`).
+mod error {
+    pub const RACE: u8 = 1;
+    /// `.c:96912`.
+    pub const AFTER_EFFECT: u8 = 32;
+    pub const IN_USE: u8 = 2;
+    pub const NO_SLOT: u8 = 3;
+    pub const BAG_FULL: u8 = 4;
+    pub const NO_UNIT: u8 = 5;
+    pub const PART_NOT_FOR_FRAME: u8 = 6;
+    pub const MONEY: u8 = 7;
+    pub const NO_PART: u8 = 8;
+    pub const NO_FRAME: u8 = 9;
+    pub const DEBT: u8 = 10;
+    pub const DELIVERY_MONEY: u8 = 11;
+    pub const LEVEL: u8 = 12;
+    pub const MASTERY: u8 = 13;
+    pub const NOT_DAMAGED: u8 = 14;
+    pub const NO_BACK_PART: u8 = 17;
+    pub const BACK_SLOT: u8 = 18;
+    pub const TOO_FAR: u8 = 20;
+    pub const FAR_FROM_NPC: u8 = 21;
+    pub const NOT_RIDING: u8 = 22;
+    pub const PLACE: u8 = 24;
+    pub const EMPTY_PACK: u8 = 25;
+    pub const WRONG_BULLET: u8 = 26;
+    pub const MAP: u8 = 27;
+    pub const CLASS: u8 = 28;
+    pub const SAME_PART: u8 = 29;
+    pub const MONEY_LIMIT: u8 = 30;
+    pub const NO_GAUGE: u8 = 35;
+    pub const BROKEN: u8 = 36;
+    pub const NOT_REPAIRABLE: u8 = 37;
+    pub const NOT_TUNABLE: u8 = 38;
+    /// Only asked for the price.
+    pub const PRICE_ONLY: u8 = 43;
+}
 
 /// Bellato MAU key slot persisted on `CPlayer::m_UnitSlots[4]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,10 +123,10 @@ impl Default for UnitKeySlot {
             m_byFrame: 0xFF,
             m_wKeySerial: 0xFFFF,
             m_dwGauge: 0,
-            m_dwMaxGauge: DEFAULT_MAU_MAX_GAUGE,
+            m_dwMaxGauge: 0,
             m_byPart: [0xFF; MAX_UNIT_PARTS],
-            m_dwBullet: [0; 2],
-            m_dwSpare: [0; MAX_UNIT_SPARE_PACKS],
+            m_dwBullet: [NO_BULLET; 2],
+            m_dwSpare: [NO_BULLET; MAX_UNIT_SPARE_PACKS],
             m_nPullingFee: 0,
             m_dwCutTime: 0,
             m_wBooster: 0,
@@ -136,6 +180,8 @@ pub struct CParkingUnit {
     pub m_byPart: [u8; MAX_UNIT_PARTS],
     pub m_wMapIndex: u16,
     pub m_fCurPos: [f32; 3],
+    /// Since when its owner is out of sight (`m_dwUnitViewOverTime`).
+    pub m_u64LeftAloneMs: Option<u64>,
 }
 
 impl CParkingUnit {
@@ -151,6 +197,7 @@ impl CParkingUnit {
             m_byPart: [0xFF; MAX_UNIT_PARTS],
             m_wMapIndex: 0,
             m_fCurPos: [0.0; 3],
+            m_u64LeftAloneMs: None,
         }
     }
 
@@ -160,397 +207,541 @@ impl CParkingUnit {
     }
 }
 
-#[inline]
-fn money_array_dalant(dalant: u32) -> [u32; 7] {
-    [dalant, 0, 0, 0, 0, 0, 0]
+/// Dalant and gold, the two of seven currencies that MAU shops use.
+fn money_array(money: [u32; 2]) -> [u32; 7] {
+    [money[0], money[1], 0, 0, 0, 0, 0]
+}
+
+impl CPlayer {
+    fn money(&self) -> [u32; 2] {
+        [self.m_dwDalant, self.m_dwGold]
+    }
+
+    /// The money left after paying, or `None` when it is not enough.
+    fn money_after(&self, cost: [i64; 2]) -> Option<[u32; 2]> {
+        let left = |have: u32, cost: i64| {
+            let left = i64::from(have) - cost;
+            (left >= 0).then_some(left.min(i64::from(u32::MAX)) as u32)
+        };
+        Some([left(self.m_dwDalant, cost[0])?, left(self.m_dwGold, cost[1])?])
+    }
+
+    fn set_money(&mut self, money: [u32; 2]) {
+        [self.m_dwDalant, self.m_dwGold] = money;
+    }
+
+    /// The bag index of the key of a MAU; its `m_dwLv` is the MAU slot.
+    fn unit_key(&self, unit_slot: u8) -> Option<usize> {
+        self.m_dbInven.m_pStorageList.iter().position(|it| {
+            it.m_bLoad && it.m_byTableCode == UNIT_KEY_TABLE && it.m_dwLv == u32::from(unit_slot)
+        })
+    }
+
+    /// Native: `_LockUnitKey` (`.c:121281`).
+    fn lock_unit_key(&mut self, unit_slot: u8, lock: bool) {
+        if let Some(i) = self.unit_key(unit_slot) {
+            self.m_dbInven.m_pStorageList[i].m_bLock = lock;
+        }
+    }
+
+    /// Bellato, not using a MAU and owner of this one: the checks that most requests start with.
+    fn own_unit(&self, unit_slot: usize) -> Result<UnitKeySlot, u8> {
+        if self.race_index() != 0 {
+            return Err(error::RACE);
+        }
+        let unit = self.m_UnitSlots.get(unit_slot).filter(|u| u.is_occupied());
+        unit.copied().ok_or(error::NO_UNIT)
+    }
 }
 
 impl CMainThread {
-    /// Native: `CPlayer::pc_UnitFrameBuyRequest` @ `0x1400BD6E0` (`[23, 1]` -> `[23, 2]`).
+    /// `eGetTexRate(0)` in ten thousandths.
+    fn unit_tax(&self) -> i64 {
+        i64::from(self.eGetTexRate())
+    }
+
+    /// The checks before every request at the MAU dealer.
+    fn unit_customer(&self, slot: u16, npc_link: i32) -> Option<Result<(), u8>> {
+        let p = self.players.get(usize::from(slot))?;
+        if !p.m_bMapIn || !p.m_bLive || p.m_DTrade.m_bTrading {
+            return None;
+        }
+        Some(if npc_link == 0 && !self.is_near_store(p, STORE_TRADE_UNIT) {
+            Err(error::FAR_FROM_NPC)
+        } else if p.race_index() != 0 {
+            Err(error::RACE)
+        } else if p.is_riding() || self.parking_units[usize::from(slot)].m_bLive {
+            Err(error::IN_USE)
+        } else {
+            Ok(())
+        })
+    }
+
+    /// Native: `CPlayer::pc_UnitFrameBuyRequest` (`.c:119567`, `[23, 1]` -> `[23, 2]`).
     pub fn pc_UnitFrameBuyRequest(
         &mut self,
         slot: u16,
         req: &_unit_frame_buy_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
-            return;
-        }
-        // Bellato race only (`race_index() == 0`)
-        if self.players[idx].race_index() != 0 {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_frame_buy_result_zocl {
-                    byRetCode: 1,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        let Some(free_slot) = self.players[idx]
-            .m_UnitSlots
-            .iter()
-            .position(|u| !u.is_occupied())
-        else {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_frame_buy_result_zocl {
-                    byRetCode: 2,
-                    ..Default::default()
-                }
-                .encode(),
-            });
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
         };
-
-        let price = DEFAULT_MAU_FRAME_PRICE;
-        if self.players[idx].m_dwDalant < price {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_frame_buy_result_zocl {
-                    byRetCode: 3,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_sub(price);
-        let key_serial = self.players[idx].GetNewItemSerial();
-        let max_gauge = DEFAULT_MAU_MAX_GAUGE.saturating_add(u32::from(req.byFrameCode) * 15_000);
-        self.players[idx].m_UnitSlots[free_slot] = UnitKeySlot {
-            m_bySlotIndex: free_slot as u8,
-            m_byFrame: req.byFrameCode,
-            m_wKeySerial: key_serial,
-            m_dwGauge: max_gauge,
-            m_dwMaxGauge: max_gauge,
-            m_byPart: [0; MAX_UNIT_PARTS],
-            m_dwBullet: [500, 500],
-            m_dwSpare: [0; MAX_UNIT_SPARE_PACKS],
-            m_nPullingFee: 0,
-            m_dwCutTime: 0,
-            m_wBooster: 500,
-            m_bDestroyed: false,
-        };
-        let left_dalant = self.players[idx].m_dwDalant;
-
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _unit_frame_buy_result_zocl {
+        let bought = checked.and_then(|()| self.buy_unit(slot, req.byFrameCode));
+        let left = money_array(self.players[usize::from(slot)].money());
+        let frame = match bought {
+            Ok((unit, key_index, cost)) => _unit_frame_buy_result_zocl {
                 byRetCode: 0,
                 byFrameCode: req.byFrameCode,
-                byAddUnitSlot: free_slot as u8,
-                byKeyIndex: req.byFrameCode,
-                wKeySerial: key_serial,
-                dwLeftMoney: money_array_dalant(left_dalant),
-                dwConsumMoney: money_array_dalant(price),
-            }
-            .encode(),
-        });
+                byAddUnitSlot: unit.m_bySlotIndex,
+                byKeyIndex: key_index as u8,
+                wKeySerial: unit.m_wKeySerial,
+                dwLeftMoney: left,
+                dwConsumMoney: money_array(cost),
+            },
+            Err(byRetCode) => _unit_frame_buy_result_zocl {
+                byRetCode,
+                byFrameCode: req.byFrameCode,
+                byAddUnitSlot: u8::MAX,
+                byKeyIndex: u8::MAX,
+                wKeySerial: u16::MAX,
+                dwLeftMoney: left,
+                ..Default::default()
+            },
+        };
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame: frame.encode() });
     }
 
-    /// Native: `CPlayer::pc_UnitSellRequest` @ `0x1400BDF00` (`[23, 3]` -> `[23, 4]`).
+    fn buy_unit(&mut self, slot: u16, frame: u8) -> Result<(UnitKeySlot, u16, [u32; 2]), u8> {
+        let tax = self.unit_tax();
+        let tables = self.data_tables.clone().ok_or(error::NO_FRAME)?;
+        let row = tables.unit_frame_row(frame).ok_or(error::NO_FRAME)?;
+        let p = &mut self.players[usize::from(slot)];
+        let free = p.m_UnitSlots.iter().position(|u| !u.is_occupied()).ok_or(error::NO_SLOT)?;
+        p.m_dbInven
+            .GetIndexEmptyCon(p.active_inven_capacity())
+            .ok_or(error::BAG_FULL)?;
+        let key_index = tables.unit_key_index(frame).ok_or(error::PART_NOT_FOR_FRAME)?;
+        let mut cost = [0i64; 2];
+        let currency = usize::from(row.m_nMoney == 1);
+        cost[currency] = i64::from(row.m_nStdPrice) * (10_000 + tax) / 10_000;
+        let left = p.money_after(cost).ok_or(error::MONEY)?;
+        let parts = tables.unit_base_parts(frame).ok_or(100u8)?;
+
+        let hp = row.m_nUnit_HP.max(1) as u32;
+        let key_serial = p.GetNewItemSerial();
+        let unit = UnitKeySlot {
+            m_bySlotIndex: free as u8,
+            m_byFrame: frame,
+            m_wKeySerial: key_serial,
+            m_dwGauge: hp,
+            m_dwMaxGauge: hp,
+            m_byPart: parts,
+            ..UnitKeySlot::default()
+        };
+        p.m_UnitSlots[free] = unit;
+        p.Emb_AddInven(_STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byTableCode: UNIT_KEY_TABLE,
+            m_wItemIndex: key_index,
+            m_dwLv: free as u32,
+            m_wSerial: key_serial,
+            ..Default::default()
+        });
+        p.set_money(left);
+        Ok((unit, key_index, cost.map(|c| c as u32)))
+    }
+
+    /// Native: `CPlayer::pc_UnitSellRequest` (`.c:119783`, `[23, 3]` -> `[23, 4]`): half of the
+    /// price for the HP that are left, minus the debt.
     pub fn pc_UnitSellRequest(
         &mut self,
         slot: u16,
         req: &_unit_sell_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
-        }
-        if !self.players[idx].m_UnitSlots[u_slot].is_occupied()
-            || self.players[idx].m_MountedUnitSlot == Some(req.bySlotIndex)
-        {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_sell_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        let refund = DEFAULT_MAU_FRAME_PRICE / 2;
-        let key_serial = self.players[idx].m_UnitSlots[u_slot].m_wKeySerial;
-        self.players[idx].m_UnitSlots[u_slot] = UnitKeySlot {
-            m_bySlotIndex: req.bySlotIndex,
-            ..Default::default()
         };
-        self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_add(refund);
-        let left_dalant = self.players[idx].m_dwDalant;
-
+        let sold = checked.and_then(|()| self.sell_unit(slot, usize::from(req.bySlotIndex)));
+        let left = money_array(self.players[usize::from(slot)].money());
+        let (byRetCode, wKeySerial, price, debt) = match sold {
+            Ok((serial, price, debt)) => (0, serial, price, debt),
+            Err(code) => (code, u16::MAX, 0, 0),
+        };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_sell_result_zocl {
-                byRetCode: 0,
+                byRetCode,
                 bySlotIndex: req.bySlotIndex,
-                wKeySerial: key_serial,
-                dwNonPayDalant: 0,
-                nAddMoney: [refund as i32, 0, 0, 0, 0, 0, 0],
-                dwLeftMoney: money_array_dalant(left_dalant),
+                wKeySerial,
+                dwNonPayDalant: debt as u32,
+                nAddMoney: [price as i32, 0, 0, 0, 0, 0, 0],
+                dwLeftMoney: left,
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_UnitPartTuningRequest` @ `0x1400BE500` (`[23, 5]` -> `[23, 6]`).
+    fn sell_unit(&mut self, slot: u16, unit_slot: usize) -> Result<(u16, i64, i64), u8> {
+        let tax = self.unit_tax();
+        let tables = self.data_tables.clone().ok_or(error::NO_FRAME)?;
+        let p = &mut self.players[usize::from(slot)];
+        let unit = p.own_unit(unit_slot)?;
+        let row = tables.unit_frame_row(unit.m_byFrame).ok_or(error::NO_FRAME)?;
+        let debt = i64::from(unit.m_nPullingFee) * (10_000 + tax) / 10_000;
+        let gauge = unit.m_dwGauge as f32 / row.m_nUnit_HP.max(1) as f32;
+        let price = (row.m_nStdPrice as f32 * gauge / 2.0) as i64;
+        let price = (price * (10_000 - tax) + 5_000) / 10_000;
+        if debt > i64::from(p.m_dwDalant) {
+            return Err(error::DEBT);
+        }
+        let left = i64::from(p.m_dwDalant) + price - debt;
+        if left < 0 {
+            return Err(error::DEBT);
+        }
+        p.m_dwDalant = u32::try_from(left).map_err(|_| error::MONEY_LIMIT)?;
+        p.m_UnitSlots[unit_slot] = UnitKeySlot {
+            m_bySlotIndex: unit_slot as u8,
+            ..Default::default()
+        };
+        let key = p
+            .unit_key(unit_slot as u8)
+            .and_then(|i| p.Emb_DelStorage(STORAGE_POS_INVEN, i as u8));
+        Ok((key.map_or(u16::MAX, |k| k.m_wSerial), price, debt))
+    }
+
+    /// Native: `CPlayer::pc_UnitPartTuningRequest` (`.c:119948`, `[23, 5]` -> `[23, 6]`).
     pub fn pc_UnitPartTuningRequest(
         &mut self,
         slot: u16,
         req: &_unit_part_tuning_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
-        }
-        if !self.players[idx].m_UnitSlots[u_slot].is_occupied() {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_part_tuning_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        let cost = (req.TuningList.len() as u32).saturating_mul(DEFAULT_MAU_PART_PRICE);
-        if self.players[idx].m_dwDalant < cost {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_part_tuning_result_zocl {
-                    byRetCode: 2,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_sub(cost);
-        let unit = &mut self.players[idx].m_UnitSlots[u_slot];
-        for td in &req.TuningList {
-            let p_idx = usize::from(td.byPartCode);
-            if p_idx < MAX_UNIT_PARTS {
-                unit.m_byPart[p_idx] = td.byPartIndex;
-            }
-        }
-        let parts = unit.m_byPart;
-        let bullets = unit.m_dwBullet;
-        let left_dalant = self.players[idx].m_dwDalant;
-
+        };
+        let tuned = checked.and_then(|()| self.tune_unit(slot, req));
+        let p = &self.players[usize::from(slot)];
+        let left = money_array(p.money());
+        let unit = p
+            .m_UnitSlots
+            .get(usize::from(req.bySlotIndex))
+            .copied()
+            .unwrap_or_default();
+        let (byRetCode, cost) = tuned.map_or_else(|code| (code, [0; 2]), |cost| (0, cost));
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_part_tuning_result_zocl {
-                byRetCode: 0,
+                byRetCode,
                 bySlotIndex: req.bySlotIndex,
-                byPart: parts,
-                dwBullet: bullets,
-                nCost: [cost as i32, 0, 0, 0, 0, 0, 0],
-                dwLeftMoney: money_array_dalant(left_dalant),
+                byPart: unit.m_byPart,
+                dwBullet: unit.m_dwBullet,
+                nCost: [cost[0] as i32, cost[1] as i32, 0, 0, 0, 0, 0],
+                dwLeftMoney: left,
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_UnitFrameRepairRequest` @ `0x1400BF000` (`[23, 7]` -> `[23, 8]`).
+    fn tune_unit(&mut self, slot: u16, req: &_unit_part_tuning_request_clzo) -> Result<[i64; 2], u8> {
+        let tax = self.unit_tax();
+        let tables = self.data_tables.clone().ok_or(error::NO_PART)?;
+        let unit_slot = usize::from(req.bySlotIndex);
+        let p = &mut self.players[usize::from(slot)];
+        let mut unit = p.own_unit(unit_slot)?;
+        let frame = tables.unit_frame_row(unit.m_byFrame).ok_or(error::NO_UNIT)?;
+        if frame.m_bRepair == 0 {
+            return Err(error::NOT_TUNABLE);
+        }
+        if unit.m_dwGauge == 0 {
+            return Err(error::BROKEN);
+        }
+        let mut cost = [0i64; 2];
+        for t in &req.TuningList {
+            let part = usize::from(t.byPartCode);
+            let row = tables.unit_part_row(part, t.byPartIndex).ok_or(error::NO_PART)?;
+            if !tables.unit_part_fits(part, t.byPartIndex, unit.m_byFrame) {
+                return Err(error::PART_NOT_FOR_FRAME);
+            }
+            if unit.m_byPart[part] == t.byPartIndex {
+                return Err(error::SAME_PART);
+            }
+            let level = i32::from(p.m_byLevel);
+            if row.m_nLevelLim > level || (row.m_nUpLevelLim != -1 && row.m_nUpLevelLim < level) {
+                return Err(error::LEVEL);
+            }
+            for (code, need) in [
+                (row.m_nExpertID1, row.m_nExpertLim1),
+                (row.m_nExpertID2, row.m_nExpertLim2),
+            ] {
+                if code != -1 && (code >= 6 || p.equip_mastery(code) < need) {
+                    return Err(error::MASTERY);
+                }
+            }
+            cost[usize::from(row.m_nMoney == 1)] +=
+                i64::from(row.m_nStdPrice) * (10_000 + tax) / 10_000;
+            if part == PART_BACK {
+                // The spare packs are paid back at half price.
+                for spare in unit.m_dwSpare.iter().filter(|s| **s != NO_BULLET) {
+                    if let Some(b) = tables.unit_bullet_row(split_unit_bullet(*spare).0) {
+                        cost[usize::from(b.m_nMoney == 1)] -=
+                            ((10_000 - tax) * i64::from(b.m_nStdPrice / 2) + 5_000) / 10_000;
+                    }
+                }
+            }
+        }
+        let left = p.money_after(cost).ok_or(error::MONEY)?;
+        for t in &req.TuningList {
+            let part = usize::from(t.byPartCode);
+            unit.m_byPart[part] = t.byPartIndex;
+            if part == PART_BACK {
+                unit.m_dwSpare = [NO_BULLET; MAX_UNIT_SPARE_PACKS];
+            }
+            if let Some(bullet) = part
+                .checked_sub(PART_FIRST_WEAPON)
+                .and_then(|b| unit.m_dwBullet.get_mut(b))
+            {
+                let loaded = tables.unit_bullet_row(split_unit_bullet(*bullet).0);
+                let weapon = tables.unit_part_row(part, t.byPartIndex);
+                if loaded.zip(weapon).is_some_and(|(b, w)| b.m_nWPType != w.m_nWPType) {
+                    *bullet = NO_BULLET;
+                }
+            }
+        }
+        p.m_UnitSlots[unit_slot] = unit;
+        p.set_money(left);
+        Ok(cost)
+    }
+
+    /// Native: `CPlayer::pc_UnitFrameRepairRequest` (`.c:120228`, `[23, 7]` -> `[23, 8]`).
     pub fn pc_UnitFrameRepairRequest(
         &mut self,
         slot: u16,
         req: &_unit_frame_repair_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
-        }
-        let unit = &self.players[idx].m_UnitSlots[u_slot];
-        if !unit.is_occupied() {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_frame_repair_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        let missing_hp = unit.m_dwMaxGauge.saturating_sub(unit.m_dwGauge);
-        let repair_cost = missing_hp / 2;
-        if self.players[idx].m_dwDalant < repair_cost {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_frame_repair_result_zocl {
-                    byRetCode: 2,
-                    bySlotIndex: req.bySlotIndex,
-                    dwNewGauge: unit.m_dwGauge,
-                    dwConsumDalant: 0,
-                    dwLeftDalant: self.players[idx].m_dwDalant,
-                }
-                .encode(),
-            });
-            return;
-        }
-        self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_sub(repair_cost);
-        let max_g = self.players[idx].m_UnitSlots[u_slot].m_dwMaxGauge;
-        self.players[idx].m_UnitSlots[u_slot].m_dwGauge = max_g;
-        let left_dalant = self.players[idx].m_dwDalant;
-
+        };
+        let unit_slot = usize::from(req.bySlotIndex);
+        let price = checked.and_then(|()| self.unit_repair_price(slot, unit_slot));
+        let p = &mut self.players[usize::from(slot)];
+        let (byRetCode, gauge, cost) = match price {
+            Err(code) => (code, 0, 0),
+            Ok((gauge, cost)) if req.bUnitRepairOut == 1 => (error::PRICE_ONLY, gauge, cost),
+            Ok((gauge, cost)) if cost > p.m_dwDalant => (error::MONEY, gauge, cost),
+            Ok((gauge, cost)) => {
+                p.m_dwDalant -= cost;
+                p.m_UnitSlots[unit_slot].m_dwGauge = gauge;
+                p.m_UnitSlots[unit_slot].m_dwMaxGauge = gauge;
+                (0, gauge, cost)
+            }
+        };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_frame_repair_result_zocl {
-                byRetCode: 0,
+                byRetCode,
                 bySlotIndex: req.bySlotIndex,
-                dwNewGauge: max_g,
-                dwConsumDalant: repair_cost,
-                dwLeftDalant: left_dalant,
+                dwNewGauge: gauge,
+                dwConsumDalant: cost,
+                dwLeftDalant: p.m_dwDalant,
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_UnitBulletFillRequest` @ `0x1400BF5E0` (`[23, 9]` -> `[23, 10]`).
+    /// The full gauge and the price of a repair: per HP, plus a fixed price for a destroyed one.
+    fn unit_repair_price(&self, slot: u16, unit_slot: usize) -> Result<(u32, u32), u8> {
+        let tables = self.data_tables.as_deref().ok_or(error::NO_UNIT)?;
+        let p = &self.players[usize::from(slot)];
+        let unit = p.own_unit(unit_slot)?;
+        let row = tables.unit_frame_row(unit.m_byFrame).ok_or(error::NO_UNIT)?;
+        if row.m_bRepair == 0 {
+            return Err(error::NOT_REPAIRABLE);
+        }
+        let full = row.m_nUnit_HP.max(0) as u32;
+        let missing = full.saturating_sub(unit.m_dwGauge);
+        if missing == 0 {
+            return Err(error::NOT_DAMAGED);
+        }
+        let mut per_hp = row.m_nRepPrice.max(0);
+        let mut destroyed = 0i64;
+        for (i, part) in unit.m_byPart.iter().enumerate() {
+            if let Some(part) = tables.unit_part_row(i, *part) {
+                per_hp += part.m_nRepPrice.max(0);
+                if unit.m_dwGauge == 0 {
+                    destroyed += i64::from(part.m_nDesrepPrice);
+                }
+            }
+        }
+        // `m_fUnitPv_RepPr` (`.c:78247`).
+        let class_rate = if p.unit_passive().0 > 1.0 { 0.48 } else { 1.0 };
+        let price = (per_hp as f32 * (missing as f32 * class_rate)) as i64 * (10_000 + self.unit_tax()) / 10_000;
+        Ok((full, (destroyed + price).clamp(0, i64::from(u32::MAX)) as u32))
+    }
+
+    /// Adds the prices of full bullet packs and returns what is left after paying.
+    fn unit_bullet_cost(
+        &self,
+        slot: u16,
+        packs: impl Iterator<Item = UnitBulletRow>,
+    ) -> Result<([i64; 2], [u32; 2]), u8> {
+        let mut cost = [0i64; 2];
+        for b in packs {
+            cost[usize::from(b.m_nMoney == 1)] += i64::from(b.m_nStdPrice);
+        }
+        let cost = cost.map(|c| c * (10_000 + self.unit_tax()) / 10_000);
+        let left = self.players[usize::from(slot)].money_after(cost);
+        Ok((cost, left.ok_or(error::MONEY)?))
+    }
+
+    /// Native: `CPlayer::pc_UnitBulletFillRequest` (`.c:120397`, `[23, 9]` -> `[23, 10]`).
     pub fn pc_UnitBulletFillRequest(
         &mut self,
         slot: u16,
         req: &_unit_bullet_fill_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
-        }
-        if !self.players[idx].m_UnitSlots[u_slot].is_occupied()
-            || self.players[idx].m_dwDalant < DEFAULT_MAU_BULLET_PRICE
-        {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_bullet_fill_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        self.players[idx].m_dwDalant = self.players[idx]
-            .m_dwDalant
-            .saturating_sub(DEFAULT_MAU_BULLET_PRICE);
-        let unit = &mut self.players[idx].m_UnitSlots[u_slot];
-        for i in 0..2 {
-            if req.wBulletIndex[i] != 0xFFFF {
-                unit.m_dwBullet[i] = 1_000;
-            }
-        }
-        let left = self.players[idx].m_dwDalant;
+        };
+        let filled = checked.and_then(|()| self.fill_unit_bullets(slot, req));
+        let left = money_array(self.players[usize::from(slot)].money());
+        let (byRetCode, cost) = filled.map_or_else(|code| (code, [0; 2]), |cost| (0, cost));
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_bullet_fill_result_zocl {
-                byRetCode: 0,
+                byRetCode,
                 bySlotIndex: req.bySlotIndex,
                 wBulletIndex: req.wBulletIndex,
-                dwComsumMoney: money_array_dalant(DEFAULT_MAU_BULLET_PRICE),
-                dwLeftMoney: money_array_dalant(left),
+                dwComsumMoney: money_array(cost.map(|c| c as u32)),
+                dwLeftMoney: left,
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_UnitPackFillRequest` @ `0x1400BFD00` (`[23, 11]` -> `[23, 12]`).
+    fn fill_unit_bullets(
+        &mut self,
+        slot: u16,
+        req: &_unit_bullet_fill_request_clzo,
+    ) -> Result<[i64; 2], u8> {
+        let tables = self.data_tables.clone().ok_or(error::WRONG_BULLET)?;
+        let unit_slot = usize::from(req.bySlotIndex);
+        let mut unit = self.players[usize::from(slot)].own_unit(unit_slot)?;
+        let rows = req.wBulletIndex.map(|index| tables.unit_bullet_row(index));
+        for (i, row) in rows.iter().enumerate() {
+            let Some(row) = row else { continue };
+            let weapon = tables
+                .unit_part_row(PART_FIRST_WEAPON + i, unit.m_byPart[PART_FIRST_WEAPON + i])
+                .ok_or(error::WRONG_BULLET)?;
+            if weapon.m_nWPType != row.m_nWPType {
+                return Err(error::WRONG_BULLET);
+            }
+            unit.m_dwBullet[i] = join_unit_bullet(req.wBulletIndex[i], row.m_nDurUnit as u16);
+        }
+        let (cost, left) = self.unit_bullet_cost(slot, rows.into_iter().flatten())?;
+        let p = &mut self.players[usize::from(slot)];
+        p.m_UnitSlots[unit_slot] = unit;
+        p.set_money(left);
+        Ok(cost)
+    }
+
+    /// Native: `CPlayer::pc_UnitPackFillRequest` (`.c:120568`, `[23, 11]` -> `[23, 12]`).
     pub fn pc_UnitPackFillRequest(
         &mut self,
         slot: u16,
         req: &_unit_pack_fill_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        let Some(checked) = self.unit_customer(slot, req.bUseNPCLinkIntem) else {
             return;
-        }
-        let cost = (req.List.len() as u32).saturating_mul(DEFAULT_MAU_BULLET_PRICE);
-        if !self.players[idx].m_UnitSlots[u_slot].is_occupied()
-            || self.players[idx].m_dwDalant < cost
-        {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_pack_fill_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
-        }
-        self.players[idx].m_dwDalant = self.players[idx].m_dwDalant.saturating_sub(cost);
-        let unit = &mut self.players[idx].m_UnitSlots[u_slot];
-        for item in &req.List {
-            let sp = usize::from(item.bySpareIndex);
-            if sp < MAX_UNIT_SPARE_PACKS {
-                unit.m_dwSpare[sp] = 1_000;
-            }
-        }
-        let left = self.players[idx].m_dwDalant;
+        };
+        let filled = checked.and_then(|()| self.fill_unit_packs(slot, req));
+        let left = money_array(self.players[usize::from(slot)].money());
+        let (byRetCode, cost) = filled.map_or_else(|code| (code, [0; 2]), |cost| (0, cost));
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_pack_fill_result_zocl {
-                byRetCode: 0,
+                byRetCode,
                 bySlotIndex: req.bySlotIndex,
-                dwComsumMoney: money_array_dalant(cost),
-                dwLeftMoney: money_array_dalant(left),
+                dwComsumMoney: money_array(cost.map(|c| c as u32)),
+                dwLeftMoney: left,
                 List: req.List.clone(),
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_UnitBulletReplaceRequest` @ `0x1400C0430` (`[23, 23]` -> `[23, 24]`).
+    fn fill_unit_packs(
+        &mut self,
+        slot: u16,
+        req: &_unit_pack_fill_request_clzo,
+    ) -> Result<[i64; 2], u8> {
+        let tables = self.data_tables.clone().ok_or(error::NO_BACK_PART)?;
+        let unit_slot = usize::from(req.bySlotIndex);
+        let mut unit = self.players[usize::from(slot)].own_unit(unit_slot)?;
+        let back = tables
+            .unit_part_row(PART_BACK, unit.m_byPart[PART_BACK])
+            .ok_or(error::NO_BACK_PART)?;
+        // A pack that is named twice is only paid and filled once.
+        let mut rows: [Option<(u16, UnitBulletRow)>; MAX_UNIT_SPARE_PACKS] = Default::default();
+        for item in &req.List {
+            let row = tables.unit_bullet_row(item.wBulletIndex);
+            let place = rows
+                .get_mut(usize::from(item.bySpareIndex))
+                .filter(|_| i32::from(item.bySpareIndex) < back.m_nBackSlt)
+                .ok_or(error::BACK_SLOT)?;
+            *place = Some((item.wBulletIndex, row.ok_or(error::BACK_SLOT)?));
+        }
+        let (cost, left) =
+            self.unit_bullet_cost(slot, rows.iter().flatten().map(|(_, row)| row.clone()))?;
+        for (spare, row) in unit.m_dwSpare.iter_mut().zip(rows) {
+            if let Some((index, row)) = row {
+                *spare = join_unit_bullet(index, row.m_nDurUnit as u16);
+            }
+        }
+        let p = &mut self.players[usize::from(slot)];
+        p.m_UnitSlots[unit_slot] = unit;
+        p.set_money(left);
+        Ok(cost)
+    }
+
+    /// Native: `CPlayer::pc_UnitBulletReplaceRequest` (`.c:120744`, `[23, 23]` -> `[23, 24]`).
     pub fn pc_UnitBulletReplaceRequest(
         &mut self,
         slot: u16,
         req: &_unit_bullet_replace_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        let sp = usize::from(req.byPackIndex);
-        let bp = usize::from(req.byBulletPart);
-        if idx >= MAX_PLAYER
-            || u_slot >= MAX_UNIT_SLOTS
-            || sp >= MAX_UNIT_SPARE_PACKS
-            || bp >= 2
-            || !self.players[idx].m_UnitSlots[u_slot].is_occupied()
-            || self.players[idx].m_UnitSlots[u_slot].m_dwSpare[sp] == 0
-        {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_bullet_replace_result_zocl { byRetCode: 1 }.encode(),
-            });
+        let Some(p) = self.players.get_mut(usize::from(slot)).filter(|p| p.m_bMapIn) else {
             return;
-        }
-        let unit = &mut self.players[idx].m_UnitSlots[u_slot];
-        let spare_amt = unit.m_dwSpare[sp];
-        unit.m_dwSpare[sp] = 0;
-        unit.m_dwBullet[bp] = spare_amt;
+        };
+        let unit = p
+            .m_UnitSlots
+            .get_mut(usize::from(req.bySlotIndex))
+            .filter(|u| u.is_occupied());
+        let byRetCode = match unit {
+            None => error::NO_UNIT,
+            Some(unit) => {
+                let bullet = unit.m_dwBullet.get_mut(usize::from(req.byBulletPart));
+                let spare = unit
+                    .m_dwSpare
+                    .get_mut(usize::from(req.byPackIndex))
+                    .filter(|s| **s != NO_BULLET);
+                match (bullet, spare) {
+                    (Some(bullet), Some(spare)) => {
+                        *bullet = std::mem::replace(spare, NO_BULLET);
+                        0
+                    }
+                    _ => error::EMPTY_PACK,
+                }
+            }
+        };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _unit_bullet_replace_result_zocl { byRetCode: 0 }.encode(),
+            frame: _unit_bullet_replace_result_zocl { byRetCode }.encode(),
         });
     }
 
@@ -562,33 +753,38 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        let u_slot = usize::from(req.bySlotIndex);
-        if idx >= MAX_PLAYER || u_slot >= MAX_UNIT_SLOTS || !self.players[idx].m_bMapIn {
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
             return;
         }
-        let unit = self.players[idx].m_UnitSlots[u_slot];
-        if !unit.is_occupied()
-            || unit.m_dwGauge == 0
-            || self.parking_units[idx].m_bLive
-            || self.players[idx].m_MountedUnitSlot.is_some()
-            || self.players[idx].m_dwDalant < DEFAULT_MAU_DELIVERY_FEE
+        let (unit, fee, byTransDistCode) = match self.unit_delivery(slot, req) {
+            Ok(ok) => ok,
+            Err(byRetCode) => {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot,
+                    frame: _unit_delivery_result_zocl {
+                        byRetCode,
+                        bySlotIndex: req.bySlotIndex,
+                        dwParkingUnitSerial: u32::MAX,
+                        dwLeftDalant: self.players[idx].m_dwDalant,
+                        ..Default::default()
+                    }
+                    .encode(),
+                });
+                return;
+            }
+        };
+        let p = &mut self.players[idx];
+        p.m_dwDalant -= fee;
+        p.lock_unit_key(req.bySlotIndex, true);
+        let back = usize::from(req.bySlotIndex);
+        if let Some(row) = self
+            .data_tables
+            .as_deref()
+            .and_then(|t| t.unit_part_row(PART_BACK, unit.m_byPart[PART_BACK]))
         {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_delivery_result_zocl {
-                    byRetCode: 1,
-                    bySlotIndex: req.bySlotIndex,
-                    ..Default::default()
-                }
-                .encode(),
-            });
-            return;
+            p.m_UnitSlots[back].m_wBooster = row.m_nBstCha.clamp(0, i32::from(u16::MAX)) as u16;
         }
-
-        self.players[idx].m_dwDalant = self.players[idx]
-            .m_dwDalant
-            .saturating_sub(DEFAULT_MAU_DELIVERY_FEE);
-        let left_dalant = self.players[idx].m_dwDalant;
+        let left_dalant = p.m_dwDalant;
         let owner_serial = self.players[idx].m_dwAvatorSerial;
         let map_idx = self.players[idx].m_wMapIndex;
         let spawn_pos = [
@@ -614,6 +810,7 @@ impl CMainThread {
             m_byPart: unit.m_byPart,
             m_wMapIndex: map_idx,
             m_fCurPos: spawn_pos,
+            m_u64LeftAloneMs: None,
         };
         if !self.active_parking_unit_slots.contains(&slot) {
             self.active_parking_unit_slots.push(slot);
@@ -624,9 +821,9 @@ impl CMainThread {
             frame: _unit_delivery_result_zocl {
                 byRetCode: 0,
                 bySlotIndex: req.bySlotIndex,
-                byTransDistCode: 0,
+                byTransDistCode,
                 dwParkingUnitSerial: serial,
-                dwPayDalant: DEFAULT_MAU_DELIVERY_FEE,
+                dwPayDalant: fee,
                 dwLeftDalant: left_dalant,
             }
             .encode(),
@@ -644,41 +841,166 @@ impl CMainThread {
                 byPart: unit.m_byPart,
                 dwOwerSerial: owner_serial,
                 zPos: req.zUnitNewPos,
-                byTransDistCode: 0,
+                byTransDistCode,
             }
             .encode(),
         });
     }
 
+    /// The checks of a delivery (`.c:120789`): `(MAU, fee, byTransDistCode)`.
+    fn unit_delivery(
+        &self,
+        slot: u16,
+        req: &_unit_delivery_request_clzo,
+    ) -> Result<(UnitKeySlot, u32, u8), u8> {
+        let idx = usize::from(slot);
+        let p = &self.players[idx];
+        let unit = p.own_unit(usize::from(req.bySlotIndex))?;
+        if unit.m_dwGauge == 0 {
+            return Err(error::NO_GAUGE);
+        }
+        let map_type = self
+            .maps
+            .get(usize::from(p.m_wMapIndex))
+            .map_or(0, |m| m.m_pMapSet.m_nMapType);
+        if map_type >= 2 {
+            return Err(error::MAP);
+        }
+        if p.is_riding() || self.parking_units[idx].m_bLive {
+            return Err(error::IN_USE);
+        }
+        // The client names no store when it calls the MAU from far away.
+        let remote = u8::from(req.dwStoreIndex == u32::MAX);
+        if remote == 0 && req.bUseNPCLinkIntem == 0 && !self.is_near_store(p, STORE_TRADE_UNIT) {
+            return Err(error::FAR_FROM_NPC);
+        }
+        let fee = unit.m_nPullingFee.max(0) as u32 + DELIVERY_FEE + u32::from(remote) * REMOTE_FEE;
+        let fee = (i64::from(fee) * (10_000 + self.unit_tax()) / 10_000) as u32;
+        if fee > p.m_dwDalant {
+            return Err(error::DELIVERY_MONEY);
+        }
+        if dist_flat(p.m_fCurPos, req.zUnitNewPos.map(f32::from)) > 40.0 {
+            return Err(error::PLACE);
+        }
+        Ok((unit, fee, remote))
+    }
+
     /// Native: `CPlayer::pc_UnitReturnRequest` @ `0x1400C0C20` (`[23, 15]` -> `[23, 16]` + `[3, 29]`).
     pub fn pc_UnitReturnRequest(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.parking_units[idx].m_bLive {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_return_result_zocl {
-                    byRetCode: 1,
-                    dwPayDalant: 0,
-                    dwNewDalant: if idx < MAX_PLAYER {
-                        self.players[idx].m_dwDalant
-                    } else {
-                        0
-                    },
-                }
-                .encode(),
-            });
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
             return;
         }
-        self.despawn_parking_unit(slot, 0, gate_out);
+        let parked = Some(&self.parking_units[idx]).filter(|u| u.m_bLive);
+        let p = &self.players[idx];
+        let checked = match parked {
+            _ if p.race_index() != 0 => Err(error::RACE),
+            None => Err(error::IN_USE),
+            Some(u) if dist_flat(p.m_fCurPos, u.m_fCurPos) > NEAR_UNIT_DISTANCE => {
+                Err(error::TOO_FAR)
+            }
+            Some(_) if self.is_near_store(p, STORE_TRADE_UNIT) => Ok(0),
+            Some(_) => Ok(REMOTE_FEE),
+        };
+        if let Ok(debt) = checked {
+            self.pull_unit(slot, debt, gate_out);
+        }
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _unit_return_result_zocl {
-                byRetCode: 0,
-                dwPayDalant: 0,
+                byRetCode: checked.err().unwrap_or(0),
+                dwPayDalant: checked.unwrap_or(0),
                 dwNewDalant: self.players[idx].m_dwDalant,
             }
             .encode(),
         });
+    }
+
+    /// Puts the parked MAU away. The fee is a debt for the next delivery (`_UpdateUnitDebt`,
+    /// `.c:121308`).
+    fn pull_unit(&mut self, slot: u16, debt: u32, gate_out: &mut Vec<ClientGateCommand>) {
+        let idx = usize::from(slot);
+        let unit_slot = self.parking_units[idx].m_byUnitSlotIndex;
+        self.despawn_parking_unit(slot, 0, gate_out);
+        let p = &mut self.players[idx];
+        p.lock_unit_key(unit_slot, false);
+        self.set_unit_debt(slot, unit_slot, debt, gate_out);
+    }
+
+    fn set_unit_debt(
+        &mut self,
+        slot: u16,
+        unit_slot: u8,
+        debt: u32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let p = &mut self.players[usize::from(slot)];
+        if let Some(unit) = p.m_UnitSlots.get_mut(usize::from(unit_slot)) {
+            unit.m_nPullingFee = debt as i32;
+            let mut body = vec![unit_slot];
+            body.extend(debt.to_le_bytes());
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame: RfFrame::new(23, 21, body) });
+        }
+    }
+
+    /// Native: `ForcePullUnit` (`.c:121198`): at logout, and after a minute away from the MAU.
+    pub(crate) fn force_pull_unit(
+        &mut self,
+        slot: u16,
+        logout: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let parked = self.parking_units[idx].m_bLive;
+        let unit_slot = if parked {
+            self.parking_units[idx].m_byUnitSlotIndex
+        } else {
+            match self.players[idx].m_MountedUnitSlot.filter(|_| logout) {
+                Some(unit_slot) => unit_slot,
+                None => return,
+            }
+        };
+        let poor = logout || self.players[idx].m_dwDalant < REMOTE_FEE;
+        if !poor {
+            self.players[idx].m_dwDalant -= REMOTE_FEE;
+            let frame = self.players[idx].SendMsg_AlterMoneyInform(0);
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+        }
+        let debt = if poor { REMOTE_FEE } else { 0 };
+        if parked {
+            self.pull_unit(slot, debt, gate_out);
+            // `UnitForceReturnInform` names 1000 also when it was paid at once (`.c:121241`).
+            if !logout {
+                let mut body = vec![unit_slot];
+                body.extend(REMOTE_FEE.to_le_bytes());
+                gate_out.push(ClientGateCommand::SendFrame { slot, frame: RfFrame::new(23, 27, body) });
+            }
+        } else {
+            self.players[idx].m_MountedUnitSlot = None;
+            self.players[idx].lock_unit_key(unit_slot, false);
+            self.set_unit_debt(slot, unit_slot, debt, gate_out);
+        }
+    }
+
+    /// Native: `CheckUnitViewOver` area (`.c:121340`), every two seconds.
+    pub(crate) fn tick_parked_units(&mut self, gate_out: &mut Vec<ClientGateCommand>) {
+        const CHECK_MS: u64 = 2_000;
+        let now = self.now_ms();
+        if now / CHECK_MS == now.saturating_sub(self.cfg.tick_interval_ms) / CHECK_MS {
+            return;
+        }
+        for slot in self.active_parking_unit_slots.clone() {
+            let idx = usize::from(slot);
+            let (p, unit) = (&self.players[idx], &mut self.parking_units[idx]);
+            let near = p.m_wMapIndex == unit.m_wMapIndex
+                && dist_flat(p.m_fCurPos, unit.m_fCurPos) < NEAR_UNIT_DISTANCE
+                && (p.m_fCurPos[1] - unit.m_fCurPos[1]).abs() < 100.0;
+            if near {
+                unit.m_u64LeftAloneMs = None;
+            } else if now > *unit.m_u64LeftAloneMs.get_or_insert(now) + 60_000 {
+                self.force_pull_unit(slot, false, gate_out);
+            }
+        }
     }
 
     /// Native: `CParkingUnit::Destroy` @ `0x140110230` + `SendMsg_Destroy` @ `0x1401104D0` (`[3, 29]`).
@@ -712,36 +1034,45 @@ impl CMainThread {
     /// Native: `CPlayer::pc_UnitTakeRequest` @ `0x1400C0DC0` (`[23, 17]` -> `[23, 18]` + `[3, 35]`).
     pub fn pc_UnitTakeRequest(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER
-            || !self.players[idx].m_bMapIn
-            || !self.players[idx].m_bLive
-            || !self.parking_units[idx].m_bLive
-            || self.players[idx].m_MountedUnitSlot.is_some()
-        {
+        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
+            return;
+        }
+        let sick = self.has_after_effect(slot);
+        let p = &self.players[idx];
+        let pilot = self.data_tables.as_deref().is_some_and(|t| {
+            p.class_chain()
+                .any(|c| t.class_row(c).is_some_and(|row| row.m_bUnitUsable != 0))
+        });
+        let parked = &self.parking_units[idx];
+        let byRetCode = if sick {
+            error::AFTER_EFFECT
+        } else if !pilot || p.m_bSiegeMode {
+            error::CLASS
+        } else if !parked.m_bLive || p.is_riding() {
+            error::IN_USE
+        } else if dist_flat(p.m_fCurPos, parked.m_fCurPos) > 50.0 {
+            error::TOO_FAR
+        } else {
+            let unit = p.m_UnitSlots.get(usize::from(parked.m_byUnitSlotIndex));
+            if unit.is_some_and(|u| u.m_dwGauge > 0) { 0 } else { error::NO_GAUGE }
+        };
+        if byRetCode != 0 {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _unit_take_result_zocl { byRetCode: 1 }.encode(),
+                frame: _unit_take_result_zocl { byRetCode }.encode(),
             });
             return;
         }
         let unit_slot = self.parking_units[idx].m_byUnitSlotIndex;
         let unit_serial = self.parking_units[idx].m_dwObjSerial;
         let unit_pos = self.parking_units[idx].m_fCurPos;
-        if usize::from(unit_slot) >= MAX_UNIT_SLOTS
-            || self.players[idx].m_UnitSlots[usize::from(unit_slot)].m_dwGauge == 0
-        {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_take_result_zocl { byRetCode: 2 }.encode(),
-            });
-            return;
-        }
 
         self.break_cloak_booster(slot, gate_out);
         self.despawn_parking_unit(slot, 1, gate_out);
         self.players[idx].m_MountedUnitSlot = Some(unit_slot);
         self.players[idx].m_wEquipVer = self.players[idx].m_wEquipVer.wrapping_add(1);
         self.players[idx].m_fCurPos = unit_pos;
+        self.send_unit_gauge(slot, unit_slot, gate_out);
 
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
@@ -779,13 +1110,27 @@ impl CMainThread {
         if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
             return;
         }
-        let Some(unit_slot) = self.players[idx].m_MountedUnitSlot.take() else {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _unit_leave_result_zocl { byRetCode: 1 }.encode(),
-            });
-            return;
+        let p = &self.players[idx];
+        let checked = match p.m_MountedUnitSlot {
+            _ if p.race_index() != 0 => Err(error::RACE),
+            None => Err(error::NOT_RIDING),
+            Some(_) if self.parking_units[idx].m_bLive => Err(error::NOT_RIDING),
+            Some(_) if dist_flat(p.m_fCurPos, req.zPlayerNewPos.map(f32::from)) > 40.0 => {
+                Err(error::PLACE)
+            }
+            Some(unit_slot) => Ok(unit_slot),
         };
+        let unit_slot = match checked {
+            Ok(unit_slot) => unit_slot,
+            Err(byRetCode) => {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot,
+                    frame: _unit_leave_result_zocl { byRetCode }.encode(),
+                });
+                return;
+            }
+        };
+        self.players[idx].m_MountedUnitSlot = None;
 
         let unit = self.players[idx].m_UnitSlots[usize::from(unit_slot)];
         let owner_serial = self.players[idx].m_dwAvatorSerial;
@@ -816,6 +1161,7 @@ impl CMainThread {
             m_byPart: unit.m_byPart,
             m_wMapIndex: map_idx,
             m_fCurPos: park_pos,
+            m_u64LeftAloneMs: None,
         };
         if !self.active_parking_unit_slots.contains(&slot) {
             self.active_parking_unit_slots.push(slot);
@@ -857,14 +1203,19 @@ impl CMainThread {
         });
     }
 
-    /// Applies incoming combat damage to a mounted Bellato MAU's gauge (`dwGauge`).
+    /// `[5, 23]` (`.c:104605`): the gauge of the MAU that the player drives.
+    fn send_unit_gauge(&self, slot: u16, unit_slot: u8, gate_out: &mut Vec<ClientGateCommand>) {
+        let gauge = self.players[usize::from(slot)].m_UnitSlots[usize::from(unit_slot)].m_dwGauge;
+        let mut body = vec![unit_slot];
+        body.extend(gauge.to_le_bytes());
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame: RfFrame::new(5, 23, body) });
+    }
+
+    /// Native: the MAU branch of `CPlayer::SetDamage` (`.c:58185`): at zero the pilot falls out and
+    /// dies with it. Returns `true` when that happened.
     ///
-    /// **Owner-Locked Decision #5 (`SimConfig::mau_key_destroy_on_zero_hp`):**
-    /// - `false` (default, AoP 4.15 NPC-repairable): gauge drops to `0`, pilot is force-dismounted
-    ///   (`[3, 35]` `bTake=false`), and the MAU key remains intact in `m_UnitSlots[slot]` (`m_bDestroyed = false`)
-    ///   so the player can repair it at the Unit NPC via `pc_UnitFrameRepairRequest`.
-    /// - `true` (classic destroy on 0 HP): gauge drops to `0`, pilot is force-dismounted, key is permanently
-    ///   destroyed (`m_byFrame = 0xFF`, `m_bDestroyed = true`), and `[23, 26]` `_unit_destroy_inform_zocl` is emitted.
+    /// `SimConfig::mau_key_destroy_on_zero_hp` (owner decision): `false` leaves the MAU broken but
+    /// repairable, `true` also destroys it and its key (`[23, 26]`).
     pub fn apply_mau_damage(
         &mut self,
         slot: u16,
@@ -872,157 +1223,58 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) -> bool {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER {
-            return false;
-        }
-        let Some(unit_slot) = self.players[idx].m_MountedUnitSlot else {
+        let Some(unit_slot) = self.players.get(idx).and_then(|p| p.m_MountedUnitSlot) else {
             return false;
         };
         let u_idx = usize::from(unit_slot);
-        if u_idx >= MAX_UNIT_SLOTS {
+        let Some(unit) = self.players[idx].m_UnitSlots.get_mut(u_idx) else {
             return false;
-        }
-        let new_gauge = self.players[idx].m_UnitSlots[u_idx]
-            .m_dwGauge
-            .saturating_sub(damage);
-        self.players[idx].m_UnitSlots[u_idx].m_dwGauge = new_gauge;
-
-        if new_gauge > 0 {
+        };
+        unit.m_dwGauge = unit.m_dwGauge.saturating_sub(damage);
+        if unit.m_dwGauge > 0 {
+            self.send_unit_gauge(slot, unit_slot, gate_out);
             return false;
         }
 
-        // Force-dismount pilot on 0 HP
-        self.players[idx].m_MountedUnitSlot = None;
-        self.players[idx].m_wEquipVer = self.players[idx].m_wEquipVer.wrapping_add(1);
-        let owner_serial = self.players[idx].m_dwAvatorSerial;
-        let pos = self.players[idx].m_fCurPos;
-        let map_idx = self.players[idx].m_wMapIndex;
-
-        let aoi = self.gather_entity_aoi(map_idx, pos, Some(slot));
+        let wire_mode = self.cfg.wire_mode;
+        let p = &mut self.players[idx];
+        p.m_dwHP = 0;
+        p.m_MountedUnitSlot = None;
+        p.m_wEquipVer = p.m_wEquipVer.wrapping_add(1);
+        p.lock_unit_key(unit_slot, false);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _alter_hp_inform_zocl { dwHP: 0 }.encode_for_mode(wire_mode),
+        });
+        let frame = _other_unit_ride_change_zocl {
+            wIndex: slot,
+            dwSerial: p.m_dwAvatorSerial,
+            wEquipVer: p.m_wEquipVer,
+            bTake: false,
+            dwUnitSerial: u32::MAX,
+            zNewPos: float_to_short3(p.m_fCurPos),
+        }
+        .encode();
+        let (map, pos) = (p.m_wMapIndex, p.m_fCurPos);
         gate_out.push(ClientGateCommand::CircleReport {
-            recipients: aoi,
+            recipients: self.gather_entity_aoi(map, pos, Some(slot)),
             except_slot: None,
-            frame: _other_unit_ride_change_zocl {
-                wIndex: slot,
-                dwSerial: owner_serial,
-                wEquipVer: self.players[idx].m_wEquipVer,
-                bTake: false,
-                dwUnitSerial: 0,
-                zNewPos: float_to_short3(pos),
-            }
-            .encode(),
+            frame,
         });
 
         if self.cfg.mau_key_destroy_on_zero_hp {
-            self.players[idx].m_UnitSlots[u_idx].m_byFrame = 0xFF;
-            self.players[idx].m_UnitSlots[u_idx].m_bDestroyed = true;
+            let p = &mut self.players[idx];
+            if let Some(i) = p.unit_key(unit_slot) {
+                p.Emb_DelStorage(STORAGE_POS_INVEN, i as u8);
+            }
+            p.m_UnitSlots[u_idx].m_byFrame = 0xFF;
+            p.m_UnitSlots[u_idx].m_bDestroyed = true;
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: _unit_destroy_inform_zocl {
-                    bySlotIndex: unit_slot,
-                }
-                .encode(),
+                frame: _unit_destroy_inform_zocl { bySlotIndex: unit_slot }.encode(),
             });
         }
         true
-    }
-
-    /// Native: `CPlayer::pc_PlayAttack_Unit` @ `0x1400560B0` (`[5, 4]` -> `[5, 10]`).
-    pub fn pc_PlayAttack_Unit(
-        &mut self,
-        slot: u16,
-        req: &_attack_unit_request_clzo,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
-            return;
-        }
-        let Some(unit_slot) = self.players[idx].m_MountedUnitSlot else {
-            return;
-        };
-        let u_idx = usize::from(unit_slot);
-        let wp = usize::from(req.byWeaponPart.min(1));
-        if self.players[idx].m_UnitSlots[u_idx].m_dwBullet[wp] == 0 {
-            return;
-        }
-
-        let is_monster = req.byID == OBJ_ID_MONSTER;
-        let check_res = if is_monster {
-            self.validate_monster_target(slot, req.wIndex, 220.0)
-        } else {
-            self.validate_pvp_target(slot, req.wIndex, 220.0)
-        };
-        if check_res.is_err() {
-            return;
-        }
-
-        self.players[idx].m_UnitSlots[u_idx].m_dwBullet[wp] =
-            self.players[idx].m_UnitSlots[u_idx].m_dwBullet[wp].saturating_sub(1);
-        let frame_tier = f32::from(self.players[idx].m_UnitSlots[u_idx].m_byFrame) + 1.0;
-        let arm_tier = f32::from(self.players[idx].m_UnitSlots[u_idx].m_byPart[3]) + 1.0;
-        let min_af = 120.0 * frame_tier + 35.0 * arm_tier;
-        let max_af = min_af * 1.35;
-        let att_mods = self.players[idx].calc_sfcont_modifiers();
-        let att_serial = self.players[idx].m_dwAvatorSerial;
-
-        let (def_pwr, def_mods, dst_serial) = if is_monster {
-            self.monster_def_profile(req.wIndex)
-        } else {
-            let d = usize::from(req.wIndex);
-            (
-                self.players[d].base_defense_power(),
-                self.players[d].calc_sfcont_modifiers(),
-                self.players[d].m_dwAvatorSerial,
-            )
-        };
-
-        let roll = calc_gen_damage_params(
-            &GenDamageParams {
-                min_af,
-                max_af,
-                skill_mul: 1.0,
-                attacker_mods: att_mods,
-                defender_def: def_pwr,
-                defender_mods: def_mods,
-                element_property: 0,
-            },
-            &mut self.m_CombatRng,
-        );
-
-        if roll.damage > 0 {
-            if is_monster {
-                self.apply_monster_damage(req.wIndex, slot, roll.damage, gate_out);
-            } else {
-                self.apply_player_damage(req.wIndex, roll.damage, gate_out);
-            }
-        }
-
-        let aoi = self.gather_entity_aoi(
-            self.players[idx].m_wMapIndex,
-            self.players[idx].m_fCurPos,
-            Some(slot),
-        );
-        gate_out.push(ClientGateCommand::CircleReport {
-            recipients: aoi,
-            except_slot: None,
-            frame: _attack_unit_result_zocl {
-                dwAtterSerial: att_serial,
-                byWeaponPart: req.byWeaponPart,
-                wWeaponIndex: u16::from(self.players[idx].m_UnitSlots[u_idx].m_byPart[3]),
-                wBulletIndex: 0,
-                byAttackPart: 0,
-                bCritical: roll.critical,
-                DamList: vec![_attack_dam_list_t_32 {
-                    byDstID: req.byID,
-                    dwDstSerial: dst_serial,
-                    dwDamage: roll.damage,
-                    bActive: 0,
-                    dwActiveDamage: 0,
-                }],
-            }
-            .encode_for_mode(self.cfg.wire_mode),
-        });
     }
 
     /// Sends `[4, 16]` `_parkingunit_fixpositon_zocl` for all parked MAUs on the player's map.
@@ -1060,132 +1312,149 @@ impl CMainThread {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SimConfig;
+    use crate::test_support::{bodies, fighter, flat_world, live_tables};
     use zs_protocol::summon_wire::_tuning_data;
+    use zs_protocol::WireMode;
 
-    fn setup_bellato_player(mau_destroy: bool) -> CMainThread {
-        let cfg = SimConfig {
-            mau_key_destroy_on_zero_hp: mau_destroy,
-            ..SimConfig::default()
-        };
-        let mut sim = CMainThread::new(cfg, Vec::new());
-        sim.players[0].m_bLoad = true;
-        sim.players[0].m_bLive = true;
-        sim.players[0].m_bMapIn = true;
-        sim.players[0].m_byRaceCode = 0; // Bellato
-        sim.players[0].m_dwAvatorSerial = 2001;
-        sim.players[0].m_dwDalant = 1_000_000;
-        sim.players[0].m_fCurPos = [100.0, 0.0, 100.0];
-        sim
+    const DEALER: i32 = 1;
+
+    fn pilot(classic: bool) -> Option<CMainThread> {
+        let tables = live_tables()?;
+        let class = (0..512)
+            .find(|c| tables.class_row(*c).is_some_and(|r| r.m_bUnitUsable != 0))
+            .expect("a pilot class");
+        let mut sim = flat_world(WireMode::Vanilla415, Some(tables));
+        sim.cfg.mau_key_destroy_on_zero_hp = classic;
+        fighter(&mut sim, 0, 0, 2001, [100.0, 0.0, 100.0]);
+        sim.players[0].m_wClassRecordIndex = class;
+        sim.players[0].m_dwDalant = 5_000_000;
+        Some(sim)
     }
 
-    #[test]
-    fn mau_buy_tune_deliver_mount_dismount_and_repairable_zero_hp() {
-        let mut sim = setup_bellato_player(false); // Owner default: NPC-repairable!
-        let mut gate_out = Vec::new();
+    fn buy(sim: &mut CMainThread, frame: u8, out: &mut Vec<ClientGateCommand>) {
+        let req = _unit_frame_buy_request_clzo { byFrameCode: frame, bUseNPCLinkIntem: DEALER };
+        sim.pc_UnitFrameBuyRequest(0, &req, out);
+    }
 
-        // Buy Goliath frame (code 0)
-        sim.pc_UnitFrameBuyRequest(
-            0,
-            &_unit_frame_buy_request_clzo {
-                byFrameCode: 0,
-                bUseNPCLinkIntem: 0,
-            },
-            &mut gate_out,
-        );
-        assert!(sim.players[0].m_UnitSlots[0].is_occupied());
-
-        // Tune Arms (part 3 -> index 5)
-        sim.pc_UnitPartTuningRequest(
-            0,
-            &_unit_part_tuning_request_clzo {
-                bySlotIndex: 0,
-                bUseNPCLinkIntem: 0,
-                TuningList: vec![_tuning_data {
-                    byPartCode: 3,
-                    byPartIndex: 5,
-                }],
-            },
-            &mut gate_out,
-        );
-        assert_eq!(sim.players[0].m_UnitSlots[0].m_byPart[3], 5);
-
-        // Deliver & Mount
-        sim.pc_UnitDeliveryRequest(
-            0,
-            &_unit_delivery_request_clzo {
-                bySlotIndex: 0,
-                dwStoreIndex: 0,
-                zUnitNewPos: [105, 0, 100],
-                bUseNPCLinkIntem: 0,
-            },
-            &mut gate_out,
-        );
+    fn deliver_and_take(sim: &mut CMainThread, out: &mut Vec<ClientGateCommand>) {
+        let req = _unit_delivery_request_clzo {
+            bySlotIndex: 0,
+            dwStoreIndex: 0,
+            zUnitNewPos: [105, 0, 100],
+            bUseNPCLinkIntem: DEALER,
+        };
+        sim.pc_UnitDeliveryRequest(0, &req, out);
         assert!(sim.parking_units[0].m_bLive);
-        sim.pc_UnitTakeRequest(0, &mut gate_out);
+        sim.pc_UnitTakeRequest(0, out);
         assert_eq!(sim.players[0].m_MountedUnitSlot, Some(0));
         assert!(!sim.parking_units[0].m_bLive);
-
-        // Reduce MAU gauge to 0 HP under default policy (`mau_key_destroy_on_zero_hp = false`)
-        gate_out.clear();
-        let zeroed = sim.apply_mau_damage(0, 999_999, &mut gate_out);
-        assert!(zeroed);
-        assert_eq!(sim.players[0].m_MountedUnitSlot, None);
-        assert_eq!(sim.players[0].m_UnitSlots[0].m_dwGauge, 0);
-        assert!(!sim.players[0].m_UnitSlots[0].m_bDestroyed);
-        assert!(sim.players[0].m_UnitSlots[0].is_occupied());
-        assert!(!gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (23, 26))));
-
-        // Verify NPC repair restores full gauge!
-        sim.pc_UnitFrameRepairRequest(
-            0,
-            &_unit_frame_repair_request_clzo {
-                bySlotIndex: 0,
-                bUseNPCLinkIntem: 0,
-                bUnitRepairOut: 0,
-            },
-            &mut gate_out,
-        );
-        assert_eq!(
-            sim.players[0].m_UnitSlots[0].m_dwGauge,
-            sim.players[0].m_UnitSlots[0].m_dwMaxGauge
-        );
     }
 
     #[test]
-    fn mau_classic_destroy_on_zero_hp_when_configured_true() {
-        let mut sim = setup_bellato_player(true); // Classic destroy on 0 HP
-        let mut gate_out = Vec::new();
-        sim.pc_UnitFrameBuyRequest(
-            0,
-            &_unit_frame_buy_request_clzo {
-                byFrameCode: 1,
-                bUseNPCLinkIntem: 0,
-            },
-            &mut gate_out,
-        );
-        sim.pc_UnitDeliveryRequest(
-            0,
-            &_unit_delivery_request_clzo {
-                bySlotIndex: 0,
-                dwStoreIndex: 0,
-                zUnitNewPos: [105, 0, 100],
-                bUseNPCLinkIntem: 0,
-            },
-            &mut gate_out,
-        );
-        sim.pc_UnitTakeRequest(0, &mut gate_out);
+    fn live_rf_bin_mau_is_bought_driven_beaten_and_repaired_if_present() {
+        let Some(mut sim) = pilot(false) else { return };
+        let mut out = Vec::new();
+        buy(&mut sim, 0, &mut out);
+        let tables = sim.data_tables.clone().unwrap();
+        let hp = tables.unit_frame_row(0).unwrap().m_nUnit_HP as u32;
+        let p = &sim.players[0];
+        // 1,000,000 plus the base tax.
+        assert_eq!(p.m_dwDalant, 5_000_000 - 100 * (10_000 + sim.eGetTexRate()));
+        assert_eq!(p.m_UnitSlots[0].m_dwGauge, hp);
+        assert_eq!(p.m_UnitSlots[0].m_byPart, tables.unit_base_parts(0).unwrap());
+        assert_eq!(p.m_UnitSlots[0].m_dwBullet, [NO_BULLET; 2]);
+        let key = p.unit_key(0).unwrap();
 
-        gate_out.clear();
-        let zeroed = sim.apply_mau_damage(0, 999_999, &mut gate_out);
-        assert!(zeroed);
-        assert_eq!(sim.players[0].m_MountedUnitSlot, None);
-        assert!(sim.players[0].m_UnitSlots[0].m_bDestroyed);
-        assert!(!sim.players[0].m_UnitSlots[0].is_occupied());
-        assert!(gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (23, 26))));
+        deliver_and_take(&mut sim, &mut out);
+        assert!(sim.players[0].m_dbInven.m_pStorageList[key].m_bLock);
+        assert_eq!(bodies(&out, 0, (5, 23)).len(), 1);
+
+        out.clear();
+        assert!(!sim.apply_mau_damage(0, 1000, &mut out));
+        assert!(sim.apply_mau_damage(0, hp, &mut out));
+        let p = &sim.players[0];
+        assert_eq!((p.m_MountedUnitSlot, p.m_dwHP), (None, 0));
+        assert!(p.m_UnitSlots[0].is_occupied());
+        assert!(!p.m_dbInven.m_pStorageList[key].m_bLock);
+        assert!(bodies(&out, 0, (23, 26)).is_empty());
+
+        // The destroyed MAU costs its missing HP and the fixed price of its parts.
+        let mut req = _unit_frame_repair_request_clzo {
+            bySlotIndex: 0,
+            bUseNPCLinkIntem: DEALER,
+            bUnitRepairOut: 1,
+        };
+        out.clear();
+        sim.pc_UnitFrameRepairRequest(0, &req, &mut out);
+        assert_eq!(bodies(&out, 0, (23, 8))[0][0], error::PRICE_ONLY);
+        assert_eq!(sim.players[0].m_UnitSlots[0].m_dwGauge, 0);
+        let price = sim.unit_repair_price(0, 0).unwrap().1;
+        assert!(price > hp);
+        sim.players[0].m_dwDalant = price;
+        req.bUnitRepairOut = 0;
+        sim.pc_UnitFrameRepairRequest(0, &req, &mut out);
+        assert_eq!(sim.players[0].m_UnitSlots[0].m_dwGauge, hp);
+        assert_eq!(sim.players[0].m_dwDalant, 0);
+    }
+
+    #[test]
+    fn live_rf_bin_mau_parts_and_bullets_follow_the_tables_if_present() {
+        let Some(mut sim) = pilot(false) else { return };
+        let mut out = Vec::new();
+        buy(&mut sim, 0, &mut out);
+        let tables = sim.data_tables.clone().unwrap();
+        let own = sim.players[0].m_UnitSlots[0].m_byPart[3];
+        let tune = |part| _unit_part_tuning_request_clzo {
+            bySlotIndex: 0,
+            bUseNPCLinkIntem: DEALER,
+            TuningList: vec![_tuning_data { byPartCode: 3, byPartIndex: part }],
+        };
+        let mut answer = |sim: &mut CMainThread, part| {
+            out.clear();
+            sim.pc_UnitPartTuningRequest(0, &tune(part), &mut out);
+            bodies(&out, 0, (23, 6))[0][0]
+        };
+        assert_eq!(answer(&mut sim, own), error::SAME_PART);
+        assert_eq!(answer(&mut sim, 250), error::NO_PART);
+        let other = (0..250)
+            .find(|i| tables.unit_part_row(3, *i).is_some() && !tables.unit_part_fits(3, *i, 0));
+        if let Some(other) = other {
+            assert_eq!(answer(&mut sim, other), error::PART_NOT_FOR_FRAME);
+        }
+
+        let kind = tables.unit_part_row(3, own).unwrap().m_nWPType;
+        let find = |same: bool| {
+            (0..600u16).find(|i| {
+                tables.unit_bullet_row(*i).is_some_and(|b| (b.m_nWPType == kind) == same)
+            })
+        };
+        let fill = |sim: &mut CMainThread, bullet: Option<u16>| {
+            let req = _unit_bullet_fill_request_clzo {
+                bySlotIndex: 0,
+                wBulletIndex: [bullet.unwrap(), u16::MAX],
+                bUseNPCLinkIntem: DEALER,
+            };
+            let mut out = Vec::new();
+            sim.pc_UnitBulletFillRequest(0, &req, &mut out);
+            bodies(&out, 0, (23, 10))[0][0]
+        };
+        assert_eq!(fill(&mut sim, find(false)), error::WRONG_BULLET);
+        assert_eq!(fill(&mut sim, find(true)), 0);
+        let (index, left) = split_unit_bullet(sim.players[0].m_UnitSlots[0].m_dwBullet[0]);
+        assert_eq!(i32::from(left), tables.unit_bullet_row(index).unwrap().m_nDurUnit);
+    }
+
+    #[test]
+    fn live_rf_bin_classic_rule_destroys_the_mau_and_its_key_if_present() {
+        let Some(mut sim) = pilot(true) else { return };
+        let mut out = Vec::new();
+        buy(&mut sim, 1, &mut out);
+        deliver_and_take(&mut sim, &mut out);
+        out.clear();
+        assert!(sim.apply_mau_damage(0, 999_999, &mut out));
+        let p = &sim.players[0];
+        assert!(p.m_UnitSlots[0].m_bDestroyed && !p.m_UnitSlots[0].is_occupied());
+        assert_eq!(p.unit_key(0), None);
+        assert_eq!(bodies(&out, 0, (23, 26)).len(), 1);
     }
 }

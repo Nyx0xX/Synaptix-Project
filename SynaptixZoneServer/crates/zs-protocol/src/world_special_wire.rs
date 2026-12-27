@@ -602,7 +602,7 @@ impl _release_siege_mode_result_zocl {
 }
 
 // ============================================================================
-// Dark Hole Instanced Dungeon (F-DH, [35, 201..=210], [3, 202..=203])
+// Dark Hole Instanced Dungeon (F-DH, [35, 1..=19], [35, 101..=104], [35, 201..=212])
 // ============================================================================
 
 /// `[35, 201]` `_darkhole_open_request_clzo` (4B).
@@ -756,7 +756,7 @@ impl _darkhole_answer_reenter_request_clzo {
     }
 }
 
-/// `[3, 202]` `_darkhole_create_zocl` (36B).
+/// `[35, 101]` `_darkhole_create_zocl` (36B), and the same as `[35, 104]` for a player who arrives.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct _darkhole_create_zocl {
     pub wQuestIndex: u16,
@@ -780,11 +780,16 @@ impl _darkhole_create_zocl {
         out.push(u8::from(self.bHurry));
         push_fixed_cstr(&mut out, &self.wszOpenerName, 17);
         out.extend_from_slice(&self.dwOpenerSerial.to_le_bytes());
-        RfFrame::new(3, 202, out)
+        RfFrame::new(35, 101, out)
+    }
+
+    /// `[35, 104]` `_darkhole_fixpositon_zocl`.
+    pub fn encode_fix_position(&self) -> RfFrame {
+        RfFrame::new(35, 104, self.encode().payload.to_vec())
     }
 }
 
-/// `[3, 203]` `_darkhole_destroy_zocl` (6B).
+/// `[35, 102]` `_darkhole_destroy_zocl` (6B).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _darkhole_destroy_zocl {
     pub wIndex: u16,
@@ -796,6 +801,160 @@ impl _darkhole_destroy_zocl {
         let mut out = Vec::with_capacity(6);
         out.extend_from_slice(&self.wIndex.to_le_bytes());
         out.extend_from_slice(&self.dwSerial.to_le_bytes());
-        RfFrame::new(3, 203, out)
+        RfFrame::new(35, 102, out)
     }
+
+    /// `[35, 103]` `_darkhole_state_change_zocl` (7B).
+    pub fn encode_state_change(&self, hurry: bool) -> RfFrame {
+        let mut out = self.encode().payload.to_vec();
+        out.push(u8::from(hurry));
+        RfFrame::new(35, 103, out)
+    }
+}
+
+/// The messages of a running dungeon that carry one text code of 17 bytes:
+/// `[35, 10]` `_darkhole_mission_pass_inform_zocl` and `[35, 18]` `_darkhole_real_msg_inform_zocl`.
+pub fn darkhole_text(sub: u8, code: &str) -> RfFrame {
+    let mut out = Vec::with_capacity(17);
+    push_fixed_cstr(&mut out, code, 17);
+    RfFrame::new(35, sub, out)
+}
+
+/// `[35, 1]` `_darkhole_new_member_inform_zocl` (22B).
+pub fn darkhole_new_member(serial: u32, name: &str, reconnect: bool) -> RfFrame {
+    let mut out = serial.to_le_bytes().to_vec();
+    push_fixed_cstr(&mut out, name, 17);
+    out.push(u8::from(reconnect));
+    RfFrame::new(35, 1, out)
+}
+
+/// `[35, 2]` `_darkhole_outof_member_inform_zocl` (5B).
+pub fn darkhole_out_of_member(serial: u32, disconnect: bool) -> RfFrame {
+    let mut out = serial.to_le_bytes().to_vec();
+    out.push(u8::from(disconnect));
+    RfFrame::new(35, 2, out)
+}
+
+/// `[35, 3]` `_darkhole_leader_change_inform_zocl` (4B).
+pub fn darkhole_leader_change(serial: u32) -> RfFrame {
+    RfFrame::new(35, 3, serial.to_le_bytes().to_vec())
+}
+
+/// `[35, 4]` `_darkhole_quest_info_inform_zocl` (41B).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct _darkhole_quest_info_inform_zocl {
+    pub szDescirptCode: String,
+    pub dwLimTimeSec: u32,
+    pub dwPassTimeSec: u32,
+    pub dRwExp: f64,
+    pub dwRwPvp: u32,
+    pub dwRwDalant: u32,
+}
+
+impl _darkhole_quest_info_inform_zocl {
+    pub fn encode(&self) -> RfFrame {
+        let mut out = Vec::with_capacity(41);
+        push_fixed_cstr(&mut out, &self.szDescirptCode, 17);
+        out.extend_from_slice(&self.dwLimTimeSec.to_le_bytes());
+        out.extend_from_slice(&self.dwPassTimeSec.to_le_bytes());
+        out.extend_from_slice(&self.dRwExp.to_le_bytes());
+        out.extend_from_slice(&self.dwRwPvp.to_le_bytes());
+        out.extend_from_slice(&self.dwRwDalant.to_le_bytes());
+        RfFrame::new(35, 4, out)
+    }
+}
+
+/// `[35, 5]` `_darkhole_member_info_inform_zocl` (6B + 21B each).
+pub fn darkhole_member_info(leader: u32, members: &[(u32, String)]) -> RfFrame {
+    let mut out = leader.to_le_bytes().to_vec();
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
+    for (serial, name) in members {
+        out.extend_from_slice(&serial.to_le_bytes());
+        push_fixed_cstr(&mut out, name, 17);
+    }
+    RfFrame::new(35, 5, out)
+}
+
+/// `[35, 6]` `_darkhole_job_count_inform_zocl` (3B).
+pub fn darkhole_job_count(job: u8, count: u16) -> RfFrame {
+    let [a, b] = count.to_le_bytes();
+    RfFrame::new(35, 6, vec![job, a, b])
+}
+
+/// `[35, 7]` `_darkhole_open_portal_by_react_inform_zocl` (2B).
+pub fn darkhole_open_portal(portal: u16) -> RfFrame {
+    RfFrame::new(35, 7, portal.to_le_bytes().to_vec())
+}
+
+/// `[35, 8]` `_darkhole_open_all_portal_by_result_inform_zocl` (1B + 1B each).
+pub fn darkhole_open_all_portals(portals: &[u8]) -> RfFrame {
+    let mut out = vec![portals.len() as u8];
+    out.extend_from_slice(portals);
+    RfFrame::new(35, 8, out)
+}
+
+/// One `__job` of `[35, 13]` (24B) and `[35, 17]` (27B, with the state so far).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DarkholeJob {
+    pub byType: u8,
+    pub byTableCode: u8,
+    pub wRecordIndex: u16,
+    pub zNeedCount: i16,
+    pub szDescirptCode: String,
+    pub bPass: bool,
+    pub wCurCount: u16,
+}
+
+/// `[35, 13]` `_darkhole_new_mission_inform_zocl` (23B + 24B each) and
+/// `[35, 17]` `_darkhole_mission_info_inform_zocl` (27B + 27B each).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct _darkhole_mission_info_inform_zocl {
+    pub szDescirptCode: String,
+    pub dwLimTimeSec: u32,
+    pub dwPassTimeSec: u32,
+    pub byOrder: u8,
+    pub Job: Vec<DarkholeJob>,
+}
+
+impl _darkhole_mission_info_inform_zocl {
+    pub fn encode(&self, new_mission: bool) -> RfFrame {
+        let mut out = Vec::with_capacity(27 + 27 * self.Job.len());
+        push_fixed_cstr(&mut out, &self.szDescirptCode, 17);
+        out.extend_from_slice(&self.dwLimTimeSec.to_le_bytes());
+        if !new_mission {
+            out.extend_from_slice(&self.dwPassTimeSec.to_le_bytes());
+        }
+        out.push(self.byOrder);
+        out.push(self.Job.len() as u8);
+        for job in &self.Job {
+            out.push(job.byType);
+            out.push(job.byTableCode);
+            out.extend_from_slice(&job.wRecordIndex.to_le_bytes());
+            out.extend_from_slice(&job.zNeedCount.to_le_bytes());
+            push_fixed_cstr(&mut out, &job.szDescirptCode, 17);
+            if !new_mission {
+                out.push(u8::from(job.bPass));
+                out.extend_from_slice(&job.wCurCount.to_le_bytes());
+            }
+            out.push(1); // bDisable
+        }
+        RfFrame::new(35, if new_mission { 13 } else { 17 }, out)
+    }
+}
+
+/// `[35, 19]` `_darkhole_real_add_time_inform_zocl` (25B). Without a message the text is `-1`.
+pub fn darkhole_add_time(seconds: i32, total_seconds: u32, msg: Option<&str>) -> RfFrame {
+    let mut out = seconds.to_le_bytes().to_vec();
+    out.extend_from_slice(&total_seconds.to_le_bytes());
+    push_fixed_cstr(&mut out, msg.unwrap_or("-1"), 17);
+    RfFrame::new(35, 19, out)
+}
+
+/// `[35, 212]` `_darkhole_reward_message_inform_zocl` (11B).
+pub fn darkhole_reward_message(rewarded: bool, member: u32, table: u8, index: u16) -> RfFrame {
+    let mut out = i32::from(rewarded).to_le_bytes().to_vec();
+    out.extend_from_slice(&member.to_le_bytes());
+    out.push(table);
+    out.extend_from_slice(&index.to_le_bytes());
+    RfFrame::new(35, 212, out)
 }

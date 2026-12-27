@@ -3129,8 +3129,11 @@ name = "zs-sim"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "chrono",
  "flume",
  "rand",
+ "serde",
+ "serde_json",
  "thiserror",
  "tracing",
  "zs-auth-link",

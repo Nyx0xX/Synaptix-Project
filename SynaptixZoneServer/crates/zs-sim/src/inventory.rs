@@ -15,16 +15,19 @@ use zs_protocol::item_wire::{
     _embellish_result_zocl, _equip_part_result_zocl, _insert_item_inform_zocl,
     _itembox_take_new_result_zocl, _off_part_result_zocl, _other_shape_change_zocl,
     _res_division_request_clzo, _res_division_result_zocl, _res_separation_request_clzo,
-    _res_separation_result_zocl, _use_potion_request_clzo, _use_potion_result_zocl,
+    _res_separation_result_zocl,
 };
 
 use crate::upgrade_and_loot::{
     EMPTY_UPT_INFO, GetBitAfterSetLimSocket, GetBitAfterUpgrade, GetItemUpgedLv,
 };
+use crate::effect_param::have;
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// Equipment slot of the cloak (`tbl_code_cloak`).
 pub const CLOAK_PART: u8 = 7;
+const SHIELD_SLOT: usize = 5;
+const WEAPON_SLOT: usize = 6;
 pub const STORAGE_POS_INVEN: u8 = 0;
 pub const STORAGE_POS_EQUIP: u8 = 1;
 pub const STORAGE_POS_EMBELLISH: u8 = 2;
@@ -203,6 +206,7 @@ impl CPlayer {
                 && !self.m_dbEquip.contains_serial(cand)
                 && !self.m_dbEmbellish.contains_serial(cand)
                 && !self.m_dbForce.contains_serial(cand)
+                && !self.m_dbAnimus.contains_serial(cand)
                 && !self.m_Trunk.m_dbTrunk.contains_serial(cand)
             {
                 return cand;
@@ -213,38 +217,21 @@ impl CPlayer {
 
     /// Native: `CPlayerDB::AppointSerialStorageItem` @ `0x1400C54B0` (`.exe.c:122507-122575`).
     /// Resets `m_wNextItemSerial = 0` and assigns sequential 0-based serials across
-    /// Equip -> Embellish -> Inven -> Force in the exact order `RF_Online_415.bin` assigns
+    /// Equip -> Embellish -> Inven -> Force -> Animus in the exact order `RF_Online_415.bin` assigns
     /// local serials on `[3, 2]` BaseDownload -> `[3, 6]` InvenDownload -> `[3, 10]` ForceDownload.
     pub fn AppointSerialStorageItem(&mut self) {
-        self.m_wNextItemSerial = 0;
-        for slot in &mut self.m_dbEquip.m_pStorageList {
-            if slot.m_bLoad {
-                let s = self.m_wNextItemSerial;
-                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
-                slot.m_wSerial = s;
-            }
-        }
-        for slot in &mut self.m_dbEmbellish.m_pStorageList {
-            if slot.m_bLoad {
-                let s = self.m_wNextItemSerial;
-                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
-                slot.m_wSerial = s;
-            }
-        }
-        for slot in &mut self.m_dbInven.m_pStorageList {
-            if slot.m_bLoad {
-                let s = self.m_wNextItemSerial;
-                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
-                slot.m_wSerial = s;
-            }
-        }
-        for slot in &mut self.m_dbForce.m_pStorageList {
-            if slot.m_bLoad {
-                let s = self.m_wNextItemSerial;
-                self.m_wNextItemSerial = self.m_wNextItemSerial.wrapping_add(1);
-                slot.m_wSerial = s;
-            }
-        }
+        let lists = [
+            &mut self.m_dbEquip,
+            &mut self.m_dbEmbellish,
+            &mut self.m_dbInven,
+            &mut self.m_dbForce,
+            &mut self.m_dbAnimus,
+        ];
+        let items = lists.into_iter().flat_map(|l| &mut l.m_pStorageList).filter(|i| i.m_bLoad);
+        self.m_wNextItemSerial = items.fold(0, |next, item| {
+            item.m_wSerial = next;
+            next.wrapping_add(1)
+        });
     }
 
     /// Native: `CPlayer::Emb_EquipLink` @ `0x140031DC0` (`.c:56240-56278`).
@@ -261,6 +248,60 @@ impl CPlayer {
                 }
             }
         }
+    }
+
+    /// The checks of `CPlayer::pc_EmbellishPart` (`.c:87371`). Any of the 7 slots takes any kind:
+    /// at most 2 rings, 2 amulets and 3 bullets. Gives the bag slot and the worn slot.
+    fn embellish_error(
+        &self,
+        tables: Option<&zs_data::GameDataTables>,
+        serial: u16,
+        change: Option<u16>,
+    ) -> Result<(u8, u8), u8> {
+        use crate::effect_param::{have, state};
+        if self.m_EP.state(state::STUN) || self.m_EP.state(state::SLEEP) {
+            return Err(8);
+        }
+        let new = self.m_dbInven.GetPtrFromSerial(serial).ok_or(2)?;
+        let table = new.m_byTableCode;
+        if !matches!(table, 8..=10) {
+            return Err(3);
+        }
+        // `_check_embel_part` (`.c:118592`): race and sex, then the level.
+        if let Some(tables) = tables {
+            let civil = tables
+                .get_item_proto(table, new.m_wItemIndex)
+                .is_some_and(|p| p.allows_race_sex(self.m_byRaceCode));
+            let level = f32::from(self.m_byLevel) + self.m_EP.have(have::EQUIP_LEVEL);
+            let need = tables
+                .equip_requirement(table, new.m_wItemIndex)
+                .map_or(0.0, |r| r.m_nLevelLim as f32);
+            if !civil || need > level {
+                return Err(4);
+            }
+        }
+        let worn = &self.m_dbEmbellish;
+        let old = match change {
+            Some(serial) => Some(worn.GetPtrFromSerial(serial).ok_or(2)?),
+            None => None,
+        };
+        if old.is_some_and(|o| o.m_byTableCode != table) {
+            return Err(6);
+        }
+        if new.m_bLock || old.is_some_and(|o| o.m_bLock) {
+            return Err(10);
+        }
+        let to = match old {
+            Some(old) => old.m_byStorageIndex,
+            None => worn.GetIndexEmptyCon(worn.m_pStorageList.len()).ok_or(5)?,
+        };
+        let same =
+            worn.m_pStorageList.iter().filter(|i| i.m_bLoad && i.m_byTableCode == table).count();
+        let most = if table == 10 { 3 } else { 2 };
+        if same + usize::from(old.is_none()) > most {
+            return Err(5);
+        }
+        Ok((new.m_byStorageIndex, to))
     }
 
     /// Inserts an item into `m_dbInven` at the first free active bag slot.
@@ -301,6 +342,7 @@ impl CPlayer {
             STORAGE_POS_EQUIP => &mut self.m_dbEquip,
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
             STORAGE_POS_FORCE => &mut self.m_dbForce,
+            STORAGE_POS_ANIMUS => &mut self.m_dbAnimus,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
             _ => return None,
         };
@@ -328,6 +370,7 @@ impl CPlayer {
             STORAGE_POS_EQUIP => &mut self.m_dbEquip,
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
             STORAGE_POS_FORCE => &mut self.m_dbForce,
+            STORAGE_POS_ANIMUS => &mut self.m_dbAnimus,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
             _ => return None,
         };
@@ -352,6 +395,20 @@ impl CPlayer {
     }
 }
 
+/// `m_dwLv` of a new item: the free upgrade sockets, or the gauges of an animus charm
+/// (`GetItemKindCode`, `.c:46620` and `.c:135587`).
+pub(crate) fn new_item_lv(
+    tables: Option<&GameDataTables>,
+    table_code: u8,
+    item_index: u16,
+    sockets: u8,
+) -> u32 {
+    match tables {
+        Some(t) if table_code == 24 => crate::animus::new_charm_gauges(t, item_index),
+        _ => GetBitAfterSetLimSocket(sockets),
+    }
+}
+
 impl CMainThread {
     #[inline]
     pub fn frame_for_slot(slot: u16, frame: RfFrame) -> ClientGateCommand {
@@ -361,13 +418,12 @@ impl CMainThread {
     pub fn circle_report_for_map_pos(
         &self,
         map_index: u16,
+        layer: u16,
         pos: [f32; 3],
         except_slot: Option<u16>,
         frame: RfFrame,
     ) -> Option<ClientGateCommand> {
-        let map = self.maps.get(usize::from(map_index))?;
-        let (sx, sy, _) = map.GetSectorIndex(pos[0], pos[2])?;
-        let recipients = map.gather_aoi_players(sx, sy);
+        let recipients = self.gather_map_aoi(map_index, layer, pos);
         if recipients.count() == 0 {
             return None;
         }
@@ -381,11 +437,15 @@ impl CMainThread {
     /// Native: `CPlayer::SendMsg_EquipPartChange` @ `0x140098B00` (`.c:101737-101774`).
     /// Broadcasts `[3, 34]` `_other_shape_change_zocl` (`12B`) across AOI via `CircleReport`.
     pub fn SendMsg_EquipPartChange(
-        &self,
+        &mut self,
         slot: u16,
         byPart: u8,
         out: &mut Vec<ClientGateCommand>,
     ) {
+        // A changed weapon ends a dig (`.c:55271`, `.c:55475`).
+        if byPart == 6 {
+            self.stop_mining(slot, out);
+        }
         let Some(player) = self.players.get(usize::from(slot)) else {
             return;
         };
@@ -410,7 +470,13 @@ impl CMainThread {
             byLv,
         };
         if let Some(cmd) =
-            self.circle_report_for_map_pos(player.m_wMapIndex, player.m_fCurPos, None, pkt.encode())
+            self.circle_report_for_map_pos(
+                player.m_wMapIndex,
+                player.m_wMapLayer,
+                player.m_fCurPos,
+                None,
+                pkt.encode(),
+            )
         {
             out.push(cmd);
         }
@@ -439,7 +505,7 @@ impl CMainThread {
             let dur = if IsOverLapItem(nTable) {
                 MAX_OVERLAP_STACK
             } else {
-                u64::from(proto.dur_unit.max(1))
+                u64::from(tables.GetItemDurPoint(nTable, proto.item_index))
             };
             (proto.item_index, dur, proto.max_upgrade_sockets)
         } else {
@@ -448,7 +514,7 @@ impl CMainThread {
             (0u16, dur, sock)
         };
 
-        let mut dwLvBit = GetBitAfterSetLimSocket(max_sock);
+        let mut dwLvBit = new_item_lv(self.data_tables.as_deref(), nTable, wItemIndex, max_sock);
         if max_sock > 0 {
             if let Some(tal_code) = pszUpTalCode {
                 let tal_idx = self
@@ -521,12 +587,53 @@ impl CMainThread {
     }
 
     /// Native: `CPlayer::pc_EquipPart` @ `0x140077F80` (`.c:87245-87369`, `[7, 9]` -> `[7, 10]` + `[3, 34]`).
+    /// Native: `IsEquipAbleGrade`, then `_check_equip_part` (`.c:55055`, `.c:118505`).
+    fn may_equip(&self, slot: u16, item: &_STORAGE_LIST_db_con) -> bool {
+        let Some(tables) = self.data_tables.as_deref() else { return true };
+        let (part, index) = (item.m_byTableCode, item.m_wItemIndex);
+        let p = &self.players[usize::from(slot)];
+        let grade_ok = match tables.equip_requirement(part, index).map_or(0, |r| r.m_nClassGradeLim) {
+            8 => p.m_byGuildMasterGrade > 0,
+            9 => self.boss_type(p).is_some(),
+            10 => self.is_race_boss(p),
+            grade => grade <= i32::from(p.m_byPvpGrade),
+        };
+        let race_ok =
+            tables.get_item_proto(part, index).is_none_or(|r| r.allows_race_sex(p.m_byRaceCode));
+        let level_bonus = p.m_EP.have(have::EQUIP_LEVEL);
+        if !grade_ok || !race_ok || !p.is_effectable_equip(tables, item, level_bonus) {
+            return false;
+        }
+        let worn = &p.m_dbEquip.m_pStorageList;
+        if usize::from(part) == SHIELD_SLOT {
+            let weapon = &worn[WEAPON_SLOT];
+            let limit = tables.weapon_class_limit(weapon.m_wItemIndex);
+            return !(weapon.m_bLoad && limit.is_some_and(|l| l.1));
+        }
+        let Some((classes, two_hands)) =
+            Some(index).filter(|_| usize::from(part) == WEAPON_SLOT).and_then(|i| tables.weapon_class_limit(i))
+        else {
+            return true;
+        };
+        // The current class and the earlier ones, up to the first without one of the four types.
+        let class_ok = p
+            .class_chain()
+            .map_while(|c| classes.get(usize::try_from(tables.class_row(c)?.m_nClass).ok()?))
+            .any(|ok| *ok);
+        class_ok && !(two_hands && worn[SHIELD_SLOT].m_bLoad)
+    }
+
     pub fn pc_EquipPart(
         &mut self,
         slot: u16,
         pItem: _STORAGE_POS_INDIV,
         out: &mut Vec<ClientGateCommand>,
     ) {
+        let allowed = self
+            .players
+            .get(usize::from(slot))
+            .and_then(|p| p.m_dbInven.GetPtrFromSerial(pItem.wItemSerial))
+            .is_some_and(|item| self.may_equip(slot, item));
         let byErrCode: u8 = {
             let Some(player) = self.players.get_mut(usize::from(slot)) else {
                 return;
@@ -545,19 +652,10 @@ impl CMainThread {
                     && player.m_dbEquip.m_pStorageList[usize::from(fixing.m_byTableCode)].m_bLock)
             {
                 10
+            } else if !allowed {
+                7
             } else {
-                let allowed = self
-                    .data_tables
-                    .as_ref()
-                    .and_then(|t| t.get_item_proto(fixing.m_byTableCode, fixing.m_wItemIndex))
-                    .map(|proto| {
-                        player.m_byLevel >= proto.level_lim
-                            && proto.allows_race_sex(player.m_byRaceCode)
-                    })
-                    .unwrap_or(true);
-                if !allowed {
-                    7
-                } else {
+                {
                     let part = fixing.m_byTableCode;
                     let _ = player.Emb_DelStorage(STORAGE_POS_INVEN, fixing.m_byStorageIndex);
                     if player.m_dbEquip.m_pStorageList[usize::from(part)].m_bLoad {
@@ -675,62 +773,29 @@ impl CMainThread {
         req: _embellish_request_clzo,
         out: &mut Vec<ClientGateCommand>,
     ) {
-        let byErrCode: u8 = {
-            let Some(player) = self.players.get_mut(usize::from(slot)) else {
-                return;
-            };
-            let Some(fixing) = player
-                .m_dbInven
-                .GetPtrFromSerial(req.Item.wItemSerial)
-                .cloned()
-            else {
-                out.push(Self::frame_for_slot(
-                    slot,
-                    _embellish_result_zocl { byErrCode: 2 }.encode(),
-                ));
-                return;
-            };
-            if !matches!(fixing.m_byTableCode, 8..=10) {
-                3
-            } else if fixing.m_bLock {
-                10
-            } else {
-                // Slots 0..=3 hold Rings/Amulets (tables 8..=9); slots 4..=6 hold Bullets (table 10).
-                let slot_range = if fixing.m_byTableCode == 10 {
-                    4..7
-                } else {
-                    0..4
-                };
-                let target_idx = if req.wChangeSerial != INVALID_ITEM_SERIAL {
-                    player
-                        .m_dbEmbellish
-                        .GetPtrFromSerial(req.wChangeSerial)
-                        .map(|c| usize::from(c.m_byStorageIndex))
-                        .filter(|idx| slot_range.contains(idx))
-                } else {
-                    slot_range
-                        .clone()
-                        .find(|&i| !player.m_dbEmbellish.m_pStorageList[i].m_bLoad)
-                };
-                if let Some(dst_idx) = target_idx {
-                    let _ = player.Emb_DelStorage(STORAGE_POS_INVEN, fixing.m_byStorageIndex);
-                    if player.m_dbEmbellish.m_pStorageList[dst_idx].m_bLoad {
-                        if let Some(prev) =
-                            player.Emb_DelStorage(STORAGE_POS_EMBELLISH, dst_idx as u8)
-                        {
-                            let _ = player.Emb_AddInven(prev);
-                        }
-                    }
-                    let mut emb = fixing;
-                    emb.m_bLoad = true;
-                    emb.m_byStorageIndex = dst_idx as u8;
-                    player.m_dbEmbellish.m_pStorageList[dst_idx] = emb;
-                    0
-                } else {
-                    4
-                }
-            }
+        let tables = self.data_tables.clone();
+        let Some(player) = self.players.get_mut(usize::from(slot)) else {
+            return;
         };
+        let change = Some(req.wChangeSerial).filter(|s| *s != INVALID_ITEM_SERIAL);
+        let byErrCode =
+            match player.embellish_error(tables.as_deref(), req.Item.wItemSerial, change) {
+                Err(code) => code,
+                Ok((from, to)) => {
+                    let new = player.Emb_DelStorage(STORAGE_POS_INVEN, from);
+                    let old = change.and_then(|_| player.Emb_DelStorage(STORAGE_POS_EMBELLISH, to));
+                    if let Some(old) = old {
+                        let _ = player.Emb_AddInven(old);
+                    }
+                    if let Some(mut new) = new {
+                        new.m_bLoad = true;
+                        new.m_byStorageIndex = to;
+                        new.m_byClientIndex = to;
+                        player.m_dbEmbellish.m_pStorageList[usize::from(to)] = new;
+                    }
+                    0
+                }
+            };
         out.push(Self::frame_for_slot(
             slot,
             _embellish_result_zocl { byErrCode }.encode(),
@@ -738,88 +803,6 @@ impl CMainThread {
         if byErrCode == 0 {
             self.refresh_vitals_after_equip_change(slot, out);
         }
-    }
-
-    /// Native: `CPlayer::pc_UsePotionItem` @ `0x140077A30` (`.c:87090-87244`, `[7, 7]` -> `[7, 8]`).
-    pub fn pc_UsePotionItem(
-        &mut self,
-        slot: u16,
-        req: _use_potion_request_clzo,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let now_tick = self.tick_count;
-        let Some(player) = self.players.get_mut(usize::from(slot)) else {
-            return;
-        };
-        if now_tick.saturating_sub(player.m_u64LastPotionTick) < 8 {
-            out.push(Self::frame_for_slot(
-                slot,
-                _use_potion_result_zocl {
-                    byErrCode: 5,
-                    wPotionSerial: req.Item.wItemSerial,
-                    wHP: player.m_dwHP.min(u32::from(u16::MAX)) as u16,
-                    wFP: player.m_dwFP.min(u32::from(u16::MAX)) as u16,
-                    wSP: player.m_dwSP.min(u32::from(u16::MAX)) as u16,
-                    byLeftNum: 0,
-                }
-                .encode(),
-            ));
-            return;
-        }
-        let Some(pot) = player
-            .m_dbInven
-            .GetPtrFromSerial(req.Item.wItemSerial)
-            .cloned()
-        else {
-            out.push(Self::frame_for_slot(
-                slot,
-                _use_potion_result_zocl {
-                    byErrCode: 2,
-                    wPotionSerial: req.Item.wItemSerial,
-                    ..Default::default()
-                }
-                .encode(),
-            ));
-            return;
-        };
-        if pot.m_byTableCode != 13 {
-            out.push(Self::frame_for_slot(
-                slot,
-                _use_potion_result_zocl {
-                    byErrCode: 3,
-                    wPotionSerial: req.Item.wItemSerial,
-                    ..Default::default()
-                }
-                .encode(),
-            ));
-            return;
-        }
-
-        // Default recovery scaled from potion code / index (HP, FP, SP potions)
-        let heal_amt = 250u32.saturating_add(u32::from(pot.m_wItemIndex) * 50);
-        player.m_dwHP = (player.m_dwHP.saturating_add(heal_amt)).min(player.m_dwMaxHP);
-        if player.m_dwMaxFP > 0 {
-            player.m_dwFP = (player.m_dwFP.saturating_add(heal_amt / 2)).min(player.m_dwMaxFP);
-        }
-        player.m_dwSP = (player.m_dwSP.saturating_add(heal_amt / 2)).min(player.m_dwMaxSP);
-        player.m_u64LastPotionTick = now_tick;
-
-        let (_, left) = player
-            .Emb_AlterDurPoint(STORAGE_POS_INVEN, pot.m_byStorageIndex, -1)
-            .unwrap_or((pot.m_wSerial, 0));
-
-        out.push(Self::frame_for_slot(
-            slot,
-            _use_potion_result_zocl {
-                byErrCode: 0,
-                wPotionSerial: pot.m_wSerial,
-                wHP: player.m_dwHP.min(u32::from(u16::MAX)) as u16,
-                wFP: player.m_dwFP.min(u32::from(u16::MAX)) as u16,
-                wSP: player.m_dwSP.min(u32::from(u16::MAX)) as u16,
-                byLeftNum: left.min(255) as u8,
-            }
-            .encode(),
-        ));
     }
 
     /// Native: `CPlayer::pc_AddBag` (`[7, 21]` -> `[7, 22]`).

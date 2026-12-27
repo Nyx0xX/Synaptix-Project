@@ -115,6 +115,74 @@ pub struct _QUEST_DB_BASE_LIST {
     pub dwPassSec: u32,
 }
 
+impl _QUEST_DB_BASE_LIST {
+    pub fn to_bytes(&self) -> [u8; 13] {
+        let mut out = [0; 13];
+        out[0] = self.byQuestType;
+        out[1..3].copy_from_slice(&self.wIndex.to_le_bytes());
+        for (cell, n) in out[3..9].chunks_exact_mut(2).zip(self.wNum) {
+            cell.copy_from_slice(&n.to_le_bytes());
+        }
+        out[9..].copy_from_slice(&self.dwPassSec.to_le_bytes());
+        out
+    }
+}
+
+fn event_frame(minor: u8, table: u8, row: u32, node: u8) -> RfFrame {
+    let mut out = vec![table];
+    out.extend(row.to_le_bytes());
+    out.push(node);
+    RfFrame::new(MSG_TYPE_QUEST, minor, out)
+}
+
+/// S→C `[24, 2]` `_select_waited_quest_command_zocl` (`6B`, `.h:107655`): choose one of the quests
+/// of an event row; the answer is `[24, 3]`.
+pub fn select_waited_quest(table: u8, row: u32, node: u8) -> RfFrame {
+    event_frame(2, table, row, node)
+}
+
+/// S→C `[24, 4]` `_insert_quest_failure_zocl` (`6B`, `.h:107663`).
+pub fn insert_quest_failure(table: u8, row: u32, node: u8) -> RfFrame {
+    event_frame(4, table, row, node)
+}
+
+/// S→C `[24, 7]` `_quest_fail_inform_zocl` (`2B`, `.h:107685`).
+pub fn quest_failure(code: u8, slot: u8) -> RfFrame {
+    RfFrame::new(MSG_TYPE_QUEST, 7, vec![code, slot])
+}
+
+/// S→C `[24, 8]` `_quest_select_reward_inform_zocl` (`1B`, `.h:107698`); the answer is `[24, 9]`.
+pub fn select_quest_reward(slot: u8) -> RfFrame {
+    RfFrame::new(MSG_TYPE_QUEST, 8, vec![slot])
+}
+
+/// S→C `[24, 111]` `_insert_next_quest_inform_zocl` (`14B`, `.h:107648`).
+pub fn insert_next_quest(slot: u8, quest: &_QUEST_DB_BASE_LIST) -> RfFrame {
+    let mut out = vec![slot];
+    out.extend(quest.to_bytes());
+    RfFrame::new(MSG_TYPE_QUEST, 111, out)
+}
+
+/// S→C `[24, 19]` `_npc_quest_history_inform_zocl` (`9B`, `.h:107346`).
+pub fn npc_quest_history_inform(place: u8, code: &str) -> RfFrame {
+    let mut out = vec![0; 9];
+    out[0] = place;
+    for (cell, byte) in out[1..8].iter_mut().zip(code.bytes()) {
+        *cell = byte;
+    }
+    RfFrame::new(MSG_TYPE_QUEST, 19, out)
+}
+
+/// C→S `[24, 11]` (`4B`, `.h:104717`): the store index of the NPC the player looks at.
+pub fn decode_npc_watching(buf: &[u8]) -> Result<u32> {
+    read_u32_le(buf, 0)
+}
+
+/// C→S `[24, 14]` (`1B`): the quest whose briefing was read.
+pub fn decode_brief_pass(buf: &[u8]) -> Result<u8> {
+    read_u8(buf, 0)
+}
+
 /// S→C `[24, 1]` a quest was added (`14B`, `.exe.c:107821`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _insert_new_quest_inform_zocl {
@@ -124,13 +192,8 @@ pub struct _insert_new_quest_inform_zocl {
 
 impl _insert_new_quest_inform_zocl {
     pub fn encode(&self) -> RfFrame {
-        let q = &self.NewQuestData;
-        let mut out = vec![self.byQuestDBSlot, q.byQuestType];
-        out.extend_from_slice(&q.wIndex.to_le_bytes());
-        for n in q.wNum {
-            out.extend_from_slice(&n.to_le_bytes());
-        }
-        out.extend_from_slice(&q.dwPassSec.to_le_bytes());
+        let mut out = vec![self.byQuestDBSlot];
+        out.extend(self.NewQuestData.to_bytes());
         RfFrame::new(MSG_TYPE_QUEST, 1, out)
     }
 }

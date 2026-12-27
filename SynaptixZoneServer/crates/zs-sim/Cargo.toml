@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 bytes.workspace = true
+chrono.workspace = true
 flume.workspace = true
 rand.workspace = true
 thiserror.workspace = true
@@ -19,5 +20,7 @@ zs-auth-link.workspace = true
 zs-crypto.workspace = true
 zs-data.workspace = true
 zs-db.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 zs-protocol.workspace = true
 zs-world.workspace = true

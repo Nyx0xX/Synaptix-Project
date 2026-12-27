@@ -5,11 +5,9 @@
 //! (`0..=49`), never by a global serial. Mail carries one item and gold; there is no Dalant
 //! in the 4.15 mail packets.
 //!
-//! Differences from native, both on purpose:
-//! - Receiver faults (`9`, `10`, `13`) are answered at once in `[58, 2]` and nothing is taken.
-//!   Native takes the item and gold first, then sends the mail back with `[58, 13]`.
-//! - The receiver must be online, because the simulation has no name lookup for offline
-//!   characters. The mailbox lives in memory only and is lost when the server stops.
+//! Difference from native, on purpose: receiver faults (`9`, `10`, `13`) are answered at once in
+//! `[58, 2]` and nothing is taken. Native takes the item and gold first, then sends the mail back
+//! with `[58, 13]`. The mailboxes are stored by `persist.rs`; the receiver may be offline.
 
 #![allow(non_snake_case, non_camel_case_types)]
 
@@ -25,7 +23,7 @@ use zs_protocol::MAX_PLAYER;
 use zs_data::m4_tables::IsOverLapItem;
 
 use crate::inventory::{INVALID_ITEM_SERIAL, STORAGE_POS_INVEN, _STORAGE_LIST_db_con};
-use crate::store_and_trunk::{MAX_DALANT, MAX_GOLD};
+use crate::store_and_trunk::MAX_GOLD;
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// Places in one mailbox (`CPostStorage::m_PostData[50]`).
@@ -122,8 +120,6 @@ impl CPostStorage {
 pub struct CPostSystem {
     /// Mailboxes by avatar serial.
     pub m_Storage: HashMap<u32, CPostStorage>,
-    /// Dalant owed to an offline avatar (auction sales), paid at the next login.
-    pub m_PendingDalant: HashMap<u32, u64>,
 }
 
 impl CPostSystem {
@@ -184,60 +180,6 @@ impl CMainThread {
         true
     }
 
-    /// Credits an auction sale to a seller who is offline. The Dalant waits for the next login;
-    /// the mail only tells the seller about it, since a 4.15 mail cannot carry Dalant.
-    pub fn credit_offline_seller(
-        &mut self,
-        seller_serial: u32,
-        dalant: u32,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let owed = self
-            .m_PostMgr
-            .m_PendingDalant
-            .entry(seller_serial)
-            .or_insert(0);
-        *owed = owed.saturating_add(u64::from(dalant));
-        self.deliver_post(
-            seller_serial,
-            CPostData {
-                m_nNumber: 0,
-                m_dwSenderSerial: 0,
-                m_wszSendName: "System".to_string(),
-                m_wszTitle: "Auction Sold".to_string(),
-                m_wszContent: format!("Your item was sold. You received {dalant} Dalant."),
-                m_Item: None,
-                m_dwGold: 0,
-                m_byState: STATE_NEW,
-            },
-            gate_out,
-        );
-    }
-
-    /// Pays Dalant owed from auction sales. Called right after `CPlayer::Load`, before the
-    /// character data goes to the client, so no money packet is needed.
-    pub fn pay_pending_dalant(&mut self, slot: u16) {
-        let Some(player) = self.players.get_mut(usize::from(slot)) else {
-            return;
-        };
-        let Some(owed) = self
-            .m_PostMgr
-            .m_PendingDalant
-            .get_mut(&player.m_dwAvatorSerial)
-        else {
-            return;
-        };
-        let room = u64::from(MAX_DALANT.saturating_sub(player.m_dwDalant));
-        let paid = room.min(*owed);
-        player.m_dwDalant += paid as u32;
-        *owed -= paid;
-        if *owed == 0 {
-            self.m_PostMgr
-                .m_PendingDalant
-                .remove(&player.m_dwAvatorSerial);
-        }
-    }
-
     /// Native: `CPostSystemManager::CheckRegister` (`.exe.c:344999`), returns the bag place of
     /// the attached item.
     fn check_post_register(
@@ -295,15 +237,17 @@ impl CMainThread {
         if receiver_name.is_empty() || req.wszTitle.is_empty() {
             return Err(ERR_FAIL);
         }
-        let receiver = self
+        let online = self
             .players
             .iter()
             .find(|p| p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(receiver_name))
+            .map(|p| (p.m_dwAvatorSerial, p.race_index()));
+        let (receiver_serial, race) = online
+            .or_else(|| self.m_World.find_character(receiver_name))
             .ok_or(ERR_NO_RECEIVER)?;
-        if receiver.race_index() != player.race_index() {
+        if race != player.race_index() {
             return Err(ERR_RACE);
         }
-        let receiver_serial = receiver.m_dwAvatorSerial;
         if self
             .m_PostMgr
             .m_Storage
@@ -699,6 +643,19 @@ mod tests {
         assert_eq!(numbers(&sim), [Some(2), Some(0), Some(1)]);
     }
 
+    fn system_mail() -> CPostData {
+        CPostData {
+            m_nNumber: 0,
+            m_dwSenderSerial: 0,
+            m_wszSendName: "System".to_string(),
+            m_wszTitle: "Title".to_string(),
+            m_wszContent: "Content".to_string(),
+            m_Item: None,
+            m_dwGold: 0,
+            m_byState: STATE_NEW,
+        }
+    }
+
     #[test]
     fn refused_mail_takes_nothing_from_the_sender() {
         let mut sim = make_world();
@@ -722,24 +679,21 @@ mod tests {
         check(&mut sim, mail(1, 0), ERR_RACE);
         sim.players[1].m_byRaceCode = 0;
         for _ in 0..MAX_POST_STORAGE {
-            sim.credit_offline_seller(301, 0, &mut Vec::new());
+            sim.deliver_post(301, system_mail(), &mut Vec::new());
         }
         check(&mut sim, mail(1, 0), ERR_BOX_FULL);
     }
 
     #[test]
-    fn list_is_sent_once_and_offline_sale_is_paid_at_login() {
+    fn list_is_sent_once() {
         let mut sim = make_world();
         let mut out = Vec::new();
         sim.players[1].m_bLoad = false;
         sim.players[1].m_bPostLoad = false;
-        sim.credit_offline_seller(301, 7_000, &mut out);
+        sim.deliver_post(301, system_mail(), &mut out);
         assert!(out.is_empty());
 
         sim.players[1].m_bLoad = true;
-        sim.pay_pending_dalant(1);
-        sim.pay_pending_dalant(1);
-        assert_eq!(sim.players[1].m_dwDalant, 7_000, "paid once only");
         sim.pc_PostListRequest(1, &mut out);
         let got = frames(&mut out);
         assert_eq!((got.len(), got[0].1, got[0].2.len()), (1, (58, 4), 46));

@@ -1,120 +1,113 @@
-//! Milestone 7 (`M7`) Cora Animus (`CAnimus`) summon, AI FSM (follow/attack/heal),
-//! EXP & leveling, damage/death, and AOI fan-out engine.
+//! Cora animus: recall, follow and attack logic, healing, growth and return.
 //!
-//! Native provenance (`ZoneServer_Regular_1_0_x64 (Default).exe`, `ImageBase = 0x140000000`):
-//! - `CPlayer::pc_AnimusRecallRequest` @ `0x1400946A0` (RVA `0x946A0`, `[22, 1]` -> `[22, 2]`)
-//! - `CPlayer::pc_AnimusReturnRequest` @ `0x140094E10` (RVA `0x94E10`, `[22, 3]` -> `[22, 4]`)
-//! - `CPlayer::pc_AnimusCommandRequest` @ `0x140094EA0` (RVA `0x94EA0`, `[22, 5]` -> `[22, 6]`)
-//! - `CPlayer::pc_AnimusTargetRequest` @ `0x140094F20` (RVA `0x94F20`, `[22, 7]` -> `[22, 8]`)
-//! - `CAnimus::Create` @ `0x1400DD5F0`, `Destroy` @ `0x1400DD910`, `Loop` @ `0x1400DD9A0`
-//! - `CAnimus::Attack` @ `0x1400DADD0`, `Heal` @ `0x1400DC200`, `AlterExp` @ `0x1400DA790`
-//! - `CAnimus::SetDamage` @ `0x1400DE1A0`, `SendMsg_Create` @ `0x1400DEC70` (`[3, 18]`),
-//!   `SendMsg_Destroy` @ `0x1400DEDA0` (`[3, 26]`), `SendMsg_Move` @ `0x1400DEE50` (`[4, 7]`),
-//!   `SendMsg_FixPosition` @ `0x1400DEF60` (`[4, 13]`)
+//! Native provenance (`ZoneServer_Regular_1_0_x64 (Default).exe.c`):
+//! - `CPlayer::pc_AnimusRecallRequest` (`.c:99751`), `pc_AnimusReturnRequest` (`.c:99986`),
+//!   `pc_AnimusCommandRequest` (`.c:100009`), `pc_AnimusTargetRequest` (`.c:100033`),
+//!   `_AnimusReturn` (`.c:100231`), `pc_AnimusInvenChange` (`.c:117241`)
+//! - `CAnimus::AIInit` (`.c:133043`), `AlterExp` (`.c:133220`), `Attack` (`.c:133342`),
+//!   `CalcDefExp` (`.c:133434`), `CalcAttExpForPlayer` (`.c:133623`), `Heal` (`.c:133805`),
+//!   `Action` (`.c:133922`), `GetMoveTarget` (`.c:134086`), `Process` (`.c:134216`),
+//!   `Loop` (`.c:134408`), `ChangeTarget_MasterCommand` (`.c:134482`), `SetDamage` (`.c:134682`),
+//!   `make_gen_attack_param` (`.c:135401`), `SKILL::Init` (`.c:136077`), `GetDmg` (`.c:136161`)
+//!
+//! A charm is a normal item of table 24 in storage 4: `m_dwDur` is its EXP and `m_dwLv` its HP
+//! (low word) and FP (high word).
 
 #![allow(non_snake_case, non_camel_case_types)]
 
+use zs_data::native_rows::AnimusRow;
+use zs_data::GameDataTables;
 use zs_protocol::combat_wire::{_alter_hp_inform_zocl, _attack_gen_result_zocl};
-use zs_protocol::init_wire::{float_to_short3, _animus_download_result_zocl_list};
+use zs_protocol::frame::RfFrame;
+use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
-use zs_protocol::stat_uncap::_attack_dam_list_t_32;
 use zs_protocol::summon_wire::{
-    ANIMUS_CMD_ATTACK, ANIMUS_CMD_FOLLOW, ANIMUS_CMD_GUARD, ANIMUS_DESTROY_DIE,
-    ANIMUS_DESTROY_RETURN, OBJ_ID_ANIMUS, _animus_command_inform_zocl,
-    _animus_command_request_clzo, _animus_create_zocl, _animus_destroy_zocl,
-    _animus_exp_inform_zocl, _animus_fixpositon_zocl, _animus_fp_inform_zocl,
-    _animus_hp_inform_zocl, _animus_move_zocl, _animus_recall_request_clzo,
-    _animus_recall_result_zocl, _animus_return_result_zocl, _animus_target_request_clzo,
-    _animus_target_result_zocl,
+    OBJ_ID_ANIMUS, _animus_command_inform_zocl, _animus_command_request_clzo, _animus_create_zocl,
+    _animus_destroy_zocl, _animus_exp_inform_zocl, _animus_fixpositon_zocl, _animus_hp_inform_zocl,
+    _animus_move_zocl, _animus_recall_request_clzo, _animus_recall_result_zocl,
+    _animus_return_result_zocl, _animus_target_request_clzo, _animus_target_result_zocl,
+};
+use zs_protocol::world_special_wire::{
+    _storage_inven_change_request_clzo, _storage_inven_change_result_zocl,
 };
 use zs_protocol::MAX_PLAYER;
 
-use crate::combat::{calc_gen_damage_params, GenDamageParams, SfContStatModifiers};
-use crate::{CMainThread, ClientGateCommand};
+use crate::attack::{AttackParam, HitRule, Splash};
+use crate::battle::{dist_3d, dist_flat, CounterRule, Swing, Unit, OBJ_ID_PLAYER};
+use crate::combat::CombatRng;
+use crate::effect_param::plus;
+use crate::growth::{ExpSource, StatReason, PARTY_KILL_EXP};
+use crate::inventory::{_STORAGE_LIST_db_con, STORAGE_POS_ANIMUS, STORAGE_POS_INVEN};
+use crate::mastery::MASTERY_SPECIAL;
+use crate::{CMainThread, CPlayer, ClientGateCommand};
 
-/// Maximum Animus slots per Cora character (`_ANIMUS_DB_BASE::m_List[4]`).
+/// `m_dbAnimus` slots.
 pub const MAX_ANIMUS_PER_PLAYER: usize = 4;
-/// Base serial prefix for live world `CAnimus` entities (`0x3000_0001..`).
+/// Item table of the animus charms.
+pub const ANIMUS_TABLE: u8 = 24;
 pub const ANIMUS_SERIAL_BASE: u32 = 0x3000_0001;
-/// Animus class index for Inanna (healer Animus).
-pub const ANIMUS_CLASS_INANNA: u8 = 3;
-/// Maximum Animus level in AoP 4.15.
-pub const MAX_ANIMUS_LEVEL: u8 = 65;
 
-/// Persistent Animus charm slot stored on `CPlayer::m_AnimusSlots[4]`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AnimusSlotState {
-    pub m_bExist: bool,
-    pub m_wItemSerial: u16,
-    /// `0=Paimon, 1=Hecate, 2=Inanna (or 3), 3=Isis` — `-1` when empty.
-    pub m_sItemIndex: i8,
-    pub m_byClass: u8,
-    pub m_byLevel: u8,
-    pub m_dwExp: u64,
-    pub m_dwHP: u32,
-    pub m_dwMaxHP: u32,
-    pub m_dwFP: u32,
-    pub m_dwMaxFP: u32,
-    pub m_byCsMethod: u8,
-    pub m_dwT: u32,
+/// `m_byRoleCode`: near fighter that levels by being hit.
+pub const ANIMUS_ROLE_GUARD: u8 = 1;
+/// Hits everybody around its target.
+pub const ANIMUS_ROLE_AREA: u8 = 2;
+pub const ANIMUS_ROLE_HEALER: u8 = 3;
+pub const ANIMUS_ROLE_ATTACKER: u8 = 4;
+
+/// `m_dwAIMode`: acts on its target, or walks along with the master.
+const MODE_ACT: u8 = 0;
+/// Drops everything and goes back until the master is in attack range.
+const MODE_BACK: u8 = 1;
+
+/// `byReturnType` of `_AnimusReturn`.
+pub(crate) const RETURN_ORDERED: u8 = 0;
+/// Defeated, or idle for a minute.
+pub(crate) const RETURN_BEATEN: u8 = 1;
+/// The master died, hid or left.
+pub(crate) const RETURN_FORCED: u8 = 2;
+/// Too far away or another map: the next recall of the same charm is free.
+pub(crate) const RETURN_TOO_FAR: u8 = 3;
+
+const RECALL_FP: u32 = 60;
+const RECALL_WAIT_MS: u64 = 30_000;
+const MAX_MASTER_DISTANCE: f32 = 300.0;
+const MAX_TARGET_DISTANCE: f32 = 400.0;
+const IDLE_RETURN_MS: u64 = 60_000;
+const THINK_MS: u64 = 100;
+/// Fire, water, soil and wind do not matter for an animus.
+const NO_ELEMENT: i32 = -1;
+
+/// HP and FP of a charm, packed like `_ANIMUS_DB_BASE::_animus_param`.
+pub fn pack_animus_param(hp: u32, fp: u32) -> u32 {
+    hp.min(0xFFFF) | (fp.min(0xFFFF) << 16)
 }
 
-impl Default for AnimusSlotState {
-    fn default() -> Self {
-        Self {
-            m_bExist: false,
-            m_wItemSerial: 0xFFFF,
-            m_sItemIndex: -1,
-            m_byClass: 0,
-            m_byLevel: 1,
-            m_dwExp: 0,
-            m_dwHP: 0,
-            m_dwMaxHP: 0,
-            m_dwFP: 0,
-            m_dwMaxFP: 0,
-            m_byCsMethod: 0,
-            m_dwT: 0,
-        }
-    }
+/// Native: `GetMaxParamFromExp` (`.c:135587`): the full HP and FP of a new charm.
+pub fn new_charm_gauges(tables: &GameDataTables, item_index: u16) -> u32 {
+    let row = tables.animus_row(item_index, 0).unwrap_or_default();
+    pack_animus_param(row.m_nMaxHP.max(0) as u32, row.m_nMaxFP.max(0) as u32)
 }
 
-impl AnimusSlotState {
-    /// Creates an initialized level-1 Animus charm slot.
-    pub fn new_charm(item_serial: u16, item_index: i8, animus_class: u8, level: u8) -> Self {
-        let lv = level.clamp(1, MAX_ANIMUS_LEVEL);
-        let max_hp = calc_animus_max_hp(lv, animus_class);
-        let max_fp = calc_animus_max_fp(lv);
-        Self {
-            m_bExist: true,
-            m_wItemSerial: item_serial,
-            m_sItemIndex: item_index,
-            m_byClass: animus_class,
-            m_byLevel: lv,
-            m_dwExp: exp_for_animus_level(lv),
-            m_dwHP: max_hp,
-            m_dwMaxHP: max_hp,
-            m_dwFP: max_fp,
-            m_dwMaxFP: max_fp,
-            m_byCsMethod: 0,
-            m_dwT: 0,
-        }
-    }
-
-    /// Converts to `[3, 15]` `_animus_download_result_zocl_list` (`18B`).
-    pub fn to_download_wire(&self) -> _animus_download_result_zocl_list {
-        let packed_param = ((self.m_dwHP.min(0xFFFF)) << 16) | (self.m_dwFP.min(0xFFFF));
-        _animus_download_result_zocl_list {
-            sItemIndex: self.m_sItemIndex,
-            dwExp: self.m_dwExp,
-            dwParam: packed_param,
-            byCsMethod: self.m_byCsMethod,
-            dwT: self.m_dwT,
-        }
-    }
+/// Swaps the contents of two storage cells; each cell keeps its place in its list.
+pub(crate) fn exchange(a: &mut _STORAGE_LIST_db_con, b: &mut _STORAGE_LIST_db_con) {
+    std::mem::swap(a, b);
+    std::mem::swap(&mut a.m_byStorageIndex, &mut b.m_byStorageIndex);
+    a.m_byClientIndex = a.m_byStorageIndex;
+    b.m_byClientIndex = b.m_byStorageIndex;
 }
 
-/// Active world `CAnimus` entity (1:1 indexed by master player slot `0..MAX_PLAYER`).
-/// Native: `class CAnimus` (`.h:21420`, `Create` @ `0x1400DD5F0`, `Loop` @ `0x1400DD9A0`).
+/// Native `SKILL::Init`: the attack points are rolled once, when the animus appears.
+fn roll_attack_points(std: i32, rng: &mut CombatRng) -> (i32, i32) {
+    let half = (std as f32 * 0.9) as i32;
+    let min = if std > half {
+        half + rng.next_range_u32((std - half) as u32) as i32
+    } else {
+        0
+    };
+    (min, 2 * std - min)
+}
+
+/// A summoned animus. The slot in `CMainThread::animus` is the slot of its master.
 #[derive(Debug, Clone)]
 pub struct CAnimus {
     pub m_wIndex: u16,
@@ -122,10 +115,13 @@ pub struct CAnimus {
     pub m_dwObjSerial: u32,
     pub m_wMasterSlot: u16,
     pub m_dwMasterSerial: u32,
-    pub m_bySlotIndex: u8,
+    /// Slot of the charm in `m_dbAnimus`.
+    pub m_byItemSlot: u8,
     pub m_wItemSerial: u16,
+    /// Record of the charm, `m_byClassCode`.
     pub m_wRecIndex: u16,
-    pub m_byClass: u8,
+    pub m_byRole: u8,
+    pub m_Row: AnimusRow,
     pub m_byLevel: u8,
     pub m_dwExp: u64,
     pub m_dwHP: u32,
@@ -134,12 +130,21 @@ pub struct CAnimus {
     pub m_dwMaxFP: u32,
     pub m_wMapIndex: u16,
     pub m_fCurPos: [f32; 3],
-    pub m_byCommand: u8,
-    pub m_target_obj_id: u8,
-    pub m_target_slot: Option<u16>,
-    pub m_target_serial: u32,
-    pub m_u64NextActTick: u64,
-    pub m_u64LastMoveTick: u64,
+    pub m_fTarPos: [f32; 3],
+    pub m_bMove: bool,
+    pub m_fMoveSpeed: f32,
+    m_byMode: u8,
+    /// Object id, index and serial.
+    m_Target: Option<(u8, u16, u32)>,
+    /// `m_Skill[0]`: smallest and largest attack points.
+    m_AttackPoint: (i32, i32),
+    m_u64ReadyMs: u64,
+    m_u64ThinkMs: u64,
+    m_u64StunUntilMs: u64,
+    m_u64IdleSinceMs: u64,
+    m_u64NextEatFpMs: u64,
+    /// `m_byNextRecallReturn`: the animus asks to go back.
+    m_byAskReturn: Option<u8>,
 }
 
 impl CAnimus {
@@ -150,10 +155,11 @@ impl CAnimus {
             m_dwObjSerial: 0,
             m_wMasterSlot: slot,
             m_dwMasterSerial: 0,
-            m_bySlotIndex: 0xFF,
+            m_byItemSlot: 0xFF,
             m_wItemSerial: 0xFFFF,
             m_wRecIndex: 0,
-            m_byClass: 0,
+            m_byRole: 0,
+            m_Row: AnimusRow::default(),
             m_byLevel: 1,
             m_dwExp: 0,
             m_dwHP: 0,
@@ -162,62 +168,213 @@ impl CAnimus {
             m_dwMaxFP: 0,
             m_wMapIndex: 0,
             m_fCurPos: [0.0; 3],
-            m_byCommand: ANIMUS_CMD_FOLLOW,
-            m_target_obj_id: 0xFF,
-            m_target_slot: None,
-            m_target_serial: 0,
-            m_u64NextActTick: 0,
-            m_u64LastMoveTick: 0,
+            m_fTarPos: [0.0; 3],
+            m_bMove: false,
+            m_fMoveSpeed: 0.0,
+            m_byMode: MODE_BACK,
+            m_Target: None,
+            m_AttackPoint: (0, 0),
+            m_u64ReadyMs: 0,
+            m_u64ThinkMs: 0,
+            m_u64StunUntilMs: 0,
+            m_u64IdleSinceMs: 0,
+            m_u64NextEatFpMs: 0,
+            m_byAskReturn: None,
         }
     }
 
     pub fn clear(&mut self) {
-        let idx = self.m_wIndex;
-        *self = Self::empty(idx);
+        *self = Self::empty(self.m_wIndex);
+    }
+
+    fn apply_row(&mut self, row: AnimusRow) {
+        self.m_byLevel = row.m_nLevel.clamp(1, 255) as u8;
+        self.m_dwMaxHP = row.m_nMaxHP.max(1) as u32;
+        self.m_dwMaxFP = row.m_nMaxFP.max(1) as u32;
+        self.m_Row = row;
+    }
+
+    fn stop(&mut self) {
+        self.m_bMove = false;
+        self.m_fTarPos = self.m_fCurPos;
+    }
+
+    /// Native: `SKILL::GetDmg` with a rate, the heal of an Inanna.
+    fn roll_heal(&self, rate: f32, rng: &mut CombatRng) -> u32 {
+        let std = (self.m_Row.m_nAttFcStd as f32 * rate) as i32;
+        let (min, max) = roll_attack_points(std, rng);
+        if std <= min || max <= std {
+            return 0;
+        }
+        let roll = rng.next_range_u32(100) as i32;
+        let low = self.m_Row.m_nMinAFSelProb;
+        let value = if roll <= low {
+            min + rng.next_range_u32((std - min) as u32) as i32
+        } else if roll <= low + self.m_Row.m_nMaxAFSelProb {
+            std + rng.next_range_u32((max - std) as u32) as i32
+        } else {
+            let max = max as f32;
+            (max * (max + 125.0) / (max + 50.0) + 0.5) as i32
+        };
+        value.max(0) as u32
     }
 }
 
-#[inline]
-pub fn calc_animus_max_hp(level: u8, animus_class: u8) -> u32 {
-    let lv = u32::from(level.max(1));
-    let mul = match animus_class {
-        0 => 220, // Paimon (tank)
-        ANIMUS_CLASS_INANNA => 130,
-        _ => 150, // Hecate / Isis
-    };
-    400u32.saturating_add(lv.saturating_mul(mul))
-}
-
-#[inline]
-pub fn calc_animus_max_fp(level: u8) -> u32 {
-    let lv = u32::from(level.max(1));
-    200u32.saturating_add(lv.saturating_mul(60))
-}
-
-#[inline]
-pub fn exp_for_animus_level(level: u8) -> u64 {
-    let lv = u64::from(level.saturating_sub(1));
-    lv.saturating_mul(lv).saturating_mul(250)
-}
-
-#[inline]
-pub fn animus_level_from_exp(exp: u64) -> u8 {
-    let mut lv = 1u8;
-    while lv < MAX_ANIMUS_LEVEL && exp >= exp_for_animus_level(lv + 1) {
-        lv += 1;
+impl CPlayer {
+    /// Whether the classes of the character may use a charm (`.c:99826-99856`, `.c:117338-117369`).
+    fn animus_class_ok(&self, tables: &GameDataTables, item_index: u16) -> bool {
+        let Some(item) = tables.animus_item_row(item_index) else {
+            return false;
+        };
+        if item.m_nAnimusType == 1 {
+            let summoner = |c: u16| tables.class_row(c).is_some_and(|r| r.m_nClass == 3);
+            return summoner(self.m_wClassHistory[0]) && summoner(self.m_wClassRecordIndex);
+        }
+        self.class_chain()
+            .filter_map(|c| tables.class_row(c))
+            .any(|r| r.m_bAnimusUsable != 0)
     }
-    lv
-}
 
-#[inline]
-fn dist_xz(a: [f32; 3], b: [f32; 3]) -> f32 {
-    let dx = a[0] - b[0];
-    let dz = a[2] - b[2];
-    (dx * dx + dz * dz).sqrt()
+    /// Native: `CPlayer::AutoRecover_Animus` (`.c:54694`), without the summoned one.
+    fn recover_charms(&mut self, tables: &GameDataTables, full: bool, summoned: Option<u8>) -> bool {
+        let mut changed = false;
+        for (i, item) in self.m_dbAnimus.m_pStorageList.iter_mut().enumerate() {
+            if !item.m_bLoad || summoned == Some(i as u8) {
+                continue;
+            }
+            let Some(row) = tables.animus_row(item.m_wItemIndex, item.m_dwDur) else {
+                continue;
+            };
+            let grow = |now: u32, unit: i32, max: i32| {
+                let max = max.max(0) as u32;
+                let next = if full { max } else { now.saturating_add(unit.max(0) as u32) };
+                if now < max { next.min(max) } else { now }
+            };
+            let old = item.m_dwLv;
+            item.m_dwLv = pack_animus_param(
+                grow(old & 0xFFFF, row.m_nHPRecUnit, row.m_nMaxHP),
+                grow(old >> 16, row.m_nFPRecUnit, row.m_nMaxFP),
+            );
+            changed |= old != item.m_dwLv;
+        }
+        changed
+    }
 }
 
 impl CMainThread {
-    /// Native: `CPlayer::pc_AnimusRecallRequest` @ `0x1400946A0` (`[22, 1]` -> `[22, 2]` + `[3, 18]`).
+    pub(crate) fn has_animus(&self, slot: u16) -> bool {
+        self.animus.get(usize::from(slot)).is_some_and(|a| a.m_bLive)
+    }
+
+    fn summoned_charm(&self, slot: u16) -> Option<u8> {
+        let a = &self.animus[usize::from(slot)];
+        a.m_bLive.then_some(a.m_byItemSlot)
+    }
+
+    pub(crate) fn recover_stored_animus(&mut self, slot: u16) {
+        let summoned = self.summoned_charm(slot);
+        if let Some(tables) = self.data_tables.clone() {
+            self.players[usize::from(slot)].recover_charms(&tables, false, summoned);
+        }
+    }
+
+    /// Effect 33: every stored charm gets full HP and FP. `false` when nothing changed.
+    pub(crate) fn restore_stored_animus(&mut self, slot: u16) -> bool {
+        let summoned = self.summoned_charm(slot);
+        self.data_tables.clone().is_some_and(|tables| {
+            self.players[usize::from(slot)].recover_charms(&tables, true, summoned)
+        })
+    }
+
+    /// Writes EXP, HP and FP back to the charm.
+    fn store_animus_state(&mut self, slot: u16) {
+        let idx = usize::from(slot);
+        let a = &self.animus[idx];
+        let list = &mut self.players[idx].m_dbAnimus.m_pStorageList;
+        if let Some(item) = list
+            .get_mut(usize::from(a.m_byItemSlot))
+            .filter(|i| i.m_bLoad && i.m_wSerial == a.m_wItemSerial)
+        {
+            item.m_dwDur = a.m_dwExp;
+            item.m_dwLv = pack_animus_param(a.m_dwHP, a.m_dwFP);
+        }
+    }
+
+    /// The checks of `[22, 1]`. Returns the charm slot, its row, HP, FP and whether it is free.
+    fn check_animus_recall(
+        &mut self,
+        slot: u16,
+        req: &_animus_recall_request_clzo,
+        tables: &GameDataTables,
+    ) -> Result<(u8, AnimusRow, u32, u32, bool), u8> {
+        let now = self.now_ms();
+        let idx = usize::from(slot);
+        let out = !self.players[idx].m_bMapIn;
+        let live = self.has_animus(slot);
+        let p = &mut self.players[idx];
+        // Open: 13 for an observing game master.
+        if p.m_bCarryingGravityStone {
+            return Err(14);
+        }
+        if p.race_index() != 1 {
+            return Err(10);
+        }
+        if out {
+            return Err(6);
+        }
+        if live {
+            return Err(1);
+        }
+        let serial = u16::try_from(req.dwAnimusItemSerial).map_err(|_| 2u8)?;
+        let at = p.m_dbAnimus.find_by_serial(serial).ok_or(2u8)?;
+        let item = p.m_dbAnimus.m_pStorageList[at].clone();
+        if item.m_bLock {
+            return Err(13);
+        }
+        if tables.animus_item_row(item.m_wItemIndex).is_none() {
+            return Err(8);
+        }
+        if !p.animus_class_ok(tables, item.m_wItemIndex) {
+            return Err(12);
+        }
+        let free = p.m_wTimeFreeRecallSerial == item.m_wSerial;
+        if p.m_bFreeRecallWaitTime {
+            p.m_bFreeRecallWaitTime = false;
+        } else if !free && p.m_u64LastRecallMs.is_some_and(|t| now < t + RECALL_WAIT_MS) {
+            return Err(9);
+        }
+        let row = tables.animus_row(item.m_wItemIndex, item.m_dwDur).ok_or(8u8)?;
+        let (mut hp, mut fp) = (item.m_dwLv & 0xFFFF, item.m_dwLv >> 16);
+        if !free {
+            // A client value that is almost right wins.
+            let client = (u32::from(req.wAnimusClientHP), u32::from(req.wAnimusClientFP));
+            if hp.abs_diff(client.0) <= 4 {
+                hp = client.0;
+            }
+            if fp.abs_diff(client.1) <= 4 {
+                fp = client.1;
+            }
+            if (hp as f32) < row.m_nMaxHP as f32 * 0.3 {
+                return Err(3);
+            }
+            let mastery = i32::from(p.m_pmMst.level(MASTERY_SPECIAL, 0));
+            let skilled = if row.m_nLevel < 50 {
+                mastery >= (row.m_nLevel - 5).pow(2) / 20
+            } else {
+                mastery >= 99
+                    && (row.m_nLevel <= 50 || row.m_nLevel <= i32::from(p.m_byLevel) + 1)
+            };
+            if !skilled {
+                return Err(11);
+            }
+            if p.m_dwFP < RECALL_FP {
+                return Err(4);
+            }
+        }
+        Ok((at as u8, row, hp, fp, free))
+    }
+
+    /// `[22, 1]` -> `[22, 2]` and `[3, 18]`.
     pub fn pc_AnimusRecallRequest(
         &mut self,
         slot: u16,
@@ -225,508 +382,854 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
+        let Some(tables) = self.data_tables.clone() else {
+            return;
+        };
+        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || !self.players[idx].m_bLive {
             return;
         }
         let wire_mode = self.cfg.wire_mode;
-        // Cora race only (`race_index() == 1`)
-        if self.players[idx].race_index() != 1 {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _animus_recall_result_zocl {
-                    byResultCode: 1,
-                    ..Default::default()
-                }
-                .encode_for_mode(wire_mode),
-            });
-            return;
-        }
-        if self.animus[idx].m_bLive {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _animus_recall_result_zocl {
-                    byResultCode: 2,
-                    ..Default::default()
-                }
-                .encode_for_mode(wire_mode),
-            });
-            return;
-        }
-
-        let target_item_serial = (req.dwAnimusItemSerial & 0xFFFF) as u16;
-        let found_slot = self.players[idx]
-            .m_AnimusSlots
-            .iter()
-            .position(|a| a.m_bExist && a.m_wItemSerial == target_item_serial);
-
-        let Some(a_slot) = found_slot else {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _animus_recall_result_zocl {
-                    byResultCode: 3,
-                    ..Default::default()
-                }
-                .encode_for_mode(wire_mode),
-            });
-            return;
+        let (at, row, hp, fp, free) = match self.check_animus_recall(slot, req, &tables) {
+            Ok(found) => found,
+            Err(code) => {
+                gate_out.push(ClientGateCommand::SendFrame {
+                    slot,
+                    frame: _animus_recall_result_zocl {
+                        byResultCode: code,
+                        dwLeftFP: self.players[idx].m_dwFP,
+                        ..Default::default()
+                    }
+                    .encode_for_mode(wire_mode),
+                });
+                return;
+            }
         };
-
-        let summon_fp_cost = 20u32;
-        if self.players[idx].m_dwFP < summon_fp_cost {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _animus_recall_result_zocl {
-                    byResultCode: 4,
-                    ..Default::default()
-                }
-                .encode_for_mode(wire_mode),
-            });
-            return;
-        }
-        self.players[idx].m_dwFP = self.players[idx].m_dwFP.saturating_sub(summon_fp_cost);
-        let left_fp = self.players[idx].m_dwFP;
-        let master_serial = self.players[idx].m_dwAvatorSerial;
-        let map_idx = self.players[idx].m_wMapIndex;
-        let mut spawn_pos = self.players[idx].m_fCurPos;
-        spawn_pos[0] += 15.0;
-
-        let charm = self.players[idx].m_AnimusSlots[a_slot];
-        let hp = if charm.m_dwHP == 0 {
-            charm.m_dwMaxHP.max(1)
-        } else {
-            charm.m_dwHP.min(charm.m_dwMaxHP.max(1))
-        };
-        let fp = charm.m_dwFP.min(charm.m_dwMaxFP.max(1));
-
+        let now = self.now_ms();
         let serial = self.next_animus_serial;
-        self.next_animus_serial = self
-            .next_animus_serial
-            .wrapping_add(1)
-            .max(ANIMUS_SERIAL_BASE);
+        self.next_animus_serial = serial.wrapping_add(1).max(ANIMUS_SERIAL_BASE);
+        let points = roll_attack_points(row.m_nAttFcStd, &mut self.m_CombatRng);
 
-        self.animus[idx] = CAnimus {
-            m_wIndex: slot,
+        let p = &mut self.players[idx];
+        if !free {
+            p.m_dwFP = p.m_dwFP.saturating_sub(RECALL_FP);
+        }
+        p.m_wTimeFreeRecallSerial = u16::MAX;
+        let item = &mut p.m_dbAnimus.m_pStorageList[usize::from(at)];
+        item.m_bLock = true;
+        let role = tables
+            .animus_item_row(item.m_wItemIndex)
+            .map_or(0, |r| r.m_nAnimusClass.clamp(0, 255) as u8);
+        let mut a = CAnimus {
             m_bLive: true,
             m_dwObjSerial: serial,
-            m_wMasterSlot: slot,
-            m_dwMasterSerial: master_serial,
-            m_bySlotIndex: a_slot as u8,
-            m_wItemSerial: charm.m_wItemSerial,
-            m_wRecIndex: u16::from(charm.m_byClass),
-            m_byClass: charm.m_byClass,
-            m_byLevel: charm.m_byLevel.max(1),
-            m_dwExp: charm.m_dwExp,
+            m_dwMasterSerial: p.m_dwAvatorSerial,
+            m_byItemSlot: at,
+            m_wItemSerial: item.m_wSerial,
+            m_wRecIndex: item.m_wItemIndex,
+            m_byRole: role,
+            m_dwExp: item.m_dwDur,
             m_dwHP: hp,
-            m_dwMaxHP: charm.m_dwMaxHP.max(1),
             m_dwFP: fp,
-            m_dwMaxFP: charm.m_dwMaxFP.max(1),
-            m_wMapIndex: map_idx,
-            m_fCurPos: spawn_pos,
-            m_byCommand: ANIMUS_CMD_FOLLOW,
-            m_target_obj_id: 0xFF,
-            m_target_slot: None,
-            m_target_serial: 0,
-            m_u64NextActTick: self.tick_count.saturating_add(10),
-            m_u64LastMoveTick: self.tick_count,
+            m_wMapIndex: p.m_wMapIndex,
+            m_fCurPos: p.m_fCurPos,
+            m_fTarPos: p.m_fCurPos,
+            m_AttackPoint: points,
+            m_u64IdleSinceMs: now,
+            m_u64NextEatFpMs: now + 1000,
+            ..CAnimus::empty(slot)
         };
+        a.apply_row(row);
+        let created = _animus_create_zocl {
+            wIndex: slot,
+            wRecIndex: a.m_wRecIndex,
+            dwSerial: serial,
+            zPos: float_to_short3(a.m_fCurPos),
+            byLv: a.m_byLevel,
+            dwMasterSerial: a.m_dwMasterSerial,
+        };
+        let result = _animus_recall_result_zocl {
+            byResultCode: 0,
+            dwAnimusSerial: serial,
+            dwAnimusHP: hp,
+            dwAnimusFP: fp,
+            dwAnimusExp: a.m_dwExp,
+            dwLeftFP: p.m_dwFP,
+        };
+        let (map, pos) = (a.m_wMapIndex, a.m_fCurPos);
+        self.animus[idx] = a;
         if !self.active_animus_slots.contains(&slot) {
             self.active_animus_slots.push(slot);
         }
-
+        self.store_animus_state(slot);
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: self.gather_entity_aoi(map, pos, Some(slot)),
+            except_slot: None,
+            frame: created.encode(),
+        });
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _animus_recall_result_zocl {
-                byResultCode: 0,
-                dwAnimusSerial: serial,
-                dwAnimusHP: hp,
-                dwAnimusFP: fp,
-                dwAnimusExp: charm.m_dwExp,
-                dwLeftFP: left_fp,
-            }
-            .encode_for_mode(wire_mode),
+            frame: result.encode_for_mode(wire_mode),
         });
+    }
 
-        let aoi = self.gather_entity_aoi(map_idx, spawn_pos, Some(slot));
+    /// `[22, 3]` -> `[22, 4]`.
+    pub fn pc_AnimusReturnRequest(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        if self.has_animus(slot) {
+            self.animus_return(slot, RETURN_ORDERED, gate_out);
+        } else {
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _animus_return_result_zocl {
+                    byResultCode: 7,
+                    wAnimusItemSerial: u16::MAX,
+                    byReturnType: 0,
+                }
+                .encode(),
+            });
+        }
+    }
+
+    /// Native: `CPlayer::_AnimusReturn`: `[3, 26]` to everybody around, `[22, 4]` to the master.
+    pub(crate) fn animus_return(
+        &mut self,
+        slot: u16,
+        return_type: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        if !self.has_animus(slot) {
+            return;
+        }
+        self.store_animus_state(slot);
+        let idx = usize::from(slot);
+        let now = self.now_ms();
+        let a = std::mem::replace(&mut self.animus[idx], CAnimus::empty(slot));
+        self.active_animus_slots.retain(|&s| s != slot);
+        let p = &mut self.players[idx];
+        if let Some(item) = p.m_dbAnimus.GetPtrFromSerialMut(a.m_wItemSerial) {
+            item.m_bLock = false;
+        }
+        p.m_wTimeFreeRecallSerial = if return_type == RETURN_TOO_FAR {
+            a.m_wItemSerial
+        } else {
+            u16::MAX
+        };
+        p.m_u64LastRecallMs = Some(now);
         gate_out.push(ClientGateCommand::CircleReport {
-            recipients: aoi,
+            recipients: self.gather_entity_aoi(a.m_wMapIndex, a.m_fCurPos, Some(slot)),
             except_slot: None,
-            frame: _animus_create_zocl {
+            frame: _animus_destroy_zocl {
                 wIndex: slot,
-                wRecIndex: u16::from(charm.m_byClass),
-                dwSerial: serial,
-                zPos: float_to_short3(spawn_pos),
-                byLv: charm.m_byLevel.max(1),
-                dwMasterSerial: master_serial,
+                dwSerial: a.m_dwObjSerial,
+                byDestroyCode: u8::from(a.m_dwHP == 0),
             }
             .encode(),
         });
-    }
-
-    /// Native: `CPlayer::pc_AnimusReturnRequest` @ `0x140094E10` (`[22, 3]` -> `[22, 4]` + `[3, 26]`).
-    pub fn pc_AnimusReturnRequest(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
-        self.despawn_animus(slot, ANIMUS_DESTROY_RETURN, gate_out);
-    }
-
-    /// Native: `CAnimus::Destroy` @ `0x1400DD910` + `SendMsg_Destroy` @ `0x1400DEDA0` (`[3, 26]`).
-    pub fn despawn_animus(
-        &mut self,
-        slot: u16,
-        destroy_code: u8,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.animus[idx].m_bLive {
-            return;
-        }
-        let a = self.animus[idx].clone();
-        // Sync current HP/FP/EXP/level back to player's persistent Animus slot.
-        let a_slot = usize::from(a.m_bySlotIndex);
-        if a_slot < MAX_ANIMUS_PER_PLAYER && self.players[idx].m_AnimusSlots[a_slot].m_bExist {
-            let st = &mut self.players[idx].m_AnimusSlots[a_slot];
-            st.m_dwHP = a.m_dwHP;
-            st.m_dwMaxHP = a.m_dwMaxHP;
-            st.m_dwFP = a.m_dwFP;
-            st.m_dwMaxFP = a.m_dwMaxFP;
-            st.m_dwExp = a.m_dwExp;
-            st.m_byLevel = a.m_byLevel;
-        }
-
-        self.animus[idx].clear();
-        self.active_animus_slots.retain(|&s| s != slot);
-
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _animus_return_result_zocl {
                 byResultCode: 0,
                 wAnimusItemSerial: a.m_wItemSerial,
-                byReturnType: destroy_code,
-            }
-            .encode(),
-        });
-
-        let aoi = self.gather_entity_aoi(a.m_wMapIndex, a.m_fCurPos, Some(slot));
-        gate_out.push(ClientGateCommand::CircleReport {
-            recipients: aoi,
-            except_slot: None,
-            frame: _animus_destroy_zocl {
-                wIndex: slot,
-                dwSerial: a.m_dwObjSerial,
-                byDestroyCode: destroy_code,
+                byReturnType: return_type,
             }
             .encode(),
         });
     }
 
-    /// Native: `CPlayer::pc_AnimusCommandRequest` @ `0x140094EA0` (`[22, 5]` -> `[22, 6]`).
+    fn set_animus_mode(&mut self, slot: u16, mode: u8, gate_out: &mut Vec<ClientGateCommand>) {
+        let a = &mut self.animus[usize::from(slot)];
+        if a.m_byMode != mode {
+            a.m_byMode = mode;
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _animus_command_inform_zocl { byStateCode: mode }.encode(),
+            });
+        }
+    }
+
+    /// `[22, 5]` -> `[22, 6]`, only when the mode changes.
     pub fn pc_AnimusCommandRequest(
         &mut self,
         slot: u16,
         req: &_animus_command_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.animus[idx].m_bLive {
-            return;
+        // The original stores any number; other modes would only freeze the animus.
+        if self.has_animus(slot) && req.byCommandCode <= MODE_BACK {
+            self.set_animus_mode(slot, req.byCommandCode, gate_out);
         }
-        let cmd = match req.byCommandCode {
-            ANIMUS_CMD_ATTACK => ANIMUS_CMD_ATTACK,
-            ANIMUS_CMD_GUARD => ANIMUS_CMD_GUARD,
-            _ => ANIMUS_CMD_FOLLOW,
-        };
-        self.animus[idx].m_byCommand = cmd;
-        if cmd == ANIMUS_CMD_FOLLOW {
-            self.animus[idx].m_target_slot = None;
-            self.animus[idx].m_target_obj_id = 0xFF;
-        }
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _animus_command_inform_zocl { byStateCode: cmd }.encode(),
-        });
     }
 
-    /// Native: `CPlayer::pc_AnimusTargetRequest` @ `0x140094F20` (`[22, 7]` -> `[22, 8]`).
+    /// `[22, 7]` -> `[22, 8]`: 7 no animus, 8 not a valid target.
     pub fn pc_AnimusTargetRequest(
         &mut self,
         slot: u16,
         req: &_animus_target_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.animus[idx].m_bLive {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _animus_target_result_zocl { byResultCode: 1 }.encode(),
-            });
+        if usize::from(slot) >= MAX_PLAYER {
             return;
         }
-        self.animus[idx].m_target_obj_id = req.byObjectID;
-        self.animus[idx].m_target_slot = Some(req.wObjectIndex);
-        self.animus[idx].m_target_serial = req.dwObjectSerial;
-        self.animus[idx].m_byCommand = ANIMUS_CMD_ATTACK;
+        let code = match self.unit(OBJ_ID_ANIMUS, slot) {
+            None => 7,
+            Some(me) => {
+                let dst = self.unit(req.byObjectID, req.wObjectIndex).filter(|d| {
+                    d.is_with(&me)
+                        && dist_flat(me.pos, d.pos) <= MAX_TARGET_DISTANCE
+                        && self.animus_may_target(&me, d)
+                });
+                match dst {
+                    Some(dst) => {
+                        self.set_animus_mode(slot, MODE_ACT, gate_out);
+                        self.animus[usize::from(slot)].m_Target =
+                            Some((dst.id, dst.index, dst.serial));
+                        0
+                    }
+                    None => 8,
+                }
+            }
+        };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _animus_target_result_zocl { byResultCode: 0 }.encode(),
+            frame: _animus_target_result_zocl { byResultCode: code }.encode(),
         });
     }
 
-    /// Native: `CAnimus::AlterExp` @ `0x1400DA790` + `SendMsg_AnimusExpInform` (`[22, 11]`).
-    pub fn award_animus_exp(
+    /// Native: `ChangeTarget_MasterCommand`.
+    fn animus_may_target(&self, me: &Unit, dst: &Unit) -> bool {
+        if self.animus[usize::from(me.index)].m_byRole == ANIMUS_ROLE_HEALER {
+            return dst.id == OBJ_ID_PLAYER && self.side_of(me, dst) == Some(false);
+        }
+        self.side_of(me, dst) == Some(true)
+            && !self.in_town(me)
+            && !self.town_forbids(me, dst)
+            && self.can_be_damaged(dst, me)
+    }
+
+    /// Native: `MasterAttack_MasterInform` and `MasterBeAttacked_MasterInform`: an animus without
+    /// a target takes the one of its master.
+    pub(crate) fn animus_help_master(&mut self, slot: u16, dst: &Unit) {
+        if let Some(a) = self.animus.get_mut(usize::from(slot)).filter(|a| a.m_bLive) {
+            a.m_Target.get_or_insert((dst.id, dst.index, dst.serial));
+        }
+    }
+
+    /// `[13, 4]` -> `[13, 5]`: moves a charm between the bag and the animus window.
+    pub fn pc_AnimusInvenChangeRequest(
         &mut self,
         slot: u16,
-        gain_exp: u64,
+        req: &_storage_inven_change_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.animus[idx].m_bLive || gain_exp == 0 {
+        if idx >= MAX_PLAYER
+            || !self.players[idx].m_bLoad
+            || self.players[idx].m_DTrade.m_bTrading
+            || !matches!(req.byStorageCode, STORAGE_POS_INVEN | STORAGE_POS_ANIMUS)
+        {
             return;
         }
-        let a = &mut self.animus[idx];
-        a.m_dwExp = a.m_dwExp.saturating_add(gain_exp);
-        let new_lv = animus_level_from_exp(a.m_dwExp);
-        if new_lv > a.m_byLevel {
-            a.m_byLevel = new_lv;
-            a.m_dwMaxHP = calc_animus_max_hp(new_lv, a.m_byClass);
-            a.m_dwMaxFP = calc_animus_max_fp(new_lv);
-            a.m_dwHP = a.m_dwMaxHP;
-            a.m_dwFP = a.m_dwMaxFP;
-        }
-        let item_serial = a.m_wItemSerial;
-        let exp = a.m_dwExp;
-        let a_slot = usize::from(a.m_bySlotIndex);
-        if a_slot < MAX_ANIMUS_PER_PLAYER && self.players[idx].m_AnimusSlots[a_slot].m_bExist {
-            let st = &mut self.players[idx].m_AnimusSlots[a_slot];
-            st.m_dwExp = exp;
-            st.m_byLevel = a.m_byLevel;
-            st.m_dwMaxHP = a.m_dwMaxHP;
-            st.m_dwHP = a.m_dwHP;
-            st.m_dwMaxFP = a.m_dwMaxFP;
-            st.m_dwFP = a.m_dwFP;
-        }
+        let code = self.swap_charm(slot, req).err().unwrap_or(0);
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _animus_exp_inform_zocl {
-                wAnimusItemSerial: item_serial,
-                dwExp: exp,
-            }
-            .encode(),
+            frame: _storage_inven_change_result_zocl { byErrCode: code }.encode(5),
         });
     }
 
-    /// Native: `CAnimus::SetDamage` @ `0x1400DE1A0`.
-    pub fn apply_animus_damage(
+    fn swap_charm(&mut self, slot: u16, req: &_storage_inven_change_request_clzo) -> Result<(), u8> {
+        let idx = usize::from(slot);
+        let tables = self.data_tables.clone().ok_or(8u8)?;
+        let sealed_map = self
+            .maps
+            .get(usize::from(self.players[idx].m_wMapIndex))
+            .is_some_and(|m| m.m_pMapSet.m_nMapType == 1);
+        let p = &mut self.players[idx];
+        let from_bag = req.byStorageCode == STORAGE_POS_INVEN;
+        let bag_size = p.active_inven_capacity();
+        let (src, dst, dst_size) = if from_bag {
+            (&p.m_dbInven, &p.m_dbAnimus, MAX_ANIMUS_PER_PLAYER)
+        } else {
+            (&p.m_dbAnimus, &p.m_dbInven, bag_size)
+        };
+        let at = src.find_by_serial(req.wItemSerial).ok_or(1u8)?;
+        let item = src.m_pStorageList[at].clone();
+        if item.m_byTableCode != ANIMUS_TABLE {
+            return Err(1);
+        }
+        // A summoned charm is always locked, so native code 6 never shows.
+        if item.m_bLock {
+            return Err(11);
+        }
+        if sealed_map {
+            return Err(12);
+        }
+        let to = if req.wReplaceSerial == u16::MAX {
+            let to = dst.GetIndexEmptyCon(dst_size).ok_or(5u8)?;
+            if from_bag {
+                if tables.animus_item_row(item.m_wItemIndex).is_none() {
+                    return Err(8);
+                }
+                if !p.animus_class_ok(&tables, item.m_wItemIndex) {
+                    return Err(7);
+                }
+                let same = |i: &_STORAGE_LIST_db_con| i.m_bLoad && i.m_wItemIndex == item.m_wItemIndex;
+                if dst.m_pStorageList.iter().any(same) {
+                    return Err(4);
+                }
+            }
+            usize::from(to)
+        } else {
+            let to = dst.find_by_serial(req.wReplaceSerial).ok_or(2u8)?;
+            let other = &dst.m_pStorageList[to];
+            if other.m_byTableCode != ANIMUS_TABLE {
+                return Err(2);
+            }
+            if other.m_bLock {
+                return Err(11);
+            }
+            if other.m_wItemIndex != item.m_wItemIndex {
+                return Err(3);
+            }
+            to
+        };
+        let (src, dst) = if from_bag {
+            (&mut p.m_dbInven, &mut p.m_dbAnimus)
+        } else {
+            (&mut p.m_dbAnimus, &mut p.m_dbInven)
+        };
+        exchange(&mut src.m_pStorageList[at], &mut dst.m_pStorageList[to]);
+        Ok(())
+    }
+
+    /// Native: `CAnimus::AlterExp`.
+    pub(crate) fn animus_alter_exp(
         &mut self,
         slot: u16,
-        damage: u32,
+        amount: i64,
         gate_out: &mut Vec<ClientGateCommand>,
-    ) -> bool {
+    ) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.animus[idx].m_bLive {
-            return false;
+        let Some(tables) = self.data_tables.clone().filter(|_| self.has_animus(slot)) else {
+            return;
+        };
+        let a = &self.animus[idx];
+        if a.m_byLevel >= self.players[idx].m_byMaxLevel {
+            return;
         }
-        let new_hp = self.animus[idx].m_dwHP.saturating_sub(damage);
-        self.animus[idx].m_dwHP = new_hp;
-        let item_serial = self.animus[idx].m_wItemSerial;
+        let amount = amount as f32;
+        let gain = (amount + amount * (tables.server_rate_ini.AnimusExpRate - 1.0)) as i64;
+        let room = a.m_Row.m_nForLvUpExp.saturating_sub(a.m_dwExp).min(i64::MAX as u64) as i64;
+        let mut gain = gain.min(room);
+        if gain == 0 {
+            return;
+        }
+        let mut exp = a.m_dwExp.saturating_add_signed(gain);
+        let mut level_up = None;
+        if let Some(row) = tables.animus_row(a.m_wRecIndex, exp) {
+            if row.m_dwIndex != a.m_Row.m_dwIndex {
+                let master = i32::from(self.players[idx].m_byLevel);
+                if (master >= 50 || row.m_nLevel > 50) && row.m_nLevel > master + 1 {
+                    // Stays one point below the next level until the master grows.
+                    exp = exp.saturating_sub(1);
+                    gain -= 1;
+                } else {
+                    level_up = Some(row);
+                }
+            }
+        }
+        self.animus[idx].m_dwExp = exp;
+        if gain > 0 {
+            let trained = gain.min(i64::from(i32::MAX)) as i32;
+            self.alter_stat(slot, MASTERY_SPECIAL, 0, trained, StatReason::Use, gate_out);
+        }
+        let a = &mut self.animus[idx];
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: _animus_hp_inform_zocl {
-                wAnimusItemSerial: item_serial,
-                dwLeftHP: new_hp,
+            frame: _animus_exp_inform_zocl { wAnimusItemSerial: a.m_wItemSerial, dwExp: exp }.encode(),
+        });
+        if let Some(row) = level_up {
+            a.apply_row(row);
+            // `SendMsg_LevelUp` (`.c:135226`).
+            let mut body = a.m_wIndex.to_le_bytes().to_vec();
+            body.extend_from_slice(&a.m_dwObjSerial.to_le_bytes());
+            body.push(a.m_byLevel);
+            let (map, pos) = (a.m_wMapIndex, a.m_fCurPos);
+            gate_out.push(ClientGateCommand::CircleReport {
+                recipients: self.gather_entity_aoi(map, pos, Some(slot)),
+                except_slot: None,
+                frame: RfFrame::new(22, 12, body),
+            });
+        }
+        self.store_animus_state(slot);
+    }
+
+    fn send_animus_hp(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        self.store_animus_state(slot);
+        let a = &self.animus[usize::from(slot)];
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _animus_hp_inform_zocl { wAnimusItemSerial: a.m_wItemSerial, dwLeftHP: a.m_dwHP }
+                .encode_for_mode(self.cfg.wire_mode),
+        });
+    }
+
+    /// Native: `CAnimus::SetDamage`.
+    pub(crate) fn animus_set_damage(
+        &mut self,
+        slot: u16,
+        damage: i32,
+        att: &Unit,
+        critical: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        let Some(me) = self.unit(OBJ_ID_ANIMUS, slot) else {
+            return;
+        };
+        if self.animus[idx].m_byRole == ANIMUS_ROLE_GUARD {
+            self.guard_animus_exp(slot, &me, att, damage, gate_out);
+        }
+        if damage <= 1 {
+            return;
+        }
+        let now = self.now_ms();
+        let a = &mut self.animus[idx];
+        a.m_dwHP = a.m_dwHP.saturating_sub(damage as u32);
+        if critical {
+            a.m_u64StunUntilMs = now + a.m_Row.m_nCrtMoTime.max(0) as u64 + 1000;
+            a.stop();
+        }
+        if a.m_dwHP == 0 {
+            a.m_byAskReturn = Some(RETURN_BEATEN);
+        }
+        let penalty = -(a.m_Row.m_fPenalty as i64);
+        let beaten = a.m_dwHP == 0;
+        self.send_animus_hp(slot, gate_out);
+        if beaten {
+            self.animus_alter_exp(slot, penalty, gate_out);
+        }
+    }
+
+    /// Native: `CAnimus::CalcDefExp`: a guard animus grows by taking hits of monsters.
+    fn guard_animus_exp(
+        &mut self,
+        slot: u16,
+        me: &Unit,
+        att: &Unit,
+        damage: i32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let master = i32::from(self.players[usize::from(slot)].m_byLevel);
+        let fits = if master < 50 { me.level <= 50 } else { me.level <= master + 1 };
+        if att.id == OBJ_ID_MONSTER
+            && damage > 1
+            && fits
+            && (me.level - att.level).abs() <= 10
+            && !self.in_town(me)
+        {
+            self.animus_alter_exp(slot, i64::from(damage) * 4, gate_out);
+        }
+    }
+
+    /// Native: `CAnimus::CalcAttExpForPlayer`: EXP of an attack for the animus, its master and the
+    /// party. Runs before the damage counts.
+    fn animus_attack_exp(
+        &mut self,
+        slot: u16,
+        me: &Unit,
+        swing: &Swing,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let master_level = i32::from(self.players[usize::from(slot)].m_byLevel);
+        // Once an area hit reaches a monster out of the level range, the rest gives nothing.
+        let mut feeds = !(me.level > 50 && master_level < me.level - 1);
+        for hit in &swing.hits {
+            let (mon, damage) = (&hit.dst, hit.damage);
+            let pays = self.exp_level_gap_ok(slot, mon.level);
+            feeds &= (me.level - mon.level).abs() <= 10;
+            if !(pays || feeds) || mon.id != OBJ_ID_MONSTER || damage <= 1 || self.in_town(me) {
+                continue;
+            }
+            let row = &self.monsters[usize::from(mon.index)].m_Row;
+            let part = (damage as u32).min(mon.hp) as f32 / row.m_fMaxHP.max(1.0);
+            let exp = row.m_fExt * 0.7 * part;
+            let animus_gain = |exp: f32, scale: f32| (exp / scale + mon.level as f32) as i64;
+            if feeds {
+                self.animus_alter_exp(slot, animus_gain(exp, 500.0), gate_out);
+            }
+            if (damage as u32) < mon.hp {
+                continue;
+            }
+            let mut exp = self.kill_exp(mon);
+            if self.players[usize::from(slot)].m_wPartyIndex.is_none() {
+                if feeds {
+                    self.animus_alter_exp(slot, animus_gain(exp, 500.0), gate_out);
+                }
+                if pays {
+                    self.alter_exp(slot, f64::from(exp), ExpSource::Hunt, gate_out);
+                }
+                continue;
+            }
+            let members = self.party_in_circle(slot);
+            if members.is_empty() {
+                continue;
+            }
+            exp *= PARTY_KILL_EXP[members.len().min(8) - 1];
+            let weight = |m: &u16| f32::from(self.players[usize::from(*m)].m_byLevel).powi(3);
+            let weights: Vec<f32> = members.iter().map(weight).collect();
+            let total: f32 = weights.iter().sum();
+            for (member, weight) in members.into_iter().zip(weights) {
+                let share = exp * weight / total.max(1.0);
+                if member == slot {
+                    if feeds {
+                        self.animus_alter_exp(slot, animus_gain(share, 500.0), gate_out);
+                    }
+                    // The master is paid here and again with the members below, like the original.
+                    if pays {
+                        self.alter_exp(slot, f64::from(share), ExpSource::Hunt, gate_out);
+                    }
+                }
+                if pays {
+                    self.alter_exp(member, f64::from(share), ExpSource::Hunt, gate_out);
+                }
+                if self.players[usize::from(member)].is_riding() {
+                    if pays {
+                        self.train_pilot(member, share, mon.level, gate_out);
+                    }
+                } else if member != slot {
+                    self.animus_alter_exp(member, animus_gain(share, 5000.0), gate_out);
+                }
+            }
+        }
+    }
+
+    /// The target, if the animus may still act on it (`CAnimus::IsValidTarget`).
+    fn animus_target(&self, me: &Unit) -> Option<Unit> {
+        let a = &self.animus[usize::from(me.index)];
+        let (id, index, serial) = a.m_Target?;
+        let dst = self.unit(id, index).filter(|d| d.serial == serial && d.is_with(me))?;
+        if a.m_byRole == ANIMUS_ROLE_HEALER {
+            return Some(dst);
+        }
+        let hidden = id == OBJ_ID_PLAYER && self.is_hidden(index, true);
+        (!hidden && self.can_be_attacked(&dst, true) && !self.town_forbids(me, &dst)).then_some(dst)
+    }
+
+    /// Native: `CAnimus::Action`: attack or heal when the target is in reach.
+    fn animus_act(&mut self, me: &Unit, dst: &Unit, gate_out: &mut Vec<ClientGateCommand>) {
+        let slot = me.index;
+        let idx = usize::from(slot);
+        let now = self.now_ms();
+        let a = &self.animus[idx];
+        if now < a.m_u64ReadyMs || !a.in_reach(dst) {
+            return;
+        }
+        // `m_BefTime` starts the attack delay even when the attack fails.
+        let (delay, motion) = (a.m_Row.m_nAttSpd.max(0) as u64, a.m_Row.m_nAttMoTime1.max(0) as u64);
+        self.animus[idx].m_u64ReadyMs = now + delay;
+        let done = match self.animus[idx].m_byRole {
+            ANIMUS_ROLE_GUARD | ANIMUS_ROLE_AREA | ANIMUS_ROLE_ATTACKER => {
+                self.animus_attack(me, dst, gate_out)
+            }
+            ANIMUS_ROLE_HEALER => self.animus_heal(me, dst, gate_out),
+            _ => true,
+        };
+        if done {
+            let a = &mut self.animus[idx];
+            a.m_u64ReadyMs = now + delay.max(motion);
+            a.m_u64ThinkMs = now + motion;
+            a.stop();
+        }
+    }
+
+    fn animus_attack(&mut self, me: &Unit, dst: &Unit, gate_out: &mut Vec<ClientGateCommand>) -> bool {
+        let slot = me.index;
+        let idx = usize::from(slot);
+        if !self.line_is_free(me.map, dst.pos, me.pos) || dst.race == me.race {
+            self.animus[idx].m_Target = None;
+            return false;
+        }
+        let a = &self.animus[idx];
+        let master = &self.players[idx].m_EP;
+        let mut param = AttackParam {
+            tol: NO_ELEMENT,
+            min_af: a.m_AttackPoint.0,
+            max_af: a.m_AttackPoint.1,
+            min_sel: a.m_Row.m_nMinAFSelProb,
+            max_sel: a.m_Row.m_nMaxAFSelProb,
+            hit: HitRule::Summon { skill: a.m_Row.m_nAttSklUnit, level_scale: 1 },
+            weapon_gap: a.m_Row.m_fAttGap,
+            ..AttackParam::default()
+        };
+        let role = a.m_byRole;
+        let mut splash = Splash::Single;
+        if role == ANIMUS_ROLE_ATTACKER {
+            param.max_af = (param.max_af as f32 * master.rate(22)) as i32;
+        }
+        if role == ANIMUS_ROLE_AREA {
+            param.max_sel = (param.max_sel as f32 - master.plus(plus::ANIMUS_CRITICAL)) as i32;
+            splash = Splash::Area { radius: 15 };
+        }
+        let counter = CounterRule::Normal { near: role == ANIMUS_ROLE_GUARD };
+        let swing = self.resolve_attack(me, &param, splash, dst.pos, Some(*dst), counter);
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: self.gather_entity_aoi(me.map, me.pos, Some(slot)),
+            except_slot: None,
+            frame: _attack_gen_result_zocl {
+                byAtterID: OBJ_ID_ANIMUS,
+                dwAtterSerial: me.serial,
+                byAttackPart: swing.first_part(),
+                wBulletIndex: 0xFFFF,
+                bCritical: swing.critical,
+                bWPActive: false,
+                DamList: swing.dam_list(),
             }
             .encode_for_mode(self.cfg.wire_mode),
         });
-        if new_hp == 0 {
-            self.despawn_animus(slot, ANIMUS_DESTROY_DIE, gate_out);
-            return true;
+        if !swing.failure && role != ANIMUS_ROLE_GUARD {
+            self.animus_attack_exp(slot, me, &swing, gate_out);
         }
-        false
+        self.apply_swing(me, &swing, gate_out);
+        true
     }
 
-    /// Sends `[4, 13]` `_animus_fixpositon_zocl` for all live Animus on the player's map (`pc_NewPosStart`).
-    pub fn send_aoi_animus_to_player(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+    /// Native: `CAnimus::Heal`. Healing costs the animus a tenth of it in HP.
+    fn animus_heal(&mut self, me: &Unit, dst: &Unit, gate_out: &mut Vec<ClientGateCommand>) -> bool {
+        let slot = me.index;
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bMapIn {
+        let patient = if dst.id == OBJ_ID_PLAYER && self.side_of(me, dst) == Some(false) { dst.index } else { slot };
+        let master_unit = (OBJ_ID_PLAYER, slot, self.players[idx].m_dwAvatorSerial);
+        self.animus[idx].m_Target = Some(master_unit);
+        let p = &self.players[usize::from(patient)];
+        if p.m_dwHP == 0 || p.m_dwHP >= p.m_dwMaxHP {
+            return false;
+        }
+        let rate = self.players[idx].m_EP.rate(31);
+        let heal = self.animus[idx].roll_heal(rate, &mut self.m_CombatRng);
+        if heal == 0 {
+            return false;
+        }
+        let p = &mut self.players[usize::from(patient)];
+        p.m_dwHP = p.m_dwHP.saturating_add(heal).min(p.m_dwMaxHP);
+        let (hp, serial) = (p.m_dwHP, p.m_dwAvatorSerial);
+        let mut body = me.serial.to_le_bytes().to_vec();
+        body.extend_from_slice(&serial.to_le_bytes());
+        body.extend_from_slice(&(heal.min(0xFFFF) as u16).to_le_bytes());
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: self.gather_entity_aoi(me.map, me.pos, Some(slot)),
+            except_slot: None,
+            frame: RfFrame::new(22, 14, body),
+        });
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot: patient,
+            frame: _alter_hp_inform_zocl { dwHP: hp }.encode_for_mode(self.cfg.wire_mode),
+        });
+        let master_level = i32::from(self.players[idx].m_byLevel);
+        if !self.in_town(me) && (me.level <= 50 || master_level >= me.level - 1) {
+            self.animus_alter_exp(slot, 2 * i64::from(heal), gate_out);
+        }
+        if heal / 10 > 0 {
+            let a = &mut self.animus[idx];
+            a.m_dwHP = a.m_dwHP.saturating_sub(heal / 10);
+            if a.m_dwHP == 0 {
+                a.m_byAskReturn = Some(RETURN_BEATEN);
+                self.store_animus_state(slot);
+            } else {
+                self.send_animus_hp(slot, gate_out);
+            }
+        }
+        true
+    }
+
+    /// Native: `CAnimus::GetMoveTarget`: walks to a point just before `to`.
+    fn animus_walk(
+        &mut self,
+        me: &Unit,
+        to: &Unit,
+        speed: f32,
+        back: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let slot = me.index;
+        let now = self.now_ms();
+        if now < self.animus[usize::from(slot)].m_u64ThinkMs {
             return;
         }
-        let map_idx = self.players[idx].m_wMapIndex;
-        let my_pos = self.players[idx].m_fCurPos;
-        for &a_slot in &self.active_animus_slots {
-            let a = &self.animus[usize::from(a_slot)];
-            if !a.m_bLive || a.m_wMapIndex != map_idx {
-                continue;
+        let a = &mut self.animus[usize::from(slot)];
+        a.m_u64ThinkMs = now + THINK_MS;
+        let is_master = to.id == OBJ_ID_PLAYER && to.index == slot;
+        let mut goal = to.pos;
+        if to.id == OBJ_ID_PLAYER {
+            let p = &self.players[usize::from(to.index)];
+            // Meets a moving player where it is going, unless that player comes closer.
+            let ahead = |t: [f32; 3]| {
+                (t[0] - to.pos[0]) * (to.pos[0] - me.pos[0])
+                    + (t[2] - to.pos[2]) * (to.pos[2] - me.pos[2])
+                    > 0.0
+            };
+            if p.m_bMove && ((is_master && !back) || ahead(p.m_fTarPos)) {
+                goal = p.m_fTarPos;
             }
-            if dist_xz(a.m_fCurPos, my_pos) <= 450.0 {
-                gate_out.push(ClientGateCommand::SendFrame {
-                    slot,
-                    frame: _animus_fixpositon_zocl {
-                        wRecIndex: a.m_wRecIndex,
-                        wIndex: a.m_wIndex,
-                        dwSerial: a.m_dwObjSerial,
-                        zCur: float_to_short3(a.m_fCurPos),
-                        byLv: a.m_byLevel,
-                        wLastEffectCode: 0xFFFF,
-                        dwMasterSerial: a.m_dwMasterSerial,
-                    }
-                    .encode(),
-                });
+        }
+        let spare = if is_master { 25.0 } else { a.m_Row.m_nAttExt as f32 * 0.8 };
+        let gap = dist_flat(me.pos, goal);
+        let mut near = goal;
+        if gap > 0.0 {
+            near[0] += (me.pos[0] - goal[0]) / gap * spare;
+            near[2] += (me.pos[2] - goal[2]) / gap * spare;
+        }
+        if !back && (dist_3d(me.pos, near) >= dist_3d(me.pos, goal) || (!is_master && a.in_reach(to))) {
+            return;
+        }
+        if dist_3d(a.m_fTarPos, near) < 25.0 {
+            if !a.m_bMove || a.m_fMoveSpeed == speed {
+                return;
+            }
+        } else {
+            // Open: stop at the wall like `CanYouGoThere` does; now it waits.
+            if back && !self.line_is_free(me.map, me.pos, near) {
+                return;
+            }
+            let a = &mut self.animus[usize::from(slot)];
+            a.m_fTarPos = near;
+            a.m_bMove = true;
+        }
+        let a = &mut self.animus[usize::from(slot)];
+        a.m_fMoveSpeed = speed;
+        let frame = _animus_move_zocl {
+            dwSerial: a.m_dwObjSerial,
+            zCur: float_to_short3(a.m_fCurPos),
+            zTar: [a.m_fTarPos[0] as i16, a.m_fTarPos[2] as i16],
+            fSpeed: speed,
+        }
+        .encode();
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: self.gather_entity_aoi(me.map, me.pos, Some(slot)),
+            except_slot: None,
+            frame,
+        });
+    }
+
+    /// Native: `CAnimus::Process`.
+    fn animus_process(&mut self, me: &Unit, master: &Unit, gate_out: &mut Vec<ClientGateCommand>) {
+        let slot = me.index;
+        let idx = usize::from(slot);
+        let master_speed = self.players[idx].move_speed(self.data_tables.as_deref());
+        let a = &self.animus[idx];
+        let healer = a.m_byRole == ANIMUS_ROLE_HEALER;
+        let speed = if healer { master_speed } else { a.m_Row.m_nMovSpd as f32 };
+        let (mode, view, reach) = (a.m_byMode, a.m_Row.m_nViewExt as f32, a.m_Row.m_nAttExt as f32);
+        if mode == MODE_BACK {
+            if !healer {
+                self.animus[idx].m_Target = None;
+            }
+            self.animus_walk(me, master, speed, true, gate_out);
+            if dist_3d(me.pos, master.pos) < reach {
+                self.set_animus_mode(slot, MODE_ACT, gate_out);
+            }
+            return;
+        }
+        let axis = |b: [f32; 3]| (me.pos[0] - b[0]).abs().max((me.pos[2] - b[2]).abs()).trunc();
+        let away = axis(master.pos);
+        if away >= MAX_MASTER_DISTANCE {
+            self.animus[idx].m_Target = None;
+            self.animus[idx].m_byAskReturn = Some(RETURN_TOO_FAR);
+        } else if healer {
+            let me_target = (OBJ_ID_PLAYER, slot, master.serial);
+            self.animus[idx].m_Target.get_or_insert(me_target);
+        } else if away >= view {
+            self.animus[idx].m_Target = None;
+            self.set_animus_mode(slot, MODE_BACK, gate_out);
+        }
+        match self.animus_target(me) {
+            Some(dst) if healer || axis(dst.pos) < view => {
+                self.animus_act(me, &dst, gate_out);
+                self.animus_walk(me, &dst, speed, false, gate_out);
+            }
+            gone => {
+                self.animus[idx].m_Target = None;
+                if gone.is_some() {
+                    self.set_animus_mode(slot, MODE_BACK, gate_out);
+                }
+                self.animus_walk(me, master, master_speed, false, gate_out);
             }
         }
     }
 
-    /// Non-blocking `O(active)` tick for all live `CAnimus` entities (`CAnimus::Loop` @ `0x1400DD9A0`).
+    /// Native: `CAnimus::Loop`, once per tick for every summoned animus.
     pub fn tick_active_animus(&mut self, gate_out: &mut Vec<ClientGateCommand>) {
-        let slots: Vec<u16> = self.active_animus_slots.clone();
-        let now_tick = self.tick_count;
-        let wire_mode = self.cfg.wire_mode;
-
-        for slot in slots {
+        let now = self.now_ms();
+        let step_sec = self.cfg.tick_interval_ms as f32 / 1000.0;
+        for slot in self.active_animus_slots.clone() {
             let idx = usize::from(slot);
-            if idx >= MAX_PLAYER || !self.animus[idx].m_bLive {
+            let Some(me) = self.unit(OBJ_ID_ANIMUS, slot) else {
                 continue;
-            }
-            if !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
-                self.despawn_animus(slot, ANIMUS_DESTROY_RETURN, gate_out);
+            };
+            let master = self.unit(OBJ_ID_PLAYER, slot).filter(|m| m.is_with(&me));
+            let Some(master) = master.filter(|_| !self.is_hidden(slot, true)) else {
+                self.animus_return(slot, RETURN_FORCED, gate_out);
                 continue;
-            }
-
-            let master_pos = self.players[idx].m_fCurPos;
-            let master_map = self.players[idx].m_wMapIndex;
-            if self.animus[idx].m_wMapIndex != master_map {
-                self.despawn_animus(slot, ANIMUS_DESTROY_RETURN, gate_out);
-                continue;
-            }
-
-            // 1. Follow master if drifting beyond 45 units (throttled to every 4 ticks / 200ms)
-            let cur_pos = self.animus[idx].m_fCurPos;
-            let master_dist = dist_xz(cur_pos, master_pos);
-            if master_dist > 45.0 && now_tick >= self.animus[idx].m_u64LastMoveTick.saturating_add(4)
-            {
-                let step = 12.0f32.min(master_dist - 20.0).max(0.0);
-                let ratio = if master_dist > 0.001 {
-                    step / master_dist
-                } else {
-                    0.0
-                };
-                let next_pos = [
-                    cur_pos[0] + (master_pos[0] - cur_pos[0]) * ratio,
-                    master_pos[1],
-                    cur_pos[2] + (master_pos[2] - cur_pos[2]) * ratio,
-                ];
-                self.animus[idx].m_fCurPos = next_pos;
-                self.animus[idx].m_u64LastMoveTick = now_tick;
-                let serial = self.animus[idx].m_dwObjSerial;
-                let aoi = self.gather_entity_aoi(master_map, next_pos, Some(slot));
-                gate_out.push(ClientGateCommand::CircleReport {
-                    recipients: aoi,
-                    except_slot: None,
-                    frame: _animus_move_zocl {
-                        dwSerial: serial,
-                        zCur: float_to_short3(cur_pos),
-                        zTar: [next_pos[0] as i16, next_pos[2] as i16],
-                        fSpeed: 6.0,
-                    }
-                    .encode(),
-                });
-            }
-
-            if now_tick < self.animus[idx].m_u64NextActTick {
-                continue;
-            }
-            self.animus[idx].m_u64NextActTick = now_tick.saturating_add(20); // 1.0s cadence
-
-            // 2. Inanna heals injured master (`CAnimus::Heal` @ `0x1400DC200`)
-            if self.animus[idx].m_byClass == ANIMUS_CLASS_INANNA {
-                let m_hp = self.players[idx].m_dwHP;
-                let m_max = self.players[idx].m_dwMaxHP;
-                if m_hp < m_max && self.animus[idx].m_dwFP >= 10 {
-                    let heal_amt = 60u32.saturating_add(u32::from(self.animus[idx].m_byLevel) * 18);
-                    let new_hp = m_hp.saturating_add(heal_amt).min(m_max);
-                    self.players[idx].m_dwHP = new_hp;
-                    self.animus[idx].m_dwFP = self.animus[idx].m_dwFP.saturating_sub(10);
-                    let a_fp = self.animus[idx].m_dwFP;
-                    let item_serial = self.animus[idx].m_wItemSerial;
-                    gate_out.push(ClientGateCommand::SendFrame {
-                        slot,
-                        frame: _alter_hp_inform_zocl { dwHP: new_hp }.encode_for_mode(wire_mode),
-                    });
-                    gate_out.push(ClientGateCommand::SendFrame {
-                        slot,
-                        frame: _animus_fp_inform_zocl {
-                            wAnimusItemSerial: item_serial,
-                            dwLeftFP: a_fp,
-                        }
-                        .encode_for_mode(wire_mode),
-                    });
-                    self.award_animus_exp(slot, 35, gate_out);
+            };
+            if now >= self.animus[idx].m_u64StunUntilMs {
+                self.animus_process(&me, &master, gate_out);
+                let a = &mut self.animus[idx];
+                if a.m_Target.is_some() || a.m_bMove {
+                    a.m_u64IdleSinceMs = now;
+                } else if now >= a.m_u64IdleSinceMs + IDLE_RETURN_MS {
+                    a.m_byAskReturn = Some(RETURN_BEATEN);
                 }
-                continue;
+                a.advance(step_sec);
             }
-
-            // 3. Offensive Animus attacks designated monster target (`CAnimus::Attack` @ `0x1400DADD0`)
-            if self.animus[idx].m_byCommand == ANIMUS_CMD_ATTACK
-                && self.animus[idx].m_target_obj_id == OBJ_ID_MONSTER
-            {
-                let Some(mon_slot) = self.animus[idx].m_target_slot else {
-                    continue;
-                };
-                let m_idx = usize::from(mon_slot);
-                if m_idx >= self.monsters.len()
-                    || !self.monsters[m_idx].m_bLive
-                    || self.monsters[m_idx].m_wMapIndex != master_map
-                {
-                    self.animus[idx].m_target_slot = None;
-                    continue;
+            let eats = self.animus[idx].m_Row.m_nUseFP.max(0) as u32;
+            if eats > 0 && now >= self.animus[idx].m_u64NextEatFpMs {
+                self.animus[idx].m_u64NextEatFpMs = now + 1000;
+                self.players[idx].m_dwFP = self.players[idx].m_dwFP.saturating_sub(eats);
+                self.send_recover(slot, gate_out);
+                if self.players[idx].m_dwFP == 0 {
+                    self.animus[idx].m_byAskReturn = Some(RETURN_ORDERED);
                 }
-                let mon_pos = self.monsters[m_idx].m_fCurPos;
-                if dist_xz(self.animus[idx].m_fCurPos, mon_pos) > 160.0 {
-                    continue;
-                }
-                let lv = f32::from(self.animus[idx].m_byLevel.max(1));
-                let min_af = 25.0 + lv * 9.0;
-                let max_af = 40.0 + lv * 13.0;
-                let (def_pwr, def_mods, mon_serial) = self.monster_def_profile(mon_slot);
-                let roll = calc_gen_damage_params(
-                    &GenDamageParams {
-                        min_af,
-                        max_af,
-                        skill_mul: 1.0,
-                        attacker_mods: SfContStatModifiers::default(),
-                        defender_def: def_pwr,
-                        defender_mods: def_mods,
-                        element_property: 0,
-                    },
-                    &mut self.m_CombatRng,
-                );
-                let a_serial = self.animus[idx].m_dwObjSerial;
-                if roll.damage > 0 {
-                    self.apply_monster_damage(mon_slot, slot, roll.damage, gate_out);
-                    self.award_animus_exp(slot, u64::from(roll.damage).max(25), gate_out);
-                }
-                let aoi = self.gather_entity_aoi(master_map, self.animus[idx].m_fCurPos, Some(slot));
-                gate_out.push(ClientGateCommand::CircleReport {
-                    recipients: aoi,
-                    except_slot: None,
-                    frame: _attack_gen_result_zocl {
-                        byAtterID: OBJ_ID_ANIMUS,
-                        dwAtterSerial: a_serial,
-                        byAttackPart: 0,
-                        wBulletIndex: 0xFFFF,
-                        bCritical: roll.critical,
-                        bWPActive: false,
-                        DamList: vec![_attack_dam_list_t_32 {
-                            byDstID: OBJ_ID_MONSTER,
-                            dwDstSerial: mon_serial,
-                            dwDamage: roll.damage,
-                            bActive: 0,
-                            dwActiveDamage: 0,
-                        }],
-                    }
-                    .encode_for_mode(wire_mode),
-                });
+            }
+            if let Some(kind) = self.animus[idx].m_byAskReturn.take() {
+                self.animus_return(slot, kind, gate_out);
             }
         }
     }
 
-    /// Shared AOI helper for M7 world entities (`CAnimus`, `CParkingUnit`, `CGuardTower`, `CTrap`).
+    /// `[4, 13]` for every animus around a player that enters a map.
+    pub fn send_aoi_animus_to_player(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let Some(me) = self.unit(OBJ_ID_PLAYER, slot) else {
+            return;
+        };
+        for &other in &self.active_animus_slots {
+            let a = &self.animus[usize::from(other)];
+            if !a.m_bLive || a.m_wMapIndex != me.map || dist_flat(a.m_fCurPos, me.pos) > 450.0 {
+                continue;
+            }
+            gate_out.push(ClientGateCommand::SendFrame {
+                slot,
+                frame: _animus_fixpositon_zocl {
+                    wRecIndex: a.m_wRecIndex,
+                    wIndex: a.m_wIndex,
+                    dwSerial: a.m_dwObjSerial,
+                    zCur: float_to_short3(a.m_fCurPos),
+                    byLv: a.m_byLevel,
+                    wLastEffectCode: 0xFFFF,
+                    dwMasterSerial: a.m_dwMasterSerial,
+                }
+                .encode(),
+            });
+        }
+    }
+
+    /// Everybody who sees the character, its owner included.
+    pub(crate) fn sight_of(&self, u: &Unit) -> zs_world::PlayerBitset {
+        let mut aoi = self.gather_map_aoi(u.map, u.layer, u.pos);
+        if let Some(owner) = u.owner.filter(|o| usize::from(*o) < MAX_PLAYER) {
+            aoi.insert(owner);
+        }
+        aoi
+    }
+
+    /// Shared AOI helper for world entities that belong to a player.
     pub(crate) fn gather_entity_aoi(
         &self,
         map_idx: u16,
@@ -740,9 +1243,35 @@ impl CMainThread {
             }
         }
         if let Some(s) = owner_slot {
+            aoi = self.keep_layer(usize::from(map_idx), self.players[usize::from(s)].m_wMapLayer, aoi);
             aoi.insert(s);
         }
         aoi
+    }
+}
+
+impl CAnimus {
+    /// `dDist <= nAddLen + m_Len`: a standing animus reaches 25 units further.
+    fn in_reach(&self, dst: &Unit) -> bool {
+        let extra = if self.m_bMove { 0 } else { 25 };
+        dist_3d(self.m_fCurPos, dst.pos) as i32 <= self.m_Row.m_nAttExt + extra
+    }
+
+    /// Native: `CCharacter::Move`: 15 units per second and speed point.
+    fn advance(&mut self, seconds: f32) {
+        if !self.m_bMove {
+            return;
+        }
+        let step = self.m_fMoveSpeed * 15.0 * seconds;
+        let left = dist_flat(self.m_fCurPos, self.m_fTarPos);
+        if left <= step || step <= 0.0 {
+            self.m_fCurPos = self.m_fTarPos;
+            self.m_bMove = false;
+            return;
+        }
+        for i in 0..3 {
+            self.m_fCurPos[i] += (self.m_fTarPos[i] - self.m_fCurPos[i]) * step / left;
+        }
     }
 }
 
@@ -750,71 +1279,167 @@ impl CMainThread {
 mod tests {
     use super::*;
     use crate::SimConfig;
+    use std::sync::Arc;
+    use zs_data::CRecordData;
+
+    /// Two levels of one guard animus; the first ends at 1000 EXP.
+    fn tables() -> GameDataTables {
+        let level = |index: u32, level: i32, limit: u64, hp: i32| {
+            let mut row = vec![0u8; AnimusRow::SIZE];
+            row[0..4].copy_from_slice(&index.to_le_bytes());
+            let mut put = |off: usize, v: i32| row[off..off + 4].copy_from_slice(&v.to_le_bytes());
+            put(68, level);
+            put(96, 100);
+            put(100, 30);
+            put(104, 50);
+            put(368, hp);
+            put(376, 5);
+            put(380, 50);
+            put(392, 2000);
+            put(408, 340);
+            put(416, 45);
+            put(420, 6);
+            row[72..80].copy_from_slice(&limit.to_le_bytes());
+            row[88..92].copy_from_slice(&1.0f32.to_le_bytes());
+            row
+        };
+        let table = |rows: Vec<Vec<u8>>| {
+            let mut file = Vec::new();
+            for v in [rows.len() as i32, 1, rows[0].len() as i32] {
+                file.extend_from_slice(&v.to_le_bytes());
+            }
+            rows.iter().for_each(|r| file.extend_from_slice(r));
+            CRecordData::LoadRecordData_FromBytes("test.dat", &file, Some(rows[0].len())).unwrap()
+        };
+        let mut charm = vec![0u8; 392];
+        charm[264..268].copy_from_slice(&1i32.to_le_bytes());
+        let mut class = vec![0u8; 2256];
+        class[1440..1444].copy_from_slice(&1i32.to_le_bytes());
+        let mut t = GameDataTables {
+            m_tblAnimusGrowth: vec![table(vec![level(0, 1, 1000, 100), level(1, 2, 9000, 140)])],
+            m_tblClass: table(vec![class]),
+            ..GameDataTables::default()
+        };
+        t.m_tblItemData[24] = table(vec![charm]);
+        t
+    }
+
+    fn world() -> CMainThread {
+        let mut sim = CMainThread::new(SimConfig::default(), Vec::new());
+        let tables = tables();
+        let (dur, lv) = (0, new_charm_gauges(&tables, 0));
+        assert_eq!((dur, lv), (0, 100 | (50 << 16)));
+        sim.data_tables = Some(Arc::new(tables));
+        let p = &mut sim.players[0];
+        p.m_bLoad = true;
+        p.m_bLive = true;
+        p.m_bMapIn = true;
+        p.m_byRaceCode = 2;
+        p.m_byLevel = 10;
+        p.m_wClassRecordIndex = 0;
+        p.m_dwAvatorSerial = 1001;
+        p.m_dwFP = 500;
+        p.m_dwMaxFP = 500;
+        p.m_dbInven.m_pStorageList[3] = _STORAGE_LIST_db_con {
+            m_bLoad: true,
+            m_byStorageIndex: 3,
+            m_byTableCode: ANIMUS_TABLE,
+            m_wItemIndex: 0,
+            m_dwDur: dur,
+            m_dwLv: lv,
+            m_wSerial: 77,
+            ..Default::default()
+        };
+        sim
+    }
+
+    fn body(out: &[ClientGateCommand], kind: (u8, u8)) -> Option<Vec<u8>> {
+        out.iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == kind)
+            .map(|f| f.payload.to_vec())
+    }
+
+    fn summon(sim: &mut CMainThread, out: &mut Vec<ClientGateCommand>) {
+        let change = _storage_inven_change_request_clzo {
+            byStorageCode: 0,
+            wItemSerial: 77,
+            byNum: 1,
+            wReplaceSerial: u16::MAX,
+        };
+        sim.pc_AnimusInvenChangeRequest(0, &change, out);
+        assert_eq!(body(out, (13, 5)), Some(vec![0]));
+        let recall = _animus_recall_request_clzo {
+            dwAnimusItemSerial: 77,
+            wAnimusClientHP: 100,
+            wAnimusClientFP: 50,
+        };
+        sim.pc_AnimusRecallRequest(0, &recall, out);
+    }
 
     #[test]
-    fn animus_recall_attack_levelup_and_return() {
-        let mut sim = CMainThread::new(SimConfig::default(), Vec::new());
-        sim.m_CombatRng = crate::combat::CombatRng::new(42);
-        sim.players[0].m_bLoad = true;
-        sim.players[0].m_bLive = true;
-        sim.players[0].m_bMapIn = true;
-        sim.players[0].m_byRaceCode = 2; // Cora
-        sim.players[0].m_dwAvatorSerial = 1001;
-        sim.players[0].m_dwFP = 500;
-        sim.players[0].m_fCurPos = [100.0, 0.0, 100.0];
-        sim.players[0].m_AnimusSlots[0] = AnimusSlotState::new_charm(77, 0, 1, 1);
+    fn a_charm_moves_to_the_animus_window_and_is_summoned_for_sixty_fp() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        summon(&mut sim, &mut out);
+        assert!(!sim.players[0].m_dbInven.m_pStorageList[3].m_bLoad);
+        assert!(sim.has_animus(0));
+        assert_eq!(sim.players[0].m_dwFP, 440);
+        let result = body(&out, (22, 2)).unwrap();
+        assert_eq!((result[0], result.len()), (0, 19));
+        assert!(body(&out, (3, 18)).is_some());
 
-        let mut gate_out = Vec::new();
-        sim.pc_AnimusRecallRequest(
-            0,
-            &_animus_recall_request_clzo {
-                dwAnimusItemSerial: 77,
-                wAnimusClientHP: 500,
-                wAnimusClientFP: 200,
-            },
-            &mut gate_out,
-        );
-        assert!(sim.animus[0].m_bLive);
-        assert_eq!(sim.active_animus_slots, vec![0]);
-        assert!(gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (22, 2))));
-        assert!(gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 18))));
+        out.clear();
+        sim.pc_AnimusReturnRequest(0, &mut out);
+        assert_eq!(body(&out, (22, 4)), Some(vec![0, 77, 0, 0]));
+        // Thirty seconds must pass before the next recall.
+        let again = _animus_recall_request_clzo {
+            dwAnimusItemSerial: 77,
+            wAnimusClientHP: 100,
+            wAnimusClientFP: 50,
+        };
+        sim.pc_AnimusRecallRequest(0, &again, &mut out);
+        assert_eq!(body(&out, (22, 2)).unwrap()[0], 9);
+    }
 
-        // Spawn a monster nearby and direct Animus to attack it
-        let mon_slot = sim.spawn_monster(0, 0, [130.0, 0.0, 100.0], None, None, &mut gate_out).unwrap();
-        let mon_serial = sim.monsters[usize::from(mon_slot)].m_dwObjSerial;
-        sim.pc_AnimusTargetRequest(
-            0,
-            &_animus_target_request_clzo {
-                byObjectID: OBJ_ID_MONSTER,
-                wObjectIndex: mon_slot,
-                dwObjectSerial: mon_serial,
-            },
-            &mut gate_out,
-        );
-        sim.tick_count = 30;
-        gate_out.clear();
-        sim.tick_active_animus(&mut gate_out);
-        assert!(sim.animus[0].m_dwExp > 0);
-        assert!(gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (5, 7))));
+    #[test]
+    fn one_gain_never_passes_more_than_one_level() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        summon(&mut sim, &mut out);
+        out.clear();
+        sim.animus_alter_exp(0, 5_000, &mut out);
+        assert_eq!((sim.animus[0].m_byLevel, sim.animus[0].m_dwExp), (2, 1000));
+        assert_eq!(sim.animus[0].m_dwMaxHP, 140);
+        assert_eq!(sim.players[0].m_dbAnimus.m_pStorageList[0].m_dwDur, 1000);
+        assert_eq!(body(&out, (22, 12)).unwrap()[6], 2);
+    }
 
-        // Award enough EXP to level up from 1 -> >= 3
-        sim.award_animus_exp(0, 1_500, &mut gate_out);
-        assert!(sim.animus[0].m_byLevel >= 3);
+    #[test]
+    fn a_beaten_animus_goes_home_and_recovers_there() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        summon(&mut sim, &mut out);
+        let foe = Unit { id: OBJ_ID_MONSTER, ..sim.unit(OBJ_ID_ANIMUS, 0).unwrap() };
+        sim.animus_set_damage(0, 1_000, &foe, false, &mut out);
+        assert_eq!(body(&out, (22, 9)), Some(vec![77, 0, 0, 0]));
+        out.clear();
+        sim.tick_active_animus(&mut out);
+        assert!(!sim.has_animus(0));
+        assert_eq!(*body(&out, (3, 26)).unwrap().last().unwrap(), 1);
+        assert_eq!(*body(&out, (22, 4)).unwrap().last().unwrap(), RETURN_BEATEN);
+        sim.recover_stored_animus(0);
+        assert_eq!(sim.players[0].m_dbAnimus.m_pStorageList[0].m_dwLv & 0xFFFF, 5);
+    }
 
-        // Return Animus and verify persistent slot synced
-        gate_out.clear();
-        sim.pc_AnimusReturnRequest(0, &mut gate_out);
-        assert!(!sim.animus[0].m_bLive);
-        assert!(sim.active_animus_slots.is_empty());
-        assert!(sim.players[0].m_AnimusSlots[0].m_byLevel >= 3);
-        assert!(gate_out
-            .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 26))));
+    #[test]
+    fn an_animus_follows_its_master() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        summon(&mut sim, &mut out);
+        sim.players[0].m_fCurPos = [200.0, 0.0, 0.0];
+        out.clear();
+        for _ in 0..60 {
+            sim.tick_count += 1;
+            sim.tick_active_animus(&mut out);
+        }
+        assert!(sim.animus[0].m_fCurPos[0] > 150.0, "{:?}", sim.animus[0].m_fCurPos);
+        assert!(body(&out, (4, 7)).is_some());
     }
 }

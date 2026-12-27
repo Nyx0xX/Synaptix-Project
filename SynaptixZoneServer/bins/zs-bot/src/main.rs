@@ -371,6 +371,10 @@ mod tests {
     use zs_data::{_map_fld, _portal_fld};
     use zs_db::InMemoryCharacterStore;
     use zs_protocol::frame::RfFrame;
+    use zs_protocol::auction_wire::{
+        _a_trade_reg_item_request_clzo, _unmannedtrader_buy_item_request_clzo,
+        _unmannedtrader_search_list_request_clzo,
+    };
     use zs_protocol::economy_social_wire::_post_request_clzo;
     use zs_protocol::{_GLBID, _SYSTEMTIME};
     use zs_sim::monster::CMonster;
@@ -396,9 +400,11 @@ mod tests {
                 m_strLinkMapCode: "NeutralBS1".to_string(),
                 m_strLinkPortalCode: "P1_TO_M0".to_string(),
                 m_strUseRace: "111".to_string(),
+                m_nNeedChrLevel: -1,
+                m_nUpLevelLim: -1,
                 ..Default::default()
             },
-            dummy: None,
+            dummy: Some(zs_data::_dummy_position::default()),
         });
 
         let mut m1 = CMapData::OpenMap(
@@ -417,12 +423,65 @@ mod tests {
                 m_strLinkMapCode: "NeutralB".to_string(),
                 m_strLinkPortalCode: "P0_TO_M1".to_string(),
                 m_strUseRace: "111".to_string(),
+                m_nNeedChrLevel: -1,
+                m_nUpLevelLim: -1,
                 ..Default::default()
             },
-            dummy: None,
+            dummy: Some(zs_data::_dummy_position::default()),
         });
 
+        // The whole map is the inside of its portal.
+        for map in [&mut m0, &mut m1] {
+            map.m_Dummy.mDummy.push(zs_data::_EXT_DUMMY {
+                mInvMat: zs_data::IDENTITY_MAT4,
+                mBBmin: [-1.0e6; 3],
+                mBBmax: [1.0e6; 3],
+                ..Default::default()
+            });
+        }
         vec![m0, m1]
+    }
+
+    /// The shipped `RF_Bin` tables, or `None` when the folder is absent.
+    fn live_tables() -> Option<std::sync::Arc<zs_data::GameDataTables>> {
+        let rf_bin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../RFO_AoP_415/Server/Zoneserver/RF_Bin");
+        if !rf_bin.exists() {
+            eprintln!("RF_Bin not found, live data test skipped");
+            return None;
+        }
+        let vfs = zs_data::CaseSafeFs::build(&rf_bin).expect("RF_Bin index");
+        Some(std::sync::Arc::new(zs_data::GameDataTables::DataFileInit(&vfs).expect("RF_Bin")))
+    }
+
+    /// Gives the first player the item of a force that it can use; returns the item serial.
+    fn give_force(
+        sim: &mut CMainThread,
+        tables: &zs_data::GameDataTables,
+        at: usize,
+        accept: impl Fn(&zs_data::m5_tables::ForceEffectSummary) -> bool,
+    ) -> u16 {
+        let items = tables.m_tblItemData[15].record_count() as u16;
+        let p = &mut sim.players[0];
+        let item = (0..items)
+            .find(|&i| {
+                let Some(force) = tables.resolve_force_effect_index_from_item(i) else {
+                    return false;
+                };
+                let row = tables.sf_use_row(1, force).expect("force row");
+                tables.decode_force_effect(usize::from(force)).is_some_and(|f| accept(&f))
+                    && p.sf_class_ok(tables, 1, &row)
+                    && p.sf_race_ok(&row)
+            })
+            .expect("a usable force");
+        let serial = 1_000 + at as u16;
+        let slot = &mut p.m_dbForce.m_pStorageList[at];
+        slot.m_bLoad = true;
+        slot.m_byStorageIndex = at as u8;
+        slot.m_byTableCode = 15;
+        slot.m_wItemIndex = item;
+        slot.m_wSerial = serial;
+        serial
     }
 
     fn make_handover(account_serial: u32, master_keys: [u32; 4]) -> _trans_account_inform_acwr {
@@ -525,6 +584,13 @@ mod tests {
 
     /// One packet sent to a client: slot, opcode, payload.
     type Sent = (u16, (u8, u8), Vec<u8>);
+
+    /// A guild name as the client sends it: 17 bytes, zero terminated.
+    fn guild_name(name: &str) -> Vec<u8> {
+        let mut raw = name.as_bytes().to_vec();
+        raw.resize(17, 0);
+        raw
+    }
 
     /// Sends one packet in its native 4.15 layout, straight to the server. Used for the packets that
     /// the Godot bridge still builds or reads in an older layout (see `docs/contract/bridge.md`).
@@ -800,9 +866,13 @@ mod tests {
     /// and picked-up item in [3, 6] inventory.
     #[test]
     fn s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence() {
+        let Some(tables) = live_tables() else { return };
         let server_aes = VcAes::native_server();
         let db = InMemoryCharacterStore::new();
-        let mut sim = CMainThread::new(SimConfig::default(), make_two_linked_maps());
+        let mut sim = CMainThread::new(SimConfig::default(), make_two_linked_maps())
+            .with_data_tables(Some(tables.clone()));
+        // The same dice every time: with the real rates not every kill drops something.
+        sim.m_CombatRng = zs_sim::combat::CombatRng::new(7);
 
         // Spawn a Young Flem initially OUT OF RANGE (x=400.0) to test failure case -2
         let mut mob = CMonster::empty(0);
@@ -813,11 +883,15 @@ mod tests {
         mob.m_strCode = "00001".to_string();
         mob.m_strName = "Young Flem".to_string();
         mob.m_byLevel = 1;
-        mob.m_dwHP = 300;
-        mob.m_dwMaxHP = 300;
-        mob.m_u32ExpReward = 500;
+        mob.m_dwHP = 100_000_000;
+        mob.m_dwMaxHP = 100_000_000;
+        mob.m_Row = tables.monster_combat_row_by_code("00001").expect("Young Flem");
+        // Every race may attack it.
+        mob.m_Row.m_nRaceCode = -1;
+        mob.m_Row.m_fExt = 5_000.0;
         mob.m_wMapIndex = 0;
         mob.m_fCurPos = [400.0, 0.0, 0.0];
+        mob.m_fOldPos = [400.0, 0.0, 0.0];
         mob.m_fSpawnPos = [400.0, 0.0, 0.0];
         sim.monsters[0] = mob;
         sim.active_monster_slots.push(0);
@@ -862,7 +936,7 @@ mod tests {
                 slot_index: 0,
                 char_name: "S2Warrior".to_string(),
                 race_sex_code: 0,
-                class_code: "BWB0".to_string(),
+                class_code: "BFB0".to_string(),
                 base_shape: 0,
             },
             now_ms,
@@ -896,7 +970,7 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
             evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -3 })),
-            "out-of-range attack must return [5, 6] ATTACK_ERR_OUT_OF_RANGE (-3)"
+            "out-of-range attack must return [5, 6] ATTACK_ERR_OUT_OF_RANGE (-3): {evs:?}"
         );
 
         // Move monster into melee range of the spawned player
@@ -906,14 +980,33 @@ mod tests {
         sim.monsters[0].m_fCurPos = mob_pos;
         let player_serial = sim.players[0].m_dwAvatorSerial;
 
-        // Ensure Lv1 bot has enough FP/SP for the 3 buffs + skill + force sequence
-        sim.players[0].m_dwFP = sim.players[0].m_dwMaxFP.max(200);
-        sim.players[0].m_dwSP = sim.players[0].m_dwMaxSP.max(200);
+        // A caster with a staff and enough mastery, FP and SP.
+        let staff = (0..u16::MAX)
+            .find(|i| tables.weapon_row(*i).is_some_and(|w| w.m_nType == 9 && w.m_fGAMinAF > 100.0))
+            .expect("staff");
+        let weapon = &mut sim.players[0].m_dbEquip.m_pStorageList[6];
+        weapon.m_bLoad = true;
+        weapon.m_byStorageIndex = 6;
+        weapon.m_byTableCode = 6;
+        weapon.m_wItemIndex = staff;
+        weapon.m_wSerial = 999;
+        sim.players[0].m_StatCum = [1_000_000; 80];
+        sim.players[0].recalc_max_vitals(Some(&tables));
+        let buff = give_force(&mut sim, &tables, 60, |f| {
+            !f.m_bAttackable
+                && f.m_nContEffectType == 1
+                && tables
+                    .sf_use_row(1, f.m_dwIndex as u16)
+                    .is_some_and(|row| row.m_strActableDst.as_bytes().get(1) == Some(&b'1'))
+        });
+        let bolt = give_force(&mut sim, &tables, 61, |f| f.m_bAttackable && f.m_nEffectGroup == 0);
+        sim.players[0].m_dwFP = 100_000;
+        sim.players[0].m_dwSP = 100_000;
         // 3. Cast [17, 1] Force buff, [17, 4] Skill buff, [17, 7] Class Skill buff
         evs.clear();
         adapter.handle_command(
             ClientCommand::CastForceBuff {
-                force_serial: 12,
+                force_serial: buff,
                 dst_id: 0,
                 dst_index: 0,
                 dst_serial: player_serial,
@@ -950,6 +1043,9 @@ mod tests {
             "casting [17, 1/4/7] buffs must emit NetworkEvent::BuffUpdated (inserted=true)"
         );
 
+        // A normal attack waits one second after a skill or force.
+        sim.tick_count += 400;
+
         // 4. Normal attack [5, 1], Skill attack [5, 2], Failure Case 2: immediate repeat Skill [5, 2] -> Cooldown (-5)
         evs.clear();
         adapter.handle_command(
@@ -966,17 +1062,16 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
             evs.iter().any(|e| matches!(e, NetworkEvent::CombatResolved { .. })),
-            "normal attack [5, 1] must resolve combat"
+            "normal attack [5, 1] must resolve combat: {evs:?}"
         );
 
-        sim.tick_count += 40;
+        sim.tick_count += 400;
         evs.clear();
         adapter.handle_command(
-            ClientCommand::SendAttackSkill {
+            ClientCommand::SendAttackForce {
                 dst_id: 1,
                 dst_index: 0,
-                effect_code: 1,
-                skill_index: 1,
+                force_serial: bolt,
                 area_xz: mob_xz,
             },
             now_ms,
@@ -986,17 +1081,16 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
             evs.iter().any(|e| matches!(e, NetworkEvent::CombatResolved { .. })),
-            "skill attack [5, 2] must resolve combat"
+            "force attack [5, 3] must resolve combat"
         );
 
         // Immediate repeat without advancing server tick -> cooldown failure (-5)
         evs.clear();
         adapter.handle_command(
-            ClientCommand::SendAttackSkill {
+            ClientCommand::SendAttackForce {
                 dst_id: 1,
                 dst_index: 0,
-                effect_code: 1,
-                skill_index: 1,
+                force_serial: bolt,
                 area_xz: mob_xz,
             },
             now_ms,
@@ -1006,27 +1100,47 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(
             evs.iter().any(|e| matches!(e, NetworkEvent::AttackError { failure_code: -5 })),
-            "immediate repeat skill attack must return [5, 6] ATTACK_ERR_COOLDOWN (-5)"
+            "immediate repeat force attack must return [5, 6] ATTACK_ERR_COOLDOWN (-5)"
         );
 
-        // 5. Force attack [5, 3] and finish killing the monster -> EXP, LevelUp, Money, ItemBox drop
+        // The skill attack [5, 2] is answered too; without a weapon for it that is an error.
+        sim.tick_count += 400;
+        evs.clear();
+        adapter.handle_command(
+            ClientCommand::SendAttackSkill {
+                dst_id: 1,
+                dst_index: 0,
+                effect_code: 0,
+                skill_index: 1,
+                area_xz: mob_xz,
+            },
+            now_ms,
+            &mut out,
+            &mut evs,
+        );
+        pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            NetworkEvent::CombatResolved { .. } | NetworkEvent::AttackError { .. }
+        )));
+
+        // 5. Force attack [5, 3] and finish killing the monster -> EXP, LevelUp, ItemBox drop (monsters carry no money)
         let mut dropped_box_index: Option<u16> = None;
         let mut saw_level_up = false;
-        let mut saw_exp_update = false;
-        let mut saw_money_update = false;
 
-        for step in 0..8 {
+        sim.monsters[0].m_dwHP = 50;
+        for step in 0..40 {
             if !sim.monsters[0].m_bLive {
                 break;
             }
-            sim.tick_count += 60;
+            sim.tick_count += 400;
             evs.clear();
             if step == 0 {
                 adapter.handle_command(
                     ClientCommand::SendAttackForce {
                         dst_id: 1,
                         dst_index: 0,
-                        force_serial: 1,
+                        force_serial: bolt,
                         area_xz: mob_xz,
                     },
                     now_ms,
@@ -1052,10 +1166,6 @@ mod tests {
                     NetworkEvent::PlayerLevelUp { level_up } if level_up.level >= 2 => {
                         saw_level_up = true;
                     }
-                    NetworkEvent::ExpUpdated { .. } => saw_exp_update = true,
-                    NetworkEvent::MoneyUpdated { money } if money.dalant > 0 => {
-                        saw_money_update = true;
-                    }
                     NetworkEvent::ItemBoxAppeared { item_box } => {
                         dropped_box_index = Some(item_box.box_index);
                     }
@@ -1065,9 +1175,9 @@ mod tests {
         }
 
         assert!(!sim.monsters[0].m_bLive, "Young Flem must die after combat sequence");
-        assert!(saw_exp_update, "kill must emit [11, 13] ExpUpdated");
+        // EXP arrives as the native [11, 4]. The Godot bridge only decodes the old [11, 13], so
+        // the level tells here that it was counted.
         assert!(saw_level_up, "500 EXP kill at Lv1 must emit [11, 1] PlayerLevelUp (Lv >= 2)");
-        assert!(saw_money_update, "kill must emit [11, 19] MoneyUpdated with Dalant drop");
         let box_index = dropped_box_index.expect("kill must spawn a loot ItemBox ([3, 20])");
 
         // 6. Failure Case 3: Bag Full -> [7, 2] returns [7, 3] error_code == 11
@@ -1118,6 +1228,12 @@ mod tests {
             evs.iter().any(|e| matches!(e, NetworkEvent::ItemBoxGone { box_index: b } if *b == box_index)),
             "successful pickup must broadcast [3, 28] ItemBoxGone"
         );
+
+        let bag = |sim: &CMainThread| {
+            let list = &sim.players[0].m_dbInven.m_pStorageList;
+            list.iter().rev().find(|i| i.m_bLoad).map(|i| (i.m_byTableCode, i.m_wItemIndex))
+        };
+        let (loot_table, loot_index) = bag(&sim).expect("the loot is in the bag");
 
         let level_before_logout = sim.players[0].m_byLevel;
         let pt_sum_before_logout: u32 = sim.players[0].m_StatCum.iter().copied().sum();
@@ -1178,7 +1294,7 @@ mod tests {
             evs.iter().any(|e| matches!(
                 e,
                 NetworkEvent::InventoryDownloaded { inventory }
-                    if inventory.items.iter().any(|it| it.table_code == 20 && it.item_index == 0)
+                    if inventory.items.iter().any(|it| it.table_code == loot_table && it.item_index == loot_index)
             )),
             "picked-up loot item must persist in [3, 6] InventoryDownloaded after relogin"
         );
@@ -1508,7 +1624,9 @@ mod tests {
             "NPC store sell [12, 4] must succeed"
         );
 
-        // Gold -> Dalant [12, 11] with native 10% tax (100 Gold @ 1000 rate -> +90,000 Dalant)
+        // Gold -> Dalant [12, 11] with native 10% tax (100 Gold @ 2000 rate -> +180,000 Dalant).
+        // Only at the bank (store type 10).
+        sim.m_Stores.last_mut().expect("store").m_nStoreTrade = 10;
         let dalant_before_ex = sim.players[0].m_dwDalant;
         bot_a.handle_command(ClientCommand::ExchangeGoldForDalant { gold: 100 }, now_ms, &mut out_a, &mut evs_a);
         pump_two_bots(
@@ -1518,19 +1636,42 @@ mod tests {
         assert_eq!(sim.players[0].m_dwGold, 0);
         assert_eq!(
             sim.players[0].m_dwDalant,
-            dalant_before_ex + 90_000,
+            dalant_before_ex + 180_000,
             "Gold->Dalant [12, 11] must apply native 10% tax"
         );
 
-        // Dalant -> Gold [12, 10] (10,000 Dalant + 10% tax = 11,000 Dalant -> +10 Gold)
+        // Dalant -> Gold [12, 10] (10,000 Dalant + 10% tax = 11,000 Dalant -> +5 Gold)
         bot_a.handle_command(ClientCommand::ExchangeDalantForGold { dalant: 10_000 }, now_ms, &mut out_a, &mut evs_a);
         pump_two_bots(
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
-        assert_eq!(sim.players[0].m_dwGold, 10);
+        assert_eq!(sim.players[0].m_dwGold, 5);
+        sim.m_Stores.last_mut().expect("store").m_nStoreTrade = 0;
 
-        // 3. Talic Upgrade [7, 17] -> deterministic +1 verification
+        // 3. Talic Upgrade [7, 17] -> deterministic +1 verification, on the real tables
+        let tables = live_tables();
+        if let Some(tables) = &tables {
+            let sword = (0..500)
+                .find(|i| {
+                    tables.get_item_proto(6, *i).is_some_and(|p| p.max_upgrade_sockets == 7)
+                        && tables.weapon_row(*i).is_some_and(|w| w.m_nType == 0)
+                })
+                .expect("a sword with 7 sockets");
+            let talic = (20..33)
+                .find(|i| {
+                    tables.get_upgrade_record_by_res_index(*i).is_some_and(|r| r.m_nPartUp[6] > 0)
+                })
+                .expect("a talic for weapons");
+            for con in &mut sim.players[0].m_dbInven.m_pStorageList {
+                match con.m_wSerial {
+                    s if s == weapon_serial => con.m_wItemIndex = sword,
+                    s if s == talik_serial => con.m_wItemIndex = talic,
+                    _ => {}
+                }
+            }
+        }
+        sim.data_tables = tables.clone();
         sim.players[0].m_bCheat_100SuccMake = true;
         evs_a.clear();
         bot_a.handle_command(
@@ -1550,16 +1691,24 @@ mod tests {
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
         sim.players[0].m_bCheat_100SuccMake = false;
-        assert!(
-            evs_a.iter().any(|e| matches!(e, NetworkEvent::ItemOpCompleted { result } if result.sub_type == 18 && result.err_code == 0)),
-            "Talic upgrade [7, 17] must return [7, 18] err_code == 0"
-        );
-        let upgraded_lv = sim.players[0]
+        sim.data_tables = None;
+        let weapon_index = sim.players[0]
             .m_dbInven
             .GetPtrFromSerial(weapon_serial)
-            .expect("upgraded weapon must remain in inventory")
-            .m_dwLv;
-        assert_eq!(GetItemUpgedLv(upgraded_lv), 1, "weapon must now be +1");
+            .expect("the weapon stays in the bag")
+            .m_wItemIndex;
+        if tables.is_some() {
+            assert!(
+                evs_a.iter().any(|e| matches!(e, NetworkEvent::ItemOpCompleted { result } if result.sub_type == 18 && result.err_code == 0)),
+                "Talic upgrade [7, 17] must return [7, 18] err_code == 0"
+            );
+            let upgraded_lv = sim.players[0]
+                .m_dbInven
+                .GetPtrFromSerial(weapon_serial)
+                .expect("upgraded weapon must remain in inventory")
+                .m_dwLv;
+            assert_eq!(GetItemUpgedLv(upgraded_lv), 1, "weapon must now be +1");
+        }
 
         // 4. Account Trunk [34, 1/3/14/18]: establish -> deposit -> download -> withdraw -> money.
         // Native needs the bank NPC nearby, and the home map of the race to take items out.
@@ -1730,81 +1879,69 @@ mod tests {
             .m_dbInven
             .m_pStorageList
             .iter()
-            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == 1)
+            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == weapon_index)
             .expect("Bot B must receive the traded +1 weapon")
             .m_wSerial;
 
         // 6. Auction House [30, 3/32/30] (with race tax): Bot B registers -> Bot A searches & buys
-        evs_a.clear();
-        evs_b.clear();
-        bot_b.handle_command(
-            ClientCommand::AuctionRegister {
-                store_index: 0,
-                item_serial: b_weapon_serial,
-                amount: 1,
-                table_code: 6,
-                item_index: 1,
-                price: 20_000,
-            },
-            now_ms,
-            &mut out_b,
-            &mut evs_b,
-        );
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        let reg_serial = evs_b
-            .iter()
-            .find_map(|e| match e {
-                NetworkEvent::AuctionCompleted { result } if result.sub_type == 4 && result.ret_code == 0 && result.tax_paid > 0 => {
-                    Some(result.regist_serial)
-                }
-                _ => None,
-            })
-            .expect("AH register [30, 3] must succeed with race tax");
+        // The packets have the native layout, which the Godot bridge does not know yet, so they
+        // go straight into the packet dispatch.
+        let Some(tables) = live_tables() else {
+            eprintln!("RF_Bin not found, the rest of the test is skipped");
+            return;
+        };
+        sim.data_tables = Some(tables);
+        sim.players[0].m_bTraderReady = true;
+        sim.players[1].m_bTraderReady = true;
+        let group = {
+            let tables = sim.data_tables.as_deref().expect("tables");
+            tables.trader_groups.group_of(tables, 6, weapon_index).expect("weapons have a category")
+        };
+        let regist = _a_trade_reg_item_request_clzo {
+            wItemSerial: b_weapon_serial,
+            byAmount: 1,
+            byItemTableCode: 6,
+            wItemIndex: weapon_index,
+            dwPrice: 20_000,
+            bUseNpcLink: 1,
+            ..Default::default()
+        };
+        let b_dalant = sim.players[1].m_dwDalant;
+        let sent = native(&mut sim, 1, (30, 3), &regist.encode().payload);
+        assert_eq!((sent[0].1, sent[0].2.len()), ((30, 28), 25));
+        assert_eq!(sim.players[1].m_dwDalant, b_dalant - 20);
+        let reg_serial = *sim.m_AuctionMgr.m_Listings.keys().next().expect("listed");
 
-        bot_a.handle_command(
-            ClientCommand::AuctionSearch {
-                table_code: 6,
-                page: 0,
-            },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(evs_a.iter().any(|e| matches!(
-            e,
-            NetworkEvent::AuctionSearchCompleted { result }
-                if result.ret_code == 0 && result.entries.iter().any(|x| x.regist_serial == reg_serial)
-        )));
+        let search = _unmannedtrader_search_list_request_clzo {
+            byDivision: group.division,
+            byClass: group.class,
+            bySubClass: group.sub_class,
+            bUseNpcLink: 1,
+            ..Default::default()
+        };
+        let sent = native(&mut sim, 0, (30, 32), &search.encode().payload);
+        assert_eq!((sent[0].1, sent[0].2.len(), sent[0].2[0]), ((30, 33), 499, 0));
+        assert_eq!(sent[0].2[19..23], reg_serial.to_le_bytes());
 
-        bot_a.handle_command(
-            ClientCommand::AuctionBuy {
-                regist_serial: reg_serial,
-                expected_price: 20_000,
-            },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(evs_a.iter().any(|e| matches!(
-            e,
-            NetworkEvent::AuctionCompleted { result } if result.sub_type == 31 && result.ret_code == 0
-        )));
+        let mut buy = _unmannedtrader_buy_item_request_clzo {
+            byDivision: group.division,
+            byClass: group.class,
+            bySubClass: group.sub_class,
+            dwVer: sim.m_AuctionMgr.version(group.division, group.class),
+            byNum: 1,
+            bUseNpcLink: 1,
+            ..Default::default()
+        };
+        buy.List[0] = (reg_serial, 20_000);
+        let sent = native(&mut sim, 0, (30, 30), &buy.encode().payload);
+        assert!(sent.iter().any(|(to, op, body)| (*to, *op, body[0]) == (0, (30, 31), 0)));
+        assert!(sent.iter().any(|(to, op, _)| (*to, *op) == (1, (30, 9))));
+        assert_eq!(sim.players[1].m_dwDalant, b_dalant - 20 + 19_000, "5 % tax");
         let a_ah_weapon_serial = sim.players[0]
             .m_dbInven
             .m_pStorageList
             .iter()
-            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == 1)
+            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == weapon_index)
             .expect("Bot A must own the AH-purchased weapon")
             .m_wSerial;
 
@@ -1839,7 +1976,7 @@ mod tests {
             .m_dbInven
             .m_pStorageList
             .iter()
-            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == 1)
+            .find(|it| it.m_bLoad && it.m_byTableCode == 6 && it.m_wItemIndex == weapon_index)
             .expect("Bot B must hold the claimed weapon")
             .m_wSerial;
 
@@ -1944,7 +2081,7 @@ mod tests {
                         inventory
                             .items
                             .iter()
-                            .filter(|it| it.table_code == 6 && it.item_index == 1)
+                            .filter(|it| it.table_code == 6 && it.item_index == weapon_index)
                             .count(),
                     ),
                     _ => None,
@@ -2126,6 +2263,22 @@ mod tests {
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
             &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
         );
+        // 4a. Guild founding [27, 1] needs a party with its leader in front. The test mode of the
+        // server lets staff accounts do it with two members instead of eight.
+        assert_eq!(native(&mut sim, 1, (27, 1), &guild_name("Vanguard"))[0].1, (27, 2));
+        sim.cfg.release_service_mode = false;
+        for slot in 0..2 {
+            sim.users[slot].m_byUserDgr = 4;
+            sim.players[slot].m_byLastClassGrade = 1;
+            sim.players[slot].m_dwDalant = 30_000_000;
+        }
+        let founded = native(&mut sim, 1, (27, 1), &guild_name("Vanguard"));
+        assert!(founded.iter().any(|s| s.0 == 0 && s.1 == (27, 3)), "Bot A gets the guild data");
+        assert_ne!(sim.players[0].m_dwGuildSerial, 0);
+        assert_eq!(sim.players[0].m_dwGuildSerial, sim.players[1].m_dwGuildSerial);
+        for slot in 0..2 {
+            sim.users[slot].m_byUserDgr = 0;
+        }
         bot_b.handle_command(ClientCommand::SendPartyDisjoint, now_ms, &mut out_b, &mut evs_b);
         pump_two_bots(
             &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
@@ -2133,38 +2286,10 @@ mod tests {
         );
         assert!(sim.players[0].m_wPartyIndex.is_none() && sim.players[1].m_wPartyIndex.is_none());
 
-        // 4. Guild + Guild Chat [2, 99] + Bank + GuildBattle
-        evs_a.clear();
-        evs_b.clear();
-        bot_a.handle_command(ClientCommand::GuildEstablish { guild_name: "Vanguard".to_string() }, now_ms, &mut out_a, &mut evs_a);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(sim.players[0].m_dwGuildSerial != 0, "Bot A must establish guild Vanguard");
-
-        bot_b.handle_command(ClientCommand::GuildJoinApply { guild_name: "Vanguard".to_string() }, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        bot_a.handle_command(ClientCommand::GuildJoinAccept { applier_serial: b_serial, accept: true }, now_ms, &mut out_a, &mut evs_a);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert_eq!(sim.players[0].m_dwGuildSerial, sim.players[1].m_dwGuildSerial);
-
-        evs_b.clear();
+        // 4b. Guild chat [2, 99], bank [27, 35], list [27, 115], battle requests, leaving [27, 16]
         let text = b"guild-rally";
         let chat = [&0u32.to_le_bytes()[..], &[text.len() as u8], text].concat();
         let sent = native(&mut sim, 0, (2, 99), &chat);
-        bot_a.handle_command(ClientCommand::GuildPushMoney { gold: 0, dalant: 10_000 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::GuildList { page: 0 }, now_ms, &mut out_a, &mut evs_a);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
         assert!(
             sent.iter().any(|s| s.0 == 1
                 && s.1 == (2, 11)
@@ -2172,33 +2297,19 @@ mod tests {
                 && s.2.windows(text.len()).any(|w| w == text)),
             "Bot B must receive guild chat [2, 99] as [2, 11] type 7"
         );
-
-        // Bot B leaves and creates rival guild for GvG
-        bot_b.handle_command(ClientCommand::GuildLeave, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        bot_b.handle_command(ClientCommand::GuildEstablish { guild_name: "IronClad".to_string() }, now_ms, &mut out_b, &mut evs_b);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        let rival_serial = sim.players[1].m_dwGuildSerial;
-        assert!(rival_serial != 0, "Bot B rival guild");
-        evs_a.clear();
-        bot_a.handle_command(ClientCommand::GuildBattleSuggest { dest_guild_serial: rival_serial, map_idx: 0 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::GuildBattleTakeGravityStone { portal_inx: 0 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::GuildBattleGetGravityStone { portal_inx: 0 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::GuildBattleGoal { pos: [10, 0, 10] }, now_ms, &mut out_a, &mut evs_a);
-        pump_two_bots(
-            &mut bot_a, &mut bot_b, &mut sim, &db, &server_aes,
-            &mut now_ms, &mut out_a, &mut out_b, &mut evs_a, &mut evs_b,
-        );
-        assert!(
-            evs_a.iter().any(|e| matches!(e, NetworkEvent::GuildBattleScoreUpdated { .. })),
-            "GuildBattle flow must emit [27, 63] score inform"
-        );
+        let pay = [0u32.to_le_bytes(), 10_000u32.to_le_bytes()].concat();
+        let sent = native(&mut sim, 0, (27, 35), &pay);
+        assert!(sent.iter().any(|s| s.1 == (27, 36) && s.2[0] == 0));
+        assert!(sent.iter().any(|s| s.0 == 1 && s.1 == (27, 37)), "the guild sees the payment");
+        let guild = sim.players[0].m_dwGuildSerial;
+        let sent = native(&mut sim, 0, (27, 33), &guild.to_le_bytes());
+        assert!(sent.iter().any(|s| s.1 == (27, 34) && s.2[4..12] == *b"Vanguard"));
+        let sent = native(&mut sim, 0, (27, 56), &[]);
+        assert_eq!((sent[0].1, sent[0].2[0]), ((27, 57), 141), "no battle for this guild");
+        let sent = native(&mut sim, 0, (27, 16), &[]);
+        assert!(sent.iter().any(|s| s.1 == (27, 17) && s.2[0] == 0));
+        assert_eq!(sim.players[0].m_dwGuildSerial, 0);
+        assert_ne!(sim.players[1].m_dwGuildSerial, 0);
 
         // 5. Buddy: add [31, 8] -> accept [31, 12] -> download [31, 3]
         evs_a.clear();
@@ -2302,7 +2413,9 @@ mod tests {
         let mut cfg = SimConfig::default();
         cfg.gm.aliases.insert("cw".to_string(), "chipwar".to_string());
         cfg.gm.aliases.insert("setlv".to_string(), "lv".to_string());
-        let mut sim = CMainThread::new(cfg, make_two_linked_maps());
+        let Some(tables) = live_tables() else { return };
+        let mut sim = CMainThread::new(cfg, make_two_linked_maps())
+            .with_data_tables(Some(tables.clone()));
 
         let keys_a = [0x3234_0001, 0x3234_0002, 0x3234_0003, 0x3234_0004];
         let mixed_a = zs_crypto::CalcCodeKey(&keys_a);
@@ -2423,34 +2536,44 @@ mod tests {
             "executed GM commands must be audited to pending_audit_events"
         );
 
-        // 4. Dark Hole (F-DH) open -> enter -> exit lifecycle
-        evs_a.clear();
+        // 4. Dark Hole: only a real dungeon item opens one. The dungeon itself is played by the
+        // tests of zs-sim, on its real map.
         bot.handle_command(ClientCommand::DarkHoleOpen { item_serial: 100 }, now_ms, &mut out_a, &mut evs_a);
         pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
-        assert_eq!(sim.m_DarkHoleMgr.channels.len(), 1, "DarkHoleOpen must spawn 1 channel");
-        let dh = &sim.m_DarkHoleMgr.channels[0];
-        let (hole_index, hole_serial) = (dh.wHoleIndex, dh.dwHoleSerial);
-
-        bot.handle_command(
-            ClientCommand::DarkHoleEnter { hole_index, hole_serial },
-            now_ms,
-            &mut out_a,
-            &mut evs_a,
-        );
-        pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
-        assert_eq!(
-            sim.players[0].m_dwActiveDarkHoleSerial, hole_serial,
-            "DarkHoleEnter must bind player to channel serial"
-        );
-
+        assert!(sim.m_DungeonMgr.hole.is_none(), "an unknown item must not open a dungeon");
         bot.handle_command(ClientCommand::DarkHoleExit, now_ms, &mut out_a, &mut evs_a);
         pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
-        assert_eq!(
-            sim.players[0].m_dwActiveDarkHoleSerial, 0,
-            "DarkHoleExit must clear active channel serial"
-        );
+        assert!(sim.dungeon_of(0).is_none());
 
         // 5. Siege Mode transform [28, 1] -> release [28, 4]
+        // It needs a launcher and a kit of the same kind.
+        let kit = (0..u16::MAX)
+            .find(|i| {
+                tables.get_item_proto(27, *i).is_some_and(|p| {
+                    p.allows_race_sex(sim.players[0].m_byRaceCode) && p.level_lim <= 55
+                })
+            })
+            .expect("siege kit");
+        let kind = tables.siege_kit_row(kit).expect("siege kit");
+        let launcher = (0..u16::MAX)
+            .find(|i| {
+                tables.weapon_row(*i).is_some_and(|w| {
+                    w.m_nType == kind.m_nUsableTyoe && w.m_nSubType == kind.m_nSubType
+                })
+            })
+            .expect("launcher");
+        let p = &mut sim.players[0];
+        for (item, at, table, index, serial) in [
+            (&mut p.m_dbEquip.m_pStorageList[6], 6u8, 6u8, launcher, 41u16),
+            (&mut p.m_dbInven.m_pStorageList[90], 90, 27, kit, 42),
+        ] {
+            item.m_bLoad = true;
+            item.m_byStorageIndex = at;
+            item.m_byTableCode = table;
+            item.m_wItemIndex = index;
+            item.m_wSerial = serial;
+            item.m_dwDur = 100;
+        }
         bot.handle_command(ClientCommand::SiegeTransform { item_serial: 42 }, now_ms, &mut out_a, &mut evs_a);
         pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
         assert!(sim.players[0].m_bSiegeMode, "SiegeTransform must enter siege mode");
@@ -2461,6 +2584,9 @@ mod tests {
 
         // 6. Race Vote propose [26, 1] -> cast [26, 5] + Own Stone Map [25, 24] + Return Gate [8, 9]
         evs_a.clear();
+        // Anybody may start a vote on a test server; voting asks for a PvP grade.
+        let released = std::mem::replace(&mut sim.cfg.release_service_mode, false);
+        sim.players[0].m_byPvpGrade = 1;
         bot.handle_command(
             ClientCommand::ProposeVote {
                 lim_grade: 1,
@@ -2471,7 +2597,8 @@ mod tests {
             &mut evs_a,
         );
         pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
-        let vote_serial = sim.m_RaceVotes[0].nVoteSerial;
+        let race = usize::from(sim.players[0].race_index());
+        let vote_serial = sim.m_VoteSys[race].m_nSerial;
         assert!(vote_serial > 0, "ProposeVote must assign a positive vote serial");
 
         bot.handle_command(
@@ -2483,7 +2610,8 @@ mod tests {
         bot.handle_command(ClientCommand::MoveToOwnStoneMap, now_ms, &mut out_a, &mut evs_a);
         bot.handle_command(ClientCommand::EnterReturnGate { gate_index: 1 }, now_ms, &mut out_a, &mut evs_a);
         pump_exchange(&mut bot, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out_a, &mut evs_a);
-        assert_eq!(sim.m_RaceVotes[0].wPoint[1], 1, "CastVote must tally vote choice 1");
+        sim.cfg.release_service_mode = released;
+        assert_eq!(sim.m_VoteSys[race].m_dwPoint[1], 1, "CastVote must tally vote choice 1");
         assert!(
             evs_a.iter().any(|e| matches!(e, NetworkEvent::WorldSpecialUpdated { event } if event.msg_type == 25 && event.sub_type == 25)),
             "MoveToOwnStoneMap must emit [25, 25]"
@@ -2495,6 +2623,13 @@ mod tests {
 
         // 7. Animus, MAU, Tower, Trap, Mining & Atmosphere [251, 10] wire round-trips
         evs_a.clear();
+        // A vein that the player does not stand in: code 2.
+        let map = usize::from(sim.players[0].m_wMapIndex);
+        sim.maps[map].m_pResDummy.push(zs_world::mine::_res_dummy {
+            dummy: Default::default(),
+            m_byQualityGrade: 0,
+            m_byGrade: [0, 1, 2],
+        });
         bot.handle_command(ClientCommand::AnimusRecall { item_serial: 1, client_hp: 100, client_fp: 100 }, now_ms, &mut out_a, &mut evs_a);
         bot.handle_command(ClientCommand::AnimusCommand { command_code: 1 }, now_ms, &mut out_a, &mut evs_a);
         bot.handle_command(ClientCommand::AnimusReturn, now_ms, &mut out_a, &mut evs_a);

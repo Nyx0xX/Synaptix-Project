@@ -4,6 +4,7 @@
 //! Encrypt-Once `CircleReport` Fan-Out (`[4, 4]`, `[4, 20]`, `[4, 25]`), and Portal / GM Teleportation
 //! (`pc_MovePortal` @ `0x14008B350`, `OutOfMap` @ `0x1400274D0`, `[8, 1..2]`, `[4, 26]`, `[4, 28]`).
 
+use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::{
     float_to_short3, _map_env_code_inform_zocl, _player_destroy_zocl, _player_fixpositon_zocl,
 };
@@ -16,21 +17,40 @@ use zs_protocol::move_wire::{
 use zs_protocol::MAX_PLAYER;
 use zs_world::{CMapOperation, PlayerBitset};
 
-use crate::{CMainThread, ClientGateCommand};
+use crate::effect_param::state;
+use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// Native movement validation error codes (`CPlayer::pc_MoveNext` @ `0x14008C190`, `.c:96089-96162`):
 pub const MOVE_ERR_MAP_LOADING: u8 = 1;
+pub const MOVE_ERR_NO_MOVE_EFFECT: u8 = 2;
+pub const MOVE_ERR_NO_RUN_EFFECT: u8 = 3;
 pub const MOVE_ERR_BSP_OUT_OF_BOUNDS: u8 = 4;
 pub const MOVE_ERR_NO_SP: u8 = 5;
 pub const MOVE_ERR_INVALID_STATE: u8 = 6;
+pub const MOVE_ERR_TRADING: u8 = 7;
 pub const MOVE_ERR_DEAD: u8 = 8;
+pub const MOVE_ERR_SITTING: u8 = 10;
 pub const MOVE_ERR_RUBBERBAND_DIST: u8 = 11;
+pub const MOVE_ERR_SIEGE: u8 = 12;
+pub const MOVE_ERR_STONE: u8 = 13;
 
 /// Native portal error codes (`CPlayer::pc_MovePortal` @ `0x14008B350`, `.c:95742-96040`):
-pub const PORTAL_ERR_NOT_IN_MAP: u8 = 1;
-pub const PORTAL_ERR_INVALID_INDEX: u8 = 5;
-pub const PORTAL_ERR_DENIED_RACE_OR_MAP: u8 = 8;
-pub const PORTAL_ERR_LEVEL_LIMIT: u8 = 23;
+/// Errors of `pc_MovePortal` (`.c:95700-96055`). 9, 11 and 12 belong to the transport ship.
+pub mod portal_error {
+    pub const NOT_IN_MAP: u8 = 1;
+    pub const TRADING: u8 = 2;
+    pub const SITTING: u8 = 3;
+    pub const SIEGE: u8 = 4;
+    pub const NO_PORTAL: u8 = 5;
+    pub const RACE: u8 = 6;
+    pub const NOT_INSIDE: u8 = 7;
+    pub const NO_TARGET: u8 = 8;
+    pub const SHIP_LEVEL: u8 = 14;
+    pub const GUILD_BATTLE: u8 = 19;
+    pub const NO_TICKET: u8 = 20;
+    pub const TICKET_LEVEL: u8 = 21;
+    pub const LEVEL: u8 = 23;
+}
 
 impl CMainThread {
     /// Gathers current AOI [`PlayerBitset`] around `slot`'s active map & world position.
@@ -47,7 +67,7 @@ impl CMainThread {
         let Some((sx, sy, _)) = map.GetSectorIndex(pos[0], pos[2]) else {
             return PlayerBitset::EMPTY;
         };
-        map.gather_aoi_players(sx, sy)
+        self.keep_layer(map_idx, self.players[idx].m_wMapLayer, map.gather_aoi_players(sx, sy))
     }
 
     /// Returns the number of players currently registered in `slot`'s active `100.0` RF-unit sector.
@@ -183,6 +203,9 @@ impl CMainThread {
             (prev, next, old_sec, (new_sx, new_sy))
         };
 
+        let layer = self.players[idx].m_wMapLayer;
+        let prev_aoi = self.keep_layer(map_idx, layer, prev_aoi);
+        let next_aoi = self.keep_layer(map_idx, layer, next_aoi);
         let (mut entered, mut exited) = PlayerBitset::diff(&prev_aoi, &next_aoi);
         entered.remove(slot);
         exited.remove(slot);
@@ -241,6 +264,7 @@ impl CMainThread {
         // Native: `CPlayer::AlterSec` (`.exe.c:53997`).
         self.send_party_member_pos(slot, gate_out);
         self.stream_npc_aoi_diff_for_player(slot, map_idx, old_sec, new_sec, gate_out);
+        self.guild_battle_objects_in_sight(slot, map_idx, old_sec, new_sec, gate_out);
     }
 
     fn build_actor_appear_frame(&self, actor_slot: u16) -> zs_protocol::frame::RfFrame {
@@ -255,7 +279,7 @@ impl CMainThread {
                 zTar: [p.m_fTarPos[0] as i16, p.m_fTarPos[2] as i16],
                 nAddSpeed: p.calc_add_speed(),
                 wLastEffectCode: 0xFFFF,
-                dwStateFlag: p.compute_state_flag(),
+                dwStateFlag: self.player_state_flag(p),
                 dwStateFlagEx: 0,
                 byDirect: p.m_byMoveDirect,
                 byColor: 0xFF,
@@ -269,7 +293,7 @@ impl CMainThread {
                 byRaceCode: p.m_byRaceCode,
                 zCur: float_to_short3(p.m_fCurPos),
                 wLastEffectCode: 0xFFFF,
-                dwStateFlag: p.compute_state_flag(),
+                dwStateFlag: self.player_state_flag(p),
                 dwStateFlagEx: 0,
                 byColor: 0xFF,
             }
@@ -351,12 +375,20 @@ impl CMainThread {
         }
         self.players[idx].m_dwMoveCount = req.dwSerial;
 
-        if !self.players[idx].m_bLive {
-            self.send_move_error_and_rollback(slot, MOVE_ERR_DEAD, gate_out);
-            return;
-        }
-        if !self.players[idx].m_bMapIn {
-            self.send_move_error_and_rollback(slot, MOVE_ERR_MAP_LOADING, gate_out);
+        // `CPlayer::pc_MoveNext` (`.c:96090-96120`), in this order.
+        let p = &self.players[idx];
+        let refused = [
+            (p.m_DTrade.m_bTrading, MOVE_ERR_TRADING),
+            (!p.m_bLive, MOVE_ERR_DEAD),
+            (p.m_bSiegeMode || self.siege_acting(slot), MOVE_ERR_SIEGE),
+            (p.m_byStandType == 1, MOVE_ERR_SITTING),
+            (!p.m_bMapIn, MOVE_ERR_MAP_LOADING),
+            (p.m_EP.state(state::NO_MOVE), MOVE_ERR_NO_MOVE_EFFECT),
+            (p.m_EP.state(state::NO_RUN) && req.byMoveType == 1, MOVE_ERR_NO_RUN_EFFECT),
+            (p.m_EP.state(state::STUN), MOVE_ERR_STONE),
+        ];
+        if let Some((_, code)) = refused.iter().find(|(wrong, _)| *wrong) {
+            self.send_move_error_and_rollback(slot, *code, gate_out);
             return;
         }
 
@@ -379,13 +411,30 @@ impl CMainThread {
             }
         };
 
-        let in_own_hq = self
-            .maps
-            .get(map_idx)
-            .is_some_and(|m| m.m_pMapSet.m_nRaceVillageCode == i32::from(self.players[idx].race_index()));
-        if !in_own_hq && (req.byMoveType == 1 || req.byMoveType == 2) && self.players[idx].m_dwSP == 0 {
-            self.send_move_error_and_rollback(slot, MOVE_ERR_NO_SP, gate_out);
-            return;
+        // Running and flying need SP outside a town of the own race; starting to run costs a
+        // little at once (`.c:96128-96150`, `.c:96182-96192`).
+        let in_own_town = self
+            .unit(crate::battle::OBJ_ID_PLAYER, slot)
+            .is_some_and(|u| self.town_at(u.map, u.pos, u.race) == Some(u.race));
+        if !in_own_town && req.byMoveType != 0 {
+            let p = &self.players[idx];
+            let start = self.data_tables.as_deref().map_or(1.0, |t| p.equip_speed(t));
+            let too_tired = match p.using_unit() {
+                Some(unit) => unit.m_wBooster == 0,
+                None if p.m_bMove => p.m_dwSP == 0,
+                None => start >= p.m_dwSP as f32,
+            };
+            if too_tired {
+                self.send_move_error_and_rollback(slot, MOVE_ERR_NO_SP, gate_out);
+                return;
+            }
+            if !p.is_riding() && !p.m_bMove && req.byMoveType == 1 {
+                let p = &mut self.players[idx];
+                p.m_dwSP = (p.m_dwSP as f32 - start).max(0.0) as u32;
+                let sp = p.m_dwSP.min(u32::from(u16::MAX)) as u16;
+                let frame = RfFrame::new(11, 12, sp.to_le_bytes().to_vec());
+                gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+            }
         }
 
         let tar = [f32::from(req.zTar[0]), snapped[1], f32::from(req.zTar[1])];
@@ -408,6 +457,7 @@ impl CMainThread {
         self.players[idx].m_fCurPos = snapped;
         self.players[idx].m_fTarPos = tar;
         self.players[idx].m_bMove = true;
+        self.stop_mining(slot, gate_out);
 
         self.update_player_sector_and_stream_aoi_diff(slot, gate_out);
 
@@ -565,6 +615,67 @@ impl CMainThread {
         });
     }
 
+    /// Stops a player from the server side (`CCharacter::Stop` + `SendMsg_BreakStop`).
+    pub(crate) fn stop_player(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let p = &mut self.players[usize::from(slot)];
+        if !p.m_bMove || !p.m_bMapIn {
+            return;
+        }
+        p.m_bMove = false;
+        p.m_fTarPos = p.m_fCurPos;
+        let frame = _player_stop_zocl {
+            dwSerial: p.m_dwAvatorSerial,
+            zCur: float_to_short3(p.m_fCurPos),
+        }
+        .encode();
+        gate_out.push(ClientGateCommand::CircleReport {
+            recipients: self.current_aoi_for_slot(slot),
+            except_slot: None,
+            frame,
+        });
+    }
+
+    /// Native: `CPlayer::SetStateFlag` (`.c:60480`). Not modelled: soccer ball (25), snow man and the
+    /// potions 237/238 (29-31), the after-effect of a unit (41), aura timer (43), tournament
+    /// grades (47-49).
+    pub(crate) fn player_state_flag(&self, p: &CPlayer) -> u64 {
+        use crate::effect_param::{have, plus, state};
+        use crate::race_vote::PUNISH_FREE_TARGET;
+        let slot = p.m_wSlotIndex;
+        let chaos_ends = p.m_ChaosUntil.filter(|end| self.now_ms() < *end);
+        let last_tenth =
+            chaos_ends.is_some_and(|end| (end - self.now_ms()) * 10 <= p.m_dwChaosLen);
+        let seat = self.boss_type(p);
+        let unseen = p.m_bLive && self.now_ms() >= p.m_u64RevealedUntilMs;
+        let bits = [
+            (2, unseen && p.m_EP.hidden(false)),
+            (6, self.party_boss_of(slot).is_some()),
+            (8, p.m_EP.plus(plus::DETECT) > 0.0),
+            (10, self.party_locked(slot)),
+            (14, p.m_bBlockParty),
+            (15, p.m_bBlockTrade),
+            (16, seat == Some(0)),
+            (17, seat.is_some_and(|s| s > 0)),
+            (18, p.m_EP.state(state::STUN)),
+            (19, p.m_EP.state(state::INVISIBLE)),
+            (20, p.m_EP.state(state::FP_SHIELD)),
+            (22, self.m_HolySys.m_dwDestroyerSerial == p.m_dwAvatorSerial && p.m_dwAvatorSerial != 0),
+            (27, chaos_ends.is_some() && !last_tenth),
+            (28, last_tenth),
+            (32, self.is_punished(slot, PUNISH_FREE_TARGET)),
+            (42, p.m_byGuildMasterGrade > 0),
+            (44, p.m_EP.have(have::STATE_44) > 0.0),
+            (45, p.m_EP.have(have::STATE_45) > 0.0),
+            (46, self.has_last_att_buff(p)),
+            (51, unseen && p.m_EP.state(state::TRANSPARENT)),
+            (52, p.m_EP.state(state::SLEEP)),
+        ];
+        let council = seat.filter(|s| *s > 0).map_or(0, |s| 1u64 << (32 + s));
+        bits.iter()
+            .filter(|(_, on)| *on)
+            .fold(p.compute_state_flag() | council, |flag, (bit, _)| flag | 1 << bit)
+    }
+
     /// Native: `CPlayer::SenseState` @ `0x14002EE30` (`.c:54966-54988`)
     /// -> `CPlayer::SendMsg_StateInform` @ `0x14009A1F0` (`[4, 25]`, `CircleReport` including self).
     pub fn SenseState(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
@@ -573,7 +684,7 @@ impl CMainThread {
             return;
         }
         let prev = self.players[idx].m_dwLastState;
-        let next = self.players[idx].compute_state_flag();
+        let next = self.player_state_flag(&self.players[idx]);
         self.players[idx].m_dwLastState = next;
         if next != prev {
             let aoi = self.current_aoi_for_slot(slot);
@@ -689,7 +800,7 @@ impl CMainThread {
         );
     }
 
-    /// Native: `CPlayer::OutOfMap` @ `0x1400274D0` (`.c:52217-52266`).
+    /// Moves a player through a portal: [`Self::change_map`] and the portal answer `[8, 2]`.
     pub fn OutOfMap(
         &mut self,
         slot: u16,
@@ -697,35 +808,82 @@ impl CMainThread {
         target_pos: [f32; 3],
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let idx = usize::from(slot);
-        self.remove_player_from_map_aoi(slot, 1, gate_out);
-        self.players[idx].m_wMapIndex = target_map_idx;
-        self.players[idx].m_fOldPos = target_pos;
-        self.players[idx].m_fCurPos = target_pos;
-        self.players[idx].m_fTarPos = target_pos;
-        self.players[idx].m_bMove = false;
-        self.players[idx].m_dwMoveCount = 0;
-
-        let map_code = (target_map_idx & 0xFF) as u8;
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _map_env_code_inform_zocl {
-                byMapCode: map_code,
-                dwEnvCode: 0,
-                long_time: 0,
-            }
-            .encode(),
-        });
+        self.change_map(slot, target_map_idx, 0, target_pos, 0, gate_out);
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _move_potal_result_zocl {
                 byRet: 0,
-                byMapIndex: map_code,
+                byMapIndex: (target_map_idx & 0xFF) as u8,
                 fStartPos: target_pos,
                 byZoneCode: 0,
             }
             .encode(),
         });
+    }
+
+    /// Native: `CPlayer::OutOfMap` @ `0x1400274D0` (`.c:52217-52290`). The caller sends the answer
+    /// that names the new place. A special map (`m_nMapType` other than 0) is not saved.
+    pub(crate) fn change_map(
+        &mut self,
+        slot: u16,
+        map: u16,
+        layer: u16,
+        pos: [f32; 3],
+        mode: u8,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        let idx = usize::from(slot);
+        self.animus_return(slot, crate::animus::RETURN_FORCED, gate_out);
+        self.pc_DTradeCancleRequest(slot, gate_out);
+        self.stop_mining(slot, gate_out);
+        gate_out.push(ClientGateCommand::SendFrame {
+            slot,
+            frame: _map_env_code_inform_zocl {
+                byMapCode: (map & 0xFF) as u8,
+                dwEnvCode: 0,
+                long_time: 0,
+            }
+            .encode(),
+        });
+        self.remove_player_from_map_aoi(slot, 1, gate_out);
+        let special = |m: u16| {
+            self.maps.get(usize::from(m)).is_some_and(|m| m.m_pMapSet.m_nMapType != 0)
+        };
+        let (from_special, to_special) = (special(self.players[idx].m_wMapIndex), special(map));
+        if from_special {
+            self.forget_guild_room_guest(slot);
+        }
+        let p = &mut self.players[idx];
+        if !to_special {
+            p.m_SavedPlace = None;
+        } else if !from_special {
+            p.m_SavedPlace = Some((p.m_wMapIndex, p.m_fCurPos));
+        }
+        let new_map = p.m_wMapIndex != map;
+        p.m_wMapIndex = map;
+        p.m_wMapLayer = layer;
+        p.m_byMapInMode = mode;
+        p.m_fOldPos = pos;
+        p.m_fCurPos = pos;
+        p.m_fTarPos = pos;
+        p.m_LastRecv = Some((map, pos));
+        p.m_bMove = false;
+        p.m_dwMoveCount = 0;
+        if new_map {
+            self.guild_pos_inform(slot, gate_out);
+        }
+    }
+
+    /// Leaves only the players on `layer`, on a map that has layers.
+    pub(crate) fn keep_layer(&self, map: usize, layer: u16, near: PlayerBitset) -> PlayerBitset {
+        if self.maps.get(map).is_none_or(|m| m.m_pMapSet.m_nLayerNum <= 1) {
+            return near;
+        }
+        let mut same = PlayerBitset::EMPTY;
+        near.iter_slots()
+            .filter(|s| self.players.get(usize::from(*s)).is_some_and(|p| p.m_wMapLayer == layer))
+            .for_each(|s| same.insert(s));
+        same
     }
 
     /// Native: `CNetworkEX::MovePortalRequest` @ `0x140162730` -> `CPlayer::pc_MovePortal` @ `0x14008B350`.
@@ -738,83 +896,126 @@ impl CMainThread {
         let Ok(req) = _move_potal_request_clzo::decode(payload) else {
             return;
         };
-        let idx = usize::from(slot);
-        if !self.players[idx].m_bMapIn || !self.players[idx].m_bLive {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _move_potal_result_zocl {
-                    byRet: PORTAL_ERR_NOT_IN_MAP,
-                    byMapIndex: 0xFF,
-                    fStartPos: [0.0; 3],
-                    byZoneCode: 0,
-                }
-                .encode(),
-            });
+        if !self.players[usize::from(slot)].m_bLoad {
             return;
         }
-
-        let cur_map_idx = usize::from(self.players[idx].m_wMapIndex);
-        let is_gm = self.users[idx].m_byUserDgr > 0;
-        let race_idx = usize::from(self.players[idx].race_index());
-        let level = i32::from(self.players[idx].m_byLevel);
-
-        let portal_res = (|| -> Result<(u16, [f32; 3]), u8> {
-            let cur_map = self.maps.get(cur_map_idx).ok_or(PORTAL_ERR_NOT_IN_MAP)?;
-            let portal = cur_map
-                .m_pPortal
-                .get(usize::from(req.byPotalIndex))
-                .ok_or(PORTAL_ERR_INVALID_INDEX)?;
-            let rec = &portal.record;
-
-            if !is_gm {
-                let use_race = rec.m_strUseRace.as_bytes();
-                if use_race.len() > race_idx && use_race[race_idx] == b'0' {
-                    return Err(PORTAL_ERR_DENIED_RACE_OR_MAP);
-                }
-                if rec.m_bNeedConCheck == 0 {
-                    if rec.m_nNeedChrLevel > 0 && level < rec.m_nNeedChrLevel {
-                        return Err(PORTAL_ERR_LEVEL_LIMIT);
-                    }
-                    if rec.m_nUpLevelLim > 0 && level >= rec.m_nUpLevelLim {
-                        return Err(PORTAL_ERR_LEVEL_LIMIT);
-                    }
-                }
+        if let Err(byRet) = self.move_portal(slot, &req, gate_out) {
+            let frame = _move_potal_result_zocl {
+                byRet,
+                byMapIndex: 0xFF,
+                fStartPos: [0.0; 3],
+                byZoneCode: 0,
             }
+            .encode();
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+        }
+    }
 
-            let (tar_idx, tar_map) = self
-                .maps
-                .iter()
-                .enumerate()
-                .find(|(_, m)| {
-                    m.m_pMapSet
-                        .m_strCode
-                        .eq_ignore_ascii_case(rec.m_strLinkMapCode.trim())
-                })
-                .ok_or(PORTAL_ERR_DENIED_RACE_OR_MAP)?;
-
-            let tar_pos = tar_map
-                .GetPortal(&rec.m_strLinkPortalCode)
-                .and_then(|p| p.dummy.as_ref().map(|d| d.m_fCenterPos))
-                .or_else(|| tar_map.m_pStartDummy.first().map(|d| d.m_fCenterPos))
-                .unwrap_or([0.0, 0.0, 0.0]);
-            Ok((tar_idx as u16, tar_pos))
-        })();
-
-        match portal_res {
-            Ok((tar_map_idx, tar_pos)) => self.OutOfMap(slot, tar_map_idx, tar_pos, gate_out),
-            Err(err_code) => {
-                gate_out.push(ClientGateCommand::SendFrame {
-                    slot,
-                    frame: _move_potal_result_zocl {
-                        byRet: err_code,
-                        byMapIndex: 0xFF,
-                        fStartPos: [0.0; 3],
-                        byZoneCode: 0,
-                    }
-                    .encode(),
-                });
+    /// Native: `CPlayer::pc_MovePortal` (`.c:95700-96055`).
+    fn move_portal(
+        &mut self,
+        slot: u16,
+        req: &_move_potal_request_clzo,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> Result<(), u8> {
+        use portal_error::*;
+        let idx = usize::from(slot);
+        let p = &self.players[idx];
+        let early = [
+            (p.m_bInGuildBattle, GUILD_BATTLE),
+            (!p.m_bMapIn || !p.m_bLive, NOT_IN_MAP),
+            (p.m_DTrade.m_bTrading, TRADING),
+            (p.m_byStandType == 1, SITTING),
+            (p.m_bSiegeMode, SIEGE),
+        ];
+        if let Some((_, code)) = early.iter().find(|(wrong, _)| *wrong) {
+            return Err(*code);
+        }
+        let here = self.maps.get(usize::from(p.m_wMapIndex)).ok_or(NOT_IN_MAP)?;
+        let portal = here.m_pPortal.get(usize::from(req.byPotalIndex)).ok_or(NO_PORTAL)?;
+        let rec = portal.record.clone();
+        if self.users[idx].m_byUserDgr == 0 {
+            if rec.m_strUseRace.as_bytes().get(usize::from(p.m_byRaceCode)) == Some(&b'0') {
+                return Err(RACE);
+            }
+            let inside = |d: &zs_data::_dummy_position| here.is_in_dummy(d, p.m_fCurPos);
+            if !portal.dummy.as_ref().is_none_or(inside) {
+                return Err(NOT_INSIDE);
             }
         }
+        let portal_pos = portal.dummy.as_ref().map_or(p.m_fCurPos, |d| d.m_fCenterPos);
+        let level = i32::from(p.m_byLevel);
+        let link = rec.m_strLinkMapCode.trim();
+        let is_link = |m: &zs_world::CMapData| m.m_pMapSet.m_strCode.eq_ignore_ascii_case(link);
+        let target = self.maps.iter().position(is_link).ok_or(NO_TARGET)?;
+        let dungeon = self.dungeon_portal_layer(slot, target as u16, req.byPotalIndex, portal_pos)?;
+        if self.maps[target].m_pMapSet.m_strCode == "Cauldron01" && level < 40 && dungeon.is_none() {
+            return Err(SHIP_LEVEL);
+        }
+        let pos = self
+            .random_portal_pos(target as u16, Some(&rec.m_strLinkPortalCode))
+            .ok_or(NO_TARGET)?;
+        let mission = dungeon.map(|_| self.dungeon_mission_at(slot, pos)).transpose()?;
+
+        let limited = rec.m_nUpLevelLim > -1;
+        if rec.m_bNeedConCheck != 0 {
+            if level < rec.m_nNeedChrLevel || (limited && level >= rec.m_nUpLevelLim) {
+                return Err(TICKET_LEVEL);
+            }
+            let fees = self.portal_fees(slot, &rec, req.wConsumeItemSerial).ok_or(NO_TICKET)?;
+            for (place, amount) in fees {
+                self.spend_from_bag(slot, place, amount, gate_out);
+            }
+        } else if rec.m_nUpLevelLim != -1
+            && rec.m_nNeedChrLevel != -1
+            && !(rec.m_nNeedChrLevel..rec.m_nUpLevelLim).contains(&level)
+        {
+            return Err(LEVEL);
+        }
+
+        match (dungeon, mission) {
+            (Some(layer), Some(mission)) => {
+                self.change_map(slot, target as u16, layer, pos, 1, gate_out);
+                self.dungeon_goes_on(slot, mission, gate_out);
+                let frame = _move_potal_result_zocl {
+                    byRet: 0,
+                    byMapIndex: target as u8,
+                    fStartPos: pos,
+                    byZoneCode: 0,
+                }
+                .encode();
+                gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+            }
+            _ => self.OutOfMap(slot, target as u16, pos, gate_out),
+        }
+        Ok(())
+    }
+
+    /// `GetUseConsumeItem` (`.c:95600`): the bag places and amounts a portal takes.
+    fn portal_fees(
+        &self,
+        slot: u16,
+        rec: &zs_data::_portal_fld,
+        serials: [u16; 3],
+    ) -> Option<Vec<(u8, u32)>> {
+        let p = &self.players[usize::from(slot)];
+        let mut fees = Vec::new();
+        for (need, serial) in rec.m_ConsumeItemList.iter().zip(serials) {
+            if need.m_strItemCode == "-1" || need.m_nConsumeCount < 0 {
+                continue;
+            }
+            let item = p.m_dbInven.GetPtrFromSerial(serial).filter(|_| serial != 255)?;
+            let code = self.data_tables.as_deref()?.item_code(item.m_byTableCode, item.m_wItemIndex)?;
+            let amount = need.m_nConsumeCount as u32;
+            let stacks = zs_data::m4_tables::IsOverLapItem(item.m_byTableCode);
+            if code != need.m_strItemCode || (stacks && item.m_dwDur < u64::from(amount)) {
+                return None;
+            }
+            if amount > 0 {
+                fees.push((item.m_byStorageIndex, if stacks { amount } else { item.m_dwDur as u32 }));
+            }
+        }
+        Some(fees)
     }
 
     /// Native: `CNetworkEX::GotoBasePortalRequest` @ `0x140163C50` (`[4, 26]`).
@@ -834,7 +1035,10 @@ impl CMainThread {
         let race = self.players[idx].race_index();
         let serial = self.players[idx].m_dwAvatorSerial;
         if let Some((hq_idx, hq_pos)) = CMapOperation::GetPosStartMap(&self.maps, race, serial) {
-            self.OutOfMap(slot, hq_idx, hq_pos, gate_out);
+            self.change_map(slot, hq_idx, 0, hq_pos, crate::guild_room::MAP_OUT_RECALL, gate_out);
+            let mut body = vec![0, hq_idx as u8];
+            body.extend(hq_pos.iter().flat_map(|v| (*v as i16).to_le_bytes()));
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame: zs_protocol::frame::RfFrame::new(4, 27, body) });
         }
     }
 

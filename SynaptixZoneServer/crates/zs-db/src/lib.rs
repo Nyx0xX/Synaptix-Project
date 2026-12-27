@@ -29,7 +29,7 @@ pub use m10_security_audit::{
     AUDIT_SEVERITY_HIGH, AUDIT_SEVERITY_INFO, AUDIT_SEVERITY_WARN, M10_SECURITY_AUDIT_DDL,
 };
 pub use m4_persistence::{
-    ensure_m4_schema, pg_debit_cash_coins_acid, pg_load_account_trunk, pg_load_character_items,
+    ensure_m4_schema, pg_debit_cash_coins_acid, pg_refund_cash_coins, pg_load_account_trunk, pg_load_character_items,
     pg_save_account_trunk, pg_save_account_trunk_tx, pg_save_character_items,
     pg_save_character_items_tx, M4_WORLD_SCHEMA_SQL, PersistedItemRow, PersistedTrunkRecord,
 };
@@ -41,10 +41,7 @@ pub use m8_war::{
     ensure_m8_schema, pg_load_chipwar_state, pg_record_nuclear_launch, pg_save_chipwar_state,
     pg_save_patriarch_tax, M8_SCHEMA_DDL, PersistedChipWarState, PersistedPatriarchTax,
 };
-pub use m9_social_economy::{
-    ensure_m9_schema, pg_save_auction_listing, pg_save_character_quest, pg_save_guild,
-    M9_SCHEMA_DDL, PersistedAuctionListing, PersistedGuild,
-};
+pub use m9_social_economy::*;
 
 /// Native: `GetItemUpgedLv` @ `0x140018C90` (counts active Talic socket nibbles `0..7` until `0xF`).
 #[inline]
@@ -171,6 +168,12 @@ ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_board_raw BYTEA;
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS link_lock SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS window_info_raw BYTEA;
 ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS block_flags SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS loss_exp DOUBLE PRECISION NOT NULL DEFAULT 0.0;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS class_history INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[];
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS last_class_grade SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS class_init_count BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS max_level SMALLINT NOT NULL DEFAULT 50;
+ALTER TABLE world_characters ADD COLUMN IF NOT EXISTS extra_json TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE world_characters DROP CONSTRAINT IF EXISTS world_characters_char_name_key;
 
 DROP INDEX IF EXISTS idx_world_chars_account;
@@ -194,9 +197,6 @@ CREATE TABLE IF NOT EXISTS world_character_sfcont (
     eff_serial     BIGINT NOT NULL DEFAULT 0,
     caster_serial  BIGINT NOT NULL DEFAULT 0,
     caster_name    VARCHAR(17) NOT NULL DEFAULT '',
-    att_mul_delta  REAL NOT NULL DEFAULT 0.0,
-    def_mul_delta  REAL NOT NULL DEFAULT 0.0,
-    stun           BOOLEAN NOT NULL DEFAULT FALSE,
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (char_serial, cont_code, slot_index)
 );
@@ -214,6 +214,10 @@ CREATE TABLE IF NOT EXISTS world_character_buddies (
 pub enum DbError {
     #[error("PostgreSQL database error: {0}")]
     Sqlx(#[from] sqlx::Error),
+    #[error("stored JSON is damaged: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("character {0} has no row to save")]
+    NoCharacter(u32),
     #[error("invalid CashCoin debit amount {0} (must be > 0)")]
     InvalidCashDebitAmount(i64),
     #[error("insufficient CashCoin balance on account serial {account_serial}: required {required}, available {available}")]
@@ -258,10 +262,10 @@ pub struct PersistedSfContRow {
     pub eff_serial: u32,
     pub caster_serial: u32,
     pub caster_name: String,
-    pub att_mul_delta: f32,
-    pub def_mul_delta: f32,
-    pub stun: bool,
 }
+
+/// Every character starts with this level limit (native `.c:128004`).
+pub const DEFAULT_MAX_LEVEL: u8 = 50;
 
 /// Complete persisted character snapshot loaded on `[1, 14]` (`db_Load_Avator` @ `0x140141910`)
 /// and saved on `[1, 6]` / disconnect (`Exit_Account_Request` @ `0x1400C9460`).
@@ -285,6 +289,15 @@ pub struct CharacterRecord {
     pub sp: u32,
     pub dp: u32,
     pub exp: f64,
+    /// EXP lost at the last deaths that a recovery item can give back.
+    pub loss_exp: f64,
+    /// `Class.dat` indexes of the earlier classes, oldest first (`0xFFFF` = none).
+    pub class_history: [u16; 3],
+    pub last_class_grade: u8,
+    /// How often the class was reset (`m_dwClassInitCnt`).
+    pub class_init_count: u32,
+    /// Highest level this character may reach (`m_byMaxLevel`); quests raise it.
+    pub max_level: u8,
     pub bag_num: u8,
     pub equip_keys: [i16; 8],
     pub equip_upt: [u32; 8],
@@ -298,6 +311,8 @@ pub struct CharacterRecord {
     pub items: Vec<PersistedItemRow>,
     pub trunk: Option<PersistedTrunkRecord>,
     pub sf_cont: Vec<PersistedSfContRow>,
+    pub quests: PersistedQuestLog,
+    pub extra: PersistedCharExtra,
     pub last_conn_unix: u32,
 }
 
@@ -369,7 +384,7 @@ pub async fn pg_load_character_sfcont(
 ) -> Result<Vec<PersistedSfContRow>, DbError> {
     let rows = sqlx::query(
         "SELECT cont_code, slot_index, effect_code, effect_index, lv, rem_sec, \
-         eff_serial, caster_serial, caster_name, att_mul_delta, def_mul_delta, stun \
+         eff_serial, caster_serial, caster_name \
          FROM world_character_sfcont \
          WHERE char_serial = $1 AND rem_sec > 0 \
          ORDER BY cont_code ASC, slot_index ASC",
@@ -402,9 +417,6 @@ pub async fn pg_load_character_sfcont(
                 .unwrap_or(0)
                 .clamp(0, i64::from(u32::MAX)) as u32,
             caster_name: r.try_get::<String, _>("caster_name").unwrap_or_default(),
-            att_mul_delta: r.try_get::<f32, _>("att_mul_delta").unwrap_or(0.0),
-            def_mul_delta: r.try_get::<f32, _>("def_mul_delta").unwrap_or(0.0),
-            stun: r.try_get::<bool, _>("stun").unwrap_or(false),
         });
     }
     Ok(out)
@@ -428,8 +440,8 @@ pub async fn pg_save_character_sfcont_tx(
         sqlx::query(
             "INSERT INTO world_character_sfcont \
              (char_serial, cont_code, slot_index, effect_code, effect_index, lv, rem_sec, \
-              eff_serial, caster_serial, caster_name, att_mul_delta, def_mul_delta, stun) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+              eff_serial, caster_serial, caster_name) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(i64::from(char_serial))
         .bind(i16::from(row.cont_code.min(1)))
@@ -441,9 +453,6 @@ pub async fn pg_save_character_sfcont_tx(
         .bind(i64::from(row.eff_serial))
         .bind(i64::from(row.caster_serial))
         .bind(&row.caster_name)
-        .bind(row.att_mul_delta)
-        .bind(row.def_mul_delta)
-        .bind(row.stun)
         .execute(&mut **tx)
         .await?;
     }
@@ -499,6 +508,82 @@ pub async fn pg_save_character_buddies_tx(
         .await?;
     }
     Ok(())
+}
+
+/// Saves a whole character inside an open transaction.
+pub async fn pg_save_character_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    rec: &CharacterRecord,
+) -> Result<(), DbError> {
+    let eq_keys: Vec<i16> = rec.equip_keys.to_vec();
+    let eq_upt: Vec<i64> = rec.equip_upt.iter().map(|&u| i64::from(u)).collect();
+    let stat_cum: Vec<i64> = rec.stat_cum.iter().map(|&s| i64::from(s)).collect();
+    let class_history: Vec<i32> = rec.class_history.iter().map(|&i| i32::from(i)).collect();
+    let macro_raw: Option<&[u8]> = rec
+        .macro_raw
+        .as_deref()
+        .filter(|b| b.len() == MACRO_RAW_LEN);
+    let link_board_raw = encode_link_board_raw(&rec.link_board);
+    let window_info_raw = encode_window_info_raw(&rec.window_info);
+    let now_unix = current_unix_u32();
+
+
+    let res = sqlx::query(
+        "UPDATE world_characters SET \
+         class_code = $1, base_shape = $2, level = $3, dalant = $4, gold = $5, map_index = $6, \
+         pos_x = $7, pos_y = $8, pos_z = $9, hp = $10, fp = $11, sp = $12, dp = $13, \
+         exp = $14, bag_num = $15, equip_keys = $16, equip_upt = $17, stat_cum = $18, \
+         macro_raw = $19, link_board_raw = $20, link_lock = $21, \
+         window_info_raw = $22, block_flags = $23, \
+         last_conn_unix = $24, loss_exp = $25, class_history = $26, \
+         last_class_grade = $27, class_init_count = $28, max_level = $29, extra_json = $30, \
+         updated_at = NOW() \
+         WHERE serial = $31 AND account_serial = $32 AND is_deleted = FALSE",
+    )
+    .bind(&rec.class_code)
+    .bind(i64::from(rec.base_shape))
+    .bind(i16::from(rec.level.max(1)))
+    .bind(i64::from(rec.dalant))
+    .bind(i64::from(rec.gold))
+    .bind(i16::try_from(rec.map_index).unwrap_or(0))
+    .bind(rec.pos[0])
+    .bind(rec.pos[1])
+    .bind(rec.pos[2])
+    .bind(i64::from(rec.hp))
+    .bind(i64::from(rec.fp))
+    .bind(i64::from(rec.sp))
+    .bind(i64::from(rec.dp))
+    .bind(rec.exp)
+    .bind(i16::from(rec.bag_num.max(1)))
+    .bind(eq_keys)
+    .bind(eq_upt)
+    .bind(stat_cum)
+    .bind(macro_raw)
+    .bind(link_board_raw)
+    .bind(i16::from(rec.link_lock))
+    .bind(window_info_raw)
+    .bind(i16::from(rec.block_flags))
+    .bind(i64::from(now_unix))
+    .bind(rec.loss_exp)
+    .bind(class_history)
+    .bind(i16::from(rec.last_class_grade))
+    .bind(i64::from(rec.class_init_count))
+    .bind(i16::from(rec.max_level))
+    .bind(serde_json::to_string(&rec.extra)?)
+    .bind(i64::from(rec.serial))
+    .bind(i64::from(rec.account_serial))
+    .execute(&mut **tx)
+    .await?;
+    if res.rows_affected() != 1 {
+        return Err(DbError::NoCharacter(rec.serial));
+    }
+    pg_save_character_items_tx(tx, rec.serial, &rec.items).await?;
+    if let Some(ref trunk) = rec.trunk {
+        pg_save_account_trunk_tx(tx, trunk).await?;
+    }
+    pg_save_character_sfcont_tx(tx, rec.serial, &rec.sf_cont).await?;
+    pg_save_character_quests_tx(tx, rec.serial, &rec.quests).await?;
+    pg_save_character_buddies_tx(tx, rec.serial, &rec.buddies).await
 }
 
 /// Async requests pushed from `CMainThread::OnRun` (`PushDQSData` @ `0x140189680` replacement)
@@ -559,6 +644,15 @@ pub enum DqsRequest {
         total_cash_cost: i64,
         order_ref: String,
     },
+    /// Gives cash back when the bought items could not be delivered (`_all_rollback`, `.c:320537`).
+    /// Answered with [`DqsCompletion::CashBalanceResult`].
+    RefundCashItems {
+        id_world: _CLID,
+        account_serial: u32,
+        char_serial: u32,
+        amount: i64,
+        order_ref: String,
+    },
     /// Async load of shared account bank trunk (`world_account_trunk` + `world_account_trunk_items`).
     LoadAccountTrunk {
         id_world: _CLID,
@@ -569,6 +663,13 @@ pub enum DqsRequest {
         id_world: _CLID,
         account_serial: u32,
         trunk: Box<PersistedTrunkRecord>,
+    },
+    /// First request of the server: guilds, auction house, mailboxes, world state.
+    LoadWorld,
+    /// Changed world rows and the characters that took part, all or nothing.
+    SaveWorld {
+        changes: WorldChanges,
+        characters: Vec<CharacterRecord>,
     },
 }
 
@@ -633,6 +734,24 @@ pub enum DqsCompletion {
         account_serial: u32,
         ret_code: u8,
     },
+    /// `None` when the database could not be read.
+    WorldLoaded(Option<(WorldRows, Vec<CharacterName>)>),
+    WorldSaved { ok: bool },
+}
+
+/// The next request, or `None` when the worker has to stop. After the shutdown signal the queue is
+/// still worked off, because the last requests of the simulation save everybody who was online.
+async fn next_request(
+    req_rx: &flume::Receiver<DqsRequest>,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> Option<DqsRequest> {
+    if !*shutdown_rx.borrow() {
+        tokio::select! {
+            req = req_rx.recv_async() => return req.ok(),
+            _ = async { while !*shutdown_rx.borrow() && shutdown_rx.changed().await.is_ok() {} } => {}
+        }
+    }
+    tokio::time::timeout(Duration::from_secs(2), req_rx.recv_async()).await.ok()?.ok()
 }
 
 /// Shared PostgreSQL 17 repository handle (`CMainThread::DatabaseInit` @ `0x140181B90`).
@@ -741,6 +860,10 @@ impl WorldRepository {
         for (i, &s) in stat_vec.iter().take(80).enumerate() {
             stat_cum[i] = s.clamp(0, i64::from(u32::MAX)) as u32;
         }
+        let history: Vec<i32> = r.try_get("class_history").unwrap_or_default();
+        let class_history = std::array::from_fn(|i| {
+            history.get(i).and_then(|v| u16::try_from(*v).ok()).unwrap_or(u16::MAX)
+        });
         let macro_raw = r
             .try_get::<Option<Vec<u8>>, _>("macro_raw")
             .ok()
@@ -812,6 +935,20 @@ impl WorldRepository {
                 .unwrap_or(0)
                 .clamp(0, i64::from(u32::MAX)) as u32,
             exp: r.try_get::<f64, _>("exp").unwrap_or(0.0),
+            loss_exp: r.try_get::<f64, _>("loss_exp").unwrap_or(0.0),
+            class_history,
+            last_class_grade: r
+                .try_get::<i16, _>("last_class_grade")
+                .unwrap_or(0)
+                .clamp(0, 3) as u8,
+            class_init_count: r
+                .try_get::<i64, _>("class_init_count")
+                .unwrap_or(0)
+                .clamp(0, i64::from(u32::MAX)) as u32,
+            max_level: r
+                .try_get::<i16, _>("max_level")
+                .unwrap_or(i16::from(DEFAULT_MAX_LEVEL))
+                .clamp(1, 255) as u8,
             bag_num: r.try_get::<i16, _>("bag_num").unwrap_or(1).clamp(1, 5) as u8,
             equip_keys,
             equip_upt,
@@ -825,6 +962,12 @@ impl WorldRepository {
             items: Vec::new(),
             trunk: None,
             sf_cont: Vec::new(),
+            quests: PersistedQuestLog::default(),
+            extra: r
+                .try_get::<String, _>("extra_json")
+                .ok()
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default(),
             last_conn_unix: r
                 .try_get::<i64, _>("last_conn_unix")
                 .unwrap_or(0)
@@ -953,6 +1096,11 @@ impl WorldRepository {
             sp: 200,
             dp: 0,
             exp: 0.0,
+                    loss_exp: 0.0,
+                    class_history: [u16::MAX; 3],
+                    last_class_grade: 0,
+                    class_init_count: 0,
+                    max_level: DEFAULT_MAX_LEVEL,
             bag_num: 1,
             equip_keys: [-1; 8],
             equip_upt: [0; 8],
@@ -966,6 +1114,8 @@ impl WorldRepository {
             items: Vec::new(),
             trunk: None,
             sf_cont: Vec::new(),
+            quests: PersistedQuestLog::default(),
+            extra: PersistedCharExtra::default(),
             last_conn_unix: now_unix,
         };
         (DB_RET_OK, Some(rec.to_reged_avator_db()))
@@ -997,8 +1147,8 @@ impl WorldRepository {
         let row = sqlx::query(
             "SELECT serial, account_serial, account_id, slot_index, char_name, race_sex_code, \
              class_code, level, dalant, gold, base_shape, map_index, pos_x, pos_y, pos_z, \
-             hp, fp, sp, dp, exp, bag_num, equip_keys, equip_upt, stat_cum, \
-             macro_raw, link_board_raw, link_lock, window_info_raw, block_flags, last_conn_unix \
+             hp, fp, sp, dp, exp, loss_exp, class_history, last_class_grade, class_init_count, max_level, \
+             bag_num, equip_keys, equip_upt, stat_cum, macro_raw, link_board_raw, link_lock, window_info_raw, block_flags, last_conn_unix, extra_json \
              FROM world_characters \
              WHERE serial = $1 AND account_serial = $2 AND is_deleted = FALSE LIMIT 1",
         )
@@ -1019,6 +1169,10 @@ impl WorldRepository {
                 let Ok(sf_cont) = pg_load_character_sfcont(&self.pool, rec.serial).await else {
                     return (DB_RET_QUERY_ERR, None);
                 };
+                let Ok(quests) = pg_load_character_quests(&self.pool, rec.serial).await else {
+                    return (DB_RET_QUERY_ERR, None);
+                };
+                rec.quests = quests;
                 let buddies = pg_load_character_buddies(&self.pool, rec.serial)
                     .await
                     .unwrap_or_default();
@@ -1035,93 +1189,12 @@ impl WorldRepository {
     /// Persists character state, inventory items, and account trunk atomically in a single
     /// PostgreSQL 17 transaction on logout or return-to-lobby.
     pub async fn save_avator_logout(&self, rec: &CharacterRecord) -> u8 {
-        let eq_keys: Vec<i16> = rec.equip_keys.to_vec();
-        let eq_upt: Vec<i64> = rec.equip_upt.iter().map(|&u| i64::from(u)).collect();
-        let stat_cum: Vec<i64> = rec.stat_cum.iter().map(|&s| i64::from(s)).collect();
-        let macro_raw: Option<&[u8]> = rec
-            .macro_raw
-            .as_deref()
-            .filter(|b| b.len() == MACRO_RAW_LEN);
-        let link_board_raw = encode_link_board_raw(&rec.link_board);
-        let window_info_raw = encode_window_info_raw(&rec.window_info);
-        let now_unix = current_unix_u32();
-
-        let Ok(mut tx) = self.pool.begin().await else {
-            return DB_RET_QUERY_ERR;
-        };
-
-        let res = sqlx::query(
-            "UPDATE world_characters SET \
-             class_code = $1, base_shape = $2, level = $3, dalant = $4, gold = $5, map_index = $6, \
-             pos_x = $7, pos_y = $8, pos_z = $9, hp = $10, fp = $11, sp = $12, dp = $13, \
-             exp = $14, bag_num = $15, equip_keys = $16, equip_upt = $17, stat_cum = $18, \
-             macro_raw = $19, link_board_raw = $20, link_lock = $21, \
-             window_info_raw = $22, block_flags = $23, \
-             last_conn_unix = $24, updated_at = NOW() \
-             WHERE serial = $25 AND account_serial = $26 AND is_deleted = FALSE",
-        )
-        .bind(&rec.class_code)
-        .bind(i64::from(rec.base_shape))
-        .bind(i16::from(rec.level.max(1)))
-        .bind(i64::from(rec.dalant))
-        .bind(i64::from(rec.gold))
-        .bind(i16::try_from(rec.map_index).unwrap_or(0))
-        .bind(rec.pos[0])
-        .bind(rec.pos[1])
-        .bind(rec.pos[2])
-        .bind(i64::from(rec.hp))
-        .bind(i64::from(rec.fp))
-        .bind(i64::from(rec.sp))
-        .bind(i64::from(rec.dp))
-        .bind(rec.exp)
-        .bind(i16::from(rec.bag_num.max(1)))
-        .bind(eq_keys)
-        .bind(eq_upt)
-        .bind(stat_cum)
-        .bind(macro_raw)
-        .bind(link_board_raw)
-        .bind(i16::from(rec.link_lock))
-        .bind(window_info_raw)
-        .bind(i16::from(rec.block_flags))
-        .bind(i64::from(now_unix))
-        .bind(i64::from(rec.serial))
-        .bind(i64::from(rec.account_serial))
-        .execute(&mut *tx)
-        .await;
-
-        let Ok(done) = res else {
-            return DB_RET_QUERY_ERR;
-        };
-        if done.rows_affected() != 1 {
-            return DB_RET_QUERY_ERR;
-        }
-        if pg_save_character_items_tx(&mut tx, rec.serial, &rec.items)
-            .await
-            .is_err()
-        {
-            return DB_RET_QUERY_ERR;
-        }
-        if let Some(ref trunk) = rec.trunk {
-            if pg_save_account_trunk_tx(&mut tx, trunk).await.is_err() {
-                return DB_RET_QUERY_ERR;
-            }
-        }
-        if pg_save_character_sfcont_tx(&mut tx, rec.serial, &rec.sf_cont)
-            .await
-            .is_err()
-        {
-            return DB_RET_QUERY_ERR;
-        }
-        if pg_save_character_buddies_tx(&mut tx, rec.serial, &rec.buddies)
-            .await
-            .is_err()
-        {
-            return DB_RET_QUERY_ERR;
-        }
-
-        match tx.commit().await {
+        match self.save_world(&WorldChanges::new(), std::slice::from_ref(rec)).await {
             Ok(()) => DB_RET_OK,
-            Err(_) => DB_RET_QUERY_ERR,
+            Err(e) => {
+                tracing::error!(serial = rec.serial, "character was not saved: {e}");
+                DB_RET_QUERY_ERR
+            }
         }
     }
 
@@ -1133,169 +1206,197 @@ impl WorldRepository {
         mut shutdown_rx: watch::Receiver<bool>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    _ = shutdown_rx.changed() => {
-                        if *shutdown_rx.borrow() {
-                            break;
-                        }
+            while let Some(req) = next_request(&req_rx, &mut shutdown_rx).await {
+                match req {
+                    DqsRequest::QueryCashBalance { id_world, account_serial } => {
+                        let cash_balance = self.get_cash_balance(account_serial).await.unwrap_or(0);
+                        let _ = done_tx.try_send(DqsCompletion::CashBalanceResult {
+                            id_world,
+                            account_serial,
+                            cash_balance,
+                        });
                     }
-                    req = req_rx.recv_async() => {
-                        let Ok(req) = req else {
-                            break;
+                    DqsRequest::LoadRegedAvators { id_world, account_serial, .. } => {
+                        let (ret_code, characters) = match self.load_reged_avators(account_serial).await {
+                            Ok(chars) => (DB_RET_OK, chars),
+                            Err(_) => (DB_RET_QUERY_ERR, Vec::new()),
                         };
-                        match req {
-                            DqsRequest::QueryCashBalance { id_world, account_serial } => {
-                                let cash_balance = self.get_cash_balance(account_serial).await.unwrap_or(0);
+                        let _ = done_tx.try_send(DqsCompletion::RegedAvatorsLoaded {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            characters,
+                        });
+                    }
+                    DqsRequest::InsertAvator {
+                        id_world,
+                        account_serial,
+                        account_id,
+                        slot_index,
+                        char_name,
+                        race_sex_code,
+                        class_code,
+                        base_shape,
+                        start_map_index,
+                        start_pos,
+                    } => {
+                        let (ret_code, character) = self
+                            .insert_avator(
+                                account_serial,
+                                &account_id,
+                                slot_index,
+                                &char_name,
+                                race_sex_code,
+                                &class_code,
+                                base_shape,
+                                start_map_index,
+                                start_pos,
+                            )
+                            .await;
+                        let _ = done_tx.try_send(DqsCompletion::AvatorInserted {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            character,
+                        });
+                    }
+                    DqsRequest::DeleteAvator {
+                        id_world,
+                        account_serial,
+                        slot_index,
+                        avator_serial,
+                    } => {
+                        let ret_code = self.delete_avator(account_serial, avator_serial).await;
+                        let _ = done_tx.try_send(DqsCompletion::AvatorDeleted {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            slot_index,
+                        });
+                    }
+                    DqsRequest::LoadAvator {
+                        id_world,
+                        account_serial,
+                        slot_index,
+                        avator_serial,
+                    } => {
+                        let (ret_code, character) =
+                            self.load_avator(account_serial, avator_serial).await;
+                        let _ = done_tx.try_send(DqsCompletion::AvatorLoaded {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            slot_index,
+                            character: character.map(Box::new),
+                        });
+                    }
+                    DqsRequest::SaveAvatorLogout {
+                        id_world,
+                        account_serial,
+                        return_to_lobby,
+                        record,
+                    } => {
+                        let ret_code = self.save_avator_logout(&record).await;
+                        let _ = done_tx.try_send(DqsCompletion::AvatorLogoutSaved {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            return_to_lobby,
+                        });
+                    }
+                    DqsRequest::PurchaseCashItems {
+                        id_world,
+                        account_serial,
+                        char_serial,
+                        request_id,
+                        total_cash_cost,
+                        order_ref,
+                    } => {
+                        let result = pg_debit_cash_coins_acid(
+                            &self.pool,
+                            account_serial,
+                            char_serial,
+                            total_cash_cost,
+                            &order_ref,
+                        )
+                        .await
+                        .map_err(|e| e.to_string());
+                        let _ = done_tx.try_send(DqsCompletion::CashPurchaseCompleted {
+                            id_world,
+                            account_serial,
+                            request_id,
+                            result,
+                        });
+                    }
+                    DqsRequest::RefundCashItems {
+                        id_world,
+                        account_serial,
+                        char_serial,
+                        amount,
+                        order_ref,
+                    } => {
+                        let result = pg_refund_cash_coins(
+                            &self.pool,
+                            account_serial,
+                            char_serial,
+                            amount,
+                            &order_ref,
+                        )
+                        .await;
+                        match result {
+                            Ok(cash_balance) => {
                                 let _ = done_tx.try_send(DqsCompletion::CashBalanceResult {
                                     id_world,
                                     account_serial,
                                     cash_balance,
                                 });
                             }
-                            DqsRequest::LoadRegedAvators { id_world, account_serial, .. } => {
-                                let (ret_code, characters) = match self.load_reged_avators(account_serial).await {
-                                    Ok(chars) => (DB_RET_OK, chars),
-                                    Err(_) => (DB_RET_QUERY_ERR, Vec::new()),
-                                };
-                                let _ = done_tx.try_send(DqsCompletion::RegedAvatorsLoaded {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    characters,
-                                });
-                            }
-                            DqsRequest::InsertAvator {
-                                id_world,
-                                account_serial,
-                                account_id,
-                                slot_index,
-                                char_name,
-                                race_sex_code,
-                                class_code,
-                                base_shape,
-                                start_map_index,
-                                start_pos,
-                            } => {
-                                let (ret_code, character) = self
-                                    .insert_avator(
-                                        account_serial,
-                                        &account_id,
-                                        slot_index,
-                                        &char_name,
-                                        race_sex_code,
-                                        &class_code,
-                                        base_shape,
-                                        start_map_index,
-                                        start_pos,
-                                    )
-                                    .await;
-                                let _ = done_tx.try_send(DqsCompletion::AvatorInserted {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    character,
-                                });
-                            }
-                            DqsRequest::DeleteAvator {
-                                id_world,
-                                account_serial,
-                                slot_index,
-                                avator_serial,
-                            } => {
-                                let ret_code = self.delete_avator(account_serial, avator_serial).await;
-                                let _ = done_tx.try_send(DqsCompletion::AvatorDeleted {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    slot_index,
-                                });
-                            }
-                            DqsRequest::LoadAvator {
-                                id_world,
-                                account_serial,
-                                slot_index,
-                                avator_serial,
-                            } => {
-                                let (ret_code, character) =
-                                    self.load_avator(account_serial, avator_serial).await;
-                                let _ = done_tx.try_send(DqsCompletion::AvatorLoaded {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    slot_index,
-                                    character: character.map(Box::new),
-                                });
-                            }
-                            DqsRequest::SaveAvatorLogout {
-                                id_world,
-                                account_serial,
-                                return_to_lobby,
-                                record,
-                            } => {
-                                let ret_code = self.save_avator_logout(&record).await;
-                                let _ = done_tx.try_send(DqsCompletion::AvatorLogoutSaved {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    return_to_lobby,
-                                });
-                            }
-                            DqsRequest::PurchaseCashItems {
-                                id_world,
-                                account_serial,
-                                char_serial,
-                                request_id,
-                                total_cash_cost,
-                                order_ref,
-                            } => {
-                                let result = pg_debit_cash_coins_acid(
-                                    &self.pool,
-                                    account_serial,
-                                    char_serial,
-                                    total_cash_cost,
-                                    &order_ref,
-                                )
-                                .await
-                                .map_err(|e| e.to_string());
-                                let _ = done_tx.try_send(DqsCompletion::CashPurchaseCompleted {
-                                    id_world,
-                                    account_serial,
-                                    request_id,
-                                    result,
-                                });
-                            }
-                            DqsRequest::LoadAccountTrunk {
-                                id_world,
-                                account_serial,
-                            } => {
-                                let (ret_code, trunk) = match pg_load_account_trunk(&self.pool, account_serial).await {
-                                    Ok(t) => (DB_RET_OK, Some(Box::new(t))),
-                                    Err(_) => (DB_RET_QUERY_ERR, None),
-                                };
-                                let _ = done_tx.try_send(DqsCompletion::AccountTrunkLoaded {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                    trunk,
-                                });
-                            }
-                            DqsRequest::SaveAccountTrunk {
-                                id_world,
-                                account_serial,
-                                trunk,
-                            } => {
-                                let ret_code = match pg_save_account_trunk(&self.pool, &trunk).await {
-                                    Ok(()) => DB_RET_OK,
-                                    Err(_) => DB_RET_QUERY_ERR,
-                                };
-                                let _ = done_tx.try_send(DqsCompletion::AccountTrunkSaved {
-                                    id_world,
-                                    account_serial,
-                                    ret_code,
-                                });
-                            }
+                            Err(err) => tracing::error!(
+                                account_serial, amount, %order_ref, %err,
+                                "cash refund failed, refund this order by hand"
+                            ),
                         }
+                    }
+                    DqsRequest::LoadAccountTrunk {
+                        id_world,
+                        account_serial,
+                    } => {
+                        let (ret_code, trunk) = match pg_load_account_trunk(&self.pool, account_serial).await {
+                            Ok(t) => (DB_RET_OK, Some(Box::new(t))),
+                            Err(_) => (DB_RET_QUERY_ERR, None),
+                        };
+                        let _ = done_tx.try_send(DqsCompletion::AccountTrunkLoaded {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                            trunk,
+                        });
+                    }
+                    DqsRequest::LoadWorld => {
+                        let world = self.load_world().await;
+                        if let Err(e) = &world {
+                            tracing::error!("the world state could not be loaded: {e}");
+                        }
+                        let _ = done_tx.try_send(DqsCompletion::WorldLoaded(world.ok()));
+                    }
+                    DqsRequest::SaveWorld { changes, characters } => {
+                        let saved = self.save_world_or_parts(&changes, &characters).await;
+                        let _ = done_tx.try_send(DqsCompletion::WorldSaved { ok: saved.is_ok() });
+                    }
+                    DqsRequest::SaveAccountTrunk {
+                        id_world,
+                        account_serial,
+                        trunk,
+                    } => {
+                        let ret_code = match pg_save_account_trunk(&self.pool, &trunk).await {
+                            Ok(()) => DB_RET_OK,
+                            Err(_) => DB_RET_QUERY_ERR,
+                        };
+                        let _ = done_tx.try_send(DqsCompletion::AccountTrunkSaved {
+                            id_world,
+                            account_serial,
+                            ret_code,
+                        });
                     }
                 }
             }
@@ -1309,6 +1410,7 @@ struct InMemoryState {
     records: HashMap<u32, (bool, CharacterRecord)>,
     trunks: HashMap<u32, PersistedTrunkRecord>,
     cash_balances: HashMap<u32, i64>,
+    world: WorldRows,
 }
 
 /// Deterministic in-memory `DqsRequest` backend enabling self-contained `:27780` + `:29000`
@@ -1373,7 +1475,8 @@ impl InMemoryCharacterStore {
                         return_to_lobby,
                     }
                 }
-                DqsRequest::QueryCashBalance { id_world, account_serial } => {
+                DqsRequest::QueryCashBalance { id_world, account_serial }
+                | DqsRequest::RefundCashItems { id_world, account_serial, .. } => {
                     DqsCompletion::CashBalanceResult {
                         id_world,
                         account_serial,
@@ -1403,6 +1506,8 @@ impl InMemoryCharacterStore {
                         ret_code: DB_RET_QUERY_ERR,
                     }
                 }
+                DqsRequest::LoadWorld => DqsCompletion::WorldLoaded(None),
+                DqsRequest::SaveWorld { .. } => DqsCompletion::WorldSaved { ok: false },
             };
         };
 
@@ -1426,6 +1531,11 @@ impl InMemoryCharacterStore {
                     request_id,
                     result,
                 }
+            }
+            DqsRequest::RefundCashItems { id_world, account_serial, amount, .. } => {
+                let balance = st.cash_balances.entry(account_serial).or_default();
+                *balance = balance.saturating_add(amount.max(0));
+                DqsCompletion::CashBalanceResult { id_world, account_serial, cash_balance: *balance }
             }
             DqsRequest::QueryCashBalance { id_world, account_serial } => {
                 let cash_balance = st.cash_balances.get(&account_serial).copied().unwrap_or(0);
@@ -1507,6 +1617,11 @@ impl InMemoryCharacterStore {
                     sp: 200,
                     dp: 0,
                     exp: 0.0,
+                    loss_exp: 0.0,
+                    class_history: [u16::MAX; 3],
+                    last_class_grade: 0,
+                    class_init_count: 0,
+                    max_level: DEFAULT_MAX_LEVEL,
                     bag_num: 1,
                     equip_keys: [-1; 8],
                     equip_upt: [0; 8],
@@ -1521,6 +1636,8 @@ impl InMemoryCharacterStore {
                     items: Vec::new(),
                     trunk: None,
                     sf_cont: Vec::new(),
+            quests: PersistedQuestLog::default(),
+            extra: PersistedCharExtra::default(),
                 };
                 let reged = rec.to_reged_avator_db();
                 st.records.insert(serial, (false, rec));
@@ -1626,6 +1743,37 @@ impl InMemoryCharacterStore {
                     trunk: Some(Box::new(trunk)),
                 }
             }
+            DqsRequest::LoadWorld => {
+                let names = st.records.values().filter(|(deleted, _)| !deleted);
+                let names = names
+                    .map(|(_, rec)| CharacterName {
+                        serial: rec.serial,
+                        name: rec.char_name.clone(),
+                        race_sex_code: rec.race_sex_code,
+                        account_serial: rec.account_serial,
+                        level: rec.level,
+                        pvp_point: rec.extra.pvp_point,
+                    })
+                    .collect();
+                DqsCompletion::WorldLoaded(Some((st.world.clone(), names)))
+            }
+            DqsRequest::SaveWorld { changes, characters } => {
+                for (key, row) in changes {
+                    match row {
+                        Some(row) => st.world.insert(key, row),
+                        None => st.world.remove(&key),
+                    };
+                }
+                for rec in characters {
+                    if let Some(trunk) = &rec.trunk {
+                        st.trunks.insert(rec.account_serial, trunk.clone());
+                    }
+                    if let Some(cell) = st.records.get_mut(&rec.serial) {
+                        cell.1 = rec;
+                    }
+                }
+                DqsCompletion::WorldSaved { ok: true }
+            }
             DqsRequest::SaveAccountTrunk {
                 id_world,
                 account_serial,
@@ -1650,21 +1798,8 @@ impl InMemoryCharacterStore {
         mut shutdown_rx: watch::Receiver<bool>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    _ = shutdown_rx.changed() => {
-                        if *shutdown_rx.borrow() {
-                            break;
-                        }
-                    }
-                    req = req_rx.recv_async() => {
-                        let Ok(req) = req else {
-                            break;
-                        };
-                        let completion = self.handle_request(req);
-                        let _ = done_tx.try_send(completion);
-                    }
-                }
+            while let Some(req) = next_request(&req_rx, &mut shutdown_rx).await {
+                let _ = done_tx.try_send(self.handle_request(req));
             }
         })
     }

@@ -110,6 +110,9 @@ pub struct WorldSection {
     pub aoi_dense_sector_peer_cap: usize,
     pub aoi_dense_move_coalesce_ms: u64,
     pub mau_key_destroy_on_zero_hp: bool,
+    /// `true` (default) follows `ReleaseType = Release` of `WorldInfo.ini`. `false` is for tests
+    /// with few people: staff accounts can found a guild with two members.
+    pub release_service_mode: bool,
 }
 
 impl Default for WorldSection {
@@ -124,6 +127,7 @@ impl Default for WorldSection {
             aoi_dense_sector_peer_cap: 150,
             aoi_dense_move_coalesce_ms: 200,
             mau_key_destroy_on_zero_hp: false,
+            release_service_mode: true,
         }
     }
 }

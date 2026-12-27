@@ -192,6 +192,7 @@ pub struct CashShopRecordSummary {
     pub m_nCsPrice: i32,
     pub m_bView: bool,
     pub m_nCsDiscount: i32,
+    pub m_nCsEvent: [i32; 8],
 }
 
 impl GameDataTables {
@@ -336,6 +337,40 @@ impl GameDataTables {
         self.item_flag(table_code, item_index, offset)
     }
 
+    /// `m_strCode` of an item row.
+    pub fn item_code(&self, table_code: u8, item_index: u16) -> Option<String> {
+        let row = self
+            .m_tblItemData
+            .get(usize::from(table_code))?
+            .GetRecord(usize::from(item_index))?;
+        Some(_base_fld::from_row_prefix(row)?.m_strCode)
+    }
+
+    /// Native: `GetItemEquipLevel`: the level an item needs, 1 for tables without one.
+    pub fn GetItemEquipLevel(&self, table_code: u8, item_index: u16) -> i32 {
+        let offset = match table_code {
+            0..=5 | 7 => 284,
+            6 => 556,
+            8 | 9 => 280,
+            25 => 324,
+            26 => 336,
+            27 => 284,
+            33 => 328,
+            _ => return 1,
+        };
+        self.m_tblItemData
+            .get(usize::from(table_code))
+            .and_then(|tbl| tbl.GetRecord(usize::from(item_index)))
+            .filter(|row| row.len() >= offset + 4)
+            .map_or(1, |row| i32_at(row, offset))
+    }
+
+    /// Level of the force a force item (table 15) teaches.
+    pub fn force_item_level(&self, item_index: u16) -> Option<i32> {
+        let force = self.resolve_force_effect_index_from_item(item_index)?;
+        Some(self.decode_force_effect(usize::from(force))?.m_nLv)
+    }
+
     /// Native: `GetItemDurPoint` (`.c:42843`), the duration or stack amount of a new item.
     /// Unlike `ItemProtoSummary::dur_unit` this keeps a real zero and covers every table.
     pub fn GetItemDurPoint(&self, table_code: u8, item_index: u16) -> u32 {
@@ -397,8 +432,8 @@ impl GameDataTables {
                 potion_eff_code: String::new(),
                 equip_speed: f32_at(row, 348),
                 booster_speed: 0.0,
-                def_fc: f32_at(row, 384),
-                elem_tol: [f32_at(row, 368), f32_at(row, 372), f32_at(row, 376), f32_at(row, 380)],
+                def_fc: f32_at(row, 388),
+                elem_tol: [f32_at(row, 372), f32_at(row, 376), f32_at(row, 380), f32_at(row, 384)],
                 eff_codes: [i32_at(row, 408), i32_at(row, 416), i32_at(row, 424), i32_at(row, 432)],
                 eff_units: [f32_at(row, 412), f32_at(row, 420), f32_at(row, 428), f32_at(row, 436)],
             },
@@ -450,8 +485,8 @@ impl GameDataTables {
                 potion_eff_code: String::new(),
                 equip_speed: f32_at(row, 348),
                 booster_speed: f32_at(row, 540),
-                def_fc: f32_at(row, 384),
-                elem_tol: [f32_at(row, 368), f32_at(row, 372), f32_at(row, 376), f32_at(row, 380)],
+                def_fc: f32_at(row, 388),
+                elem_tol: [f32_at(row, 372), f32_at(row, 376), f32_at(row, 380), f32_at(row, 384)],
                 eff_codes: [i32_at(row, 408), i32_at(row, 416), i32_at(row, 424), i32_at(row, 432)],
                 eff_units: [f32_at(row, 412), f32_at(row, 420), f32_at(row, 428), f32_at(row, 436)],
             },
@@ -733,7 +768,21 @@ impl GameDataTables {
             m_nCsPrice: i32_at(row, 132),
             m_bView: i32_at(row, 136) != 0,
             m_nCsDiscount: i32_at(row, 204),
+            m_nCsEvent: std::array::from_fn(|i| i32_at(row, 208 + i * 4)),
         })
+    }
+
+    /// A shop row with the price of our service (`CNationSettingDataRU::GetCashItemPrice`,
+    /// `.c:237888`), which replaces the price column at load (`.c:322225-322235`).
+    pub fn cash_shop_item(&self, store_index: u16) -> Option<CashShopRecordSummary> {
+        let row = self.m_tblCashShop.as_ref()?.GetRecord(usize::from(store_index))?;
+        let mut item = Self::decode_cash_shop_row(row)?;
+        if let Some((_, price)) =
+            self.m_tblCashPrice.as_ref().and_then(|t| t.GetRecordByCode(&item.m_strCode))
+        {
+            item.m_nCsPrice = i32_at(price, 96);
+        }
+        Some(item)
     }
 }
 

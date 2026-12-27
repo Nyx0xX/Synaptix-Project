@@ -5,12 +5,16 @@
 #![allow(non_snake_case, non_camel_case_types)]
 
 pub mod atmosphere_wire;
+pub mod auction_wire;
 pub mod chat_wire;
 pub mod chipwar_wire;
 pub mod combat_wire;
+pub mod council_wire;
+pub mod craft_wire;
 pub mod economy_social_wire;
 pub mod frame;
 pub mod gate_wire;
+pub mod guild_wire;
 pub mod init_wire;
 pub mod item_wire;
 pub mod monster_wire;
@@ -279,7 +283,6 @@ pub fn check_exact_len(type0: u8, type1: u8, payload: &[u8], expected: usize) ->
 mod s3_contract_tests {
     use crate::economy_social_wire::{
         _d_trade_add_request_clzo, _d_trade_bet_request_clzo, _post_serial_request_clzo,
-        _unmannedtrader_buy_item_request_clzo,
     };
     use crate::item_wire::{
         _exchange_gold_for_dalant_request_clzo, _trunk_io_move_request_clzo,
@@ -339,25 +342,7 @@ mod s3_contract_tests {
             5_000
         );
 
-        // 5. [30, 30] atrade_buy_30_30: 01 00 00 00 50 c3 00 00 (serial=1, price=50000)
-        let f5 = _unmannedtrader_buy_item_request_clzo {
-            dwRegistSerial: 1,
-            dwExpectedPrice: 50_000,
-        }
-        .encode();
-        assert_eq!((f5.type0, f5.type1), (30, 30));
-        assert_eq!(
-            f5.payload.as_ref(),
-            &[0x01, 0x00, 0x00, 0x00, 0x50, 0xc3, 0x00, 0x00]
-        );
-        assert_eq!(
-            _unmannedtrader_buy_item_request_clzo::decode(&f5.payload)
-                .unwrap()
-                .dwExpectedPrice,
-            50_000
-        );
-
-        // 6. [58, 9] post_claim_58_9: 01 00 00 00 (post_serial=1)
+        // 5. [58, 9] post_claim_58_9: 01 00 00 00 (post_serial=1)
         let f6 = _post_serial_request_clzo { dwPostSerial: 1 }.encode(9);
         assert_eq!((f6.type0, f6.type1), (58, 9));
         assert_eq!(f6.payload.as_ref(), &[0x01, 0x00, 0x00, 0x00]);
@@ -376,8 +361,8 @@ mod s4_contract_tests {
     use crate::quest_wire::_npc_quest_request_clzo;
     use crate::social_wire::{
         _alter_party_loot_share_request_clzo, _buddy_add_answer_clzo,
-        _guild_battle_suggest_request_clzo, _guild_establish_request_clzo,
     };
+    use crate::guild_wire::_guild_establish_request_clzo;
 
     #[test]
     fn s4_golden_hex_fixtures_match_contract() {
@@ -423,17 +408,6 @@ mod s4_contract_tests {
                 .wszGuildName,
             "Vanguard"
         );
-
-        // 4. [27, 56] guild_battle_suggest_27_56 (5B): dest=2, map=1
-        let f4 = _guild_battle_suggest_request_clzo {
-            dwDestGuildSerial: 2,
-            byMapIdx: 1,
-        }
-        .encode();
-        assert_eq!((f4.type0, f4.type1), (27, 56));
-        assert_eq!(f4.payload.as_ref(), &[0x02, 0x00, 0x00, 0x00, 0x01]);
-        let d4 = _guild_battle_suggest_request_clzo::decode(&f4.payload).unwrap();
-        assert_eq!((d4.dwDestGuildSerial, d4.byMapIdx), (2, 1));
 
         // 5. [31, 12] buddy_add_answer_31_12 (7B): accept=true, asker_idx=0, asker_serial=1001
         let f5 = _buddy_add_answer_clzo {

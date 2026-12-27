@@ -1,545 +1,495 @@
-﻿# SynaptixZoneServer (`synaptix-zoned`) — Full Native Handler & Wire Status Matrix (Milestone S5)
+﻿# SynaptixZoneServer (`synaptix-zoned`): status of every message
 
-**Authority:** `ZoneServer_Regular_1_0_x64 (Default).exe.{c,h}`, `RF_Online_415.bin.c`, and `PROMPT_UNTUK_DEV_ZONESERVER.md` (Appendix 1).  
-**Strict Definition of `DONE` (Section 0):** Server handler + PostgreSQL persistence + `docs/contract/` spec + `gdext` bridge command/event + passing headless E2E test. Handlers currently wired on the server with unit tests only are honestly marked `PARTIAL` until E2E-proven in S1–S5.
+Written new on 2026-12-27 after stage 6 of the native parity audit. The exact layouts are in
+`docs/contract/PACKETS.md`, the proof for every rule is in `NATIVE_PARITY_AUDIT.md`.
 
-## 1. Executive Summary Counts
+**What the words mean**
 
-| Category | Count |
+- `DONE`: the server handles the request with the layout and the rules of the original, as far as the audit
+  could read them, and automatic tests of this repository cover the system. It does **not** mean that a real
+  client was tried.
+- `MISSING`: the server ignores the request (nothing is answered and the connection stays open).
+- `WONT_IMPLEMENT`: decided by the owner (Decision 2 in `docs/OPEN_QUESTIONS.md`).
+- Tried by the owner with the original client, on commit `50b502c`: booster cloak, skill and force range, skill buttons after
+  a new login, mailbox. Everything of stage 3 to 6 still waits for that test.
+
+## 1. Counts
+
+| What | Count |
 |---|---:|
-| Total Native Client Handlers Audited (CLA + Appendix 1) | **309** |
-| `DONE` (Server + DB + Contract + `gdext` + E2E) | **91** |
-| `PARTIAL` (Server wired & unit-tested; pending full E2E/`gdext` milestone) | **159** |
-| `MISSING` (Not yet wired in `ClientLineAnalysis`) | **30** |
-| `WONT_IMPLEMENT` (Legacy billing / internal / dead PC-cafe hooks — Owner Decision #2) | **29** |
-| Server-to-Client (`_zocl`) Wire Codecs Indexed in `zs-protocol` | **200** |
-| Native `ZoneServer` Relic/Collection C++ hits | **0** *(AoP 4.15 has no Relic Collection system; see `docs/OPEN_QUESTIONS.md`)* |
+| Requests of the client in the native `ClientLineAnalysis` | **298** |
+| `DONE` | **268** |
+| `MISSING` | **30** |
+| Native handlers without an opcode of the client: `WONT_IMPLEMENT` or internal | **29** |
+| Different messages from the original server to the client | **669** |
+| of these sent by `synaptix-zoned` | **549** |
+| not sent | **120** |
 
-## 2. Simplified Formulas & Deferred Native Parity Targets (For S2–S5)
+## 2. Formulas
 
-| ID | System | Current Rust Behavior | Native 4.15 Behavior & Citation | Target Milestone |
-|---|---|---|---|---|
-| **L2** | Vital Pools (`6.7`) | **DONE (S2):** `calc_weighted_max_vitals` / `recalc_max_vitals` wired into `CPlayer::Load` and `_CalcMaxHP`/`FP`/`SP`. | `CPlayer::_CalcMaxHP` (`.c:57578`), `_CalcMaxFP` (`.c:57602`), `_CalcMaxSP` (`.c:57696`). | DONE (S2) |
-| **F-PT** | Natural PT & Mastery Gain (`6.7`) | **DONE (S2):** `award_combat_pt` + `grant_exp_and_check_levelup` wired for live melee/range/force/skill/defense PT & level-cap clamping. | `CPlayer::Emb_AlterStat` / `CAttack` mastery gain hooks. | DONE (S2) |
-| **F-CMB** | Combat Formulas (`6.5`) | **DONE (S2):** Native `AttackGen`/`Skill`/`Force`/`Siege`, mob level-diff EXP multiplier, party EXP share, Dalant drop, and death EXP loss + recovery wired. | `CAttack::_CalcGenAttPnt` (`0x140112BF0`), `CCharacter::GetAttackDamPoint`, `CCharacter::GetTotalTol`. | DONE (S2) |
-| **F-COMB** | Item Combination & Crafting (`6.8`) | **DONE (S3):** Talic upgrade (`11x7` matrices), `CombineItemRequest`, `CombineExItemRequest`, and `MakeItemRequest` wired & E2E-tested. | `CPlayer::pc_CombineItem`, `pc_CombineItemEx`, `pc_MakeItem` + `ItemCombine.dat` / `ItemMakeData.dat`. | DONE (S3) |
-| **F-DH** | Dark Hole Instances (`6.14`) | **DONE (S5):** `DarkHoleManager` / `DarkHoleChannel` open, enter, exit, and re-enter answer wired & E2E-tested. | `CDarkHoleChannel` / `CDarkHoleDungeonQuest` instanced map lifecycle. | DONE (S5) |
+All formulas of the first list (vital points, mastery, combat, crafting, dungeons) were replaced by the native ones in
+stage 3 to 5. See the sections "Stage 3" to "Stage 5" of the audit.
 
-## 3. Full Native Client Handler Matrix (C→S, All Audited `CNetworkEX` Handlers)
+## 3. Requests of the client
 
-| Wire `(type0, type1)` | Native Handler / Struct | System (6.1-6.17) | Status | Rust Location | Test Name | Client/RE Notes |
-|---|---|---|---|---|---|---|
-| (1, 1) | `EnterWorldRequest` | 6.1 Account & Lobby | **DONE** | `lobby_and_spawn.rs:540` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202471`. Handled pre-dispatch in `ClientLineAnalysis`; E2E-proven in S1. |
-| (1, 6) | `MoveLobbyRequest` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:566` | unit tests (`zs-sim` / `synaptix-protocol`) | Native `.c:202474`. Server + `gdext` (`return_to_lobby`) wired; pending dedicated E2E step. |
-| (1, 8) | `RegedCharRequest` | 6.1 Account & Lobby | **DONE** | `lobby_and_spawn.rs:567` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202477`. Server + DB + contract + `gdext` + S1 E2E proven. |
-| (1, 10) | `AddCharRequest` | 6.1 Account & Lobby | **DONE** | `lobby_and_spawn.rs:568` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202480`. Server + DB + contract + `gdext` + S1 E2E proven. |
-| (1, 12) | `DelCharRequest` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:569` | unit tests (`zs-sim` / `synaptix-protocol`) | Native `.c:202483`. Server + `gdext` (`delete_character`) wired; pending dedicated E2E step. |
-| (1, 14) | `SelCharRequest` | 6.1 Account & Lobby | **DONE** | `lobby_and_spawn.rs:570` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202486`. Server + DB + contract + `gdext` + S1 E2E proven. |
-| (1, 17) | `TutorialProcessReport` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim`) | Native `.c:202489`. Wired in `ClientLineAnalysis` in S1; no `gdext` command yet. |
-| (1, 22) | `AliveCharRequest` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim`) | Native `.c:202492`. Wired in S1 (replies `[1, 23]` 5B); not yet bridged in `gdext`. |
-| (1, 26) | `NotifyLocalTimeRequest` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim`) | Native `.c:202495`. Wired in S1 (replies `[1, 27]` 4B); not yet bridged in `gdext`. |
-| (2, 1) | `ChatOperatorRequest` | 6.11 Chat | **PARTIAL** | `chat_and_gm.rs:101` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202507`. Server wired; `gdext` wired (needs S0/S1 E2E). |
-| (2, 2) | `ChatCircleRequest` | 6.11 Chat | **PARTIAL** | `chat_and_gm.rs:115` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202510`. Server wired; not yet bridged in `gdext`. |
-| (2, 3) | `ChatFarRequest` | 6.11 Chat | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202513`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 5) | `ChatPartyRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202516`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 6) | `ChatRaceRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202519`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 7) | `ChatCheatRequest` | 6.11 Chat | **PARTIAL** | `chat_and_gm.rs:148` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202522`. Server wired; not yet bridged in `gdext`. |
-| (2, 8) | `ChatManageRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202525`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 9) | `ChatMgrWhisperRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202528`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 10) | `ChatMapRecvYesOrNo` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202531`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 11) | `ChatMapRequest` | 6.11 Chat | **PARTIAL** | `chat_and_gm.rs:158` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202534`. Server wired; not yet bridged in `gdext`. |
-| (2, 12) | `ChatRaceBossRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202537`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 13) | `ChatGuildEstSenRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202540`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 14) | `ChatRePresentationRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202543`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 15) | `ChatAllRecvYesOrNo` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202546`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 16) | `ChatAllRequest` | 6.11 Chat | **PARTIAL** | `chat_and_gm.rs:182` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202549`. Server wired; not yet bridged in `gdext`. |
-| (2, 17) | `ChatGreetingMsg_GM` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202552`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 18) | `ChatGreetingMsg_RACE` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202555`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 19) | `ChatGreetingMsg_GUILD` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202558`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 20) | `ChatTradeRequestMsg` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202561`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 99) | `ChatGuildRequest` | 6.11 Chat | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202564`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 101) | `ChatMultiFarRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202567`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 104) | `ChatRaceBossCryRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202570`. Not yet wired in `ClientLineAnalysis`. |
-| (2, 105) | `ChatGmNoticeRequest` | 6.11 Chat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202573`. Not yet wired in `ClientLineAnalysis`. |
-| (3, 1) | `NewPosStartRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:589` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202585`. Server + contract + `gdext` + S1 E2E (initial & P0-4 portal re-entry) proven. |
-| (3, 3) | `BaseDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:590` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202588`. Server + DB + contract + `gdext` + S1 E2E proven. |
-| (3, 5) | `InvenDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:591` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202591`. Server + DB + contract + `gdext` (`InventoryDownloaded`) + S1 E2E proven. |
-| (3, 7) | `CumDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:592` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202594`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 9) | `ForceDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:593` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202597`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 11) | `QuestDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:594` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202600`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 13) | `SpecialDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:595` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202603`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 30) | `OtherShapeRequest` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `lobby_and_spawn.rs:596` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202606`. Server wired; not yet bridged in `gdext`. |
-| (3, 37) | `Revival` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs:597` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202609`. Server wired; not yet bridged in `gdext`. |
-| (3, 41) | `ExitWorldRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:627` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202612`. Server + DB logout save + contract + `gdext` (`logout_world`) + S1 E2E proven. |
-| (3, 46) | `LinkBoardDownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:603` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202615`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 49) | `MacroDownLoadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:604` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202618`. Server + contract + `gdext` + S1 E2E proven. |
-| (3, 54) | `AMP_DownloadRequest` | 6.2 Entering World / 6.4 AOI | **DONE** | `lobby_and_spawn.rs:605` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202621`. Server + contract + `gdext` + S1 E2E proven. |
-| (4, 1) | `NextPoint` | 6.3 Movement & Portals | **DONE** | `lobby_and_spawn.rs:606` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202633`. Server + contract + `gdext` + S1 E2E proven. |
-| (4, 2) | `RealMovPosRequest` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:607` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202636`. Server wired; not yet bridged in `gdext`. |
-| (4, 19) | `Stop` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:608` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202639`. Server wired; `gdext` wired (needs S0/S1 E2E). |
-| (4, 26) | `GotoBasePortalRequest` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:609` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202642`. Server wired; not yet bridged in `gdext`. |
-| (4, 28) | `GotoAvatorRequest` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:610` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202645`. Server wired; not yet bridged in `gdext`. |
-| (4, 31) | `MoveTypeChangeRequeset` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:611` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202648`. Server wired; not yet bridged in `gdext`. |
-| (4, 32) | `MoveInfoRequeset` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs:612` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202651`. Server wired; not yet bridged in `gdext`. |
-| (4, 33) | `PlayerInfoResult` | 6.3 Movement & Portals | **WONT_IMPLEMENT** | - | - | Native `.c:202654` — Legacy/internal/PC-cafe hook (Owner Decision #2). |
-| (5, 1) | `AttackPersonalRequest` | 6.5 Target & Combat | **DONE** | `lobby_and_spawn.rs:620` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:202666`. Server + DB + contract + `gdext` + S2 E2E proven. |
-| (5, 2) | `AttackSkillRequest` | 6.5 Target & Combat | **DONE** | `lobby_and_spawn.rs:625` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:202669`. Server + DB + contract + `gdext` + S2 E2E proven. |
-| (5, 3) | `AttackForceRequest` | 6.5 Target & Combat | **DONE** | `lobby_and_spawn.rs:630` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:202672`. Server + DB + contract + `gdext` + S2 E2E proven. |
-| (5, 4) | `AttackUnitRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs:635` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202675`. Server wired; not yet bridged in `gdext`. |
-| (5, 5) | `AttackTestRequest` | 6.5 Target & Combat | **WONT_IMPLEMENT** | - | - | Native `.c:202678` — Legacy/internal/PC-cafe hook (Owner Decision #2). |
-| (5, 55) | `AttackSiegeRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs:640` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202681`. Server wired; not yet bridged in `gdext`. |
-| (7, 2) | `ItemboxTakeRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **DONE** | `lobby_and_spawn.rs:978` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:202694`. Server + DB + contract + `gdext` (`pickup_item_box`) + S2 E2E proven. |
-| (7, 5) | `ThrowStorageRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:983` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202697`. Server wired; not yet bridged in `gdext`. |
-| (7, 7) | `UsePotionRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:988` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202700`. Server wired; not yet bridged in `gdext`. |
-| (7, 9) | `EquipPartRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:993` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202703`. Server wired; not yet bridged in `gdext`. |
-| (7, 11) | `EmbellishRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:998` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202706`. Server wired; not yet bridged in `gdext`. |
-| (7, 13) | `OffPartRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:1003` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202709`. Server wired; not yet bridged in `gdext`. |
-| (7, 15) | `MakeItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202712`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 17) | `UpgradeItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **DONE** | `lobby_and_spawn.rs:1008` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:202715`. Server wired; not yet bridged in `gdext`. |
-| (7, 19) | `DownGradeItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:1013` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202718`. Server wired; not yet bridged in `gdext`. |
-| (7, 21) | `AddBagRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs:1018` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202721`. Server wired; not yet bridged in `gdext`. |
-| (7, 26) | `UseRecoverLossExpItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | `zs-sim::s2_l2_mastery_vitals_exp_levelup_class_change_and_death_exp_recovery` | Native `.c:202724`. Wired in S2 (recovers `m_dLossExp`); pending dedicated E2E. |
-| (7, 28) | `CombineItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202727`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 30) | `ExchangeItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202730`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 32) | `CombineExItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202733`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 35) | `CombineExItemAcceptRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202736`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 37) | `UseFireCrackerItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202739`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 45) | `SetItemCheckRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202742`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 46) | `UseSoccerBallItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202745`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 49) | `UseRadarItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202748`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 51) | `RadarCharListRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202751`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 59) | `NPCLinkCheckItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202754`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 63) | `UseRecallTeleportItemRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202757`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 66) | `CharacterRenameCash` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202760`. Not yet wired in `ClientLineAnalysis`. |
-| (7, 75) | `TalikCrystalExchangeRequest` | 6.8 Inventory & Equipment / 6.9 Loot | **MISSING** | - | - | Native `.c:202763`. Not yet wired in `ClientLineAnalysis`. |
-| (8, 1) | `MovePortalRequest` | 6.3 Movement & Portals | **DONE** | `lobby_and_spawn.rs:1023` | `zs-bot::tests::s1_e2e_create_enter_see_named_actors_walk_portal_twice_relogin_persists` | Native `.c:202775`. Server + contract + `gdext` (P0-4 auto `[3, 1]`) + S1 E2E (2x warp) proven. |
-| (8, 3) | `RegistBindRequest` | 6.3 Movement & Portals | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim`) | Native `.c:202778`. Wired in S1 (stores bind map/pos, replies `[8, 4]`); not yet bridged in `gdext`. |
-| (8, 9) | `EnterReturnGateRequest` | 6.3 Movement & Portals | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:202781`. Wired in S1 (`OutOfMap` + `[8, 2]` to bind point); not yet bridged in `gdext`. |
-| (11, 6) | `SelectClassRequest` | 6.7 Growth / Vitals | **PARTIAL** | `lobby_and_spawn.rs` | `zs-sim::s2_l2_mastery_vitals_exp_levelup_class_change_and_death_exp_recovery` | Native `.c:202793`. Wired in S2 + `gdext` (`select_class`); pending dedicated E2E. |
-| (11, 24) | `InitClassRequest` | 6.7 Growth / Vitals | **PARTIAL** | `lobby_and_spawn.rs` | `zs-sim::s2_l2_mastery_vitals_exp_levelup_class_change_and_death_exp_recovery` | Native `.c:202796`. Wired in S2 + `gdext` (`init_class`); pending dedicated E2E. |
-| (11, 26) | `InitClassCostRequest` | 6.7 Growth / Vitals | **PARTIAL** | `lobby_and_spawn.rs` | `zs-sim::s2_l2_mastery_vitals_exp_levelup_class_change_and_death_exp_recovery` | Native `.c:202799`. Wired in S2 + `gdext` (`request_init_class_cost`); pending dedicated E2E. |
-| (11, 28) | `CanSelectClassRequest` | 6.7 Growth / Vitals | **MISSING** | - | - | Native `.c:202802`. Not yet wired in `ClientLineAnalysis`. |
-| (11, 33) | `SelectPcBangRewardRequest` | 6.7 Growth / Vitals | **WONT_IMPLEMENT** | - | - | Native `.c:202805` — Legacy/internal/PC-cafe hook (Owner Decision #2). |
-| (12, 1) | `BuyStoreRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1024` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:202817`. Server wired; not yet bridged in `gdext`. |
-| (12, 4) | `SellStoreRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1029` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:202820`. Server wired; not yet bridged in `gdext`. |
-| (12, 8) | `StoreListRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1034` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202823`. Server wired; not yet bridged in `gdext`. |
-| (12, 10) | `ExchangeDalantForGoldRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1035` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:202826`. Server wired; not yet bridged in `gdext`. |
-| (12, 11) | `ExchangeGoldForDalantRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1040` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:202829`. Server wired; not yet bridged in `gdext`. |
-| (12, 17) | `LimitItemNumRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1045` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202832`. Server wired; not yet bridged in `gdext`. |
-| (12, 19) | `TalikRecorverList` | 6.10 Economy (Store/Trunk/Cash) | **MISSING** | - | - | Native `.c:202835`. Not yet wired in `ClientLineAnalysis`. |
-| (12, 21) | `PvpCashRecorverWithTalik` | 6.10 Economy (Store/Trunk/Cash) | **MISSING** | - | - | Native `.c:202838`. Not yet wired in `ClientLineAnalysis`. |
-| (12, 23) | `PcBangPrimiumCouponRequest` | 6.10 Economy (Store/Trunk/Cash) | **WONT_IMPLEMENT** | - | - | Native `.c:202841` — Legacy/internal/PC-cafe hook (Owner Decision #2). |
-| (13, 2) | `ForceInvenChangeRequest` | 6.16 Player Settings | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:202854`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 4) | `AnimusInvenChangeRequest` | 6.16 Player Settings | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:202857`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 6) | `ResSeparationRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:1050` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202860`. Server wired; not yet bridged in `gdext`. |
-| (13, 8) | `ResDivisionRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:1055` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202863`. Server wired; not yet bridged in `gdext`. |
-| (13, 12) | `PotionSocketSeparationRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202866`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 14) | `PotionSocketDivisionRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202869`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 16) | `AlterItemSlotRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:1060` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202872`. Server wired; not yet bridged in `gdext`. |
-| (13, 17) | `AlterLinkBoardSlotRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:572` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202875`. Server wired; not yet bridged in `gdext`. |
-| (13, 18) | `PvpRankListRequest` | 6.16 Player Settings | **MISSING** | - | - | Native `.c:202878`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 21) | `ModeChangeRequest` | 6.3 Movement | **PARTIAL** | `lobby_and_spawn.rs:1065` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202881`. Server wired; not yet bridged in `gdext`. |
-| (13, 22) | `GustureRequest` | 6.16 Player Settings | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202884`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 25) | `AlterWindowInfoRequest` | 6.16 Player Settings | **DONE** | `lobby_and_spawn.rs:573` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202887`. Server wired; not yet bridged in `gdext`. |
-| (13, 26) | `SetTargetObjectRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs:1066` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202890`. Server wired; not yet bridged in `gdext`. |
-| (13, 28) | `ReleaseTargetObjectRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs:574` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202893`. Server wired; not yet bridged in `gdext`. |
-| (13, 30) | `PartyReqBlockReport` | 6.16 Player Settings | **DONE** | `lobby_and_spawn.rs:575` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202896`. Server wired; not yet bridged in `gdext`. |
-| (13, 31) | `WhisperBlockReport` | 6.16 Player Settings | **DONE** | `lobby_and_spawn.rs:576` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:202899`. Server wired; not yet bridged in `gdext`. |
-| (13, 32) | `TradeBlockReport` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:577` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202902`. Server wired; not yet bridged in `gdext`. |
-| (13, 35) | `GuildBattleBlockReport` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:578` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202905`. Server wired; not yet bridged in `gdext`. |
-| (13, 36) | `PlayerMacroUpdate` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:579` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202908`. Server wired; not yet bridged in `gdext`. |
-| (13, 37) | `TotalGuildRankRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202911`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 39) | `WeeklyGuildRankRequest` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202914`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 103) | `SetRaceBossCryMsgRequest` | 6.16 Player Settings | **MISSING** | - | - | Native `.c:202917`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 104) | `NotifyRaceBossCryMsg` | 6.16 Player Settings | **PARTIAL** | `lobby_and_spawn.rs:580` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202920`. Server wired; not yet bridged in `gdext`. |
-| (13, 106) | `SetGroupTargetObjectRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202923`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 108) | `ReleaseGroupTargetObjectRequest` | 6.5 Target & Combat | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202926`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 113) | `SetGroupMapPointRequest` | 6.16 Player Settings | **MISSING** | - | - | Native `.c:202932`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 115) | `RequestPatriarchPunishment` | 6.14 World Systems | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:202935`. Not yet wired in `ClientLineAnalysis`. |
-| (13, 118) | `RequestTaxRate` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:748` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202938`. Server wired; not yet bridged in `gdext`. |
-| (13, 120) | `RequestChangeTaxRate` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:749` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202941`. Server wired; not yet bridged in `gdext`. |
-| (13, 127) | `RequestUILockInit` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:581` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202944`. Server wired; not yet bridged in `gdext`. |
-| (13, 129) | `RequestUILockUserCertify` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:582` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202947`. Server wired; not yet bridged in `gdext`. |
-| (13, 131) | `RequestUILockUpdateInfo` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:585` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202950`. Server wired; not yet bridged in `gdext`. |
-| (13, 134) | `RequestUILockFindPW` | 6.1 Account & Lobby | **PARTIAL** | `lobby_and_spawn.rs:588` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202953`. Server wired; not yet bridged in `gdext`. |
-| (13, 145) | `RequestTLLogoutTime` | 6.16 Player Settings | **MISSING** | - | - | Native `.c:202956`. Not yet wired in `ClientLineAnalysis`. |
-| (14, 1) | `MineStartRequest` | 6.15 Special (Mining) | **DONE** | `chip_war.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:202968`. Server wired; not yet bridged in `gdext`. |
-| (14, 3) | `MineCancleRequest` | 6.15 Special (Mining) | **DONE** | `chip_war.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:202971`. Server wired; not yet bridged in `gdext`. |
-| (14, 9) | `ResCuttingRequest` | 6.15 Special (Mining) | **PARTIAL** | `lobby_and_spawn.rs:760` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202974`. Server wired; not yet bridged in `gdext`. |
-| (14, 11) | `OreIntoBagRequest` | 6.15 Special (Mining) | **PARTIAL** | `lobby_and_spawn.rs:765` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202977`. Server wired; not yet bridged in `gdext`. |
-| (14, 13) | `CuttingCompleteRequest` | 6.15 Special (Mining) | **PARTIAL** | `lobby_and_spawn.rs:770` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:202980`. Server wired; not yet bridged in `gdext`. |
-| (16, 1) | `PartyJoinInvitation` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs:795` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203064`. Server wired; `gdext` wired (needs S0/S1 E2E). |
-| (16, 3) | `PartyJoinInvitationAnswer` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:800` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203067`. Server wired; not yet bridged in `gdext`. |
-| (16, 4) | `PartyJoinApplication` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203070`. Not yet wired in `ClientLineAnalysis`. |
-| (16, 6) | `PartyJoinApplicatiohAnswer` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203073`. Not yet wired in `ClientLineAnalysis`. |
-| (16, 9) | `PartyLeaveSelfRequest` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs:805` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203076`. Server wired; not yet bridged in `gdext`. |
-| (16, 11) | `PartyLeaveCompulsionRequest` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs:806` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203079`. Server wired; not yet bridged in `gdext`. |
-| (16, 13) | `PartyDisjointRequest` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:811` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203082`. Server wired; not yet bridged in `gdext`. |
-| (16, 15) | `PartySuccessionRequest` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:812` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203085`. Server wired; not yet bridged in `gdext`. |
-| (16, 17) | `PartyLockRequest` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:817` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203088`. Server wired; not yet bridged in `gdext`. |
-| (16, 28) | `AlterPartyLootShareRequest` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:822` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203091`. Server wired; not yet bridged in `gdext`. |
-| (16, 31) | `AwayPartyInvitation` | 6.12 Social (Party/Buddy) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203094`. Not yet wired in `ClientLineAnalysis`. |
-| (16, 34) | `AwayPartyInvitationAnswer` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203097`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 1) | `ForceRequest` | 6.6 Skills, Forces & Buffs | **DONE** | `lobby_and_spawn.rs:645` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:203109`. Server + DB (`world_character_sfcont`) + contract + `gdext` (`cast_force`) + S2 E2E proven. |
-| (17, 4) | `SkillRequest` | 6.6 Skills, Forces & Buffs | **DONE** | `lobby_and_spawn.rs:650` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:203112`. Server + DB (`world_character_sfcont`) + contract + `gdext` (`cast_skill`) + S2 E2E proven. |
-| (17, 7) | `ClassSkillRequest` | 6.6 Skills, Forces & Buffs | **DONE** | `lobby_and_spawn.rs:655` | `zs-bot::tests::s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence` | Native `.c:203115`. Server + DB (`world_character_sfcont`) + contract + `gdext` (`cast_class_skill`) + S2 E2E proven. |
-| (17, 18) | `MakeTowerRequest` | 6.15 Special (Tower/Trap) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203118`. Server wired; not yet bridged in `gdext`. |
-| (17, 20) | `BackTowerRequest` | 6.15 Special (Tower/Trap) | **PARTIAL** | `lobby_and_spawn.rs:665` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203121`. Server wired; not yet bridged in `gdext`. |
-| (17, 27) | `MakeTrapRequest` | 6.15 Special (Tower/Trap) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203124`. Server wired; not yet bridged in `gdext`. |
-| (17, 34) | `DecideRecallRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203127`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 38) | `BackTrapRequest` | 6.15 Special (Tower/Trap) | **PARTIAL** | `lobby_and_spawn.rs:675` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203130`. Server wired; not yet bridged in `gdext`. |
-| (17, 40) | `ForceRecallTeleportRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203133`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 41) | `SkillRecallTeleportRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203136`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 42) | `ClassSkillRecallTeleportRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203139`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 99) | `ThrowSkillRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203145`. Not yet wired in `ClientLineAnalysis`. |
-| (17, 102) | `ThrowUnitRequest` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203148`. Not yet wired in `ClientLineAnalysis`. |
-| (18, 1) | `DTradeAskRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:828` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203160`. Server wired; not yet bridged in `gdext`. |
-| (18, 4) | `DTradeAnswerRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:833` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203163`. Server wired; not yet bridged in `gdext`. |
-| (18, 7) | `DTradeCancleRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs:838` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203166`. Server wired; not yet bridged in `gdext`. |
-| (18, 10) | `DTradeLockRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:839` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203169`. Server wired; not yet bridged in `gdext`. |
-| (18, 13) | `DTradeAddRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:840` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203172`. Server wired; not yet bridged in `gdext`. |
-| (18, 16) | `DTradeDelRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs:845` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203175`. Server wired; not yet bridged in `gdext`. |
-| (18, 19) | `DTradeBetRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:850` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203178`. Server wired; not yet bridged in `gdext`. |
-| (18, 22) | `DTradeOKRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:855` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203181`. Server wired; not yet bridged in `gdext`. |
-| (20, 1) | `ObjectServerPosRequest` | 6.16/Other | **MISSING** | - | - | Native `.c:203191`. Not yet wired in `ClientLineAnalysis`. |
-| (22, 1) | `AnimusRecallRequest` | 6.15 Special (Animus/MAU) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203200`. Server wired; not yet bridged in `gdext`. |
-| (22, 3) | `AnimusReturnRequest` | 6.15 Special (Animus/MAU) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203203`. Server wired; not yet bridged in `gdext`. |
-| (22, 5) | `AnimusCommandRequest` | 6.15 Special (Animus/MAU) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203206`. Server wired; not yet bridged in `gdext`. |
-| (22, 7) | `AnimusTargetRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:696` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203209`. Server wired; not yet bridged in `gdext`. |
-| (23, 1) | `UnitFrameBuyRequest` | 6.15 Special (Animus/MAU) | **DONE** | `summon.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203221`. Server wired; not yet bridged in `gdext`. |
-| (23, 3) | `UnitSellRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:706` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203224`. Server wired; not yet bridged in `gdext`. |
-| (23, 5) | `UnitPartTuningRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:711` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203227`. Server wired; not yet bridged in `gdext`. |
-| (23, 7) | `UnitFrameRepairRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:716` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203230`. Server wired; not yet bridged in `gdext`. |
-| (23, 9) | `UnitBulletFillRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:721` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203233`. Server wired; not yet bridged in `gdext`. |
-| (23, 11) | `UnitPackFillRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:726` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203236`. Server wired; not yet bridged in `gdext`. |
-| (23, 13) | `UnitDeliveryRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:731` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203239`. Server wired; not yet bridged in `gdext`. |
-| (23, 15) | `UnitReturnRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:736` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203242`. Server wired; not yet bridged in `gdext`. |
-| (23, 17) | `UnitTakeRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:737` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203245`. Server wired; not yet bridged in `gdext`. |
-| (23, 19) | `UnitLeaveRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:738` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203248`. Server wired; not yet bridged in `gdext`. |
-| (23, 23) | `UnitBulletReplaceRequest` | 6.15 Special (Animus/MAU) | **PARTIAL** | `lobby_and_spawn.rs:743` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203251`. Server wired; not yet bridged in `gdext`. |
-| (24, 3) | `SelectWaitedQuestReport` | 6.13 Quests | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203264`. Not yet wired in `ClientLineAnalysis`. |
-| (24, 9) | `QuestSelectRewardReport` | 6.13 Quests | **PARTIAL** | `lobby_and_spawn.rs:861` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203267`. Server wired; not yet bridged in `gdext`. |
-| (24, 10) | `NPCDialogRequest` | 6.13 Quests | **DONE** | `lobby_and_spawn.rs:866` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203270`. Server wired; not yet bridged in `gdext`. |
-| (24, 11) | `NPCWatchingRequest` | 6.13 Quests | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203273`. Not yet wired in `ClientLineAnalysis`. |
-| (24, 14) | `BriefPassReport` | 6.13 Quests | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203276`. Not yet wired in `ClientLineAnalysis`. |
-| (24, 17) | `NPCQuestRequest` | 6.13 Quests | **DONE** | `lobby_and_spawn.rs:871` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203279`. Server wired; not yet bridged in `gdext`. |
-| (24, 20) | `NPCQuestListRequest` | 6.13 Quests | **PARTIAL** | `lobby_and_spawn.rs:876` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203282`. Server wired; not yet bridged in `gdext`. |
-| (24, 49) | `QuestGiveupRequest` | 6.13 Quests | **DONE** | `lobby_and_spawn.rs:881` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203285`. Server wired; not yet bridged in `gdext`. |
-| (25, 24) | `MoveToOwnStoneMapRequest` | 6.14 World Systems | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203295`. Not yet wired in `ClientLineAnalysis`. |
-| (26, 1) | `ProposeVoteRequest` | 6.16/Other | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203303`. Not yet wired in `ClientLineAnalysis`. |
-| (26, 5) | `CastVoteRequest` | 6.16/Other | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203307`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 1) | `GuildEstablishRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:887` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203319`. Server wired; not yet bridged in `gdext`. |
-| (27, 5) | `GuildDownloadRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203322`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 6) | `GuildJoinApplyRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:892` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203325`. Server wired; not yet bridged in `gdext`. |
-| (27, 10) | `GuildJoinApplyCancelRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203328`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 13) | `GuildJoinAcceptRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:897` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203331`. Server wired; not yet bridged in `gdext`. |
-| (27, 16) | `GuildSelfLeaveRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:902` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203334`. Server wired; not yet bridged in `gdext`. |
-| (27, 19) | `GuildOfferSuggestRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203337`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 21) | `GuildCancelSuggestRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203340`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 25) | `GuildVoteRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203343`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 33) | `GuildQueryInfoRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203346`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 35) | `GuildPushMoneyRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:903` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203349`. Server wired; not yet bridged in `gdext`. |
-| (27, 47) | `GuildBattlePossibleGuildBattleList` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203352`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 50) | `GuildBattleRankListRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203358`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 56) | `GuildBattleJoinGuildBattleRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:908` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203361`. Server wired; not yet bridged in `gdext`. |
-| (27, 58) | `GuildBattleReservedScheduleRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203364`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 62) | `GuildBattleCurrentBattleInfoRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:913` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203370`. Server wired; not yet bridged in `gdext`. |
-| (27, 70) | `GuildBattleTakeGravityStoneRequest` | 6.12 Social (Guild) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203376`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 71) | `GuildBattleGetGravityStoneRequest` | 6.12 Social (Guild) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203382`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 73) | `GuildBattleGoalRequest` | 6.12 Social (Guild) | **DONE** | `lobby_and_spawn.rs:914` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203388`. Server wired; not yet bridged in `gdext`. |
-| (27, 102) | `GuildRoomRentRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:919` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203391`. Server wired; not yet bridged in `gdext`. |
-| (27, 104) | `GuildRoomEnterRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:924` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203394`. Server wired; not yet bridged in `gdext`. |
-| (27, 106) | `GuildRoomOutRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:929` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203397`. Server wired; not yet bridged in `gdext`. |
-| (27, 108) | `GuildRoomRestTimeRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203400`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 111) | `GuildHonorListRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:1124` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203403`. Server wired; not yet bridged in `gdext`. |
-| (27, 113) | `GuildSetHonorRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203406`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 115) | `GuildListRequest` | 6.12 Social (Guild) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203409`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 118) | `GuildNextHonorListRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203412`. Not yet wired in `ClientLineAnalysis`. |
-| (27, 123) | `GuildManageRequest` | 6.12 Social (Guild) | **PARTIAL** | `lobby_and_spawn.rs:930` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203415`. Server wired; not yet bridged in `gdext`. |
-| (28, 1) | `TransformSiegeModeRequest` | 6.16/Other | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203426`. Not yet wired in `ClientLineAnalysis`. |
-| (28, 4) | `ReleaseSiegeModeRequest` | 6.16/Other | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203430`. Not yet wired in `ClientLineAnalysis`. |
-| (29, 4) | `BillingInfoRequest` | 6.1 Account & Lobby | **WONT_IMPLEMENT** | - | - | Native `.c:203440` — Legacy/internal/PC-cafe hook (Owner Decision #2). |
-| (30, 3) | `ATradeRegItemRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:936` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203450`. Server wired; not yet bridged in `gdext`. |
-| (30, 9) | `ATradeAdjustPriceRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203453`. Not yet wired in `ClientLineAnalysis`. |
-| (30, 11) | `ATradeClearItemRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs:941` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203456`. Server wired; not yet bridged in `gdext`. |
-| (30, 23) | `ATradeTaxRateRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203459`. Not yet wired in `ClientLineAnalysis`. |
-| (30, 30) | `ATradeBuyItemRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:946` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203462`. Server wired; not yet bridged in `gdext`. |
-| (30, 32) | `ATradeRegedListRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:951` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203465`. Server wired; not yet bridged in `gdext`. |
-| (30, 34) | `ATradeReRegistRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203468`. Not yet wired in `ClientLineAnalysis`. |
-| (31, 3) | `BuddyDownloadRequest` | 6.12 Social (Party/Buddy) | **DONE** | `lobby_and_spawn.rs:1125` | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203480`. Server wired; not yet bridged in `gdext`. |
-| (31, 8) | `BuddyAddRequest` | 6.12 Social (Party/Buddy) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203483`. Not yet wired in `ClientLineAnalysis`. |
-| (31, 12) | `BuddyAddAnswer` | 6.12 Social (Party/Buddy) | **DONE** | - | `zs-bot::tests::s4_e2e_chat_party_guild_battle_buddy_quest_settings_and_relogin_persistence` | Native `.c:203486`. Not yet wired in `ClientLineAnalysis`. |
-| (31, 15) | `BuddyDelRequest` | 6.12 Social (Party/Buddy) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203489`. Not yet wired in `ClientLineAnalysis`. |
-| (33, 5) | `TransShipRenewTicketRequest` | 6.16/Other | **MISSING** | - | - | Native `.c:203499`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 1) | `TrunkEstRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1071` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203508`. Server wired; not yet bridged in `gdext`. |
-| (34, 3) | `TrunkDownloadRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1076` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203511`. Server wired; not yet bridged in `gdext`. |
-| (34, 5) | `TrunkChangePasswdRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203514`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 7) | `TrunkExtendRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1081` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203517`. Server wired; not yet bridged in `gdext`. |
-| (34, 9) | `TrunkAlterItemSlotRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203520`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 10) | `TrunkResDivisionRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203523`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 12) | `TrunkPotionDivisionRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203526`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 14) | `TrunkIoMoveRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1082` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203529`. Server wired; not yet bridged in `gdext`. |
-| (34, 15) | `TrunkIoSwapRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1087` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203532`. Server wired; not yet bridged in `gdext`. |
-| (34, 16) | `TrunkIoMergeRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1092` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203535`. Server wired; not yet bridged in `gdext`. |
-| (34, 18) | `TrunkIoMoneyRequest` | 6.10 Economy (Store/Trunk/Cash) | **DONE** | `lobby_and_spawn.rs:1097` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203538`. Server wired; not yet bridged in `gdext`. |
-| (34, 20) | `TrunkPwHintIndexRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203541`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 22) | `TrunkHintAnswerRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203544`. Not yet wired in `ClientLineAnalysis`. |
-| (34, 24) | `TrunkCreateCostIsFreeRequest` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1102` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203547`. Server wired; not yet bridged in `gdext`. |
-| (35, 201) | `DarkHoleOpenRequest` | 6.14 World Systems (Dark Hole) | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203559`. Not yet wired in `ClientLineAnalysis`. |
-| (35, 203) | `DarkHoleEnterRequest` | 6.14 World Systems (Dark Hole) | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203562`. Not yet wired in `ClientLineAnalysis`. |
-| (35, 205) | `DarkHoleGiveupOutRequest` | 6.14 World Systems (Dark Hole) | **DONE** | `dark_hole.rs` | `zs-bot::tests::s5_e2e_chipwar_animus_mau_tower_trap_mining_darkhole_and_gm_audit` | Native `.c:203565`. Not yet wired in `ClientLineAnalysis`. |
-| (35, 207) | `DarkHoleClearOutRequest` | 6.14 World Systems (Dark Hole) | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203568`. Not yet wired in `ClientLineAnalysis`. |
-| (35, 210) | `DarkHoleAnswerReenterRequest` | 6.14 World Systems (Dark Hole) | **PARTIAL** | `dark_hole.rs` | unit tests (`zs-sim` / `zs-protocol` / `gdext`) | Native `.c:203571`. Not yet wired in `ClientLineAnalysis`. |
-| (52, 1) | `BossSMSMsgRequest` | 6.11 Chat | **MISSING** | - | - | Native `.c:203581`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 1) | `_eRequestCandidateList` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:775` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203592`. Server wired; not yet bridged in `gdext`. |
-| (56, 3) | `_eRegCandidate` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203597`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 4) | `_eVote` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:776` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203602`. Server wired; not yet bridged in `gdext`. |
-| (56, 8) | `_eQryAppoint` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203607`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 10) | `_eReqAppoint` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203612`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 12) | `_eRespAppoint` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203617`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 15) | `_eReqDischarge` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203622`. Not yet wired in `ClientLineAnalysis`. |
-| (56, 16) | `_eReqPatriarchInform` | 6.14 World Systems | **MISSING** | - | - | Native `.c:203627`. Not yet wired in `ClientLineAnalysis`. |
-| (57, 1) | `Instance` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1103` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203638`. Server wired; not yet bridged in `gdext`. |
-| (57, 3) | `Instance` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `lobby_and_spawn.rs:1108` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203643`. Server wired; not yet bridged in `gdext`. |
-| (58, 1) | `PostSendRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:957` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203656`. Server wired; not yet bridged in `gdext`. |
-| (58, 3) | `PostListRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:962` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203659`. Server wired; not yet bridged in `gdext`. |
-| (58, 5) | `PostContentRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs:963` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203662`. Server wired; not yet bridged in `gdext`. |
-| (58, 9) | `PostItemGoldRequest` | 6.10 Economy (Trade/AH/Post) | **DONE** | `lobby_and_spawn.rs:968` | `zs-bot::tests::s3_e2e_two_bot_store_upgrade_trunk_trade_auction_post_rollback_and_relogin` | Native `.c:203665`. Server wired; not yet bridged in `gdext`. |
-| (58, 11) | `PostDeleteRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs:973` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203668`. Server wired; not yet bridged in `gdext`. |
-| (58, 14) | `PostReturnConfirmRequest` | 6.10 Economy (Trade/AH/Post) | **PARTIAL** | `lobby_and_spawn.rs` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203671`. Not yet wired in `ClientLineAnalysis`. |
-| (60, 1) | `Instance` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:781` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203682`. Server wired; not yet bridged in `gdext`. |
-| (60, 2) | `Instance` | 6.14 World Systems | **PARTIAL** | `lobby_and_spawn.rs:786` | unit tests (`zs-sim` / `zs-protocol`) | Native `.c:203687`. Server wired; not yet bridged in `gdext`. |
-| N/A | `AnsyncConnectComplete` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingChangeType` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingCloseRequest` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingDestroyModule` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingExpireIPOverflow` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingExpirePCBang` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingExpirePersonal` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingRemaintimePCBang` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `BillingRemaintimePersonal` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `CancelRaceBossSMSMsg` | 6.11 Chat | **MISSING** | - | - | Appendix 1 native `CNetworkEX` handler (verify wire opcode in S1–S5). |
-| N/A | `CashDBInfoRecvResult` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `CheckIsBlockIPResult` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ChinaBillingChangePrimium` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ConEventTotalSalesCheck` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ConnectionStatusRequest` | 6.16/Other | **MISSING** | - | - | Appendix 1 native `CNetworkEX` handler (verify wire opcode in S1–S5). |
-| N/A | `DisconnectGuildWarCharacterRequest` | 6.12 Social (Guild) | **MISSING** | - | - | Appendix 1 native `CNetworkEX` handler (verify wire opcode in S1–S5). |
-| N/A | `ExchangeGoldForPvPRequest` | 6.16/Other | **MISSING** | - | - | Appendix 1 native `CNetworkEX` handler (verify wire opcode in S1–S5). |
-| N/A | `ExpulsionSocket` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `LogInControllServer` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `LogInWebAgentServer` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ManageClientForceExitRequest` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ManageClientLimitRunRequest` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `OpenControlInform` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `OpenWorldFailureResult` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `SendRaceBossMsgFromWebRequest` | 6.11 Chat | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `SetPassablePacket` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `TaiwanBillingUserCertify` | Legacy/Internal (WONT_IMPLEMENT) | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `UserLoop` | 6.16/Other | **WONT_IMPLEMENT** | - | - | Appendix 1 internal/billing/PC-cafe/event hook (Owner Decision #2). |
-| N/A | `ZoneAliveCheckRequest` | 6.16/Other | **MISSING** | - | - | Appendix 1 native `CNetworkEX` handler (verify wire opcode in S1–S5). |
+| Opcode | Native handler | N | Status | Dispatched at | Note |
+|---|---|---:|---|---|---|
+| `[1, 1]` | `EnterWorldRequest` | 202471 | DONE | `lobby_and_spawn.rs:613` |  |
+| `[1, 6]` | `MoveLobbyRequest` | 202474 | DONE | `lobby_and_spawn.rs:650` |  |
+| `[1, 8]` | `RegedCharRequest` | 202477 | DONE | `lobby_and_spawn.rs:651` |  |
+| `[1, 10]` | `AddCharRequest` | 202480 | DONE | `lobby_and_spawn.rs:652` |  |
+| `[1, 12]` | `DelCharRequest` | 202483 | DONE | `lobby_and_spawn.rs:653` |  |
+| `[1, 14]` | `SelCharRequest` | 202486 | DONE | `lobby_and_spawn.rs:654` |  |
+| `[1, 17]` | `TutorialProcessReport` | 202489 | DONE | `lobby_and_spawn.rs:655` |  |
+| `[1, 22]` | `AliveCharRequest` | 202492 | DONE | `lobby_and_spawn.rs:658` |  |
+| `[1, 26]` | `NotifyLocalTimeRequest` | 202495 | DONE | `lobby_and_spawn.rs:668` |  |
+| `[2, 1]` | `ChatOperatorRequest` | 202507 | DONE | `chat_and_gm.rs:284` |  |
+| `[2, 2]` | `ChatCircleRequest` | 202510 | DONE | `chat_and_gm.rs:306` |  |
+| `[2, 3]` | `ChatFarRequest` | 202513 | DONE | `chat_and_gm.rs:316` |  |
+| `[2, 5]` | `ChatPartyRequest` | 202516 | DONE | `chat_and_gm.rs:316` |  |
+| `[2, 6]` | `ChatRaceRequest` | 202519 | DONE | `chat_and_gm.rs:326` |  |
+| `[2, 7]` | `ChatCheatRequest` | 202522 | DONE | `chat_and_gm.rs:331` |  |
+| `[2, 8]` | `ChatManageRequest` | 202525 | DONE | `chat_and_gm.rs:326` |  |
+| `[2, 9]` | `ChatMgrWhisperRequest` | 202528 | DONE | `chat_and_gm.rs:342` |  |
+| `[2, 10]` | `ChatMapRecvYesOrNo` | 202531 | DONE | `chat_and_gm.rs:362` |  |
+| `[2, 11]` | `ChatMapRequest` | 202534 | DONE | `chat_and_gm.rs:367` |  |
+| `[2, 12]` | `ChatRaceBossRequest` | 202537 | DONE | `chat_and_gm.rs:373` |  |
+| `[2, 13]` | `ChatGuildEstSenRequest` | 202540 | DONE | `chat_and_gm.rs:391` |  |
+| `[2, 14]` | `ChatRePresentationRequest` | 202543 | DONE | `chat_and_gm.rs:373` |  |
+| `[2, 15]` | `ChatAllRecvYesOrNo` | 202546 | DONE | `chat_and_gm.rs:396` |  |
+| `[2, 16]` | `ChatAllRequest` | 202549 | DONE | `chat_and_gm.rs:402` |  |
+| `[2, 17]` | `ChatGreetingMsg_GM` | 202552 | **MISSING** | - | Greeting of a GM: refused on purpose |
+| `[2, 18]` | `ChatGreetingMsg_RACE` | 202555 | **MISSING** | - | Greeting of a race leader: refused on purpose |
+| `[2, 19]` | `ChatGreetingMsg_GUILD` | 202558 | **MISSING** | - | Greeting of a guild: refused on purpose |
+| `[2, 20]` | `ChatTradeRequestMsg` | 202561 | DONE | `chat_and_gm.rs:410` |  |
+| `[2, 99]` | `ChatGuildRequest` | 202564 | DONE | `chat_and_gm.rs:421` |  |
+| `[2, 101]` | `ChatMultiFarRequest` | 202567 | DONE | `chat_and_gm.rs:426` |  |
+| `[2, 104]` | `ChatRaceBossCryRequest` | 202570 | DONE | `chat_and_gm.rs:432` |  |
+| `[2, 105]` | `ChatGmNoticeRequest` | 202573 | DONE | `chat_and_gm.rs:443` |  |
+| `[3, 1]` | `NewPosStartRequest` | 202585 | DONE | `lobby_and_spawn.rs:692` |  |
+| `[3, 3]` | `BaseDownloadRequest` | 202588 | DONE | `lobby_and_spawn.rs:693` |  |
+| `[3, 5]` | `InvenDownloadRequest` | 202591 | DONE | `lobby_and_spawn.rs:694` |  |
+| `[3, 7]` | `CumDownloadRequest` | 202594 | DONE | `lobby_and_spawn.rs:695` |  |
+| `[3, 9]` | `ForceDownloadRequest` | 202597 | DONE | `lobby_and_spawn.rs:696` |  |
+| `[3, 11]` | `QuestDownloadRequest` | 202600 | DONE | `lobby_and_spawn.rs:697` |  |
+| `[3, 13]` | `SpecialDownloadRequest` | 202603 | DONE | `lobby_and_spawn.rs:698` |  |
+| `[3, 30]` | `OtherShapeRequest` | 202606 | DONE | `lobby_and_spawn.rs:699` |  |
+| `[3, 37]` | `Revival` | 202609 | DONE | `lobby_and_spawn.rs:700` |  |
+| `[3, 41]` | `ExitWorldRequest` | 202612 | DONE | `lobby_and_spawn.rs:705` |  |
+| `[3, 46]` | `LinkBoardDownloadRequest` | 202615 | DONE | `lobby_and_spawn.rs:706` |  |
+| `[3, 49]` | `MacroDownLoadRequest` | 202618 | DONE | `lobby_and_spawn.rs:707` |  |
+| `[3, 54]` | `AMP_DownloadRequest` | 202621 | DONE | `lobby_and_spawn.rs:709` |  |
+| `[4, 1]` | `NextPoint` | 202633 | DONE | `lobby_and_spawn.rs:710` |  |
+| `[4, 2]` | `RealMovPosRequest` | 202636 | DONE | `lobby_and_spawn.rs:711` |  |
+| `[4, 19]` | `Stop` | 202639 | DONE | `lobby_and_spawn.rs:712` |  |
+| `[4, 26]` | `GotoBasePortalRequest` | 202642 | DONE | `lobby_and_spawn.rs:713` |  |
+| `[4, 28]` | `GotoAvatorRequest` | 202645 | DONE | `lobby_and_spawn.rs:714` |  |
+| `[4, 31]` | `MoveTypeChangeRequeset` | 202648 | DONE | `lobby_and_spawn.rs:715` |  |
+| `[4, 32]` | `MoveInfoRequeset` | 202651 | DONE | `lobby_and_spawn.rs:716` |  |
+| `[4, 33]` | `PlayerInfoResult` | 202654 | **MISSING** | - | The original does nothing with it |
+| `[5, 1]` | `AttackPersonalRequest` | 202666 | DONE | `lobby_and_spawn.rs:724` |  |
+| `[5, 2]` | `AttackSkillRequest` | 202669 | DONE | `lobby_and_spawn.rs:729` |  |
+| `[5, 3]` | `AttackForceRequest` | 202672 | DONE | `lobby_and_spawn.rs:734` |  |
+| `[5, 4]` | `AttackUnitRequest` | 202675 | DONE | `lobby_and_spawn.rs:739` |  |
+| `[5, 5]` | `AttackTestRequest` | 202678 | **MISSING** | - | Test tool of the original |
+| `[5, 55]` | `AttackSiegeRequest` | 202681 | DONE | `lobby_and_spawn.rs:744` |  |
+| `[7, 2]` | `ItemboxTakeRequest` | 202694 | DONE | `lobby_and_spawn.rs:1098` |  |
+| `[7, 5]` | `ThrowStorageRequest` | 202697 | DONE | `lobby_and_spawn.rs:1103` |  |
+| `[7, 7]` | `UsePotionRequest` | 202700 | DONE | `lobby_and_spawn.rs:1108` |  |
+| `[7, 9]` | `EquipPartRequest` | 202703 | DONE | `lobby_and_spawn.rs:1113` |  |
+| `[7, 11]` | `EmbellishRequest` | 202706 | DONE | `lobby_and_spawn.rs:1118` |  |
+| `[7, 13]` | `OffPartRequest` | 202709 | DONE | `lobby_and_spawn.rs:1123` |  |
+| `[7, 15]` | `MakeItemRequest` | 202712 | DONE | `lobby_and_spawn.rs:1128` |  |
+| `[7, 17]` | `UpgradeItemRequest` | 202715 | DONE | `lobby_and_spawn.rs:1133` |  |
+| `[7, 19]` | `DownGradeItemRequest` | 202718 | DONE | `lobby_and_spawn.rs:1138` |  |
+| `[7, 21]` | `AddBagRequest` | 202721 | DONE | `lobby_and_spawn.rs:1143` |  |
+| `[7, 26]` | `UseRecoverLossExpItemRequest` | 202724 | DONE | `lobby_and_spawn.rs:801` |  |
+| `[7, 28]` | `CombineItemRequest` | 202727 | DONE | `lobby_and_spawn.rs:1148` |  |
+| `[7, 30]` | `ExchangeItemRequest` | 202730 | DONE | `lobby_and_spawn.rs:1153` |  |
+| `[7, 32]` | `CombineExItemRequest` | 202733 | DONE | `lobby_and_spawn.rs:1158` |  |
+| `[7, 35]` | `CombineExItemAcceptRequest` | 202736 | DONE | `lobby_and_spawn.rs:1163` |  |
+| `[7, 37]` | `UseFireCrackerItemRequest` | 202739 | DONE | `lobby_and_spawn.rs:1168` |  |
+| `[7, 45]` | `SetItemCheckRequest` | 202742 | DONE | `lobby_and_spawn.rs:1173` |  |
+| `[7, 46]` | `UseSoccerBallItemRequest` | 202745 | **MISSING** | - | Football event |
+| `[7, 49]` | `UseRadarItemRequest` | 202748 | DONE | `minor_requests.rs:119` |  |
+| `[7, 51]` | `RadarCharListRequest` | 202751 | DONE | `minor_requests.rs:119` |  |
+| `[7, 59]` | `NPCLinkCheckItemRequest` | 202754 | DONE | `minor_requests.rs:119` |  |
+| `[7, 63]` | `UseRecallTeleportItemRequest` | 202757 | DONE | `lobby_and_spawn.rs:708` |  |
+| `[7, 66]` | `CharacterRenameCash` | 202760 | **MISSING** | - | Rename item of the cash shop |
+| `[7, 75]` | `TalikCrystalExchangeRequest` | 202763 | DONE | `minor_requests.rs:119` |  |
+| `[8, 1]` | `MovePortalRequest` | 202775 | DONE | `lobby_and_spawn.rs:1178` |  |
+| `[8, 3]` | `RegistBindRequest` | 202778 | DONE | `lobby_and_spawn.rs:1179` |  |
+| `[8, 9]` | `EnterReturnGateRequest` | 202781 | DONE | `lobby_and_spawn.rs:1192` |  |
+| `[11, 6]` | `SelectClassRequest` | 202793 | DONE | `lobby_and_spawn.rs:798` |  |
+| `[11, 24]` | `InitClassRequest` | 202796 | DONE | `lobby_and_spawn.rs:799` |  |
+| `[11, 26]` | `InitClassCostRequest` | 202799 | DONE | `lobby_and_spawn.rs:800` |  |
+| `[11, 28]` | `CanSelectClassRequest` | 202802 | DONE | `minor_requests.rs:119` |  |
+| `[11, 33]` | `SelectPcBangRewardRequest` | 202805 | **MISSING** | - | PC cafe reward |
+| `[12, 1]` | `BuyStoreRequest` | 202817 | DONE | `lobby_and_spawn.rs:1272` |  |
+| `[12, 4]` | `SellStoreRequest` | 202820 | DONE | `lobby_and_spawn.rs:1277` |  |
+| `[12, 8]` | `StoreListRequest` | 202823 | DONE | `lobby_and_spawn.rs:1282` |  |
+| `[12, 10]` | `ExchangeDalantForGoldRequest` | 202826 | DONE | `lobby_and_spawn.rs:1283` |  |
+| `[12, 11]` | `ExchangeGoldForDalantRequest` | 202829 | DONE | `lobby_and_spawn.rs:1288` |  |
+| `[12, 17]` | `LimitItemNumRequest` | 202832 | DONE | `lobby_and_spawn.rs:1293` |  |
+| `[12, 19]` | `TalikRecorverList` | 202835 | DONE | `lobby_and_spawn.rs:1298` |  |
+| `[12, 21]` | `PvpCashRecorverWithTalik` | 202838 | DONE | `lobby_and_spawn.rs:1299` |  |
+| `[12, 23]` | `PcBangPrimiumCouponRequest` | 202841 | **MISSING** | - | PC cafe coupon |
+| `[13, 2]` | `ForceInvenChangeRequest` | 202854 | DONE | `lobby_and_spawn.rs:1197` |  |
+| `[13, 4]` | `AnimusInvenChangeRequest` | 202857 | DONE | `lobby_and_spawn.rs:1202` |  |
+| `[13, 6]` | `ResSeparationRequest` | 202860 | DONE | `lobby_and_spawn.rs:1304` |  |
+| `[13, 8]` | `ResDivisionRequest` | 202863 | DONE | `lobby_and_spawn.rs:1309` |  |
+| `[13, 12]` | `PotionSocketSeparationRequest` | 202866 | DONE | `lobby_and_spawn.rs:1314` |  |
+| `[13, 14]` | `PotionSocketDivisionRequest` | 202869 | DONE | `lobby_and_spawn.rs:1319` |  |
+| `[13, 16]` | `AlterItemSlotRequest` | 202872 | DONE | `lobby_and_spawn.rs:1324` |  |
+| `[13, 17]` | `AlterLinkBoardSlotRequest` | 202875 | DONE | `lobby_and_spawn.rs:676` |  |
+| `[13, 18]` | `PvpRankListRequest` | 202878 | DONE | `lobby_and_spawn.rs:892` |  |
+| `[13, 21]` | `ModeChangeRequest` | 202881 | DONE | `lobby_and_spawn.rs:1329` |  |
+| `[13, 22]` | `GustureRequest` | 202884 | DONE | `lobby_and_spawn.rs:1330` |  |
+| `[13, 25]` | `AlterWindowInfoRequest` | 202887 | DONE | `lobby_and_spawn.rs:677` |  |
+| `[13, 26]` | `SetTargetObjectRequest` | 202890 | DONE | `lobby_and_spawn.rs:1362` |  |
+| `[13, 28]` | `ReleaseTargetObjectRequest` | 202893 | DONE | `lobby_and_spawn.rs:678` |  |
+| `[13, 30]` | `PartyReqBlockReport` | 202896 | DONE | `lobby_and_spawn.rs:679` |  |
+| `[13, 31]` | `WhisperBlockReport` | 202899 | DONE | `lobby_and_spawn.rs:680` |  |
+| `[13, 32]` | `TradeBlockReport` | 202902 | DONE | `lobby_and_spawn.rs:681` |  |
+| `[13, 35]` | `GuildBattleBlockReport` | 202905 | DONE | `lobby_and_spawn.rs:682` |  |
+| `[13, 36]` | `PlayerMacroUpdate` | 202908 | DONE | `lobby_and_spawn.rs:683` |  |
+| `[13, 37]` | `TotalGuildRankRequest` | 202911 | DONE | `lobby_and_spawn.rs:1361` |  |
+| `[13, 39]` | `WeeklyGuildRankRequest` | 202914 | DONE | `lobby_and_spawn.rs:1361` |  |
+| `[13, 103]` | `SetRaceBossCryMsgRequest` | 202917 | DONE | `minor_requests.rs:119` |  |
+| `[13, 104]` | `NotifyRaceBossCryMsg` | 202920 | DONE | `minor_requests.rs:119` |  |
+| `[13, 106]` | `SetGroupTargetObjectRequest` | 202923 | DONE | `lobby_and_spawn.rs:1372` |  |
+| `[13, 108]` | `ReleaseGroupTargetObjectRequest` | 202926 | DONE | `lobby_and_spawn.rs:1377` |  |
+| `[13, 113]` | `SetGroupMapPointRequest` | 202932 | DONE | `minor_requests.rs:119` |  |
+| `[13, 115]` | `RequestPatriarchPunishment` | 202935 | DONE | `lobby_and_spawn.rs:1207` |  |
+| `[13, 118]` | `RequestTaxRate` | 202938 | DONE | `lobby_and_spawn.rs:865` |  |
+| `[13, 120]` | `RequestChangeTaxRate` | 202941 | DONE | `lobby_and_spawn.rs:866` |  |
+| `[13, 127]` | `RequestUILockInit` | 202944 | DONE | `lobby_and_spawn.rs:684` |  |
+| `[13, 129]` | `RequestUILockUserCertify` | 202947 | DONE | `lobby_and_spawn.rs:685` |  |
+| `[13, 131]` | `RequestUILockUpdateInfo` | 202950 | DONE | `lobby_and_spawn.rs:688` |  |
+| `[13, 134]` | `RequestUILockFindPW` | 202953 | DONE | `lobby_and_spawn.rs:691` |  |
+| `[13, 145]` | `RequestTLLogoutTime` | 202956 | **MISSING** | - | Play time limit of minors |
+| `[14, 1]` | `MineStartRequest` | 202968 | DONE | `lobby_and_spawn.rs:871` |  |
+| `[14, 3]` | `MineCancleRequest` | 202971 | DONE | `lobby_and_spawn.rs:876` |  |
+| `[14, 9]` | `ResCuttingRequest` | 202974 | DONE | `lobby_and_spawn.rs:877` |  |
+| `[14, 11]` | `OreIntoBagRequest` | 202977 | DONE | `lobby_and_spawn.rs:882` |  |
+| `[14, 13]` | `CuttingCompleteRequest` | 202980 | DONE | `lobby_and_spawn.rs:887` |  |
+| `[14, 15]` | `OpenUI` | 202984 | **MISSING** | - | Guild mining machine |
+| `[14, 17]` | `CloseUI` | 202988 | **MISSING** | - | Guild mining machine |
+| `[14, 18]` | `StartWorkMachine` | 202992 | **MISSING** | - | Guild mining machine |
+| `[14, 19]` | `StopWorkMachine` | 202996 | **MISSING** | - | Guild mining machine |
+| `[14, 20]` | `SelectOreType` | 203000 | **MISSING** | - | Guild mining machine |
+| `[14, 21]` | `GetOutOre` | 203004 | **MISSING** | - | Guild mining machine |
+| `[14, 23]` | `MoveOrePos` | 203008 | **MISSING** | - | Guild mining machine |
+| `[14, 24]` | `BatteryCharge` | 203012 | **MISSING** | - | Guild mining machine |
+| `[14, 26]` | `OreMerge` | 203016 | **MISSING** | - | Guild mining machine |
+| `[14, 42]` | `make_storagebox` | 203020 | **MISSING** | - | Personal mining machine |
+| `[14, 44]` | `install` | 203024 | **MISSING** | - | Personal mining machine |
+| `[14, 46]` | `uninstall` | 203028 | **MISSING** | - | Personal mining machine |
+| `[14, 48]` | `selectore` | 203032 | **MISSING** | - | Personal mining machine |
+| `[14, 50]` | `insert_battery` | 203036 | **MISSING** | - | Personal mining machine |
+| `[14, 52]` | `extract_battery` | 203040 | **MISSING** | - | Personal mining machine |
+| `[14, 56]` | `pop_ore` | 203044 | **MISSING** | - | Personal mining machine |
+| `[14, 61]` | `Open_InvenUI` | 203048 | **MISSING** | - | Personal mining machine |
+| `[14, 63]` | `Open_InfoUI` | 203052 | **MISSING** | - | Personal mining machine |
+| `[16, 1]` | `PartyJoinInvitation` | 203064 | DONE | `lobby_and_spawn.rs:912` |  |
+| `[16, 3]` | `PartyJoinInvitationAnswer` | 203067 | DONE | `lobby_and_spawn.rs:917` |  |
+| `[16, 4]` | `PartyJoinApplication` | 203070 | DONE | `lobby_and_spawn.rs:922` |  |
+| `[16, 6]` | `PartyJoinApplicatiohAnswer` | 203073 | DONE | `lobby_and_spawn.rs:927` |  |
+| `[16, 9]` | `PartyLeaveSelfRequest` | 203076 | DONE | `lobby_and_spawn.rs:932` |  |
+| `[16, 11]` | `PartyLeaveCompulsionRequest` | 203079 | DONE | `lobby_and_spawn.rs:933` |  |
+| `[16, 13]` | `PartyDisjointRequest` | 203082 | DONE | `lobby_and_spawn.rs:938` |  |
+| `[16, 15]` | `PartySuccessionRequest` | 203085 | DONE | `lobby_and_spawn.rs:939` |  |
+| `[16, 17]` | `PartyLockRequest` | 203088 | DONE | `lobby_and_spawn.rs:944` |  |
+| `[16, 28]` | `AlterPartyLootShareRequest` | 203091 | DONE | `lobby_and_spawn.rs:949` |  |
+| `[16, 31]` | `AwayPartyInvitation` | 203094 | DONE | `lobby_and_spawn.rs:954` |  |
+| `[16, 34]` | `AwayPartyInvitationAnswer` | 203097 | DONE | `lobby_and_spawn.rs:959` |  |
+| `[17, 1]` | `ForceRequest` | 203109 | DONE | `lobby_and_spawn.rs:749` |  |
+| `[17, 4]` | `SkillRequest` | 203112 | DONE | `lobby_and_spawn.rs:754` |  |
+| `[17, 7]` | `ClassSkillRequest` | 203115 | DONE | `lobby_and_spawn.rs:759` |  |
+| `[17, 18]` | `MakeTowerRequest` | 203118 | DONE | `lobby_and_spawn.rs:764` |  |
+| `[17, 20]` | `BackTowerRequest` | 203121 | DONE | `lobby_and_spawn.rs:769` |  |
+| `[17, 27]` | `MakeTrapRequest` | 203124 | DONE | `lobby_and_spawn.rs:774` |  |
+| `[17, 34]` | `DecideRecallRequest` | 203127 | DONE | `lobby_and_spawn.rs:1212` |  |
+| `[17, 38]` | `BackTrapRequest` | 203130 | DONE | `lobby_and_spawn.rs:779` |  |
+| `[17, 40]` | `ForceRecallTeleportRequest` | 203133 | DONE | `lobby_and_spawn.rs:1217` |  |
+| `[17, 41]` | `SkillRecallTeleportRequest` | 203136 | DONE | `lobby_and_spawn.rs:1217` |  |
+| `[17, 42]` | `ClassSkillRecallTeleportRequest` | 203139 | DONE | `lobby_and_spawn.rs:1217` |  |
+| `[17, 99]` | `ThrowSkillRequest` | 203145 | DONE | `lobby_and_spawn.rs:1222` |  |
+| `[17, 102]` | `ThrowUnitRequest` | 203148 | DONE | `lobby_and_spawn.rs:1227` |  |
+| `[18, 1]` | `DTradeAskRequest` | 203160 | DONE | `lobby_and_spawn.rs:965` |  |
+| `[18, 4]` | `DTradeAnswerRequest` | 203163 | DONE | `lobby_and_spawn.rs:970` |  |
+| `[18, 7]` | `DTradeCancleRequest` | 203166 | DONE | `lobby_and_spawn.rs:975` |  |
+| `[18, 10]` | `DTradeLockRequest` | 203169 | DONE | `lobby_and_spawn.rs:976` |  |
+| `[18, 13]` | `DTradeAddRequest` | 203172 | DONE | `lobby_and_spawn.rs:977` |  |
+| `[18, 16]` | `DTradeDelRequest` | 203175 | DONE | `lobby_and_spawn.rs:982` |  |
+| `[18, 19]` | `DTradeBetRequest` | 203178 | DONE | `lobby_and_spawn.rs:987` |  |
+| `[18, 22]` | `DTradeOKRequest` | 203181 | DONE | `lobby_and_spawn.rs:992` |  |
+| `[20, 1]` | `ObjectServerPosRequest` | 203191 | DONE | `minor_requests.rs:119` |  |
+| `[22, 1]` | `AnimusRecallRequest` | 203200 | DONE | `lobby_and_spawn.rs:802` |  |
+| `[22, 3]` | `AnimusReturnRequest` | 203203 | DONE | `lobby_and_spawn.rs:807` |  |
+| `[22, 5]` | `AnimusCommandRequest` | 203206 | DONE | `lobby_and_spawn.rs:808` |  |
+| `[22, 7]` | `AnimusTargetRequest` | 203209 | DONE | `lobby_and_spawn.rs:813` |  |
+| `[23, 1]` | `UnitFrameBuyRequest` | 203221 | DONE | `lobby_and_spawn.rs:818` |  |
+| `[23, 3]` | `UnitSellRequest` | 203224 | DONE | `lobby_and_spawn.rs:823` |  |
+| `[23, 5]` | `UnitPartTuningRequest` | 203227 | DONE | `lobby_and_spawn.rs:828` |  |
+| `[23, 7]` | `UnitFrameRepairRequest` | 203230 | DONE | `lobby_and_spawn.rs:833` |  |
+| `[23, 9]` | `UnitBulletFillRequest` | 203233 | DONE | `lobby_and_spawn.rs:838` |  |
+| `[23, 11]` | `UnitPackFillRequest` | 203236 | DONE | `lobby_and_spawn.rs:843` |  |
+| `[23, 13]` | `UnitDeliveryRequest` | 203239 | DONE | `lobby_and_spawn.rs:848` |  |
+| `[23, 15]` | `UnitReturnRequest` | 203242 | DONE | `lobby_and_spawn.rs:853` |  |
+| `[23, 17]` | `UnitTakeRequest` | 203245 | DONE | `lobby_and_spawn.rs:854` |  |
+| `[23, 19]` | `UnitLeaveRequest` | 203248 | DONE | `lobby_and_spawn.rs:855` |  |
+| `[23, 23]` | `UnitBulletReplaceRequest` | 203251 | DONE | `lobby_and_spawn.rs:860` |  |
+| `[24, 3]` | `SelectWaitedQuestReport` | 203264 | DONE | `lobby_and_spawn.rs:998` |  |
+| `[24, 9]` | `QuestSelectRewardReport` | 203267 | DONE | `lobby_and_spawn.rs:1003` |  |
+| `[24, 10]` | `NPCDialogRequest` | 203270 | DONE | `lobby_and_spawn.rs:1008` |  |
+| `[24, 11]` | `NPCWatchingRequest` | 203273 | DONE | `lobby_and_spawn.rs:1013` |  |
+| `[24, 14]` | `BriefPassReport` | 203276 | DONE | `lobby_and_spawn.rs:1018` |  |
+| `[24, 17]` | `NPCQuestRequest` | 203279 | DONE | `lobby_and_spawn.rs:1023` |  |
+| `[24, 20]` | `NPCQuestListRequest` | 203282 | DONE | `lobby_and_spawn.rs:1028` |  |
+| `[24, 49]` | `QuestGiveupRequest` | 203285 | DONE | `lobby_and_spawn.rs:1033` |  |
+| `[25, 24]` | `MoveToOwnStoneMapRequest` | 203295 | DONE | `lobby_and_spawn.rs:1232` |  |
+| `[26, 1]` | `ProposeVoteRequest` | 203303 | DONE | `lobby_and_spawn.rs:1235` |  |
+| `[26, 5]` | `CastVoteRequest` | 203307 | DONE | `lobby_and_spawn.rs:1240` |  |
+| `[27, 1]` | `GuildEstablishRequest` | 203319 | DONE | `guild.rs:1579` |  |
+| `[27, 5]` | `GuildDownloadRequest` | 203322 | DONE | `guild.rs:1580` |  |
+| `[27, 6]` | `GuildJoinApplyRequest` | 203325 | DONE | `guild.rs:1581` |  |
+| `[27, 10]` | `GuildJoinApplyCancelRequest` | 203328 | DONE | `guild.rs:1582` |  |
+| `[27, 13]` | `GuildJoinAcceptRequest` | 203331 | DONE | `guild.rs:1583` |  |
+| `[27, 16]` | `GuildSelfLeaveRequest` | 203334 | DONE | `guild.rs:1584` |  |
+| `[27, 19]` | `GuildOfferSuggestRequest` | 203337 | DONE | `guild.rs:1585` |  |
+| `[27, 21]` | `GuildCancelSuggestRequest` | 203340 | DONE | `guild.rs:1586` |  |
+| `[27, 25]` | `GuildVoteRequest` | 203343 | DONE | `guild.rs:1587` |  |
+| `[27, 33]` | `GuildQueryInfoRequest` | 203346 | DONE | `guild.rs:1588` |  |
+| `[27, 35]` | `GuildPushMoneyRequest` | 203349 | DONE | `guild.rs:1589` |  |
+| `[27, 47]` | `GuildBattlePossibleGuildBattleList` | 203352 | DONE | `guild.rs:1590` |  |
+| `[27, 50]` | `GuildBattleRankListRequest` | 203358 | DONE | `guild.rs:1591` |  |
+| `[27, 56]` | `GuildBattleJoinGuildBattleRequest` | 203361 | DONE | `guild.rs:1592` |  |
+| `[27, 58]` | `GuildBattleReservedScheduleRequest` | 203364 | DONE | `guild.rs:1593` |  |
+| `[27, 62]` | `GuildBattleCurrentBattleInfoRequest` | 203370 | DONE | `guild.rs:1594` |  |
+| `[27, 70]` | `GuildBattleTakeGravityStoneRequest` | 203376 | DONE | `guild.rs:1595` |  |
+| `[27, 71]` | `GuildBattleGetGravityStoneRequest` | 203382 | DONE | `guild.rs:1596` |  |
+| `[27, 73]` | `GuildBattleGoalRequest` | 203388 | DONE | `guild.rs:1597` |  |
+| `[27, 102]` | `GuildRoomRentRequest` | 203391 | DONE | `guild.rs:1598` |  |
+| `[27, 104]` | `GuildRoomEnterRequest` | 203394 | DONE | `guild.rs:1599` |  |
+| `[27, 106]` | `GuildRoomOutRequest` | 203397 | DONE | `guild.rs:1600` |  |
+| `[27, 108]` | `GuildRoomRestTimeRequest` | 203400 | DONE | `guild.rs:1602` |  |
+| `[27, 111]` | `GuildHonorListRequest` | 203403 | DONE | `guild.rs:1603` |  |
+| `[27, 113]` | `GuildSetHonorRequest` | 203406 | DONE | `guild.rs:1604` |  |
+| `[27, 115]` | `GuildListRequest` | 203409 | DONE | `guild.rs:1605` |  |
+| `[27, 118]` | `GuildNextHonorListRequest` | 203412 | DONE | `guild.rs:1606` |  |
+| `[27, 123]` | `GuildManageRequest` | 203415 | DONE | `guild.rs:1607` |  |
+| `[28, 1]` | `TransformSiegeModeRequest` | 203426 | DONE | `lobby_and_spawn.rs:1245` |  |
+| `[28, 4]` | `ReleaseSiegeModeRequest` | 203430 | DONE | `lobby_and_spawn.rs:1250` |  |
+| `[29, 4]` | `BillingInfoRequest` | 203440 | DONE | `minor_requests.rs:119` |  |
+| `[30, 3]` | `ATradeRegItemRequest` | 203450 | DONE | `lobby_and_spawn.rs:1040` |  |
+| `[30, 9]` | `ATradeAdjustPriceRequest` | 203453 | DONE | `lobby_and_spawn.rs:1045` |  |
+| `[30, 11]` | `ATradeClearItemRequest` | 203456 | DONE | `lobby_and_spawn.rs:1050` |  |
+| `[30, 23]` | `ATradeTaxRateRequest` | 203459 | DONE | `lobby_and_spawn.rs:1055` |  |
+| `[30, 30]` | `ATradeBuyItemRequest` | 203462 | DONE | `lobby_and_spawn.rs:1056` |  |
+| `[30, 32]` | `ATradeRegedListRequest` | 203465 | DONE | `lobby_and_spawn.rs:1061` |  |
+| `[30, 34]` | `ATradeReRegistRequest` | 203468 | DONE | `lobby_and_spawn.rs:1066` |  |
+| `[31, 3]` | `BuddyDownloadRequest` | 203480 | DONE | `lobby_and_spawn.rs:1471` |  |
+| `[31, 8]` | `BuddyAddRequest` | 203483 | DONE | `lobby_and_spawn.rs:1472` |  |
+| `[31, 12]` | `BuddyAddAnswer` | 203486 | DONE | `lobby_and_spawn.rs:1477` |  |
+| `[31, 15]` | `BuddyDelRequest` | 203489 | DONE | `lobby_and_spawn.rs:1482` |  |
+| `[33, 5]` | `TransShipRenewTicketRequest` | 203499 | **MISSING** | - | Transport ship |
+| `[34, 1]` | `TrunkEstRequest` | 203508 | DONE | `lobby_and_spawn.rs:1382` |  |
+| `[34, 3]` | `TrunkDownloadRequest` | 203511 | DONE | `lobby_and_spawn.rs:1387` |  |
+| `[34, 5]` | `TrunkChangePasswdRequest` | 203514 | DONE | `lobby_and_spawn.rs:1392` |  |
+| `[34, 7]` | `TrunkExtendRequest` | 203517 | DONE | `lobby_and_spawn.rs:1397` |  |
+| `[34, 9]` | `TrunkAlterItemSlotRequest` | 203520 | DONE | `lobby_and_spawn.rs:1398` |  |
+| `[34, 10]` | `TrunkResDivisionRequest` | 203523 | DONE | `lobby_and_spawn.rs:1403` |  |
+| `[34, 12]` | `TrunkPotionDivisionRequest` | 203526 | DONE | `lobby_and_spawn.rs:1408` |  |
+| `[34, 14]` | `TrunkIoMoveRequest` | 203529 | DONE | `lobby_and_spawn.rs:1413` |  |
+| `[34, 15]` | `TrunkIoSwapRequest` | 203532 | DONE | `lobby_and_spawn.rs:1418` |  |
+| `[34, 16]` | `TrunkIoMergeRequest` | 203535 | DONE | `lobby_and_spawn.rs:1423` |  |
+| `[34, 18]` | `TrunkIoMoneyRequest` | 203538 | DONE | `lobby_and_spawn.rs:1428` |  |
+| `[34, 20]` | `TrunkPwHintIndexRequest` | 203541 | DONE | `lobby_and_spawn.rs:1433` |  |
+| `[34, 22]` | `TrunkHintAnswerRequest` | 203544 | DONE | `lobby_and_spawn.rs:1434` |  |
+| `[34, 24]` | `TrunkCreateCostIsFreeRequest` | 203547 | DONE | `lobby_and_spawn.rs:1439` |  |
+| `[35, 201]` | `DarkHoleOpenRequest` | 203559 | DONE | `lobby_and_spawn.rs:1253` |  |
+| `[35, 203]` | `DarkHoleEnterRequest` | 203562 | DONE | `lobby_and_spawn.rs:1258` |  |
+| `[35, 205]` | `DarkHoleGiveupOutRequest` | 203565 | DONE | `lobby_and_spawn.rs:1263` |  |
+| `[35, 207]` | `DarkHoleClearOutRequest` | 203568 | DONE | `lobby_and_spawn.rs:1266` |  |
+| `[35, 210]` | `DarkHoleAnswerReenterRequest` | 203571 | DONE | `lobby_and_spawn.rs:1269` |  |
+| `[52, 1]` | `BossSMSMsgRequest` | 203581 | **MISSING** | - | Paid text message to a race boss |
+| `[56, 1]` | `Doit` | 203592 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 3]` | `Doit` | 203597 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 4]` | `Doit` | 203602 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 8]` | `Doit` | 203607 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 10]` | `Doit` | 203612 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 12]` | `Doit` | 203617 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 15]` | `Doit` | 203622 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[56, 16]` | `Doit` | 203627 | DONE | `lobby_and_spawn.rs:897` |  |
+| `[57, 1]` | `GoodsList` | 203639 | DONE | `lobby_and_spawn.rs:1440` |  |
+| `[57, 3]` | `Buy` | 203644 | DONE | `lobby_and_spawn.rs:1448` |  |
+| `[58, 1]` | `PostSendRequest` | 203656 | DONE | `lobby_and_spawn.rs:1072` |  |
+| `[58, 3]` | `PostListRequest` | 203659 | DONE | `lobby_and_spawn.rs:1077` |  |
+| `[58, 5]` | `PostContentRequest` | 203662 | DONE | `lobby_and_spawn.rs:1078` |  |
+| `[58, 9]` | `PostItemGoldRequest` | 203665 | DONE | `lobby_and_spawn.rs:1083` |  |
+| `[58, 11]` | `PostDeleteRequest` | 203668 | DONE | `lobby_and_spawn.rs:1088` |  |
+| `[58, 14]` | `PostReturnConfirmRequest` | 203671 | DONE | `lobby_and_spawn.rs:1093` |  |
+| `[60, 1]` | `Request_EnableNuclearControl` | 203683 | DONE | `lobby_and_spawn.rs:898` |  |
+| `[60, 2]` | `Request_SelectDropPosition` | 203688 | DONE | `lobby_and_spawn.rs:903` |  |
 
-## 4. Server-to-Client (`_zocl`) Wire Struct Matrix (`crates/zs-protocol`)
+### Native handlers that no client packet reaches
 
-| Wire `(type0, type1)` | Native Struct | System (6.1-6.17) | Status | Rust Location | Test Name | Client/RE Notes |
-|---|---|---|---|---|---|---|
-| (2, 4) | `_chat_far_failure_zocl` | 6.11 Chat | **PARTIAL** | `crates/zs-protocol/src/chat_wire.rs:121` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (2, 14) | `_trans_gm_msg_inform_zocl` | 6.11 Chat | **PARTIAL** | `crates/zs-protocol/src/chat_wire.rs:276` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_stone_enter_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:98` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_stone_exit_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:121` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_keeper_enter_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:134` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_create_holy_master_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:161` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_holystone_alter_oper_circle_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:186` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_notice_end_quest_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:205` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_stone_create_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:219` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_stone_destroy_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:244` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_stone_fixpositon_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:263` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_keeper_create_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:294` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_keeper_destroy_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:317` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_keeper_fixpositon_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:334` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_attack_keeper_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:357` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_mine_start_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:417` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_mine_cancle_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:443` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_mine_complete_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:455` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_ore_cutting_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:521` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_ore_into_bag_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:574` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_pt_result_change_tax_rate_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:635` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_pt_result_code_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:682` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_pt_trans_votepaper_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:703` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_result_code_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:790` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_find_rader_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:802` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_bomb_drop_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:815` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_bomb_explosion_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:836` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_bomb_position_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:849` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_nuclear_explosion_success_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/chipwar_wire.rs:870` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 6) | `_attack_error_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:352` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 7) | `_attack_gen_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:370` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 8) | `_attack_skill_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:409` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 9) | `_attack_force_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:457` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 122) | `_attack_siege_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:501` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 25) | `_attack_selfdestruction_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:541` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 10) | `_effect_add_inform_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:578` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 11) | `_effect_remove_inform_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:616` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 25) | `_effect_start_inform_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:645` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 16) | `_stun_inform_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:668` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 14) | `_alter_hp_inform_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:691` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 13) | `_set_hp_inform_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:718` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 23) | `_player_die_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:745` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 38) | `_player_revival_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/combat_wire.rs:793` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_d_trade_ask_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:91` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_d_trade_ask_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:103` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_d_trade_start_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:144` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_d_trade_status_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:272` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_d_trade_accom_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:285` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_unmannedtrader_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:434` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_unmannedtrader_search_entry_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:454` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_unmannedtrader_search_list_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:465` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_post_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:559` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_post_list_entry_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:575` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_post_list_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:584` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_post_content_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/economy_social_wire.rs:605` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (1, 21) | `_not_arranged_char_inform_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:471` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 128) | `_uilock_init_result_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:526` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 130) | `_uilock_user_certify_result_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:565` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 132) | `_uilock_update_info_result_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:608` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 133) | `_uilock_inform_request_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:624` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 135) | `_uilock_find_pw_result_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:663` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (29, 2) | `_billing_inform_zocl` | 6.1 Account & Lobby | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:685` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_base_download_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:810` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 2) | `_new_pos_start_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/gate_wire.rs:1004` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 6) | `_inven_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:66` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 8) | `_cum_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:208` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 10) | `_force_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:282` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 12) | `_quest_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:317` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 57) | `_quest_history_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:353` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 14) | `_unit_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:384` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 15) | `_animus_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:418` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 45) | `_linkboard_download_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:444` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 50) | `_player_macro_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:505` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 55) | `_personal_automine_download_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:560` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 22) | `_player_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:587` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 31) | `_other_shape_all_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:659` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 32) | `_other_shape_part_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:764` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 33) | `_other_shape_failure_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:803` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 36) | `_other_new_view_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:824` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 42) | `_exit_world_result_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:864` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 9) | `_player_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:880` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (8, 5) | `_map_env_code_inform_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:941` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 105) | `_notify_raceboss_cry_msg_request_zocl` | 6.16 Player Settings | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:1047` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (27, 112) | `_guild_honor_list_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:1098` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (31, 4) | `_buddy_download_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:1116` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (13, 27) | `_set_target_object_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:1178` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 43) | `_stat_inform_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/init_wire.rs:1222` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 16) | `_monster_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:32` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 24) | `_monster_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:78` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 5) | `_monster_move_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:109` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 11) | `_monster_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:150` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 22) | `_monster_real_move_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:199` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 151) | `_monster_change_state_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:252` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 152) | `_monster_change_rotate_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:280` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 153) | `_monster_change_target_player_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:308` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 17) | `_npc_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:366` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 12) | `_npc_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:406` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 25) | `_npc_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/monster_wire.rs:449` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 3) | `_move_error_result_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:188` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 4) | `_player_move_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:223` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 20) | `_player_stop_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:272` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 21) | `_player_real_move_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:307` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 25) | `_state_inform_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:367` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (8, 2) | `_move_potal_result_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:498` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 1) | `_level_up_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:539` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (11, 2) | `_recover_zocl` | 6.7 Growth / Vitals | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:559` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (12, 13) | `_exchange_money_result_zocl` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `crates/zs-protocol/src/move_wire.rs:595` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_quest_process_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/quest_wire.rs:110` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_quest_complete_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/quest_wire.rs:132` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_npc_quest_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/quest_wire.rs:156` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_quest_give_up_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/quest_wire.rs:176` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_npc_quest_list_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/quest_wire.rs:231` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_join_invitation_question_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:94` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_join_joiner_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:147` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_join_member_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:169` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_leave_self_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:191` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_leave_compulsion_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:229` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_disjoint_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:241` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_succession_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:277` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_lock_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:315` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_party_member_info_upd_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:327` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_alter_party_loot_share_result_zocl` | 6.12 Social (Party/Buddy) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:381` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_establish_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:420` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_join_apply_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:460` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_join_accept_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:502` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_self_leave_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:518` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_push_money_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:555` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_manage_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:608` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guildroom_result_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:663` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_guild_battle_score_inform_zocl` | 6.12 Social (Guild) | **PARTIAL** | `crates/zs-protocol/src/social_wire.rs:734` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 110) | `_effect_cancel_request_zocl` | 6.6 Skills, Forces & Buffs | **PARTIAL** | `crates/zs-protocol/src/stat_uncap.rs:17` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 2) | `_animus_recall_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:103` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 4) | `_animus_return_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:164` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 6) | `_animus_command_inform_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:214` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 8) | `_animus_target_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:266` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 9) | `_animus_hp_inform_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:286` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 10) | `_animus_fp_inform_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:309` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (22, 11) | `_animus_exp_inform_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:332` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 18) | `_animus_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:353` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 26) | `_animus_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:382` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 7) | `_animus_move_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:405` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 13) | `_animus_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:431` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 2) | `_unit_frame_buy_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:571` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 4) | `_unit_sell_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:634` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 6) | `_unit_part_tuning_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:721` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 8) | `_unit_frame_repair_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:786` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 10) | `_unit_bullet_fill_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:848` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 12) | `_unit_pack_fill_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:921` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 14) | `_unit_delivery_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:990` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 16) | `_unit_return_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1019` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 18) | `_unit_take_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1042` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 20) | `_unit_leave_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1087` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 24) | `_unit_bullet_replace_result_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1129` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (23, 26) | `_unit_destroy_inform_zocl` | 6.15 Special (Animus/MAU) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1149` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 35) | `_other_unit_ride_change_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1169` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 21) | `_parkingunit_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1198` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 29) | `_parkingunit_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1231` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 16) | `_parkingunit_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1254` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 10) | `_attack_unit_result_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1314` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 19) | `_make_tower_result_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1428` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 21) | `_back_tower_result_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1478` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 22) | `_alter_tower_hp_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1503` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 23) | `_tower_complete_inform_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1526` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 19) | `_tower_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1547` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 27) | `_tower_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1574` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 14) | `_tower_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1599` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 15) | `_attack_tower_inform_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1628` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 28) | `_make_trap_result_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1703` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 29) | `_made_trap_num_inform_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1726` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 39) | `_back_trap_result_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1774` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 213) | `_trap_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1794` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 208) | `_trap_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1823` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 168) | `_trap_fixpositon_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1844` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (17, 231) | `_trap_complete_inform_zocl` | 6.15 Special (Tower/Trap) | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1877` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (4, 35) | `_trap_alter_transpar_inform_zocl` | 6.3 Movement & Portals | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1898` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (5, 152) | `_attack_trap_inform_zocl` | 6.5 Target & Combat | **PARTIAL** | `crates/zs-protocol/src/summon_wire.rs:1919` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_trunk_est_result_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:41` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_trunk_download_result_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:125` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_Exttrunk_extend_result_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:195` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_trunk_io_result_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:274` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_trunk_io_money_result_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:325` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (57, 1) | `_result_csi_buy_zocl` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:426` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (57, 2) | `_result_csi_goods_list_zocl` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `crates/zs-protocol/src/item_wire/bank_wire.rs:474` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_res_separation_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/economy_wire.rs:34` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_res_division_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/economy_wire.rs:90` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_alter_money_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/economy_wire.rs:162` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_buy_store_success_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/economy_wire.rs:243` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (7, 8) | `_use_potion_result_zocl` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `crates/zs-protocol/src/item_wire/equip_and_slot.rs:98` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_delete_storage_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/equip_and_slot.rs:246` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_insert_item_inform_zocl` | 6.8/6.10 Inventory & Economy | **PARTIAL** | `crates/zs-protocol/src/item_wire/equip_and_slot.rs:271` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_adjust_amount_inform_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/equip_and_slot.rs:306` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_other_shape_change_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/equip_and_slot.rs:332` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 20) | `_itembox_create_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/item_wire/mod.rs:82` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (3, 28) | `_itembox_destroy_zocl` | 6.2 Entering World / 6.4 AOI | **PARTIAL** | `crates/zs-protocol/src/item_wire/mod.rs:137` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (7, 3) | `_itembox_take_new_result_zocl` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `crates/zs-protocol/src/item_wire/mod.rs:189` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (7, 4) | `_itembox_take_add_result_zocl` | 6.8 Inventory & Equipment / 6.9 Loot | **PARTIAL** | `crates/zs-protocol/src/item_wire/mod.rs:246` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_buy_store_failure_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/trunk_and_cash_wire.rs:12` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_sell_store_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/trunk_and_cash_wire.rs:84` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (var) | `_store_list_result_zocl` | 6.16/Other | **PARTIAL** | `crates/zs-protocol/src/item_wire/trunk_and_cash_wire.rs:127` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
-| (12, 18) | `_limit_item_num_info_zocl` | 6.10 Economy (Store/Trunk/Cash) | **PARTIAL** | `crates/zs-protocol/src/item_wire/trunk_and_cash_wire.rs:214` | `zs-protocol` codec tests | Server S→C codec implemented; E2E + `gdext` parity tracked in S1–S5. |
+| Handler | Status |
+|---|---|
+| `AnsyncConnectComplete` | **WONT_IMPLEMENT** |
+| `BillingChangeType` | **WONT_IMPLEMENT** |
+| `BillingCloseRequest` | **WONT_IMPLEMENT** |
+| `BillingDestroyModule` | **WONT_IMPLEMENT** |
+| `BillingExpireIPOverflow` | **WONT_IMPLEMENT** |
+| `BillingExpirePCBang` | **WONT_IMPLEMENT** |
+| `BillingExpirePersonal` | **WONT_IMPLEMENT** |
+| `BillingRemaintimePCBang` | **WONT_IMPLEMENT** |
+| `BillingRemaintimePersonal` | **WONT_IMPLEMENT** |
+| `CancelRaceBossSMSMsg` | **internal, not wired** |
+| `CashDBInfoRecvResult` | **WONT_IMPLEMENT** |
+| `CheckIsBlockIPResult` | **WONT_IMPLEMENT** |
+| `ChinaBillingChangePrimium` | **WONT_IMPLEMENT** |
+| `ConEventTotalSalesCheck` | **WONT_IMPLEMENT** |
+| `ConnectionStatusRequest` | **internal, not wired** |
+| `DisconnectGuildWarCharacterRequest` | **internal, not wired** |
+| `ExchangeGoldForPvPRequest` | **internal, not wired** |
+| `ExpulsionSocket` | **WONT_IMPLEMENT** |
+| `LogInControllServer` | **WONT_IMPLEMENT** |
+| `LogInWebAgentServer` | **WONT_IMPLEMENT** |
+| `ManageClientForceExitRequest` | **WONT_IMPLEMENT** |
+| `ManageClientLimitRunRequest` | **WONT_IMPLEMENT** |
+| `OpenControlInform` | **WONT_IMPLEMENT** |
+| `OpenWorldFailureResult` | **WONT_IMPLEMENT** |
+| `SendRaceBossMsgFromWebRequest` | **WONT_IMPLEMENT** |
+| `SetPassablePacket` | **WONT_IMPLEMENT** |
+| `TaiwanBillingUserCertify` | **WONT_IMPLEMENT** |
+| `UserLoop` | **WONT_IMPLEMENT** |
+| `ZoneAliveCheckRequest` | **internal, not wired** |
+
+## 4. Messages to the client that are not sent
+
+| Opcode | Native name | N | Group |
+|---|---|---:|---|
+| `[1, 16]` | `_server_notify_inform_zone` | 124222 | See the open list of the audit |
+| `[2, 13]` | `_trans_gm_msg_inform_zocl` | 106091 | See the open list of the audit |
+| `[2, 15]` | `_chat_steal_message_gm_zocl` | 448537 | See the open list of the audit |
+| `[3, 39]` | `_other_map_out_zocl` | 102388 | See the open list of the audit |
+| `[3, 61]` | `_other_shape_cash_rename_zocl` | 101901 | See the open list of the audit |
+| `[4, 6]` | `_npc_move_zocl` | 141164 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 10]` | `_object_real_fixpositon_zocl` | 165325 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 15]` | `_itembox_fixpositon_zocl` | 158401 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 23]` | `_npc_real_move_zocl` | 141309 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 24]` | `_animus_real_move_zocl` | 135186 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 40]` | `_move_limit_map_zone_result_zocl` | 407317 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 41]` | `_state_inform_ex_zocl` | 102432 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 125]` | `_keeper_real_move_zocl` | 139672 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[4, 177]` | `_keeper_move_zocl` | 139622 | Moving merchants, forced position repair, forbidden zones, some state messages |
+| `[5, 12]` | `_attack_test_result_zocl` | 101673 | Never called by the original (`[5, 12]` test, `[5, 19]`, `[5, 20]` item wear) |
+| `[5, 19]` | `_breakdown_equip_item_zocl` | 104879 | Never called by the original (`[5, 12]` test, `[5, 19]`, `[5, 20]` item wear) |
+| `[5, 20]` | `_shield_equip_dur_dec_zocl` | 101734 | Never called by the original (`[5, 12]` test, `[5, 19]`, `[5, 20]` item wear) |
+| `[7, 34]` | `_make_item_cheatcode_setui_zocl` | 103016 | Football, rename, coupon and lent items |
+| `[7, 47]` | `_use_soccer_ball_item_result_zocl` | 195026 | Football, rename, coupon and lent items |
+| `[7, 48]` | `_use_soccer_ball_item_inform_zocl` | 195034 | Football, rename, coupon and lent items |
+| `[7, 65]` | `_use_active_jade_result_zocl` | 110952 | Football, rename, coupon and lent items |
+| `[7, 67]` | `_character_rename_cash_result_zocl` | 110974 | Football, rename, coupon and lent items |
+| `[7, 69]` | `_add_lend_item_result_zocl` | 450914 | Football, rename, coupon and lent items |
+| `[7, 71]` | `_lend_item_time_expired_zocl` | 111209 | Football, rename, coupon and lent items |
+| `[8, 6]` | `_alter_region_inform_zocl` | 102630 | See the open list of the audit |
+| `[11, 30]` | `_party_mode_monsterkillexp_inform_zocl` | 159385 | PC cafe, action points, emotions |
+| `[11, 32]` | `_pc_room_charclass_info_zocl` | 111097 | PC cafe, action points, emotions |
+| `[11, 34]` | `_pc_room_favor_item_error_zocl` | 111118 | PC cafe, action points, emotions |
+| `[11, 36]` | `_alter_action_point_zocl` | 111327 | PC cafe, action points, emotions |
+| `[11, 37]` | `_Init_action_point_zocl` | 111351 | PC cafe, action points, emotions |
+| `[11, 154]` | `_monster_present_emotion_zocl` | 147405 | PC cafe, action points, emotions |
+| `[12, 16]` | `_start_trade_inform_zocl` | 107795 | See the open list of the audit |
+| `[13, 99]` | `_target_monster_aggro_inform_zocl` | 109490 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 110]` | `_refresh_group_target_position_zocl` | 108210 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 111]` | `_group_target_inform_zocl` | 108232 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 123]` | `_notify_race_boss_winrate_zocl` | 248004 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 143]` | `_notify_player_time_limit_Info_zocl` | 111246 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 144]` | `_notify_update_player_time_limit_Info_zocl` | 111283 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 146]` | `_time_limit_accum_logouttime_result_zocl` | 212499 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 147]` | `_notify_time_limit_panalty_status_zocl` | 111304 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 149]` | `_notify_gold_box_event_status_zocl` | 111382 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[13, 150]` | `_notify_effect_for_get_gold_box_item_zocl` | 111467 | Play time limit, golden box, aggro list for GMs, group target of raid parties |
+| `[14, 16]` | `_pt_automine_info_zocl` | 306810 | Guild and personal mining machines |
+| `[14, 22]` | `_pt_automine_getoutore_zocl` | 306427 | Guild and personal mining machines |
+| `[14, 25]` | `_pt_automine_state_zocl` | 306612 | Guild and personal mining machines |
+| `[14, 27]` | `_pt_automine_result_zocl` | 306642 | Guild and personal mining machines |
+| `[14, 28]` | `_pt_automine_charge_money_db_update_fail_zocl` | 306721 | Guild and personal mining machines |
+| `[14, 43]` | `_personal_amine_make_storage_zocl` | 312890 | Guild and personal mining machines |
+| `[14, 45]` | `_personal_automine_install_zocl` | 311084 | Guild and personal mining machines |
+| `[14, 47]` | `_personal_automine_uninstall_zocl` | 310536 | Guild and personal mining machines |
+| `[14, 49]` | `_personal_automine_selore_zocl` | 312238 | Guild and personal mining machines |
+| `[14, 51]` | `_personal_automine_battery_insert_zocl` | 312286 | Guild and personal mining machines |
+| `[14, 53]` | `_personal_automine_battery_extract_zocl` | 312351 | Guild and personal mining machines |
+| `[14, 54]` | `_personal_automine_delbattery_zocl` | 310959 | Guild and personal mining machines |
+| `[14, 55]` | `_personal_amine_mineore_zocl` | 281592 | Guild and personal mining machines |
+| `[14, 57]` | `_personal_automine_popore_zocl` | 312651 | Guild and personal mining machines |
+| `[14, 58]` | `_personal_automine_stop_zocl` | 310985 | Guild and personal mining machines |
+| `[14, 59]` | `_personal_amine_fixpos_zocl` | 311187 | Guild and personal mining machines |
+| `[14, 60]` | `_personal_automine_alter_dur_zocl` | 311114 | Guild and personal mining machines |
+| `[14, 62]` | `_personal_amine_errmsg_zocl` | 311153 | Guild and personal mining machines |
+| `[14, 64]` | `_personal_amine_infoui_open_zocl` | 310970 | Guild and personal mining machines |
+| `[14, 65]` | `_personal_automine_uninstall_circle_zocl` | 310543 | Guild and personal mining machines |
+| `[14, 66]` | `_personal_automine_attacked_zocl` | 311120 | Guild and personal mining machines |
+| `[14, 67]` | `_personal_automine_current_state_zocl` | 311219 | Guild and personal mining machines |
+| `[16, 25]` | `_party_member_max_hfsp_upd` | 105908 | See the open list of the audit |
+| `[18, 27]` | `_d_trade_unit_info_inform_zocl` | 107744 | See the open list of the audit |
+| `[18, 28]` | `_d_trade_unit_add_inform_zocl` | 107775 | See the open list of the audit |
+| `[22, 13]` | `_animus_recall_wait_time_free_inform_zocl` | 92759 | See the open list of the audit |
+| `[23, 22]` | `_parkingunit_change_owner_zocl` | 158879 | See the open list of the audit |
+| `[23, 25]` | `_unit_booster_charge_inform_zocl` | 102283 | See the open list of the audit |
+| `[24, 15]` | `_insert_quest_item_inform_zocl` | 106986 | Hints of quests that teach other players |
+| `[24, 44]` | `_quest_no_complete_from_npc_zocl` | 271247 | Hints of quests that teach other players |
+| `[24, 46]` | `_quest_return_item_after_quest_zocl` | 271226 | Hints of quests that teach other players |
+| `[24, 47]` | `_quest_no_have_return_item_zocl` | 271268 | Hints of quests that teach other players |
+| `[24, 48]` | `_quest_no_have_give_item_zocl` | 271289 | Hints of quests that teach other players |
+| `[27, 38]` | `_guild_pop_money_fail_zocl` | 252513 | Tax and tower notices of a guild |
+| `[27, 84]` | `_guild_battle_restart_zocl` | 439842 | Tax and tower notices of a guild |
+| `[27, 100]` | `_guild_atrade_tax_zocl` | 251943 | Tax and tower notices of a guild |
+| `[27, 121]` | `_guild_force_leave_boradori` | 110554 | Tax and tower notices of a guild |
+| `[29, 1]` | `_remaintime_inform_zocl` | 109040 | Billing by play time: every account is free |
+| `[29, 3]` | `_change_billing_type_inform_zocl` | 109071 | Billing by play time: every account is free |
+| `[29, 4]` | `_billing_login_request_zobi` | 271713 | Billing by play time: every account is free |
+| `[29, 5]` | `_billing_expire_inform_zocl` | 109093 | Billing by play time: every account is free |
+| `[29, 6]` | `_billing_logout_request_zobi` | 271506 | Billing by play time: every account is free |
+| `[29, 91]` | `_zoneserver_alive_check_result_zobi` | 271801 | Billing by play time: every account is free |
+| `[30, 36]` | `_unmannedtrader_re_regist_taxrate_update_inform_zocl` | 371646 | See the open list of the audit |
+| `[30, 40]` | `_unmannedtrader_waiting_register_item_notify_register_success_zocl` | 369994 | See the open list of the audit |
+| `[31, 17]` | `_buddy_renewal_zocl` | 110996 | See the open list of the audit |
+| `[33, 1]` | `_trans_ship_state_inform_zocl` | 257657 | Transport ship |
+| `[33, 2]` | `_trans_ship_kick_inform_zocl` | 257625 | Transport ship |
+| `[33, 3]` | `_trans_ship_ticket_pass_inform_zocl` | 257605 | Transport ship |
+| `[33, 4]` | `_trans_ship_ticket_inform_zocl` | 141245 | Transport ship |
+| `[33, 6]` | `_trans_ship_renew_ticket_result_zocl` | 105082 | Transport ship |
+| `[34, 26]` | `_Exttrunk_extend_result_zocl` | 108478 | See the open list of the audit |
+| `[35, 209]` | `_darkhole_ask_reenter_inform_zocl` | 104216 | See the open list of the audit |
+| `[52, 2]` | `_boss_sms_msg_result_zocl` | 287028 | Text message to a race boss, GM call window |
+| `[52, 3]` | `_boss_sms_refuse_inform_zocl` | 287212 | Text message to a race boss, GM call window |
+| `[52, 4]` | `_boss_sms_send_inform_zocl` | 287135 | Text message to a race boss, GM call window |
+| `[52, 5]` | `_boss_sms_cancel_result_zocl` | 287246 | Text message to a race boss, GM call window |
+| `[55, 4]` | `_gm_msg_gmcall_response_zocl` | 290109 | Text message to a race boss, GM call window |
+| `[55, 5]` | `_gm_msg_gmcall_list_response_zocl` | 290185 | Text message to a race boss, GM call window |
+| `[55, 6]` | `_gm_msg_gm_accept_response_zocl` | 290211 | Text message to a race boss, GM call window |
+| `[56, 13]` | `_pt_result_appoint_zocl` | 296795 | Fault messages of the election |
+| `[56, 14]` | `_pt_inform_appoint_zocl` | 296779 | Fault messages of the election |
+| `[57, 7]` | `_cash_discount_event_inform_zocl` | 332003 | Discount and event notices of the cash shop |
+| `[57, 8]` | `_cash_event_inform_zocl` | 332085 | Discount and event notices of the cash shop |
+| `[57, 9]` | `_conditional_event_inform_zocl` | 332118 | Discount and event notices of the cash shop |
+| `[57, 10]` | `_limitedsale_event_inform_zocl` | 332149 | Discount and event notices of the cash shop |
+| `[58, 13]` | `_post_return_zocl` | 110079 | See the open list of the audit |
+| `[59, 1]` | `_notice_move_limit_map_msg_zocl` | 407352 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 2]` | `_notice_buddha_event_msg_zocl` | 110690 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 3]` | `_notify_excepted_from_raceranking` | 110733 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 4]` | `_notify_jade_effect_error_zocl` | 110930 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 6]` | `_notify_coupon_ensure_time_zocl` | 450806 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 7]` | `_notify_cont_play_time_zocl` | 450834 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 8]` | `_notify_coupon_error_zocl` | 450857 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 9]` | `_notify_remain_coupon_zocl` | 450882 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 15]` | `_notify_max_pvp_point_zocl` | 111513 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 16]` | `_notify_not_use_premium_cashitem_zocl` | 111536 | Cash shop and PC cafe notices, forced move limits |
+| `[59, 17]` | `_notify_buy_cashitem_mode` | 111580 | Cash shop and PC cafe notices, forced move limits |
+
+All other native messages are sent. `PACKETS.md` marks each one.

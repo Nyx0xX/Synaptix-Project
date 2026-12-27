@@ -10,37 +10,68 @@
 
 pub mod animus;
 pub mod atmosphere;
+pub mod attack;
 pub mod auction;
+pub mod battle;
 pub mod buddy;
 pub mod chat_and_gm;
 pub mod chipwar;
+pub(crate) mod clock;
 pub mod combat;
+pub mod crafting;
 pub mod dark_hole;
+pub mod dungeon;
 pub mod dtrade;
+pub mod effect_param;
+pub mod effects;
+pub mod growth;
 pub mod guild;
 pub mod guild_battle;
+pub mod guild_room;
+#[cfg(test)]
+mod crafting_tests;
+#[cfg(test)]
+mod dungeon_tests;
+#[cfg(test)]
+mod minor_tests;
+#[cfg(test)]
+mod guild_tests;
+pub mod informs;
 pub mod inventory;
 pub mod link_board;
 pub mod lobby_and_spawn;
+pub mod mastery;
 pub mod mau_unit;
 pub mod mining;
+pub mod minor_requests;
 pub mod monster;
 pub mod monster_ai;
 pub mod movement;
 pub mod party;
+pub mod persist;
+pub mod nuclear;
 pub mod patriarch;
+pub mod race_vote;
+pub mod ranking;
+pub mod player_attack;
 pub mod post;
+pub mod potion;
+pub mod pvp;
 pub mod quest;
+pub mod recall;
+pub mod return_gate;
+pub mod sf_rules;
 pub mod soak_m10;
 pub mod spawner;
 pub mod store_and_trunk;
 pub mod trunk;
 #[cfg(test)]
 mod test_support;
+pub mod target;
+pub mod throwing;
 pub mod tower_trap;
 pub mod upgrade_and_loot;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -55,23 +86,27 @@ use zs_db::{current_unix_u32, CharacterRecord, DqsCompletion, DqsRequest, Persis
 use zs_protocol::item_wire::_alter_money_inform_zocl;
 use crate::inventory::{
     MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_FORCE_SLOTS, MAX_INVEN_SLOTS, MAX_TRUNK_SLOTS,
-    STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
+    STORAGE_POS_ANIMUS, STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
     _STORAGE_LIST, _STORAGE_LIST_db_con,
 };
-use crate::animus::{AnimusSlotState, CAnimus, ANIMUS_SERIAL_BASE, MAX_ANIMUS_PER_PLAYER};
+use crate::animus::{CAnimus, ANIMUS_SERIAL_BASE, MAX_ANIMUS_PER_PLAYER};
 use crate::atmosphere::AtmosphereState;
 use crate::auction::CUnmannedTraderController;
 use crate::chat_and_gm::GmRegistryConfig;
 use crate::chipwar::CHolyStoneSystem;
 use crate::combat::{CombatRng, MAX_SF_CONT_SLOTS, _sf_continous};
-use crate::dark_hole::{DarkHoleManager, PendingRecall, RaceVoteState};
+use crate::dungeon::DungeonManager;
 use crate::dtrade::CDTradeState;
 use crate::guild::GuildManager;
-use crate::guild_battle::CCurrentGuildBattleInfoManager;
+use crate::guild_battle::CGuildBattleController;
+use crate::guild_room::GuildRooms;
 use crate::mau_unit::{CParkingUnit, UnitKeySlot, PARKING_UNIT_SERIAL_BASE};
 use crate::mining::PlayerMiningState;
 use crate::monster::{CMonster, MAX_MONSTER, MONSTER_SERIAL_BASE};
-use crate::patriarch::{CNuclearBombMgr, PatriarchElectProcessor};
+use crate::nuclear::CNuclearBombMgr;
+use crate::patriarch::PatriarchElectProcessor;
+use crate::race_vote::CVoteSystem;
+use crate::ranking::CPvpUserRankingInfo;
 use crate::post::CPostSystem;
 use crate::quest::CQuestMgr;
 use crate::spawner::{CBossScheduleEntry, MonsterSpawnerEntry};
@@ -288,6 +323,8 @@ pub struct CPlayer {
     pub m_byMoveType: u8,
     pub m_byMoveDirect: u8,
     pub m_byLastDirect: u8,
+    /// `m_byLastRecvMapIndex` and `m_fLastRecvPos`: the place at the last recovery.
+    pub m_LastRecv: Option<(u16, [f32; 3])>,
     pub m_dwMoveCount: u32,
     /// Native `CPlayer::m_byModeType`: `0` = Peace Mode, `1` = Combat Mode.
     pub m_byModeType: u8,
@@ -307,6 +344,8 @@ pub struct CPlayer {
     pub m_BuddyLastApply: Vec<u32>,
     /// The buddies already know that this character is online.
     pub m_bBuddyLogin: bool,
+    /// The auction notices of this login were sent, so a sale can be paid at once.
+    pub m_bTraderReady: bool,
     pub m_bCarryingGravityStone: bool,
     /// The mailbox list was sent in this login (native `m_bPostLoad`).
     pub m_bPostLoad: bool,
@@ -328,15 +367,42 @@ pub struct CPlayer {
     /// Sets the client has switched on (`CSetItemEffect::m_setCount`).
     pub m_setCount: [Option<combat::SetOnInfo>; 6],
     pub m_dbForce: _STORAGE_LIST,
+    /// The four animus charms.
+    pub m_dbAnimus: _STORAGE_LIST,
     pub m_Trunk: TrunkState,
     pub m_wNextItemSerial: u16,
-    pub m_u64LastPotionTick: u64,
+    /// Server time from which each kind of potion can be used again.
+    pub m_dwNextUseTime: [u64; potion::DELAY_TYPES],
+    pub m_ContPotion: [Option<potion::ContPotion>; 2],
+    /// End of the 30 days with two potion effects (unix time), 0 without.
+    pub m_dwExtBufUntil: u32,
+    pub m_dwMoveStoneUntil: Option<u32>,
     pub m_u64LastTakeItemTick: u64,
     pub m_bCheat_100SuccMake: bool,
+    /// Hero NPC result that waits to be taken.
+    pub m_PendingCombine: Option<crafting::PendingCombine>,
+    /// Highest `clientTimeSerial` of the Hero NPC requests.
+    pub m_nCombineTimeSerial: i64,
     pub m_SFCont: [[_sf_continous; MAX_SF_CONT_SLOTS]; 2],
-    pub m_SkillCooldownReadyTick: HashMap<u32, u64>,
+    /// The effects that aura skills keep alive (`m_SFContAura`).
+    pub m_SFContAura: [[_sf_continous; MAX_SF_CONT_SLOTS]; 2],
+    /// Packed code of the newest effect, as the players around see it.
+    pub m_wLastContEffect: u16,
+    pub m_u64NextAuraMs: Option<u64>,
+    /// When the self destruction goes off, and its damage part.
+    pub m_SelfDestruct: Option<(u64, f32)>,
+    /// `m_bBreakTranspar`: until then nothing hides the character.
+    pub m_u64RevealedUntilMs: u64,
+    /// `m_dwClassInitCnt`: how often the class was reset.
+    pub m_dwClassInitCnt: u32,
+    /// `m_byMaxLevel`: no EXP at this level. Starts at 50; quests raise it (`.c:98855`).
+    pub m_byMaxLevel: u8,
     pub m_bSupportsAtmosphereSync: bool,
-    pub m_AnimusSlots: [AnimusSlotState; MAX_ANIMUS_PER_PLAYER],
+    /// The charm that may be recalled again without cost (`m_wTimeFreeRecallSerial`).
+    pub m_wTimeFreeRecallSerial: u16,
+    /// `m_bFreeRecallWaitTime`: the next recall does not wait.
+    pub m_bFreeRecallWaitTime: bool,
+    pub m_u64LastRecallMs: Option<u64>,
     pub m_UnitSlots: [UnitKeySlot; MAX_UNIT_SLOTS],
     pub m_MountedUnitSlot: Option<u8>,
     pub m_Mining: PlayerMiningState,
@@ -346,7 +412,42 @@ pub struct CPlayer {
     pub m_wPointRate_PartySend: [u16; 3],
     /// The party leader marked a target for this player (`m_GroupTargetObject[0]`).
     pub m_bPartyTarget: bool,
+    /// 0: no guild.
     pub m_dwGuildSerial: u32,
+    /// The guild that this character asked to join; 0: none.
+    pub m_dwApplyGuild: u32,
+    /// The guild data went to the client (`m_bGuildDownload`).
+    pub m_bGuildDownload: bool,
+    /// Grade of the guild while this character is its master, else 0.
+    pub m_byGuildMasterGrade: u8,
+    pub m_dPvpPoint: f64,
+    pub m_byPvpGrade: u8,
+    /// PvP cash; below zero it is a debt.
+    pub m_dPvpCash: f64,
+    pub m_PvpDay: pvp::PvpDay,
+    /// Goes into the next request to the database.
+    pub m_bSaveSoon: bool,
+    /// Time of the next save (`m_dwTermContSaveTime`).
+    pub m_u64NextSaveMs: u64,
+    /// Year, month, day and hour block of the right to dig (`m_MinigTicket`).
+    pub m_War: crate::chipwar::PlayerWar,
+    /// Chaos potion: may attack its own race until this time (`m_dwChaosModeEndTime`).
+    pub m_ChaosUntil: Option<u64>,
+    pub m_dwChaosLen: u64,
+    /// Seconds since 1970 of the last save before this login (`m_dwLastConnTime`).
+    pub m_dwLastConnUnix: u32,
+    /// Minutes played since the votes of this election were counted (`dwAccumPlayTime`).
+    pub m_dwPlayMinutes: u32,
+    pub m_dwPlayElection: u32,
+    pub m_bInGuildBattle: bool,
+    /// 0 red, 1 blue, 0xFF none.
+    pub m_byBattleColor: u8,
+    /// Layer of a map with several copies, such as the guild rooms.
+    pub m_wMapLayer: u16,
+    /// `m_byMapInModeBuffer`: why the character changes the map.
+    pub m_byMapInMode: u8,
+    /// Where the character is saved while on a special map.
+    pub m_SavedPlace: Option<(u16, [f32; 3])>,
     pub m_DTrade: CDTradeState,
     pub m_QuestMgr: CQuestMgr,
     /// Tick timestamp of the last peer-broadcast movement packet emitted while inside an ultra-dense sector.
@@ -354,29 +455,39 @@ pub struct CPlayer {
     /// Active Siege Kit deployment mode (`[28, 1..=5]`).
     pub m_bSiegeMode: bool,
     pub m_wSiegeKitSerial: u16,
-    /// Tick until which player chat is muted (Patriarch punishment or GM `%mute`).
-    pub m_u64MuteUntilTick: u64,
+    /// Map and place of the last town check, and the town found there (255: none).
+    pub m_TownCheck: Option<(u16, [f32; 2], u8)>,
+    /// End of the two seconds in which the siege kit opens or closes.
+    pub m_u64SiegeActingUntilMs: u64,
     /// Active Dark Hole instance serial (`0` = outside any Dark Hole).
-    pub m_dwActiveDarkHoleSerial: u32,
-    /// Cached bonuses summed from equipped items (`m_dbEquip[0..8]`, `m_dbEmbellish[0..4]`) and active `SetItemEff.dat` tiers.
-    pub m_fEquipSpeedBonus: f32,
+    /// The channel of the dungeon the player is in.
+    pub m_pDHChannel: Option<u16>,
+    pub m_Target: Option<target::Target>,
+    pub m_Radar: minor_requests::Radar,
+    /// `m_pmCryMsg`: the ten war cries of a race leader.
+    pub m_CryMsg: [String; 10],
+    /// The last map mark for the party, the guild and the race.
+    pub m_MapMarks: [Option<minor_requests::MapMark>; 3],
+    /// `m_EP`: every bonus from items, sets, charms and running effects.
+    pub m_EP: effect_param::EffectParam,
+    /// `m_pmMst`: mastery levels of [`Self::m_StatCum`].
+    pub m_pmMst: mastery::MasteryParam,
+    /// Class limits of melee, ranged, special, shield and defence mastery.
+    pub m_byEquipMasteryLim: [u8; 5],
+    /// `m_zClassHistory`: the classes before the current one, oldest first (`0xFFFF` = none).
+    pub m_wClassHistory: [u16; 3],
+    /// `m_byLastClassGrade`: the highest number of promotions this character ever had.
+    pub m_byLastClassGrade: u8,
+    /// `m_AttDelayChker`.
+    pub m_AttDelay: player_attack::AttackDelayChecker,
+    /// Delays from the database until the player enters the world.
+    pub m_SavedDelays: Option<player_attack::SavedDelays>,
+    /// `m_zLastTol`, `m_fEquipSpeed` and the council mark as last told to the client.
+    pub m_LastInforms: Option<([i16; 4], f32, bool)>,
+    /// `m_byDefMatCount`: hits that raised defence or shield mastery in this second.
+    pub m_byDefMatCount: u8,
+    /// Speed of the worn cloak booster while it flies.
     pub m_fBoosterSpeedBonus: f32,
-    pub m_fEquipHpMulDelta: f32,
-    pub m_fEquipFpMulDelta: f32,
-    pub m_fEquipSpMulDelta: f32,
-    pub m_fEquipHpFlatBonus: f32,
-    pub m_fEquipFpFlatBonus: f32,
-    pub m_fEquipSpFlatBonus: f32,
-    pub m_fEquipAttMulDelta: f32,
-    pub m_fEquipDefMulDelta: f32,
-    pub m_fEquipDefFlat: f32,
-    pub m_fEquipCritBonus: f32,
-    pub m_fEquipDodgeBonus: f32,
-    pub m_fEquipRangeBonus: f32,
-    /// Item effect 26: `EFF_PLUS(8)`, force range.
-    pub m_fEquipForceRangeBonus: f32,
-    pub m_fEquipDelayBonus: f32,
-    pub m_fEquipTolBonus: [f32; 4],
 }
 
 impl CPlayer {
@@ -422,6 +533,7 @@ impl CPlayer {
             m_byMoveType: 1,
             m_byMoveDirect: 0,
             m_byLastDirect: 0xFF,
+            m_LastRecv: None,
             m_dwMoveCount: 0,
             m_byModeType: 0,
             m_byStandType: 0,
@@ -436,6 +548,7 @@ impl CPlayer {
             m_Buddies: Vec::new(),
             m_BuddyLastApply: Vec::new(),
             m_bBuddyLogin: false,
+            m_bTraderReady: false,
             m_bCarryingGravityStone: false,
             m_bPostLoad: false,
             m_byLinkLock: 0,
@@ -453,15 +566,29 @@ impl CPlayer {
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
             m_setCount: [None; 6],
             m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
+            m_dbAnimus: _STORAGE_LIST::new(STORAGE_POS_ANIMUS, MAX_ANIMUS_PER_PLAYER),
             m_Trunk: TrunkState::default(),
             m_wNextItemSerial: 0,
-            m_u64LastPotionTick: 0,
+            m_dwNextUseTime: [0; potion::DELAY_TYPES],
+            m_ContPotion: [None, None],
+            m_dwExtBufUntil: 0,
+            m_dwMoveStoneUntil: None,
             m_u64LastTakeItemTick: 0,
             m_bCheat_100SuccMake: false,
+            m_PendingCombine: None,
+            m_nCombineTimeSerial: 0,
             m_SFCont: std::array::from_fn(|_| std::array::from_fn(|_| _sf_continous::default())),
-            m_SkillCooldownReadyTick: HashMap::new(),
+            m_SFContAura: Default::default(),
+            m_wLastContEffect: effects::NO_EFFECT,
+            m_u64NextAuraMs: None,
+            m_SelfDestruct: None,
+            m_u64RevealedUntilMs: 0,
+            m_dwClassInitCnt: 0,
+            m_byMaxLevel: zs_db::DEFAULT_MAX_LEVEL,
             m_bSupportsAtmosphereSync: false,
-            m_AnimusSlots: [AnimusSlotState::default(); MAX_ANIMUS_PER_PLAYER],
+            m_wTimeFreeRecallSerial: u16::MAX,
+            m_bFreeRecallWaitTime: false,
+            m_u64LastRecallMs: None,
             m_UnitSlots: std::array::from_fn(|i| UnitKeySlot {
                 m_bySlotIndex: i as u8,
                 ..UnitKeySlot::default()
@@ -473,30 +600,48 @@ impl CPlayer {
             m_wPointRate_PartySend: [0; 3],
             m_bPartyTarget: false,
             m_dwGuildSerial: 0,
+            m_dwApplyGuild: 0,
+            m_bGuildDownload: false,
+            m_byGuildMasterGrade: 0,
+            m_dPvpPoint: 0.0,
+            m_byPvpGrade: 0,
+            m_dPvpCash: 0.0,
+            m_PvpDay: pvp::PvpDay::default(),
+            m_bSaveSoon: false,
+            m_u64NextSaveMs: 0,
+            m_War: crate::chipwar::PlayerWar::default(),
+            m_ChaosUntil: None,
+            m_dwChaosLen: 0,
+            m_dwLastConnUnix: 0,
+            m_dwPlayMinutes: 0,
+            m_dwPlayElection: 0,
+            m_bInGuildBattle: false,
+            m_byBattleColor: guild_battle::NO_COLOR,
+            m_wMapLayer: 0,
+            m_byMapInMode: 0,
+            m_SavedPlace: None,
             m_DTrade: CDTradeState::default(),
             m_QuestMgr: CQuestMgr::default(),
             m_u64LastDenseMoveBroadcastTick: 0,
             m_bSiegeMode: false,
             m_wSiegeKitSerial: 0,
-            m_u64MuteUntilTick: 0,
-            m_dwActiveDarkHoleSerial: 0,
-            m_fEquipSpeedBonus: 0.0,
+            m_TownCheck: None,
+            m_u64SiegeActingUntilMs: 0,
+            m_pDHChannel: None,
+            m_Target: None,
+            m_Radar: minor_requests::Radar::default(),
+            m_CryMsg: Default::default(),
+            m_MapMarks: [None; 3],
+            m_EP: effect_param::EffectParam::default(),
+            m_pmMst: mastery::MasteryParam::default(),
+            m_byEquipMasteryLim: [99; 5],
+            m_wClassHistory: [u16::MAX; 3],
+            m_byLastClassGrade: 0,
+            m_AttDelay: player_attack::AttackDelayChecker::default(),
+            m_SavedDelays: None,
+            m_LastInforms: None,
+            m_byDefMatCount: 0,
             m_fBoosterSpeedBonus: 0.0,
-            m_fEquipHpMulDelta: 0.0,
-            m_fEquipFpMulDelta: 0.0,
-            m_fEquipSpMulDelta: 0.0,
-            m_fEquipHpFlatBonus: 0.0,
-            m_fEquipFpFlatBonus: 0.0,
-            m_fEquipSpFlatBonus: 0.0,
-            m_fEquipAttMulDelta: 0.0,
-            m_fEquipDefMulDelta: 0.0,
-            m_fEquipDefFlat: 0.0,
-            m_fEquipCritBonus: 0.0,
-            m_fEquipDodgeBonus: 0.0,
-            m_fEquipRangeBonus: 0.0,
-            m_fEquipForceRangeBonus: 0.0,
-            m_fEquipDelayBonus: 0.0,
-            m_fEquipTolBonus: [0.0; 4],
         }
     }
 
@@ -509,7 +654,7 @@ impl CPlayer {
     pub fn compute_state_flag(&self) -> u64 {
         use zs_protocol::move_wire::{
             STATE_FLAG_COMBAT_MODE, STATE_FLAG_CORPSE, STATE_FLAG_DTRADE, STATE_FLAG_FLY,
-            STATE_FLAG_MINE_MODE, STATE_FLAG_PARTY, STATE_FLAG_RUN, STATE_FLAG_SIT,
+            STATE_FLAG_GRAVITY_STONE, STATE_FLAG_GUILD_BATTLE, STATE_FLAG_MINE_MODE, STATE_FLAG_PARTY, STATE_FLAG_RUN, STATE_FLAG_SIT,
         };
         let mut flag = 0u64;
         if self.m_byMoveType == 1 {
@@ -536,6 +681,12 @@ impl CPlayer {
         if self.m_byMoveType == 2 {
             flag |= STATE_FLAG_FLY;
         }
+        if self.m_bCarryingGravityStone {
+            flag |= STATE_FLAG_GRAVITY_STONE;
+        }
+        if self.m_bInGuildBattle {
+            flag |= STATE_FLAG_GUILD_BATTLE;
+        }
         flag
     }
 
@@ -553,130 +704,57 @@ impl CPlayer {
         self.m_byRaceCode >> 1
     }
 
-    /// Native: `CPlayer::_CalcMaxHP` @ `0x140035A40` (`.c:57578-57601`, `.c:60571-60602`).
-    #[inline]
-    pub fn _CalcMaxHP(level: u8, hp_bns: i32) -> u32 {
-        let lv = f32::from(level.max(1));
-        let mst = (hp_bns.max(1)) as f32;
-        ((lv * lv * mst).sqrt() * 20.0 + 80.0) as u32
-    }
-
-    /// Native: `CPlayer::_CalcMaxFP` @ `0x140035C90` (`.c:57602-57695`, `.c:60642-60675`).
-    #[inline]
-    pub fn _CalcMaxFP(level: u8, fp_bns: i32) -> u32 {
-        let lv = f32::from(level.max(1));
-        let mst = (fp_bns.max(1)) as f32;
-        ((lv * mst * mst).sqrt() * 5.0 + 40.0) as u32
-    }
-
-    /// Native: `CPlayer::_CalcMaxSP` @ `0x140035ED0` (`.c:57696-57720`, `.c:60711-60740`).
-    #[inline]
-    pub fn _CalcMaxSP(level: u8, sp_bns: i32) -> u32 {
-        let lv = f32::from(level.max(1));
-        let mst = (sp_bns.max(1)) as f32;
-        ((lv * mst * mst).sqrt() * 2.5 + 160.0) as u32
-    }
-
-    /// Native `_MASTERY_PARAM::GetMasteryPerMast` (`stat_cum` PT -> mastery level `1..=99`).
-    /// Clamped by the native AoP 4.15 per-level PT ceiling (`min(99, max(1, level + 3))`).
-    #[inline]
-    pub fn stat_cum_to_mastery(cum: u32, level: u8) -> u8 {
-        let cap = level.saturating_add(3).clamp(1, 99);
-        let raw = ((cum as f64 / 25.0).sqrt() as u32).saturating_add(1);
-        raw.min(u32::from(cap)) as u8
-    }
-
-    /// Native `_MASTERY_PARAM` weighted mastery sums (`L2` fix, `.c:57578-57720`).
-    /// Combines `Class.dat` `m_nBnsForHP/FP/SP` with live `m_StatCum` PT mastery averages
-    /// (`GetMasteryPerMast`, `GetAveSkillMasteryPerClass`, `GetAveForceMasteryPerClass`).
-    pub fn calc_weighted_max_vitals(
-        level: u8,
-        hp_bns: i32,
-        fp_bns: i32,
-        sp_bns: i32,
-        stat_cum: &[u32; 80],
-        is_accretia: bool,
-    ) -> (u32, u32, u32) {
-        let lv = level.max(1);
-        let melee = f32::from(Self::stat_cum_to_mastery(stat_cum[0], lv));
-        let range = f32::from(Self::stat_cum_to_mastery(stat_cum[1], lv));
-        let special = f32::from(Self::stat_cum_to_mastery(stat_cum[2], lv));
-        let force = f32::from(Self::stat_cum_to_mastery(stat_cum[3], lv));
-        let shield = f32::from(Self::stat_cum_to_mastery(stat_cum[4], lv));
-        let defense = f32::from(Self::stat_cum_to_mastery(stat_cum[5], lv));
-
-        let skill_ave = stat_cum[8..24]
-            .iter()
-            .map(|&c| f32::from(Self::stat_cum_to_mastery(c, lv)))
-            .sum::<f32>()
-            / 16.0;
-        let force_ave = stat_cum[24..48]
-            .iter()
-            .map(|&c| f32::from(Self::stat_cum_to_mastery(c, lv)))
-            .sum::<f32>()
-            / 24.0;
-
-        let hp_mst = (hp_bns.max(1) as f32
-            + (melee * 0.25 + range * 0.25 + defense * 0.35 + shield * 0.15 - 1.0).max(0.0))
-            .round() as i32;
-        let fp_mst = (fp_bns.max(1) as f32
-            + (force * 0.50 + force_ave * 0.35 + skill_ave * 0.15 - 1.0).max(0.0))
-            .round() as i32;
-        let sp_mst = (sp_bns.max(1) as f32
-            + (melee * 0.30 + range * 0.30 + special * 0.20 + skill_ave * 0.20 - 1.0).max(0.0))
-            .round() as i32;
-
-        let max_hp = Self::_CalcMaxHP(lv, hp_mst);
-        let max_fp = if is_accretia {
-            0
-        } else {
-            Self::_CalcMaxFP(lv, fp_mst)
-        };
-        let max_sp = Self::_CalcMaxSP(lv, sp_mst);
-        (max_hp, max_fp, max_sp)
-    }
-
-    /// Recomputes `m_dwMaxHP/FP/SP/DP` using live `Class.dat` + `_MASTERY_PARAM` (`L2`)
-    /// plus equipped item, `SetItemEff.dat`, and active `SFCont` bonuses, then clamps current vitals.
+    /// Rebuilds the bonus list and the maximum vitals. A lower maximum also lowers the current
+    /// value. Native: `CPlayer::ReCalcMaxHFSP` (`.c:60571`) with `GetMaxHP` / `GetMaxFP` /
+    /// `GetMaxSP` (`.c:65161`, `.c:68737`, `.c:68761`) and `CalcMaxDP` (`.c:54854`).
     pub fn recalc_max_vitals(&mut self, tables: Option<&GameDataTables>) {
-        self.refresh_equip_and_set_bonuses(tables);
-        let (hp_bns, fp_bns, sp_bns) = tables
-            .and_then(|t| t.get_class_summary(&self.m_szClassCode))
-            .map(|c| (c.m_nBnsForHP.max(1), c.m_nBnsForFP.max(1), c.m_nBnsForSP.max(1)))
-            .unwrap_or((1, 1, 1));
-        let (base_hp, base_fp, base_sp) = Self::calc_weighted_max_vitals(
-            self.m_byLevel,
-            hp_bns,
-            fp_bns,
-            sp_bns,
-            &self.m_StatCum,
-            self.race_index() == 2,
-        );
-        let sf = self.calc_sfcont_modifiers();
-        let hp_mul = (sf.max_hp_mul + self.m_fEquipHpMulDelta).clamp(0.2, 5.0);
-        let fp_mul = (sf.max_fp_mul + self.m_fEquipFpMulDelta).clamp(0.2, 5.0);
-        let sp_mul = (sf.max_sp_mul + self.m_fEquipSpMulDelta).clamp(0.2, 5.0);
-        let max_hp = ((base_hp as f32 + self.m_fEquipHpFlatBonus).max(1.0) * hp_mul)
-            .round()
-            .clamp(1.0, u32::MAX as f32) as u32;
-        let max_fp = if self.race_index() == 2 {
-            0
-        } else {
-            ((base_fp as f32 + self.m_fEquipFpFlatBonus).max(0.0) * fp_mul)
-                .round()
-                .clamp(0.0, u32::MAX as f32) as u32
-        };
-        let max_sp = ((base_sp as f32 + self.m_fEquipSpFlatBonus).max(1.0) * sp_mul)
-            .round()
-            .clamp(1.0, u32::MAX as f32) as u32;
+        use effect_param::{plus, rate, EffectParam};
+        self.refresh_mastery(tables);
+        self.m_EP = EffectParam::build(self, tables);
+        self.m_fBoosterSpeedBonus = self
+            .worn_items()
+            .filter_map(|it| tables?.get_item_proto(it.m_byTableCode, it.m_wItemIndex))
+            .map(|proto| proto.booster_speed)
+            .filter(|v| v.is_finite())
+            .fold(0.0, f32::max);
+
+        let base = self.calc_base_max_vitals(tables);
+        let scaled = |v: u32, index: usize| (v as f32 * self.m_EP.rate(index)) as u32;
+        let max_hp = scaled(base[0], rate::MAX_HP).max(1);
+        let max_fp = scaled(base[1], rate::MAX_FP).max(1);
+        let max_sp = scaled(base[2], rate::MAX_SP).max(1);
+        let max_dp = self.calc_base_max_dp(tables) + self.m_EP.plus(plus::MAX_DP) as i32;
         self.m_dwMaxHP = max_hp;
         self.m_dwMaxFP = max_fp;
         self.m_dwMaxSP = max_sp;
-        self.m_dwMaxDP = max_hp / 2;
-        self.m_dwHP = self.m_dwHP.min(max_hp);
-        self.m_dwFP = self.m_dwFP.min(max_fp);
-        self.m_dwSP = self.m_dwSP.min(max_sp);
+        self.m_dwMaxDP = max_dp.max(1) as u32;
+        self.m_dwHP = self.m_dwHP.min(self.m_dwMaxHP);
+        self.m_dwFP = self.m_dwFP.min(self.m_dwMaxFP);
+        self.m_dwSP = self.m_dwSP.min(self.m_dwMaxSP);
         self.m_dwDP = self.m_dwDP.min(self.m_dwMaxDP);
+    }
+
+    /// Native: `1 + sum(m_nMaxDP)` of the five armour parts; a bare part uses the default item of
+    /// the character's shape (`.c:54854`).
+    fn calc_base_max_dp(&self, tables: Option<&GameDataTables>) -> i32 {
+        (0..5)
+            .filter_map(|part| tables?.dfn_equip_row(part, self.armour_index(part)))
+            .fold(1, |sum, row| sum.saturating_add(row.m_nMaxDP))
+    }
+
+    /// Item index of an armour part: the worn piece, or the default part of the body shape,
+    /// `m_byDftPart[i] = 16 * raceSex + shape` (`.c:121872`).
+    pub fn armour_index(&self, part: usize) -> u16 {
+        match self.m_dbEquip.m_pStorageList.get(part) {
+            Some(item) if item.m_bLoad => item.m_wItemIndex,
+            _ => self.default_part(part),
+        }
+    }
+
+    /// `m_byDftPart[part]`.
+    pub fn default_part(&self, part: usize) -> u16 {
+        let shape = (self.m_dwBaseShape >> (part * 4)) & 0xF;
+        u16::from(self.m_byRaceCode) * 16 + shape as u16
     }
 
     /// Native: `CPlayer::Load` @ `0x14001FD30` (`.c:50788-51190`).
@@ -688,46 +766,12 @@ impl CPlayer {
         maps: &[CMapData],
     ) {
         let slot = self.m_wSlotIndex;
-        let (cls_idx, hp_bns, fp_bns, sp_bns) = tables
+        let cls_idx = tables
             .and_then(|t| t.get_class_summary(&rec.class_code))
-            .map(|c| {
-                (
-                    u16::try_from(c.m_dwIndex).unwrap_or(0),
-                    c.m_nBnsForHP.max(1),
-                    c.m_nBnsForFP.max(1),
-                    c.m_nBnsForSP.max(1),
-                )
-            })
-            .unwrap_or((0, 1, 1, 1));
-
+            .and_then(|c| u16::try_from(c.m_dwIndex).ok())
+            .unwrap_or(0);
         let level = rec.level.max(1);
-        let (max_hp, max_fp, max_sp) = Self::calc_weighted_max_vitals(
-            level,
-            hp_bns,
-            fp_bns,
-            sp_bns,
-            &rec.stat_cum,
-            (rec.race_sex_code >> 1) == 2,
-        );
-
         let is_fresh_new = level == 1 && rec.exp == 0.0 && rec.hp == 100 && rec.fp == 100;
-        let hp = if is_fresh_new {
-            max_hp
-        } else {
-            rec.hp.clamp(1, max_hp.max(1))
-        };
-        let fp = if max_fp == 0 {
-            0
-        } else if is_fresh_new {
-            max_fp
-        } else {
-            rec.fp.min(max_fp)
-        };
-        let sp = if is_fresh_new {
-            max_sp
-        } else {
-            rec.sp.min(max_sp)
-        };
 
         let pos_nonzero = rec.pos[0] != 0.0 || rec.pos[1] != 0.0 || rec.pos[2] != 0.0;
         let pos_valid = maps
@@ -742,6 +786,7 @@ impl CPlayer {
 
         self.m_bLoad = true;
         self.m_bLive = true;
+        self.m_TownCheck = None;
         self.m_bMapIn = false;
         self.m_bySlotIndex = rec.slot_index;
         self.m_dwAvatorSerial = rec.serial;
@@ -756,15 +801,15 @@ impl CPlayer {
         self.m_wEquipVer = 1;
         self.m_EquipKey = rec.equip_keys;
         self.m_EquipUpt = rec.equip_upt;
-        self.m_dwHP = hp;
-        self.m_dwMaxHP = max_hp;
-        self.m_dwFP = fp;
-        self.m_dwMaxFP = max_fp;
-        self.m_dwSP = sp;
-        self.m_dwMaxSP = max_sp;
-        self.m_dwDP = rec.dp;
-        self.m_dwMaxDP = max_hp / 2;
         self.m_dExp = rec.exp;
+        self.m_dLossExp = rec.loss_exp;
+        self.m_wClassHistory = rec.class_history;
+        self.m_byLastClassGrade = rec.last_class_grade;
+        self.m_dwClassInitCnt = rec.class_init_count;
+        // Native refuses to load a character above its limit; ours lifts the limit.
+        self.m_byMaxLevel = rec.max_level.max(level);
+        self.repair_class_history(tables);
+        self.m_AttDelay = player_attack::AttackDelayChecker::default();
         self.m_byBagNum = rec.bag_num.max(1);
         self.m_StatCum = rec.stat_cum;
         self.m_wMapIndex = map_index;
@@ -803,11 +848,18 @@ impl CPlayer {
         self.m_dbEmbellish = _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS);
         self.m_setCount = [None; 6];
         self.m_dbForce = _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS);
+        self.m_dbAnimus = _STORAGE_LIST::new(STORAGE_POS_ANIMUS, MAX_ANIMUS_PER_PLAYER);
         self.m_Trunk = TrunkState::default();
         self.m_wNextItemSerial = 0;
-        self.m_u64LastPotionTick = 0;
+        self.m_ContPotion = [None, None];
+        self.m_dwMoveStoneUntil = None;
+        self.m_ChaosUntil = None;
         self.m_u64LastTakeItemTick = 0;
         self.m_bCheat_100SuccMake = false;
+        self.load_extra(&rec.extra);
+        self.m_dwLastConnUnix = rec.last_conn_unix;
+        self.m_QuestMgr = CQuestMgr::from_log(&rec.quests);
+        self.m_nCombineTimeSerial = 0;
 
         let mut hydrated_equip = false;
         for row in &rec.items {
@@ -825,7 +877,8 @@ impl CPlayer {
                 m_dwDur: row.dur_point,
                 m_dwLv: row.upt_info,
                 m_wSerial: serial,
-                m_bLock: row.is_locked,
+                // A lock never outlives the session; the auction house locks its items again.
+                m_bLock: false,
                 m_byClientIndex: row.client_index,
                 m_byCsMethod: row.cs_method,
                 m_dwT: row.expire_t,
@@ -843,6 +896,9 @@ impl CPlayer {
                 }
                 STORAGE_POS_FORCE if usize::from(row.slot_index) < MAX_FORCE_SLOTS => {
                     self.m_dbForce.m_pStorageList[usize::from(row.slot_index)] = con;
+                }
+                STORAGE_POS_ANIMUS if usize::from(row.slot_index) < MAX_ANIMUS_PER_PLAYER => {
+                    self.m_dbAnimus.m_pStorageList[usize::from(row.slot_index)] = con;
                 }
                 _ => {}
             }
@@ -875,7 +931,7 @@ impl CPlayer {
             }
         }
         // Native: CPlayerDB::AppointSerialStorageItem @ 0x1400C54B0 (.exe.c:122507-122575)
-        // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force order
+        // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force -> Animus order
         // so server serials match RF_Online_415.bin's local download counter 1:1.
         self.AppointSerialStorageItem();
         self.load_link_board(rec.link_board);
@@ -901,17 +957,63 @@ impl CPlayer {
                     m_nCumulCounter: 1,
                     m_dwPlayerSerial: row.caster_serial,
                     m_wszPlayerName: row.caster_name.clone(),
-                    m_fAttMulDelta: row.att_mul_delta,
-                    m_fDefMulDelta: row.def_mul_delta,
-                    m_fCritBonus: 0.0,
-                    m_fDodgeBonus: 0.0,
-                    m_fTolBonus: [0.0; 4],
-                    m_bStun: row.stun,
-                    ..Default::default()
+                    m_Params: effect_param::cont_params_at_level(
+                        tables,
+                        row.effect_code,
+                        row.effect_index,
+                        row.lv,
+                    ),
                 };
             }
         }
+        // Bonuses first, then the saved values: a buffed or charmed character keeps its HP.
         self.recalc_max_vitals(tables);
+        if is_fresh_new {
+            self.m_dwHP = self.m_dwMaxHP;
+            self.m_dwFP = self.m_dwMaxFP;
+            self.m_dwSP = self.m_dwMaxSP;
+            self.m_dwDP = self.m_dwMaxDP;
+        } else {
+            self.m_dwHP = rec.hp.clamp(1, self.m_dwMaxHP);
+            self.m_dwFP = rec.fp.min(self.m_dwMaxFP);
+            self.m_dwSP = rec.sp.min(self.m_dwMaxSP);
+            self.m_dwDP = rec.dp.min(self.m_dwMaxDP);
+        }
+    }
+
+    /// Characters saved before the class history had its own columns get the starting class of
+    /// their class type back. Not in the original, which always stored the history.
+    fn repair_class_history(&mut self, tables: Option<&GameDataTables>) {
+        let Some(tables) = tables else { return };
+        if self.m_wClassHistory[0] != u16::MAX {
+            return;
+        }
+        let Some(current) = tables.class_row(self.m_wClassRecordIndex) else {
+            return;
+        };
+        if current.m_nGrade <= 0 {
+            return;
+        }
+        let code = self.m_szClassCode.clone();
+        let parent_of = |code: &str| {
+            (0..tables.m_tblClass.record_count() as u16).find(|&i| {
+                tables.class_branches(i).iter().any(|c| c.eq_ignore_ascii_case(code))
+            })
+        };
+        let mut chain = Vec::new();
+        let mut next = parent_of(&code);
+        while let Some(index) = next.filter(|_| chain.len() < 3) {
+            chain.push(index);
+            next = tables
+                .m_tblClass
+                .GetRecord(usize::from(index))
+                .and_then(zs_data::_base_fld::from_row_prefix)
+                .and_then(|b| parent_of(&b.m_strCode));
+        }
+        for (dst, index) in self.m_wClassHistory.iter_mut().zip(chain.iter().rev()) {
+            *dst = *index;
+        }
+        self.m_byLastClassGrade = self.m_byLastClassGrade.max(chain.len() as u8);
     }
 
     /// Hydrates account-shared bank trunk state from a `PersistedTrunkRecord` loaded via `zs-db`.
@@ -941,7 +1043,7 @@ impl CPlayer {
                     m_dwDur: row.dur_point,
                     m_dwLv: row.upt_info,
                     m_wSerial: ser,
-                    m_bLock: row.is_locked,
+                    m_bLock: false,
                     m_byClientIndex: row.client_index,
                     m_byCsMethod: row.cs_method,
                     m_dwT: row.expire_t,
@@ -958,6 +1060,7 @@ impl CPlayer {
             (STORAGE_POS_EQUIP, &self.m_dbEquip),
             (STORAGE_POS_EMBELLISH, &self.m_dbEmbellish),
             (STORAGE_POS_FORCE, &self.m_dbForce),
+            (STORAGE_POS_ANIMUS, &self.m_dbAnimus),
         ] {
             for slot in &list.m_pStorageList {
                 if slot.m_bLoad {
@@ -1032,9 +1135,6 @@ impl CPlayer {
                         eff_serial: eff.m_dwEffSerial,
                         caster_serial: eff.m_dwPlayerSerial,
                         caster_name: eff.m_wszPlayerName.clone(),
-                        att_mul_delta: eff.m_fAttMulDelta,
-                        def_mul_delta: eff.m_fDefMulDelta,
-                        stun: eff.m_bStun,
                     });
                 }
             }
@@ -1052,13 +1152,18 @@ impl CPlayer {
             dalant: self.m_dwDalant,
             gold: self.m_dwGold,
             base_shape: self.m_dwBaseShape,
-            map_index: self.m_wMapIndex,
-            pos: self.m_fCurPos,
+            map_index: self.m_SavedPlace.map_or(self.m_wMapIndex, |s| s.0),
+            pos: self.m_SavedPlace.map_or(self.m_fCurPos, |s| s.1),
             hp: self.m_dwHP,
             fp: self.m_dwFP,
             sp: self.m_dwSP,
             dp: self.m_dwDP,
             exp: self.m_dExp,
+            loss_exp: self.m_dLossExp,
+            class_history: self.m_wClassHistory,
+            last_class_grade: self.m_byLastClassGrade,
+            class_init_count: self.m_dwClassInitCnt,
+            max_level: self.m_byMaxLevel,
             bag_num: self.m_byBagNum.max(1),
             equip_keys: self.m_EquipKey,
             equip_upt: self.m_EquipUpt,
@@ -1076,13 +1181,9 @@ impl CPlayer {
             items,
             trunk,
             sf_cont,
+            quests: self.m_QuestMgr.to_log(),
+            extra: self.extra_for_db(),
         }
-    }
-
-    /// Native: `CPlayer::pc_CanSelectClassRequest` @ `0x1400667D0` (RVA `0x667D0`, `.c:79106-79138`)
-    pub fn pc_CanSelectClassRequest(&self) -> (u8, bool) {
-        let can_promote = self.m_byLevel >= 30;
-        (if can_promote { 0 } else { 1 }, can_promote)
     }
 
     /// Native: `CPlayer::SendMsg_AlterMoneyInform` @ `0x1400A2A00` (`[11, 19]`, `9B`).
@@ -1176,6 +1277,9 @@ pub struct SimConfig {
     pub aoi_dense_move_coalesce_ms: u64,
     /// Bellato MAU 0-HP policy: `false` (default) = AoP 4.15 NPC-repairable, `true` = classic key destruction.
     pub mau_key_destroy_on_zero_hp: bool,
+    /// `ReleaseType` of `WorldInfo.ini`: `true` = Release. With `false` staff accounts may found
+    /// guilds with two members, and grade 1 is enough for a guild battle.
+    pub release_service_mode: bool,
     pub gate_public_ipv4: [u8; 4],
     pub gate_public_port: u16,
     pub max_users: u32,
@@ -1200,6 +1304,7 @@ impl Default for SimConfig {
             aoi_dense_sector_peer_cap: 150,
             aoi_dense_move_coalesce_ms: 200,
             mau_key_destroy_on_zero_hp: false,
+            release_service_mode: true,
             gate_public_ipv4: [127, 0, 0, 1],
             gate_public_port: 27780,
             max_users: MAX_PLAYER as u32,
@@ -1228,6 +1333,12 @@ pub struct CMainThread {
     pub m_Stores: Vec<CItemStore>,
     pub m_Npcs: Vec<CMerchant>,
     pub m_EconomyRate: _economy_rate,
+    pub m_OreAmount: mining::OreAmount,
+    m_dwNextVeinGrade: u32,
+    m_dwNextQuestTick: u32,
+    /// Database work that starts outside a client request.
+    m_DqsQueue: Vec<DqsRequest>,
+    pub m_World: persist::WorldStore,
     pub m_UpgradeRng: UpgradeRng,
     pub m_CombatRng: CombatRng,
     pub m_PendingCashOrders: Vec<PendingCashOrder>,
@@ -1258,14 +1369,23 @@ pub struct CMainThread {
     pub m_NuclearMgr: CNuclearBombMgr,
     pub m_Atmosphere: AtmosphereState,
     pub m_GuildMgr: GuildManager,
-    pub m_GuildBattleMgr: CCurrentGuildBattleInfoManager,
+    pub m_GuildBattleMgr: CGuildBattleController,
+    pub m_GuildRooms: GuildRooms,
     pub m_AuctionMgr: CUnmannedTraderController,
     pub m_PostMgr: CPostSystem,
-    pub m_DarkHoleMgr: DarkHoleManager,
-    pub m_RaceVotes: [RaceVoteState; 3],
-    pub pending_recalls: Vec<PendingRecall>,
+    pub m_DungeonMgr: DungeonManager,
+    pub m_VoteSys: [CVoteSystem; 3],
+    pub m_Ranking: CPvpUserRankingInfo,
+    pub pending_recalls: Vec<recall::CRecallRequest>,
     pub next_recall_request_id: u16,
     pub pending_audit_events: Vec<SecurityAuditEvent>,
+    /// Messages to the account server from code that has no `auth_out`.
+    pub pending_auth: Vec<AccountLineOutbound>,
+    /// Accounts under `%mute` and the end of it ([`Self::now_ms`]). It survives a new login.
+    pub m_ReturnGates: return_gate::CReturnGateController,
+    /// `CGuardTower::s_Temp`.
+    pub(crate) m_TowersToRestore: Vec<tower_trap::TowerToRestore>,
+    pub m_Muted: std::collections::HashMap<u32, u64>,
     last_sfcont_sweep_sec: u32,
     last_pop_report_at: Instant,
     pop_sample_sum: u64,
@@ -1299,6 +1419,11 @@ impl CMainThread {
             m_Stores: Vec::new(),
             m_Npcs: Vec::new(),
             m_EconomyRate: _economy_rate::default(),
+            m_OreAmount: mining::OreAmount::default(),
+            m_dwNextVeinGrade: 0,
+            m_dwNextQuestTick: 0,
+            m_DqsQueue: Vec::new(),
+            m_World: persist::WorldStore::default(),
             m_UpgradeRng: UpgradeRng::new(0x5359_4E41_5054_4958),
             m_CombatRng: CombatRng::from_os_csprng(),
             m_PendingCashOrders: Vec::new(),
@@ -1329,14 +1454,20 @@ impl CMainThread {
             m_NuclearMgr: CNuclearBombMgr::default(),
             m_Atmosphere: AtmosphereState::default(),
             m_GuildMgr: GuildManager::new(),
-            m_GuildBattleMgr: CCurrentGuildBattleInfoManager::new(),
+            m_GuildBattleMgr: CGuildBattleController::new(),
+            m_GuildRooms: GuildRooms::default(),
             m_AuctionMgr: CUnmannedTraderController::new(),
             m_PostMgr: CPostSystem::new(),
-            m_DarkHoleMgr: DarkHoleManager::default(),
-            m_RaceVotes: [RaceVoteState::default(), RaceVoteState::default(), RaceVoteState::default()],
+            m_DungeonMgr: DungeonManager::default(),
+            m_VoteSys: Default::default(),
+            m_Ranking: CPvpUserRankingInfo::default(),
             pending_recalls: Vec::new(),
             next_recall_request_id: 1,
             pending_audit_events: Vec::new(),
+            pending_auth: Vec::new(),
+            m_ReturnGates: Default::default(),
+            m_TowersToRestore: Vec::new(),
+            m_Muted: std::collections::HashMap::new(),
             last_sfcont_sweep_sec: 0,
             last_pop_report_at: Instant::now(),
             pop_sample_sum: 0,
@@ -1347,6 +1478,9 @@ impl CMainThread {
 
     pub fn with_data_tables(mut self, tables: Option<Arc<GameDataTables>>) -> Self {
         self.data_tables = tables;
+        self.init_holy_system();
+        let holy = self.data_tables.as_ref().map(|t| t.holy.clone()).unwrap_or_default();
+        self.refill_ore(&holy);
         self.hydrate_stores_from_tables();
         self.hydrate_spawners_from_maps();
         self
@@ -1653,7 +1787,9 @@ impl CMainThread {
                 }
                 AccountLineEvent::Inbound(AuthToZoneMsg::ForceCloseCommand(cmd)) => {
                     let slot = cmd.idLocal.wIndex;
-                    if usize::from(slot) < MAX_PLAYER {
+                    // The place may belong to somebody else by now (`.c:213810`).
+                    let user = self.users.get(usize::from(slot));
+                    if user.is_some_and(|u| u.m_bActive && u.m_idWorld == cmd.idLocal) {
                         self.close_slot_with_reason(
                             slot,
                             None,
@@ -1720,11 +1856,37 @@ impl CMainThread {
                         && self.users[idx].m_idWorld == id_local
                     {
                         self.users[idx].m_bChatLock = block_time_hours > 0;
+                        if block_time_hours > 0 {
+                            let frame = RfFrame::new(2, 12, vec![1]);
+                            gate_out.push(ClientGateCommand::SendFrame { slot: id_local.wIndex, frame });
+                        }
                     }
                 }
                 AccountLineEvent::Inbound(AuthToZoneMsg::WorldServiceInform { service }) => {
                     self.m_bWorldService = service;
                 }
+                // `pc_AllUserMsgInform` (`.c:213889`): a line that starts with `$` is a notice.
+                // Commands behind `%` are not run without an operator who can be named.
+                AccountLineEvent::Inbound(AuthToZoneMsg::WorldMsgInform { message }) => {
+                    if let Some(text) = message.strip_prefix('$') {
+                        self.pc_AllUserGMNoticeInform(text, &mut gate_out);
+                    }
+                }
+                // `pc_AllUserKickInform` (`.c:213868`): everybody has to leave.
+                AccountLineEvent::Inbound(AuthToZoneMsg::WorldExitInform) => {
+                    self.m_bWorldService = false;
+                    for slot in 0..self.users.len() as u16 {
+                        if self.users[usize::from(slot)].m_bActive {
+                            self.close_slot_with_reason(slot, None, "auth_world_exit", &mut gate_out);
+                        }
+                    }
+                }
+                AccountLineEvent::Inbound(AuthToZoneMsg::UserBlockResult {
+                    result,
+                    id_gm,
+                    account_serial,
+                    ..
+                }) => self.user_block_result(result, id_gm, account_serial, &mut gate_out),
                 _ => {}
             }
         }
@@ -1769,15 +1931,19 @@ impl CMainThread {
         self.tick_active_animus(&mut gate_out);
         self.tick_active_towers(&mut gate_out);
         self.tick_active_traps(&mut gate_out);
+        self.tick_parked_units(&mut gate_out);
 
         // 3b4. M8 Chip War / Holy Stone, Mining, Nuclear Bombs & `[251, 1..=4]` Atmosphere Sync
         self.tick_holy_stone_system(&mut gate_out);
         self.tick_player_mining(&mut gate_out);
         self.tick_nuclear_bombs(&mut gate_out);
         self.tick_atmosphere_sync(&mut gate_out);
+        self.tick_dungeons(&mut gate_out);
 
-        // 3b5. M9 GuildBattle (GvG) match timers (`O(active)`)
-        self.tick_guild_battles(&mut gate_out);
+        self.tick_effect_timers(&mut gate_out);
+        self.tick_player_growth(&mut gate_out);
+        self.tick_targets(&mut gate_out);
+        self.tick_return_gates(&mut gate_out);
 
         // 3c. Periodic SFCont buff/debuff expiration sweep (`CCharacter::UpdateSFCont` @ `0x14011B800`)
         let now_sec = current_unix_u32();
@@ -1785,6 +1951,22 @@ impl CMainThread {
             self.last_sfcont_sweep_sec = now_sec;
             self.UpdateSFCont_AllPlayers(now_sec, &mut gate_out);
             self.check_hp_send_party(&mut gate_out);
+            self.tick_trader(now_sec, &mut gate_out);
+            self.tick_guilds(now_sec, &mut gate_out);
+            self.tick_guild_battles(now_sec, &mut gate_out);
+            self.regrade_veins(now_sec);
+            self.tick_pvp_state(&mut gate_out);
+            let local = crate::clock::LocalTime::at(now_sec);
+            self.tick_ranking(&local, &mut gate_out);
+            self.tick_council(&local, &mut gate_out);
+            self.tick_race_votes(&mut gate_out);
+            self.tick_recalls();
+            self.tick_potions((local.hour, local.minute, local.second) == (0, 0, 0), &mut gate_out);
+            if now_sec >= self.m_dwNextQuestTick {
+                self.m_dwNextQuestTick = now_sec + 10;
+                self.tick_quests(&mut gate_out);
+            }
+            self.tick_world_store();
         }
 
         // 4. Periodic `[50, 100]` population report to `SynaptixAuthServer` (`CheckConnNumLog` @ `0x14018B2C0`)
@@ -1798,14 +1980,23 @@ impl CMainThread {
             self.last_pop_report_at = tick_start;
         }
 
-        for req in dqs_out {
-            let _ = dqs_req_tx.try_send(req);
+        for req in dqs_out.into_iter().chain(std::mem::take(&mut self.m_DqsQueue)) {
+            // Kept for the next tick when the queue is full.
+            if !self.m_DqsQueue.is_empty() {
+                self.m_DqsQueue.push(req);
+            } else if let Err(flume::TrySendError::Full(req)) = dqs_req_tx.try_send(req) {
+                self.m_DqsQueue.push(req);
+            }
         }
-        for cmd in auth_out {
-            let _ = auth_tx.try_send(cmd);
+        let mut lost = 0usize;
+        for cmd in auth_out.into_iter().chain(self.pending_auth.drain(..)) {
+            lost += usize::from(auth_tx.try_send(cmd).is_err());
         }
         for cmd in gate_out {
-            let _ = gate_tx.try_send(cmd);
+            lost += usize::from(gate_tx.try_send(cmd).is_err());
+        }
+        if lost > 0 {
+            tracing::error!(lost, "outgoing messages dropped: a network queue is full or closed");
         }
 
         self.tick_count = self.tick_count.wrapping_add(1);
@@ -2241,14 +2432,17 @@ mod tests {
         let p0_burst: Vec<_> = gate_cmd_rx.drain().collect();
         // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits
         // the trade rates [12,14] and [12,15], the player's own [4,25], and [3,2] (no [29,2] for
-        // free/zero-date accounts) = 14 frames!
-        assert_eq!(p0_burst.len(), 14);
-        let rate = p0_burst[11].frame_for_slot(0).unwrap();
+        // free/zero-date accounts), the ore amount [14, 68] and [14, 69], the PvP order view
+        // [13, 124], the council [13, 101], the potion delays [3, 60],
+        // and the auction data [30, 25], [30, 26] and [30, 39]
+        let kinds: Vec<_> = p0_burst.iter().filter_map(|c| c.frame_for_slot(0)).map(|f| (f.type0, f.type1)).collect();
+        assert_eq!(p0_burst.len(), 24, "{kinds:?}");
+        let rate = p0_burst[21].frame_for_slot(0).unwrap();
         assert_eq!((rate.type0, rate.type1, rate.payload.len()), (12, 15, 21));
         // The client shows `price * (1 - tax)` in the NPC Sell tab: 100% would show 0.
         assert_eq!(rate.payload[5..9], 0.10f32.to_le_bytes());
         // The client enables the Booster skill icon only from its own [4,25].
-        assert!(p0_burst[12]
+        assert!(p0_burst[22]
             .frame_for_slot(0)
             .is_some_and(|f| (f.type0, f.type1) == (4, 25)));
         if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[0] {
@@ -2256,7 +2450,7 @@ mod tests {
             assert_eq!(base.wZoneIndex, 0);
             assert_eq!(base.dwHP, base.dwMaxHP);
         }
-        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[13] {
+        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[23] {
             let start = _new_pos_start_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(start.byMapInMode, 0);
         }
@@ -2346,10 +2540,14 @@ mod tests {
                 m_strLinkMapCode: "HQ_1".to_string(),
                 m_strLinkPortalCode: "PC0".to_string(),
                 m_strUseRace: "111".to_string(),
+                m_nNeedChrLevel: -1,
+                m_nUpLevelLim: -1,
                 ..Default::default()
             },
             dummy: Some(_dummy_position {
                 m_fCenterPos: [50.0, 0.0, 50.0],
+                m_fMin: [50.0, 0.0, 50.0],
+                m_fMax: [50.0, 0.0, 50.0],
                 ..Default::default()
             }),
         });
@@ -2360,10 +2558,14 @@ mod tests {
                 m_strLinkMapCode: "HQ_0".to_string(),
                 m_strLinkPortalCode: "PB0".to_string(),
                 m_strUseRace: "111".to_string(),
+                m_nNeedChrLevel: -1,
+                m_nUpLevelLim: -1,
                 ..Default::default()
             },
             dummy: Some(_dummy_position {
                 m_fCenterPos: [120.0, 0.0, -80.0],
+                m_fMin: [120.0, 0.0, -80.0],
+                m_fMax: [120.0, 0.0, -80.0],
                 ..Default::default()
             }),
         });

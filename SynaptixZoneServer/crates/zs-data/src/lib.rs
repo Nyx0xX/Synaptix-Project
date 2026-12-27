@@ -9,12 +9,18 @@
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+pub mod dungeon_tables;
+pub mod holy_tables;
 pub mod ini;
 pub mod m4_tables;
 pub mod m5_tables;
 pub mod m6_tables;
 pub mod map_scripts;
+pub mod native_rows;
 pub mod tables;
+pub mod craft_tables;
+pub mod quest_tables;
+pub mod trader_groups;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

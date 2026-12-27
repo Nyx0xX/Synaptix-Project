@@ -253,7 +253,8 @@ impl AccountLineClient {
                             break;
                         }
                         other => {
-                            let _ = self.event_tx.try_send(AccountLineEvent::Inbound(other));
+                            // Waits when the queue is full: a lost message would lock a player out.
+                            let _ = self.event_tx.send_async(AccountLineEvent::Inbound(other)).await;
                         }
                     }
                 }

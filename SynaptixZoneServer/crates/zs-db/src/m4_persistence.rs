@@ -391,6 +391,44 @@ pub async fn pg_debit_cash_coins_acid(
     Ok(new_balance)
 }
 
+/// Books `amount` back on the account and records it, in one transaction.
+pub async fn pg_refund_cash_coins(
+    pool: &PgPool,
+    account_serial: u32,
+    char_serial: u32,
+    amount: i64,
+    order_ref: &str,
+) -> Result<i64, DbError> {
+    if amount <= 0 {
+        return Err(DbError::InvalidCashDebitAmount(amount));
+    }
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query(
+        "UPDATE account_billing SET cash_balance = cash_balance + $1, updated_at = NOW() \
+         WHERE account_serial = $2 RETURNING cash_balance",
+    )
+    .bind(amount)
+    .bind(i64::from(account_serial))
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(DbError::BillingAccountNotFound(account_serial))?;
+    let balance: i64 = row.try_get("cash_balance")?;
+    let safe_ref: String = order_ref.chars().take(64).collect();
+    sqlx::query(
+        "INSERT INTO cash_transactions (account_serial, char_serial, delta_cash, balance_after, order_ref) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(i64::from(account_serial))
+    .bind(i64::from(char_serial))
+    .bind(amount)
+    .bind(balance)
+    .bind(&safe_ref)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(balance)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

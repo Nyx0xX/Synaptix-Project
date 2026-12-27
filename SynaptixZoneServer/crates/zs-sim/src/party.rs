@@ -1,6 +1,6 @@
 //! Party (`CPartyPlayer`, `CPlayer::pc_Party*`, `.exe.c:48503-49480` and `94729-95380`, Major `16`).
 //!
-//! Not simulated: play-time limits, punishment status, the level bonus effect `0x35`, the item or
+//! Not simulated: play-time limits, the level bonus effect `0x35`, the item or
 //! money cost of an invitation by name, and the loot author. The cost is off in the stock
 //! `Initialize/ItemConsume.ini` as well: it says `true`, and the original only accepts `TRUE`
 //! (`.exe.c:206190`).
@@ -26,6 +26,7 @@ use zs_protocol::social_wire::{
 };
 use zs_protocol::{WireMode, _CLID};
 
+use crate::race_vote::PUNISH_PARTY;
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// `CPartyPlayer::IsJoinPartyLevel` (`.exe.c:49099`).
@@ -137,13 +138,13 @@ impl CMainThread {
     }
 
     /// The party index when `slot` leads it (`IsPartyBoss`).
-    fn party_boss_of(&self, slot: u16) -> Option<usize> {
+    pub(crate) fn party_boss_of(&self, slot: u16) -> Option<usize> {
         let id = usize::from(self.players.get(usize::from(slot))?.m_wPartyIndex?);
         let boss = self.parties.get(id)?.m_members.first()?;
         (*boss == slot).then_some(id)
     }
 
-    fn party_locked(&self, slot: u16) -> bool {
+    pub(crate) fn party_locked(&self, slot: u16) -> bool {
         self.players
             .get(usize::from(slot))
             .and_then(|p| p.m_wPartyIndex)
@@ -196,7 +197,9 @@ impl CMainThread {
         let (Some(me), Some(target)) = (self.party_member(slot), self.party_member(dst)) else {
             return;
         };
-        if slot == dst
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out)
+            || self.is_punished(dst, PUNISH_PARTY)
+            || slot == dst
             || me.m_wMapIndex != target.m_wMapIndex
             || !self.party_same_side(slot, dst)
             || self.is_party_mode(dst)
@@ -221,7 +224,7 @@ impl CMainThread {
     }
 
     /// Native: `wa_PartyJoin` (`.exe.c:49232`). Returns whether `joiner` is in the party now.
-    fn party_join(&mut self, boss: u16, joiner: u16, out: &mut Vec<ClientGateCommand>) -> bool {
+    pub(crate) fn party_join(&mut self, boss: u16, joiner: u16, out: &mut Vec<ClientGateCommand>) -> bool {
         if boss == joiner || self.is_party_mode(joiner) || self.party_locked(boss) {
             return false;
         }
@@ -308,6 +311,9 @@ impl CMainThread {
         let (Some(me), Some(b)) = (self.party_member(slot), self.party_member(boss)) else {
             return;
         };
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) || self.is_punished(boss, PUNISH_PARTY) {
+            return;
+        }
         let level = me.m_byLevel;
         if me.m_PendingPartyInvite != Some(boss) || b.m_dwAvatorSerial != req.idBoss.dwSerial {
             return;
@@ -335,7 +341,9 @@ impl CMainThread {
         let (Some(me), Some(_)) = (self.party_member(slot), self.party_member(boss)) else {
             return;
         };
-        if self.is_party_mode(slot)
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out)
+            || self.is_punished(boss, PUNISH_PARTY)
+            || self.is_party_mode(slot)
             || self.party_boss_of(boss).is_none()
             || self.party_locked(boss)
             || !self.party_same_side(slot, boss)
@@ -362,6 +370,9 @@ impl CMainThread {
         let (Some(me), Some(j)) = (self.party_member(slot), self.party_member(joiner)) else {
             return;
         };
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) || self.is_punished(joiner, PUNISH_PARTY) {
+            return;
+        }
         if j.m_dwAvatorSerial != req.idApplicant.dwSerial
             || j.m_wMapIndex != me.m_wMapIndex
             || !self.party_same_side(slot, joiner)
@@ -595,6 +606,9 @@ impl CMainThread {
         req: &_away_party_invitation_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) {
+            return;
+        }
         let Some(me) = self.party_member(slot) else {
             return;
         };
@@ -605,6 +619,9 @@ impl CMainThread {
             .position(|p| p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(&req.wszCharName))
             .and_then(|i| u16::try_from(i).ok())
             .filter(|&dst| dst != slot);
+        if found.is_some_and(|dst| self.is_punished(dst, PUNISH_PARTY)) {
+            return;
+        }
         let result = found
             .ok_or(AWAY_NO_SUCH_NAME)
             .and_then(|dst| self.check_away_party(slot, dst).map(|()| dst));
@@ -651,6 +668,11 @@ impl CMainThread {
         let (Some(me), Some(b)) = (self.party_member(slot), self.party_member(boss)) else {
             return;
         };
+        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out)
+            || self.is_punished(boss, PUNISH_PARTY)
+        {
+            return;
+        }
         if me.m_PendingPartyInvite != Some(boss)
             || b.m_dwAvatorSerial != req.idBoss.dwSerial
             || !self.party_same_side(slot, boss)

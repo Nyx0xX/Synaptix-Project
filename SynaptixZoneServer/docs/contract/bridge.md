@@ -67,6 +67,33 @@ is changed. Details: `docs/audit/NATIVE_PARITY_AUDIT.md`, "Contract changes of s
 - Chat: decode `[2, 11]` for race, guild, trade and "all". Send trade chat as `[2, 20]`, not `[2, 13]`.
 - Quests: `[24, 1]` is "added" (14B), `[24, 6]` progress, `[24, 5]` finished.
 
+### Bridge changes that stages 3 to 6 need (2026-12-27)
+
+`GODOT_CLIENT_GUIDE.md` has the full list: section 6 for requests with wrong bytes, section 7 for answers. The functions
+below keep their names; their arguments change.
+
+| Export | Change |
+|---|---|
+| `auction_register` | Same bytes. The item stays in the bag and is locked |
+| `auction_buy(regist_serial, expected_price)` | Needs division, class, subclass and the version of the last search; up to 10 offers |
+| `auction_search(table_code, page)` | `(division, class, subclass, sort, version, page)` |
+| `auction_clear` | Also store and item serial |
+| `guild_join_accept` | First yes/no, then the serial |
+| `guild_battle_suggest` | A guild suggestion `[27, 19]`; `[27, 56]` without data means "I join the battle" |
+| `guild_battle_goal(x, y, z)` | `(portal_index)` |
+| `guild_download`, `guild_leave`, `send_move_lobby` | One byte |
+| `quest_select_waited(event_code, event_index)` | `(list_place)` |
+| `combine_item` | Recipe index and stack serial first |
+| `select_class` | Also the reward item |
+| `init_class` | Type byte |
+| `send_gesture` | `u8` |
+| `decide_recall(request_id, agree)` | 0 is yes, 1 is no |
+| `cast_force` and the force attack | Item serial of the force, not its row number |
+| Keepalive | `[101, 1]` with one byte; answer `[101, 1]` with `[101, 2]` |
+
+New exports to add: `make_item`, `combine_ex_accept`, `cash_shop_list`, `cash_shop_buy`, `quest_npc_list`, `council_*`, `nuclear_*`,
+`use_recall_item`, `select_target`, `throw_bullet`.
+
 ### Economy, Inventory, Trunk, Direct Trade, Auction & Post (S3 — 26 Exports)
 - **Inventory & Upgrade:** `equip_item(storage_code, item_serial)`, `unequip_item(storage_code, item_serial)`, `drop_item(storage_code, item_serial, amount)`, `upgrade_item(upg_storage, upg_serial, talik_serial, tool_serial)` (`[7, 5/13/15/17]`).
 - **NPC Store & Currency Exchange:** `store_buy(store_index, good_serial, amount)`, `store_sell(store_index, storage_code, item_serial, amount)`, `exchange_dalant_for_gold(dalant)`, `exchange_gold_for_dalant(gold)` (`[12, 1/4/10/11]`, native 10% tax).

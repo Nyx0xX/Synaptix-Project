@@ -28,23 +28,18 @@ pub const MAX_UNIT_PARTS: usize = 6;
 /// Maximum Bellato MAU spare ammo pack slots (`dwSpare[8]`).
 pub const MAX_UNIT_SPARE_PACKS: usize = 8;
 
-/// Animus AI command modes (`_animus_command_request_clzo::byCommandCode`).
-pub const ANIMUS_CMD_FOLLOW: u8 = 0;
-pub const ANIMUS_CMD_ATTACK: u8 = 1;
-pub const ANIMUS_CMD_GUARD: u8 = 2;
 
-/// Animus destroy reason codes (`_animus_destroy_zocl::byDestroyCode`).
-pub const ANIMUS_DESTROY_RETURN: u8 = 0;
-pub const ANIMUS_DESTROY_DIE: u8 = 1;
+/// `byDestroyCode` of `[3, 27]`: taken back, destroyed, logout and class reset.
+pub const TOWER_DESTROY_BACK: u8 = 0;
+pub const TOWER_DESTROY_DIE: u8 = 1;
+pub const TOWER_DESTROY_LOGOUT: u8 = 2;
+pub const TOWER_DESTROY_RESET: u8 = 3;
 
-/// Tower/Trap destroy reason codes.
-pub const TOWER_DESTROY_DIE: u8 = 0;
-pub const TOWER_DESTROY_BACK: u8 = 1;
-pub const TOWER_DESTROY_EXPIRE: u8 = 2;
-
+/// `byDestroyCode` of `[3, 208]`: went off, destroyed, taken back and expired.
 pub const TRAP_DESTROY_TRIGGER: u8 = 0;
-pub const TRAP_DESTROY_BACK: u8 = 1;
-pub const TRAP_DESTROY_EXPIRE: u8 = 2;
+pub const TRAP_DESTROY_DIE: u8 = 1;
+pub const TRAP_DESTROY_BACK: u8 = 2;
+pub const TRAP_DESTROY_EXPIRE: u8 = 3;
 
 #[inline]
 fn read_i16_3(p: &[u8]) -> [i16; 3] {
@@ -1646,7 +1641,7 @@ impl _attack_tower_inform_zocl {
         buf.put_u8(self.byDstID);
         buf.put_u32_le(self.dwDstSerial);
         match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(self.dwDamage.min(u32::from(u16::MAX)) as u16),
+            WireMode::Vanilla415 => buf.put_u16_le(crate::stat_uncap::damage_to_u16(self.dwDamage)),
             WireMode::StatUncap32 => buf.put_u32_le(self.dwDamage),
         }
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())

@@ -54,6 +54,10 @@ impl CMainThread {
 
         let mut unique_maps_with_spawners: usize = 0;
         for (map_idx, map) in self.maps.iter().enumerate() {
+            // A dungeon gets its monsters when it opens (`.c:177009`).
+            if map.m_pMapSet.m_nMapType != 0 {
+                continue;
+            }
             let before = self.m_Spawners.len();
             for block in &map.m_pMonBlock {
                 let spawn_dummies: Vec<[f32; 3]> =

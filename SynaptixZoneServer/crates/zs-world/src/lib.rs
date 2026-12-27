@@ -7,6 +7,7 @@
 
 pub mod bsp;
 pub mod map_oper;
+pub mod mine;
 pub mod wall_edits;
 
 use std::collections::HashMap;
@@ -157,6 +158,10 @@ pub struct CMapData {
     pub m_pStartDummy: Vec<_dummy_position>,
     pub m_pBindDummy: Vec<_dummy_position>,
     pub m_pStoreDummy: Vec<_dummy_position>,
+    pub m_pResDummy: Vec<mine::_res_dummy>,
+    /// `*dm`, `*dp` and `*dq` places of a dungeon map (`m_tbMonDumPos`, `m_tbPortalDumPos`,
+    /// `m_tbQuestDumPos`).
+    pub m_pDungeonDummy: Vec<_dummy_position>,
     pub m_pMonBlock: Vec<MonsterBlockEntry>,
     pub m_nMonTotalCount: usize,
     pub m_nSecNumW: usize,
@@ -187,6 +192,8 @@ impl CMapData {
             m_pStartDummy: Vec::new(),
             m_pBindDummy: Vec::new(),
             m_pStoreDummy: Vec::new(),
+            m_pResDummy: Vec::new(),
+            m_pDungeonDummy: Vec::new(),
             m_pMonBlock: Vec::new(),
             m_nMonTotalCount: 0,
             m_nSecNumW,
@@ -258,6 +265,39 @@ impl CMapData {
         self.m_pPortal
             .iter()
             .find(|p| p.record.m_strCode.eq_ignore_ascii_case(needle))
+    }
+
+    /// The number of a portal in the packets (`CMapData::GetPortalInx`).
+    pub fn GetPortalInx(&self, portal_code: &str) -> Option<usize> {
+        let needle = portal_code.trim();
+        self.m_pPortal
+            .iter()
+            .position(|p| p.record.m_strCode.eq_ignore_ascii_case(needle))
+    }
+
+    /// Native: `CMapData::GetRandPosInDummy`: a place on the floor of the dummy. `a` and `b` are
+    /// random numbers from 0 to 1. Without a floor there it is the centre.
+    pub fn rand_pos_in(&self, dummy: &_dummy_position, a: f32, b: f32) -> [f32; 3] {
+        let at = |i: usize, t: f32| dummy.m_fMin[i] + (dummy.m_fMax[i] - dummy.m_fMin[i]) * t;
+        self.floor_at([at(0, a), dummy.m_fCenterPos[1], at(2, b)]).unwrap_or(dummy.m_fCenterPos)
+    }
+
+    /// Native: `CMapData::GetDummyPostion` (`.c:170010`) of a dungeon map.
+    pub fn dungeon_dummy(&self, code: &str) -> Option<&_dummy_position> {
+        self.m_pDungeonDummy.iter().find(|d| d.m_szCode.eq_ignore_ascii_case(code.trim()))
+    }
+
+    /// Native: `CExtDummy::IsInBBox` with the line of the dummy.
+    pub fn is_in_dummy(&self, dummy: &_dummy_position, pos: [f32; 3]) -> bool {
+        self.m_Dummy.IsInBBox(usize::from(dummy.m_wLineIndex), pos)
+    }
+
+    /// The place moved to the floor, when there is one within the reach of a jump.
+    pub fn floor_at(&self, pos: [f32; 3]) -> Option<[f32; 3]> {
+        let min = [pos[0] - 1.0, pos[1] - 100.0, pos[2] - 1.0];
+        let max = [pos[0] + 1.0, pos[1] + 100.0, pos[2] + 1.0];
+        let y = self.m_Bsp.GetFirstYpos_BoundsF32(pos, min, max);
+        (y > -65_000.0).then_some([pos[0], y, pos[2]])
     }
 
     /// Native: `CMapData::_LoadStoreDummy` lookup (`m_pStoreDummy`, `*sd` tokens in `<map>.spt`).

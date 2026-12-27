@@ -10,44 +10,42 @@ use zs_auth_link::{
     AccountLineOutbound, _enter_lobby_report_wrac, _logout_account_request_wrac,
     _select_avator_report_wrac,
 };
-use zs_db::{current_unix_u32, DqsCompletion, DqsRequest};
+use zs_db::{current_unix_u32, CharacterName, DqsCompletion, DqsRequest};
 use zs_protocol::chat_wire::{
     _guild_battle_block_report_clzo, _party_req_block_report_clzo, _trade_block_report_clzo,
 };
 use zs_protocol::chipwar_wire::{
     _cutting_complete_request_clzo, _enable_nuclear_control_request_clzo,
     _mine_start_request_clzo, _ore_cutting_request_clzo, _ore_into_bag_request_clzo,
-    _pt_request_change_tax_rate_clzo, _pt_request_vote_clzo, _select_nuclear_pos_request_clzo,
+    _pt_request_change_tax_rate_clzo, _select_nuclear_pos_request_clzo,
 };
+use zs_protocol::council_wire::_pvp_rank_list_request_clzo;
+use zs_protocol::auction_wire;
 use zs_protocol::combat_wire::{
     _attack_force_request_clzo, _attack_gen_request_clzo, _attack_siege_request_clzo,
     _attack_skill_request_clzo, _class_skill_request_clzo, _force_request_clzo,
     _player_revival_request_clzo,
 };
 use zs_protocol::economy_social_wire::{
-    _a_trade_clear_item_request_clzo, _a_trade_reg_item_request_clzo, _d_trade_add_request_clzo,
+    _d_trade_add_request_clzo,
     _d_trade_answer_request_clzo, _d_trade_ask_request_clzo, _d_trade_bet_request_clzo,
     _d_trade_del_request_clzo, _d_trade_ok_request_clzo, _post_request_clzo,
-    _post_serial_request_clzo, _unmannedtrader_buy_item_request_clzo,
-    _unmannedtrader_search_list_request_clzo,
+    _post_serial_request_clzo,
 };
 use zs_protocol::quest_wire::{
     _npc_dialog_request_clzo, _npc_quest_list_request_clzo, _npc_quest_request_clzo,
     _quest_give_up_request_clzo, _quest_select_reward_repart_clzo,
 };
 use zs_protocol::social_wire::{
-    _alter_party_loot_share_request_clzo, _guild_battle_goal_request_clzo,
-    _guild_battle_suggest_request_clzo, _guild_establish_request_clzo,
-    _guild_join_accept_request_clzo, _guild_join_apply_request_clzo, _guild_manage_request_clzo,
-    _guild_push_money_request_clzo, _guildroom_enter_request_clzo, _guildroom_rent_request_clzo,
-    _party_join_invitation_answer_clzo, _party_join_invitation_clzo,
+    _alter_party_loot_share_request_clzo, _party_join_invitation_answer_clzo, _party_join_invitation_clzo,
     _party_leave_compulsion_request_clzo, _party_lock_request_clzo,
     _party_succession_request_clzo,
 };
 use zs_protocol::frame::RfFrame;
+use zs_protocol::guild_wire::MSG_TYPE_GUILD;
 use zs_protocol::stat_uncap::_effect_cancel_request_zocl;
 use zs_protocol::gate_wire::{
-    _REGED_AVATOR_DB, _add_char_request_zone, _add_char_result_zone,
+    _add_char_request_zone, _add_char_result_zone,
     _base_download_result_zocl, _base_download_result_zocl_list_embellish,
     _base_download_result_zocl_list_equip, _billing_inform_zocl, _del_char_request_zone,
     _del_char_result_zone, _enter_world_request_zone, _moveout_user_request_zone,
@@ -62,29 +60,28 @@ use zs_protocol::gate_wire::{
 use zs_protocol::init_wire::{
     float_to_short3, _STAT_DB_BASE, _alter_link_slot_request_clzo, _animus_download_result_zocl,
     _cum_download_result_zocl, _exit_world_result_zocl,
-    _force_download_result_zocl, _force_download_result_zocl_list, _guild_honor_list_requst_clzo,
-    _guild_honor_list_result_zocl, _inven_download_result_zocl, _linkboard_download_result_zocl,
-    _map_env_code_inform_zocl, _notify_raceboss_cry_msg_request_zocl, _other_new_view_zocl,
+    _force_download_result_zocl, _force_download_result_zocl_list, 
+     _inven_download_result_zocl, _linkboard_download_result_zocl,
+    _map_env_code_inform_zocl, _other_new_view_zocl,
     _other_shape_all_zocl, _other_shape_all_zocl_model, _other_shape_failure_zocl,
     _other_shape_part_zocl, _other_shape_request_clzo, _personal_automine_download_zocl,
     _player_destroy_zocl, _player_fixpositon_zocl, _player_macro_result_zocl,
-    _player_macro_update_request_clzo, _quest_download_result_zocl,
-    _quest_history_download_result_zocl, _set_target_object_request_clzo,
-    _set_target_object_result_zocl, _unit_download_result_zocl,
+    _player_macro_update_request_clzo, _set_target_object_request_clzo,
+    _unit_download_result_zocl,
 };
 use zs_protocol::item_wire::{
     _add_bag_request_clzo, _alter_item_slot_request_clzo, _buy_store_request_clzo,
     _downgrade_item_request_clzo, _embellish_request_clzo, _equip_part_request_clzo,
     _exchange_dalant_for_gold_request_clzo, _exchange_gold_for_dalant_request_clzo,
     _itembox_take_request_clzo, _limit_item_num_request_clzo, _off_part_request_clzo,
-    _request_csi_buy_clzo, _request_csi_goods_list_clzo, _res_division_request_clzo,
+    _request_csi_buy_clzo, _res_division_request_clzo,
     _res_separation_request_clzo, _sell_store_request_clzo, _throw_storage_request_clzo,
     _trunk_download_request_clzo, _trunk_est_request_clzo, _trunk_io_merge_request_clzo,
     _trunk_io_money_request_clzo, _trunk_io_move_request_clzo,
     _trunk_io_swap_request_clzo, _upgrade_item_request_clzo, _use_potion_request_clzo,
 };
 use zs_protocol::summon_wire::{
-    ANIMUS_DESTROY_RETURN, _animus_command_request_clzo, _animus_recall_request_clzo,
+    TOWER_DESTROY_LOGOUT, _animus_command_request_clzo, _animus_recall_request_clzo,
     _animus_target_request_clzo, _attack_unit_request_clzo, _back_tower_request_clzo,
     _back_trap_request_clzo, _make_tower_request_clzo, _make_trap_request_clzo,
     _unit_bullet_fill_request_clzo, _unit_bullet_replace_request_clzo,
@@ -142,6 +139,40 @@ fn is_valid_fallback_starter_class(race_code: u8, class_code: &str) -> bool {
     }
 }
 
+/// Which requests the native handlers drop without an answer: while a trade window is open
+/// (`bDTradeMode`) and while the player is dead (`m_bCorpse`). Collected from every `CNetworkEX`
+/// handler (`.c:189000-203800`).
+fn refused_while(kind: (u8, u8)) -> (bool, bool) {
+    match kind {
+        (4, 26 | 28 | 31)
+        | (5, _)
+        | (7, 2 | 5 | 9 | 11 | 13 | 15 | 17 | 19 | 21 | 28 | 30 | 32 | 35 | 49 | 66 | 75)
+        | (8, 1 | 3)
+        | (12, 1 | 4 | 10 | 11)
+        | (13, 21)
+        | (14, 1 | 3 | 9 | 11 | 13)
+        | (16, 1 | 3 | 4 | 6 | 9 | 11 | 13 | 15 | 17 | 28 | 31 | 34)
+        | (17, 1 | 4 | 7 | 18 | 20 | 27 | 38 | 40..=42 | 99 | 102)
+        | (18, 1 | 4)
+        | (22, 1 | 3)
+        | (23, 1 | 3 | 5 | 7 | 9 | 11 | 13 | 15 | 17 | 19 | 23)
+        | (24, 17 | 20)
+        | (28, 1 | 4)
+        | (30, 3 | 23 | 30)
+        | (34, 1 | 3 | 5 | 7 | 14..=16) => (true, true),
+        (7, 7)
+        | (13, 2 | 4 | 6 | 8 | 12 | 14)
+        | (24, 3 | 9)
+        | (27, 1)
+        | (30, 9 | 11 | 32 | 34)
+        | (34, 10 | 12 | 18 | 20 | 22 | 24) => (true, false),
+        (12, 17 | 19 | 21 | 23) | (13, 22) | (18, 10 | 13 | 16 | 19 | 22) | (22, 5 | 7) => {
+            (false, true)
+        }
+        _ => (false, false),
+    }
+}
+
 impl CMainThread {
     /// Removes an active `CPlayer` from its `CMapData` sparse sector cell and broadcasts
     /// `[3, 22]` `_player_destroy_zocl` (`7B`) to surrounding AOI peers (`CPlayer::OutOfMap` / `SendMsg_Destroy` @ `0x140099110`).
@@ -168,7 +199,8 @@ impl CMainThread {
             map.remove_player_from_sector(flat, slot);
         }
         if let Some((sx, sy, _)) = map.GetSectorIndex(pos[0], pos[2]) {
-            let mut aoi = map.gather_aoi_players(sx, sy);
+            let near = map.gather_aoi_players(sx, sy);
+            let mut aoi = self.keep_layer(map_idx, self.players[idx].m_wMapLayer, near);
             aoi.remove(slot);
             if aoi.count() > 0 {
                 gate_out.push(ClientGateCommand::CircleReport {
@@ -193,6 +225,21 @@ impl CMainThread {
         self.buddy_logoff(slot, gate_out);
     }
 
+    /// Everything that ends when a character leaves the world, before it is saved: trade offers
+    /// are unlocked and summoned things go back into the bag.
+    pub(crate) fn leave_world(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        self.leave_dungeon(slot, true, gate_out);
+        self.war_logout(slot);
+        self.council_logout(slot, gate_out);
+        self.leave_social(slot, gate_out);
+        self.trader_logout(usize::from(slot));
+        self.guild_logoff(slot, gate_out);
+        self.animus_return(slot, crate::animus::RETURN_FORCED, gate_out);
+        self.return_all_towers(slot, TOWER_DESTROY_LOGOUT, gate_out);
+        self.force_pull_unit(slot, true, gate_out);
+        self.remove_player_from_map_aoi(slot, 0, gate_out);
+    }
+
     /// Native: `CMainThread::ClientExit` / socket teardown (`CUserDB::Exit_Account_Request` @ `0x1400C9460`).
     pub fn handle_client_disconnect(
         &mut self,
@@ -206,11 +253,7 @@ impl CMainThread {
             return;
         }
 
-        // M9 anti-dupe rollback on disconnect: unlock staged trade items & leave party before DB save
-        self.leave_social(slot, gate_out);
-        self.despawn_animus(slot, ANIMUS_DESTROY_RETURN, gate_out);
-        self.despawn_parking_unit(slot, 1, gate_out);
-        self.remove_player_from_map_aoi(slot, 0, gate_out);
+        self.leave_world(slot, gate_out);
 
         if self.players[idx].m_bLoad {
             let rec = self.players[idx]
@@ -290,6 +333,7 @@ impl CMainThread {
                 }
 
                 let slot = id_world.wIndex;
+                let chat_lock = user.m_bChatLock;
                 gate_out.push(ClientGateCommand::SendFrame {
                     slot,
                     frame: _reged_char_result_zone {
@@ -302,6 +346,11 @@ impl CMainThread {
                 });
 
                 if ret_code == 0 {
+                    // The account may not chat (`.c:124756`).
+                    if chat_lock {
+                        let frame = RfFrame::new(2, 12, vec![1]);
+                        gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+                    }
                     gate_out.push(ClientGateCommand::SendFrame {
                         slot,
                         frame: _not_arranged_char_inform_zocl::default().encode(),
@@ -342,6 +391,14 @@ impl CMainThread {
                         let s = usize::from(av.m_bySlotIndex);
                         if s < 3 {
                             added_slot = av.m_bySlotIndex;
+                            self.m_World.add_character(CharacterName {
+                                serial: av.m_dwRecordNum,
+                                name: av.m_wszAvatorName.clone(),
+                                race_sex_code: av.m_byRaceSexCode,
+                                account_serial,
+                                level: av.m_byLevel,
+                                pvp_point: 0.0,
+                            });
                             user.m_RegedList[s] = av;
                         }
                     }
@@ -374,7 +431,8 @@ impl CMainThread {
                 }
                 user.m_bDBWait = false;
                 if ret_code == 0 && usize::from(slot_index) < 3 {
-                    user.m_RegedList[usize::from(slot_index)] = _REGED_AVATOR_DB::default();
+                    let gone = std::mem::take(&mut user.m_RegedList[usize::from(slot_index)]);
+                    self.m_World.forget_name(&gone.m_wszAvatorName);
                 }
                 gate_out.push(ClientGateCommand::SendFrame {
                     slot: id_world.wIndex,
@@ -421,7 +479,9 @@ impl CMainThread {
                 };
 
                 self.players[idx].Load(&rec, self.data_tables.as_deref(), &self.maps);
-                self.pay_pending_dalant(slot);
+                self.note_character(slot);
+                self.players[idx].m_u64NextSaveMs = self.now_ms() + 300_000;
+                self.trader_find_items(slot);
                 let gid = self.users[idx].m_gidGlobal;
                 let char_name = self.players[idx].m_wszAvatorName.clone();
                 let avator_serial = self.players[idx].m_dwAvatorSerial;
@@ -503,15 +563,17 @@ impl CMainThread {
                     .encode(),
                 });
             }
-            DqsCompletion::CashBalanceResult { .. } => {}
-            DqsCompletion::CashPurchaseCompleted { account_serial, request_id, result, .. } => {
+            DqsCompletion::CashBalanceResult { id_world, account_serial, cash_balance } => {
+                self.send_cash_balance(id_world, account_serial, cash_balance, gate_out);
+            }
+            DqsCompletion::CashPurchaseCompleted { id_world, account_serial, request_id, result } => {
                 if let Some(pos) = self
                     .m_PendingCashOrders
                     .iter()
                     .position(|o| o.request_id == request_id && o.account_serial == account_serial)
                 {
                     let order = self.m_PendingCashOrders.remove(pos);
-                    self.complete_cash_shop_purchase(order, result, gate_out);
+                    self.complete_cash_shop_purchase(id_world, order, result, gate_out);
                 }
             }
             DqsCompletion::AccountTrunkLoaded {
@@ -534,6 +596,8 @@ impl CMainThread {
                 }
             }
             DqsCompletion::AccountTrunkSaved { .. } => {}
+            DqsCompletion::WorldLoaded(world) => self.world_loaded(world),
+            DqsCompletion::WorldSaved { ok } => self.world_saved(ok),
         }
     }
 
@@ -575,6 +639,13 @@ impl CMainThread {
             return;
         }
 
+        let (while_trading, while_dead) = refused_while((frame.type0, frame.type1));
+        let p = &self.players[idx];
+        if p.m_bMapIn && (while_trading && p.m_DTrade.m_bTrading || while_dead && !p.m_bLive) {
+            tracing::debug!(slot, type0 = frame.type0, type1 = frame.type1, "refused in this state");
+            return;
+        }
+
         match (frame.type0, frame.type1) {
             (1, 6) => self.handle_move_lobby_request(slot, &frame.payload, gate_out, dqs_out),
             (1, 8) => self.handle_reged_char_request(slot, dqs_out),
@@ -604,13 +675,12 @@ impl CMainThread {
             (2, sub) => self.dispatch_chat_packet(slot, sub, &frame.payload, gate_out),
             (13, 17) => self.handle_alter_link_board_slot_request(slot, &frame.payload, gate_out),
             (13, 25) => self.handle_alter_window_info_request(slot, &frame.payload),
-            (13, 28) => self.handle_release_target_object_request(slot, &frame.payload),
+            (13, 28) => self.players[idx].m_Target = None,
             (13, 30) => self.handle_party_req_block_report(slot, &frame.payload),
             (13, 31) => self.handle_whisper_block_report(slot, &frame.payload),
             (13, 32) => self.handle_trade_block_report(slot, &frame.payload),
             (13, 35) => self.handle_guild_battle_block_report(slot, &frame.payload),
             (13, 36) => self.handle_player_macro_update(slot, &frame.payload),
-            (13, 104) => self.handle_notify_raceboss_cry_msg(slot, gate_out),
             (13, 127) => self.handle_uilock_init_request(slot, &frame.payload, gate_out, auth_out),
             (13, 129) => {
                 self.handle_uilock_certify_request(slot, &frame.payload, gate_out, auth_out)
@@ -635,6 +705,7 @@ impl CMainThread {
             (3, 41) => self.handle_exit_world_request(slot, gate_out),
             (3, 46) => self.SendMsg_LinkBoardDownloadResult(slot, gate_out),
             (3, 49) => self.SendMsg_MacroRequest(slot, gate_out),
+            (7, 63) => self.pc_UseRecallTeleportItem(slot, &frame.payload, gate_out),
             (3, 54) => self.SendMsg_AMPInvenDownloadResult(slot, gate_out),
             (4, 1) => self.NextPoint(slot, &frame.payload, gate_out),
             (4, 2) => self.RealMovPosRequest(slot, &frame.payload, gate_out),
@@ -677,17 +748,17 @@ impl CMainThread {
             }
             (17, 1) => {
                 if let Ok(req) = _force_request_clzo::decode(&frame.payload) {
-                    self.pc_ForceRequest(slot, &req, current_unix_u32(), gate_out);
+                    self.pc_ForceRequest(slot, &req, gate_out);
                 }
             }
             (17, 4) => {
                 if let Ok(req) = _class_skill_request_clzo::decode(4, &frame.payload) {
-                    self.pc_SkillRequest(slot, 0, &req, current_unix_u32(), gate_out);
+                    self.pc_SkillRequest(slot, 0, &req, gate_out);
                 }
             }
             (17, 7) => {
                 if let Ok(req) = _class_skill_request_clzo::decode(7, &frame.payload) {
-                    self.pc_SkillRequest(slot, 2, &req, current_unix_u32(), gate_out);
+                    self.pc_SkillRequest(slot, 2, &req, gate_out);
                 }
             }
             (17, 18) => {
@@ -727,7 +798,7 @@ impl CMainThread {
             (11, 6) => self.pc_SelectClassRequest(slot, &frame.payload, gate_out),
             (11, 24) => self.pc_InitClassRequest(slot, gate_out),
             (11, 26) => self.pc_InitClassCostRequest(slot, gate_out),
-            (7, 26) => self.pc_UseRecoverLossExpItemRequest(slot, gate_out),
+            (7, 26) => self.pc_UseRecoverLossExpItemRequest(slot, &frame.payload, gate_out),
             (22, 1) => {
                 if let Ok(req) = _animus_recall_request_clzo::decode(&frame.payload) {
                     self.pc_AnimusRecallRequest(slot, &req, gate_out);
@@ -815,15 +886,15 @@ impl CMainThread {
             }
             (14, 13) => {
                 if let Ok(req) = _cutting_complete_request_clzo::decode(&frame.payload) {
-                    self.pc_CuttingComplete(slot, &req);
+                    self.pc_CuttingComplete(slot, &req, gate_out);
                 }
             }
-            (56, 1) => self.pc_RequestCandidateList(slot, gate_out),
-            (56, 4) => {
-                if let Ok(req) = _pt_request_vote_clzo::decode(&frame.payload) {
-                    self.pc_PatriarchVoteRequest(slot, &req, gate_out);
+            (13, 18) => {
+                if let Ok(req) = _pvp_rank_list_request_clzo::decode(&frame.payload) {
+                    self.pc_PvpRankListRequest(slot, req, gate_out);
                 }
             }
+            (56, minor) => self.election_request(slot, minor, &frame.payload, gate_out),
             (60, 1) => {
                 if let Ok(req) = _enable_nuclear_control_request_clzo::decode(&frame.payload) {
                     self.Request_EnableNuclearControl(slot, &req, gate_out);
@@ -924,8 +995,11 @@ impl CMainThread {
                 }
             }
             // M9/S4 Quests (Major 24)
-            // No quest is ever offered for selection yet, so there is nothing to select.
-            (24, 3) => {}
+            (24, 3) => {
+                if let Ok(req) = zs_protocol::quest_wire::_select_waited_quest_report_clzo::decode(&frame.payload) {
+                    self.pc_SelectQuestAfterHappenEvent(slot, req.bySelectQuestIndex, gate_out);
+                }
+            }
             (24, 9) => {
                 if let Ok(req) = _quest_select_reward_repart_clzo::decode(&frame.payload) {
                     self.pc_QuestSelectRewardReport(slot, &req, gate_out);
@@ -936,8 +1010,16 @@ impl CMainThread {
                     self.pc_RequestDialogWithNPC(slot, &req, gate_out);
                 }
             }
-            // Neither has a reply; `[24, 12]` does not exist.
-            (24, 11) | (24, 14) => {}
+            (24, 11) => {
+                if let Ok(store) = zs_protocol::quest_wire::decode_npc_watching(&frame.payload) {
+                    self.pc_RequestWatchingWithNPC(slot, store, gate_out);
+                }
+            }
+            (24, 14) => {
+                if let Ok(place) = zs_protocol::quest_wire::decode_brief_pass(&frame.payload) {
+                    self.pc_BriefPass(slot, place, gate_out);
+                }
+            }
             (24, 17) => {
                 if let Ok(req) = _npc_quest_request_clzo::decode(&frame.payload) {
                     self.pc_NPCQuestRequest(slot, &req, gate_out);
@@ -953,142 +1035,36 @@ impl CMainThread {
                     self.pc_QuestGiveupRequest(slot, &req, gate_out);
                 }
             }
-            // M9/S4 Guild, GuildRoom & GuildBattle (Major 27)
-            (27, 1) => {
-                if let Ok(req) = _guild_establish_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildEstablishRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 5) => self.pc_GuildDownloadRequest(slot, gate_out),
-            (27, 6) => {
-                if let Ok(req) = _guild_join_apply_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildJoinApplyRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 10) => self.pc_GuildJoinApplyCancelRequest(slot, gate_out),
-            (27, 13) => {
-                if let Ok(req) = _guild_join_accept_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildJoinAcceptRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 16) => self.pc_GuildSelfLeaveRequest(slot, gate_out),
-            (27, 19) => {
-                if let Ok(req) = zs_protocol::social_wire::_guild_offer_suggest_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildOfferSuggestRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 21) => {
-                let syn_key = if frame.payload.len() >= 4 {
-                    u32::from_le_bytes([
-                        frame.payload[0],
-                        frame.payload[1],
-                        frame.payload[2],
-                        frame.payload[3],
-                    ])
-                } else {
-                    0
-                };
-                self.pc_GuildCancelSuggestRequest(slot, syn_key, gate_out);
-            }
-            (27, 25) => {
-                if let Ok(req) = zs_protocol::social_wire::_guild_vote_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildVoteRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 33) => {
-                let gid = if frame.payload.len() >= 4 {
-                    u32::from_le_bytes([
-                        frame.payload[0],
-                        frame.payload[1],
-                        frame.payload[2],
-                        frame.payload[3],
-                    ])
-                } else {
-                    self.players[idx].m_dwGuildSerial
-                };
-                self.pc_GuildQueryInfoRequest(slot, gid, gate_out);
-            }
-            (27, 35) => {
-                if let Ok(req) = _guild_push_money_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildPushMoneyRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 47) => self.pc_GuildBattleListAck(slot, 48, gate_out),
-            (27, 50) => self.pc_GuildBattleListAck(slot, 51, gate_out),
-            (27, 56) => {
-                if let Ok(req) = _guild_battle_suggest_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildBattleSuggestRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 58) => self.pc_GuildBattleListAck(slot, 59, gate_out),
-            (27, 62) => self.pc_GuildBattleCurrentInfoRequest(slot, gate_out),
-            (27, 70) => {
-                if let Ok(req) = zs_protocol::social_wire::_guild_battle_take_gravity_stone_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildBattleGravityStoneRequest(slot, req.iPortalInx, gate_out);
-                }
-            }
-            (27, 71) => {
-                if let Ok(req) = zs_protocol::social_wire::_guild_battle_get_gravity_stone_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildBattleGravityStoneRequest(slot, i32::from(req.wIndex), gate_out);
-                }
-            }
-            (27, 73) => {
-                if let Ok(req) = _guild_battle_goal_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildBattleGoalRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 102) => {
-                if let Ok(req) = _guildroom_rent_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildRoomRentRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 104) => {
-                if let Ok(req) = _guildroom_enter_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildRoomEnterRequest(slot, &req, gate_out);
-                }
-            }
-            (27, 106) => self.pc_GuildRoomOutRequest(slot, gate_out),
-            (27, 108) => self.pc_GuildRoomRestTimeRequest(slot, gate_out),
-            (27, 113) => self.pc_GuildHonorSimpleAck(slot, 114, gate_out),
-            (27, 115) => {
-                let page = frame.payload.first().copied().unwrap_or(0);
-                self.pc_GuildListRequest(slot, page, gate_out);
-            }
-            (27, 118) => self.pc_GuildHonorSimpleAck(slot, 119, gate_out),
-            (27, 123) => {
-                if let Ok(req) = _guild_manage_request_clzo::decode(&frame.payload) {
-                    self.pc_GuildManageRequest(slot, &req, gate_out);
-                }
-            }
+            (MSG_TYPE_GUILD, minor) => self.guild_request(slot, minor, &frame.payload, gate_out),
             // M9/S3 Unmanned Trader / Auction House (Major 30)
             (30, 3) => {
-                if let Ok(req) = _a_trade_reg_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_a_trade_reg_item_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeRegItemRequest(slot, &req, gate_out);
                 }
             }
             (30, 9) => {
-                if let Ok(req) = zs_protocol::economy_social_wire::_a_trade_price_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_a_trade_adjust_price_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeAdjustPriceRequest(slot, &req, gate_out);
                 }
             }
             (30, 11) => {
-                if let Ok(req) = _a_trade_clear_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_a_trade_clear_item_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeClearItemRequest(slot, &req, gate_out);
                 }
             }
             (30, 23) => self.pc_ATradeTaxRateRequest(slot, gate_out),
             (30, 30) => {
-                if let Ok(req) = _unmannedtrader_buy_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_unmannedtrader_buy_item_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeBuyItemRequest(slot, &req, gate_out);
                 }
             }
             (30, 32) => {
-                if let Ok(req) = _unmannedtrader_search_list_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_unmannedtrader_search_list_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeRegedListRequest(slot, &req, gate_out);
                 }
             }
             (30, 34) => {
-                if let Ok(req) = zs_protocol::economy_social_wire::_a_trade_price_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = auction_wire::_unmannedtrader_re_regist_request_clzo::decode(&frame.payload) {
                     self.pc_ATradeReRegistRequest(slot, &req, gate_out);
                 }
             }
@@ -1150,7 +1126,7 @@ impl CMainThread {
                 }
             }
             (7, 15) => {
-                if let Ok(req) = zs_protocol::item_wire::_make_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = zs_protocol::craft_wire::_make_item_request_clzo::decode(&frame.payload) {
                     self.pc_MakeItem(slot, &req, gate_out);
                 }
             }
@@ -1170,17 +1146,22 @@ impl CMainThread {
                 }
             }
             (7, 28) => {
-                if let Ok(req) = zs_protocol::item_wire::_combine_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = zs_protocol::craft_wire::_combine_item_request_clzo::decode(&frame.payload) {
                     self.pc_CombineItem(slot, &req, gate_out);
                 }
             }
+            (7, 30) => {
+                if let Ok(req) = zs_protocol::craft_wire::_exchange_item_request_clzo::decode(&frame.payload) {
+                    self.pc_ExchangeItem(slot, &req, gate_out);
+                }
+            }
             (7, 32) => {
-                if let Ok(req) = zs_protocol::item_wire::_combine_ex_item_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = zs_protocol::craft_wire::_combine_ex_item_request_clzo::decode(&frame.payload) {
                     self.pc_CombineItemEx(slot, &req, gate_out);
                 }
             }
             (7, 35) => {
-                if let Ok(req) = zs_protocol::item_wire::_combine_ex_item_accept_request_clzo::decode(&frame.payload) {
+                if let Ok(req) = zs_protocol::craft_wire::_combine_ex_item_accept_request_clzo::decode(&frame.payload) {
                     self.pc_CombineItemExAccept(slot, &req, gate_out);
                 }
             }
@@ -1192,38 +1173,6 @@ impl CMainThread {
             (7, 45) => {
                 if let Ok(req) = zs_protocol::item_wire::_set_item_check_request_clzo::decode(&frame.payload) {
                     self.pc_SetItemCheckRequest(slot, &req, gate_out);
-                }
-            }
-            (7, 51) => {
-                // Native: `CNetworkEX::RadarCharListRequest` -> `[7, 52]` same-map radar blip list.
-                if self.players[idx].m_bLoad && self.players[idx].m_bMapIn {
-                    let my_map = self.players[idx].m_wMapIndex;
-                    let mut entries: Vec<(u32, i16, i16, u8)> = Vec::new();
-                    for (i, p) in self.players.iter().enumerate() {
-                        if i != idx && p.m_bLoad && p.m_bLive && p.m_bMapIn && p.m_wMapIndex == my_map {
-                            entries.push((
-                                p.m_dwAvatorSerial,
-                                p.m_fCurPos[0].clamp(-32000.0, 32000.0) as i16,
-                                p.m_fCurPos[2].clamp(-32000.0, 32000.0) as i16,
-                                p.race_index(),
-                            ));
-                            if entries.len() >= 32 {
-                                break;
-                            }
-                        }
-                    }
-                    let mut out = Vec::with_capacity(1 + entries.len() * 9);
-                    out.push(entries.len() as u8);
-                    for (serial, x, z, race) in entries {
-                        out.extend_from_slice(&serial.to_le_bytes());
-                        out.extend_from_slice(&x.to_le_bytes());
-                        out.extend_from_slice(&z.to_le_bytes());
-                        out.push(race);
-                    }
-                    gate_out.push(ClientGateCommand::SendFrame {
-                        slot,
-                        frame: zs_protocol::frame::RfFrame::new(7, 52, out),
-                    });
                 }
             }
             (8, 1) => self.MovePortalRequest(slot, &frame.payload, gate_out),
@@ -1318,9 +1267,7 @@ impl CMainThread {
                 self.pc_DarkHoleExitRequest(slot, true, gate_out);
             }
             (35, 210) => {
-                if let Ok(req) = zs_protocol::world_special_wire::_darkhole_answer_reenter_request_clzo::decode(&frame.payload) {
-                    self.pc_DarkHoleAnswerReenterRequest(slot, &req, gate_out);
-                }
+                self.pc_DarkHoleAnswerReenterRequest(slot, gate_out);
             }
             (12, 1) => {
                 if let Ok(req) = _buy_store_request_clzo::decode(&frame.payload) {
@@ -1346,6 +1293,12 @@ impl CMainThread {
             (12, 17) => {
                 if let Ok(req) = _limit_item_num_request_clzo::decode(&frame.payload) {
                     self.pc_LimitItemNumRequest(slot, req.dwStoreIndex, gate_out);
+                }
+            }
+            (12, 19) => self.pc_TalikRecoverList(slot, gate_out),
+            (12, 21) => {
+                if let [a, b, count, ..] = frame.payload[..] {
+                    self.pc_PvpCashRecover(slot, u16::from_le_bytes([a, b]), count, gate_out);
                 }
             }
             (13, 6) => {
@@ -1386,7 +1339,9 @@ impl CMainThread {
                         if let Some(map) = self.maps.get(usize::from(self.players[idx].m_wMapIndex)) {
                             let pos = self.players[idx].m_fCurPos;
                             if let Some((sx, sy, _)) = map.GetSectorIndex(pos[0], pos[2]) {
-                                recips = map.gather_aoi_players_radius(sx, sy, 3);
+                                let near = map.gather_aoi_players_radius(sx, sy, 3);
+                                let me = &self.players[idx];
+                                recips = self.keep_layer(usize::from(me.m_wMapIndex), me.m_wMapLayer, near);
                             }
                         }
                         if recips.count() > 0 {
@@ -1409,13 +1364,10 @@ impl CMainThread {
                     self.pc_SetTargetObjectRequest(slot, &req, gate_out);
                 }
             }
-            (13, 37) => {
-                let race = frame.payload.first().copied().unwrap_or_else(|| self.players[idx].race_index());
-                self.pc_GuildRankListRequest(slot, race, 38, gate_out);
-            }
-            (13, 39) => {
-                let race = frame.payload.first().copied().unwrap_or_else(|| self.players[idx].race_index());
-                self.pc_GuildRankListRequest(slot, race, 40, gate_out);
+            (13, minor @ (37 | 39)) => {
+                if let Ok(req) = zs_protocol::guild_wire::_guild_rank_request_clzo::decode(&frame.payload) {
+                    self.pc_GuildRankListRequest(slot, minor == 39, &req, gate_out);
+                }
             }
             (13, 106) => {
                 if let Ok(req) = zs_protocol::social_wire::_set_group_target_object_request_clzo::decode(&frame.payload) {
@@ -1486,27 +1438,36 @@ impl CMainThread {
             }
             (34, 24) => self.pc_TrunkCreateCostIsFreeRequest(slot, gate_out),
             (57, 1) => {
-                if _request_csi_goods_list_clzo::decode(&frame.payload).is_ok() {
-                    self.pc_CashShopGoodsListRequest(slot, gate_out);
+                if self.players[idx].m_bLive && self.players[idx].m_bMapIn {
+                    dqs_out.push(DqsRequest::QueryCashBalance {
+                        id_world: self.users[idx].m_idWorld,
+                        account_serial: self.users[idx].m_dwAccountSerial,
+                    });
                 }
             }
             (57, 3) => {
                 if let Ok(req) = _request_csi_buy_clzo::decode(&frame.payload) {
                     let account_serial = self.users[idx].m_dwAccountSerial;
-                    if let Ok(order) = self.prepare_cash_shop_purchase(slot, account_serial, &req) {
-                        dqs_out.push(DqsRequest::PurchaseCashItems {
-                            id_world: self.users[idx].m_idWorld,
-                            account_serial,
-                            char_serial: self.players[idx].m_dwAvatorSerial,
-                            request_id: order.request_id,
-                            total_cash_cost: order.total_cash_cost,
-                            order_ref: format!("csi:{}:{}", account_serial, order.request_id)
-                        });
-                        self.m_PendingCashOrders.push(order);
+                    match self.prepare_cash_shop_purchase(slot, account_serial, &req) {
+                        Some(Ok(order)) => {
+                            dqs_out.push(DqsRequest::PurchaseCashItems {
+                                id_world: self.users[idx].m_idWorld,
+                                account_serial,
+                                char_serial: self.players[idx].m_dwAvatorSerial,
+                                request_id: order.request_id,
+                                total_cash_cost: order.total_cash_cost,
+                                order_ref: format!("csi:{}:{}", account_serial, order.request_id)
+                            });
+                            self.m_PendingCashOrders.push(order);
+                        }
+                        Some(Err(code)) => gate_out.push(Self::frame_for_slot(
+                            slot,
+                            zs_protocol::item_wire::cash_shop_error(code),
+                        )),
+                        None => {}
                     }
                 }
             }
-            (27, 111) => self.handle_guild_honor_list_request(slot, &frame.payload, gate_out),
             (31, 3) => self.pc_BuddyDownloadRequest(slot, gate_out),
             (31, 8) => {
                 if let Ok(req) = zs_protocol::social_wire::_buddy_add_request_clzo::decode(&frame.payload) {
@@ -1532,6 +1493,7 @@ impl CMainThread {
                     "SynaptixGuard custom extension packet (silent no-op)"
                 );
             }
+            kind if self.minor_request(slot, kind, &frame.payload, gate_out) => {}
             _ => {
                 tracing::info!(
                     slot,
@@ -1827,8 +1789,7 @@ impl CMainThread {
         if !self.players[idx].m_bLoad || self.users[idx].m_bDBWait {
             return;
         }
-        self.leave_social(slot, gate_out);
-        self.remove_player_from_map_aoi(slot, 0, gate_out);
+        self.leave_world(slot, gate_out);
         let rec = self.players[idx]
             .to_character_record(self.users[idx].m_dwAccountSerial, &self.users[idx].m_szAccountID);
         let s = usize::from(rec.slot_index);
@@ -2002,24 +1963,40 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 0;
+        let p = &self.players[usize::from(slot)];
+        let guild = self.guild_of(slot).map(|(g, _)| g);
+        let guild_grade = if p.m_byGuildMasterGrade > 0 { p.m_byGuildMasterGrade } else { 0 };
+        let bonus = crate::guild::master_bonus_percent(guild_grade);
         let mut equip_list = [_base_download_result_zocl_list_equip::default(); 8];
         for (i, dst) in equip_list.iter_mut().enumerate() {
             if p.m_EquipKey[i] >= 0 {
                 dst.sTableCode = i as i8;
                 dst.wItemIndex = p.m_EquipKey[i] as u16;
                 dst.dwUptInfo = p.m_EquipUpt[i];
+                let item = &p.m_dbEquip.m_pStorageList[i];
+                (dst.byCsMethod, dst.dwT) = (item.m_byCsMethod, item.m_dwT);
             }
         }
-        let mut class_hist = [u16::MAX; 3];
-        class_hist[0] = p.m_wClassRecordIndex;
 
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _base_download_result_zocl {
                 byRetCode: 0,
                 wZoneIndex: slot,
-                dwExpRate: ((p.m_dExp.fract().clamp(0.0, 1.0)) * 10_000.0) as u32,
-                wClassHistory: class_hist,
+                dwExpRate: p.exp_rate(self.data_tables.as_deref()),
+                // The classes before the current one (`.c:103363`).
+                wClassHistory: p.m_wClassHistory,
+                dPvpPoint: p.m_dPvpPoint,
+                dPvpCashBag: p.m_dPvpCash,
+                dPvpTempCash: p.m_PvpDay.m_dTempCash,
+                dwPvpRank: self.m_Ranking.entry(p.m_dwAvatorSerial).map_or(0, |e| e.m_dwRank),
+                byPvpClass: p.m_byPvpGrade,
+                byHolyMasterState: self.m_HolySys.holy_master_state(),
+                dwGuildSerial: guild.map_or(u32::MAX, |g| g.m_dwSerial),
+                byHonorGuildRank: guild
+                    .map_or(0xFF, |g| self.m_GuildMgr.honor_rank(p.race_index(), g.m_dwSerial)),
+                byGuildGrade: guild_grade,
+                byEffectValue: [bonus; 2],
                 dwHP: p.m_dwHP,
                 dwSP: p.m_dwSP,
                 dwFP: p.m_dwFP,
@@ -2049,7 +2026,9 @@ impl CMainThread {
                 },
                 dwMaxDP: p.m_dwMaxDP,
                 dwDP: p.m_dwDP,
-                ..Default::default()
+                // Native: `m_dbTrunk.m_nUsedNum` (`.c:103388`). Zero makes the client offer
+                // "Set-up storage" in place of "Storage" (client `.c:325600` area, byte 264).
+                byUseTrunkSlotNum: p.m_Trunk.m_byTrunkSlotNum,
             }
             .encode(),
         });
@@ -2092,7 +2071,7 @@ impl CMainThread {
             frame: _cum_download_result_zocl {
                 byRetCode: 0,
                 Stat: _STAT_DB_BASE::from_words(&p.m_StatCum),
-                wleftResList: Vec::new(),
+                wleftResList: p.left_resources(),
             }
             .encode(),
         });
@@ -2127,169 +2106,6 @@ impl CMainThread {
             .encode(),
         });
     }
-
-    /// Native: `CPlayer::pc_SetTargetObjectRequest` @ `0x1400B7E70` (`.c:117860-117910`)
-    /// -> `CPlayer::SendMsg_SetTargetObjectResult` @ `0x1400A4DF0` (`.c:108102-108133`, `[13, 26]` -> `[13, 27]`).
-    pub fn pc_SetTargetObjectRequest(
-        &self,
-        slot: u16,
-        req: &_set_target_object_request_clzo,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        let Some(me) = self.players.get(idx) else {
-            return;
-        };
-        if !me.m_bLoad {
-            return;
-        }
-        let my_map = me.m_wMapIndex;
-        let (ret_code, hp_rate, grade) = match (req.byKind, req.byID) {
-            (_, 0) => {
-                if let Some(target) = self.players.get(usize::from(req.wIndex)).filter(|p| {
-                    p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == req.dwSerial && p.m_wMapIndex == my_map
-                }) {
-                    // Native `CPlayer::CalcCurHPRate` @ `0x140038270` (`.exe.c:58637`): `0..=10000` basis points.
-                    let pct = if target.m_dwMaxHP > 0 {
-                        ((u64::from(target.m_dwHP) * 10_000) / u64::from(target.m_dwMaxHP)).min(10_000) as u16
-                    } else {
-                        10_000
-                    };
-                    (0u8, pct, target.m_byLevel)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            (_, 1) => {
-                if let Some(mon) = self.monsters.get(usize::from(req.wIndex)).filter(|m| {
-                    m.m_bLive && m.m_dwObjSerial == req.dwSerial && m.m_wMapIndex == my_map
-                }) {
-                    let pct = if mon.m_dwMaxHP > 0 {
-                        ((u64::from(mon.m_dwHP) * 10_000) / u64::from(mon.m_dwMaxHP)).min(10_000) as u16
-                    } else {
-                        10_000
-                    };
-                    (0u8, pct, mon.m_byLevel)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            (1, 2) => {
-                // `obj_kind_item (1) + id_holy_stone (2)` (Chip War Holy Stones)
-                if let Some(st) = self
-                    .m_HolySys
-                    .m_Stones
-                    .iter()
-                    .find(|s| s.m_bLive && s.m_dwObjSerial == req.dwSerial)
-                {
-                    let pct = if st.m_dwMaxHP > 0 {
-                        ((u64::from(st.m_dwHP) * 10_000) / u64::from(st.m_dwMaxHP)).min(10_000) as u16
-                    } else {
-                        10_000
-                    };
-                    (0u8, pct, 0u8)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            (_, 2) => {
-                // Match server-managed `CMerchant` NPCs by either `m_dwSerial` (`0x0200_0000 + slot`)
-                // OR `m_dwStoreIndex`, and also match `m_Stores` directly (client spawns store NPCs
-                // from `[12, 9]` `_store_list_result_zocl` with `dwSerial = dwStoreIndex`).
-                let found_npc = self
-                    .m_Npcs
-                    .get(usize::from(req.wIndex))
-                    .filter(|n| {
-                        n.m_bLive
-                            && n.m_wMapIndex == my_map
-                            && (n.m_dwSerial == req.dwSerial || n.m_dwStoreIndex == req.dwSerial)
-                    })
-                    .or_else(|| {
-                        self.m_Npcs.iter().find(|n| {
-                            n.m_bLive
-                                && n.m_wMapIndex == my_map
-                                && (n.m_dwSerial == req.dwSerial || n.m_dwStoreIndex == req.dwSerial)
-                        })
-                    })
-                    .is_some();
-                let found_store = found_npc
-                    || self
-                        .m_Stores
-                        .iter()
-                        .any(|s| s.m_dwStoreIndex == req.dwSerial && s.m_wMapIndex == my_map);
-                if found_store {
-                    (0u8, 10_000u16, 0u8)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            (_, 3) => {
-                if let Some(ani) = self
-                    .animus
-                    .iter()
-                    .find(|a| a.m_bLive && a.m_dwObjSerial == req.dwSerial && a.m_wMapIndex == my_map)
-                {
-                    let pct = if ani.m_dwMaxHP > 0 {
-                        ((u64::from(ani.m_dwHP) * 10_000) / u64::from(ani.m_dwMaxHP)).min(10_000) as u16
-                    } else {
-                        10_000
-                    };
-                    (0u8, pct, ani.m_byLevel)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            (_, 4) => {
-                if let Some(tw) = self
-                    .guard_towers
-                    .iter()
-                    .find(|t| t.m_bLive && t.m_dwObjSerial == req.dwSerial && t.m_wMapIndex == my_map)
-                {
-                    let pct = if tw.m_dwMaxHP > 0 {
-                        ((u64::from(tw.m_dwHP) * 10_000) / u64::from(tw.m_dwMaxHP)).min(10_000) as u16
-                    } else {
-                        10_000
-                    };
-                    (0u8, pct, 0u8)
-                } else {
-                    (1u8, 0u16, 0u8)
-                }
-            }
-            _ => (1u8, 0u16, 0u8),
-        };
-
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _set_target_object_result_zocl {
-                byRetCode: ret_code,
-                byKind: req.byKind,
-                byID: req.byID,
-                dwSerial: req.dwSerial,
-                wHPRate: hp_rate,
-                byGrade: grade,
-                bForce: false,
-            }
-            .encode(),
-        });
-    }
-
-    /// Native: `CPlayer::SendMsg_QuestDownloadResult` @ `0x14009CFC0` + `0x14009D160` (`[3, 11]` -> `[3, 12]` + `[3, 57]`).
-    pub fn SendMsg_QuestDownloadResult(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
-        let p = &mut self.players[usize::from(slot)];
-        if !p.m_bLoad {
-            return;
-        }
-        p.m_dwDownloadMask |= 1 << 4;
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _quest_download_result_zocl::default().encode(),
-        });
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _quest_history_download_result_zocl::default().encode(),
-        });
-    }
-
     /// Native: `CPlayer::SendMsg_SpecialDownloadResult` @ `0x14009D2F0` (`[3, 13]` -> `[3, 14]` Bellato MAU / `[3, 15]` Cora/Accretia Animus).
     pub fn SendMsg_SpecialDownloadResult(
         &mut self,
@@ -2314,10 +2130,17 @@ impl CMainThread {
         } else {
             _animus_download_result_zocl {
                 AnimusList: p
-                    .m_AnimusSlots
+                    .m_dbAnimus
+                    .m_pStorageList
                     .iter()
-                    .filter(|a| a.m_bExist)
-                    .map(|a| a.to_download_wire())
+                    .filter(|c| c.m_bLoad)
+                    .map(|c| zs_protocol::init_wire::_animus_download_result_zocl_list {
+                        sItemIndex: c.m_wItemIndex as i8,
+                        dwExp: c.m_dwDur,
+                        dwParam: c.m_dwLv,
+                        byCsMethod: c.m_byCsMethod,
+                        dwT: c.m_dwT,
+                    })
                     .collect(),
             }
             .encode()
@@ -2460,54 +2283,6 @@ impl CMainThread {
             }
         }
     }
-
-    /// Native: `CNetworkEX::ReleaseTargetObjectRequest` (`[13, 28]`, `1B`, `.c:200648`).
-    pub fn handle_release_target_object_request(&mut self, slot: u16, payload: &[u8]) {
-        if let Ok(req) = zs_protocol::chat_wire::_release_target_object_request_clzo::decode(payload) {
-            let idx = usize::from(slot);
-            if idx < MAX_PLAYER && self.players[idx].m_bLoad {
-                tracing::trace!(slot, dum = req.sDum, "ReleaseTargetObjectRequest [13, 28]");
-            }
-        }
-    }
-
-    /// Native: `CNetworkEX::NotifyRaceBossCryMsg` (`[13, 104]`) -> `CPlayer::pc_NotifyRaceBossCryMsg` @
-    /// `0x1400BBC40` -> `CPlayer::SendMsg_RaceBossCryMsg` @ `0x1400AA9F0` (`[13, 105]`, `650B`).
-    pub fn handle_notify_raceboss_cry_msg(
-        &mut self,
-        slot: u16,
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
-            return;
-        }
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _notify_raceboss_cry_msg_request_zocl::default().encode(),
-        });
-    }
-
-    /// Native: `CNetworkEX::GuildHonorListRequest` (`[27, 111]`) -> `CPlayer::pc_GuildHonorListRequest` @
-    /// `0x140077410` -> `CHonorGuild::SendCurrHonorGuildList` @ `0x1401DCAC0` (`[27, 112]`).
-    pub fn handle_guild_honor_list_request(
-        &mut self,
-        slot: u16,
-        payload: &[u8],
-        gate_out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || !self.players[idx].m_bLoad {
-            return;
-        }
-        if let Ok(req) = _guild_honor_list_requst_clzo::decode(payload) {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _guild_honor_list_result_zocl::encode_empty(req.byUI),
-            });
-        }
-    }
-
     /// Native: `CNetworkEX::NewPosStartRequest` (`0x140160050`) -> `CPlayer::pc_NewPosStart` (`0x14008A920`)
     /// & `CPlayer::Create` (`0x140020F80`).
     /// Returns `true` when `[29, 2]` `_billing_inform_zocl` carries a valid non-zero expiration
@@ -2568,6 +2343,8 @@ impl CMainThread {
                 map.insert_player_in_sector(flat, slot);
                 self.players[idx].m_curSectorFlat = Some(flat);
                 let aoi = map.gather_aoi_players(sx, sy);
+                let aoi = self.keep_layer(map_idx, self.players[idx].m_wMapLayer, aoi);
+                self.guild_battle_objects_in_sight(slot, map_idx, None, (sx, sy), gate_out);
                 for peer in aoi.iter_slots() {
                     if peer != slot {
                         aoi_peers.push(peer);
@@ -2577,11 +2354,28 @@ impl CMainThread {
         }
         self.players[idx].m_bMapIn = true;
         self.players[idx].m_bMove = false;
-        if std::mem::replace(&mut self.players[idx].m_bBuddyLogin, true) {
+        let first_time = !std::mem::replace(&mut self.players[idx].m_bBuddyLogin, true);
+        if !first_time {
             self.buddy_pos_inform(slot, gate_out);
         } else {
             self.buddy_login(slot, gate_out);
+            self.guild_login(slot, gate_out);
         }
+        if first_time {
+            self.resend_pending_combine(slot, gate_out);
+            self.send_radar_delay(slot, gate_out);
+            self.send_ore_amount(slot, gate_out);
+            self.send_order_view(slot, gate_out);
+            self.war_login(slot, gate_out);
+            self.council_login(slot, gate_out);
+            self.long_absence(slot, gate_out);
+            self.potion_login(slot, gate_out);
+            self.restore_towers(slot, gate_out);
+            self.informs_at_login(slot, gate_out);
+        }
+        self.guild_battle_map_in(slot, gate_out);
+        self.send_bombs_in_the_air(slot, gate_out);
+        self.trader_complete_create(slot, gate_out);
         self.send_party_member_pos(slot, gate_out);
         self.players[idx].m_dwMoveCount = 0;
         if self.players[idx].booster_effect_slot().is_some() {
@@ -2683,7 +2477,7 @@ impl CMainThread {
             dwStateFlag: me.m_dwLastState,
             dwStateFlagEx: 0,
             wLastEffectCode: 0xFFFF,
-            byColor: 0xFF,
+            byColor: me.m_byBattleColor,
         }
         .encode();
 
@@ -2718,9 +2512,9 @@ impl CMainThread {
                     byRaceCode: peer.m_byRaceCode,
                     zCur: float_to_short3(peer.m_fCurPos),
                     wLastEffectCode: 0xFFFF,
-                    dwStateFlag: peer.compute_state_flag(),
+                    dwStateFlag: self.player_state_flag(peer),
                     dwStateFlagEx: 0,
-                    byColor: 0xFF,
+                    byColor: peer.m_byBattleColor,
                 }
                 .encode(),
             });
@@ -2732,8 +2526,11 @@ impl CMainThread {
         self.send_aoi_animus_to_player(slot, gate_out);
         self.send_aoi_parking_units_to_player(slot, gate_out);
         self.send_aoi_towers_and_traps_to_player(slot, gate_out);
+        self.send_dark_hole_to(slot, gate_out);
+        self.send_return_gates_to(slot, gate_out);
         self.send_aoi_chipwar_to_player(slot, gate_out);
         self.send_atmosphere_snapshot_if_eligible(slot, gate_out);
+        self.check_group_map_points(slot, gate_out);
     }
 
     /// Native: `CNetworkEX::OtherShapeRequest` @ `0x1401605D0` (`[3, 30]` -> `[3, 31..33]`).
@@ -2773,6 +2570,7 @@ impl CMainThread {
             }
         }
 
+        let honor_rank = self.m_GuildMgr.honor_rank(tgt.race_index(), tgt.m_dwGuildSerial);
         if req.byReqType == _other_shape_request_clzo::SHAPE_PART {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
@@ -2782,7 +2580,7 @@ impl CMainThread {
                     wEquipVer: tgt.m_wEquipVer,
                     byCashChangeStateFlag: 0,
                     ModelPerPart: models,
-                    byHonorGuildRank: 0xFF,
+                    byHonorGuildRank: honor_rank,
                     bySpecialPart: 0xFF,
                     byFrameIndex: 0xFF,
                     byUnitPartIndex: [0xFF; 6],
@@ -2804,10 +2602,10 @@ impl CMainThread {
                     byHairIndex: hair,
                     ModelPerPart: models,
                     byUserGrade: self.users[tgt_idx].m_byUserDgr,
-                    dwGuildSerial: u32::MAX,
+                    dwGuildSerial: if tgt.m_dwGuildSerial == 0 { u32::MAX } else { tgt.m_dwGuildSerial },
                     wszName: tgt.m_wszAvatorName.clone(),
-                    byColor: 0xFF,
-                    byHonorGuildRank: 0xFF,
+                    byColor: tgt.m_byBattleColor,
+                    byHonorGuildRank: honor_rank,
                     bySpecialPart: 0xFF,
                     byFrameIndex: 0xFF,
                     byUnitPartIndex: [0xFF; 6],
@@ -2930,13 +2728,8 @@ mod billing_inform_tests {
 
     #[test]
     fn force_skill_and_class_skill_dispatch_on_native_type0_17() {
-        let mut sim = CMainThread::new(SimConfig::default(), vec![]);
-        sim.users[0].m_bActive = true;
-        sim.players[0].m_bLoad = true;
-        sim.players[0].m_bLive = true;
-        sim.players[0].m_dwAvatorSerial = 101;
-        sim.players[0].m_dwFP = 500;
-        sim.players[0].m_dwSP = 500;
+        let mut sim = crate::test_support::flat_world(Default::default(), None);
+        crate::test_support::fighter(&mut sim, 0, 0, 101, [0.0; 3]);
         let ip = [127, 0, 0, 1];
         let mut gate_out = Vec::new();
         let mut auth_out = Vec::new();

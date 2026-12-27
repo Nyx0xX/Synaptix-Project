@@ -681,6 +681,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         aoi_dense_sector_peer_cap: cfg.world.aoi_dense_sector_peer_cap,
         aoi_dense_move_coalesce_ms: cfg.world.aoi_dense_move_coalesce_ms,
         mau_key_destroy_on_zero_hp: cfg.world.mau_key_destroy_on_zero_hp,
+        release_service_mode: cfg.world.release_service_mode,
         gate_public_ipv4: cfg.network.gate_public_ipv4.octets(),
         gate_public_port: cfg.network.gate_public_port,
         max_users: effective_max_users,
@@ -711,7 +712,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &dqs_req_tx,
                 );
                 for ev in main_thread.pending_audit_events.drain(..) {
-                    let _ = audit_tx.try_send(ev);
+                    if let Err(e) = audit_tx.try_send(ev) {
+                        let ev = e.into_inner();
+                        tracing::error!(event_type = %ev.event_type, detail = %ev.detail_json, "security audit queue full, kept only here");
+                    }
                 }
                 sim_telemetry
                     .world_open
@@ -735,6 +739,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::thread::sleep(rem);
                 }
             }
+            main_thread.save_everything(&dqs_req_tx);
         })?;
 
     // 10. Await OS termination signal (`SIGINT` / `Ctrl+C` or Linux `SIGTERM`) and drain cleanly

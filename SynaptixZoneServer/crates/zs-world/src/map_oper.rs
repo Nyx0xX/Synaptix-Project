@@ -103,9 +103,19 @@ impl CMapOperation {
         vfs: &CaseSafeFs,
         monster_set: Option<&MonsterSetIni>,
     ) -> Result<(Self, WorldLoadReport), WorldError> {
+        Self::LoadMaps_Where(vfs, monster_set, |_| true)
+    }
+
+    /// [`Self::LoadMaps`] for some of the maps only.
+    pub fn LoadMaps_Where(
+        vfs: &CaseSafeFs,
+        monster_set: Option<&MonsterSetIni>,
+        wanted: impl Fn(&crate::_map_fld) -> bool,
+    ) -> Result<(Self, WorldLoadReport), WorldError> {
         let spt_bytes = vfs.read_bytes("Map/Map_Data.spt")?;
         let spt_text = String::from_utf8_lossy(&spt_bytes);
-        let map_flds = parse_map_data_spt(&spt_text)?;
+        let mut map_flds = parse_map_data_spt(&spt_text)?;
+        map_flds.retain(wanted);
 
         let mut bsp_cache: HashMap<[u8; 32], Arc<CBsp>> = HashMap::new();
         let mut maps = Vec::with_capacity(map_flds.len());
@@ -186,6 +196,16 @@ impl CMapOperation {
             // `*bd` bind dummies (`CMapData::_LoadBind` @ `0x140127100`, `.c:168743-168815`),
             // and `*sd` store dummies (`CMapData::_LoadStoreDummy` @ `0x140126830`, `.c:168517-168595`).
             Self::load_map_start_and_bind_dummies(&map_spt_text, &mut map_data);
+            CMapData::load_resource_dummies(&map_spt_text, Self::convert_dummy_to_world, &mut map_data);
+            if fld.m_nMapType == 1 {
+                for prefix in ["*dm", "*dp", "*dq"] {
+                    let table = CDummyPosTable::LoadDummyPosition_FromStr(&map_spt_text, prefix);
+                    for mut dummy in table.m_pDumPos {
+                        Self::convert_dummy_to_world(&map_data, &mut dummy);
+                        map_data.m_pDungeonDummy.push(dummy);
+                    }
+                }
+            }
             report.total_store_dummies += map_data.m_pStoreDummy.len();
 
             // Load portals (`CMapData::_LoadPortal` @ `0x1401263D0`, `.c:168406-168512`)

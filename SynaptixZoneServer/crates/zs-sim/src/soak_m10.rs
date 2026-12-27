@@ -19,8 +19,6 @@ use zs_protocol::move_wire::_move_request_clzo;
 use zs_protocol::MAX_PLAYER;
 use zs_world::{CBsp, CMapData};
 
-use zs_protocol::summon_wire::ANIMUS_CMD_ATTACK;
-use crate::chipwar::{DEFAULT_CHIPWAR_DURATION_TICKS, DEFAULT_CRAG_MINE_MAP_INDEX};
 use crate::combat::SF_CONT_CODE_DAMAGE;
 use crate::{CMainThread, ClientGateCommand, ClientGateEvent, SimConfig};
 
@@ -41,11 +39,13 @@ pub struct SoakMetrics {
     pub final_total_dalant: u64,
 }
 
-/// Builds a 4-map test world with Crag Mine at index `3` (`DEFAULT_CRAG_MINE_MAP_INDEX`).
+const CRAG_MINE_MAP_INDEX: u16 = 3;
+
+/// Builds a 4-map test world with Crag Mine at index `3` (`CRAG_MINE_MAP_INDEX`).
 pub fn build_crag_mine_soak_maps() -> Vec<CMapData> {
     let mut maps = Vec::with_capacity(4);
     for idx in 0..4u32 {
-        let code = if idx == u32::from(DEFAULT_CRAG_MINE_MAP_INDEX) {
+        let code = if idx == u32::from(CRAG_MINE_MAP_INDEX) {
             "CragMine"
         } else {
             "NeutralB"
@@ -56,7 +56,7 @@ pub fn build_crag_mine_soak_maps() -> Vec<CMapData> {
             m_strFileName: code.to_string(),
             m_nMapType: 0,
             m_nLayerNum: 1,
-            m_nRaceVillageCode: if idx == u32::from(DEFAULT_CRAG_MINE_MAP_INDEX) {
+            m_nRaceVillageCode: if idx == u32::from(CRAG_MINE_MAP_INDEX) {
                 -1
             } else {
                 0
@@ -91,7 +91,7 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
         ..SimConfig::default()
     };
     let mut sim = CMainThread::new(cfg, build_crag_mine_soak_maps());
-    let crag_idx = DEFAULT_CRAG_MINE_MAP_INDEX;
+    let crag_idx = CRAG_MINE_MAP_INDEX;
 
     // 1. Spawn all MAX_PLAYER (2,532) concurrent bots across Bellato / Cora / Accretia.
     //    Slots 0..300 pack tightly into the central ultra-dense Crag Mine sector (> 120 threshold).
@@ -162,7 +162,11 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
 
     // 2. Start Chip War Battle + spawn active monsters, Cora Animus, Guard Towers, Stealth Traps, SFCont.
     let mut setup_out = Vec::new();
-    sim.start_chipwar_battle(DEFAULT_CHIPWAR_DURATION_TICKS, &mut setup_out);
+    sim.m_HolySys.m_wMapIndex = crag_idx;
+    for stone in &mut sim.m_HolySys.m_Stones {
+        stone.m_bLive = true;
+    }
+    sim.start_war(1, &mut setup_out);
 
     for m in 0..48u16 {
         let mx = -300.0 + f32::from(m % 12) * 55.0;
@@ -181,8 +185,8 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
         an.m_dwObjSerial = serial;
         an.m_wMasterSlot = master_slot;
         an.m_dwMasterSerial = sim.players[usize::from(master_slot)].m_dwAvatorSerial;
-        an.m_bySlotIndex = 0;
-        an.m_byClass = (a % 4) as u8;
+        an.m_byItemSlot = 0;
+        an.m_byRole = (a % 4) as u8;
         an.m_byLevel = 55;
         an.m_dwHP = 15_000;
         an.m_dwMaxHP = 15_000;
@@ -190,7 +194,6 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
         an.m_dwMaxFP = 2_000;
         an.m_wMapIndex = crag_idx;
         an.m_fCurPos = master_pos;
-        an.m_byCommand = ANIMUS_CMD_ATTACK;
         sim.active_animus_slots.push(master_slot);
     }
 
@@ -211,7 +214,6 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
             tw.m_dwHP = 10_000;
             tw.m_dwMaxHP = 10_000;
             tw.m_bComplete = true;
-            tw.m_u64ExpireTick = 50_000;
             sim.active_tower_slots.push(t_slot);
         }
     }
@@ -231,8 +233,7 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
             trap.m_wMapIndex = crag_idx;
             trap.m_fCurPos = [f32::from(tr) * 15.0 - 240.0, 0.0, -50.0];
             trap.m_bComplete = true;
-            trap.m_bTranspar = true;
-            trap.m_u64ExpireTick = 50_000;
+            trap.m_dwHP = 100;
             sim.active_trap_slots.push(tr_slot);
         }
     }
@@ -240,20 +241,15 @@ pub fn run_crag_mine_2532_soak(ticks: usize) -> SoakMetrics {
     // Apply active SFCont continuous effects to 64 frontline bots
     let now_sec = current_unix_u32();
     for s in 0..64u16 {
-        let _ = sim.InsertSFContEffect(
-            s,
-            s,
-            SF_CONT_CODE_DAMAGE,
-            1,
-            1,
-            5,
-            120,
-            now_sec,
-            0.15,
-            0.10,
-            false,
-            &mut setup_out,
-        );
+        sim.players[usize::from(s)].m_SFCont[SF_CONT_CODE_DAMAGE][0] = crate::combat::_sf_continous {
+            m_bExist: true,
+            m_byEffectCode: 1,
+            m_wEffectIndex: 1,
+            m_byLv: 5,
+            m_dwStartSec: now_sec,
+            m_wDurSec: 120,
+            ..Default::default()
+        };
     }
 
     let (_auth_tx_in, auth_rx) = flume::unbounded();
@@ -433,8 +429,9 @@ mod tests {
     use super::*;
     use crate::inventory::_STORAGE_LIST_db_con;
     use zs_protocol::chat_wire::_chat_circle_request_clzo;
+    use zs_protocol::auction_wire::_a_trade_reg_item_request_clzo;
     use zs_protocol::economy_social_wire::{
-        _a_trade_reg_item_request_clzo, _d_trade_add_request_clzo, _d_trade_answer_request_clzo,
+        _d_trade_add_request_clzo, _d_trade_answer_request_clzo,
         _d_trade_ask_request_clzo, _d_trade_bet_request_clzo, _d_trade_ok_request_clzo,
         _post_request_clzo, _post_serial_request_clzo,
     };
@@ -478,7 +475,7 @@ mod tests {
             ..SimConfig::default()
         };
         let mut sim = CMainThread::new(cfg, build_crag_mine_soak_maps());
-        let map_idx = DEFAULT_CRAG_MINE_MAP_INDEX;
+        let map_idx = CRAG_MINE_MAP_INDEX;
 
         // Place 200 live players inside one single 100x100 RF-unit sector
         for slot in 0..200u16 {
@@ -630,7 +627,7 @@ mod tests {
         );
         assert!(out
             .iter()
-            .any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (7, 18))));
+            .all(|c| c.frame_for_slot(0).is_none_or(|f| (f.type0, f.type1) != (7, 18))));
 
         // 3. Non-GM cannot execute %lv 65 cheat via circle chat
         sim.players[0].m_bMapIn = true;

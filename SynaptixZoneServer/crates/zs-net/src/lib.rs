@@ -6,7 +6,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures::StreamExt;
@@ -227,6 +227,62 @@ pub async fn serve_client_gate(
     cmd_driver.abort();
 }
 
+/// Silence after which the server shows that it is alive (`0x9C4`).
+const KEEPALIVE_AFTER: Duration = Duration::from_millis(2_500);
+/// `m_dwRecvPopMissTime` (`.c:521333`): a packet must be complete after this time.
+const UNFINISHED_AFTER: Duration = Duration::from_millis(5_000);
+/// Our own limit: a connection that never enters the world gives its place back.
+const ENTER_WITHIN: Duration = Duration::from_secs(30);
+/// `_CkeckSpeedHackDeley` (`.c:522228`).
+const ANSWER_WITHIN: Duration = Duration::from_secs(180);
+/// Answers a little too early that are accepted (`m_bySpeedHackContCount`).
+const EARLY_ANSWERS: u8 = 5;
+
+/// The speed check of one connection (`_InternalPacketProcess`, `.c:522030-522110`). The client
+/// waits five seconds of its own clock before it answers, so an early answer means a fast clock.
+#[derive(Debug, Default)]
+struct SpeedCheck {
+    asked: Option<([u32; 4], Instant)>,
+    early: u8,
+    /// One question got no answer in time and was asked again.
+    missed: bool,
+}
+
+impl SpeedCheck {
+    fn ask(&mut self, net: &CNetProcessHandle, out: &mpsc::Sender<Bytes>) {
+        let key = generate_challenge_key();
+        if let Some(enc) = net.encrypt_frame(&_check_speed_hack_ask { dwKey: key }.to_frame()) {
+            self.asked = Some((key, Instant::now()));
+            let _ = out.try_send(enc);
+        }
+    }
+
+    fn is_late(&self) -> bool {
+        self.asked.is_some_and(|(_, at)| at.elapsed() > ANSWER_WITHIN)
+    }
+
+    fn is_ignored(&self) -> bool {
+        self.missed && self.is_late()
+    }
+
+    /// Whether the client may stay.
+    fn answered(&mut self, ans: &_check_speed_hack_ans, slot: u16) -> bool {
+        let Some((key, at)) = self.asked.take() else { return true };
+        let elapsed_ms = at.elapsed().as_millis() as u64;
+        self.missed = false;
+        let stays = match ans.verify(&key, elapsed_ms) {
+            SpeedHackVerdict::Valid => return true,
+            SpeedHackVerdict::WarnFastResponse { .. } => {
+                self.early = self.early.saturating_add(1);
+                self.early <= EARLY_ANSWERS
+            }
+            SpeedHackVerdict::KickKeyMismatch | SpeedHackVerdict::KickTooFast { .. } => false,
+        };
+        tracing::warn!(slot, elapsed_ms, early = self.early, stays, "SH: early or wrong answer");
+        stays
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn drive_client_socket(
     stream: TcpStream,
@@ -242,8 +298,18 @@ async fn drive_client_socket(
     let (read_half, mut write_half) = stream.into_split();
     let mut reader = FramedRead::new(read_half, EncryptedZoneCodec::new_server());
 
+    // `CNetProcess::_CheckSend` (`.c:521748`): a sign of life after 2.5 seconds without any packet.
+    let keepalive = net_handle.encrypt_frame(&RfFrame::new(101, 1, vec![0]));
     let writer = tokio::spawn(async move {
-        while let Some(buf) = out_rx.recv().await {
+        loop {
+            let buf = match tokio::time::timeout(KEEPALIVE_AFTER, out_rx.recv()).await {
+                Ok(Some(buf)) => buf,
+                Ok(None) => break,
+                Err(_) => match &keepalive {
+                    Some(buf) => buf.clone(),
+                    None => continue,
+                },
+            };
             if write_half.write_all(&buf).await.is_err() {
                 break;
             }
@@ -252,9 +318,30 @@ async fn drive_client_socket(
 
     let _ = sim_tx.try_send(ClientGateEvent::Connected { slot, peer_ipv4 });
 
-    let mut active_challenge: Option<([u32; 4], Instant)> = None;
+    let mut speed_check = SpeedCheck::default();
+    let mut entered = false;
+    let connected_at = Instant::now();
+    // Bytes of an unfinished packet at the last timeout.
+    let mut unfinished = 0;
 
-    while let Some(res) = reader.next().await {
+    loop {
+        let res = match tokio::time::timeout(UNFINISHED_AFTER, reader.next()).await {
+            Ok(Some(res)) => res,
+            Ok(None) => break,
+            Err(_) => {
+                let waiting = reader.read_buffer().len();
+                if waiting > 0 && waiting == unfinished {
+                    tracing::warn!(slot, waiting, "ClientLine: packet never finished");
+                    break;
+                }
+                unfinished = waiting;
+                if !entered && connected_at.elapsed() > ENTER_WITHIN {
+                    break;
+                }
+                continue;
+            }
+        };
+        unfinished = 0;
         let frame = match res {
             Ok(f) => f,
             Err(e) => {
@@ -264,7 +351,17 @@ async fn drive_client_socket(
         };
 
         if frame.is_keepalive() {
+            if (frame.type0, frame.type1) == (101, 1) {
+                if let Some(enc) = net_handle.encrypt_frame(&RfFrame::new(101, 2, vec![0])) {
+                    let _ = out_tx.try_send(enc);
+                }
+            }
             continue;
+        }
+
+        if speed_check.is_ignored() {
+            tracing::warn!(slot, "SH: XX no answer to the speed check; kicking client");
+            break;
         }
 
         // Synaptix.dll Ping Overlay (`0xFFF8`): echo exact 8 plaintext bytes `[8u16, 0xFFF8u16, tick_ms: u32]`
@@ -276,7 +373,7 @@ async fn drive_client_socket(
                 frame.payload[2],
                 frame.payload[3],
             ]);
-            tracing::info!(
+            tracing::trace!(
                 slot,
                 tick_ms,
                 "Synaptix.dll 0xFFF8 ping received; echoing 8B plaintext pong"
@@ -293,22 +390,12 @@ async fn drive_client_socket(
 
         // Intercept Anti-SpeedHack `[102, 3]` (`CNetProcess::_InternalPacketProcess` @ `0x1403CC040`)
         if (frame.type0, frame.type1) == (102, 3) {
-            if let (Some((expected_key, issued_at)), Ok(ans)) = (
-                active_challenge.take(),
-                _check_speed_hack_ans::from_payload(&frame.payload),
-            ) {
-                let elapsed_ms = issued_at.elapsed().as_millis() as u64;
-                match ans.verify(&expected_key, elapsed_ms) {
-                    SpeedHackVerdict::Valid => {}
-                    SpeedHackVerdict::WarnFastResponse { elapsed_ms } => {
-                        tracing::warn!(slot, elapsed_ms, "SH: X (4500..4700 ms SpeedHack warning)");
-                    }
-                    SpeedHackVerdict::KickKeyMismatch | SpeedHackVerdict::KickTooFast { .. } => {
-                        tracing::warn!(slot, elapsed_ms, "SH: XX SpeedHack violation; kicking client");
-                        break;
-                    }
-                }
+            let Ok(ans) = _check_speed_hack_ans::from_payload(&frame.payload) else { break };
+            if !speed_check.answered(&ans, slot) {
+                break;
             }
+            // The next question goes out at once, so the clock of the client is always watched.
+            speed_check.ask(&net_handle, &out_tx);
             continue;
         }
 
@@ -325,14 +412,13 @@ async fn drive_client_socket(
             break;
         }
 
-        if is_enter_world && enable_speed_hack_check && active_challenge.is_none() {
-            let key = generate_challenge_key();
-            let ask = _check_speed_hack_ask { dwKey: key }.to_frame();
-            if let Some(enc) = net_handle.encrypt_frame(&ask) {
-                active_challenge = Some((key, Instant::now()));
-                let _ = out_tx.try_send(enc);
-            }
+        if is_enter_world && enable_speed_hack_check && !entered {
+            speed_check.ask(&net_handle, &out_tx);
+        } else if speed_check.is_late() {
+            speed_check.missed = true;
+            speed_check.ask(&net_handle, &out_tx);
         }
+        entered |= is_enter_world;
     }
 
     net_handle.release_slot(slot);
@@ -343,6 +429,23 @@ async fn drive_client_socket(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_few_early_answers_pass_and_then_the_client_is_out() {
+        let mut check = SpeedCheck::default();
+        let key = [1, 2, 3, 4];
+        let ans = _check_speed_hack_ans { dwKey: zs_crypto::CalcCodeKey(&key) };
+        let mut after = |ms: u64| {
+            check.asked = Some((key, Instant::now().checked_sub(Duration::from_millis(ms)).unwrap()));
+            check.answered(&ans, 0)
+        };
+        assert!(after(5_100));
+        assert!((0..EARLY_ANSWERS).all(|_| after(4_800)));
+        assert!(after(5_100) && !after(4_800));
+        assert!(!after(4_000));
+        check.asked = Some(([9; 4], Instant::now()));
+        assert!(!check.answered(&ans, 0), "wrong key");
+    }
 
     #[test]
     fn circle_report_fans_out_single_encrypted_buffer_across_aoi_recipients() {
@@ -559,8 +662,10 @@ mod tests {
         for _ in 0..9 {
             let _ = reader.next().await.unwrap().unwrap();
         }
-        // Spawn: trade guide, trade rates, own state, then the position (native order).
-        for expected in [(12, 14), (12, 15), (4, 25)] {
+        // Spawn: ore amount, PvP view, race leaders, potion time, skill delays, element tolerance, own auctions, trade rates, own state, then the position.
+        for expected in [
+            (14, 68), (14, 69), (13, 124), (13, 101), (3, 60), (3, 56), (11, 20), (30, 25), (30, 26), (30, 39), (12, 14), (12, 15), (4, 25),
+        ] {
             let f = reader.next().await.unwrap().unwrap();
             assert_eq!((f.type0, f.type1), expected);
         }

@@ -30,7 +30,7 @@ pub const TRUNK_EXTEND_DALANT_COST: u32 = 500_000;
 /// Most Dalant the bank holds; lower than what a character can carry (`.exe.c:116850`).
 pub const MAX_TRUNK_DALANT: f64 = 1_000_000_000.0;
 /// `m_nStore_trade` of the bank NPC (`IsBeNearStore(this, 10)`).
-const STORE_TRADE_BANK: i32 = 10;
+pub(crate) const STORE_TRADE_BANK: i32 = 10;
 
 const ERR_PASSWORD: u8 = 1;
 const ERR_NO_TRUNK: u8 = 2;
@@ -97,19 +97,21 @@ impl CMainThread {
             .map(|_| idx)
     }
 
-    /// Native: `IsBeNearStore(this, 10)` (`.exe.c:256696`).
-    fn check_near_bank(&self, player: &CPlayer) -> Result<(), u8> {
-        let near = self.m_Stores.iter().any(|s| {
-            s.m_nStoreTrade == STORE_TRADE_BANK
+    /// Native: `IsBeNearStore` (`.exe.c:256696`): a store with this `m_nStore_trade` is close.
+    pub(crate) fn is_near_store(&self, player: &CPlayer, trade: i32) -> bool {
+        self.m_Stores.iter().any(|s| {
+            s.m_nStoreTrade == trade
                 && s.m_wMapIndex == player.m_wMapIndex
-                && s.m_fCenterPos
-                    .iter()
-                    .zip(player.m_fCurPos)
-                    .map(|(a, b)| (a - b) * (a - b))
-                    .sum::<f32>()
-                    < MAX_STORE_DIST * MAX_STORE_DIST
-        });
-        if near {
+                && crate::battle::dist_3d(s.m_fCenterPos, player.m_fCurPos) < MAX_STORE_DIST
+        })
+    }
+
+    pub(crate) fn is_near_any_store(&self, player: &CPlayer) -> bool {
+        self.m_Stores.iter().any(|s| self.is_near_store(player, s.m_nStoreTrade))
+    }
+
+    fn check_near_bank(&self, player: &CPlayer) -> Result<(), u8> {
+        if self.is_near_store(player, STORE_TRADE_BANK) {
             Ok(())
         } else {
             Err(ERR_FAR_FROM_NPC)

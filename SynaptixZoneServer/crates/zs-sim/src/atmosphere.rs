@@ -93,8 +93,8 @@ impl CMainThread {
             }),
             seed: Some(self.m_Atmosphere.weather_seed),
             chip_war: Some(SnapshotChipWar {
-                war_phase: self.m_HolySys.m_Scene.to_atmosphere_phase(),
-                war_progress: self.m_HolySys.scene_progress(self.tick_count),
+                war_phase: self.m_HolySys.atmosphere_phase(),
+                war_progress: self.m_HolySys.scene_progress(self.war_ms()),
                 war_winner: self.m_HolySys.winner_faction_i8(),
             }),
         }
@@ -110,7 +110,7 @@ impl CMainThread {
         ServerCapabilities {
             contract_version: ATMOSPHERE_CONTRACT_VERSION,
             wire_mode: u8::from(is_uncap),
-            max_party_size: 8,
+            max_party_size: if is_uncap { 12 } else { 8 },
             flags,
             protocol_version: PROTOCOL_VER_NATIVE_CLIENT_415,
         }
@@ -233,19 +233,19 @@ impl CMainThread {
             except_slot: None,
             frame: ChipWarPhaseSync {
                 version: ATMOSPHERE_CONTRACT_VERSION,
-                phase: self.m_HolySys.m_Scene.to_atmosphere_phase(),
+                phase: self.m_HolySys.atmosphere_phase(),
                 winner_faction: self.m_HolySys.winner_faction_i8(),
                 flags: 0,
-                progress: self.m_HolySys.scene_progress(self.tick_count),
+                progress: self.m_HolySys.scene_progress(self.war_ms()),
                 map_id: "crag_mine".to_string(),
             }
             .encode(),
         });
     }
 
-    /// Advances world day clock (20 Hz -> `0.05 s/tick`) and periodically broadcasts `[251, 1]`.
+    /// Advances the world day clock and periodically broadcasts `[251, 1]`.
     pub fn tick_atmosphere_sync(&mut self, gate_out: &mut Vec<ClientGateCommand>) {
-        let dt_frac = 0.05f32 / self.m_Atmosphere.day_length_sec.max(60.0);
+        let dt_frac = self.cfg.tick_interval_ms as f32 / 1000.0 / self.m_Atmosphere.day_length_sec.max(60.0);
         self.m_Atmosphere.day_fraction = (self.m_Atmosphere.day_fraction + dt_frac) % 1.0;
 
         if self.tick_count.saturating_sub(self.m_Atmosphere.last_time_sync_tick)

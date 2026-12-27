@@ -107,6 +107,20 @@ impl _max_hfsp_zocl_32 {
     }
 }
 
+/// Shield block (`-2`) and counter (`-1`) results of native `m_nDamage`; the client reads them in
+/// place of a damage number (client `.c:347914`, `.c:410587`).
+pub const DAMAGE_BLOCKED: u32 = u32::MAX - 1;
+pub const DAMAGE_COUNTERED: u32 = u32::MAX;
+
+/// Damage for a 16-bit field: large values stay below the two result codes.
+#[inline]
+pub fn damage_to_u16(damage: u32) -> u16 {
+    match damage {
+        DAMAGE_BLOCKED | DAMAGE_COUNTERED => damage as u16,
+        _ => damage.min(0xFFFD) as u16,
+    }
+}
+
 /// Combat target damage entry (`10B` in `Vanilla415` vs `14B` `_attack_dam_list_t_32` in `StatUncap32`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _attack_dam_list_t_32 {
@@ -123,9 +137,9 @@ impl _attack_dam_list_t_32 {
         dst.put_u32_le(self.dwDstSerial);
         match mode {
             WireMode::Vanilla415 => {
-                dst.put_u16_le(self.dwDamage.min(u16::MAX as u32) as u16);
+                dst.put_u16_le(damage_to_u16(self.dwDamage));
                 dst.put_u8(self.bActive);
-                dst.put_u16_le(self.dwActiveDamage.min(u16::MAX as u32) as u16);
+                dst.put_u16_le(damage_to_u16(self.dwActiveDamage));
             }
             WireMode::StatUncap32 => {
                 dst.put_u32_le(self.dwDamage);

@@ -19,8 +19,8 @@ pub const NETLIB_KEEPALIVE_INTERVAL_MS: u64 = 2_500;
 /// SpeedHack `[102, 3]` kick threshold (`< 4500 ms` -> immediate disconnect `SH: XX`).
 pub const SPEEDHACK_KICK_THRESHOLD_MS: u64 = 4_500;
 
-/// SpeedHack `[102, 3]` warning threshold (`4500..4700 ms` -> `SH: X`).
-pub const SPEEDHACK_WARN_THRESHOLD_MS: u64 = 4_700;
+/// Answers from here on are normal (`0x1388`, `.c:522095`); between the two limits only a few pass.
+pub const SPEEDHACK_WARN_THRESHOLD_MS: u64 = 5_000;
 
 /// Plain 5-byte NetLib heartbeat frame (`[0x05, 0x00, 101, 0, 0]`).
 pub const HEARTBEAT_PLAIN_BYTES: [u8; 5] = [0x05, 0x00, 101, 0x00, 0x00];
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn speedhack_challenge_enforces_4500ms_and_4700ms_thresholds() {
+    fn speedhack_challenge_enforces_4500ms_and_5000ms_thresholds() {
         let ask = _check_speed_hack_ask {
             dwKey: [0x1020_3040, 0x5060_7080, 0x90A0_B0C0, 0xD0E0_F001],
         };

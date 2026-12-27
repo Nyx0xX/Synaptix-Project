@@ -359,6 +359,9 @@ pub const STATE_FLAG_PARTY_BOSS: u64 = 1 << 6;
 pub const STATE_FLAG_DTRADE: u64 = 1 << 7;
 pub const STATE_FLAG_MINE_MODE: u64 = 1 << 11;
 pub const STATE_FLAG_SIT: u64 = 1 << 13;
+/// Carries the stone of a guild battle (`.c:60546`).
+pub const STATE_FLAG_GRAVITY_STONE: u64 = 1 << 23;
+pub const STATE_FLAG_GUILD_BATTLE: u64 = 1 << 24;
 pub const STATE_FLAG_FLY: u64 = 1 << 26;
 
 /// Native: `struct _state_inform_zocl` (`[4, 25]` S→C, `12B` = `0xC`)

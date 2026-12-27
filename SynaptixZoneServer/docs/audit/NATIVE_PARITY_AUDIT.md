@@ -1,8 +1,10 @@
 # Native parity audit: synaptix-zoned against RF Online AoP 4.15
 
-Status: **stage 2 of 6**, 2026-12-27. Stage 1 (the first five playtest bugs) is commit `a80026e`; its
-sections come first and keep the line numbers of that commit. Stage 2 starts at "Stage 2 of 6".
-The other domains are not audited yet. A domain without a section here has **not** been checked.
+Status: **6 of 6 Complete**, 2026-12-27. Stage 1 (the first five playtest bugs) is commit `a80026e`; its
+sections come first and keep the line numbers of that commit. Stages 2 to 6 start at "Stage n of 6". Line numbers of
+our own files are those of the day the section was written.
+"Complete" means that every domain was compared with the source. It does not mean that every feature exists: each stage
+ends with its deviations and open points. Stages 3 to 6 were **not** played with a real client yet.
 
 ## How to read this
 
@@ -249,27 +251,9 @@ a system line is 0, not 7.
 | NPC distance | 60 to talk, 80 for the list (N 98473, N 98589) | 100 | Low | `quest.rs:233`, `quest.rs:267` | None |
 | Quest data, goals, rewards | `Quest.dat` and the event tables | Placeholders | **Critical** | **Open** | `SynaptixData` needs `Quest.dat`, 2,408 bytes a row |
 
-### Auction house and guild: open
+### Auction house and guild
 
-The packets below are wrong and were **not** changed: without storage in the database a correct packet
-would only make it easier to lose items. Sizes are in bytes, native against ours.
-
-| Opcode | Native 4.15 | synaptix-zoned now | Severity | Fix | Godot Client & SynaptixData Impact |
-|---|---|---|---|---|---|
-| `[30, 9]` new price | 12 | 8 | High | Open | Will change |
-| `[30, 11]` take back | 7 | 4 | High | Open | `build_atrade_clear_item_request` will change |
-| `[30, 30]` buy | 93, up to 10 items | 8 | Critical | Open | `build_atrade_buy_item_request` will change |
-| `[30, 32]` search | 14 | Reads 4 of them | High | Open | None |
-| `[30, 34]` register again | 152 | Other struct | High | Open | Will change |
-| `[30, 4]` / `[30, 5]` and the replies 9, 10, 12, 25 to 31, 33, 36 to 40 | 25 / 7, 7, 11, 14, 102, 113, 191, 205, 230, 499 and others | One invented 9-byte result, a short list | Critical | Open | The auction decoders will change |
-| `[27, 2]` / `[27, 7]` / `[27, 36]` | 1 / 26 / 9 | 6 / 1 / 17 | High | Open | Will change |
-| `[27, 3]`, `[27, 4]`, `[27, 41]`, `[27, 43]` guild download | Several packets, up to 10,051 | One invented `[27, 4]` | High | Open | Will change |
-| `[27, 8/9/12/15/18]` applicants and members | 30 / 5 / 1 / 32 / 6 | Never sent | High | Open | New packets |
-| `[27, 20/22/26]`, votes `[27, 23/24/28/29]` | 1 / 1 / 5, votes 4 to 116 | Invented bodies, votes never sent | Medium | Open | New packets |
-| `[27, 34]` guild info | 43 | Invented | Medium | Open | Will change |
-| `[27, 37/38/40/42/44/45/46]` money, grade, login | 42 / 4 / 25 / 4 / 7 / 4 / 7 | Never sent | Medium | Open | New packets |
-| `[27, 48]` to `[27, 126]` guild battle, rooms, honour | About 40 packets | Three invented ones | Medium | Open, best done with the Chip War stage | Will change |
-| Requests `[27, 56]`, `[27, 73]`, `[27, 123]` | 1 / 4 / 17 | 5 / 6 / 9 | High | Open | `[27, 56]` answers a battle call. It is not a suggestion |
+Stage 2 found these packets wrong and left them open. Stage 4 replaced them all, see below.
 
 ## Domain 2: lobby and spawn
 
@@ -294,13 +278,429 @@ touched. It needs changes for: `[17, 4]` (still works), `[58, x]`, `[18, 13]`, `
 `[2, 11]`, `[2, 20]` and the quest packets. `SynaptixData` needs `Quest.dat`, the two bank flags, and the
 packed keys of the item belt.
 
+## Stage 3 of 6 (2026-12-27, on top of commit `50b502c`)
+
+Covers Domain 4 (vitals), 5 (combat), 6 (buffs), 7 (experience, mastery, class), the combat part of 13
+(monsters) and 14 (animus, MAU, tower, trap, siege). **Nothing in stage 3 was tested with a real client.**
+The proof is source reading plus tests, many of them on the real `RF_Bin` tables.
+
+The damage, hit, defence, HP, EXP and mastery numbers that ran before had no native source at all. They
+were replaced, not adjusted. File names below are in `crates/zs-sim/src`.
+
+### Combat
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Attack points of a normal hit, skill and force | N 159936, N 161430, N 160067 | Invented constants | Critical | `attack.rs:185` | Damage numbers change everywhere |
+| Damage after defence, body part, shield block | N 162226, part weights N 31354 | Invented | Critical | `attack.rs:239` | Damage `-2` in a hit is a block, `-1` a counter, `0` a miss |
+| Element resistance | Each element is weak against one other (N 162511) | Invented | High | `attack.rs:307` | None |
+| Hit and dodge | Per part, 5 to 95 % range by N 59580, monsters N 146617 | Invented | High | `attack.rs:106` | None |
+| Critical hit | 125 / 50 curve in the attack roll (N 159936) | Invented | High | `attack.rs:290` | None |
+| Area, cone and line attacks | N 160497, N 160728, N 160227; groups 4 to 7 | Groups 5 and 7 did nothing | High | `attack.rs:334`, `battle.rs:708` | None |
+| Delay of the normal attack | Weight of armour, weapon and shield (N 54898) | Fixed value | High | `player_attack.rs:275` | The client already computes the same |
+| Shared delay | 1000 ms between a skill and a normal attack (N 75773-76040) | Missing | High | `player_attack.rs:117` | `[5, 6]` code -5 |
+| Weapon type | Force needs a staff, bow needs arrows, launcher needs class and siege kit; code -9 (N 73049-73909) | Not checked | High | `player_attack.rs:775` | Show code -9 |
+| Range tolerance of 25 | Does not exist | 25 | Low | Removed. Half widths of both sides count instead (N 73049) | None |
+| Counter attack | The target hits back at once (N 159440), `[5, 24]` code 0 (N 164081) | Missing | Medium | `battle.rs:819`, `battle.rs:853` | New packet, 11 bytes |
+| Weapon effect on a hit | N 75173 | Missing | Medium | `player_attack.rs:787` | None |
+| Defence points | A hit wears the armour down (N 58090), at 0 the defence drops (N 58777) | Missing, wrong maximum | High | `battle.rs:1009` | `[17, 114]`, `[11, 133]` |
+| Reflect | Effects 54 and 42 (N 58062) | Missing | Low | `battle.rs:914` | None |
+| Siege mode `[28, 1]` | Needs a kit (table 27) that fits the launcher; 11 result codes (N 112664) | Always allowed | High | `dark_hole.rs:528` | A client must send the serial of a real kit |
+
+### Vitals, EXP, mastery, class
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Maximum HP, FP, SP | N 57578-57720 with class points (N 60795) | Invented | Critical | `mastery.rs:300` | Values change for every character |
+| Recovery | Each 2 s: walking, standing, sitting; running costs SP (N 54411) | **Did not exist** | Critical | `growth.rs:183` | None |
+| EXP of a hit and a kill | 70 % by damage, 30 % for the kill, level gap -10 to +3 (N 56347, N 69855) | Invented | Critical | `growth.rs:413` | None |
+| EXP to level | `Exp.dat` (N 57072) | Invented curve | Critical | `growth.rs:524` | `SynaptixData` needs the text limits of `Exp.dat` |
+| `[11, 4]` EXP | `u32` rate (N 106015) | `[11, 13]`, two bytes, which the original client does not use for EXP | High | `growth.rs:578` | **Changed.** The bridge only decodes `[11, 13]`: the EXP bar stands still until it reads `[11, 4]` |
+| EXP lost at death | N 51965-52030, recovery item N 51569 | Fixed share | Medium | `growth.rs:651` | None |
+| Party EXP | N 57825, N 31353 | Invented | High | `growth.rs:413` | None |
+| Mastery (PT) | Counters, tiers and limits per class (N 46873, N 61074) | Invented | Critical | `mastery.rs:50`, `growth.rs:244` | PT needs a hit of at least 1 % of the target's HP |
+| Class change `[11, 5]` to `[11, 9]` | Level, reward items and mastery (N 78110-78500) | Partly | High | `growth.rs:808` | `[11, 5]`, `[17, 8]` are new |
+| Class reset `[11, 24]` | Gold first, counter rises even on failure (N 79013-79092) | Other order | Medium | `growth.rs:1024` | None |
+| Town or field | `[4, 34]`, 1 byte, 255 is no town (N 60863) | Never sent | Low | `growth.rs:164` | New packet |
+
+### Skills, forces, lasting effects
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Lasting effects | 8 helpful and 8 harmful places, replace and expire rules (N 162779-163149) | Partly | High | `effects.rs:309` | None |
+| Newest effect | `[17, 17]` 7 bytes to everybody near (N 164058) | Never sent | Medium | `effects.rs:589` | New packet: the effect shown on others |
+| One-time effects (heal, revive, taunt, drain, dispel ...) | 37 functions (N 81479-82940) | Did not exist | Critical | `effects.rs:1235` | `[17, 24]`, `[17, 31]` 16 bytes, `[3, 40]` 9 bytes, `[3, 48]` |
+| Auras | N 80824, N 84168 | Missing | High | `effects.rs:690` | None |
+| Who may be a target | N 164531 | Partly | High | `effects.rs:237` | None |
+| Hiding | An attack shows the player for 30 s, the effect stays (N 163342, N 165216) | Effect removed | Medium | `effects.rs:551` | None |
+
+### Monsters
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| HP, attack, defence, speed, range | `MonsterCharacter.dat` (N 144693, N 152365, N 151290) | By level | Critical | `monster.rs:353` | `SynaptixData` must keep these columns |
+| `wStateInfo` | Bits: 0 runs, 1 effect, 6 fights (N 145021) | A number from 0 to 5 | High | `monster.rs:168` | **Changed.** Read bits, not a number |
+| Money from a kill | None: native monsters drop items only | `level * 25` Dalant | High | Removed | Income drops. No `[11, 19]` after a kill |
+| Healing on the way home | Only bosses recover (N 144960) | Full HP | Medium | `monster.rs:979` | None |
+| Targets | Players, animus and towers (N 153370) | Players | Medium | `monster.rs:1127` | None |
+
+### Race specials
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Animus charms | Items of storage 4; HP, FP and EXP are in the item (N 99751, N 135587) | A separate list that was **never filled**: no Cora could own one | Critical | `animus.rs:379` | `[22, 12]` 7 bytes, `[22, 14]` 10 bytes |
+| Animus growth, attack, heal | N 133220-133922 | Invented | High | `animus.rs:706`-`998` | None |
+| MAU price and HP | `UnitFrame.dat`: 1,000,000 Dalant plus tax; HP 363,000 / 176,000 / 110,000 (N 119567) | Invented | High | `mau_unit.rs:313` | None |
+| MAU delivery, debt, parts, bullets | N 119783-121340 | Partly | High | `mau_unit.rs:384`-`978` | `[23, 21]` 5 bytes, `[5, 23]` 5 bytes |
+| MAU at 0 HP | Frame destroyed (N 58190) | Kept | - | Owner decision: kept, `mau_key_destroy_on_zero_hp = false` | None |
+| Guard tower | Class skill, materials, building time 180 s and more; the tower comes back as an item (N 80880-83480) | Free, instant, 10 minutes | High | `tower_trap.rs` | `[4, 14]` tells the seconds built, not the seconds left |
+| Trap | Only enemy players set it off (N 143204-143690) | Monsters too | High | `tower_trap.rs` | None |
+| Rings, amulets, bullets `[7, 11]` | Any of 7 places, at most 2 rings, 2 amulets, 3 bullets, level and race checked (N 87371, N 118592) | Fixed places, nothing checked | Medium | `inventory.rs:587` | Codes 4, 5, 6, 8 |
+
+### Two follow-ups of the playtest of `50b502c`
+
+| Report | Cause | State |
+|---|---|---|
+| The bank offers "Set-up storage" on an existing bank | The client reads the number of open bank places from byte 264 of `[3, 4]` (`byUseTrunkSlotNum`). We sent 0 | Fixed, needs a look in the client |
+| `setem01` shows nothing | On the server the four pieces are found and the answer is `[7, 46]` {0, 1340, 3}, the same bytes as for `setwc02`. Cause in the client: **unknown** | Open. The log line `[7, 45] set effect request` holds `reply_ret` and `matched_pieces`; please send it after equipping the four pieces |
+
+### Deviations and open points of stage 3
+
+- A counter attack cannot be countered again. A monster that never turned counts as seeing its target.
+- Not modelled: battle mode, monster emotions (kill share 0.3 always) and monster skills, `[5, 24]`
+  code 1 (shield ignored), chaos mode, the "Q" bullet bonus of the animus, the play-time limit of a MAU.
+- The level limit belongs to the character, as in the original: 50 at first (N 128004), raised by quests
+  (N 98855) up to 80 (`Exp.dat`, N 123503). A character that is already higher keeps its level. `%lv`
+  raises the limit too. Column `world_characters.max_level` is new.
+- The pieces of `setem01` need **level 75**. Below that the server now refuses them with code 4, as
+  native does (N 118592). Test with `%lv 75`.
+- Existing characters keep their stored EXP and PT counters, so their percent and PT
+  look different after this update.
+
+## Stage 4 of 6 (2026-12-27, on top of commit `50b502c`)
+
+Trade by auction, guilds, guild battles, crafting, mining, money exchange and the cash shop. The wire
+formats that stage 2 listed as wrong under "Auction house and guild: open" are all replaced.
+**Not tested with a real client.** The proof is source reading plus tests on the real `RF_Bin` tables.
+
+### Auction house (unmanned trader)
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Where the item is | It stays **locked in the seller's bag** until it is sold or taken back (N 366439, N 370949) | Taken out of the bag; a restart lost it | Critical | `auction.rs:329` | Show a locked bag item |
+| Register `[30, 4]` | 25 bytes; answer `[30, 28]` 25 bytes or `[30, 29]` 7 bytes (N 368975, N 368943). Order of the checks N 370857 | Invented 9-byte answer | Critical | `auction.rs:329` | New layouts |
+| New price `[30, 9]` | Answer `[30, 10]` 20 bytes (N 371212, N 367764) | 8-byte request, invented answer | High | `auction.rs:455` | New layouts |
+| Take back `[30, 11]` | Answer `[30, 12]` 7 bytes (N 371369, N 367868) | Invented | High | `auction.rs:501` | New layouts |
+| Search `[30, 32]` | `[30, 33]` 499 bytes, 10 rows a page (N 371565, N 369186-369270); groups from `UnmendTrader.xml` (10 divisions, 220 classes); a version number per group (N 401360) | A short invented list | High | `auction.rs:541` | New layout |
+| Buy `[30, 30]` | 93 bytes, up to 10 items; answer `[30, 31]` (N 371528, N 366205); the seller gets `[30, 9]` 14 bytes (N 369156) | One item, 8 bytes | Critical | `auction.rs:641` | New layouts |
+| Register again `[30, 34]` | 152 bytes; the original always answers 99 in `[30, 37]` (N 371652) and the item comes back | Other struct | Medium | `auction.rs:826` | New layout |
+| Limits | 72 hours (N 26222), 5 offers, 10 for the third class (N 366946-366973), price limit N 370912, fee N 370907 | Other numbers | High | `auction.rs` | None |
+| Tax | 5 to 20 % from the seller, set by the race leader (N 309487-309585); shares for guilds N 367625, N 375408 | Fixed | Medium | `auction.rs:525` | `[30, 24]` 26 bytes, `[13, 102]` 25 bytes, `[13, 119]` |
+| At login | `[30, 25]` own offers, `[30, 26]` sold while away, `[30, 38]`, `[30, 39]` (N 366978, N 370271, N 370443, N 370561, N 309365) | Never sent | High | `auction.rs` | Four new packets |
+| Staff accounts | Cannot register (21) and cannot buy from players (35) (N 365607) | Allowed | Medium | `auction.rs` | Test with normal accounts |
+
+Our deviations: an offer that is still running cannot be registered again (203, it stays locked); the price
+limit is also checked for a new price; a payment that would pass the money limit of the seller waits
+(the original deletes it, N 366640); the answers come in the same tick because the database works behind.
+
+### Guild
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Found a guild | A party of 8 of one race, each with a class and a level; codes N 84591-84876. The new guild has **no master**, the members vote one (matter 6, N 251320) | One person, invented fee | High | `guild.rs:370` | New layouts |
+| Service mode | `ReleaseType = Release` (N 206040-206090): staff accounts cannot found or join. In internal mode a small party of staff can | Missing | Medium | Config `[world] release_service_mode`, default true | None |
+| Download `[27, 5]` | Members, applicants, money history; order N 251840 | One invented packet | Critical | `guild.rs:502` | New layouts |
+| Join, cancel, accept, leave, expel | N 84880-85144, N 85799-85935; 50 members, 32 applicants | Partly | High | `guild.rs:565`, `guild.rs:635`, `guild.rs:720` | New packets |
+| Proposals and votes | N 85222, N 85298, N 85335, N 251405, loop N 250976 | Never sent | High | `guild.rs:834`, `guild.rs:906` | New packets |
+| Guild money | Limits 1,000,000,000 Dalant and 500,000 gold (N 85418, N 355520) | None | High | `guild.rs:953` | `[27, 37]` 42 bytes |
+| Manage | Expel N 253453, pay N 253486, emblem N 253539, committee N 253652 (at most 3), battle N 253595 and N 253959 | Partly | High | `guild.rs:994` | New layouts |
+| Grade and ranking | Daily at 23:40, power = levels + points / 10,000 (N 207016-207030, N 254801, N 250700) | Missing | Medium | `clock.rs` | `[27, 31]`, `[27, 32]`, `[27, 115]`, `[13, 37]` to `[13, 41]` (N 302760, N 303560) |
+| Bonus of the master | Grades 3 to 8: 3, 6, 9, 12, 16, 20 % attack and defence (N 446523-446790) | Missing | High | `guild.rs` | `[27, 120]` |
+| Honour guilds | N 254941-255710, mark `[27, 122]` | Invented | Medium | `guild.rs:1187` | New layouts |
+| Rooms | 5 or 20 million Dalant, 7 or 30 days, grade 2 or 3, 100 people; success is code **10** (N 316969-317110, N 86385-86740) | Missing | High | `guild_room.rs:79`, `guild_room.rs:143` | `[27, 103]`, `[27, 105]`, `[27, 107]`, `[27, 110]` |
+
+Open: vote stop sends the real key (the original has a bug there, N 251186); the second answer "2" after leaving
+a room (N 86692) is not copied; the region number in `[27, 44]` and `[27, 46]` is not modelled; the guild that
+wins the week does not own the settlement tax (around N 304000).
+
+### Guild battle
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Booking | Guild matter of the leader, the other guild accepts, next day only; codes N 253595-253650, N 252800-252850, N 253959-254035 | Three invented packets | High | `guild_battle.rs` | New layouts |
+| Course | 10, 5 and 1 minute notices, 30 minutes of battle, result, way home (N 440190, N 438560, N 443204, N 444785, N 444920) | Missing | High | `guild_battle.rs` | `[27, 55]`, `[27, 65]`, `[27, 76]` to `[27, 79]`, `[27, 87]` to `[27, 89]` |
+| Gravity stone and goals | N 442948, N 157480-157790, N 440071, N 136370 | Missing | High | `guild_battle.rs:930`, `guild_battle.rs:1074` | `[3, 51]` to `[3, 53]`, `[4, 171]` to `[4, 175]` |
+| Rules of attack | Only the other side; the carrier gives and gets no area damage (N 74124-74175, N 160205-160230); no loss of points or EXP (N 55927, N 57029) | Missing | High | `guild_battle.rs`, `battle.rs` | State bits 23 and 24, `byColor` is the side |
+| Points | 200 for the winner, 50 each for a draw, 10 for the loser (N 440809-440900) | Missing | Medium | `guild_battle.rs` | None |
+
+Unknown: the order of equal ranks (it is in stored procedures we do not have). Open: portals and recalls inside
+a battle (N 82984-83020) are not blocked yet.
+
+### Upgrade, making, combining, boxes
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Upgrade `[7, 17]` | The tool is **never checked**; order of the errors, up to 4 jewels, item kind must fit the talic (N 88725-89210, N 46664) | A tool was needed, other order | High | `crafting.rs:450` | Codes 1 to 13, 100 to 102 |
+| Downgrade `[7, 19]` | Gives the last talic **back** (N 89211-89410) | The talic was lost | High | `crafting.rs:524` | None |
+| Make `[7, 15]` | Class, tool, mastery and the exact materials; success rate; a specialist picks better items (N 87640-88008) | Made anything from any list | Critical | `crafting.rs:668` | Up to 100 materials |
+| Combine `[7, 28]` | Fee and materials from `ItemCombine.dat` (N 88010-88341) | Materials not compared | Critical | `crafting.rs:779` | The request starts with recipe u16 and stack serial u16; answers `[7, 29]` 22 bytes, `[7, 61]` 29 bytes |
+| Hero NPC `[7, 32]`, `[7, 35]` | `CombineTable.dat`; the result waits until the player takes it, also after a relog (N 290440-291530) | Given at once, invented rates | Critical | `crafting.rs:952`, `crafting.rs:1217` | 37 → 308 bytes, 30 bytes → `[7, 36]` |
+| Boxes `[7, 30]` | `BoxItemOut.dat` with level limits (N 88385-88724) | Missing | High | `crafting.rs:869` | New: `[7, 31]` 14 bytes, `[7, 62]` 21 bytes |
+| Fanfare `[7, 58]` | 31 bytes for upgrades, made items, boxes and loot (N 110188-110270, N 89585) | Never sent | Low | `crafting.rs:274` | New packet |
+
+Our deviations: a jewel without a row answers 7 (the original says nothing); when a specialist's item is of another
+kind the item of the recipe is made (the original uses the row number in the wrong table, N 87951); a waiting
+Hero NPC result always blocks the next one (the clock of the original can wrap and lose it).
+Each chance is an own random number, not the shuffled table of the original. Same rates.
+
+### Mining and ore
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Where | Inside a real vein of the map, three rings with own ore grades that change every 30 minutes (N 170543, N 170690, N 168808) | Anywhere on the map | Critical | `mine.rs:51` | None |
+| Needs | A mining tool in the hand and a battery; codes N 100397 | Not checked | High | `mining.rs:165` | `[14, 2]` codes 1, 2, 4, 5, 7, 8, 9, 12, 26, 27, 28 |
+| Time | 10 to 30 s, 300 s on a poor vein; the battery loses the same number (N 101225-101260) | Fixed 5 s | High | `mining.rs:317` | `[14, 6]` ends one dig; ask again for the next |
+| Stock of the world | 297 × players × percent (N 448564-449073); empty = code 27 | None | Medium | `mining.rs:66` | `[14, 68]`, `[14, 69]`, also at login |
+| Processing | Fee from the ore, results by `OreCutting.dat` (N 100828, N 100955, N 101324) | Invented fee and results | Critical | `mining.rs:359` | None |
+| Leftovers | Sold for half their gold value when the window closes (N 101141) | Lost without an answer | High | `mining.rs:511` | New: `[14, 14]` 5 bytes |
+
+Open until stage 5: the mining ticket after a war, and the refill of the stock when a war starts. Not modelled:
+personal automatic miners, premium speed.
+
+### Money exchange and cash shop
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Rate | 1000 to 3000 by the trade of the race; equal trade gives **2000** (N 287925, N 288130) | 1000 | High | `store_and_trunk.rs:111` | `[12, 14]`, `[12, 15]` tell the rate |
+| Exchange `[12, 10]`, `[12, 11]` | 10 % tax both ways, only at the bank, else 13 (N 113585-113833) | Anywhere, no tax on the way to gold | High | `store_and_trunk.rs:849` | Codes 1, 2, 3, 13 |
+| Cash shop price | Price, item, kind and discount must be those of the table (N 322555, prices N 237888) | **The price of the client was believed: any item for 1 cash** | Critical | `store_and_trunk.rs:933` | Send the shown price. `CashShop_str.dat`, column RU |
+| Error `[57, 0]` | 1 byte (N 331828) | Silence | Medium | `bank_wire.rs:461` | New packet |
+| Balance `[57, 2]` | Real balance (N 326176) | Always 0 | High | `store_and_trunk.rs:1087` | None |
+| Paid but not delivered | Everything is paid back (N 320537) | Cash lost | Critical | `store_and_trunk.rs:1028` | Code 15 |
+
+Not modelled: the hourly change of the rate, sales, coupons (code 19). All sales are off in `cash_discount.ini`.
+An order that costs nothing is refused (4).
+
+## Stage 5 of 6 (2026-12-27, on top of commit `50b502c`)
+
+Quests, PvP points, chip war, council, nuclear bomb, potions, recall, dungeons, portals and the database.
+**Not tested with a real client or a live database.** The proof is source reading plus tests, most of
+them on the real `RF_Bin` tables.
+
+### Quests
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Quest data | `script/Quest.dat` (2,790 rows of 2,408 bytes) and nine event tables of 2,184 bytes (N 270355-270470) | A few invented quests | Critical | `quest_tables.rs:99` | `SynaptixData` must import these tables; the old rows in the database are deleted once |
+| Quests of an NPC `[24, 11]`, `[24, 14]` | List N 98589, N 269539; take N 98437, N 98148; conditions N 269693-270056 | Invented | Critical | `quest.rs:341`, `quest.rs:378` | New layouts |
+| Progress | Hunt, bring, talk, watch, brief, level and race kill (N 97783, N 97858, N 270126-270280) | Hunt only | Critical | `quest.rs:585` | `[24, 4]` |
+| Reward | N 98803-99030: EXP, money, items, mastery, PvP points; a chosen item N 98255 | Invented | Critical | `quest.rs:778` | `[24, 7]`, `[24, 8]`; answer the choice with `[24, 3]` |
+| Time limit | Checked every 10 s (N 269345, N 270664) | Missing | High | `quest.rs:899` | None |
+| Lists at login | `[3, 12]` and `[3, 57]` (N 103643, N 103682) | Empty | High | `quest.rs:941` | Both lists are filled |
+| Level limit | 50 until a level quest is done, then 56 and 80 (N 270282) | 80 for everybody | High | `quest.rs:877` | Show that EXP stops at the limit |
+
+Facts of the shipped data: with this server and these tables **the level-up quests, the race kill quests and
+the class conditions never match** (N 270337 makes "5" where the table says "05"; the compare N 48479 is
+exact). Only NPC quests, class promotion and the level limit start quests. We follow the original.
+A given-up quest that cannot be repeated is closed for ever (N 98531). The level limit quests are:
+
+| Race | At level 50 | At level 56 |
+|---|---|---|
+| Bellato | `Q004502` (NPC `030F0`) | `Q004869` |
+| Cora | `Q034502` (NPC `040F0`) | `Q034869` |
+| Accretia | `Q064503` | `Q064869` |
+
+Simplified, because no row of the data uses it: area, dummy, skill and force conditions, and fail conditions
+other than time. A failed quest event is not queued.
+
+### PvP points
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Points of a kill | N 56909; 3 % loss limit a day (N 132706-132985) | Fixed amount | High | `pvp.rs:226` | `[11, 10]` f64 |
+| PvP cash | Collected in the day, paid the next day, level 40 and a class needed (N 56757-56905, N 447757) | Missing | High | `pvp.rs:272` | `[11, 11]` 9 bytes, `[11, 15]` |
+| Order view | `[13, 124]`, `[13, 125]`, `[13, 126]` (N 50512, N 448004, N 448095) | Missing | Medium | `pvp.rs:123` | New packets |
+| Long absence | A calendar month away costs 20 % (N 50909-50985) | Missing | Medium | `pvp.rs:130` | `[25, 28]` type 1 |
+| Talic recovery | `[12, 19]`, `[12, 21]` (N 115001-115080) | Missing | Medium | `pvp.rs:363` | `[12, 20]`, `[12, 22]` |
+| Chaos | N 74160-74380, N 56795-56835; no mastery from the own race | Partly | High | `pvp.rs:190` | State bits 27 and 28 |
+| Ranking | N 347820-348610, grade from `Grade.dat` (N 122595) | Invented | High | `ranking.rs:151` | `[13, 19]`, `[13, 20]` |
+
+### Chip war and holy stone
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Schedule | `schedule.dat`: 6:00, 14:00, 22:00 with a notice one hour before (N 446100-446400) | Fixed interval | Critical | `chipwar.rs:819` | `[25, x]` scenes; `[251, 3]` still works |
+| Scenes | Battle, wait, keeper open, keeper guard, keeper die (table N 25969, N 265233-265635) | Four invented phases | Critical | `chipwar.rs:651` | Use the scene codes |
+| Stone HP | Base x 5, 8 or 11 by war (N 266058) x online / 1500, limits 0.5 and 2 (N 266027) | Fixed | High | `chipwar.rs:585` | Rate x 10000 |
+| Winner and runner | N 266232-266400; the runner must reach the mine N 265885 | First kill wins | Critical | `chipwar.rs:924`, `chipwar.rs:836` | New `[25, x]` |
+| Keeper | N 138749-139455; killing it N 265816 | Invented | High | `chipwar.rs:994`, `chipwar.rs:1083` | Object kind 6 |
+| War items | N 140560-140740, N 139690-139815; who may take N 267559 | Missing | High | `chipwar.rs:1183` | `[3, 20]` box code |
+| War quest and points | N 265958, N 98629, N 267376, N 267445 | Missing | High | `chipwar.rs:1232`, `chipwar.rs:1305` | `[25, 22]` to `[25, 28]` |
+| Mining right | Ticket of the won war (N 99370-99700) | Race only | High | `chipwar.rs:1387` | Mining code |
+| Race buff | N 415675-416280 | Missing | Medium | `chipwar.rs:1455` | `[17, 25]`, `[17, 36]`, `[17, 37]` |
+
+**An error of the original that we keep:** at the end of a war N 267376 takes *all* points from a player who
+owns fewer points than the amount, also when the amount is a reward. Owners of enough points gain.
+
+Not modelled: race win rate (N 247889), golden box, web agent, personal automines, `m_dwRaceBattleRecord`.
+
+### Council: patriarch, vote, tax, punishment, nuclear bomb
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Weekly steps | Register Tuesday to Saturday 18:00, vote to Sunday 22:00, office on Monday (N 296132, N 296249) | On demand | Critical | `patriarch.rs:331` | `[56, 1..17, 255]` |
+| Candidate | 10,000,000 Dalant and PvP grade 3 (N 294225-294460); eight go on (N 292815); refund N 296339 | Missing | High | `patriarch.rs:596` | Codes in the table of `[56, x]` |
+| Vote | Level 50, second class, 10 h of play since the last vote (N 297959-298110) | Everybody | High | `patriarch.rs:640` | None |
+| Appoint and discharge | N 294900-295388 | Missing | High | `patriarch.rs:745` | `[13, 101]` 222 bytes |
+| Tax | Set by the first appointed seat (N 119120-119210); valid from the next day (N 309487) | By the patriarch, at once | High | `patriarch.rs:890` | `[13, 119]` |
+| Punishment | A race vote, 4,320 minutes (N 119051, N 201010, N 62231) | At once | High | `race_vote.rs:256` | `[26, x]` |
+| Race vote | N 291990-292297, N 121560-121680 | Invented | High | `race_vote.rs:114` | `[26, 2/3/4/6/7/33]` |
+| Nuclear bomb | N 141427-142880 | Missing | High | `nuclear.rs:166` | Result is `[60, 0]` (was `[60, 3]`); `[60, 3..10]` |
+
+Our deviations: a new server waits for the next step of the week; when the server was off on Sunday the
+votes are counted at the next start; the bomb item must come from the trap table.
+
+### Potions, recall and portals
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Potion `[7, 7]` | Checks N 403764-404090, effect N 404093-404482, delay for each kind | Invented amounts | Critical | `potion.rs:128` | `[7, 8]` codes, 25 = refused, potion stays |
+| Time potions | N 404980-405165 | Missing | High | `potion.rs:534` | `[3, 60]` 156 bytes, `[7, 109]`, `[7, 110]` |
+| Recall answer `[17, 34]` | **0 is yes, 1 is no** (N 248892) | Reversed | Critical | `recall.rs:203` | Send 0 for yes |
+| Recall request | N 248418, 60 s (N 248576) | Partly | High | `recall.rs:118` | `[17, 32]` 18 bytes, `[17, 33]`, `[17, 35]` |
+| Teleport to a player | N 82945-83095 | Partly | High | `recall.rs:285` | `[17, 43]`, `[17, 45]` |
+| Portal `[8, 1]` | Order of the checks N 95700-96055: 19, 1, 2, 3, 4, 5, 6, 7, 8, 21, 20, 23. The player must **stand in the portal** (7); GMs need not. Tickets N 95600. A random place in the target portal | Race and level only, fixed place | High | `movement.rs:881` | The client must walk into the portal before `[8, 1]` |
+
+Not modelled: transport ship codes 9, 11 and 12; potion kinds 47, 54, 57 to 64 and 76 (refused with 25).
+
+### Dark hole (dungeons)
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Scripts | `Quest/Index.ini` and 45 text files (parser N 261377-261860, N 262155) | None | Critical | `dungeon_tables.rs:613` | All 45 load and fit their maps (test) |
+| Open `[35, 201]` | Only with a dungeon item; codes 28, 3, 16, 20, 13, 2, 1, 100, 17, 19, 4 (N 79175). **One hole on the whole server** (N 157434) | Any item number | Critical | `dungeon.rs:293` | `[35, 202]`; the hole is `[35, 101..104]`, not `[3, 202]` |
+| The hole | Open for 15 s (N 157084) | No limit | High | `dungeon.rs:884` | None |
+| Enter `[35, 203]` | N 79329, N 259658; no way back in (N 259590) | Invented | High | `dungeon.rs:428` | `[35, 204]`, `[35, 206]`, `[35, 208]` |
+| Own copy of the map | A layer for each dungeon | Everybody saw everybody | Critical | `battle.rs:83`, `dungeon.rs:657` | None |
+| Missions | Jobs, new monsters, changes, areas, time (N 258040-259485) | One kill count | Critical | `dungeon.rs:941`, `dungeon.rs:1002` | `[35, 5..13]`, `[35, 16..19]` (N 260011-260710) |
+| Reward | N 258634, N 99050-99265 | Invented | High | `dungeon.rs:1181` | `[35, 212]` (N 110393) |
+| Portals inside | Only when the mission opened them (N 95700-96055) | None | High | `dungeon.rs:1259` | `[8, 2]` codes 15 to 18 |
+| Monsters of dungeon maps | Never from the normal respawner (N 177009) | Spawned outside a dungeon | Medium | `spawner.rs` | Dungeon maps are empty without a dungeon |
+
+We follow two odd points of the original: the members go home at the first loop after the last mission, about
+one second later (N 258040), so there is almost no time to loot; monsters that come back in the **first**
+mission never do (N 258519). Ours alone: items left on a closed layer vanish without a message, and a broken
+script closes only its own dungeon. Not modelled: the fatigue time limit (code 28).
+The GM command `%passdungeon` finishes the current mission (`pass dungeon`, N 225983).
+
+### Atmosphere sync `[251, 1..4, 10, 11]`
+
+Our own extension; the native client and server have no major 251, so there is no native line. Checked: stock
+clients never get it (`atmosphere.rs:57`). Two faults fixed: the day clock assumed
+50 ms ticks whatever the setting (`atmosphere.rs:247`), and `[251, 11]` always said a party
+has 8 places, also in the 12 place mode (`atmosphere.rs:104`).
+
+### Database
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Guilds, auctions, mail, council, war, ore, rooms | Stored | **Lost at every restart** | Critical | `persist.rs:401`, `persist.rs:423` | None |
+| Items and money of a trade | One transaction with the characters | Separate | Critical | `persist.rs:575` | None |
+| Autosave of players | Every 5 minutes (N 125548-125618) | Only at logout | Critical | `persist.rs:569` | None |
+| MAU units, PvP day, tickets, potion delays, quests | Stored | Lost | High | `persist.rs:268` | None |
+
+Changes of the world are stored once per second. Tests stop a server and start a new one with the same rows:
+guilds, an auction, a mail, the war and the council come back. The SQL itself was **not** run against a real
+PostgreSQL. A guild battle that is running when the server stops is dropped.
+
+## Stage 6 of 6 (2026-12-27, on top of commit `50b502c`)
+
+Encryption, connection, account link, mod sync, staff commands, state gates, the opcodes that were still
+missing, and the contract. **Not tested with a real client or a live auth server.**
+
+### Domain 1: encryption and connection
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Frame encryption (VCAES) | AES-192-CBC, empty start block, rest copied (N 524862-525175), keys N 208789 | Same | - | None needed | None |
+| `CalcCodeKey` | N 522431, factor `0x12AB34CC` (N 32241) | Same | - | None needed | None |
+| `EnCrypt_Move` for `[4, 1]`, `[4, 2]`, `[4, 19]` | N 494257-494289; keys N 195841, N 195912, N 195967; the serial must rise | Same | - | None needed | None |
+| First packet | Must be `[1, 1]`, else close (N 521282) | Same | - | None needed | None |
+| Keepalive | `[101, 1]` after 2.5 s without sending (N 521748), answer `[101, 2]` (N 522048) | Answer missing | Medium | `lib.rs:130` in `zs-net` | Send `[101, 1]` with 1 byte, answer with `[101, 2]` |
+| Speed check `[102, 2]`, `[102, 3]` | Repeats for ever; early or wrong answer closes (N 522030-522110); no answer for 180 s (N 522228-522260) | Checked once | High | `lib.rs:269` in `zs-net` | Keep answering after more than 5 s |
+| Unfinished packet | Close after 5 s (N 521333) | Waited for ever | Medium | `lib.rs:233` in `zs-net` | None |
+
+### Account link `:29000` and mod sync `:10005`
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Messages from the account server | N 202271-202372 | Layouts same | - | None needed | None |
+| Force close | Checks the login serial (N 189834, N 213802) | Slot only: **a late close could hit another player** | High | `lib.rs:1788` in `zs-sim` | None |
+| World message and chat lock | N 189962, N 213889, N 213989 | Not used | Medium | `chat_and_gm.rs:1011` | `[2, 12]` |
+| Mod sync | Our own service | No limits on size, count or time | High | `lib.rs:29` in `zs-modsync` | None. At most 64 KiB per request, 10 s, 5,064 connections |
+
+Nothing calls `register_token`, so every mod sync client has grade 0 today.
+
+### Domain 17: staff commands and state gates
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| `%ban` | Account server block, type 0 (N 93958, H 88425) | **Only a disconnect; the player could come back** | High | `chat_and_gm.rs:1032` | None |
+| `%userchatban` | N 281470, N 227107 | Missing | Medium | `chat_and_gm.rs:1032` | `[2, 12]` 1 B (N 124231, N 124756) |
+| Mute | Belongs to the account | **Gone after a relog** | High | `chat_and_gm.rs:1011` | Show the lock |
+| Ban or mute of staff | Unknown | Any grade could hit any other | High | `chat_and_gm.rs:1032` | None. Only a lower grade can be hit (our rule) |
+| Log of staff commands | A text file | In the database | - | `chat_and_gm.rs:962`; allowed and refused commands | None |
+| Requests while trading or dead | Dropped by each handler (N 189000-203800) | Mostly accepted | High | `lobby_and_spawn.rs:145` | No answer comes; do not wait for one |
+
+### Movement and combat gaps
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| `[4, 1]` refused | Trading, dead, siege, sitting, loading, held, stone (N 96090-96150) | **Held and sleeping players could walk** | High | `movement.rs:353` | `[4, 3]` codes 1, 2, 3, 7, 8, 10, 12, 13 |
+| SP at the start of a run | N 96182-96192, N 106299 | Missing | Medium | `movement.rs:353` | `[11, 12]` u16 |
+| Jump too far | N 54476-54512 | Missing | High | `growth.rs:194` | `[4, 29]` type 4 |
+| Refused attack while moving | The attacker stops (N 71756-71763, N 165333) | Went on | Medium | `combat.rs:240` | `[4, 30]` 11 B for the others |
+| Effect bullets `[17, 99]`, `[17, 102]` | N 80100-80351, N 80360-80552, N 106751-106850 | **Invented, with damage** | Critical | `throwing.rs:37`, `throwing.rs:50` | `[17, 100]`, `[17, 101]`, `[17, 103]`, `[17, 104]` |
+| Counter attack | `[5, 11]` (N 101569) | Not told | Low | `player_attack.rs` | New |
+| Siege pose | `[28, 3]`, `[28, 6]` (N 108960-109011) | Not told | Low | `dark_hole.rs` | 9 B, 6 B |
+
+### Gates, towers, items, login
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File:Line) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Return gate `[8, 9]` | N 249509-250100, N 159010-159310 | **Anybody could enter from anywhere** | High | `return_gate.rs:153` | `[8, 7]`, `[8, 8]`, `[4, 170]`, `[8, 10]` |
+| Tower after a relog | N 83505-83525, N 50560-50600, N 138295 | Lost | Medium | `tower_trap.rs:545` | `[17, 30]` |
+| Thrown out of a MAU | N 121241 | Not told | Low | `mau_unit.rs:947` | `[23, 27]` 5 B |
+| Loot box is free for all | N 158406, N 158118 | Not told | Low | `upgrade_and_loot.rs` | `[7, 1]` 7 B |
+| Values at login and after changes | `[3, 56]` N 110602, `[11, 20]` N 53735, `[11, 13]` N 54850, `[11, 35]` N 111122, `[16, 30]` N 105979, `[3, 47]` N 106449 | Not sent, or EXP in `[11, 13]` | Medium | `informs.rs:33`, `informs.rs:47` | `[11, 13]` is a speed (f32), not EXP |
+| Class can be chosen | N 54102, N 50510, N 106123 | Not told | Medium | `growth.rs:652` | `[11, 5]` 2 B |
+
+### Every opcode compared
+
+The list of every packet with its bytes is `docs/contract/PACKETS.md`; the state of every handler is in `STATUS_MATRIX.md`.
+
+- **Client to server** (N 202373-203707): 298 opcodes, 268 handled. The other 30: the personal and the common automine
+  machine (18), greetings of GM, race leader and guild `[2, 17..19]` (3), and `[4, 33]`, `[5, 5]`, `[7, 46]`, `[7, 66]`, `[11, 33]`,
+  `[12, 23]`, `[13, 145]`, `[33, 5]`, `[52, 1]`.
+- **Server to client**: 669 messages, 549 sent. The other 120 belong to things that are not built (automine machines,
+  golden box, events and coupons of the cash shop, action points, play time limit, PC room, billing, transport ship,
+  moving merchants, renaming, text messages), to test tools of the original, or are never called by the original itself.
+- **Sizes**: 653 places where the original names a fixed size agree with the layouts. Of the packets that our server
+  built in its tests, 386 opcodes have the native size and every difference is explained (client requests, the 32 bit mode,
+  our own extensions). About 150 more messages are sent by the code but no test builds them.
+
+### Deviations and open points of stage 6
+
+- An unknown packet does not close the connection; the original closes it (N 521307).
+- More than five early speed answers always close the connection; the original sometimes stops asking instead.
+- Leaving a map is told with `[3, 22]`, not `[3, 39]` (N 52217-52290).
+- The return gate also checks the map. Thrown bullets name only the main target in the list.
+- `%` commands that the account server sends as a world message are not run.
+- `[11, 24]` ignores the type byte. Time-limited items do not expire. Automine, transport ship, extended bank, premium
+  discounts and the golden box are not built.
+
 ## Logging
 
 Rejected attacks, skills, set requests, store trades and an early end of flight write a
 `tracing::debug!` line with the player slot and the code. They run only on a rejection, never on an idle
 tick. The idle tick time was not measured again.
-
-## Domains not audited yet
-
-1 crypto and auth link, 4 vitals, 6 buffs, 7 experience and mastery, 9 inventory, 10 upgrades, 14 race
-specials, 15 chip war, 17 GM commands, 18 database.

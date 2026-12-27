@@ -2,7 +2,16 @@
 //! RVA `0x178260`, `.c:205469-205933`) and integrity checker (`CMainThread::check_loaded_data`
 //! @ `0x14018D2B0`, `.c:214956-215307`).
 
+use std::sync::Arc;
+
+use crate::craft_tables::CraftTables;
+use crate::ini::PvpCashIni;
+use crate::holy_tables::HolyTables;
+use crate::dungeon_tables::{load_dungeon_quests, DungeonQuest};
+use crate::quest_tables::QuestTables;
 use crate::ini::{MonsterSetIni, WorldSystemIni, _server_rate_ini_data};
+use crate::native_rows::{AnimusRow, MasteryLimit};
+use crate::trader_groups::TraderGroups;
 use crate::{CRecordData, CaseSafeFs, DataError, _base_fld, _record_bin_header};
 
 /// Exact 37 item `.dat` files & struct strides matching native `ItemDataFile[37]` (`.c:31241-31280`).
@@ -67,6 +76,26 @@ pub const UNIT_PART_FILES: [(&str, usize); 6] = [
     ("script/UnitBack.dat", 516),
 ];
 
+/// Native `LoadMasteryLimFile` (`.c:61730`), in class type order.
+pub const MASTERY_LIMIT_FILES: [&str; 4] = [
+    "script/WarriorMasteryLimit.dat",
+    "script/RangerMasteryLimit.dat",
+    "script/SpiritualistMasteryLimit.dat",
+    "script/SpecialistMasteryLimit.dat",
+];
+
+/// Native `CAnimus::SetStaticMember` (`.c:135373-135380`), one file per row of `AnimusItem.dat`.
+pub const ANIMUS_FILES: [&str; 8] = [
+    "script/PaimonCharacter.dat",
+    "script/HecateCharacter.dat",
+    "script/InannaCharacter.dat",
+    "script/IsisCharacter.dat",
+    "script/PaimonCharacter_S.dat",
+    "script/HecateCharacter_S.dat",
+    "script/InannaCharacter_S.dat",
+    "script/IsisCharacter_S.dat",
+];
+
 /// Compact 4-byte summary extracted from `script/MobMessage_str.dat` (`230,472 B` / row).
 /// Native `DataFileInit` (`.c:205562-205705`) extracts `{wIndex = atoi(m_strCode), byUsingNum = m_nUsingNum}`
 /// and immediately frees the `85.9 MB` `m_tblMobMessage` string buffer.
@@ -111,12 +140,17 @@ pub struct GameDataTables {
     pub m_tblItemData: Vec<CRecordData>,
     pub m_tblEffectData: Vec<CRecordData>,
     pub m_tblPotionEffectData: CRecordData,
+    pub m_tblPotionCheckData: CRecordData,
     pub m_tblClass: CRecordData,
     pub m_tblGrade: CRecordData,
     pub m_tblPlayer: CRecordData,
     pub m_tblMonster: CRecordData,
     pub m_tblNPC: CRecordData,
     pub m_tblExp: CRecordData,
+    /// `s_tblLimMastery`: mastery limits by class type (`MASTERY_LIMIT_FILES`).
+    pub m_tblMasteryLimit: Vec<CRecordData>,
+    /// `CAnimus::s_tblParameter`: growth of each animus kind (`ANIMUS_FILES`).
+    pub m_tblAnimusGrowth: Vec<CRecordData>,
     pub m_tblItemLoot: CRecordData,
     pub m_tblOreCutting: CRecordData,
     pub m_tblItemMakeData: CRecordData,
@@ -129,9 +163,19 @@ pub struct GameDataTables {
     pub m_tblMonsterAI: CRecordData,
     pub m_tblStore: CRecordData,
     pub m_tblCashShop: Option<CRecordData>,
+    /// Prices of the shop per country, by the same record code.
+    pub m_tblCashPrice: Option<CRecordData>,
     pub m_tblSetItemEff: Option<CRecordData>,
     pub m_tblMountItem: Option<CRecordData>,
     pub mob_messages: Vec<MobMessageEntry>,
+    /// Auction house categories (`Initialize/UnmendTrader.xml`).
+    pub trader_groups: TraderGroups,
+    pub craft: Arc<CraftTables>,
+    pub quests: Arc<QuestTables>,
+    pub pvp_cash_ini: PvpCashIni,
+    pub holy: Arc<HolyTables>,
+    /// By the record of `BattleDungeonItem.dat`.
+    pub dungeons: Arc<Vec<Option<DungeonQuest>>>,
 }
 
 impl Default for GameDataTables {
@@ -143,12 +187,15 @@ impl Default for GameDataTables {
             m_tblItemData: vec![CRecordData::default(); 36],
             m_tblEffectData: vec![CRecordData::default(); 4],
             m_tblPotionEffectData: CRecordData::default(),
+            m_tblPotionCheckData: CRecordData::default(),
             m_tblClass: CRecordData::default(),
             m_tblGrade: CRecordData::default(),
             m_tblPlayer: CRecordData::default(),
             m_tblMonster: CRecordData::default(),
             m_tblNPC: CRecordData::default(),
             m_tblExp: CRecordData::default(),
+            m_tblMasteryLimit: Vec::new(),
+            m_tblAnimusGrowth: Vec::new(),
             m_tblItemLoot: CRecordData::default(),
             m_tblOreCutting: CRecordData::default(),
             m_tblItemMakeData: CRecordData::default(),
@@ -161,9 +208,16 @@ impl Default for GameDataTables {
             m_tblMonsterAI: CRecordData::default(),
             m_tblStore: CRecordData::default(),
             m_tblCashShop: None,
+            m_tblCashPrice: None,
             m_tblSetItemEff: None,
             m_tblMountItem: None,
             mob_messages: Vec::new(),
+            trader_groups: TraderGroups::default(),
+            craft: Arc::default(),
+            quests: Arc::default(),
+            pvp_cash_ini: PvpCashIni::default(),
+            holy: Arc::default(),
+            dungeons: Arc::default(),
         }
     }
 }
@@ -241,12 +295,21 @@ impl GameDataTables {
         }
 
         let m_tblPotionEffectData = Self::load_table(vfs, "script/PotionItemEffect.dat", 1168)?;
+        let m_tblPotionCheckData = Self::load_table(vfs, "script/CheckPotionEffect.dat", 220)?;
         let m_tblClass = Self::load_table(vfs, "script/Class.dat", 2256)?;
         let m_tblGrade = Self::load_table(vfs, "script/Grade.dat", 76)?;
         let m_tblPlayer = Self::load_table(vfs, "script/PlayerCharacter.dat", 168)?;
         let m_tblMonster = Self::load_table(vfs, "script/MonsterCharacter.dat", 2484)?;
         let m_tblNPC = Self::load_table(vfs, "script/NPCharacter.dat", 488)?;
         let m_tblExp = Self::load_table(vfs, "script/Exp.dat", 260)?;
+        let mut m_tblMasteryLimit = Vec::with_capacity(MASTERY_LIMIT_FILES.len());
+        for rel in MASTERY_LIMIT_FILES {
+            m_tblMasteryLimit.push(Self::load_table(vfs, rel, MasteryLimit::ROW_SIZE)?);
+        }
+        let mut m_tblAnimusGrowth = Vec::with_capacity(ANIMUS_FILES.len());
+        for rel in ANIMUS_FILES {
+            m_tblAnimusGrowth.push(Self::load_table(vfs, rel, AnimusRow::SIZE)?);
+        }
         let m_tblItemLoot = Self::load_table(vfs, "script/ItemLooting.dat", 1684)?;
         let m_tblOreCutting = Self::load_table(vfs, "script/OreCutting.dat", 136)?;
         let m_tblItemMakeData = Self::load_table(vfs, "script/ItemMakeData.dat", 556)?;
@@ -263,23 +326,37 @@ impl GameDataTables {
         let m_tblMonsterAI = Self::load_table(vfs, "script/MonsterCharacterAI.dat", 176)?;
         let m_tblStore = Self::load_table(vfs, "script/StoreList.dat", 14_284)?;
         let m_tblCashShop = Self::load_table(vfs, "script/CashShop.dat", 240).ok();
+        let m_tblCashPrice = Self::load_table(vfs, "script/CashShop_str.dat", 104).ok();
         let m_tblSetItemEff = Self::load_table(vfs, "script/SetItemEff.dat", 1028).ok();
         let m_tblMountItem = Self::load_table(vfs, "script/MountItem.dat", 544).ok();
         let mob_messages = Self::extract_mob_messages(vfs)?;
+        let trader_groups = TraderGroups::load(vfs)?;
+        let mut craft = CraftTables::load(vfs)?;
+        if let (Some(ore), Some(resource)) = (m_tblItemData.get(17), m_tblItemData.get(18)) {
+            craft.link_ores(ore, resource, &m_tblOreCutting);
+        }
+        let craft = Arc::new(craft);
+        let quests = Arc::new(QuestTables::load(vfs));
+        if quests.quests.is_empty() || quests.events[crate::quest_tables::EVENT_NPC].is_empty() {
+            tracing::warn!("Quest.dat or QuestNPCEvent.dat could not be read: no NPC offers a quest");
+        }
 
-        let tables = Self {
+        let mut tables = Self {
             world_system_ini,
             server_rate_ini,
             monster_set_ini,
             m_tblItemData,
             m_tblEffectData,
             m_tblPotionEffectData,
+            m_tblPotionCheckData,
             m_tblClass,
             m_tblGrade,
             m_tblPlayer,
             m_tblMonster,
             m_tblNPC,
             m_tblExp,
+            m_tblMasteryLimit,
+            m_tblAnimusGrowth,
             m_tblItemLoot,
             m_tblOreCutting,
             m_tblItemMakeData,
@@ -292,10 +369,18 @@ impl GameDataTables {
             m_tblMonsterAI,
             m_tblStore,
             m_tblCashShop,
+            m_tblCashPrice,
             m_tblSetItemEff,
             m_tblMountItem,
             mob_messages,
+            trader_groups,
+            craft,
+            quests,
+            pvp_cash_ini: PvpCashIni::load(vfs),
+            holy: Arc::new(HolyTables::load(vfs)),
+            dungeons: Arc::default(),
         };
+        tables.dungeons = Arc::new(load_dungeon_quests(vfs, &tables));
         tables.check_loaded_data()?;
         Ok(tables)
     }
@@ -361,6 +446,8 @@ impl GameDataTables {
             + self.m_tblMonster.record_count()
             + self.m_tblNPC.record_count()
             + self.m_tblExp.record_count()
+            + self.m_tblMasteryLimit.iter().map(CRecordData::record_count).sum::<usize>()
+            + self.m_tblAnimusGrowth.iter().map(CRecordData::record_count).sum::<usize>()
             + self.m_tblItemLoot.record_count()
             + self.m_tblOreCutting.record_count()
             + self.m_tblItemMakeData.record_count()
@@ -380,6 +467,8 @@ impl GameDataTables {
             + self.m_tblEffectData.len()
             + self.m_tblUnitPart.len()
             + 18
+            + self.m_tblMasteryLimit.len()
+            + self.m_tblAnimusGrowth.len()
             + usize::from(self.m_tblCashShop.is_some())
             + usize::from(self.m_tblSetItemEff.is_some())
             + usize::from(self.m_tblMountItem.is_some());

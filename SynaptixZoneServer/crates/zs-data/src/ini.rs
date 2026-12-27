@@ -349,6 +349,55 @@ impl _server_rate_ini_data {
     }
 }
 
+/// `RF_Bin/Initialize/PvpCashPoint.ini` (`CPvpCashMng::LoadData`, `.c:447328`). Without the file
+/// all values are 0 and no kill gives PvP cash.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PvpCashIni {
+    /// Item code and the cash it pays back.
+    pub talics: Vec<(String, i32)>,
+    class_values: Vec<(String, u8)>,
+    /// Level and the most temporary cash; the least is the same below zero.
+    limits: Vec<(u8, i32)>,
+}
+
+impl PvpCashIni {
+    pub fn load(vfs: &CaseSafeFs) -> Self {
+        let Ok(doc) = IniDocument::from_vfs(vfs, "Initialize/PvpCashPoint.ini") else {
+            return Self::default();
+        };
+        let pairs = |section: &str, count: &str, key: &str| -> Vec<(String, i32)> {
+            (0..doc.get_i32(section, count, 0))
+                .filter_map(|i| {
+                    let line = doc.get_str(section, &format!("{key}{i}"))?;
+                    let mut words = line.split_whitespace();
+                    Some((words.next()?.to_string(), words.next()?.parse().ok()?))
+                })
+                .collect()
+        };
+        let first = doc.get_i32("LimitPvpPoint", "StartLv", 0);
+        let levels = first..first + doc.get_i32("LimitPvpPoint", "LevelCnt", 0);
+        Self {
+            talics: pairs("TalikRecorver", "TalikNum", "talik"),
+            class_values: pairs("ClassValue", "ClassNum", "class")
+                .into_iter()
+                .map(|(code, value)| (code, value as u8))
+                .collect(),
+            limits: levels
+                .map(|lv| (lv as u8, doc.get_i32("LimitPvpPoint", &format!("lv{lv}"), 0)))
+                .collect(),
+        }
+    }
+
+    pub fn class_value(&self, class_code: &str) -> u8 {
+        self.class_values.iter().find(|c| c.0 == class_code).map_or(0, |c| c.1)
+    }
+
+    /// 0 for a level that is not in the file.
+    pub fn most(&self, level: u8) -> f64 {
+        self.limits.iter().find(|l| l.0 == level).map_or(0.0, |l| f64::from(l.1))
+    }
+}
+
 /// Parsed fields from `RF_Bin/Initialize/MonsterSet.ini`.
 /// Native: `MonsterSetInfoData::Load` @ `.c:154886-155027`.
 #[derive(Debug, Clone, PartialEq)]
