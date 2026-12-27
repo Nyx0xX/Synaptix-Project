@@ -10,7 +10,7 @@ source_paths: []
 
 ## `2026-12-26` — Live Production VM (`reforgedfaith.id`), CI/CD (`2c6690e`), ADR-0001 & Track 8 S4
 
-- Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`2c6690e`, `lfs: true` `0f057e2`), **ADR-0001** (`SynaptixData/` + 3-mode `SynaptixStudio`), `Gemini Neon` prompt rule. Merged Track 1 (`Winsock` `0xFFF8`), Track 2/4, **Track 3 Midtrans + Linux no-MSSQL** (`109/109`), Track 6, **Track 4 Phase 2.6 + sprites** (`90/90`), and **Track 8 `50b502c`** (Stage 2/6, **`188` PASS**).
+- Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`2c6690e`, `lfs: true` `0f057e2`, retry `0b6634e`), **ADR-0001** (`SynaptixData/` + 3-mode `SynaptixStudio`), `Gemini Neon` prompt rule. Merged Track 1 (`Winsock` `0xFFF8`), Track 2/4, **Track 3 Midtrans + `b8d5360` + `9f348a8`** (`109/109`, `UI_LEAK_HITS=0`, mobile HUD/Caddy), Track 6, **Track 4 Phase 2.6 + sprites** (`90/90`), and **Track 8 `50b502c`** (**`188` PASS**).
 
 ## `2026-12-25` — Track 7 (`SynaptixClient`) Claude Drops #1–#13, Playbook & `v0` HUD Race-Badge Override (`6362527`)
 

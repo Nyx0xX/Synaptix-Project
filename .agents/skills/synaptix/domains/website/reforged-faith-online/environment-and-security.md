@@ -1,8 +1,8 @@
 ---
 owner: website
 status: verified
-last_verified_commit: e41730b
-last_verified_date: 2026-12-19
+last_verified_commit: 9f348a8
+last_verified_date: 2026-12-27
 source_paths:
   - SynaptixWebsite/Reforged Faith Online/.env.example
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/configuration/environment.ts
@@ -35,5 +35,6 @@ source_paths:
 - **Loopback fail-closed & ephemeral dev JWT:** `DEFAULT_DEV_JWT_SECRET` is removed (per-process random secret in dev; fail-closed on prod, live writes, or non-loopback `HOST`). Leave `TRUST_PROXY=false` unless behind a trusted reverse proxy.
 - **Async bounded KDF & live recovery (`passwordHashing.ts`, `authRoutes.ts`):** Uses async `crypto.pbkdf2` (`210,000` iterations, 128B UTF-8 cap, 3-slot semaphore; never `pbkdf2Sync`). Live AuthServer upserts/resets write `$external$synaptix-auth$v1` sentinel, revoke all active `auth_sessions`, and enforce per-account recovery cooldowns.
 - **HTTP/SSE IP Firewall & prod redaction (`ipFirewall.ts`, `app.ts`, `healthRoutes.ts`):** `node:net` `BlockList` enforces `firewall_ip_blocks` across HTTP and live SSE stream eviction. Production `/api/v1/health` returns `{ status: 'ok' }` only, `/api/v1/openapi.json` requires authenticated staff, and loopback `connectSrc` is stripped from Helmet CSP.
-- **UI/API OpSec Copy Invariant:** Never expose internal subsystem/product/DB names (`SynaptixGuard`, `SynaptixAuthServer`, `Synaptix-AuthServer`, `SynaptixLauncher.exe`, `synaptix_auth.ip_blocklist`, `RF_WORLD`) in public, player, or staff UI copy or API messages — use generic labels or at most `"Protected by Synaptix"`.
+- **UI/API OpSec Copy Invariant:** Never expose internal subsystem/product/DB names (`SynaptixGuard`, `SynaptixAuthServer`, `Synaptix-AuthServer`, `SynaptixLauncher.exe`, `synaptix_auth.ip_blocklist`, `RF_WORLD`, `Character.edf`, `tbl_ItemCharge`, `ServerDisplay.ini`, `platform-api`) in public, player, or staff UI copy or API messages (`UI_LEAK_HITS=0` in `9f348a8` across `HomePage`, `ServicesTab`, `WebStorePage`, `ServerStatusPage`, `WorldAtlasPage`, `StaffDistributionSection`) — use generic labels or at most `"Protected by Synaptix"`.
+- **Production Caddy Reference (`documentation/deployment-dns-checklist.md`):** Scopes HSTS, Midtrans-aware CSP, `X-Frame-Options: DENY`, and `Permissions-Policy` to static HTML only (avoiding duplicate `/api/*` headers) and returns real `404` for missing `/assets/*`, `/fonts/*`, `/models/*`, `/textures/*`.
 - **Empty numeric var trap & news covers:** Leave optional `RATE_LIMIT_*_MAX` unset (never `KEY=`). External `https://` news cover URLs require allowlisting in `NEWS_IMAGE_ALLOWED_HOSTS`.
