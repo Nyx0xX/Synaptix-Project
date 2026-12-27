@@ -1,8 +1,8 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: 50b502c
-last_verified_date: 2026-12-26
+last_verified_commit: 6d30417
+last_verified_date: 2026-12-27
 source_paths:
   - SynaptixZoneServer/README.md
   - SynaptixZoneServer/.gitignore
@@ -37,6 +37,13 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
+- **Stages 3–6/6 Native Parity Audit — COMPLETE (`6d30417`, pushed to `origin/main` `2026-12-27`, CI deploying `rfo-zoned`; NOT played with a real client yet):**
+  - Gates: **`265` workspace + `5` `zs-bot` = `270` PASS**, `check` / `clippy -D warnings` `0` warnings, `--release -p synaptix-zoned` green (`3m 23s`, `12,802,048` B). Local **PostgreSQL `17.5` migration test PASS** (`24` tables, `0` errors/warnings across Boot `#1` & Boot `#2`). Live pre-deploy backup saved on `reforged-faith-id-01` (`/opt/reforged-faith/backups/synaptix_auth_pre_stage3to6_20261227_173436Z.dump`).
+  - **Read first:** `docs/audit/NATIVE_PARITY_AUDIT.md` (every rule with its native line), `docs/audit/STATUS_MATRIX.md` (`268/298` client opcodes handled, `549/669` server messages sent), `docs/audit/PLAYTEST_CHECKLIST_E2E.md`.
+  - **Contract `2.0.0`:** `docs/contract/PACKETS.md` + `native_packets.json` hold every native opcode with byte offsets; `GODOT_CLIENT_GUIDE.md` lists login order, keepalive and what the `gdext` bridge must change. Generated layouts beat hand-written tables.
+  - New `zs-sim` modules: `attack`, `battle`, `clock`, `crafting`, `dungeon`, `effect_param`, `effects`, `growth`, `guild_room`, `informs`, `mastery`, `minor_requests`, `nuclear`, `persist`, `player_attack`, `potion`, `pvp`, `race_vote`, `ranking`, `recall`, `return_gate`, `sf_rules`, `target`, `throwing`; tables in `zs-data/src/{craft,dungeon,holy,quest}_tables.rs`, `native_rows.rs`, `trader_groups.rs`.
+  - Rules that surprise: levels stop at `50` until a level quest; monsters drop no Dalant; `wForceSerial` is an item serial; auction items stay locked in the bag; staff (`dgr > 0`) cannot sell in the auction, found guilds or hurt holy stones while `release_service_mode = true`; `[11, 13]` is a speed, EXP is `[11, 4]`.
+  - Kept on purpose: `MAX_OVERLAP_STACK = 200` (native `99`), unknown packets are logged and do not disconnect.
 - **Stage 2/6 Native Parity Audit (`50b502c`, pushed to `origin/main` — auto-deploys via `deploy-production.yml`):**
   - `docs/audit/NATIVE_PARITY_AUDIT.md`: **`183` workspace + `5` `zs-bot` = `188` PASS**, `clippy -D warnings`, `--release` green, `0` legacy publisher hits.
   - New `zs-sim` modules: `buddy.rs`, `link_board.rs`, `trunk.rs`.

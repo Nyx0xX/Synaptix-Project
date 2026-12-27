@@ -8,6 +8,10 @@ source_paths: []
 
 # Skill Changelog
 
+## `2026-12-27` — Track 8 Native Parity Audit Stages 3–6 Complete (`6d30417`)
+
+- Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md`: **`6d30417`** pushed (`270/270` PASS, PG `17.5` `24`-table Boot `#1/#2` verified, release green, contract `2.0.0` `PACKETS.md`/`native_packets.json`/`GODOT_CLIENT_GUIDE.md`, new `zs-sim` modules). Pre-deploy VM DB backup verified; not played with a real client yet.
+
 ## `2026-12-26` — Live Production VM (`reforgedfaith.id`), CI/CD (`2c6690e`), ADR-0001 & Track 8 S4
 
 - Added `governance/production-vm-and-deploy.md` + `.github/workflows/deploy-production.yml` (`2c6690e`, `lfs: true` `0f057e2`, retry `0b6634e`), **ADR-0001** (`SynaptixData/` + 3-mode `SynaptixStudio`), `Gemini Neon` prompt rule. Merged Track 1 (`Winsock` `0xFFF8`), Track 2/4, **Track 3 Midtrans + `b8d5360` + `9f348a8`** (`109/109`, `UI_LEAK_HITS=0`, mobile HUD/Caddy), Track 6, **Track 4 Phase 2.6 + sprites** (`90/90`), and **Track 8 `50b502c`** (**`188` PASS**).
