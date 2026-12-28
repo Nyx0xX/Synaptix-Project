@@ -1,4 +1,4 @@
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
@@ -15,7 +15,7 @@ use auth_crypto::totp::{
 use auth_db::repo::{validate_new_password, DbError};
 
 use crate::{
-    authorize_account, credential_err_response, extract_client_ipv4, http_auth_err_response,
+    authorize_account, credential_err_response, extract_client_ip, http_auth_err_response,
     internal_error_response, json_error, AuthErrorExt,
 };
 use auth_core::engine::second_factor_http_error;
@@ -143,7 +143,7 @@ async fn consume_emailed_code(
     account_id: &str,
     purpose: &str,
     code: &str,
-    ip: Option<Ipv4Addr>,
+    ip: Option<IpAddr>,
 ) -> Result<(auth_db::repo::ResolvedAccountProfile, Option<String>), Response> {
     // ip is None for trusted internal callers (the Discord bot via the admin API):
     // their wrong guesses count against the account and the token, never against loopback.
@@ -187,7 +187,7 @@ pub async fn api_client_email_send_verify(
     headers: HeaderMap,
     Json(body): Json<SendVerifyReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -259,7 +259,7 @@ pub async fn api_client_email_verify(
     headers: HeaderMap,
     Json(body): Json<VerifyCodeReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -286,7 +286,7 @@ pub async fn api_client_email_change_request(
     headers: HeaderMap,
     Json(body): Json<ChangeEmailReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -361,7 +361,7 @@ pub async fn api_client_email_change_confirm(
     headers: HeaderMap,
     Json(body): Json<VerifyCodeReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -407,7 +407,7 @@ pub async fn api_client_forgot_password(
     headers: HeaderMap,
     Json(body): Json<ForgotPasswordReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -498,7 +498,7 @@ pub async fn api_client_reset_password(
     headers: HeaderMap,
     Json(body): Json<ResetPasswordReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -535,7 +535,7 @@ pub async fn api_client_2fa_setup(
     headers: HeaderMap,
     Json(body): Json<TotpSetupReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -572,7 +572,7 @@ pub async fn api_client_2fa_confirm(
     headers: HeaderMap,
     Json(body): Json<TotpCodeReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -630,7 +630,7 @@ pub async fn api_client_2fa_disable(
     headers: HeaderMap,
     Json(body): Json<TotpCodeReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -668,7 +668,7 @@ pub async fn api_client_set_birthday(
     headers: HeaderMap,
     Json(body): Json<SetBirthdayReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -806,7 +806,7 @@ pub async fn api_link_code_request(
             &hash,
             Some(email),
             15,
-            Ipv4Addr::LOCALHOST,
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
         )
         .await
     {

@@ -76,7 +76,7 @@ pub(crate) fn credential_err_response(e: CredentialError, invalid_status: Status
             json_error(invalid_status, "account.wrong_password", "Wrong account or password")
         }
         CredentialError::DevIpDenied => {
-            json_error(StatusCode::FORBIDDEN, "login.blocked", "Unauthorized Dev IP")
+            json_error(StatusCode::FORBIDDEN, "login.devIpDenied", "Unauthorized Dev IP")
         }
         CredentialError::Blocked(reason) => json_error(StatusCode::FORBIDDEN, "login.blocked", &reason),
         CredentialError::Database => json_error(
@@ -93,7 +93,7 @@ pub(crate) async fn authorize_account(
     account_id: &str,
     password: &str,
     totp_code: Option<&str>,
-    ip: Ipv4Addr,
+    ip: IpAddr,
     invalid_status: StatusCode,
 ) -> Result<AuthenticatedAccount, Response> {
     let acc = engine
@@ -778,7 +778,7 @@ async fn api_create_player(
             &body.password,
             body.email.as_deref(),
             body.is_adult,
-            Ipv4Addr::LOCALHOST,
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
         )
         .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
@@ -970,21 +970,6 @@ pub(crate) fn extract_client_ip(
     Ok(last_trusted.unwrap_or(peer))
 }
 
-pub(crate) fn extract_client_ipv4(
-    engine: &AuthEngine,
-    connect: Option<ConnectInfo<SocketAddr>>,
-    headers: &HeaderMap,
-) -> Result<Ipv4Addr, Response> {
-    let ip = extract_client_ip(engine, connect, headers)?;
-    auth_core::firewall::ip_to_ipv4_strict(ip).ok_or_else(|| {
-        json_error(
-            StatusCode::FORBIDDEN,
-            "account.ipv6_unsupported",
-            "Native IPv6 client addresses are not supported on this endpoint",
-        )
-    })
-}
-
 fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)
@@ -1020,7 +1005,7 @@ async fn api_client_login(
     headers: HeaderMap,
     Json(body): Json<ClientLoginReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -1049,7 +1034,7 @@ async fn api_client_register(
     headers: HeaderMap,
     Json(body): Json<ClientRegisterReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -1172,7 +1157,7 @@ async fn api_client_change_password(
     headers: HeaderMap,
     Json(body): Json<ClientChangePasswordReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };
@@ -1225,7 +1210,7 @@ async fn api_client_reset_pin(
     headers: HeaderMap,
     Json(body): Json<ClientResetPinReq>,
 ) -> Response {
-    let ip = match extract_client_ipv4(&engine, connect, &headers) {
+    let ip = match extract_client_ip(&engine, connect, &headers) {
         Ok(ip) => ip,
         Err(resp) => return resp,
     };

@@ -166,7 +166,11 @@ async fn handle_login_client(
                     }
                     continue;
                 }
-                match engine.repo.create_player_account(&id, &pw, true, client_ip).await {
+                match engine
+                    .repo
+                    .create_player_account(&id, &pw, true, std::net::IpAddr::V4(client_ip))
+                    .await
+                {
                     Ok(_) => {
                         if tx.try_send(encode_join_result(0)).is_err() {
                             break;
@@ -215,7 +219,9 @@ async fn handle_login_client(
                     continue;
                 }
 
-                let (reply, overlap) = engine.handle_login(conn_id, client_ip, &id, &pw).await;
+                let (reply, overlap) = engine
+                    .handle_login(conn_id, std::net::IpAddr::V4(client_ip), &id, &pw)
+                    .await;
                 if let Some((ov_id, ov_serial)) = overlap {
                     overlap_pending = Some((ov_id, ov_serial));
                 } else if reply.payload.first() == Some(&login_ret::SUCCESS) {
@@ -292,7 +298,7 @@ async fn handle_login_client(
                     continue;
                 };
                 let reply = engine
-                    .handle_push_close(client_ip, &id, &pw, account_serial)
+                    .handle_push_close(std::net::IpAddr::V4(client_ip), &id, &pw, account_serial)
                     .await;
                 overlap_pending = None;
                 if tx.try_send(reply).is_err() {

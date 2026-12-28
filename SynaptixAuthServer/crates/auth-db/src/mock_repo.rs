@@ -1,7 +1,7 @@
 //! Deterministic in-memory `AuthRepository` for `--mock-db` dev mode and automated integration tests.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 
 use async_trait::async_trait;
 use auth_crypto::constant_time_eq;
@@ -112,7 +112,7 @@ pub struct InMemoryAuthRepository {
     next_pop_id: RwLock<i64>,
     users: RwLock<HashMap<String, MockUser>>,
     bans: RwLock<HashMap<u32, MockBan>>,
-    blocked_ips: RwLock<Vec<Ipv4Addr>>,
+    blocked_ips: RwLock<Vec<IpAddr>>,
     db_ip_blocks: RwLock<Vec<MockDbIpBlock>>,
     transactions: RwLock<Vec<(u32, CashTransactionSummary)>>,
     population_logs: RwLock<Vec<PopulationLogRecord>>,
@@ -258,7 +258,7 @@ impl AuthRepository for InMemoryAuthRepository {
         &self,
         account_id: &str,
         password: &str,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<AuthOutcome, DbError> {
         let key = account_id.to_ascii_lowercase();
         let mut users = self.users.write();
@@ -308,14 +308,13 @@ impl AuthRepository for InMemoryAuthRepository {
         }))
     }
 
-    async fn is_db_ip_blocked(&self, ip: Ipv4Addr) -> Result<bool, DbError> {
+    async fn is_db_ip_blocked(&self, ip: IpAddr) -> Result<bool, DbError> {
         if self.blocked_ips.read().contains(&ip) {
             return Ok(true);
         }
         let now = Utc::now();
-        let addr = IpAddr::V4(ip);
         let hit = self.db_ip_blocks.read().iter().any(|b| {
-            b.expires_at.map_or(true, |exp| exp > now) && b.network.contains(&addr)
+            b.expires_at.map_or(true, |exp| exp > now) && b.network.contains(&ip)
         });
         Ok(hit)
     }
@@ -329,7 +328,7 @@ impl AuthRepository for InMemoryAuthRepository {
         _account_serial: u32,
         _account_id: &str,
         _login_time: &str,
-        _ip: Ipv4Addr,
+        _ip: IpAddr,
         _world_code: u8,
         _billing_type: i16,
         _level: u8,
@@ -342,8 +341,8 @@ impl AuthRepository for InMemoryAuthRepository {
         &self,
         _account_serial: u32,
         _account_id: &str,
-        _push_ip: Ipv4Addr,
-        _close_ip: Ipv4Addr,
+        _push_ip: IpAddr,
+        _close_ip: IpAddr,
     ) -> Result<(), DbError> {
         Ok(())
     }
@@ -508,7 +507,7 @@ impl AuthRepository for InMemoryAuthRepository {
         account_id: &str,
         password: &str,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         self.create_player_account_ex(account_id, password, None, is_adult, create_ip).await
     }
@@ -519,7 +518,7 @@ impl AuthRepository for InMemoryAuthRepository {
         password: &str,
         email: Option<&str>,
         is_adult: bool,
-        _create_ip: Ipv4Addr,
+        _create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         if account_id.is_empty()
             || account_id.len() > 12
@@ -966,7 +965,7 @@ impl AuthRepository for InMemoryAuthRepository {
         &self,
         account_id: &str,
         password: &str,
-        _client_ip: Ipv4Addr,
+        _client_ip: IpAddr,
     ) -> Result<u32, DbError> {
         let key = account_id.trim().to_ascii_lowercase();
         let mut users = self.users.write();
@@ -992,7 +991,7 @@ impl AuthRepository for InMemoryAuthRepository {
         email: Option<&str>,
         birth_date: Option<&str>,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         let bday = birth_date
             .map(str::trim)
@@ -1021,7 +1020,7 @@ impl AuthRepository for InMemoryAuthRepository {
         token_hash: &str,
         target_email: Option<&str>,
         ttl_mins: i64,
-        _client_ip: Ipv4Addr,
+        _client_ip: IpAddr,
     ) -> Result<(), DbError> {
         let mut tokens = self.tokens.write();
         for t in tokens.iter_mut() {

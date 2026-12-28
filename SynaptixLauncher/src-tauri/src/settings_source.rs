@@ -13,7 +13,7 @@ use synaptix_core::config::r3_settings::{DisplayMode, R3Settings};
 use synaptix_core::config::renderer_settings;
 use synaptix_core::process::{files, safe_fs};
 
-const ENDPOINTS: &str = include_str!("../endpoints.json");
+const ENDPOINTS: &str = include_str!(concat!(env!("OUT_DIR"), "/endpoints.json"));
 pub const SYNAPTIX_GRAPHICS_INI: &str = "SynaptixGraphics.ini";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,9 +1,8 @@
 //! Live status: gate pings (every 3 s, `status://gates`) and faction counts.
-use std::net::SocketAddr;
 use std::time::Duration;
 
 use serde::Serialize;
-use synaptix_core::config::launcher_ini::Gate;
+use synaptix_core::config::launcher_ini::{resolve_ipv4_addr, Gate};
 use synaptix_core::network::ping::{tcp_ping, PING_TIMEOUT};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -20,14 +19,14 @@ pub struct GateDto {
     pub ping_ms: Option<u32>,
 }
 
-/// Pings every gate in parallel; a gate whose address is not an IP literal reports `None`.
+/// Pings every gate in parallel; resolves literal IPv4 fast-path or DNS hostname.
 fn ping_all(gates: &[Gate]) -> Vec<GateDto> {
     std::thread::scope(|scope| {
         let jobs: Vec<_> = gates
             .iter()
             .enumerate()
             .map(|(i, g)| {
-                let addr = format!("{}:{}", g.ip, g.port).parse::<SocketAddr>().ok();
+                let addr = resolve_ipv4_addr(&g.ip, g.port);
                 let handle = scope.spawn(move || addr.and_then(|a| tcp_ping(a, PING_TIMEOUT)));
                 (i, g, handle)
             })
@@ -68,9 +67,15 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let gate = |n: &str, ip: &str, p: u16| Gate { name: n.into(), ip: ip.into(), port: p };
-        let out = ping_all(&[gate("up", "127.0.0.1", port), gate("host", "play.example.com", 1), gate("bad", "x", 0)]);
+        let out = ping_all(&[
+            gate("up", "127.0.0.1", port),
+            gate("local_host", "localhost", port),
+            gate("host", "nonexistent.invalid", 1),
+            gate("bad", "x", 0),
+        ]);
         assert!(out[0].ping_ms.is_some());
-        assert!(out[1].ping_ms.is_none() && out[2].ping_ms.is_none());
+        assert!(out[1].ping_ms.is_some());
+        assert!(out[2].ping_ms.is_none() && out[3].ping_ms.is_none());
         assert_eq!(out[0].id, "0");
     }
 }

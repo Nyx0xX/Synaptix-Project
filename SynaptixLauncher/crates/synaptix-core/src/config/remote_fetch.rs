@@ -20,6 +20,7 @@ pub fn url_allowed(url: &str) -> bool {
 
 fn get(url: &str, limit: u64) -> Option<Vec<u8>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .ip_family(ureq::config::IpFamily::Ipv4Only)
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0)
         .build()
@@ -58,6 +59,7 @@ pub fn fetch_file(url: &str, limit: u64) -> Option<Vec<u8>> {
         return None;
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .ip_family(ureq::config::IpFamily::Ipv4Only)
         .timeout_global(Some(FILE_TIMEOUT))
         .max_redirects(0)
         .build()

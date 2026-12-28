@@ -280,7 +280,7 @@ async fn api_launcher_hub_ed25519_auth_and_broadcast_e2e() {
 
     // 5. Kick active session via API
     let (res, _) = engine
-        .handle_login(77, std::net::Ipv4Addr::LOCALHOST, "test1", "test1")
+        .handle_login(77, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), "test1", "test1")
         .await;
     assert_eq!(res.payload[0], 0);
     let (st, _) = http_req(
@@ -642,7 +642,7 @@ async fn api_wave2_ban_kick_db_blocks_reset_pin_metrics_patches_announce_e2e() {
 
     // 1. Instant Ban Enforcement: login session active -> POST /api/v1/accounts/1001/ban (kind=0) kicks immediately
     let (res, _) = engine
-        .handle_login(88, std::net::Ipv4Addr::LOCALHOST, "test1", "test1")
+        .handle_login(88, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), "test1", "test1")
         .await;
     assert_eq!(res.payload[0], 0);
     assert!(engine.sessions_by_serial.read().contains_key(&1001));
@@ -699,7 +699,7 @@ async fn api_wave2_ban_kick_db_blocks_reset_pin_metrics_patches_announce_e2e() {
     assert_eq!(blk_j["ip_cidr"], "203.0.113.0/24");
     assert!(engine
         .repo
-        .is_db_ip_blocked(std::net::Ipv4Addr::new(203, 0, 113, 42))
+        .is_db_ip_blocked(std::net::IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 42)))
         .await
         .unwrap());
 
@@ -721,7 +721,7 @@ async fn api_wave2_ban_kick_db_blocks_reset_pin_metrics_patches_announce_e2e() {
     assert_eq!(del_j["removed"], true);
     assert!(!engine
         .repo
-        .is_db_ip_blocked(std::net::Ipv4Addr::new(203, 0, 113, 42))
+        .is_db_ip_blocked(std::net::IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 42)))
         .await
         .unwrap());
 
@@ -755,7 +755,7 @@ async fn api_wave2_ban_kick_db_blocks_reset_pin_metrics_patches_announce_e2e() {
     engine.repo.unban_account(1001).await.unwrap();
     let auth_out = engine
         .repo
-        .authenticate("test1", "test1", std::net::Ipv4Addr::LOCALHOST)
+        .authenticate("test1", "test1", std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
     match auth_out {

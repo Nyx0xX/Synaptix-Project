@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener as StdTcpListener};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpListener as StdTcpListener};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -238,7 +238,7 @@ async fn six_hour_refresh_revocation_immediately_blocks_tcp_and_http_logins_with
     assert_eq!(engine.world_snapshots()[0].max_users, 1200);
 
     // Active license allows both TCP 10001 login and HTTP login.
-    let ip = Ipv4Addr::new(127, 0, 0, 1);
+    let ip = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1));
     let (tcp_ok, _) = engine.handle_login(1, ip, "test1", "test1").await;
     assert_eq!(tcp_ok.payload[0], login_ret::SUCCESS);
 
@@ -392,7 +392,7 @@ async fn offline_72h_grace_refresh_allows_until_expiry_then_blocks_logins() {
     assert!(cached.grace_cached);
     assert_eq!(cached.effective_max_users, 900);
 
-    let ip = Ipv4Addr::new(127, 0, 0, 1);
+    let ip = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1));
     assert!(engine.http_client_login("test1", "test1", None, ip).await.is_ok());
 
     // Past 72h grace -> fails closed, logins immediately blocked!

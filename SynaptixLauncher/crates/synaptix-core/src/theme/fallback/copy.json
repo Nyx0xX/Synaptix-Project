@@ -19,6 +19,7 @@
   "login.wrongAccount": "The account name is not valid.",
   "login.wrongPassword": "Wrong password.",
   "login.blocked": "This account is blocked.",
+  "login.devIpDenied": "Staff login denied from this IP address (not in Dev-IP whitelist).",
   "login.seceded": "This account has been closed.",
   "login.alreadyIn": "This account is already signed in on another computer.",
   "login.database": "The login service had a database problem. Try again shortly.",

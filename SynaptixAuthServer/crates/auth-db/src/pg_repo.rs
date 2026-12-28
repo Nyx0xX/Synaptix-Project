@@ -1,6 +1,6 @@
 //! Pure-Rust PostgreSQL (`sqlx`) implementation of `AuthRepository`.
 
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -288,7 +288,7 @@ impl AuthRepository for PgAuthRepository {
         &self,
         account_id: &str,
         password: &str,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<AuthOutcome, DbError> {
         let row = sqlx::query(
             "SELECT
@@ -462,7 +462,7 @@ impl AuthRepository for PgAuthRepository {
         }))
     }
 
-    async fn is_db_ip_blocked(&self, ip: Ipv4Addr) -> Result<bool, DbError> {
+    async fn is_db_ip_blocked(&self, ip: IpAddr) -> Result<bool, DbError> {
         let ip_str = ip.to_string();
         let hit = sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM ip_blocklist
@@ -491,7 +491,7 @@ impl AuthRepository for PgAuthRepository {
         account_serial: u32,
         account_id: &str,
         login_time: &str,
-        ip: Ipv4Addr,
+        ip: IpAddr,
         world_code: u8,
         billing_type: i16,
         level: u8,
@@ -545,8 +545,8 @@ impl AuthRepository for PgAuthRepository {
         &self,
         account_serial: u32,
         account_id: &str,
-        push_ip: Ipv4Addr,
-        close_ip: Ipv4Addr,
+        push_ip: IpAddr,
+        close_ip: IpAddr,
     ) -> Result<(), DbError> {
         let _ = sqlx::query(
             "INSERT INTO push_close_logs (account_serial, account_id, push_ip, close_ip)
@@ -843,7 +843,7 @@ impl AuthRepository for PgAuthRepository {
         account_id: &str,
         password: &str,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         self.create_player_account_ex(account_id, password, None, is_adult, create_ip)
             .await
@@ -855,7 +855,7 @@ impl AuthRepository for PgAuthRepository {
         password: &str,
         email: Option<&str>,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         if !valid_account_id(account_id) {
             return Err(DbError::InvalidInput(
@@ -1577,7 +1577,7 @@ impl AuthRepository for PgAuthRepository {
         &self,
         account_id: &str,
         password: &str,
-        _client_ip: Ipv4Addr,
+        _client_ip: IpAddr,
     ) -> Result<u32, DbError> {
         let row = sqlx::query(
             "SELECT serial, password_hash FROM accounts WHERE LOWER(account_id) = LOWER($1) LIMIT 1",
@@ -1606,7 +1606,7 @@ impl AuthRepository for PgAuthRepository {
         email: Option<&str>,
         birth_date: Option<&str>,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError> {
         let parsed_bday = if let Some(b) = birth_date.map(str::trim).filter(|s| !s.is_empty()) {
             let d = chrono::NaiveDate::parse_from_str(b, "%Y-%m-%d")
@@ -1643,7 +1643,7 @@ impl AuthRepository for PgAuthRepository {
         token_hash: &str,
         target_email: Option<&str>,
         ttl_mins: i64,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<(), DbError> {
         let serial_i64 = i64::from(account_serial);
         let ip_str = client_ip.to_string();

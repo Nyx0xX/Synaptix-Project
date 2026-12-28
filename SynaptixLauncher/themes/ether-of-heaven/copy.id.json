@@ -19,6 +19,7 @@
   "login.wrongAccount": "Nama akun tidak valid.",
   "login.wrongPassword": "Kata sandi salah.",
   "login.blocked": "Akun ini sedang diblokir.",
+  "login.devIpDenied": "Login akun staff ditolak dari IP ini (belum ada di whitelist Dev-IP).",
   "login.seceded": "Akun ini telah ditutup.",
   "login.alreadyIn": "Akun ini sedang aktif di komputer lain.",
   "login.database": "Layanan login mengalami gangguan database. Coba lagi sebentar.",

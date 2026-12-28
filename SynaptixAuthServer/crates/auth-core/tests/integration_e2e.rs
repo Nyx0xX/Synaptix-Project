@@ -237,7 +237,7 @@ async fn cross_ip_overlap_push_close_and_dev_ip_guard() {
 
     // Verify Dev-Account ('!') IP Whitelist Guard blocks non-whitelisted IP
     let (denied, _) = engine
-        .handle_login(99, Ipv4Addr::new(8, 8, 8, 8), "!gm", "gmpw")
+        .handle_login(99, IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)), "!gm", "gmpw")
         .await;
     assert_eq!(denied.payload[0], login_ret::BLOCKED_OR_DENIED);
 
@@ -246,12 +246,12 @@ async fn cross_ip_overlap_push_close_and_dev_ip_guard() {
         .maintenance_mode
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let (maint_block, _) = engine
-        .handle_login(100, Ipv4Addr::LOCALHOST, "test2", "test2")
+        .handle_login(100, IpAddr::V4(Ipv4Addr::LOCALHOST), "test2", "test2")
         .await;
     assert_eq!(maint_block.payload[0], login_ret::BLOCKED_OR_DENIED);
 
     let (gm_ok, _) = engine
-        .handle_login(101, Ipv4Addr::LOCALHOST, "!gm", "gmpw")
+        .handle_login(101, IpAddr::V4(Ipv4Addr::LOCALHOST), "!gm", "gmpw")
         .await;
     assert_eq!(gm_ok.payload[0], login_ret::SUCCESS);
     engine
@@ -260,18 +260,18 @@ async fn cross_ip_overlap_push_close_and_dev_ip_guard() {
 
     // Cross-IP overlap on regular player returns ret_code = 5 and PushClose clears old session
     let (p_ok, _) = engine
-        .handle_login(102, Ipv4Addr::LOCALHOST, "test1", "test1")
+        .handle_login(102, IpAddr::V4(Ipv4Addr::LOCALHOST), "test1", "test1")
         .await;
     assert_eq!(p_ok.payload[0], login_ret::SUCCESS);
 
     let (ov, ov_pending) = engine
-        .handle_login(103, Ipv4Addr::new(10, 0, 0, 50), "test1", "test1")
+        .handle_login(103, IpAddr::V4(Ipv4Addr::new(10, 0, 0, 50)), "test1", "test1")
         .await;
     assert_eq!(ov.payload[0], login_ret::ALREADY_LOGGED_IN);
     assert!(ov_pending.is_some());
 
     let push_res = engine
-        .handle_push_close(Ipv4Addr::new(10, 0, 0, 50), "test1", "test1", 1001)
+        .handle_push_close(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 50)), "test1", "test1", 1001)
         .await;
     assert_eq!(push_res.payload, vec![0]);
     assert!(!engine.sessions_by_serial.read().contains_key(&1001));
@@ -308,7 +308,7 @@ async fn in_world_push_close_sends_force_close_and_waits_for_zone_logout() {
 
     // 2. Log in test1 from 127.0.0.1 and transition directly to InWorld
     let (ok, _) = engine
-        .handle_login(500, Ipv4Addr::LOCALHOST, "test1", "test1")
+        .handle_login(500, IpAddr::V4(Ipv4Addr::LOCALHOST), "test1", "test1")
         .await;
     assert_eq!(ok.payload[0], login_ret::SUCCESS);
     let gid = engine.sessions_by_serial.read().get(&1001).unwrap().gid_global;
@@ -328,7 +328,7 @@ async fn in_world_push_close_sends_force_close_and_waits_for_zone_logout() {
     let eng_clone = Arc::clone(&engine);
     let push_task = tokio::spawn(async move {
         eng_clone
-            .handle_push_close(Ipv4Addr::new(10, 0, 0, 77), "test1", "test1", 1001)
+            .handle_push_close(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 77)), "test1", "test1", 1001)
             .await
     });
 
@@ -371,7 +371,7 @@ async fn same_ip_in_world_reconnect_waits_for_zone_logout() {
 
     // 2. Log in test1 from 127.0.0.1 and transition directly to InWorld
     let (ok, _) = engine
-        .handle_login(600, Ipv4Addr::LOCALHOST, "test1", "test1")
+        .handle_login(600, IpAddr::V4(Ipv4Addr::LOCALHOST), "test1", "test1")
         .await;
     assert_eq!(ok.payload[0], login_ret::SUCCESS);
     let old_gid = engine.sessions_by_serial.read().get(&1001).unwrap().gid_global;
@@ -391,7 +391,7 @@ async fn same_ip_in_world_reconnect_waits_for_zone_logout() {
     let eng_clone = Arc::clone(&engine);
     let login_task = tokio::spawn(async move {
         eng_clone
-            .handle_login(601, Ipv4Addr::LOCALHOST, "test1", "test1")
+            .handle_login(601, IpAddr::V4(Ipv4Addr::LOCALHOST), "test1", "test1")
             .await
     });
 

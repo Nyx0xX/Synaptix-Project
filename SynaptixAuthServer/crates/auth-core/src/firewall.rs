@@ -67,14 +67,20 @@ fn parse_logged(label: &str, items: &[String]) -> Vec<IpNet> {
     valid
 }
 
-/// Normalizes IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to `IpAddr::V4`.
+/// Normalizes IPv4-mapped IPv6 (`::ffff:a.b.c.d`) and `::1` to `IpAddr::V4`,
+/// preserving all other native IPv6 addresses as `IpAddr::V6`.
 pub fn normalize_ip(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V4(v4) => IpAddr::V4(v4),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
-            Some(v4) => IpAddr::V4(v4),
-            None => IpAddr::V6(v6),
-        },
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                IpAddr::V4(v4)
+            } else if v6.is_loopback() {
+                IpAddr::V4(Ipv4Addr::LOCALHOST)
+            } else {
+                IpAddr::V6(v6)
+            }
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 use std::net::Ipv4Addr;
 
 use synaptix_core::config::auth_mode;
-use synaptix_core::config::launcher_ini::ClientEngine;
+use synaptix_core::config::launcher_ini::{resolve_ipv4, ClientEngine};
 use synaptix_core::network::packets;
 use synaptix_core::process::bins::{self, ClientBin};
 use synaptix_core::process::default_set::{self, LaunchData};
@@ -40,7 +40,8 @@ pub async fn launch_game(state: State<'_, AppState>, bin_name: Option<String>) -
         (s.account.clone(), s.login.account_serial, endpoint)
     };
     let (ip, port) = if cfg.override_world {
-        let ip = cfg.world_ip.parse::<Ipv4Addr>().map_err(|_| fail("net.config", "WorldIP in Launcher.ini is not an IPv4 address".into()))?;
+        let ip = resolve_ipv4(&cfg.world_ip)
+            .ok_or_else(|| fail("net.config", format!("WorldIP '{}' could not be resolved to an IPv4 address", cfg.world_ip)))?;
         (ip, cfg.world_port)
     } else {
         (Ipv4Addr::from(endpoint.ip), endpoint.port)

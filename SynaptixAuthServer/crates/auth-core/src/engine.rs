@@ -1,7 +1,7 @@
 //! Unified zero-hop session & world state manager (`AuthEngine`).
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -43,10 +43,17 @@ pub struct HttpClientSession {
     pub token: String,
     pub account_serial: u32,
     pub account_id: String,
-    pub client_ip: Ipv4Addr,
+    pub client_ip: IpAddr,
     pub created_at: Instant,
     pub last_used: Instant,
     pub handed_off: bool,
+}
+
+fn wire_ipv4_octets(ip: IpAddr) -> [u8; 4] {
+    match crate::firewall::ip_to_ipv4_strict(ip) {
+        Some(v4) => v4.octets(),
+        None => [0, 0, 0, 0],
+    }
 }
 
 /// Why a credential check was refused. `Invalid` deliberately covers both an
@@ -137,7 +144,7 @@ pub enum SessionPhase {
     ClosingForPush {
         world_code: Option<u8>,
         started_at: Instant,
-        pusher_ip: Ipv4Addr,
+        pusher_ip: IpAddr,
         waiter: Option<Arc<Mutex<Option<oneshot::Sender<u8>>>>>,
     },
 }
@@ -147,7 +154,7 @@ pub struct AccountSession {
     pub gid_global: GlbId,
     pub account_id: String,
     pub account_serial: u32,
-    pub client_ip: Ipv4Addr,
+    pub client_ip: IpAddr,
     pub user_code: u8,
     pub user_dgr: u8,
     pub sub_dgr: u8,
@@ -589,7 +596,7 @@ impl AuthEngine {
         &self,
         account_id: &str,
         password: &str,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<AuthenticatedAccount, CredentialError> {
         if !self.firewall.is_ip_allowed(client_ip) {
             return Err(CredentialError::IpBlocked);
@@ -642,7 +649,7 @@ impl AuthEngine {
 
     /// Records a failed credential or second-factor check against both the IP and
     /// the account, and audits the temp ban when the IP limit trips.
-    pub fn note_auth_failure(&self, account_id: &str, client_ip: Ipv4Addr) {
+    pub fn note_auth_failure(&self, account_id: &str, client_ip: IpAddr) {
         self.firewall.on_account_fail(account_id);
         if self.firewall.on_login_fail(client_ip) {
             self.events.push_audit(
@@ -677,7 +684,7 @@ impl AuthEngine {
         &self,
         acc: &AuthenticatedAccount,
         code: Option<&str>,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
         allow_backup: bool,
     ) -> Result<(), SecondFactorError> {
         if !acc.totp_enabled {
@@ -756,7 +763,7 @@ impl AuthEngine {
     pub async fn handle_login(
         &self,
         conn_id: u64,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
         account_id: &str,
         password: &str,
     ) -> (RfFrame, Option<(String, u32)>) {
@@ -1107,7 +1114,7 @@ impl AuthEngine {
                         zone_clid,
                         false,
                         1,
-                        client_ip.octets(),
+                        wire_ipv4_octets(client_ip),
                     ),
                 );
                 if sent {
@@ -1209,7 +1216,7 @@ impl AuthEngine {
         )
     }
 
-    fn force_disconnect_session_sync(&self, sess: &AccountSession, push_ip: Ipv4Addr) {
+    fn force_disconnect_session_sync(&self, sess: &AccountSession, push_ip: IpAddr) {
         match &sess.phase {
             SessionPhase::Lobby { login_conn_id } => {
                 self.try_send_login(*login_conn_id, encode_server_notify(5));
@@ -1230,7 +1237,7 @@ impl AuthEngine {
                         *zone_clid,
                         false,
                         1,
-                        push_ip.octets(),
+                        wire_ipv4_octets(push_ip),
                     ),
                 );
             }
@@ -1241,7 +1248,7 @@ impl AuthEngine {
     /// Handles `[21, 9]` `PushCloseRequest` across both Login Lobby and active `ZoneServer`.
     pub async fn handle_push_close(
         &self,
-        pusher_ip: Ipv4Addr,
+        pusher_ip: IpAddr,
         account_id: &str,
         password: &str,
         account_serial: u32,
@@ -1258,7 +1265,7 @@ impl AuthEngine {
                 world_code: u8,
                 zone_clid: ClId,
                 rx: oneshot::Receiver<u8>,
-                old_ip: Ipv4Addr,
+                old_ip: IpAddr,
             },
             AlreadyPushing,
             NotFound,
@@ -1330,7 +1337,7 @@ impl AuthEngine {
                         zone_clid,
                         false,
                         1,
-                        pusher_ip.octets(),
+                        wire_ipv4_octets(pusher_ip),
                     ),
                 );
                 let _ = tokio::time::timeout(Duration::from_secs(15), rx).await;
@@ -1441,7 +1448,7 @@ impl AuthEngine {
             TransAccountInform {
                 gid_global: sess.gid_global,
                 dw_key: transformed_key,
-                client_ip: sess.client_ip.octets(),
+                client_ip: wire_ipv4_octets(sess.client_ip),
                 account_serial: sess.account_serial,
                 account_id: sess.account_id.clone(),
                 jpn_usn: String::new(),
@@ -1523,7 +1530,7 @@ impl AuthEngine {
         account_id: &str,
         password: &str,
         totp_code: Option<&str>,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<HttpLoginResult, HttpAuthError> {
         let _permit = self.firewall.try_acquire(client_ip).map_err(|reason| HttpAuthError {
             status: 429,
@@ -1582,7 +1589,7 @@ impl AuthEngine {
             );
             return Err(HttpAuthError {
                 status: 403,
-                code: "login.blocked".into(),
+                code: "login.devIpDenied".into(),
                 message: "Unauthorized Dev IP".into(),
             });
         }
@@ -1665,7 +1672,7 @@ impl AuthEngine {
             );
             return Err(HttpAuthError {
                 status: 403,
-                code: "login.blocked".into(),
+                code: "login.devIpDenied".into(),
                 message: "Unauthorized Dev IP".into(),
             });
         }
@@ -1753,7 +1760,7 @@ impl AuthEngine {
                         zone_clid,
                         false,
                         1,
-                        client_ip.octets(),
+                        wire_ipv4_octets(client_ip),
                     ),
                 );
                 if sent {
@@ -2263,7 +2270,7 @@ impl AuthEngine {
             }
             return false;
         };
-        self.force_disconnect_session_sync(&sess, Ipv4Addr::LOCALHOST);
+        self.force_disconnect_session_sync(&sess, IpAddr::V4(Ipv4Addr::LOCALHOST));
         self.finish_logout_session(sess).await;
         self.events.push_audit(
             "ADMIN_FORCE_KICK",

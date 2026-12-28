@@ -1,6 +1,6 @@
 //! `AuthRepository` async trait and domain DTOs decoupling `auth-core` / `auth-api` from SQL driver details.
 
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -268,10 +268,10 @@ pub trait AuthRepository: Send + Sync {
         &self,
         account_id: &str,
         password: &str,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<AuthOutcome, DbError>;
 
-    async fn is_db_ip_blocked(&self, ip: Ipv4Addr) -> Result<bool, DbError>;
+    async fn is_db_ip_blocked(&self, ip: IpAddr) -> Result<bool, DbError>;
 
     async fn set_user_online_state(&self, account_serial: u32, online: bool) -> Result<(), DbError>;
 
@@ -280,7 +280,7 @@ pub trait AuthRepository: Send + Sync {
         account_serial: u32,
         account_id: &str,
         login_time: &str,
-        ip: Ipv4Addr,
+        ip: IpAddr,
         world_code: u8,
         billing_type: i16,
         level: u8,
@@ -291,8 +291,8 @@ pub trait AuthRepository: Send + Sync {
         &self,
         account_serial: u32,
         account_id: &str,
-        push_ip: Ipv4Addr,
-        close_ip: Ipv4Addr,
+        push_ip: IpAddr,
+        close_ip: IpAddr,
     ) -> Result<(), DbError>;
 
     async fn log_world_state(&self, world_code: u8, online: bool) -> Result<(), DbError>;
@@ -354,7 +354,7 @@ pub trait AuthRepository: Send + Sync {
         account_id: &str,
         password: &str,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError>;
 
     async fn create_player_account_ex(
@@ -363,7 +363,7 @@ pub trait AuthRepository: Send + Sync {
         password: &str,
         email: Option<&str>,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError>;
 
     async fn create_staff_account(
@@ -465,7 +465,7 @@ pub trait AuthRepository: Send + Sync {
         &self,
         account_id: &str,
         password: &str,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<u32, DbError>;
 
     async fn create_player_account_v2(
@@ -475,7 +475,7 @@ pub trait AuthRepository: Send + Sync {
         email: Option<&str>,
         birth_date: Option<&str>,
         is_adult: bool,
-        create_ip: Ipv4Addr,
+        create_ip: IpAddr,
     ) -> Result<u32, DbError>;
 
     async fn create_account_token(
@@ -485,7 +485,7 @@ pub trait AuthRepository: Send + Sync {
         token_hash: &str,
         target_email: Option<&str>,
         ttl_mins: i64,
-        client_ip: Ipv4Addr,
+        client_ip: IpAddr,
     ) -> Result<(), DbError>;
 
     /// Checks `token_hash` against the newest live token for `(account, purpose)`.

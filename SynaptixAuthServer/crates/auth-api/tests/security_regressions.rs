@@ -2,7 +2,7 @@
 //! gaps, forwarded-IP spoofing, one-time-code brute force, account-lookup
 //! confusion, and unauthenticated zone opcodes).
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -113,7 +113,7 @@ async fn tcp_login_and_push_close_refuse_2fa_accounts() {
     let (engine, repo) = make_engine(|_| {});
     enable_2fa(&repo, 1001).await;
 
-    let ip = Ipv4Addr::new(10, 1, 1, 1);
+    let ip = IpAddr::V4(Ipv4Addr::new(10, 1, 1, 1));
     let (reply, overlap) = engine.handle_login(1, ip, "test1", "test1").await;
     assert_eq!(reply.payload[0], 4, "2FA account must be refused (ret 4) on port 10001");
     assert!(overlap.is_none());
@@ -253,7 +253,7 @@ async fn password_reset_code_is_burned_after_five_wrong_guesses() {
         c.security.max_auth_fails_per_account = 0;
     });
     let addr = serve_api(&engine).await;
-    repo.create_player_account_ex("victim", "VictimPass1", Some("victim@example.com"), true, Ipv4Addr::LOCALHOST)
+    repo.create_player_account_ex("victim", "VictimPass1", Some("victim@example.com"), true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
 
@@ -296,13 +296,13 @@ async fn numeric_account_id_never_resolves_to_another_accounts_serial() {
     let (engine, repo) = make_engine(|_| {});
     let addr = serve_api(&engine).await;
     let victim_serial = repo
-        .create_player_account_ex("victim", "VictimPass1", Some("victim@example.com"), true, Ipv4Addr::LOCALHOST)
+        .create_player_account_ex("victim", "VictimPass1", Some("victim@example.com"), true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
     // The attacker registers an account whose ID is the victim's serial.
     let attacker_id = victim_serial.to_string();
     let attacker_serial = repo
-        .create_player_account_ex(&attacker_id, "AttackerPass1", None, true, Ipv4Addr::LOCALHOST)
+        .create_player_account_ex(&attacker_id, "AttackerPass1", None, true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
     assert_ne!(victim_serial, attacker_serial);
@@ -445,7 +445,7 @@ async fn admin_token_in_query_string_is_rejected_on_rest_routes() {
 async fn discord_link_requires_the_emailed_code() {
     let (engine, repo) = make_engine(|_| {});
     let addr = serve_api(&engine).await;
-    repo.create_player_account_ex("linkme", "LinkPass12", Some("owner@example.com"), true, Ipv4Addr::LOCALHOST)
+    repo.create_player_account_ex("linkme", "LinkPass12", Some("owner@example.com"), true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
 
@@ -475,7 +475,7 @@ async fn discord_link_requires_the_emailed_code() {
 async fn orphaned_closing_for_push_session_is_reaped() {
     use auth_core::engine::SessionPhase;
     let (engine, _repo) = make_engine(|_| {});
-    let ip = Ipv4Addr::new(10, 9, 9, 9);
+    let ip = IpAddr::V4(Ipv4Addr::new(10, 9, 9, 9));
     let (reply, _) = engine.handle_login(1, ip, "test2", "test2").await;
     assert_eq!(reply.payload[0], 0);
 
@@ -503,10 +503,13 @@ async fn orphaned_closing_for_push_session_is_reaped() {
 // ---- Security Audit v2 Regressions ------------------------------------------
 
 #[tokio::test]
-async fn ipv6_xff_and_native_ipv6_rejected() {
-    let (engine, _repo) = make_engine(|cfg| {
+async fn ipv6_xff_supported_and_rate_limited_per_address() {
+    let (engine, repo) = make_engine(|cfg| {
         cfg.security.max_auth_attempts_per_min = 2;
     });
+    repo.create_player_account_ex("loopbacku", "LoopPass12", None, true, IpAddr::V4(Ipv4Addr::LOCALHOST))
+        .await
+        .unwrap();
     let api = serve_api(&engine).await;
 
     // 1. Invalid X-Forwarded-For hop fails closed (400) instead of falling back to 127.0.0.1
@@ -521,19 +524,66 @@ async fn ipv6_xff_and_native_ipv6_rejected() {
     .await;
     assert_eq!(st, 400);
 
-    // 2. Non-mapped native IPv6 in XFF is rejected on IPv4-only paths (403)
+    // 2. Native IPv6 in XFF succeeds for normal accounts and still enforces Dev-IP Guard for '!' staff
     let (st, _) = req(
         api,
         "POST",
         "/api/v1/client/login",
         None,
         Some("2001:db8::1"),
-        Some(r#"{"account_id":"test1","password":"wrong"}"#),
+        Some(r#"{"account_id":"test1","password":"test1"}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    let (st, body) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("2001:db8::1"),
+        Some(r#"{"account_id":"!gm","password":"gmpw"}"#),
     )
     .await;
     assert_eq!(st, 403);
+    assert_eq!(body["code"], "login.devIpDenied");
 
-    // 3. IPv4-mapped IPv6 in XFF is normalized to IPv4 and tracked per normalized IP
+    // 3. Wrong passwords from native IPv6 are rate-limited per IPv6 without affecting peers
+    for _ in 0..2 {
+        let (st, _) = req(
+            api,
+            "POST",
+            "/api/v1/client/login",
+            None,
+            Some("2001:db8::99"),
+            Some(r#"{"account_id":"test1","password":"wrong"}"#),
+        )
+        .await;
+        assert_eq!(st, 401);
+    }
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("2001:db8::99"),
+        Some(r#"{"account_id":"test1","password":"test1"}"#),
+    )
+    .await;
+    assert_eq!(st, 429);
+
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        Some("2001:db8::98"),
+        Some(r#"{"account_id":"test2","password":"test2"}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    // 4. IPv4-mapped IPv6 in XFF is normalized to IPv4 and tracked per normalized IP
     let (st, _) = req(
         api,
         "POST",
@@ -568,14 +618,14 @@ async fn ipv6_xff_and_native_ipv6_rejected() {
     .await;
     assert_eq!(st, 429);
 
-    // 4. ::1 in XFF maps to 127.0.0.1 and is allowed
+    // 5. ::1 in XFF maps to 127.0.0.1 and is allowed
     let (st, _) = req(
         api,
         "POST",
         "/api/v1/client/login",
         None,
         Some("::1"),
-        Some(r#"{"account_id":"test1","password":"test1"}"#),
+        Some(r#"{"account_id":"loopbacku","password":"LoopPass12"}"#),
     )
     .await;
     assert_eq!(st, 200);
@@ -585,7 +635,7 @@ async fn ipv6_xff_and_native_ipv6_rejected() {
 async fn two_fa_enforced_on_set_birthday_and_email_send_verify() {
     let (engine, repo) = make_engine(|_| {});
     let serial = repo
-        .create_player_account_ex("twofauser", "PassWord123", Some("twofa@example.com"), true, Ipv4Addr::LOCALHOST)
+        .create_player_account_ex("twofauser", "PassWord123", Some("twofa@example.com"), true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
     let secret = auth_crypto::totp::generate_totp_secret();
@@ -718,7 +768,7 @@ async fn max_users_clamped_to_2532() {
 #[tokio::test]
 async fn persistent_totp_last_step_prevents_replay_across_engines() {
     let (engine1, repo) = make_engine(|_| {});
-    repo.create_player_account_ex("replayu", "PassWord123", None, true, Ipv4Addr::LOCALHOST)
+    repo.create_player_account_ex("replayu", "PassWord123", None, true, IpAddr::V4(Ipv4Addr::LOCALHOST))
         .await
         .unwrap();
     let api1 = serve_api(&engine1).await;

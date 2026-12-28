@@ -79,7 +79,7 @@ fn fetch_limited_bytes(url: &str, max_bytes: u64) -> Result<Vec<u8>, FetchError>
     }
 
     let tls_config = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
+        .provider(ureq::tls::TlsProvider::Rustls)
         .root_certs(ureq::tls::RootCerts::WebPki)
         .build();
 

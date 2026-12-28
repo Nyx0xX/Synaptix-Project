@@ -45,6 +45,7 @@ struct ResetPinReq<'a> {
 
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .ip_family(ureq::config::IpFamily::Ipv4Only)
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0)
         .http_status_as_error(false)

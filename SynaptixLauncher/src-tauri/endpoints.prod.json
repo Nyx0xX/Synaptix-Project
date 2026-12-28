@@ -1,0 +1,12 @@
+{
+  "login_ip": "play.reforgedfaith.id",
+  "login_port": 10001,
+  "world_override": true,
+  "world_ip": "play.reforgedfaith.id",
+  "world_port": 27780,
+  "nation": "PH",
+  "remote_url": "https://api.reforgedfaith.id/launcher/remote.json",
+  "patch_url": "https://api.reforgedfaith.id/patches",
+  "patch_required": false,
+  "license_customer_id": "reforged-faith-online"
+}

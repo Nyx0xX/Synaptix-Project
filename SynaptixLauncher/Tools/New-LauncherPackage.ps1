@@ -10,7 +10,7 @@
   .\New-LauncherPackage.ps1            # build and package
   .\New-LauncherPackage.ps1 -SkipBuild # package the existing exe
 #>
-param([switch]$SkipBuild, [switch]$Zip)
+param([switch]$SkipBuild, [switch]$Zip, [switch]$Production)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $target = 'i686-pc-windows-msvc'
@@ -27,6 +27,12 @@ try {
     $sysroot = (& rustc --print sysroot).Trim()
     # CARGO_ENCODED_RUSTFLAGS (0x1f-separated) because the project path contains a space.
     $env:CARGO_ENCODED_RUSTFLAGS = ("--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$sysroot=rust", "--remap-path-prefix=$project=launcher") -join [char]0x1f
+    if ($Production) {
+      $env:SYNAPTIX_LAUNCHER_ENV = 'prod'
+      Write-Host 'Embedding production endpoints (endpoints.prod.json)'
+    } else {
+      Remove-Item Env:SYNAPTIX_LAUNCHER_ENV -ErrorAction SilentlyContinue
+    }
     cargo build --release --target $target --features custom-protocol; if ($LASTEXITCODE) { throw 'cargo build failed' }
   }
   if (-not (Test-Path $exeSrc)) { throw "missing $exeSrc" }
