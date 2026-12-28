@@ -6,6 +6,9 @@
 
 pub mod atmosphere_wire;
 pub mod auction_wire;
+pub mod automine_wire;
+pub mod penalty_wire;
+pub mod ship_wire;
 pub mod chat_wire;
 pub mod chipwar_wire;
 pub mod combat_wire;
@@ -19,6 +22,7 @@ pub mod init_wire;
 pub mod item_wire;
 pub mod monster_wire;
 pub mod move_wire;
+pub mod notice_wire;
 pub mod quest_wire;
 pub mod social_wire;
 pub mod stat_uncap;

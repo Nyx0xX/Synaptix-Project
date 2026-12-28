@@ -13,7 +13,7 @@ use crate::DbError;
 pub const M4_WORLD_SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS world_character_items (
     char_serial     BIGINT NOT NULL REFERENCES world_characters(serial) ON DELETE CASCADE,
-    storage_code    SMALLINT NOT NULL CHECK (storage_code BETWEEN 0 AND 4),
+    storage_code    SMALLINT NOT NULL CHECK (storage_code BETWEEN 0 AND 6),
     slot_index      SMALLINT NOT NULL CHECK (slot_index BETWEEN 0 AND 99),
     item_serial     INTEGER NOT NULL,
     table_code      SMALLINT NOT NULL,
@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS world_character_items (
     is_locked       BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (char_serial, storage_code, slot_index)
 );
+-- Older databases allow only 0 to 4; 6 is the storage bag of the mining machine.
+ALTER TABLE world_character_items
+    DROP CONSTRAINT IF EXISTS world_character_items_storage_code_check;
 
 CREATE TABLE IF NOT EXISTS world_account_trunk (
     account_serial  BIGINT PRIMARY KEY,
@@ -53,6 +56,11 @@ CREATE TABLE IF NOT EXISTS world_account_trunk_items (
     is_locked       BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (account_serial, slot_index)
 );
+
+ALTER TABLE world_account_trunk ADD COLUMN IF NOT EXISTS ext_slot_num SMALLINT NOT NULL DEFAULT 0;
+-- Slots 100 to 139 are the extended bank.
+ALTER TABLE world_account_trunk_items
+    DROP CONSTRAINT IF EXISTS world_account_trunk_items_slot_index_check;
 
 CREATE TABLE IF NOT EXISTS account_billing (
     account_serial  BIGINT PRIMARY KEY,
@@ -97,6 +105,8 @@ pub struct PersistedItemRow {
 pub struct PersistedTrunkRecord {
     pub account_serial: u32,
     pub slot_num: u8,
+    /// Size of the extended bank; its items have the slots from 100 up.
+    pub ext_slot_num: u8,
     pub password: String,
     pub hint_index: u8,
     pub hint_answer: String,
@@ -199,7 +209,7 @@ pub async fn pg_load_account_trunk(
 ) -> Result<PersistedTrunkRecord, DbError> {
     let hdr_opt = sqlx::query(
         r#"
-        SELECT slot_num, trunk_passwd, hint_index, hint_answer, dalant, gold
+        SELECT slot_num, ext_slot_num, trunk_passwd, hint_index, hint_answer, dalant, gold
         FROM world_account_trunk
         WHERE account_serial = $1
         "#,
@@ -250,6 +260,7 @@ pub async fn pg_load_account_trunk(
     Ok(PersistedTrunkRecord {
         account_serial,
         slot_num: hdr.try_get::<i16, _>("slot_num")?.clamp(0, i16::from(u8::MAX)) as u8,
+        ext_slot_num: hdr.try_get::<i16, _>("ext_slot_num")?.clamp(0, 40) as u8,
         password: hdr.try_get::<String, _>("trunk_passwd")?,
         hint_index: hdr.try_get::<i16, _>("hint_index")?.clamp(0, i16::from(u8::MAX)) as u8,
         hint_answer: hdr.try_get::<String, _>("hint_answer")?,
@@ -270,8 +281,9 @@ pub async fn pg_save_account_trunk_tx(
     sqlx::query(
         r#"
         INSERT INTO world_account_trunk (
-            account_serial, slot_num, trunk_passwd, hint_index, hint_answer, dalant, gold, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+            account_serial, slot_num, trunk_passwd, hint_index, hint_answer, dalant, gold,
+            ext_slot_num, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
         ON CONFLICT (account_serial) DO UPDATE SET
             slot_num = EXCLUDED.slot_num,
             trunk_passwd = EXCLUDED.trunk_passwd,
@@ -279,6 +291,7 @@ pub async fn pg_save_account_trunk_tx(
             hint_answer = EXCLUDED.hint_answer,
             dalant = EXCLUDED.dalant,
             gold = EXCLUDED.gold,
+            ext_slot_num = EXCLUDED.ext_slot_num,
             updated_at = NOW()
         "#,
     )
@@ -289,6 +302,7 @@ pub async fn pg_save_account_trunk_tx(
     .bind(&trunk.hint_answer)
     .bind(trunk.dalant)
     .bind(trunk.gold)
+    .bind(i16::from(trunk.ext_slot_num))
     .execute(&mut **tx)
     .await?;
 
@@ -467,6 +481,7 @@ mod tests {
         let trunk = PersistedTrunkRecord {
             account_serial: 777,
             slot_num: 40,
+            ext_slot_num: 0,
             password: "1234".to_string(),
             hint_index: 1,
             hint_answer: "novus".to_string(),

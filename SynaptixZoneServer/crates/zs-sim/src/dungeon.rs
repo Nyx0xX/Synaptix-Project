@@ -46,6 +46,7 @@ const PORTAL_NEAR: f32 = 50.0;
 
 /// Errors of `[35, 202]`, `[35, 204]`, `[35, 206]` and `[35, 208]`.
 mod code {
+    pub const PLAYED_TOO_LONG: u8 = 28;
     pub const NO_ITEM: u8 = 1;
     pub const WRONG_ITEM: u8 = 2;
     pub const NO_HOLE: u8 = 3;
@@ -315,6 +316,9 @@ impl CMainThread {
         serial: u16,
         out: &mut Vec<ClientGateCommand>,
     ) -> Result<(), u8> {
+        if self.played_too_long(slot) {
+            return Err(code::PLAYED_TOO_LONG);
+        }
         let p = &self.players[usize::from(slot)];
         if self.m_DungeonMgr.hole.is_some() {
             return Err(code::NO_HOLE);
@@ -451,6 +455,9 @@ impl CMainThread {
         req: &_darkhole_enter_request_clzo,
         out: &mut Vec<ClientGateCommand>,
     ) -> Result<(), u8> {
+        if self.played_too_long(slot) {
+            return Err(code::PLAYED_TOO_LONG);
+        }
         let p = &self.players[usize::from(slot)];
         if p.m_bInGuildBattle {
             return Err(code::GUILD_BATTLE);
@@ -581,7 +588,9 @@ impl CMainThread {
     /// `[35, 210]` -> `[35, 211]`: nobody can go back in (`IsReEnterable`, `.c:259590`).
     pub fn pc_DarkHoleAnswerReenterRequest(&mut self, slot: u16, out: &mut Vec<ClientGateCommand>) {
         if self.players.get(usize::from(slot)).is_some_and(|p| p.m_bLoad) {
-            Self::send_to(out, slot, RfFrame::new(35, 211, vec![code::HOLE_GONE]));
+            let tired = self.played_too_long(slot);
+            let code = if tired { code::PLAYED_TOO_LONG } else { code::HOLE_GONE };
+            Self::send_to(out, slot, RfFrame::new(35, 211, vec![code]));
         }
     }
 
@@ -1086,6 +1095,7 @@ impl CMainThread {
         for m in self.dungeon_monsters(ch, mission.area.as_deref()) {
             let m = &mut self.monsters[usize::from(m)];
             if m.m_fMovSpd > 0.0 || m.m_fWarMovSpd > 0.0 {
+                m.m_bApparition = true;
                 m.m_u64VanishMs = Some(gone_at);
             }
         }
@@ -1214,7 +1224,7 @@ impl CMainThread {
                 })
                 .collect();
             let mut won = None;
-            if !items.is_empty() {
+            if !items.is_empty() && !self.played_too_long(q.slot) {
                 let at = self.m_CombatRng.next_range_u32(items.len() as u32) as usize;
                 let item = items[at];
                 won = Some((item.table, item.index));
@@ -1222,8 +1232,9 @@ impl CMainThread {
                 self.give_full_item(q.slot, what, REWARD_REASON, REWARD_FANFARE, out);
             }
             if reward.dalant != 0 {
+                let dalant = (f64::from(reward.dalant) * self.play_time_rate(q.slot)) as i32;
                 let p = &mut self.players[usize::from(q.slot)];
-                p.m_dwDalant = p.m_dwDalant.saturating_add_signed(reward.dalant).min(MAX_DALANT);
+                p.m_dwDalant = p.m_dwDalant.saturating_add_signed(dalant).min(MAX_DALANT);
                 self.send_money(q.slot, out);
             }
             if reward.exp > 0.0 {

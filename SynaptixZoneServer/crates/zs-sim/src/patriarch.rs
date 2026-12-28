@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use zs_protocol::notice_wire::{_appoint_accept_patriarch_zocl, _appoint_accept_race_zocl};
 use zs_db::{PersistedCandidate, PersistedCouncillor, PersistedPatriarch};
 use zs_protocol::chipwar_wire::{
     _pt_request_change_tax_rate_clzo, _pt_result_change_tax_rate_zocl,
@@ -517,14 +518,15 @@ impl CMainThread {
         for race in 0..3 {
             self.broadcast_race(race, self.race_leader_frame(race), out);
         }
+        self.new_bosses(out);
     }
 
-    /// `[13, 101]`. The owners of the settlements (weekly guild ranking) are not modelled.
-    fn race_leader_frame(&self, race: u8) -> RfFrame {
+    /// `[13, 101]`: council, settlement owners with their masters, and tax.
+    pub(crate) fn race_leader_frame(&self, race: u8) -> RfFrame {
         let council = &self.m_Patriarch.m_Council[usize::from(race)];
         let names =
             council.each_ref().map(|c| c.as_ref().map_or_else(String::new, |c| c.m_wszName.clone()));
-        race_leader_inform(&names, &Default::default(), self.m_Patriarch.tax_rate(race))
+        race_leader_inform(&names, &self.settlement_names(race), self.m_Patriarch.tax_rate(race))
     }
 
     // ---- Requests ([56, x]) ------------------------------------------------------------------
@@ -809,11 +811,22 @@ impl CMainThread {
             return self.offer_result(&offer, check, &name, out);
         }
         let (race, seat) = (usize::from(offer.race), usize::from(offer.seat));
+        // `.c:296700-296800`: the race and the patriarch learn who it is.
+        let byClassType = offer.seat.wrapping_sub(FIRST_APPOINTED);
+        let accepted = _appoint_accept_race_zocl { byClassType, wszName: name.clone() };
+        let details = _appoint_accept_patriarch_zocl {
+            byLevel: member.m_byLevel,
+            byClassType,
+            dPvpPoint: member.m_dPvpPoint,
+            wszName: name,
+        };
         self.m_Patriarch.m_Council[race][seat] = Some(member);
+        self.broadcast_race(offer.race, accepted.encode(), out);
         self.m_Patriarch.m_bDischarged[race][seat - usize::from(FIRST_APPOINTED)] = false;
         self.broadcast_race(offer.race, self.race_leader_frame(offer.race), out);
         let boss = self.m_Patriarch.boss_serial(offer.race, 0);
         if let Some(boss) = boss.and_then(|s| self.online_by_serial(s)) {
+            Self::council_send(boss, details.encode(), out);
             Self::council_send(boss, self.appointed_frame(boss), out);
         }
     }

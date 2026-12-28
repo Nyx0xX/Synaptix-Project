@@ -9,6 +9,11 @@ use crate::tables::GameDataTables;
 use crate::_base_fld;
 
 #[inline]
+/// The four prices in points after the money price at `price`.
+fn points_at(row: &[u8], price: usize) -> [u32; 4] {
+    [4, 16, 12, 8].map(|at| i32_at(row, price + at).max(0) as u32)
+}
+
 fn i32_at(row: &[u8], off: usize) -> i32 {
     if off + 4 <= row.len() {
         i32::from_le_bytes([row[off], row[off + 1], row[off + 2], row[off + 3]])
@@ -104,7 +109,8 @@ pub struct ItemProtoSummary {
     pub civil: String,
     pub money_type: i32,
     pub std_price: u32,
-    pub gold_point: u32,
+    /// Prices in points: PvP cash, processing, hunting and golden points.
+    pub points: [u32; 4],
     pub storage_price: u32,
     pub dur_unit: u32,
     pub max_upgrade_sockets: u8,
@@ -180,6 +186,10 @@ pub struct StoreRecordSummary {
     pub m_nStore_LISTcount: usize,
     pub m_nLimit_Listcount: usize,
     pub m_nPriceSet: i32,
+    pub m_nItemUpCode: i32,
+    pub m_nLimitMinutes: i32,
+    /// How many of each limited good there are.
+    pub m_limits: Vec<i32>,
     pub m_strLimitItemlist: Vec<String>,
     pub m_strItemlist: Vec<String>,
 }
@@ -421,7 +431,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 220),
                 money_type: i32_at(row, 312),
                 std_price: i32_at(row, 316).max(0) as u32,
-                gold_point: i32_at(row, 324).max(0) as u32,
+                points: points_at(row, 316),
                 storage_price: i32_at(row, 336).max(0) as u32,
                 dur_unit: i32_at(row, 344).max(1) as u32,
                 max_upgrade_sockets: i32_at(row, 464).clamp(0, 7) as u8,
@@ -447,7 +457,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 428),
                 money_type: i32_at(row, 584),
                 std_price: i32_at(row, 588).max(0) as u32,
-                gold_point: i32_at(row, 596).max(0) as u32,
+                points: points_at(row, 588),
                 storage_price: i32_at(row, 608).max(0) as u32,
                 dur_unit: i32_at(row, 616).max(1) as u32,
                 max_upgrade_sockets: i32_at(row, 768).clamp(0, 7) as u8,
@@ -473,7 +483,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 220),
                 money_type: i32_at(row, 312),
                 std_price: i32_at(row, 316).max(0) as u32,
-                gold_point: i32_at(row, 324).max(0) as u32,
+                points: points_at(row, 316),
                 storage_price: i32_at(row, 336).max(0) as u32,
                 dur_unit: i32_at(row, 344).max(1) as u32,
                 max_upgrade_sockets: i32_at(row, 464).clamp(0, 7) as u8,
@@ -500,7 +510,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 216),
                 money_type: i32_at(row, 292),
                 std_price: i32_at(row, 296).max(0) as u32,
-                gold_point: i32_at(row, 304).max(0) as u32,
+                points: points_at(row, 296),
                 storage_price: i32_at(row, 316).max(0) as u32,
                 dur_unit: 1,
                 max_upgrade_sockets: 0,
@@ -526,7 +536,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 212),
                 money_type: i32_at(row, 276),
                 std_price: i32_at(row, 280).max(0) as u32,
-                gold_point: i32_at(row, 288).max(0) as u32,
+                points: points_at(row, 280),
                 storage_price: i32_at(row, 300).max(0) as u32,
                 dur_unit: 1,
                 max_upgrade_sockets: 0,
@@ -552,7 +562,7 @@ impl GameDataTables {
                 civil: cstr64_at(row, 212),
                 money_type: i32_at(row, 456),
                 std_price: i32_at(row, 460).max(0) as u32,
-                gold_point: i32_at(row, 468).max(0) as u32,
+                points: points_at(row, 460),
                 storage_price: i32_at(row, 480).max(0) as u32,
                 dur_unit: 1,
                 max_upgrade_sockets: 0,
@@ -596,28 +606,23 @@ impl GameDataTables {
                     35 => Some((380, 384)),
                     _ => None,
                 };
-                let (money_type, std_price, gold_point, storage_price) =
-                    if let Some((m_off, p_off)) = price_offsets {
-                        if row.len() >= p_off + 4 {
-                            let m = i32_at(row, m_off);
-                            let p = i32_at(row, p_off).max(0) as u32;
-                            let g = if row.len() >= p_off + 12 {
-                                i32_at(row, p_off + 8).max(0) as u32
-                            } else {
-                                0
-                            };
-                            let s = if row.len() >= p_off + 24 {
-                                i32_at(row, p_off + 20).max(0) as u32
-                            } else {
-                                0
-                            };
-                            (m, p, g, s)
-                        } else {
-                            (0, 0, 0, 0)
-                        }
-                    } else {
-                        (0, 0, 0, 0)
-                    };
+                // The columns after the price: PvP cash, golden, hunting and processing points,
+                // then the bank fee. Resources have a price for each race, ore has its own
+                // processing points in between.
+                let more = match table_code {
+                    17 => (0, 4),
+                    18 => (8, 0),
+                    _ => (0, 0),
+                };
+                let (money_type, std_price, points, storage_price) = match price_offsets {
+                    Some((m, p)) if row.len() >= p + 24 + more.0 + more.1 => (
+                        i32_at(row, m),
+                        i32_at(row, p).max(0) as u32,
+                        points_at(row, p + more.0),
+                        i32_at(row, p + 20 + more.0 + more.1).max(0) as u32,
+                    ),
+                    _ => (0, 0, [0; 4], 0),
+                };
                 ItemProtoSummary {
                     table_code,
                     item_index,
@@ -628,7 +633,7 @@ impl GameDataTables {
                     civil: "11111".to_string(),
                     money_type,
                     std_price,
-                    gold_point,
+                    points,
                     storage_price,
                     dur_unit: if IsOverLapItem(table_code) { 200 } else { 1 },
                     max_upgrade_sockets: 0,
@@ -655,7 +660,7 @@ impl GameDataTables {
                 civil: "11111".to_string(),
                 money_type: 0,
                 std_price: 0,
-                gold_point: 0,
+                points: [0; 4],
                 storage_price: 0,
                 dur_unit: if IsOverLapItem(table_code) { 200 } else { 1 },
                 max_upgrade_sockets: 0,
@@ -731,10 +736,12 @@ impl GameDataTables {
         let limit_count = usize::try_from(i32_at(row, 380).clamp(0, 16)).unwrap_or(0);
         let price_set = i32_at(row, 388);
         let mut limit_items = Vec::with_capacity(limit_count);
+        let mut limits = Vec::with_capacity(limit_count);
         for i in 0..limit_count {
             let code = cstr64_at(row, 13_196 + i * 68);
             if !code.is_empty() && code != "0" {
                 limit_items.push(code);
+                limits.push(i32_at(row, 13_196 + i * 68 + 64));
             }
         }
         let mut items = Vec::with_capacity(count);
@@ -751,6 +758,9 @@ impl GameDataTables {
             m_nStore_LISTcount: count,
             m_nLimit_Listcount: limit_count,
             m_nPriceSet: price_set,
+            m_nItemUpCode: i32_at(row, 392),
+            m_nLimitMinutes: i32_at(row, 384),
+            m_limits: limits,
             m_strLimitItemlist: limit_items,
             m_strItemlist: items,
         })
@@ -770,6 +780,19 @@ impl GameDataTables {
             m_nCsDiscount: i32_at(row, 204),
             m_nCsEvent: std::array::from_fn(|i| i32_at(row, 208 + i * 4)),
         })
+    }
+
+    /// `m_dwOreProbability` (@212): more than 0 only for golden ore.
+    pub fn ore_probability(&self, ore: u16) -> Option<u32> {
+        let row = self.m_tblItemData.get(17)?.GetRecord(usize::from(ore))?;
+        (row.len() >= 216).then(|| i32_at(row, 212).max(0) as u32)
+    }
+
+    /// Kind, whether the value is per cent, and the value of a coupon (`_CouponItem_fld`,
+    /// `.h:86140`).
+    pub fn coupon_row(&self, item_index: u16) -> Option<(i32, bool, i32)> {
+        let row = self.m_tblItemData.get(36)?.GetRecord(usize::from(item_index))?;
+        (row.len() >= 288).then(|| (i32_at(row, 276), i32_at(row, 280) != 0, i32_at(row, 284)))
     }
 
     /// A shop row with the price of our service (`CNationSettingDataRU::GetCashItemPrice`,

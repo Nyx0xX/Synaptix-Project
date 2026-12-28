@@ -3,6 +3,9 @@
 
 #![allow(non_snake_case, non_camel_case_types)]
 
+use std::sync::Arc;
+
+use zs_data::_dummy_position;
 use zs_protocol::monster_wire::MONSTER_DESTROY_RESPAWN;
 
 use crate::{CMainThread, ClientGateCommand};
@@ -14,9 +17,14 @@ pub struct MonsterSpawnerEntry {
     pub monster_code: String,
     pub monster_rec_index: u16,
     pub spawn_pos: [f32; 3],
-    /// All `*dm` dummy world coordinates belonging to this `_mon_block` so monsters distribute
-    /// across the block instead of stacking on `dummies[0]`.
-    pub spawn_dummies: Vec<[f32; 3]>,
+    /// The dummies of the block; a monster appears somewhere inside one of them.
+    pub home: Vec<Arc<_dummy_position>>,
+    /// Index of the first of them in `m_SpawnPlaceLive`.
+    pub first_place: usize,
+    /// `[MonsRotBlk]`: guards that stand still.
+    pub rotates: bool,
+    /// `m_dwRegenProp`: chance in percent that a dead one comes back this time.
+    pub regen_prop: u32,
     pub spawn_cursor: usize,
     pub max_live: u32,
     pub current_live: u32,
@@ -53,6 +61,7 @@ impl CMainThread {
         };
 
         let mut unique_maps_with_spawners: usize = 0;
+        let mut places = 0;
         for (map_idx, map) in self.maps.iter().enumerate() {
             // A dungeon gets its monsters when it opens (`.c:177009`).
             if map.m_pMapSet.m_nMapType != 0 {
@@ -60,17 +69,12 @@ impl CMainThread {
             }
             let before = self.m_Spawners.len();
             for block in &map.m_pMonBlock {
-                let spawn_dummies: Vec<[f32; 3]> =
-                    block.dummies.iter().map(|d| d.m_fCenterPos).collect();
-                let default_pos = spawn_dummies
-                    .first()
-                    .copied()
-                    .unwrap_or([0.0, 0.0, 0.0]);
+                let home: Vec<_> = block.dummies.iter().cloned().map(Arc::new).collect();
+                let first_place = places;
+                places += home.len();
+                let default_pos = home.first().map_or([0.0; 3], |d| d.m_fCenterPos);
                 for (set_idx, active_set) in block.active_sets.iter().enumerate() {
-                    let pos = spawn_dummies
-                        .get(set_idx)
-                        .copied()
-                        .unwrap_or(default_pos);
+                    let pos = home.get(set_idx).map_or(default_pos, |d| d.m_fCenterPos);
                     for active in active_set {
                         let code = active.m_strCode.trim();
                         if code.is_empty() || code == "0" {
@@ -85,7 +89,10 @@ impl CMainThread {
                                 monster_code: mon_rec.m_strCode.clone(),
                                 monster_rec_index: mon_rec.m_dwIndex as u16,
                                 spawn_pos: pos,
-                                spawn_dummies: spawn_dummies.clone(),
+                                home: home.clone(),
+                                first_place,
+                                rotates: block.is_rotate_block,
+                                regen_prop: active.m_dwRegenProp,
                                 spawn_cursor: set_idx,
                                 max_live,
                                 current_live: 0,
@@ -107,6 +114,19 @@ impl CMainThread {
             unique_maps_with_spawners,
             "Hydrated monster spawners from map blocks"
         );
+    }
+
+    /// The dummy for the next monster (`RespawnMonster`, `.c:174100` area): the first fill spreads
+    /// them evenly, later the first empty dummy is used, or the one with the fewest.
+    fn spawn_place(&self, at: usize, first_fill: bool) -> Option<(Arc<_dummy_position>, usize)> {
+        let sp = &self.m_Spawners[at];
+        let live = |i: usize| self.m_SpawnPlaceLive.get(sp.first_place + i).copied().unwrap_or(0);
+        let i = if first_fill {
+            sp.spawn_cursor.checked_rem(sp.home.len())?
+        } else {
+            (0..sp.home.len()).min_by_key(|&i| live(i))?
+        };
+        Some((sp.home[i].clone(), sp.first_place + i))
     }
 
     /// Registers a Pit Boss schedule entry into `m_BossSchedule`.
@@ -145,16 +165,11 @@ impl CMainThread {
                     if spawned_this_tick >= MAX_SPAWNS_PER_TICK {
                         break;
                     }
-                    let (should_spawn, initial_burst, map_idx, rec_idx, pos, regen_ticks) = {
+                    let (should_spawn, initial_burst, map_idx, rec_idx, regen_ticks, prop) = {
                         let sp = &self.m_Spawners[sp_idx];
                         let m_u = usize::from(sp.map_index);
                         let active_map = m_u < map_has_players.len() && map_has_players[m_u];
                         let is_initial_burst = sp.next_respawn_tick == 0;
-                        let pos = if sp.spawn_dummies.is_empty() {
-                            sp.spawn_pos
-                        } else {
-                            sp.spawn_dummies[sp.spawn_cursor % sp.spawn_dummies.len()]
-                        };
                         (
                             active_map
                                 && sp.current_live < sp.max_live
@@ -162,17 +177,35 @@ impl CMainThread {
                             is_initial_burst,
                             sp.map_index,
                             sp.monster_rec_index,
-                            pos,
                             sp.regen_ticks,
+                            sp.regen_prop,
                         )
                     };
                     if !should_spawn {
                         break;
                     }
-                    if self
-                        .spawn_monster(map_idx, rec_idx, pos, Some(sp_idx), None, gate_out)
-                        .is_some()
+                    if !initial_burst && prop <= self.m_CombatRng.next_range_u32(100) {
+                        self.m_Spawners[sp_idx].next_respawn_tick =
+                            cur_tick.saturating_add(regen_ticks);
+                        break;
+                    }
+                    let place = self.spawn_place(sp_idx, initial_burst);
+                    let pos = match &place {
+                        Some((dummy, _)) => {
+                            let (a, b) = (self.m_CombatRng.next_f32(), self.m_CombatRng.next_f32());
+                            self.maps
+                                .get(usize::from(map_idx))
+                                .map_or(dummy.m_fCenterPos, |m| m.rand_pos_in(dummy, a, b))
+                        }
+                        None => self.m_Spawners[sp_idx].spawn_pos,
+                    };
+                    if let Some(slot) =
+                        self.spawn_monster(map_idx, rec_idx, pos, Some(sp_idx), None, gate_out)
                     {
+                        if let Some((dummy, at)) = place {
+                            let rotates = self.m_Spawners[sp_idx].rotates;
+                            self.settle_monster(slot, &dummy, at, rotates);
+                        }
                         spawned_this_tick += 1;
                         let m_u = usize::from(map_idx);
                         if m_u < map_spawned.len() {

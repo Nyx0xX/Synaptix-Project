@@ -1,7 +1,6 @@
 //! Party (`CPartyPlayer`, `CPlayer::pc_Party*`, `.exe.c:48503-49480` and `94729-95380`, Major `16`).
 //!
-//! Not simulated: play-time limits, the level bonus effect `0x35`, the item or
-//! money cost of an invitation by name, and the loot author. The cost is off in the stock
+//! Not simulated: the item or money cost of an invitation by name. It is off in the stock
 //! `Initialize/ItemConsume.ini` as well: it says `true`, and the original only accepts `TRUE`
 //! (`.exe.c:206190`).
 
@@ -24,9 +23,13 @@ use zs_protocol::social_wire::{
     _release_group_target_object_request_clzo, _set_group_target_object_request_clzo,
     _set_group_target_object_result_zocl, party_join_fail_level_inform,
 };
+use zs_protocol::notice_wire::{_refresh_group_target_position_inform_zocl, group_target_inform};
 use zs_protocol::{WireMode, _CLID};
 
+use crate::time_limit::penalty;
+use crate::effect_param::have;
 use crate::race_vote::PUNISH_PARTY;
+use crate::target::GroupTarget;
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 /// `CPartyPlayer::IsJoinPartyLevel` (`.exe.c:49099`).
@@ -35,6 +38,11 @@ const MAX_PARTY_LEVEL_GAP: u8 = 10;
 const PARTY_RATE_STEP: u16 = 500;
 /// `PARTY_ITEM_AUTHOR_TYPE_NUM` (`.exe.c:195716`).
 const LOOT_SHARE_MODE_NUM: u8 = 3;
+/// `SendMsg_JadeEffectErr`, `[59, 4]`: 1 party, 3 trade.
+pub(crate) fn jade_refuses(code: u8) -> RfFrame {
+    RfFrame::new(59, 4, vec![code])
+}
+
 /// "Nobody" in the refused answers.
 const NO_SERIAL: u32 = u32::MAX;
 
@@ -131,7 +139,7 @@ impl CMainThread {
             .unwrap_or_default()
     }
 
-    fn is_party_mode(&self, slot: u16) -> bool {
+    pub(crate) fn is_party_mode(&self, slot: u16) -> bool {
         self.players
             .get(usize::from(slot))
             .is_some_and(|p| p.m_wPartyIndex.is_some())
@@ -160,16 +168,19 @@ impl CMainThread {
     }
 
     /// Native: `CPartyPlayer::IsJoinPartyLevel`.
-    fn is_join_party_level(&self, boss: u16, joiner_level: u8) -> bool {
+    /// The joiner's charm 53 widens the gap; every member and the leader are checked.
+    fn is_join_party_level(&self, boss: u16, joiner: u16) -> bool {
         let level = |s: u16| self.players[usize::from(s)].m_byLevel;
-        let members = self.party_members(boss);
+        let joiner_level = level(joiner);
+        let wider = self.players[usize::from(joiner)].m_EP.have(have::PARTY_LEVEL);
+        let too_far = |a: u8| f32::from(a.abs_diff(joiner_level)) > f32::from(MAX_PARTY_LEVEL_GAP) + wider;
+        let (boss_level, members) = (level(boss), self.party_members(boss));
         if members.is_empty() {
-            return level(boss).abs_diff(joiner_level) <= MAX_PARTY_LEVEL_GAP;
+            return !too_far(boss_level);
         }
         let min = members.iter().map(|&m| level(m)).min().unwrap_or(0);
         let max = members.iter().map(|&m| level(m)).max().unwrap_or(0);
-        !(joiner_level > max && joiner_level - min > MAX_PARTY_LEVEL_GAP
-            || joiner_level < min && max - joiner_level > MAX_PARTY_LEVEL_GAP)
+        !(joiner_level > max && too_far(min) || joiner_level < min && too_far(max) || too_far(boss_level))
     }
 
     fn send_party(
@@ -197,6 +208,13 @@ impl CMainThread {
         let (Some(me), Some(target)) = (self.party_member(slot), self.party_member(dst)) else {
             return;
         };
+        // Under a jade that hides the player there are no parties (`.c:195456`, `.c:94765`).
+        if me.m_EP.have(have::STATE_44) > 0.0 || target.m_EP.have(have::STATE_44) > 0.0 {
+            return Self::send_to(gate_out, slot, jade_refuses(1));
+        }
+        if self.party_time_over(slot, Some(dst), gate_out) {
+            return;
+        }
         if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out)
             || self.is_punished(dst, PUNISH_PARTY)
             || slot == dst
@@ -207,7 +225,7 @@ impl CMainThread {
         {
             return;
         }
-        if !self.is_join_party_level(slot, target.m_byLevel) {
+        if !self.is_join_party_level(slot, dst) {
             Self::send_to(gate_out, slot, party_join_fail_level_inform());
             return;
         }
@@ -311,10 +329,12 @@ impl CMainThread {
         let (Some(me), Some(b)) = (self.party_member(slot), self.party_member(boss)) else {
             return;
         };
+        if self.party_time_over(slot, None, gate_out) {
+            return;
+        }
         if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) || self.is_punished(boss, PUNISH_PARTY) {
             return;
         }
-        let level = me.m_byLevel;
         if me.m_PendingPartyInvite != Some(boss) || b.m_dwAvatorSerial != req.idBoss.dwSerial {
             return;
         }
@@ -323,11 +343,24 @@ impl CMainThread {
         {
             return;
         }
-        if self.is_join_party_level(boss, level) {
+        if self.is_join_party_level(boss, slot) {
             self.party_join(boss, slot, gate_out);
         } else {
             Self::send_to(gate_out, slot, party_join_fail_level_inform());
         }
+    }
+
+    /// Whether somebody played too long for a party; told with `[13, 147]` (`.c:94746`).
+    fn party_time_over(&self, slot: u16, other: Option<u16>, out: &mut Vec<ClientGateCommand>) -> bool {
+        let code = if self.played_too_long(slot) {
+            penalty::PARTY
+        } else if other.is_some_and(|o| self.played_too_long(o)) {
+            penalty::OTHER_PARTY
+        } else {
+            return false;
+        };
+        Self::time_penalty(slot, code, out);
+        true
     }
 
     /// `[16, 4]` -> `[16, 5]` to the leader (`.exe.c:94873`).
@@ -341,6 +374,9 @@ impl CMainThread {
         let (Some(me), Some(_)) = (self.party_member(slot), self.party_member(boss)) else {
             return;
         };
+        if self.party_time_over(slot, Some(boss), gate_out) {
+            return;
+        }
         if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out)
             || self.is_punished(boss, PUNISH_PARTY)
             || self.is_party_mode(slot)
@@ -350,7 +386,7 @@ impl CMainThread {
         {
             return;
         }
-        if self.is_join_party_level(boss, me.m_byLevel) {
+        if self.is_join_party_level(boss, slot) {
             let idApplicant = me.clid(slot);
             let frame = _party_join_application_question_zocl { idApplicant }.encode();
             Self::send_to(gate_out, boss, frame);
@@ -370,6 +406,9 @@ impl CMainThread {
         let (Some(me), Some(j)) = (self.party_member(slot), self.party_member(joiner)) else {
             return;
         };
+        if self.party_time_over(slot, None, gate_out) {
+            return;
+        }
         if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) || self.is_punished(joiner, PUNISH_PARTY) {
             return;
         }
@@ -380,7 +419,7 @@ impl CMainThread {
         {
             return;
         }
-        if self.is_join_party_level(slot, j.m_byLevel) {
+        if self.is_join_party_level(slot, joiner) {
             self.party_join(slot, joiner, gate_out);
         } else {
             Self::send_to(gate_out, slot, party_join_fail_level_inform());
@@ -590,7 +629,7 @@ impl CMainThread {
         if self.party_locked(slot) {
             return Err(AWAY_LOCKED);
         }
-        if !self.is_join_party_level(slot, target.m_byLevel) {
+        if !self.is_join_party_level(slot, dst) {
             return Err(AWAY_LEVEL);
         }
         if target.m_bBlockParty {
@@ -606,7 +645,7 @@ impl CMainThread {
         req: &_away_party_invitation_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        if self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) {
+        if self.played_too_long(slot) || self.is_punished_and_told(slot, PUNISH_PARTY, gate_out) {
             return;
         }
         let Some(me) = self.party_member(slot) else {
@@ -651,7 +690,7 @@ impl CMainThread {
         if self.is_party_mode(slot) {
             return Err(AWAY_IN_PARTY);
         }
-        if !self.is_join_party_level(boss, self.players[usize::from(slot)].m_byLevel) {
+        if !self.is_join_party_level(boss, slot) {
             return Err(AWAY_LEVEL);
         }
         Ok(())
@@ -695,59 +734,98 @@ impl CMainThread {
         Self::send_to(gate_out, boss, refuse(code));
     }
 
-    /// `[13, 106]` -> `[13, 107]` (`.exe.c:117919`): the leader marks a target for the members on his
-    /// map. The guild and race marks (types 1 and 2) are not implemented.
+    /// Who follows the marks of a leader: his party (0), his guild (1) or his race (2). `None`: `slot`
+    /// does not lead such a group.
+    fn group_followers(&self, slot: u16, group: u8) -> Option<Vec<u16>> {
+        let me = self.players.get(usize::from(slot))?;
+        let online = |who: &dyn Fn(u16) -> bool| {
+            let all = 0..self.players.len() as u16;
+            Some(all.filter(|s| self.players[usize::from(*s)].m_bMapIn && who(*s)).collect())
+        };
+        match group {
+            0 => self.party_boss_of(slot).map(|_| self.party_members(slot)),
+            1 if self.is_guild_master(slot) => {
+                online(&|s| self.players[usize::from(s)].m_dwGuildSerial == me.m_dwGuildSerial)
+            }
+            2 if self.is_race_boss(me) => {
+                online(&|s| self.players[usize::from(s)].race_index() == me.race_index())
+            }
+            _ => None,
+        }
+    }
+
+    /// The leader whose marks `slot` follows.
+    fn group_leader(&self, slot: u16, group: u8) -> Option<u16> {
+        let me = &self.players[usize::from(slot)];
+        let by_serial = |serial: u32| {
+            let at = self.players.iter().position(|p| p.m_bLoad && p.m_dwAvatorSerial == serial)?;
+            Some(at as u16)
+        };
+        match group {
+            0 => self.party_members(slot).first().copied(),
+            1 => by_serial(self.guild_of(slot)?.0.master()?.m_dwCharSerial),
+            _ => by_serial(self.m_Patriarch.boss_serial(me.race_index(), 0)?),
+        }
+    }
+
+    fn group_target_frame(target: &GroupTarget, group: u8, map: u16, pos: [f32; 3]) -> RfFrame {
+        _set_group_target_object_result_zocl {
+            byGroupType: group,
+            byMapCode: map as u8,
+            byID: target.id,
+            dwSerial: target.serial,
+            fPos: pos,
+            ..Default::default()
+        }
+        .encode()
+    }
+
+    /// `[13, 106]` -> `[13, 107]` (`.exe.c:117919`): a leader marks a target for his group on the
+    /// same map.
     pub fn pc_SetGroupTargetObjectRequest(
         &mut self,
         slot: u16,
         req: &_set_group_target_object_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        let Some(me) = self.party_member(slot) else {
+        if self.party_member(slot).is_none() || req.byGroupType > 2 {
             return;
+        }
+        let hidden = || {
+            let target = self.players.get(usize::from(req.wIndex)).filter(|_| req.byID == 0);
+            target.is_some_and(|p| p.m_EP.state(crate::effect_param::state::TRANSPARENT))
         };
-        let map = me.m_wMapIndex;
-        let i = usize::from(req.wIndex);
-        let target = match req.byID {
-            0 => self
-                .players
-                .get(i)
-                .filter(|p| p.m_bLoad)
-                .map(|p| (p.m_bLive, p.m_dwAvatorSerial, p.m_fCurPos)),
-            1 => self
-                .monsters
-                .get(i)
-                .map(|m| (m.m_bLive, m.m_dwObjSerial, m.m_fCurPos)),
-            _ => None,
+        let place = match self.object_place(req.byID, req.wIndex) {
+            None => Err(1),
+            Some(p) if !p.live => Err(2),
+            Some(p) if p.serial != req.dwSerial => Err(3),
+            Some(_) if req.byID == 2 || hidden() => Err(4),
+            Some(p) => Ok(p),
         };
-        let mut result = _set_group_target_object_result_zocl {
-            byGroupType: req.byGroupType,
-            ..Default::default()
-        };
-        result.byRetCode = match target {
-            None => 1,
-            Some((false, _, _)) => 2,
-            Some((_, serial, _)) if serial != req.dwSerial => 3,
-            Some((_, _, pos)) => {
-                result.fPos = pos;
-                0
+        let group = req.byGroupType;
+        let place = match place {
+            Ok(place) => place,
+            Err(byRetCode) => {
+                let refused =
+                    _set_group_target_object_result_zocl { byRetCode, byGroupType: group, ..Default::default() };
+                return Self::send_to(gate_out, slot, refused.encode());
             }
         };
-        if result.byRetCode != 0 {
-            Self::send_to(gate_out, slot, result.encode());
-            return;
-        }
-        if req.byGroupType != 0 || self.party_boss_of(slot).is_none() {
-            return;
-        }
-        result.byMapCode = map as u8;
-        result.byID = req.byID;
-        result.dwSerial = req.dwSerial;
-        for m in self.party_members(slot) {
+        let Some(followers) = self.group_followers(slot, group) else { return };
+        let target = GroupTarget { id: req.byID, index: req.wIndex, serial: req.dwSerial };
+        let name = (group == 2 && req.byID == 0)
+            .then(|| self.players[usize::from(req.wIndex)].m_wszAvatorName.clone());
+        let me = &self.players[usize::from(slot)];
+        let here = (me.m_wMapIndex, me.m_wMapLayer);
+        let frame = Self::group_target_frame(&target, group, place.map, place.pos);
+        for m in followers {
             let p = &mut self.players[usize::from(m)];
-            if p.m_bMapIn && p.m_wMapIndex == map {
-                p.m_bPartyTarget = true;
-                Self::send_to(gate_out, m, result.encode());
+            if let Some(name) = name.as_ref().filter(|_| p.m_byLevel >= 25) {
+                Self::send_to(gate_out, m, group_target_inform(group, name));
+            }
+            if p.m_bMapIn && (p.m_wMapIndex, p.m_wMapLayer) == here {
+                p.m_GroupTarget[usize::from(group)] = Some(target);
+                Self::send_to(gate_out, m, frame.clone());
             }
         }
     }
@@ -759,12 +837,84 @@ impl CMainThread {
         req: &_release_group_target_object_request_clzo,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
-        if req.byGroupType != 0 || self.party_boss_of(slot).is_none() {
+        self.release_group_target(slot, req.byGroupType, gate_out);
+    }
+
+    fn release_group_target(&mut self, slot: u16, group: u8, out: &mut Vec<ClientGateCommand>) {
+        let at = usize::from(group);
+        if at > 2 || self.players[usize::from(slot)].m_GroupTarget[at].is_none() {
             return;
         }
-        for m in self.party_members(slot) {
-            if std::mem::take(&mut self.players[usize::from(m)].m_bPartyTarget) {
-                Self::send_to(gate_out, m, RfFrame::new(13, 109, vec![0]));
+        for m in self.group_followers(slot, group).unwrap_or_default() {
+            if self.players[usize::from(m)].m_GroupTarget[at].take().is_some() {
+                Self::send_to(out, m, RfFrame::new(13, 109, vec![group]));
+            }
+        }
+    }
+
+    /// `_check_party_target_object` and its two sisters (`.c:118622-118735`), every ten seconds: a
+    /// target that is gone is released, and who cannot see it learns where it is (`[13, 110]`).
+    pub(crate) fn tick_group_targets(&mut self, out: &mut Vec<ClientGateCommand>) {
+        for slot in 0..self.players.len() as u16 {
+            for group in 0..3u8 {
+                let p = &self.players[usize::from(slot)];
+                let Some(target) = p.m_GroupTarget[usize::from(group)].filter(|_| p.m_bMapIn) else { continue };
+                let Some(followers) = self.group_followers(slot, group) else { continue };
+                let place = self.object_place(target.id, target.index);
+                let Some(place) = place.filter(|p| p.live && p.serial == target.serial) else {
+                    self.release_group_target(slot, group, out);
+                    continue;
+                };
+                for m in followers {
+                    let p = &self.players[usize::from(m)];
+                    let follows = p.m_GroupTarget[usize::from(group)].is_some()
+                        && p.m_bMapIn
+                        && (p.m_wMapIndex, p.m_wMapLayer) == (place.map, place.layer);
+                    if follows && !self.sees_place(m, place.pos) {
+                        let at = _refresh_group_target_position_inform_zocl {
+                            byGroupType: group,
+                            byMapCode: place.map as u8,
+                            byID: target.id,
+                            dwSerial: target.serial,
+                            fPos: place.pos,
+                        };
+                        Self::send_to(out, m, at.encode());
+                    }
+                }
+            }
+        }
+    }
+
+    /// `IsCircleObject` with the sight range of the map.
+    fn sees_place(&self, slot: u16, pos: [f32; 3]) -> bool {
+        let p = &self.players[usize::from(slot)];
+        let Some(map) = self.maps.get(usize::from(p.m_wMapIndex)) else { return false };
+        let range = map.m_pMapSet.m_nRadius.max(1) as usize;
+        let sector = |at: [f32; 3]| map.GetSectorIndex(at[0], at[2]);
+        sector(p.m_fCurPos).zip(sector(pos)).is_some_and(|(a, b)| {
+            a.0.abs_diff(b.0) <= range && a.1.abs_diff(b.1) <= range
+        })
+    }
+
+    /// `CheckGroupTargeting` (`.c:118325`): a new map takes over the marks of the leaders.
+    pub(crate) fn check_group_targets(&mut self, slot: u16, out: &mut Vec<ClientGateCommand>) {
+        let me = &self.players[usize::from(slot)];
+        let here = (me.m_wMapIndex, me.m_wMapLayer);
+        for group in 0..3u8 {
+            let Some(leader) = self.group_leader(slot, group) else { continue };
+            let at = usize::from(group);
+            let mark = self.players[usize::from(leader)].m_GroupTarget[at];
+            let own = &mut self.players[usize::from(slot)].m_GroupTarget[at];
+            let Some(target) = mark else {
+                if own.take().is_some() {
+                    Self::send_to(out, slot, RfFrame::new(13, 109, vec![group]));
+                }
+                continue;
+            };
+            let place = self.object_place(target.id, target.index);
+            if let Some(place) = place.filter(|p| (p.map, p.layer) == here) {
+                self.players[usize::from(slot)].m_GroupTarget[at] = Some(target);
+                Self::send_to(out, slot, Self::group_target_frame(&target, group, place.map, place.pos));
             }
         }
     }

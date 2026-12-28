@@ -1,6 +1,6 @@
 # How the Godot client talks to `synaptix-zoned`
 
-Written on 2026-12-27 at the end of the native parity audit (stage 6 of 6), for the people who build
+Written on 2026-12-27, updated on 2026-12-28 after stage 7 of the native parity audit, for the people who build
 `SynaptixClient` (Godot 4.8 with the Rust bridge `gdext`). It says what the connection looks like, what the
 client must send and in which order, and what has to change in the bridge.
 
@@ -123,7 +123,9 @@ they are why a window seems dead.
 Missing request functions that players need: item
 make `[7, 15]`, accept the Hero NPC result `[7, 32]`, detector and NPC call items, group map mark, siege with a
 kit serial, council `[56, 1..16]`, bomb `[60, 1]` and `[60, 2]`, quest list `[24, 11]` and `[24, 14]`,
-return gate `[8, 9]` with the gate index, cash shop `[57, 1]` and `[57, 3]`.
+return gate `[8, 9]` with the gate index, cash shop `[57, 1]` and `[57, 3]`, rename `[7, 66]`, guild mining machine
+`[14, 15..41]`, personal mining machine `[14, 42..67]`, ship ticket `[33, 5]`, marks `[13, 107]`, greetings `[2, 17..19]`,
+soccer ball `[7, 46]`, PC room gifts `[11, 33]`, `[13, 145]`. Requests are the rows with `C→S` in `PACKETS.md`.
 
 ## 7. Answers that changed: what the client must do, by system
 
@@ -154,6 +156,19 @@ The layouts are in `PACKETS.md`. "Decode" means that there is no decoder today o
 | Dungeon | `[35, 101..104]` hole (was `[3, 202]`, `[3, 203]`), `[35, 1..13]`, `[35, 16..19]` mission window, `[35, 202]`, `[35, 204]`, `[35, 206]`, `[35, 208]`, `[35, 211]`, `[35, 212]` |
 | Cash shop | `[57, 0]` refused, `[57, 2]` real balance. The price comes from the server's table, never from the client |
 | Social | `[2, 11]` announcements, `[31, 4]` buddy rows, `[16, 20..26]` party values, `[16, 30]` party loot, `[13, 27]`, `[13, 29]`, `[13, 103..105]`, `[13, 113]`, `[13, 114]` map mark |
+| Ship | `[33, 1]` at login and on every change, `[33, x]`; portals answer 9, 11, 12, 14, 20, 21. The ship leaves every 30 minutes |
+| Mining machines | Guild `[14, 16..41]`, personal `[14, 42..67]`. A personal machine is object kind 11, can be selected and attacked |
+| Play time | `[13, 143]` at login, `[13, 144]` new fatigue, `[13, 146..149]` penalties |
+| Events and points | `[11, 36]`, `[11, 37]` action points and golden box; `[57, 7..10]` sales of the cash shop |
+| Items with an end | `[7, 71]` an item ended. `[7, 67]` answers a rename, codes 1, 2, 5, 7 to 10, 26, 48 |
+| Extended bank | Storage 7, `[34, 26]`, slots 100 to 139 |
+| Marks | `[13, 109]`, `[13, 110]` every 10 seconds, `[13, 111]` for party, guild and race |
+| Place and look | `[8, 6]` region (`0xFF` none), `[4, 41]` shine, `[3, 39]` left the map; `[3, 31]` is always 68 B and `[3, 32]` 42 B |
+| End of the connection | `[1, 16]` says why, just before the server closes: 0 staff, 1 account server, 2 world exit, 8 lock |
+| Character list | `[1, 23]` is 74 B and always a refusal (50 or 57) |
+| Staff | State bit 9: an observing game master. Only staff get packets about it |
+| Fight | `[5, 24]` code 1: the shield was ignored. State bits 29 to 31, 41, 43 |
+| Others | `[13, 123]` record of the race leaders, `[59, 1..4]`, `[59, 15]`, `[59, 17]`, `[7, 47]`, `[7, 48]` soccer ball, `[11, 30]` party EXP, `[11, 32]`, `[11, 34]` PC room, `[56, 13]`, `[56, 14]` |
 
 All unknown packets must be **skipped with a log line**, never treated as an error: the length is in the head.
 The bridge does that already (`ProtocolWarning`).
@@ -187,6 +202,6 @@ and siege kit tables, `exp.dat`.
 
 Ask a test account to do each step on a server with the log on `debug`: a refused request writes one line with its code.
 
-**Not tested:** nothing of stages 3 to 6 was played with a real client yet. The layouts come from the native source;
+**Not tested:** nothing of stages 3 to 7 was played with a real client yet. The layouts come from the native source;
 653 sizes were checked against the original, and the packets of 386 opcodes that the server really built in its tests have
 the right size.

@@ -64,7 +64,7 @@ use zs_protocol::init_wire::{
      _inven_download_result_zocl, _linkboard_download_result_zocl,
     _map_env_code_inform_zocl, _other_new_view_zocl,
     _other_shape_all_zocl, _other_shape_all_zocl_model, _other_shape_failure_zocl,
-    _other_shape_part_zocl, _other_shape_request_clzo, _personal_automine_download_zocl,
+    _other_shape_part_zocl, _other_shape_request_clzo,
     _player_destroy_zocl, _player_fixpositon_zocl, _player_macro_result_zocl,
     _player_macro_update_request_clzo, _set_target_object_request_clzo,
     _unit_download_result_zocl,
@@ -200,7 +200,8 @@ impl CMainThread {
         }
         if let Some((sx, sy, _)) = map.GetSectorIndex(pos[0], pos[2]) {
             let near = map.gather_aoi_players(sx, sy);
-            let mut aoi = self.keep_layer(map_idx, self.players[idx].m_wMapLayer, near);
+            let same = self.keep_layer(map_idx, self.players[idx].m_wMapLayer, near);
+            let mut aoi = self.audience(slot, same);
             aoi.remove(slot);
             if aoi.count() > 0 {
                 gate_out.push(ClientGateCommand::CircleReport {
@@ -228,6 +229,11 @@ impl CMainThread {
     /// Everything that ends when a character leaves the world, before it is saved: trade offers
     /// are unlocked and summoned things go back into the bag.
     pub(crate) fn leave_world(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        self.pc_room_logout(slot, gate_out);
+        if self.m_ChatSteal.is_some_and(|(listener, _)| listener == slot) {
+            self.m_ChatSteal = None;
+        }
+        self.ship_left(slot, true);
         self.leave_dungeon(slot, true, gate_out);
         self.war_logout(slot);
         self.council_logout(slot, gate_out);
@@ -236,6 +242,7 @@ impl CMainThread {
         self.guild_logoff(slot, gate_out);
         self.animus_return(slot, crate::animus::RETURN_FORCED, gate_out);
         self.return_all_towers(slot, TOWER_DESTROY_LOGOUT, gate_out);
+        self.remove_machine(slot, crate::personal_automine::OWNER_LEFT, gate_out);
         self.force_pull_unit(slot, true, gate_out);
         self.remove_player_from_map_aoi(slot, 0, gate_out);
     }
@@ -300,6 +307,7 @@ impl CMainThread {
                     return;
                 }
                 user.m_bDBWait = false;
+                user.m_dwArrangePassCase0.clear();
                 user.m_RegedList = Default::default();
                 let mut count = 0u8;
                 let mut lock_types = [_reged_char_result_zone_LOCK_TYPE::LT_NONE as i32; 3];
@@ -479,6 +487,8 @@ impl CMainThread {
                 };
 
                 self.players[idx].Load(&rec, self.data_tables.as_deref(), &self.maps);
+                self.board_again(slot);
+                self.elan_login(slot);
                 self.note_character(slot);
                 self.players[idx].m_u64NextSaveMs = self.now_ms() + 300_000;
                 self.trader_find_items(slot);
@@ -562,6 +572,9 @@ impl CMainThread {
                     }
                     .encode(),
                 });
+            }
+            DqsCompletion::AvatorRenamed { id_world, avator_serial, name, ret_code } => {
+                self.rename_done(id_world, avator_serial, &name, ret_code, gate_out);
             }
             DqsCompletion::CashBalanceResult { id_world, account_serial, cash_balance } => {
                 self.send_cash_balance(id_world, account_serial, cash_balance, gate_out);
@@ -655,16 +668,7 @@ impl CMainThread {
             (1, 17) => {
                 tracing::trace!(slot, payload_len = frame.payload.len(), "TutorialProcessReport [1, 17]");
             }
-            (1, 22) => {
-                let now_sec = zs_db::current_unix_u32();
-                let mut buf = Vec::with_capacity(5);
-                buf.push(0u8);
-                buf.extend_from_slice(&now_sec.to_le_bytes());
-                gate_out.push(ClientGateCommand::SendFrame {
-                    slot,
-                    frame: zs_protocol::frame::RfFrame::new(1, 23, buf),
-                });
-            }
+            (1, 22) => self.handle_alive_char_request(slot, &frame.payload, gate_out),
             (1, 26) => {
                 let now_sec = zs_db::current_unix_u32();
                 gate_out.push(ClientGateCommand::SendFrame {
@@ -703,6 +707,7 @@ impl CMainThread {
                 }
             }
             (3, 41) => self.handle_exit_world_request(slot, gate_out),
+            (33, 5) => self.pc_TransShipRenewTicketRequest(slot, &frame.payload, gate_out),
             (3, 46) => self.SendMsg_LinkBoardDownloadResult(slot, gate_out),
             (3, 49) => self.SendMsg_MacroRequest(slot, gate_out),
             (7, 63) => self.pc_UseRecallTeleportItem(slot, &frame.payload, gate_out),
@@ -796,7 +801,11 @@ impl CMainThread {
                 }
             }
             (11, 6) => self.pc_SelectClassRequest(slot, &frame.payload, gate_out),
-            (11, 24) => self.pc_InitClassRequest(slot, gate_out),
+            (11, 24) => match frame.payload.first() {
+                Some(0) | None => self.pc_InitClassRequest(slot, gate_out),
+                Some(2) => self.class_refine_event(slot, gate_out),
+                _ => {}
+            },
             (11, 26) => self.pc_InitClassCostRequest(slot, gate_out),
             (7, 26) => self.pc_UseRecoverLossExpItemRequest(slot, &frame.payload, gate_out),
             (22, 1) => {
@@ -883,6 +892,12 @@ impl CMainThread {
                 if let Ok(req) = _ore_into_bag_request_clzo::decode(&frame.payload) {
                     self.pc_OreIntoBag(slot, &req, gate_out);
                 }
+            }
+            (14, minor @ (15 | 17..=21 | 23 | 24 | 26)) => {
+                self.automine_request(slot, minor, &frame.payload, gate_out);
+            }
+            (14, minor @ 42..=63) => {
+                self.personal_automine_request(slot, minor, &frame.payload, gate_out);
             }
             (14, 13) => {
                 if let Ok(req) = _cutting_complete_request_clzo::decode(&frame.payload) {
@@ -1145,6 +1160,7 @@ impl CMainThread {
                     self.pc_AddBag(slot, req.wBagItemSerial, gate_out);
                 }
             }
+            (7, 66) => self.pc_CharacterRenameCash(slot, &frame.payload, gate_out),
             (7, 28) => {
                 if let Ok(req) = zs_protocol::craft_wire::_combine_item_request_clzo::decode(&frame.payload) {
                     self.pc_CombineItem(slot, &req, gate_out);
@@ -1175,6 +1191,20 @@ impl CMainThread {
                     self.pc_SetItemCheckRequest(slot, &req, gate_out);
                 }
             }
+            (4, 33) => {}
+            (5, 5) => {
+                if let Ok(req) = zs_protocol::notice_wire::_attack_test_request_clzo::decode(&frame.payload) {
+                    self.attack_test(slot, &req, gate_out);
+                }
+            }
+            (7, 46) => self.soccer_ball(slot, &frame.payload, gate_out),
+            (11, 33) => {
+                if let Ok(req) = zs_protocol::notice_wire::_pc_room_reward_info_clzo::decode(&frame.payload) {
+                    self.pc_room_choice(slot, &req, gate_out);
+                }
+            }
+            (13, 145) => self.logout_time(slot, zs_db::current_unix_u32(), gate_out),
+            (52, 1) => self.boss_message(slot, &frame.payload, gate_out),
             (8, 1) => self.MovePortalRequest(slot, &frame.payload, gate_out),
             (8, 3) => {
                 // Native: `CNetworkEX::RegistBindRequest` -> `[8, 4]` `_regist_bind_result_zocl`.
@@ -1437,12 +1467,22 @@ impl CMainThread {
                 }
             }
             (34, 24) => self.pc_TrunkCreateCostIsFreeRequest(slot, gate_out),
+            (57, 1) if self.cfg.cash_items_by_gold => {
+                if self.players[idx].m_bLive && self.players[idx].m_bMapIn {
+                    self.send_cash_goods(slot, i64::from(self.players[idx].m_dwGold), gate_out);
+                }
+            }
             (57, 1) => {
                 if self.players[idx].m_bLive && self.players[idx].m_bMapIn {
                     dqs_out.push(DqsRequest::QueryCashBalance {
                         id_world: self.users[idx].m_idWorld,
                         account_serial: self.users[idx].m_dwAccountSerial,
                     });
+                }
+            }
+            (57, 3) if self.cfg.cash_items_by_gold => {
+                if let Ok(req) = _request_csi_buy_clzo::decode(&frame.payload) {
+                    self.buy_cash_items_with_gold(slot, &req, gate_out);
                 }
             }
             (57, 3) => {
@@ -1640,6 +1680,44 @@ impl CMainThread {
     }
 
     /// Native: `CNetworkEX::DelCharRequest` @ `0x140166710` -> `CUserDB::Delete_Char_Request` @ `0x1400CA4C0`.
+    /// Native: `CNetworkEX::AliveCharRequest` (`.c:197661`), `CUserDB::Alive_Char_Request`
+    /// (`.c:128849`): brings back a character that a merge of servers left out. This server never
+    /// merges, `[1, 21]` always lists nobody, so the answer `[1, 23]` is a refusal every time.
+    pub(crate) fn handle_alive_char_request(
+        &mut self,
+        slot: u16,
+        payload: &[u8],
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        const NOT_ALLOWED: u8 = 50;
+        const NOT_FOUND: u8 = 57;
+        const PASS_SLOTS: usize = 50;
+        let now = self.now_ms();
+        let bad = "alive_char_decode_failed";
+        let &[case @ 0..=1, a, b, c, d, .., to @ 0..=2] = payload else {
+            return self.close_slot_with_reason(slot, Some((1, 22)), bad, gate_out);
+        };
+        if payload.len() != 23 {
+            return self.close_slot_with_reason(slot, Some((1, 22)), bad, gate_out);
+        }
+        let serial = u32::from_le_bytes([a, b, c, d]);
+        let user = &mut self.users[usize::from(slot)];
+        let wait = if case == 1 { 5_000 } else { 120_000 };
+        if user.m_u64AliveCharacterCheckMs.is_some_and(|last| now.saturating_sub(last) < wait) {
+            return;
+        }
+        user.m_u64AliveCharacterCheckMs = Some(now);
+        let used = user.m_RegedList[usize::from(to)].m_bySlotIndex != 0xFF;
+        let passed = case == 0 || user.m_dwArrangePassCase0.contains(&serial);
+        let code = if used || !passed { NOT_ALLOWED } else { NOT_FOUND };
+        if case == 0 && user.m_dwArrangePassCase0.len() < PASS_SLOTS {
+            user.m_dwArrangePassCase0.push(serial);
+        }
+        let mut body = vec![0u8; 5 + zs_protocol::gate_wire::_REGED_AVATOR_DB::SIZE];
+        body[0] = code;
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame: RfFrame::new(1, 23, body) });
+    }
+
     fn handle_del_char_request(
         &mut self,
         slot: u16,
@@ -2159,10 +2237,7 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 6;
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: _personal_automine_download_zocl::default().encode(),
-        });
+        Self::send_to(gate_out, slot, self.automine_bag(slot));
     }
 
     /// Native: `CPlayer::SendMsg_LinkBoardDownloadResult` @ `0x14009DAC0` (`[3, 46]` -> `[3, 45]`, `157B`).
@@ -2355,28 +2430,52 @@ impl CMainThread {
         self.players[idx].m_bMapIn = true;
         self.players[idx].m_bMove = false;
         let first_time = !std::mem::replace(&mut self.players[idx].m_bBuddyLogin, true);
-        if !first_time {
-            self.buddy_pos_inform(slot, gate_out);
-        } else {
+        if first_time {
+            self.hide_abroad_at_login(slot);
             self.buddy_login(slot, gate_out);
             self.guild_login(slot, gate_out);
-        }
-        if first_time {
             self.resend_pending_combine(slot, gate_out);
             self.send_radar_delay(slot, gate_out);
             self.send_ore_amount(slot, gate_out);
             self.send_order_view(slot, gate_out);
             self.war_login(slot, gate_out);
             self.council_login(slot, gate_out);
+            self.tell_boss_record(slot, gate_out);
+            self.greet(slot, gate_out);
             self.long_absence(slot, gate_out);
             self.potion_login(slot, gate_out);
             self.restore_towers(slot, gate_out);
             self.informs_at_login(slot, gate_out);
+            self.time_limit_login(slot, zs_db::current_unix_u32(), gate_out);
+            self.ship_login(slot, gate_out);
+            self.action_points_at_login(slot, gate_out);
+            self.reset_action_points(slot, gate_out);
+            if !std::mem::replace(&mut self.players[idx].m_bStarted, true)
+                && self.players[idx].m_byLevel == 1
+            {
+                self.give_starter_boxes(slot, gate_out);
+            }
+            self.cash_events_at_login(slot, zs_db::current_unix_u32(), gate_out);
+            self.pc_room_login(slot, gate_out);
+            // Away for 30 days (`.c:50846`): not in the ranking of the race.
+            let last = self.players[idx].m_dwLastConnUnix;
+            if last != 0 && zs_db::current_unix_u32().saturating_sub(last) > 30 * 86_400 {
+                Self::send_to(gate_out, slot, RfFrame::new(59, 3, 1i32.to_le_bytes().to_vec()));
+            }
+            self.elan_told(slot, gate_out);
+            // `SendMsg_BuyCashItemMode` (`.c:50904`): 0 when gold buys the goods of the cash shop.
+            let mode = u8::from(!self.cfg.cash_items_by_gold);
+            Self::send_to(gate_out, slot, RfFrame::new(59, 17, vec![mode]));
+        }
+        if !first_time {
+            self.ship_entered(slot, gate_out);
         }
         self.guild_battle_map_in(slot, gate_out);
         self.send_bombs_in_the_air(slot, gate_out);
         self.trader_complete_create(slot, gate_out);
         self.send_party_member_pos(slot, gate_out);
+        self.check_region(slot, gate_out);
+        self.check_group_targets(slot, gate_out);
         self.players[idx].m_dwMoveCount = 0;
         if self.players[idx].booster_effect_slot().is_some() {
             self.players[idx].m_byMoveType = 2;
@@ -2386,6 +2485,7 @@ impl CMainThread {
         // Booster skill icon only from that packet (`sub_4521B0` -> `sub_48F650`).
         self.SendMsg_EconomyInform(slot, gate_out);
         self.players[idx].m_dwLastState = 0;
+        self.players[idx].m_dwLastStateEx = 0;
         self.SenseState(slot, gate_out);
 
         let user = &self.users[idx];
@@ -2475,7 +2575,7 @@ impl CMainThread {
             byRaceCode: me.m_byRaceCode,
             byViewType: req.byMapInMode,
             dwStateFlag: me.m_dwLastState,
-            dwStateFlagEx: 0,
+            dwStateFlagEx: self.player_state_flag_ex(me),
             wLastEffectCode: 0xFFFF,
             byColor: me.m_byBattleColor,
         }
@@ -2490,7 +2590,7 @@ impl CMainThread {
         }
         if peer_set.count() > 0 {
             gate_out.push(ClientGateCommand::CircleReport {
-                recipients: peer_set,
+                recipients: self.audience(slot, peer_set),
                 except_slot: Some(slot),
                 frame: my_new_view,
             });
@@ -2498,7 +2598,7 @@ impl CMainThread {
 
         for peer_slot in aoi_peers {
             let p_idx = usize::from(peer_slot);
-            if p_idx >= MAX_PLAYER || !self.players[p_idx].m_bMapIn {
+            if p_idx >= MAX_PLAYER || !self.players[p_idx].m_bMapIn || !self.may_see(slot, peer_slot) {
                 continue;
             }
 
@@ -2513,7 +2613,7 @@ impl CMainThread {
                     zCur: float_to_short3(peer.m_fCurPos),
                     wLastEffectCode: 0xFFFF,
                     dwStateFlag: self.player_state_flag(peer),
-                    dwStateFlagEx: 0,
+                    dwStateFlagEx: self.player_state_flag_ex(peer),
                     byColor: peer.m_byBattleColor,
                 }
                 .encode(),
@@ -2526,6 +2626,7 @@ impl CMainThread {
         self.send_aoi_animus_to_player(slot, gate_out);
         self.send_aoi_parking_units_to_player(slot, gate_out);
         self.send_aoi_towers_and_traps_to_player(slot, gate_out);
+        self.send_machines_to(slot, gate_out);
         self.send_dark_hole_to(slot, gate_out);
         self.send_return_gates_to(slot, gate_out);
         self.send_aoi_chipwar_to_player(slot, gate_out);
@@ -2561,7 +2662,11 @@ impl CMainThread {
             return;
         }
 
+        if !self.may_see(slot, req.wIndex) {
+            return;
+        }
         let tgt = &self.players[tgt_idx];
+        let (special, frame, parts) = tgt.special_part();
         let mut models = [_other_shape_all_zocl_model::default(); 8];
         for (i, m) in models.iter_mut().enumerate() {
             if tgt.m_EquipKey[i] >= 0 {
@@ -2581,9 +2686,9 @@ impl CMainThread {
                     byCashChangeStateFlag: 0,
                     ModelPerPart: models,
                     byHonorGuildRank: honor_rank,
-                    bySpecialPart: 0xFF,
-                    byFrameIndex: 0xFF,
-                    byUnitPartIndex: [0xFF; 6],
+                    bySpecialPart: special,
+                    byFrameIndex: frame,
+                    byUnitPartIndex: parts,
                 }
                 .encode(),
             });
@@ -2606,9 +2711,9 @@ impl CMainThread {
                     wszName: tgt.m_wszAvatorName.clone(),
                     byColor: tgt.m_byBattleColor,
                     byHonorGuildRank: honor_rank,
-                    bySpecialPart: 0xFF,
-                    byFrameIndex: 0xFF,
-                    byUnitPartIndex: [0xFF; 6],
+                    bySpecialPart: special,
+                    byFrameIndex: frame,
+                    byUnitPartIndex: parts,
                 }
                 .encode(),
             });

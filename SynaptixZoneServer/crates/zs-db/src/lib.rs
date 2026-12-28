@@ -616,6 +616,13 @@ pub enum DqsRequest {
         slot_index: u8,
         avator_serial: u32,
     },
+    /// Native: query 0x92 of the rename potion (`.c:167290`)
+    RenameAvator {
+        id_world: _CLID,
+        account_serial: u32,
+        avator_serial: u32,
+        name: String,
+    },
     /// Native: `CMainThread::db_Load_Avator` @ `0x140141910` (`.c:181377-181968`)
     LoadAvator {
         id_world: _CLID,
@@ -696,6 +703,12 @@ pub enum DqsCompletion {
         account_serial: u32,
         ret_code: u8,
         slot_index: u8,
+    },
+    AvatorRenamed {
+        id_world: _CLID,
+        avator_serial: u32,
+        name: String,
+        ret_code: u8,
     },
     /// Native: `CUserDB::Select_Char_Complete` @ `0x1400CABD0`
     AvatorLoaded {
@@ -1138,6 +1151,23 @@ impl WorldRepository {
         }
     }
 
+    /// The unique index on the lower-case name refuses a taken name.
+    pub async fn rename_avator(&self, account_serial: u32, avator_serial: u32, name: &str) -> u8 {
+        let res = sqlx::query(
+            "UPDATE world_characters SET char_name = $3, updated_at = NOW() \
+             WHERE serial = $1 AND account_serial = $2 AND is_deleted = FALSE",
+        )
+        .bind(i64::from(avator_serial))
+        .bind(i64::from(account_serial))
+        .bind(name)
+        .execute(&self.pool)
+        .await;
+        match res {
+            Ok(done) if done.rows_affected() == 1 => DB_RET_OK,
+            _ => DB_RET_QUERY_ERR,
+        }
+    }
+
     /// Native: `CMainThread::db_Load_Avator` @ `0x140141910`.
     pub async fn load_avator(
         &self,
@@ -1272,6 +1302,15 @@ impl WorldRepository {
                             account_serial,
                             ret_code,
                             slot_index,
+                        });
+                    }
+                    DqsRequest::RenameAvator { id_world, account_serial, avator_serial, name } => {
+                        let ret_code = self.rename_avator(account_serial, avator_serial, &name).await;
+                        let _ = done_tx.try_send(DqsCompletion::AvatorRenamed {
+                            id_world,
+                            avator_serial,
+                            name,
+                            ret_code,
                         });
                     }
                     DqsRequest::LoadAvator {
@@ -1458,6 +1497,14 @@ impl InMemoryCharacterStore {
                         slot_index,
                     }
                 }
+                DqsRequest::RenameAvator { id_world, avator_serial, name, .. } => {
+                    DqsCompletion::AvatorRenamed {
+                        id_world,
+                        avator_serial,
+                        name,
+                        ret_code: DB_RET_QUERY_ERR,
+                    }
+                }
                 DqsRequest::LoadAvator { id_world, account_serial, slot_index, .. } => {
                     DqsCompletion::AvatorLoaded {
                         id_world,
@@ -1512,6 +1559,20 @@ impl InMemoryCharacterStore {
         };
 
         match req {
+            DqsRequest::RenameAvator { id_world, avator_serial, name, .. } => {
+                let taken = st.records.values().any(|(gone, r)| {
+                    !*gone && r.serial != avator_serial && r.char_name.eq_ignore_ascii_case(&name)
+                });
+                let ret_code = match st.records.get_mut(&avator_serial) {
+                    _ if taken => DB_RET_DUPLICATE_NAME,
+                    Some((false, r)) => {
+                        r.char_name.clone_from(&name);
+                        DB_RET_OK
+                    }
+                    _ => DB_RET_QUERY_ERR,
+                };
+                DqsCompletion::AvatorRenamed { id_world, avator_serial, name, ret_code }
+            }
             DqsRequest::PurchaseCashItems {
                 id_world,
                 account_serial,
@@ -2089,6 +2150,7 @@ mod tests {
 
         let trunk = PersistedTrunkRecord {
             account_serial: 5001,
+            ext_slot_num: 20,
             slot_num: 40,
             password: "4321".to_string(),
             hint_index: 2,

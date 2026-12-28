@@ -134,7 +134,8 @@ impl CMainThread {
             Self::check_dungeons(me, him)?;
             match (me.m_bInGuildBattle, him.m_bInGuildBattle) {
                 (true, false) => return Err(code::OTHER_BATTLE),
-                (false, true) => return Err(code::GUILD_BATTLE),
+                // Two fighters as well: the test of the original (`.c:248497`) never lets them by.
+                (_, true) => return Err(code::GUILD_BATTLE),
                 _ => {}
             }
         }
@@ -245,7 +246,7 @@ impl CMainThread {
             error
         } else if party && me.m_bInGuildBattle && !him.m_bInGuildBattle {
             code::OTHER_BATTLE
-        } else if party && !me.m_bInGuildBattle && him.m_bInGuildBattle {
+        } else if party && him.m_bInGuildBattle {
             code::GUILD_BATTLE
         } else if me.m_bInGuildBattle && (!party || me.m_bCarryingGravityStone) {
             code::CARRIES_STONE
@@ -293,9 +294,8 @@ impl CMainThread {
         let map = him.m_wMapIndex;
         let error = match (me.m_bInGuildBattle, him.m_bInGuildBattle) {
             (true, false) => 10,
-            (false, true) => 9,
-            (true, true) if me.m_wMapIndex != map => 9,
-            (true, true) if me.m_bCarryingGravityStone => 5,
+            // `.c:82990`: two fighters end here too.
+            (_, true) => 9,
             _ if !him.m_bMapIn => 7,
             _ if me.m_pDHChannel.is_some() && him.m_pDHChannel.is_none() => 8,
             _ if me.m_pDHChannel != him.m_pDHChannel => 6,

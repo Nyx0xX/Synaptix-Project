@@ -56,6 +56,7 @@ const GRADE_RATE: [usize; 6] = [95, 85, 65, 35, 15, 5];
 
 /// Result codes that several requests share.
 mod code {
+    pub const PLAYED_TOO_LONG: u8 = 106;
     pub const NOT_IN_GUILD: u8 = 202;
     pub const NO_RIGHT: u8 = 203;
     pub const NO_APPLIER: u8 = 204;
@@ -367,6 +368,10 @@ impl CMainThread {
         Some((guild, guild.member(p.m_dwAvatorSerial)?))
     }
 
+    pub(crate) fn is_guild_master(&self, slot: u16) -> bool {
+        self.guild_of(slot).is_some_and(|(_, me)| me.m_byClassInGuild == CLASS_MASTER)
+    }
+
     /// `[27, 1]` (`.c:84591`).
     pub fn pc_GuildEstablishRequest(
         &mut self,
@@ -381,6 +386,9 @@ impl CMainThread {
             && self.is_punished_and_told(slot, PUNISH_FREE_TARGET, out)
         {
             return;
+        }
+        if self.played_too_long(slot) {
+            return Self::guild_reply(slot, guild_byte(2, code::PLAYED_TOO_LONG), out);
         }
         match self.guild_founders(slot, &req.wszGuildName) {
             Ok(founders) => self.found_guild(slot, &req.wszGuildName, &founders, out),
@@ -503,8 +511,8 @@ impl CMainThread {
 
     fn member_place(&self, serial: u32, slot: u16) -> _guild_member_login_inform_zocl {
         let map = self.players[usize::from(slot)].m_wMapIndex;
-        // Open: the region index inside the map is not modelled.
-        _guild_member_login_inform_zocl { dwSerial: serial, wMapCode: map, byRegionIndex: 0 }
+        let byRegionIndex = self.players[usize::from(slot)].region_code();
+        _guild_member_login_inform_zocl { dwSerial: serial, wMapCode: map, byRegionIndex }
     }
 
     /// `[27, 5]` (`.c:84878`), once in a login.
@@ -585,6 +593,7 @@ impl CMainThread {
         let serial = self.m_GuildMgr.find_by_name(&req.wszGuildName);
         let guild = serial.and_then(|s| self.m_GuildMgr.m_Guilds.get(&s));
         let ret = match guild {
+            _ if self.played_too_long(slot) => code::PLAYED_TOO_LONG,
             None => code::NO_SUCH_GUILD,
             Some(_) if me.m_dwGuildSerial != 0 => 22,
             Some(_) if me.m_dwApplyGuild != 0 => 23,
@@ -624,7 +633,9 @@ impl CMainThread {
         out: &mut Vec<ClientGateCommand>,
     ) {
         if self.in_world(slot) {
-            let ret = if self.withdraw_application(slot, out) { 0 } else { code::NO_APPLIER };
+            let ret = if self.played_too_long(slot) {
+                code::PLAYED_TOO_LONG
+            } else if self.withdraw_application(slot, out) { 0 } else { code::NO_APPLIER };
             Self::guild_reply(slot, guild_byte(11, ret), out);
         }
     }
@@ -671,6 +682,9 @@ impl CMainThread {
     }
 
     fn applier_slot(&self, slot: u16, applier: u32) -> Result<u16, u8> {
+        if self.played_too_long(slot) {
+            return Err(code::PLAYED_TOO_LONG);
+        }
         let (g, me) = self.guild_of(slot).ok_or(code::NOT_IN_GUILD)?;
         let found = g.m_Appliers.iter().find(|a| a.line.dwApplierSerial == applier);
         let applier = found.ok_or(code::NO_APPLIER)?;
@@ -729,6 +743,9 @@ impl CMainThread {
     pub fn pc_GuildSelfLeaveRequest(&mut self, slot: u16, out: &mut Vec<ClientGateCommand>) {
         if !self.in_world(slot) {
             return;
+        }
+        if self.played_too_long(slot) {
+            return Self::guild_reply(slot, guild_byte(17, code::PLAYED_TOO_LONG), out);
         }
         if self.guild_of(slot).is_none() {
             Self::guild_reply(slot, guild_byte(17, code::NOT_IN_GUILD), out);
@@ -850,6 +867,7 @@ impl CMainThread {
             return;
         }
         let ret = match self.guild_of(slot) {
+            _ if self.played_too_long(slot) => code::PLAYED_TOO_LONG,
             None => code::NOT_IN_GUILD,
             Some((g, _)) if g.m_Vote.is_some() => 61,
             Some((g, _)) => match g.member(req.dwMatterDst) {
@@ -893,7 +911,9 @@ impl CMainThread {
         }
         let p = &self.players[usize::from(slot)];
         let (guild, serial) = (p.m_dwGuildSerial, p.m_dwAvatorSerial);
+        let tired = self.played_too_long(slot);
         let ret = match self.m_GuildMgr.m_Guilds.get_mut(&guild) {
+            _ if tired => code::PLAYED_TOO_LONG,
             None => code::NOT_IN_GUILD,
             Some(g) => match g.m_Vote.take_if(|v| v.m_dwSuggesterSerial == serial) {
                 None => code::NO_RIGHT,
@@ -923,7 +943,9 @@ impl CMainThread {
         }
         let p = &self.players[usize::from(slot)];
         let (guild, serial) = (p.m_dwGuildSerial, p.m_dwAvatorSerial);
+        let tired = self.played_too_long(slot);
         let ret = match self.m_GuildMgr.m_Guilds.get_mut(&guild) {
+            _ if tired => code::PLAYED_TOO_LONG,
             None => code::NOT_IN_GUILD,
             Some(g) => g.cast_vote(serial, req, out),
         };
@@ -1316,13 +1338,13 @@ impl CMainThread {
         g.send_all(&off.encode(), out);
     }
 
-    /// `[27, 46]` after a change of the map. Native also sends it for every new region.
+    /// `[27, 46]` after a change of the map or the region.
     pub(crate) fn guild_pos_inform(&self, slot: u16, out: &mut Vec<ClientGateCommand>) {
         if let Some((g, me)) = self.guild_of(slot) {
             let at = _guild_member_pos_inform_zocl {
                 dwSerial: me.m_dwCharSerial,
                 wMapCode: self.players[usize::from(slot)].m_wMapIndex,
-                byRegionIndex: 0,
+                byRegionIndex: self.players[usize::from(slot)].region_code(),
             };
             g.send_all(&at.encode(), out);
         }
@@ -1337,6 +1359,8 @@ impl CMainThread {
             self.change_honor_guilds(out);
             // The week of the ranking ends in the night to Monday (`.c:304480`).
             if today % 7 == 1 {
+                self.choose_settlement_owners(out);
+                self.m_Settlement.week_kills.clear();
                 self.m_GuildMgr.m_Guilds.values_mut().for_each(|g| g.m_dWeeklyPoint = 0.0);
             }
         }

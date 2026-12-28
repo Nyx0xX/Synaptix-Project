@@ -20,6 +20,8 @@ pub mod native_rows;
 pub mod tables;
 pub mod craft_tables;
 pub mod quest_tables;
+pub mod pc_room;
+pub mod regions;
 pub mod trader_groups;
 
 use std::collections::HashMap;
@@ -28,7 +30,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 use zs_protocol::read_fixed_cstr;
 
-pub use ini::{IniDocument, MonsterSetIni, WorldSystemIni, _server_rate_ini_data};
+pub use ini::{AggroIni, IniDocument, MonsterSetIni, WorldSystemIni, _server_rate_ini_data};
 pub use map_scripts::{
     CDummyPosTable, CExtDummy, MatrixInvert, Vector3fTransform, _EXT_DUMMY, _consume_item_list,
     _dummy_position, _mon_active_fld, _mon_block_fld, _mon_block_fld_dummy_info, _portal_fld,

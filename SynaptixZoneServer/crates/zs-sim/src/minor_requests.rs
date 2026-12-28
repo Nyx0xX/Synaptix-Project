@@ -264,6 +264,7 @@ impl CMainThread {
         let map_type = self.maps.get(usize::from(p.m_wMapIndex)).map_or(0, |m| m.m_pMapSet.m_nMapType);
         let part = item.and_then(|i| table_i32(&tables, TABLE_NPC_LINK, i.m_wItemIndex, 400));
         let err = match item {
+            _ if self.played_too_long(slot) => 13,
             None => 1,
             _ if p.m_bInGuildBattle => 5,
             _ if p.m_byStandType == 1 => 6,

@@ -92,6 +92,17 @@ macro_rules! native_row {
     };
 }
 
+native_row! {
+    /// `_UNmannedminer_fld` (520 B): a mining machine that a player puts on a vein.
+    UnmannedMinerRow, 520, {
+        m_nLevelLim: i32 = 328,
+        m_nDefFc: i32 = 360,
+        m_fDefGap: f32 = 364,
+        m_fDefFacing: f32 = 368,
+        m_nMaxHP: i32 = 388,
+    }
+}
+
 native_row!(
     /// `_PotionItem_fld` (item table 13).
     PotionRow, 664, {
@@ -456,6 +467,76 @@ native_row!(
 );
 
 native_row!(
+    /// `_monster_fld`, the part that decides what a monster does.
+    MonsterMindRow, 2484, {
+        m_nMobGrade: i32 = 196,
+        /// `m_nMobRace`: monsters of the same kind help each other.
+        m_nSubRace: i32 = 204,
+        m_nPincerCnt: i32 = 216,
+        m_nPreAttRange: i32 = 220,
+        m_nMinMoveDistance: i32 = 224,
+        m_nMaxMoveDistance: i32 = 228,
+        m_nMobAlienation: i32 = 232,
+        m_nMinMoveArea: i32 = 236,
+        m_nGuardRecallTimeMS: i32 = 244,
+        m_nGuardingArea: i32 = 248,
+        /// Seconds between two rankings of the aggro list, and until it is forgotten.
+        m_nAPTime: i32 = 256,
+        m_nAPReset: i32 = 260,
+        /// Most curses at once.
+        m_nInjuryLimit: i32 = 1704,
+        /// Animation of an attack in milliseconds.
+        m_fAttMoTime1: f32 = 1724,
+        /// How far it looks for other monsters.
+        m_fMRefExt: f32 = 1756,
+        m_fWaitTime: f32 = 1784,
+        m_nAsitReqRate: i32 = 1788,
+        m_nAsitAptRate: i32 = 1792,
+        m_nAsitType: i32 = 1796,
+        /// Above 5 it attacks first (`.c:151880`).
+        m_fEmoType: f32 = 2004,
+        m_fOffensiveRate: f32 = 2008,
+        m_nOffensiveType: i32 = 2012,
+        m_fEmoImpStdTime: f32 = 2020,
+        m_fGoodToOrd: f32 = 2024,
+        m_fOrdToBad: f32 = 2028,
+        m_fBadToWorse: f32 = 2032,
+    }
+);
+
+/// Lists of `_monster_fld`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MonsterLists {
+    /// `m_strSPCode[15]`.
+    pub sp_codes: Vec<String>,
+    /// `m_Child[3]`: monster code and count.
+    pub children: Vec<(String, i32)>,
+    /// `m_EmotionChecker[5]`: condition, class, code.
+    pub emotions: Vec<(i32, i32, String)>,
+}
+
+impl MonsterLists {
+    fn decode(row: &[u8]) -> Option<Self> {
+        if row.len() < MonsterMindRow::SIZE {
+            return None;
+        }
+        let used = |code: &String| !code.is_empty() && code != "0" && code != "-1";
+        Some(Self {
+            sp_codes: (0..15).map(|i| String::read(row, 380 + i * 64)).filter(used).collect(),
+            children: (0..3)
+                .map(|i| (String::read(row, 1800 + i * 68), i32::read(row, 1864 + i * 68)))
+                .take_while(|(_, count)| *count > 0)
+                .collect(),
+            emotions: (0..5)
+                .map(|i| 2116 + i * 72)
+                .map(|at| (i32::read(row, at), i32::read(row, at + 4), String::read(row, at + 8)))
+                .filter(|(condition, ..)| *condition > 0)
+                .collect(),
+        })
+    }
+}
+
+native_row!(
     /// Columns that `_skill_fld` and `_force_fld` share and that decide who may use the effect.
     SfUseRow, 1088, {
         m_nClass: i32 = 68,
@@ -659,6 +740,10 @@ impl GameDataTables {
         AnimusRow::decode(table.GetRecord(table.record_count().checked_sub(1)?)?)
     }
 
+    pub fn unmanned_miner_row(&self, index: u16) -> Option<UnmannedMinerRow> {
+        self.item_row(33, index).and_then(UnmannedMinerRow::decode)
+    }
+
     pub fn trap_row(&self, index: u16) -> Option<TrapRow> {
         self.item_row(26, index).and_then(TrapRow::decode)
     }
@@ -746,6 +831,11 @@ impl GameDataTables {
 
     pub fn monster_combat_row(&self, index: usize) -> Option<MonsterCombatRow> {
         MonsterCombatRow::decode(self.m_tblMonster.GetRecord(index)?)
+    }
+
+    pub fn monster_mind_row(&self, index: usize) -> Option<(MonsterMindRow, MonsterLists)> {
+        let row = self.m_tblMonster.GetRecord(index)?;
+        Some((MonsterMindRow::decode(row)?, MonsterLists::decode(row)?))
     }
 
     pub fn monster_combat_row_by_code(&self, code: &str) -> Option<MonsterCombatRow> {
@@ -838,13 +928,19 @@ impl GameDataTables {
         })
     }
 
-    /// Bag effects of a resource item (table 18). Empty for account-bound (`m_nEffType1 == 1`) and
-    /// timed (`m_nStartTime != -1`) items, which native handles elsewhere (`.c:52560`).
+    /// `(m_nStartTime, m_nEffContTime)` of a resource item: start hour and minutes of a charm that
+    /// only works at some hours (`.c:449250`), or `-1`.
+    pub fn charm_hours(&self, index: u16) -> (i32, i32) {
+        self.item_row(18, index).map_or((-1, -1), |row| (i32::read(row, 388), i32::read(row, 392)))
+    }
+
+    /// Bag effects of a resource item (table 18). Empty for account-bound (`m_nEffType1 == 1`)
+    /// items (`.c:52560`).
     pub fn have_effects(&self, index: u16) -> Vec<HaveEffect> {
         let Some(row) = self.item_row(18, index) else {
             return Vec::new();
         };
-        if i32::read(row, 388) != -1 || i32::read(row, 396) == 1 {
+        if i32::read(row, 396) == 1 {
             return Vec::new();
         }
         let count = i32::read(row, 408).clamp(0, 5) as usize;

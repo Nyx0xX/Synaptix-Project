@@ -1,9 +1,7 @@
 //! Potions (`CPlayer::pc_UsePotionItem`, `.c:87091`; `CPotionMgr`, `.c:403599-404980`;
 //! `CExtPotionBuf`, `.c:404980-405165`). What a potion does stands in `PotionItemEffect.dat`.
 //!
-//! Not modelled: renaming (kind 47), the extended bank (54), the point event (57). Those potions
-//! are refused with code 25 and stay in the bag. Kinds without a function in the original (58-64,
-//! 76) are refused there as well.
+//! Kinds without a function in the original (58-64, 76) are refused there as well (code 25).
 
 #![allow(non_snake_case)]
 
@@ -161,7 +159,7 @@ impl CMainThread {
     }
 
     /// Place in the bag, waiting type and the time from which the type can be used again.
-    fn try_potion(
+    pub(crate) fn try_potion(
         &mut self,
         tables: &GameDataTables,
         slot: u16,
@@ -596,6 +594,12 @@ impl CMainThread {
                 self.SenseState(to, out);
                 true
             }
+            // Only on the way of `[7, 66]`; the database completes it.
+            47 if own => self.rename_is_ready(slot),
+            // `DE_Potion_Gold_Point` (`.c:167590` area): golden points.
+            57 if own => {
+                self.add_action_point(to, crate::event_points::POINT_GOLD, value as u32, out)
+            }
             45 if own => {
                 let ret = self.init_class(to, 0, out).err().unwrap_or(0);
                 let frame = RfFrame::new(11, 25, vec![ret]);
@@ -626,6 +630,10 @@ impl CMainThread {
             53 if own => {
                 self.players[i].m_dwExtBufUntil = current_unix_u32() + EXT_BUF_SEC;
                 self.send_ext_buf_time(to, out);
+                true
+            }
+            54 if own => {
+                self.pc_PotionUseTrunkExtend(to, out);
                 true
             }
             55 | 56 if own => {

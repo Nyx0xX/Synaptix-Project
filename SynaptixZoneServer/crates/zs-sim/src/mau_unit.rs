@@ -64,6 +64,7 @@ const NEAR_UNIT_DISTANCE: f32 = 540.0;
 /// `byRetCode` of the MAU answers (`.c:119567-121220`).
 mod error {
     pub const RACE: u8 = 1;
+    pub const PLAYED_TOO_LONG: u8 = 34;
     /// `.c:96912`.
     pub const AFTER_EFFECT: u8 = 32;
     pub const IN_USE: u8 = 2;
@@ -257,7 +258,7 @@ impl CPlayer {
 impl CMainThread {
     /// `eGetTexRate(0)` in ten thousandths.
     fn unit_tax(&self) -> i64 {
-        i64::from(self.eGetTexRate())
+        i64::from(self.eGetTexRate(0))
     }
 
     /// The checks before every request at the MAU dealer.
@@ -266,7 +267,9 @@ impl CMainThread {
         if !p.m_bMapIn || !p.m_bLive || p.m_DTrade.m_bTrading {
             return None;
         }
-        Some(if npc_link == 0 && !self.is_near_store(p, STORE_TRADE_UNIT) {
+        Some(if self.played_too_long(slot) {
+            Err(error::PLAYED_TOO_LONG)
+        } else if npc_link == 0 && !self.is_near_store(p, STORE_TRADE_UNIT) {
             Err(error::FAR_FROM_NPC)
         } else if p.race_index() != 0 {
             Err(error::RACE)
@@ -384,6 +387,7 @@ impl CMainThread {
     }
 
     fn sell_unit(&mut self, slot: u16, unit_slot: usize) -> Result<(u16, i64, i64), u8> {
+        let rate = self.play_time_rate(slot);
         let tax = self.unit_tax();
         let tables = self.data_tables.clone().ok_or(error::NO_FRAME)?;
         let p = &mut self.players[usize::from(slot)];
@@ -396,7 +400,8 @@ impl CMainThread {
         if debt > i64::from(p.m_dwDalant) {
             return Err(error::DEBT);
         }
-        let left = i64::from(p.m_dwDalant) + price - debt;
+        // Who plays too long earns less (`.c:119918`); the packet tells the full price.
+        let left = i64::from(p.m_dwDalant) + ((price - debt) as f64 * rate) as i64;
         if left < 0 {
             return Err(error::DEBT);
         }
@@ -855,6 +860,9 @@ impl CMainThread {
     ) -> Result<(UnitKeySlot, u32, u8), u8> {
         let idx = usize::from(slot);
         let p = &self.players[idx];
+        if p.m_bObserver {
+            return Err(error::MAP);
+        }
         let unit = p.own_unit(usize::from(req.bySlotIndex))?;
         if unit.m_dwGauge == 0 {
             return Err(error::NO_GAUGE);
@@ -1359,7 +1367,7 @@ mod tests {
         let hp = tables.unit_frame_row(0).unwrap().m_nUnit_HP as u32;
         let p = &sim.players[0];
         // 1,000,000 plus the base tax.
-        assert_eq!(p.m_dwDalant, 5_000_000 - 100 * (10_000 + sim.eGetTexRate()));
+        assert_eq!(p.m_dwDalant, 5_000_000 - 100 * (10_000 + sim.eGetTexRate(0)));
         assert_eq!(p.m_UnitSlots[0].m_dwGauge, hp);
         assert_eq!(p.m_UnitSlots[0].m_byPart, tables.unit_base_parts(0).unwrap());
         assert_eq!(p.m_UnitSlots[0].m_dwBullet, [NO_BULLET; 2]);

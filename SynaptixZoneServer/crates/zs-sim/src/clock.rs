@@ -13,6 +13,17 @@ pub struct LocalTime {
     pub day_number: i32,
 }
 
+/// Midnight `days` days after the day of `unix`.
+pub fn midnight_after(unix: i64, days: u32) -> i64 {
+    let later = Local
+        .timestamp_opt(unix, 0)
+        .earliest()
+        .and_then(|t| t.date_naive().checked_add_days(chrono::Days::new(u64::from(days))))
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .and_then(|t| Local.from_local_datetime(&t).earliest());
+    later.map_or(unix + i64::from(days) * 86_400, |t| t.timestamp())
+}
+
 impl LocalTime {
     pub fn at(unix: u32) -> Self {
         let Some(t) = Local.timestamp_opt(i64::from(unix), 0).earliest() else {

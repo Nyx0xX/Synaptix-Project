@@ -24,6 +24,7 @@ use zs_protocol::move_wire::{_exchange_money_result_zocl, _level_up_zocl, _recov
 use zs_protocol::{MAX_PLAYER, _CLID};
 use zs_world::PlayerBitset;
 
+use crate::effect_param::have;
 use crate::inventory::{MAX_FORCE_SLOTS, _STORAGE_LIST_db_con};
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
@@ -139,6 +140,8 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "pos", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%pos", summary: "Show current map/pos" },
     GmCommandSpec { canonical: "where", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%where", summary: "Alias for %pos" },
     GmCommandSpec { canonical: "neverdie", category: GmCategory::God, default_min_dgr: 1, usage: "%neverdie", summary: "Toggle god mode" },
+    GmCommandSpec { canonical: "hide", category: GmCategory::God, default_min_dgr: 2, usage: "%hide", summary: "Only game masters see you (%show ends it)" },
+    GmCommandSpec { canonical: "show", category: GmCategory::God, default_min_dgr: 2, usage: "%show", summary: "Everybody sees you again" },
     GmCommandSpec { canonical: "full", category: GmCategory::God, default_min_dgr: 1, usage: "%full", summary: "Restore HP/FP/SP" },
     GmCommandSpec { canonical: "fullpoint", category: GmCategory::God, default_min_dgr: 1, usage: "%fullpoint", summary: "Alias for %full" },
     GmCommandSpec { canonical: "100succ", category: GmCategory::God, default_min_dgr: 1, usage: "%100succ", summary: "Toggle 100% upgrade/craft" },
@@ -146,9 +149,20 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "chipwar", category: GmCategory::ChipWar, default_min_dgr: 2, usage: "%chipwar <start|status|phase N>", summary: "Control Chip War" },
     GmCommandSpec { canonical: "time", category: GmCategory::Time, default_min_dgr: 1, usage: "%time <0..24>", summary: "Set world clock hour" },
     GmCommandSpec { canonical: "weather", category: GmCategory::Weather, default_min_dgr: 1, usage: "%weather <id> [0..1]", summary: "Set & broadcast weather" },
+    GmCommandSpec { canonical: "event", category: GmCategory::Money, default_min_dgr: 2, usage: "%event <process|hunt|gold|goldenbox> <start|stop> [min]", summary: "Action point and golden box events" },
+    GmCommandSpec { canonical: "settlement", category: GmCategory::ChipWar, default_min_dgr: 2, usage: "%settlement <set 0|1 guild> | <clear [race] [0|1]>", summary: "Owner of a settlement and its mining machine" },
+    GmCommandSpec { canonical: "ship", category: GmCategory::Teleport, default_min_dgr: 2, usage: "%ship <step|ride|out 0|1>", summary: "Next landing or departure, go aboard or ashore" },
+    GmCommandSpec { canonical: "timelimit", category: GmCategory::Time, default_min_dgr: 2, usage: "%timelimit <0 off|1 on|2 suspend>", summary: "Play time limit of the server" },
+    GmCommandSpec { canonical: "fatigue", category: GmCategory::Time, default_min_dgr: 2, usage: "%fatigue [0..100]", summary: "Show or set your play time fatigue" },
+    GmCommandSpec { canonical: "points", category: GmCategory::Money, default_min_dgr: 2, usage: "%points <0 process|1 hunt|2 gold> <amount>", summary: "Set your action points" },
+    GmCommandSpec { canonical: "cashevent", category: GmCategory::Money, default_min_dgr: 2, usage: "%cashevent <set|oneone|limited|discount|conditional|stop> [sec]", summary: "Start or stop a cash shop sale" },
     GmCommandSpec { canonical: "kick", category: GmCategory::Kick, default_min_dgr: 1, usage: "%kick <player>", summary: "Disconnect player" },
     GmCommandSpec { canonical: "notice", category: GmCategory::Kick, default_min_dgr: 1, usage: "%notice <msg>", summary: "Broadcast world GM notice" },
     GmCommandSpec { canonical: "mute", category: GmCategory::Mute, default_min_dgr: 1, usage: "%mute <player> [mins]", summary: "Mute player chat" },
+    GmCommandSpec { canonical: "steal", category: GmCategory::Mute, default_min_dgr: 2, usage: "%steal <player|off>", summary: "Read every chat line of a player" },
+    GmCommandSpec { canonical: "freemake", category: GmCategory::God, default_min_dgr: 1, usage: "%freemake", summary: "Toggle crafting without materials" },
+    GmCommandSpec { canonical: "freerecall", category: GmCategory::God, default_min_dgr: 1, usage: "%freerecall", summary: "Next animus recall without waiting" },
+    GmCommandSpec { canonical: "pcroom", category: GmCategory::God, default_min_dgr: 2, usage: "%pcroom", summary: "Toggle the PC room rates and gifts for yourself" },
     GmCommandSpec { canonical: "ban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%ban <player> [hours] [reason]", summary: "Ban account (default: for ever) & disconnect" },
     GmCommandSpec { canonical: "userchatban", category: GmCategory::Ban, default_min_dgr: 2, usage: "%userchatban <player> <hours> <reason>", summary: "Lock the chat of an account" },
 ];
@@ -440,6 +454,11 @@ impl CMainThread {
                     self.announce(slot, ANNOUNCE_TYPE_RACE_CRY, 0xFF, 0, text, near, gate_out);
                 }
             }
+            17..=19 => {
+                if let Some(req) = line() {
+                    self.set_greeting(slot, sub_opcode, &req.wszChatData);
+                }
+            }
             105 if grade >= 2 => {
                 if let Ok(req) = _chat_circle_request_clzo::decode_with_sub(105, payload) {
                     self.pc_AllUserGMNoticeInform(&req.wszChatData, gate_out);
@@ -502,8 +521,8 @@ impl CMainThread {
                 continue;
             }
             if sender_is_gm
-                || self.users[p_idx].m_byUserDgr >= 2
                 || self.players[p_idx].race_index() == sender_race
+                || self.hears_all_races(p_idx)
             {
                 equal_set.insert(peer);
             } else {
@@ -511,6 +530,7 @@ impl CMainThread {
             }
         }
 
+        self.steal_chat(slot, CHAT_TYPE_CIRCLE, chat_text, gate_out);
         if equal_set.count() > 0 {
             gate_out.push(ClientGateCommand::CircleReport {
                 recipients: equal_set,
@@ -590,8 +610,9 @@ impl CMainThread {
             CHAT_TYPE_WHISPER
         };
         let filter_for_dst =
-            !sender_is_gm && self.users[dst_idx].m_byUserDgr < 2 && dst.race_index() != sender_race;
+            !sender_is_gm && dst.race_index() != sender_race && !self.hears_all_races(dst_idx);
 
+        self.steal_chat(slot, msg_type, chat_text, gate_out);
         self.SendData_ChatTrans(
             dst_idx as u16,
             msg_type,
@@ -635,6 +656,7 @@ impl CMainThread {
         if recips.count() == 0 {
             return;
         }
+        self.steal_chat(slot, CHAT_TYPE_PARTY, chat_text, gate_out);
         gate_out.push(ClientGateCommand::CircleReport {
             recipients: recips,
             except_slot: None,
@@ -649,6 +671,14 @@ impl CMainThread {
             }
             .encode(),
         });
+    }
+
+    /// Reads the other races too: operators, race bosses and owners of the charm (`.c:76803`).
+    fn hears_all_races(&self, i: usize) -> bool {
+        let p = &self.players[i];
+        self.users[i].m_byUserDgr >= 2
+            || p.m_EP.have(have::HEAR_ALL_RACES) != 0.0
+            || self.is_race_boss(p)
     }
 
     /// Native: `CPlayer::pc_ChatMapRequest` (`.exe.c:77361`): own race, own map, unless switched off.
@@ -668,6 +698,7 @@ impl CMainThread {
                 recipients.insert(i as u16);
             }
         }
+        self.steal_chat(slot, CHAT_TYPE_MAP, text, gate_out);
         if recipients.count() > 0 {
             gate_out.push(ClientGateCommand::CircleReport {
                 recipients,
@@ -711,6 +742,7 @@ impl CMainThread {
         if recipients.count() == 0 {
             return;
         }
+        self.steal_chat(slot, byMessageType, text, gate_out);
         let me = &self.players[idx];
         gate_out.push(ClientGateCommand::CircleReport {
             recipients,
@@ -854,7 +886,8 @@ impl CMainThread {
                 Some(i)
                     if !is_operator(idx)
                         && !is_operator(i)
-                        && self.players[i].race_index() != self.players[idx].race_index() =>
+                        && self.players[i].race_index() != self.players[idx].race_index()
+                        && self.players[i].m_EP.have(have::HEAR_ALL_RACES) <= 0.0 =>
                 {
                     3
                 }
@@ -883,6 +916,10 @@ impl CMainThread {
                 frame: frame.clone(),
             });
         }
+    }
+
+    fn gm_text(&self, slot: u16, text: &str, gate_out: &mut Vec<ClientGateCommand>) {
+        self.SendData_ChatTrans(slot, CHAT_TYPE_SYSTEM, u32::MAX, 0xFF, false, text, 0xFF, "", gate_out);
     }
 
     fn send_gm_help_chunks(
@@ -1234,6 +1271,23 @@ impl CMainThread {
                 self.broadcast_atmosphere_world_time(true, gate_out);
                 true
             }
+            "event" => self.gm_point_event(args, zs_db::current_unix_u32()),
+            "points" => {
+                let kind = args.first().and_then(|a| a.parse::<usize>().ok());
+                let points = args.get(1).and_then(|a| a.parse::<u32>().ok());
+                let (Some(kind @ 0..=2), Some(points)) = (kind, points) else { return false };
+                self.set_action_point(slot, kind, points, gate_out);
+                true
+            }
+            "settlement" => self.gm_settlement(args, gate_out),
+            "ship" => self.gm_ship(slot, args, gate_out),
+            "timelimit" => self.gm_time_limit(args),
+            "fatigue" => {
+                let Some(text) = self.gm_fatigue(slot, args, gate_out) else { return false };
+                self.gm_text(slot, &text, gate_out);
+                true
+            }
+            "cashevent" => self.gm_cash_event(args, zs_db::current_unix_u32(), gate_out),
             "weather" => {
                 let Some(&state_id) = args.first() else {
                     return false;
@@ -1278,6 +1332,29 @@ impl CMainThread {
                 gate_out.push(ClientGateCommand::SendFrame { slot: target as u16, frame });
                 let hours = hours.clamp(1, BAN_FOR_EVER);
                 self.block_user(slot, target as u16, BlockType::Chat, hours, reason);
+                true
+            }
+            "steal" => args.first().is_some_and(|name| self.gm_steal_chat(slot, name)),
+            // `.c:280785`, `[7, 34]`.
+            "freemake" => {
+                let on = &mut self.players[idx].m_bFreeMake;
+                *on = !*on;
+                let frame = RfFrame::new(7, 34, vec![u8::from(*on)]);
+                Self::send_to(gate_out, slot, frame);
+                true
+            }
+            // `.c:92745`, `[22, 13]`.
+            "freerecall" => {
+                let on = &mut self.players[idx].m_bFreeRecallWaitTime;
+                *on = !*on;
+                let frame = RfFrame::new(22, 13, vec![u8::from(*on)]);
+                Self::send_to(gate_out, slot, frame);
+                true
+            }
+            // `ct_primium` and `ct_mepcbang` (`.c:281757`, `.c:284213`).
+            "pcroom" => {
+                self.users[idx].m_bPcBang = !self.users[idx].m_bPcBang;
+                self.pc_room_login(slot, gate_out);
                 true
             }
             "ban" => {
@@ -1431,6 +1508,8 @@ impl CMainThread {
                 });
                 true
             }
+            "hide" | "transparent" => self.trace_as_observer(slot, true, gate_out),
+            "show" => self.trace_as_observer(slot, false, gate_out),
             "neverdie" => {
                 self.players[idx].m_bNeverDie = !self.players[idx].m_bNeverDie;
                 true
@@ -1940,6 +2019,7 @@ mod tests {
             m_fCenterPos: [10.0, 0.0, 10.0],
             m_nStoreTrade: 0,
             m_items: Vec::new(),
+            ..Default::default()
         });
         sim.m_Npcs.push(CMerchant {
             m_wSlotIndex: 0,

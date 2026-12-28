@@ -35,6 +35,8 @@ const CLASS_KIND_SPECIALIST: i32 = 3;
 
 // Error codes, shared by all replies.
 const ERR_FAR_FROM_STORE: u8 = 2;
+/// -52 (`.c:370885`).
+const ERR_PLAYED_TOO_LONG: u8 = 204;
 const ERR_NOT_TRADEABLE: u8 = 3;
 const ERR_FULL_LIST: u8 = 6;
 const ERR_NOT_FOUND: u8 = 8;
@@ -253,6 +255,9 @@ impl CMainThread {
         idx: usize,
         req: &_a_trade_reg_item_request_clzo,
     ) -> Result<(usize, TraderGroup), u8> {
+        if self.played_too_long(idx as u16) {
+            return Err(ERR_PLAYED_TOO_LONG);
+        }
         let p = &self.players[idx];
         if req.bUseNpcLink == 0 && !self.is_near_any_store(p) {
             return Err(ERR_FAR_FROM_STORE);
@@ -453,7 +458,9 @@ impl CMainThread {
             return;
         };
         let fee = req.dwNewPrice / FEE_DIVISOR;
-        let checked = if fee > self.players[idx].m_dwDalant {
+        let checked = if self.played_too_long(slot) {
+            Err(ERR_PLAYED_TOO_LONG)
+        } else if fee > self.players[idx].m_dwDalant {
             Err(ERR_LOW_MONEY)
         } else if req.dwNewPrice > MAX_PRICE {
             // The native server only checks this when an item is listed, which lets a price
@@ -517,12 +524,14 @@ impl CMainThread {
         let Some(idx) = self.trader_user(slot, true) else {
             return;
         };
+        // The guild that owns the first settlement owns the market (`.c:309300`).
+        let race = self.players[idx].race_index();
+        let owner = self.settlement_owner(race, 0);
         let frame = _atrade_taxrate_result_zocl {
-            byTaxRate: self.trader_tax_percent(self.players[idx].race_index()),
-            // Open: the guild that owns the market (weekly guild ranking).
-            dwEmblemBack: NO_EMBLEM,
-            dwEmblemMark: NO_EMBLEM,
-            wszGuildName: String::new(),
+            byTaxRate: self.trader_tax_percent(race),
+            dwEmblemBack: owner.map_or(NO_EMBLEM, |g| g.m_dwEmblemBack),
+            dwEmblemMark: owner.map_or(NO_EMBLEM, |g| g.m_dwEmblemMark),
+            wszGuildName: owner.map_or_else(String::new, |g| g.m_wszName.clone()),
         };
         Self::trader_send(gate_out, slot, frame.encode());
     }
@@ -782,6 +791,7 @@ impl CMainThread {
         let (buyer_serial, buyer_name) = (buyer.m_dwAvatorSerial, buyer.m_wszAvatorName.clone());
 
         if let Some((s, place)) = seller_place {
+            let paid = self.earned(s as u16, paid);
             let p = &mut self.players[s];
             p.Emb_DelStorage(STORAGE_POS_INVEN, place);
             p.m_dwDalant += paid;
@@ -926,6 +936,7 @@ impl CMainThread {
         let sold = of_state(ListingState::SellWait);
         let closed = of_state(ListingState::ClosedAway);
 
+        let time = self.play_time_rate(slot);
         let p = &mut self.players[idx];
         let mut List = Vec::with_capacity(sold.len());
         for l in &sold {
@@ -936,7 +947,7 @@ impl CMainThread {
                 // keep the sale waiting instead.
                 continue;
             }
-            p.m_dwDalant += paid;
+            p.m_dwDalant += (f64::from(paid) * time) as u32;
             p.Emb_DelStorage(STORAGE_POS_INVEN, l.m_byInvenIndex);
             List.push((l.m_wItemSerial, paid, l.m_dwTax));
             self.m_AuctionMgr.remove(l.m_dwRegistSerial);

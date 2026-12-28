@@ -34,6 +34,11 @@ pub const STORAGE_POS_EMBELLISH: u8 = 2;
 pub const STORAGE_POS_FORCE: u8 = 3;
 pub const STORAGE_POS_ANIMUS: u8 = 4;
 pub const STORAGE_POS_TRUNK: u8 = 5;
+/// The extended bank.
+/// The storage bag of the own mining machine.
+pub const STORAGE_POS_AUTOMINE: u8 = 6;
+pub const STORAGE_POS_EXT_TRUNK: u8 = 7;
+pub const MAX_EXT_TRUNK_SLOTS: usize = 40;
 
 pub const MAX_INVEN_SLOTS: usize = 100;
 pub const MAX_EQUIP_SLOTS: usize = 8;
@@ -207,7 +212,9 @@ impl CPlayer {
                 && !self.m_dbEmbellish.contains_serial(cand)
                 && !self.m_dbForce.contains_serial(cand)
                 && !self.m_dbAnimus.contains_serial(cand)
+                && !self.m_dbAutomine.contains_serial(cand)
                 && !self.m_Trunk.m_dbTrunk.contains_serial(cand)
+                && !self.m_Trunk.m_dbExtTrunk.contains_serial(cand)
             {
                 return cand;
             }
@@ -226,6 +233,7 @@ impl CPlayer {
             &mut self.m_dbInven,
             &mut self.m_dbForce,
             &mut self.m_dbAnimus,
+            &mut self.m_dbAutomine,
         ];
         let items = lists.into_iter().flat_map(|l| &mut l.m_pStorageList).filter(|i| i.m_bLoad);
         self.m_wNextItemSerial = items.fold(0, |next, item| {
@@ -250,6 +258,23 @@ impl CPlayer {
         }
     }
 
+    /// `_check_embel_part` (`.c:118592`): race and sex, then the level.
+    pub(crate) fn fits_as_jewel(
+        &self,
+        tables: Option<&zs_data::GameDataTables>,
+        table: u8,
+        index: u16,
+    ) -> bool {
+        let Some(tables) = tables else { return true };
+        let civil = tables
+            .get_item_proto(table, index)
+            .is_some_and(|p| p.allows_race_sex(self.m_byRaceCode));
+        let level = f32::from(self.m_byLevel) + self.m_EP.have(have::EQUIP_LEVEL);
+        let need =
+            tables.equip_requirement(table, index).map_or(0.0, |r| r.m_nLevelLim as f32);
+        civil && need <= level
+    }
+
     /// The checks of `CPlayer::pc_EmbellishPart` (`.c:87371`). Any of the 7 slots takes any kind:
     /// at most 2 rings, 2 amulets and 3 bullets. Gives the bag slot and the worn slot.
     fn embellish_error(
@@ -258,7 +283,7 @@ impl CPlayer {
         serial: u16,
         change: Option<u16>,
     ) -> Result<(u8, u8), u8> {
-        use crate::effect_param::{have, state};
+        use crate::effect_param::state;
         if self.m_EP.state(state::STUN) || self.m_EP.state(state::SLEEP) {
             return Err(8);
         }
@@ -268,17 +293,8 @@ impl CPlayer {
             return Err(3);
         }
         // `_check_embel_part` (`.c:118592`): race and sex, then the level.
-        if let Some(tables) = tables {
-            let civil = tables
-                .get_item_proto(table, new.m_wItemIndex)
-                .is_some_and(|p| p.allows_race_sex(self.m_byRaceCode));
-            let level = f32::from(self.m_byLevel) + self.m_EP.have(have::EQUIP_LEVEL);
-            let need = tables
-                .equip_requirement(table, new.m_wItemIndex)
-                .map_or(0.0, |r| r.m_nLevelLim as f32);
-            if !civil || need > level {
-                return Err(4);
-            }
+        if !self.fits_as_jewel(tables, table, new.m_wItemIndex) {
+            return Err(4);
         }
         let worn = &self.m_dbEmbellish;
         let old = match change {
@@ -343,7 +359,9 @@ impl CPlayer {
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
             STORAGE_POS_FORCE => &mut self.m_dbForce,
             STORAGE_POS_ANIMUS => &mut self.m_dbAnimus,
+            STORAGE_POS_AUTOMINE => &mut self.m_dbAutomine,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
+            STORAGE_POS_EXT_TRUNK => &mut self.m_Trunk.m_dbExtTrunk,
             _ => return None,
         };
         let slot = list.m_pStorageList.get_mut(usize::from(byStorageIndex))?;
@@ -371,7 +389,9 @@ impl CPlayer {
             STORAGE_POS_EMBELLISH => &mut self.m_dbEmbellish,
             STORAGE_POS_FORCE => &mut self.m_dbForce,
             STORAGE_POS_ANIMUS => &mut self.m_dbAnimus,
+            STORAGE_POS_AUTOMINE => &mut self.m_dbAutomine,
             STORAGE_POS_TRUNK => &mut self.m_Trunk.m_dbTrunk,
+            STORAGE_POS_EXT_TRUNK => &mut self.m_Trunk.m_dbExtTrunk,
             _ => return None,
         };
         let slot = list.m_pStorageList.get_mut(usize::from(byStorageIndex))?;
@@ -537,6 +557,8 @@ impl CMainThread {
             }
         }
 
+        let (m_byCsMethod, m_dwT) =
+            crate::lend_items::new_limit(self.data_tables.as_deref(), nTable, wItemIndex);
         let Some(player) = self.players.get_mut(usize::from(slot)) else {
             return 0;
         };
@@ -554,8 +576,8 @@ impl CMainThread {
                 m_wSerial: serial,
                 m_bLock: false,
                 m_byClientIndex: 0,
-                m_byCsMethod: 0,
-                m_dwT: 0,
+                m_byCsMethod,
+                m_dwT,
             };
             let Some(idx) = player.Emb_AddInven(item) else {
                 break;
@@ -588,7 +610,7 @@ impl CMainThread {
 
     /// Native: `CPlayer::pc_EquipPart` @ `0x140077F80` (`.c:87245-87369`, `[7, 9]` -> `[7, 10]` + `[3, 34]`).
     /// Native: `IsEquipAbleGrade`, then `_check_equip_part` (`.c:55055`, `.c:118505`).
-    fn may_equip(&self, slot: u16, item: &_STORAGE_LIST_db_con) -> bool {
+    pub(crate) fn may_equip(&self, slot: u16, item: &_STORAGE_LIST_db_con) -> bool {
         let Some(tables) = self.data_tables.as_deref() else { return true };
         let (part, index) = (item.m_byTableCode, item.m_wItemIndex);
         let p = &self.players[usize::from(slot)];

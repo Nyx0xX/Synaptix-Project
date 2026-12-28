@@ -662,15 +662,24 @@ mod tests {
         for _ in 0..9 {
             let _ = reader.next().await.unwrap().unwrap();
         }
-        // Spawn: ore amount, PvP view, race leaders, potion time, skill delays, element tolerance, own auctions, trade rates, own state, then the position.
-        for expected in [
-            (14, 68), (14, 69), (13, 124), (13, 101), (3, 60), (3, 56), (11, 20), (30, 25), (30, 26), (30, 39), (12, 14), (12, 15), (4, 25),
-        ] {
+        // Spawn: ore amount, PvP view, race leaders and their record, greetings, potion time, skill
+        // delays, element tolerance, play time, ship, action points, cash events, class refining, own auctions, region,
+        // trade rates, own state, then the position.
+        let mut told = Vec::new();
+        let f_spawn = loop {
             let f = reader.next().await.unwrap().unwrap();
-            assert_eq!((f.type0, f.type1), expected);
-        }
-        let f_spawn = reader.next().await.unwrap().unwrap();
-        assert_eq!((f_spawn.type0, f_spawn.type1), (3, 2));
+            if (f.type0, f.type1) == (3, 2) {
+                break f;
+            }
+            told.push((f.type0, f.type1));
+        };
+        assert_eq!(
+            told,
+            [
+                (14, 68), (14, 69), (13, 124), (13, 101), (13, 123), (2, 11), (2, 11), (3, 60), (3, 56), (11, 20),
+                (13, 143), (33, 1), (11, 37), (57, 7), (59, 17), (30, 25), (30, 26), (30, 39), (8, 6), (12, 14), (12, 15), (4, 25),
+            ]
+        );
         assert_eq!(_new_pos_start_result_zocl::decode(&f_spawn.payload).unwrap().byMapInMode, 0);
 
         let _ = shutdown_tx.send(true);

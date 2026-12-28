@@ -16,7 +16,7 @@ pub const GUILD_NAME_LEN: usize = 17;
 pub const GUILD_COMMENT_LEN: usize = 64;
 
 /// One field of a packed struct.
-trait Wire: Sized {
+pub(crate) trait Wire: Sized {
     fn put(&self, out: &mut Vec<u8>);
     fn get(buf: &[u8], at: &mut usize) -> Result<Self>;
 }
@@ -46,7 +46,7 @@ macro_rules! wire_number {
         })+
     };
 }
-wire_number!(u8, u16, u32, i16, i32, f64);
+wire_number!(u8, u16, u32, i16, i32, f32, f64);
 
 impl Wire for bool {
     fn put(&self, out: &mut Vec<u8>) {
@@ -153,6 +153,8 @@ macro_rules! list_packet {
         }
     };
 }
+
+pub(crate) use {list_packet, packed, packet};
 
 // ---------------------------------------------------------------------------------------------
 // Client to server

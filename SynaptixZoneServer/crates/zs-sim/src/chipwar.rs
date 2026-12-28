@@ -33,10 +33,11 @@ use zs_protocol::world_special_wire::_move_to_own_stonemap_result_zocl;
 use zs_protocol::MAX_PLAYER;
 
 use crate::attack::{AttackParam, HitRule, Splash};
-use crate::battle::{CounterRule, Unit};
+use crate::battle::{CounterRule, Unit, OBJ_ID_PLAYER};
 use crate::clock::LocalTime;
 use crate::effect_param::{cont_params_at_level, state, ContParam};
 use crate::inventory::_STORAGE_LIST_db_con;
+use crate::personal_automine::OBJ_ID_AUTOMINE;
 use crate::{current_unix_u32, CMainThread, CPlayer, ClientGateCommand};
 
 /// No race, no scene owner.
@@ -684,6 +685,9 @@ impl CMainThread {
     /// `.c:265429`.
     fn on_battle(&mut self, out: &mut Vec<ClientGateCommand>) {
         self.destroy_keeper(1, out);
+        self.evacuate_elan();
+        // One box for the race leader after each war (`.c:265470`).
+        self.m_EventPoints.leader_box |= self.m_EventPoints.golden_runs();
         let number = self.m_HolySys.m_byNumOfTime;
         let sys = &mut self.m_HolySys;
         sys.m_byDestroyStoneRace = NO_RACE;
@@ -716,6 +720,7 @@ impl CMainThread {
             let nobody = _notice_end_quest_inform_zocl { byWinRace: NO_RACE, byLoseRace: NO_RACE };
             self.broadcast_all_online(nobody.encode(), out);
             (0..3).for_each(|race| self.pay_war_points(race, 1, out));
+            self.count_battle(None, out);
         }
         for slot in self.council_slots() {
             Self::holy_send(slot, stone_fell_inform(0), out);
@@ -731,6 +736,7 @@ impl CMainThread {
             self.m_HolySys.m_byKeeperDestroyRace = NO_RACE;
             self.create_keeper(false, out);
             self.m_HolySys.m_Keeper.m_bDamageAble = true;
+            self.clear_machines_at_keeper(out);
             let frame = self.keeper_enter_frame(true);
             self.broadcast_all_online(frame, out);
         }
@@ -871,7 +877,7 @@ impl CMainThread {
         self.broadcast_all_online(frame, out);
     }
 
-    fn in_keeper_area(&self, pos: [f32; 3]) -> bool {
+    pub(crate) fn in_keeper_area(&self, pos: [f32; 3]) -> bool {
         let map = self.maps.get(usize::from(self.m_HolySys.m_wMapIndex));
         map.zip(self.m_HolySys.m_Keeper.area).is_some_and(|(m, line)| m.m_Dummy.IsInBBox(line, pos))
     }
@@ -945,6 +951,7 @@ impl CMainThread {
         sys.m_Runner = Runner::OnTheWay;
         let control = (sys.term[0] + sys.term[1] + t[0]) / 1000;
         self.set_scene(HolyScene::Wait, out);
+        self.count_battle(Some(winner), out);
         self.pay_war_points(loser, 2, out);
         self.pay_war_points(3 - winner - loser, 1, out);
 
@@ -1111,15 +1118,28 @@ impl CMainThread {
             })
             .filter(|p| {
                 let staff = self.users[usize::from(p.m_wSlotIndex)].m_byUserDgr == 2;
-                !(staff && self.cfg.release_service_mode || self.is_hidden(p.m_wSlotIndex, true))
+                !(staff && self.cfg.release_service_mode || self.is_unseen(p.m_wSlotIndex))
             })
             .map(|p| p.m_wSlotIndex)
+            .collect();
+        // Mining machines, but not those of a winner with a ticket (`.c:139200`).
+        let machines = (0u16..).zip(&self.players).filter(|(slot, p)| {
+            let gap: [f32; 3] = std::array::from_fn(|i| (p.m_APM.pos[i] - pivot[i]).abs());
+            p.m_APM.installed
+                && p.m_APM.map == map
+                && !(p.race_index() == master && self.may_mine(*slot))
+                && gap[1] <= 200.0
+                && gap[0].max(gap[2]) <= reach
+        });
+        let near: Vec<(u8, u16)> = machines
+            .map(|(slot, _)| (OBJ_ID_AUTOMINE, slot))
+            .chain(near.into_iter().map(|slot| (OBJ_ID_PLAYER, slot)))
             .collect();
         if near.is_empty() {
             return;
         }
         let pick = near[self.m_CombatRng.next_range_u32(near.len() as u32) as usize];
-        let (Some(me), Some(dst)) = (self.unit(OBJ_ID_KEEPER, 0), self.unit(0, pick)) else {
+        let (Some(me), Some(dst)) = (self.unit(OBJ_ID_KEEPER, 0), self.unit(pick.0, pick.1)) else {
             return;
         };
         let row = &self.m_HolySys.m_Keeper.m_Row;
@@ -1332,6 +1352,7 @@ impl CMainThread {
                 && !std::mem::replace(&mut p.m_PvpDay.m_bRaceWarRecvr, true)
             {
                 let cash = 5.0 * f64::from(p.m_byLevel);
+                let cash = cash * self.play_time_rate(slot);
                 self.alter_pvp_cash(slot, cash, RACE_WAR_CASH, out);
             }
         }

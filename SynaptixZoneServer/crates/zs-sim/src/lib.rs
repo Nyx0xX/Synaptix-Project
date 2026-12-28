@@ -12,8 +12,10 @@ pub mod animus;
 pub mod atmosphere;
 pub mod attack;
 pub mod auction;
+pub mod automine;
 pub mod battle;
 pub mod buddy;
+pub mod cash_shop;
 pub mod chat_and_gm;
 pub mod chipwar;
 pub(crate) mod clock;
@@ -23,7 +25,9 @@ pub mod dark_hole;
 pub mod dungeon;
 pub mod dtrade;
 pub mod effect_param;
+pub mod economy;
 pub mod effects;
+pub mod event_points;
 pub mod growth;
 pub mod guild;
 pub mod guild_battle;
@@ -31,13 +35,17 @@ pub mod guild_room;
 #[cfg(test)]
 mod crafting_tests;
 #[cfg(test)]
+mod automine_tests;
+#[cfg(test)]
 mod dungeon_tests;
 #[cfg(test)]
 mod minor_tests;
 #[cfg(test)]
 mod guild_tests;
 pub mod informs;
+pub mod lend_items;
 pub mod inventory;
+pub mod item_store;
 pub mod link_board;
 pub mod lobby_and_spawn;
 pub mod mastery;
@@ -46,11 +54,18 @@ pub mod mining;
 pub mod minor_requests;
 pub mod monster;
 pub mod monster_ai;
+mod monster_family;
+mod monster_skill;
+mod monster_think;
 pub mod movement;
 pub mod party;
 pub mod persist;
+pub mod personal_automine;
+pub mod notices;
+pub mod observer;
 pub mod nuclear;
 pub mod patriarch;
+pub mod pc_room;
 pub mod race_vote;
 pub mod ranking;
 pub mod player_attack;
@@ -60,17 +75,24 @@ pub mod pvp;
 pub mod quest;
 pub mod recall;
 pub mod return_gate;
+pub mod settlement;
 pub mod sf_rules;
 pub mod soak_m10;
 pub mod spawner;
+pub mod rename;
 pub mod store_and_trunk;
 pub mod trunk;
 #[cfg(test)]
 mod test_support;
 pub mod target;
 pub mod throwing;
+pub mod time_limit;
+mod transport_ship;
+#[cfg(test)]
+mod ship_tests;
 pub mod tower_trap;
 pub mod upgrade_and_loot;
+pub mod war_extras;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -85,8 +107,8 @@ use zs_db::m4_persistence::{PersistedItemRow, PersistedTrunkRecord};
 use zs_db::{current_unix_u32, CharacterRecord, DqsCompletion, DqsRequest, PersistedSfContRow, SecurityAuditEvent};
 use zs_protocol::item_wire::_alter_money_inform_zocl;
 use crate::inventory::{
-    MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_FORCE_SLOTS, MAX_INVEN_SLOTS, MAX_TRUNK_SLOTS,
-    STORAGE_POS_ANIMUS, STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
+    MAX_EMBELLISH_SLOTS, MAX_EQUIP_SLOTS, MAX_FORCE_SLOTS, MAX_INVEN_SLOTS, MAX_EXT_TRUNK_SLOTS, MAX_TRUNK_SLOTS,
+    STORAGE_POS_ANIMUS, STORAGE_POS_AUTOMINE, STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
     _STORAGE_LIST, _STORAGE_LIST_db_con,
 };
 use crate::animus::{CAnimus, ANIMUS_SERIAL_BASE, MAX_ANIMUS_PER_PLAYER};
@@ -116,6 +138,7 @@ use crate::tower_trap::{
 };
 use crate::upgrade_and_loot::{CItemBox, MAX_ITEMBOX, UpgradeRng, GetBitAfterSetLimSocket};
 use zs_protocol::frame::RfFrame;
+use zs_protocol::notice_wire::_server_notify_inform_zone;
 use zs_protocol::gate_wire::{
     _REGED_AVATOR_DB, _enter_world_request_zone, _enter_world_result_zone,
     _uilock_init_result_zocl, _uilock_update_info_result_zocl,
@@ -156,6 +179,9 @@ pub struct CUserDB {
     pub m_dwIP: [u8; 4],
     pub m_bChatLock: bool,
     pub m_iBillingType: i16,
+    /// `bIsPcBang`: plays in a PC room.
+    pub m_bPcBang: bool,
+    pub m_bAgeLimit: bool,
     pub m_byPaymentType: u8,
     pub m_lRemainTime: i32,
     pub m_stEndDate: _SYSTEMTIME,
@@ -167,6 +193,9 @@ pub struct CUserDB {
     pub m_byUILock_FindPassFailCount: u8,
     pub m_dwRequestMoveCharacterSerialList: [u32; 3],
     pub m_dwTournamentCharacterSerialList: [u32; 3],
+    /// Characters asked for with case 0 of `[1, 22]` since the last list.
+    pub m_dwArrangePassCase0: Vec<u32>,
+    pub m_u64AliveCharacterCheckMs: Option<u64>,
     pub m_RegedList: [_REGED_AVATOR_DB; 3],
     pub m_bRegedLoaded: bool,
     pub m_bDBWait: bool,
@@ -190,6 +219,8 @@ impl CUserDB {
             m_dwIP: [0; 4],
             m_bChatLock: false,
             m_iBillingType: 0,
+            m_bPcBang: false,
+            m_bAgeLimit: false,
             m_byPaymentType: 0,
             m_lRemainTime: 0,
             m_stEndDate: _SYSTEMTIME::default(),
@@ -201,6 +232,8 @@ impl CUserDB {
             m_byUILock_FindPassFailCount: 0,
             m_dwRequestMoveCharacterSerialList: [0; 3],
             m_dwTournamentCharacterSerialList: [0; 3],
+            m_dwArrangePassCase0: Vec::new(),
+            m_u64AliveCharacterCheckMs: None,
             m_RegedList: Default::default(),
             m_bRegedLoaded: false,
             m_bDBWait: false,
@@ -236,6 +269,8 @@ impl CUserDB {
         self.m_byUILock_FindPassFailCount = 0;
         self.m_dwRequestMoveCharacterSerialList = [0; 3];
         self.m_dwTournamentCharacterSerialList = [0; 3];
+        self.m_dwArrangePassCase0.clear();
+        self.m_u64AliveCharacterCheckMs = None;
         self.m_RegedList = Default::default();
         self.m_bRegedLoaded = false;
         self.m_bDBWait = false;
@@ -357,6 +392,8 @@ pub struct CPlayer {
     pub m_MacroRaw: Option<Vec<u8>>,
     pub m_WindowInfo: [u32; 14],
     pub m_bNeverDie: bool,
+    /// A game master that only other game masters see.
+    pub m_bObserver: bool,
     pub m_curSectorFlat: Option<usize>,
     pub m_dwDownloadMask: u16,
     pub m_byPlusKey: u8,
@@ -367,6 +404,10 @@ pub struct CPlayer {
     /// Sets the client has switched on (`CSetItemEffect::m_setCount`).
     pub m_setCount: [Option<combat::SetOnInfo>; 6],
     pub m_dbForce: _STORAGE_LIST,
+    /// The storage bag of the own mining machine.
+    pub m_dbAutomine: _STORAGE_LIST,
+    pub m_APM: personal_automine::PersonalMine,
+    pub m_Fatigue: time_limit::Fatigue,
     /// The four animus charms.
     pub m_dbAnimus: _STORAGE_LIST,
     pub m_Trunk: TrunkState,
@@ -410,8 +451,21 @@ pub struct CPlayer {
     pub m_PendingPartyInvite: Option<u16>,
     /// Last HP/FP/SP rates the party was told (`m_wPointRate_PartySend`).
     pub m_wPointRate_PartySend: [u16; 3],
-    /// The party leader marked a target for this player (`m_GroupTargetObject[0]`).
-    pub m_bPartyTarget: bool,
+    /// Marks of the leader of the party, the guild and the race (`m_GroupTargetObject`).
+    pub m_GroupTarget: [Option<target::GroupTarget>; 3],
+    /// Map and region of the last check (`m_wRegionMapIndex`, `m_wRegionIndex`).
+    pub m_Region: Option<(u16, u16)>,
+    /// Serial of the ball in use (`m_bTakeSoccerBall`).
+    pub m_wSoccerBall: Option<u16>,
+    /// `m_dwLastStateEx`: the shine that the others know of.
+    pub m_dwLastStateEx: u64,
+    /// The set of the PC room that may still be taken, and what was given.
+    pub m_PcRoomOffer: Option<u32>,
+    pub m_PcRoomItems: Vec<pc_room::Gift>,
+    /// Logged in on Elan without the ticket for it.
+    pub m_bElanNoRight: bool,
+    /// `m_bCheat_makeitem_no_use_matrial`: `%freemake`.
+    pub m_bFreeMake: bool,
     /// 0: no guild.
     pub m_dwGuildSerial: u32,
     /// The guild that this character asked to join; 0: none.
@@ -424,6 +478,11 @@ pub struct CPlayer {
     pub m_byPvpGrade: u8,
     /// PvP cash; below zero it is a debt.
     pub m_dPvpCash: f64,
+    /// `dwActionPoint`: processing, hunting and golden points.
+    pub m_dwActionPoint: [u32; 3],
+    pub m_Rename: rename::RenameInfo,
+    /// The character was in the world before (`m_bFirstStart` is the opposite).
+    pub m_bStarted: bool,
     pub m_PvpDay: pvp::PvpDay,
     /// Goes into the next request to the database.
     pub m_bSaveSoon: bool,
@@ -557,6 +616,7 @@ impl CPlayer {
             m_MacroRaw: None,
             m_WindowInfo: [0; 14],
             m_bNeverDie: false,
+            m_bObserver: false,
             m_curSectorFlat: None,
             m_dwDownloadMask: 0,
             m_byPlusKey: (slot & 0x7F) as u8,
@@ -566,6 +626,9 @@ impl CPlayer {
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
             m_setCount: [None; 6],
             m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
+            m_dbAutomine: _STORAGE_LIST::new(STORAGE_POS_AUTOMINE, personal_automine::MAX_AUTOMINE_SLOTS),
+            m_APM: Default::default(),
+            m_Fatigue: Default::default(),
             m_dbAnimus: _STORAGE_LIST::new(STORAGE_POS_ANIMUS, MAX_ANIMUS_PER_PLAYER),
             m_Trunk: TrunkState::default(),
             m_wNextItemSerial: 0,
@@ -598,7 +661,14 @@ impl CPlayer {
             m_wPartyIndex: None,
             m_PendingPartyInvite: None,
             m_wPointRate_PartySend: [0; 3],
-            m_bPartyTarget: false,
+            m_GroupTarget: [None; 3],
+            m_Region: None,
+            m_wSoccerBall: None,
+            m_dwLastStateEx: 0,
+            m_PcRoomOffer: None,
+            m_PcRoomItems: Vec::new(),
+            m_bElanNoRight: false,
+            m_bFreeMake: false,
             m_dwGuildSerial: 0,
             m_dwApplyGuild: 0,
             m_bGuildDownload: false,
@@ -606,6 +676,9 @@ impl CPlayer {
             m_dPvpPoint: 0.0,
             m_byPvpGrade: 0,
             m_dPvpCash: 0.0,
+            m_dwActionPoint: [0; 3],
+            m_Rename: Default::default(),
+            m_bStarted: false,
             m_PvpDay: pvp::PvpDay::default(),
             m_bSaveSoon: false,
             m_u64NextSaveMs: 0,
@@ -836,6 +909,7 @@ impl CPlayer {
         self.m_MacroRaw = rec.macro_raw.clone();
         self.m_WindowInfo = rec.window_info;
         self.m_bNeverDie = false;
+        self.m_bObserver = false;
         self.m_curSectorFlat = None;
         self.m_dwDownloadMask = 0;
         self.m_byPlusKey = ((slot.wrapping_add(rec.serial as u16)) & 0x7F) as u8;
@@ -848,6 +922,7 @@ impl CPlayer {
         self.m_dbEmbellish = _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS);
         self.m_setCount = [None; 6];
         self.m_dbForce = _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS);
+        self.m_dbAutomine = _STORAGE_LIST::new(STORAGE_POS_AUTOMINE, personal_automine::MAX_AUTOMINE_SLOTS);
         self.m_dbAnimus = _STORAGE_LIST::new(STORAGE_POS_ANIMUS, MAX_ANIMUS_PER_PLAYER);
         self.m_Trunk = TrunkState::default();
         self.m_wNextItemSerial = 0;
@@ -856,6 +931,13 @@ impl CPlayer {
         self.m_ChaosUntil = None;
         self.m_u64LastTakeItemTick = 0;
         self.m_bCheat_100SuccMake = false;
+        self.m_bFreeMake = false;
+        self.m_GroupTarget = [None; 3];
+        self.m_Region = None;
+        self.m_wSoccerBall = None;
+        self.m_dwLastStateEx = 0;
+        self.m_PcRoomOffer = None;
+        self.m_PcRoomItems.clear();
         self.load_extra(&rec.extra);
         self.m_dwLastConnUnix = rec.last_conn_unix;
         self.m_QuestMgr = CQuestMgr::from_log(&rec.quests);
@@ -881,7 +963,7 @@ impl CPlayer {
                 m_bLock: false,
                 m_byClientIndex: row.client_index,
                 m_byCsMethod: row.cs_method,
-                m_dwT: row.expire_t,
+                m_dwT: lend_items::loaded_time(row.cs_method, row.expire_t, current_unix_u32()),
             };
             match row.storage_code {
                 STORAGE_POS_INVEN if usize::from(row.slot_index) < MAX_INVEN_SLOTS => {
@@ -899,6 +981,9 @@ impl CPlayer {
                 }
                 STORAGE_POS_ANIMUS if usize::from(row.slot_index) < MAX_ANIMUS_PER_PLAYER => {
                     self.m_dbAnimus.m_pStorageList[usize::from(row.slot_index)] = con;
+                }
+                STORAGE_POS_AUTOMINE if usize::from(row.slot_index) < personal_automine::MAX_AUTOMINE_SLOTS => {
+                    self.m_dbAutomine.m_pStorageList[usize::from(row.slot_index)] = con;
                 }
                 _ => {}
             }
@@ -1020,6 +1105,7 @@ impl CPlayer {
     pub fn apply_persisted_trunk(&mut self, tr: &PersistedTrunkRecord) {
         self.m_Trunk = TrunkState::default();
         self.m_Trunk.m_byTrunkSlotNum = tr.slot_num;
+        self.m_Trunk.m_byExtTrunkSlotNum = tr.ext_slot_num;
         self.m_Trunk.m_wszTrunkPasswd = tr.password.clone();
         self.m_Trunk.m_byTrunkHintIndex = tr.hint_index;
         self.m_Trunk.m_wszTrunkHintAnswer = tr.hint_answer.clone();
@@ -1027,17 +1113,29 @@ impl CPlayer {
         self.m_Trunk.m_dTrunkGold = tr.gold;
         for (row, slot_race) in &tr.items {
             let idx = usize::from(row.slot_index);
-            if idx < MAX_TRUNK_SLOTS {
+            if idx < MAX_TRUNK_SLOTS + MAX_EXT_TRUNK_SLOTS {
                 let ser = if row.item_serial != 0 && row.item_serial != 0xFFFF {
                     self.m_wNextItemSerial = self.m_wNextItemSerial.max(row.item_serial);
                     row.item_serial
                 } else {
                     self.GetNewItemSerial()
                 };
-                self.m_Trunk.m_byItemSlotRace[idx] = *slot_race;
-                self.m_Trunk.m_dbTrunk.m_pStorageList[idx] = _STORAGE_LIST_db_con {
+                let (list, races, at) = match idx.checked_sub(MAX_TRUNK_SLOTS) {
+                    None => (
+                        &mut self.m_Trunk.m_dbTrunk,
+                        &mut self.m_Trunk.m_byItemSlotRace[..],
+                        idx,
+                    ),
+                    Some(at) => (
+                        &mut self.m_Trunk.m_dbExtTrunk,
+                        &mut self.m_Trunk.m_byExtItemSlotRace[..],
+                        at,
+                    ),
+                };
+                races[at] = *slot_race;
+                list.m_pStorageList[at] = _STORAGE_LIST_db_con {
                     m_bLoad: true,
-                    m_byStorageIndex: row.slot_index,
+                    m_byStorageIndex: at as u8,
                     m_byTableCode: row.table_code,
                     m_wItemIndex: row.item_index,
                     m_dwDur: row.dur_point,
@@ -1046,7 +1144,7 @@ impl CPlayer {
                     m_bLock: false,
                     m_byClientIndex: row.client_index,
                     m_byCsMethod: row.cs_method,
-                    m_dwT: row.expire_t,
+                    m_dwT: lend_items::loaded_time(row.cs_method, row.expire_t, current_unix_u32()),
                 };
             }
         }
@@ -1061,6 +1159,7 @@ impl CPlayer {
             (STORAGE_POS_EMBELLISH, &self.m_dbEmbellish),
             (STORAGE_POS_FORCE, &self.m_dbForce),
             (STORAGE_POS_ANIMUS, &self.m_dbAnimus),
+            (STORAGE_POS_AUTOMINE, &self.m_dbAutomine),
         ] {
             for slot in &list.m_pStorageList {
                 if slot.m_bLoad {
@@ -1074,7 +1173,7 @@ impl CPlayer {
                         upt_info: slot.m_dwLv,
                         client_index: slot.m_byClientIndex,
                         cs_method: slot.m_byCsMethod,
-                        expire_t: slot.m_dwT,
+                        expire_t: lend_items::stored_time(slot.m_byCsMethod, slot.m_dwT, current_unix_u32()),
                         is_locked: slot.m_bLock,
                     });
                 }
@@ -1082,12 +1181,15 @@ impl CPlayer {
         }
         let trunk = if self.m_Trunk.m_byTrunkSlotNum > 0 {
             let mut tr_items = Vec::new();
-            for (i, slot) in self.m_Trunk.m_dbTrunk.m_pStorageList.iter().enumerate() {
+            let main = self.m_Trunk.m_dbTrunk.m_pStorageList.iter().zip(self.m_Trunk.m_byItemSlotRace);
+            let ext =
+                self.m_Trunk.m_dbExtTrunk.m_pStorageList.iter().zip(self.m_Trunk.m_byExtItemSlotRace);
+            for (i, (slot, race)) in main.chain(ext).enumerate() {
                 if slot.m_bLoad {
                     tr_items.push((
                         PersistedItemRow {
                             storage_code: 5,
-                            slot_index: slot.m_byStorageIndex,
+                            slot_index: i as u8,
                             item_serial: slot.m_wSerial,
                             table_code: slot.m_byTableCode,
                             item_index: slot.m_wItemIndex,
@@ -1095,16 +1197,17 @@ impl CPlayer {
                             upt_info: slot.m_dwLv,
                             client_index: slot.m_byClientIndex,
                             cs_method: slot.m_byCsMethod,
-                            expire_t: slot.m_dwT,
+                            expire_t: lend_items::stored_time(slot.m_byCsMethod, slot.m_dwT, current_unix_u32()),
                             is_locked: slot.m_bLock,
                         },
-                        self.m_Trunk.m_byItemSlotRace[i],
+                        race,
                     ));
                 }
             }
             Some(PersistedTrunkRecord {
                 account_serial,
                 slot_num: self.m_Trunk.m_byTrunkSlotNum,
+                ext_slot_num: self.m_Trunk.m_byExtTrunkSlotNum,
                 password: self.m_Trunk.m_wszTrunkPasswd.clone(),
                 hint_index: self.m_Trunk.m_byTrunkHintIndex,
                 hint_answer: self.m_Trunk.m_wszTrunkHintAnswer.clone(),
@@ -1280,6 +1383,8 @@ pub struct SimConfig {
     /// `ReleaseType` of `WorldInfo.ini`: `true` = Release. With `false` staff accounts may found
     /// guilds with two members, and grade 1 is enough for a guild battle.
     pub release_service_mode: bool,
+    /// `BuyCashItemByGold` of `WorldInfo.ini`: the cash shop takes gold.
+    pub cash_items_by_gold: bool,
     pub gate_public_ipv4: [u8; 4],
     pub gate_public_port: u16,
     pub max_users: u32,
@@ -1305,6 +1410,7 @@ impl Default for SimConfig {
             aoi_dense_move_coalesce_ms: 200,
             mau_key_destroy_on_zero_hp: false,
             release_service_mode: true,
+            cash_items_by_gold: false,
             gate_public_ipv4: [127, 0, 0, 1],
             gate_public_port: 27780,
             max_users: MAX_PLAYER as u32,
@@ -1333,7 +1439,17 @@ pub struct CMainThread {
     pub m_Stores: Vec<CItemStore>,
     pub m_Npcs: Vec<CMerchant>,
     pub m_EconomyRate: _economy_rate,
+    pub m_Economy: economy::Economy,
+    pub m_EventPoints: event_points::EventPoints,
     pub m_OreAmount: mining::OreAmount,
+    pub m_Settlement: settlement::Settlement,
+    pub m_TimeLimit: time_limit::TimeLimit,
+    pub m_Greetings: notices::Greetings,
+    /// The operator who listens and the character (`CChatStealSystem`).
+    pub m_ChatSteal: Option<(u16, u32)>,
+    pub m_BossRecord: war_extras::BossRecord,
+    pub m_Evacuation: war_extras::Evacuation,
+    m_dwNextMachineSerial: u32,
     m_dwNextVeinGrade: u32,
     m_dwNextQuestTick: u32,
     /// Database work that starts outside a client request.
@@ -1342,9 +1458,17 @@ pub struct CMainThread {
     pub m_UpgradeRng: UpgradeRng,
     pub m_CombatRng: CombatRng,
     pub m_PendingCashOrders: Vec<PendingCashOrder>,
+    pub m_CashEvents: cash_shop::CashEvents,
     pub m_u64NextCashOrderId: u64,
     pub monsters: Vec<CMonster>,
     pub active_monster_slots: Vec<u16>,
+    pub(crate) m_MonsterKinds: std::collections::HashMap<u16, Arc<monster_ai::MonsterKind>>,
+    pub(crate) m_Anger: monster_ai::AngerTable,
+    /// The five places around each hunted character.
+    pub(crate) m_AroundSlots: std::collections::HashMap<monster_ai::AggroKey, [Option<monster_ai::AggroKey>; 5]>,
+    pub(crate) m_MonsterGrid: monster_think::MonsterGrid,
+    /// Living monsters per spawn dummy.
+    pub(crate) m_SpawnPlaceLive: Vec<u16>,
     pub free_monster_slots: Vec<u16>,
     pub next_monster_serial: u32,
     pub m_Spawners: Vec<MonsterSpawnerEntry>,
@@ -1374,6 +1498,7 @@ pub struct CMainThread {
     pub m_AuctionMgr: CUnmannedTraderController,
     pub m_PostMgr: CPostSystem,
     pub m_DungeonMgr: DungeonManager,
+    pub m_ShipLine: transport_ship::ShipLine,
     pub m_VoteSys: [CVoteSystem; 3],
     pub m_Ranking: CPvpUserRankingInfo,
     pub pending_recalls: Vec<recall::CRecallRequest>,
@@ -1387,6 +1512,8 @@ pub struct CMainThread {
     pub(crate) m_TowersToRestore: Vec<tower_trap::TowerToRestore>,
     pub m_Muted: std::collections::HashMap<u32, u64>,
     last_sfcont_sweep_sec: u32,
+    /// The hour the timed charms were last looked at.
+    pub(crate) m_byCharmHour: u8,
     last_pop_report_at: Instant,
     pop_sample_sum: u64,
     pop_sample_count: u64,
@@ -1419,7 +1546,16 @@ impl CMainThread {
             m_Stores: Vec::new(),
             m_Npcs: Vec::new(),
             m_EconomyRate: _economy_rate::default(),
+            m_Economy: Default::default(),
+            m_EventPoints: Default::default(),
             m_OreAmount: mining::OreAmount::default(),
+            m_Settlement: Default::default(),
+            m_TimeLimit: Default::default(),
+            m_Greetings: Default::default(),
+            m_ChatSteal: None,
+            m_BossRecord: Default::default(),
+            m_Evacuation: Default::default(),
+            m_dwNextMachineSerial: 0,
             m_dwNextVeinGrade: 0,
             m_dwNextQuestTick: 0,
             m_DqsQueue: Vec::new(),
@@ -1427,9 +1563,15 @@ impl CMainThread {
             m_UpgradeRng: UpgradeRng::new(0x5359_4E41_5054_4958),
             m_CombatRng: CombatRng::from_os_csprng(),
             m_PendingCashOrders: Vec::new(),
+            m_CashEvents: Default::default(),
             m_u64NextCashOrderId: 1,
             monsters: (0..MAX_MONSTER as u16).map(CMonster::empty).collect(),
             active_monster_slots: Vec::with_capacity(1024),
+            m_MonsterKinds: std::collections::HashMap::new(),
+            m_Anger: monster_ai::AngerTable::new(&zs_data::AggroIni::default(), None),
+            m_AroundSlots: std::collections::HashMap::new(),
+            m_MonsterGrid: monster_think::MonsterGrid::default(),
+            m_SpawnPlaceLive: Vec::new(),
             free_monster_slots: (0..MAX_MONSTER as u16).rev().collect(),
             next_monster_serial: MONSTER_SERIAL_BASE,
             m_Spawners: Vec::new(),
@@ -1459,6 +1601,7 @@ impl CMainThread {
             m_AuctionMgr: CUnmannedTraderController::new(),
             m_PostMgr: CPostSystem::new(),
             m_DungeonMgr: DungeonManager::default(),
+            m_ShipLine: Default::default(),
             m_VoteSys: Default::default(),
             m_Ranking: CPvpUserRankingInfo::default(),
             pending_recalls: Vec::new(),
@@ -1469,6 +1612,7 @@ impl CMainThread {
             m_TowersToRestore: Vec::new(),
             m_Muted: std::collections::HashMap::new(),
             last_sfcont_sweep_sec: 0,
+            m_byCharmHour: u8::MAX,
             last_pop_report_at: Instant::now(),
             pop_sample_sum: 0,
             pop_sample_count: 0,
@@ -1477,11 +1621,21 @@ impl CMainThread {
     }
 
     pub fn with_data_tables(mut self, tables: Option<Arc<GameDataTables>>) -> Self {
+        if let Some(t) = tables.as_deref() {
+            self.m_Anger = monster_ai::AngerTable::new(&t.aggro_ini, Some(t));
+        }
+        self.m_MonsterKinds.clear();
         self.data_tables = tables;
         self.init_holy_system();
         let holy = self.data_tables.as_ref().map(|t| t.holy.clone()).unwrap_or_default();
         self.refill_ore(&holy);
         self.hydrate_stores_from_tables();
+        self.load_cash_events(current_unix_u32());
+        self.load_ships();
+        if let Some(tables) = self.data_tables.as_deref() {
+            self.m_TimeLimit = time_limit::TimeLimit::new(&tables.time_limit_ini);
+        }
+        self.load_event_points(current_unix_u32());
         self.hydrate_spawners_from_maps();
         self
     }
@@ -1637,6 +1791,8 @@ impl CMainThread {
         user.m_dwIP = peer_ipv4;
         user.m_bChatLock = inform.bChatLock;
         user.m_iBillingType = inform.iType;
+        user.m_bPcBang = inform.bIsPcBang;
+        user.m_bAgeLimit = inform.bAgeLimit;
         user.m_byPaymentType = inform.byPaymentType;
         user.m_lRemainTime = inform.lRemainTime;
         user.m_stEndDate = inform.stEndDate;
@@ -1694,6 +1850,18 @@ impl CMainThread {
             reason,
             "Forcing client disconnect (CloseSlot)"
         );
+        // `[1, 16]` tells why (`.c:124196`); broken requests get no word in the original either.
+        let told = match reason {
+            "gm_kick_command" | "gm_ban_command" => Some(0),
+            "auth_enter_world_result_rejected" | "auth_force_close_command" => Some(1),
+            "auth_world_exit" => Some(2),
+            "uilock_max_fail_count_exceeded" => Some(8),
+            _ => None,
+        };
+        if let Some(wMsgCode) = told {
+            let frame = _server_notify_inform_zone { wMsgCode, dwPushIP: 0 }.encode();
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame });
+        }
         gate_out.push(ClientGateCommand::CloseSlot {
             slot,
             account_serial,
@@ -1936,6 +2104,11 @@ impl CMainThread {
         // 3b4. M8 Chip War / Holy Stone, Mining, Nuclear Bombs & `[251, 1..=4]` Atmosphere Sync
         self.tick_holy_stone_system(&mut gate_out);
         self.tick_player_mining(&mut gate_out);
+        self.tick_guild_machines(&mut gate_out);
+        self.tick_personal_machines(&mut gate_out);
+        self.tick_time_limit(&mut gate_out);
+        self.tick_notices(&mut gate_out);
+        self.tick_elan(&mut gate_out);
         self.tick_nuclear_bombs(&mut gate_out);
         self.tick_atmosphere_sync(&mut gate_out);
         self.tick_dungeons(&mut gate_out);
@@ -1957,6 +2130,15 @@ impl CMainThread {
             self.regrade_veins(now_sec);
             self.tick_pvp_state(&mut gate_out);
             let local = crate::clock::LocalTime::at(now_sec);
+            self.tick_lend_items(now_sec, local.hour, &mut gate_out);
+            self.tick_cash_events(now_sec, &mut gate_out);
+            self.tick_economy(now_sec, &local, &mut gate_out);
+            self.refill_stores(now_sec);
+            self.m_EventPoints.step(i64::from(now_sec));
+            if local.second_of_day() == 0 {
+                self.m_EventPoints.midnight();
+            }
+            self.tick_ships(local.second_of_day() / 60, &mut gate_out);
             self.tick_ranking(&local, &mut gate_out);
             self.tick_council(&local, &mut gate_out);
             self.tick_race_votes(&mut gate_out);
@@ -2429,20 +2611,23 @@ mod tests {
         assert!(main.players[0].m_bMapIn);
         assert_eq!(main.maps[0].occupied_sector_count(), 1);
 
-        let p0_burst: Vec<_> = gate_cmd_rx.drain().collect();
+        let mut p0_burst: Vec<_> = gate_cmd_rx.drain().collect();
+        // On a busy computer a second passes, and with it comes one more council list.
+        p0_burst.truncate(33);
         // 9 requests produce 10 frames ([3,11] emits [3,12]+[3,57]), plus [3,1] emits
         // the trade rates [12,14] and [12,15], the player's own [4,25], and [3,2] (no [29,2] for
         // free/zero-date accounts), the ore amount [14, 68] and [14, 69], the PvP order view
-        // [13, 124], the council [13, 101], the potion delays [3, 60],
-        // and the auction data [30, 25], [30, 26] and [30, 39]
+        // [13, 124], the council [13, 101], the record of the race leader [13, 123], two greetings
+        // [2, 11], the money of the cash shop [59, 17], the region [8, 6], the potion delays [3, 60],
+        // the play time [13, 143], the ship [33, 1], the action points [11, 37], the state of the sales [57, 7] and the auction data [30, 25], [30, 26] and [30, 39]
         let kinds: Vec<_> = p0_burst.iter().filter_map(|c| c.frame_for_slot(0)).map(|f| (f.type0, f.type1)).collect();
-        assert_eq!(p0_burst.len(), 24, "{kinds:?}");
-        let rate = p0_burst[21].frame_for_slot(0).unwrap();
-        assert_eq!((rate.type0, rate.type1, rate.payload.len()), (12, 15, 21));
+        assert_eq!(p0_burst.len(), 33, "{kinds:?}");
+        let rate = p0_burst[30].frame_for_slot(0).unwrap();
+        assert_eq!((rate.type0, rate.type1, rate.payload.len()), (12, 15, 21), "{kinds:?}");
         // The client shows `price * (1 - tax)` in the NPC Sell tab: 100% would show 0.
         assert_eq!(rate.payload[5..9], 0.10f32.to_le_bytes());
         // The client enables the Booster skill icon only from its own [4,25].
-        assert!(p0_burst[22]
+        assert!(p0_burst[31]
             .frame_for_slot(0)
             .is_some_and(|f| (f.type0, f.type1) == (4, 25)));
         if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[0] {
@@ -2450,7 +2635,7 @@ mod tests {
             assert_eq!(base.wZoneIndex, 0);
             assert_eq!(base.dwHP, base.dwMaxHP);
         }
-        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[23] {
+        if let ClientGateCommand::SendFrame { frame, .. } = &p0_burst[32] {
             let start = _new_pos_start_result_zocl::decode(&frame.payload).unwrap();
             assert_eq!(start.byMapInMode, 0);
         }

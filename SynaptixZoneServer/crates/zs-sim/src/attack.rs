@@ -150,6 +150,8 @@ pub struct AttackParam {
     /// `GetWeaponAdjust`.
     pub weapon_gap: f32,
     pub ep: EffectParam,
+    /// Set by `resolve_attack`: only players ignore a shield.
+    pub by_player: bool,
 }
 
 impl Default for AttackParam {
@@ -168,6 +170,7 @@ impl Default for AttackParam {
             hit: HitRule::Effect { base: 100 },
             weapon_gap: 0.5,
             ep: EffectParam::default(),
+            by_player: false,
         }
     }
 }
@@ -243,21 +246,34 @@ impl AttackParam {
         dst: &Defender,
         rng: &mut CombatRng,
     ) -> i32 {
+        self.damage_point_told(attack_point, part, dst, rng).0
+    }
+
+    /// The same, and whether the attacker ignored the shield (`[5, 24]` code 1, `.c:59123`).
+    pub fn damage_point_told(
+        &self,
+        attack_point: i32,
+        part: usize,
+        dst: &Defender,
+        rng: &mut CombatRng,
+    ) -> (i32, bool) {
         let part = part.min(4);
+        let mut ignored = false;
         let body = dst.parts[part];
         let (mut gap, mut facing) = (body.gap, body.facing);
         let mut def = 0.0;
         // Counted inverted: state 12 of the *target* means that its defence is ignored.
         if !dst.ep.state(state::IGNORE_DEFENCE) {
             def = body.def;
-            let ignore = self.ep.plus(plus::IGNORE_SHIELD) + self.ep.plus(plus::IGNORE_SHIELD_2);
-            let shield = dst.shield.filter(|_| {
-                !(self.ep.state(state::IGNORE_SHIELD)
-                    || ignore > 0.0 && rng.next_range_u32(100) as f32 <= ignore)
-            });
-            if let Some(s) = shield {
+            // `.c:59104-59122`: every player ignores the shield of a player at least once in 100.
+            if self.by_player && dst.is_player {
+                let ignore = self.ep.plus(plus::IGNORE_SHIELD) + self.ep.plus(plus::IGNORE_SHIELD_2);
+                ignored = self.ep.state(state::IGNORE_SHIELD)
+                    || rng.next_range_u32(100) as i32 <= ignore as i32;
+            }
+            if let Some(s) = dst.shield.filter(|_| !ignored) {
                 if (rng.next_range_u32(100) as i32) < s.block {
-                    return DAMAGE_BLOCK;
+                    return (DAMAGE_BLOCK, ignored);
                 }
                 def = s.def;
                 facing = facing.min(s.facing);
@@ -281,9 +297,9 @@ impl AttackParam {
         let tol = total_tolerance(self.tol, attack_point, &dst.tol) as f32;
         let damage = ((attack_point as f32 * prop + tol - adjust) * factor) as i32;
         if dst.is_player && dst.level >= 30 && damage <= 300 {
-            return rng.next_range_u32(300) as i32 + 1;
+            return (rng.next_range_u32(300) as i32 + 1, ignored);
         }
-        damage.max(1)
+        (damage.max(1), ignored)
     }
 
     /// Rolled attack points with the flat addition and the final multiplier.
@@ -448,6 +464,21 @@ mod tests {
     }
 
     #[test]
+    fn only_players_get_past_a_shield_by_luck() {
+        let mut rng = CombatRng::new(5);
+        let mut dst = target(100.0);
+        dst.is_player = true;
+        dst.shield = Some(ShieldDefence { block: 100, def: 200.0, gap: 0.5, facing: 0.5 });
+        let mut p = sure_hit(100, 200);
+        let mut past = |p: &AttackParam| {
+            (0..10_000).filter(|_| p.damage_point_told(500, 0, &dst, &mut rng).1).count()
+        };
+        assert_eq!(past(&p), 0);
+        p.by_player = true;
+        assert!((50..=160).contains(&past(&p)), "one in a hundred");
+    }
+
+    #[test]
     fn weak_hits_on_grown_players_are_random_up_to_300() {
         let mut rng = CombatRng::new(3);
         let mut dst = target(5_000.0);
@@ -467,6 +498,7 @@ mod tests {
         dst.shield = Some(ShieldDefence { block: 100, def: 200.0, gap: 0.5, facing: 0.5 });
         let mut p = sure_hit(500, 500);
         assert_eq!(p.damage_point(500, 0, &dst, &mut rng), DAMAGE_BLOCK);
+        (dst.is_player, p.by_player) = (true, true);
         p.ep.add_state(state::IGNORE_SHIELD);
         assert!(p.damage_point(500, 0, &dst, &mut rng) > 0);
     }

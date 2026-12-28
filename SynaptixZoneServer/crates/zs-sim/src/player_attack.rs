@@ -78,7 +78,7 @@ const GEN_CONE_ANGLE: f32 = 90.0;
 /// `s_nLimitAngle`: the cone of a skill or force (`.c:31427`).
 const EFFECT_CONE_ANGLE: f32 = 180.0;
 /// `m_nAttConstant` is divided by this (`.c:161430`).
-const SKILL_CONSTANT_BASE: f32 = 788.0;
+pub(crate) const SKILL_CONSTANT_BASE: f32 = 788.0;
 /// Fewer damage than this part of the target's HP trains nothing.
 const MASTERY_DAMAGE: f32 = 0.01;
 const MASTERY_DAMAGE_SIEGE: f32 = 0.03;
@@ -407,7 +407,7 @@ fn effect_radius(lv: i32) -> i32 {
     AREA_LIMIT_RADIUS[lv.clamp(0, 3) as usize]
 }
 
-fn skill_splash(att_type: i32, lv: i32, shots: usize) -> Splash {
+pub(crate) fn skill_splash(att_type: i32, lv: i32, shots: usize) -> Splash {
     let limit = effect_radius(lv);
     match att_type {
         4 | 6 => Splash::Area { radius: limit },
@@ -417,7 +417,7 @@ fn skill_splash(att_type: i32, lv: i32, shots: usize) -> Splash {
     }
 }
 
-fn force_splash(group: i32, lv: i32) -> Option<Splash> {
+pub(crate) fn force_splash(group: i32, lv: i32) -> Option<Splash> {
     let limit = effect_radius(lv);
     match group {
         0..=2 => Some(Splash::Single),
@@ -1205,6 +1205,7 @@ impl CMainThread {
         self.report_attack(att, &swing, frame, gate_out);
         // `m_nAttackable == 2` counts as a critical hit for the target only (`.c:72160`).
         swing.critical |= skill.m_nAttackable == 2;
+        swing.effect = Some((code, index));
         let trained = if code == EFFECT_SKILL && (0..8).contains(&row.m_nMastIndex) {
             let twice = if row.m_nClass == 1 { 2 } else { 1 };
             self.trained_mastery(slot, &swing, MASTERY_DAMAGE) * twice
@@ -1334,8 +1335,8 @@ impl CMainThread {
         let level = GetSFLevel(row.m_nLv, hits);
         let param =
             self.force_attack_param(slot, &weapon, &force, level, effect_bullet.as_ref());
-        let swing = self.resolve_attack(att, &param, splash, center, dst, CounterRule::Never);
-        let mut swing = swing;
+        let mut swing = self.resolve_attack(att, &param, splash, center, dst, CounterRule::Never);
+        swing.effect = Some((EFFECT_FORCE, index));
         let active = self.weapon_effect(att, &weapon, None, &mut swing, &mut 0, gate_out);
         let delay = force.m_fActDelay + self.players[idx].m_EP.plus(plus::FORCE_DELAY);
         self.set_attack_delay(slot, delay);

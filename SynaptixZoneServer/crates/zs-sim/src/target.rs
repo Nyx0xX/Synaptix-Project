@@ -23,6 +23,23 @@ pub struct Target {
     effects: Option<Vec<u8>>,
 }
 
+/// `m_GroupTargetObject`: the mark of a leader.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroupTarget {
+    pub id: u8,
+    pub index: u16,
+    pub serial: u32,
+}
+
+/// Where an object is.
+pub(crate) struct Place {
+    pub live: bool,
+    pub serial: u32,
+    pub map: u16,
+    pub layer: u16,
+    pub pos: [f32; 3],
+}
+
 /// What the server knows about an object that can be selected.
 struct Seen {
     rate: u16,
@@ -38,6 +55,17 @@ const HIDDEN: u8 = 4;
 
 fn rate(hp: u32, max: u32) -> u16 {
     (u64::from(hp) * 10_000 / u64::from(max.max(1))).min(10_000) as u16
+}
+
+impl crate::CPlayer {
+    pub(crate) fn selected_monster(&self) -> Option<(u16, u32)> {
+        let monster = (0, zs_protocol::monster_wire::OBJ_ID_MONSTER);
+        self.m_Target.as_ref().filter(|t| t.kind == monster).map(|t| (t.index, t.serial))
+    }
+
+    pub(crate) fn targets_monster(&self, index: u16, serial: u32) -> bool {
+        self.selected_monster() == Some((index, serial))
+    }
 }
 
 fn running(list: &[_sf_continous]) -> impl Iterator<Item = &_sf_continous> {
@@ -102,6 +130,49 @@ impl CMainThread {
                 seen(t.m_bLive, t.m_dwObjSerial, t.m_wMapIndex, rate(t.m_dwHP, max))
             }
             _ => Err(NO_OBJECT),
+        }
+    }
+
+    /// The place of an object of kind 0.
+    pub(crate) fn object_place(&self, id: u8, index: u16) -> Option<Place> {
+        let at = usize::from(index);
+        let place = |live, serial, map, layer, pos| Some(Place { live, serial, map, layer, pos });
+        let holy = self.m_HolySys.m_wMapIndex;
+        match id {
+            0 => {
+                let p = self.players.get(at).filter(|p| p.m_bLoad)?;
+                place(p.m_bLive, p.m_dwAvatorSerial, p.m_wMapIndex, p.m_wMapLayer, p.m_fCurPos)
+            }
+            1 => {
+                let m = self.monsters.get(at)?;
+                place(m.m_bLive, m.m_dwObjSerial, m.m_wMapIndex, m.m_wMapLayer, m.m_fCurPos)
+            }
+            2 => {
+                let n = self.m_Npcs.get(at)?;
+                place(n.m_bLive, n.m_dwSerial, n.m_wMapIndex, 0, n.m_fCurPos)
+            }
+            3 => {
+                let a = self.animus.get(at)?;
+                let layer = self.players.get(at).map_or(0, |p| p.m_wMapLayer);
+                place(a.m_bLive, a.m_dwObjSerial, a.m_wMapIndex, layer, a.m_fCurPos)
+            }
+            4 => {
+                let t = self.guard_towers.get(at)?;
+                place(t.m_bLive, t.m_dwObjSerial, t.m_wMapIndex, t.m_wMapLayer, t.m_fCurPos)
+            }
+            5 => {
+                let s = self.m_HolySys.m_Stones.get(at)?;
+                place(s.m_bLive, s.m_dwObjSerial, holy, 0, s.m_fCurPos)
+            }
+            6 => {
+                let k = &self.m_HolySys.m_Keeper;
+                place(k.m_bLive, k.m_dwObjSerial, holy, 0, k.m_fCurPos)
+            }
+            7 => {
+                let t = self.traps.get(at)?;
+                place(t.m_bLive, t.m_dwObjSerial, t.m_wMapIndex, t.m_wMapLayer, t.m_fCurPos)
+            }
+            _ => None,
         }
     }
 

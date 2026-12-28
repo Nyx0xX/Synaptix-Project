@@ -745,8 +745,14 @@ impl CMainThread {
             return;
         };
         let color = b.m_Side[side].color;
-        if !self.players[usize::from(slot)].m_bMapIn {
+        // Nobody is fetched off the transport ship (`.c:437490`).
+        let p = &self.players[usize::from(slot)];
+        if !p.m_bMapIn || self.is_ship(p.m_wMapIndex) {
             Self::battle_reply(slot, guild_byte(66, 0xFF), out);
+            return;
+        }
+        // `MoveStartPos` refuses who played too long (`.c:443227`).
+        if self.played_too_long(slot) {
             return;
         }
         let p = &mut self.players[usize::from(slot)];

@@ -14,6 +14,7 @@
 use thiserror::Error;
 use zs_data::{DataError, MatrixInvert, IDENTITY_MAT4};
 
+use crate::path_find::PathCross;
 use crate::{
     CollisionLevel, EBP_EYE_HEIGHT_OFFSET, SERVER_EDGE_NORMAL_TOLERANCE, SERVER_Y_SNAP_ABLE,
 };
@@ -114,6 +115,16 @@ pub struct _TOOL_COL_LINE {
     pub back: u16,
 }
 
+/// Walls on a straight line.
+#[derive(Debug, Default)]
+struct WallScan {
+    /// Unless a wall seen from behind is nearer.
+    nearest_front: Option<([f32; 3], usize)>,
+    last_line: Option<usize>,
+    front: usize,
+    back: usize,
+}
+
 /// Native: `struct _TOOL_COL_LEAF` (`sizeof == 6`) @ `.c:574419`
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct _TOOL_COL_LEAF {
@@ -201,6 +212,8 @@ pub struct CBsp {
     pub mCFLineId: Vec<u16>,
     pub mCFLeaf: Vec<_TOOL_COL_LEAF>,
     pub mCFNormal: Vec<[f32; 4]>,
+    /// Mean direction of the walls at a corner.
+    pub mCFVNormal: Vec<[f32; 3]>,
     /// Invisible floor patches applied in-memory without mutating `.bsp` files.
     pub extra_floors: Vec<FloorPatch>,
 }
@@ -226,6 +239,7 @@ impl Default for CBsp {
             mCFLineId: Vec::new(),
             mCFLeaf: Vec::new(),
             mCFNormal: Vec::new(),
+            mCFVNormal: Vec::new(),
             extra_floors: Vec::new(),
         }
     }
@@ -769,6 +783,7 @@ impl CBsp {
             mCFLineId: Vec::new(),
             mCFLeaf: Vec::new(),
             mCFNormal: Vec::new(),
+            mCFVNormal: Vec::new(),
             extra_floors: Vec::new(),
         };
         bsp.MakeEdgeNormal();
@@ -1079,6 +1094,21 @@ impl CBsp {
             let p_end_top = [p_end[0], p_end[1] + line.height, p_end[2]];
             let n = GetNormal_Checked(p_start, p_end_top, p_end).unwrap_or([0.0, 0.0, 1.0, 0.0]);
             self.mCFNormal.push(n);
+        }
+        // The first line and the first vertex are never used.
+        self.mCFVNormal = vec![[0.0; 3]; self.mCFVertex.len()];
+        for (line, n) in self.mCFLine.iter().zip(&self.mCFNormal).skip(1) {
+            for v in [line.start_v, line.end_v] {
+                if let Some(sum) = self.mCFVNormal.get_mut(usize::from(v)) {
+                    (0..3).for_each(|i| sum[i] += n[i]);
+                }
+            }
+        }
+        for n in &mut self.mCFVNormal {
+            let len = dot3(*n, *n).sqrt();
+            if len > 0.0 {
+                n.iter_mut().for_each(|x| *x /= len);
+            }
         }
     }
 
@@ -1588,20 +1618,48 @@ impl CBsp {
         skip_line_a: usize,
         skip_line_b: usize,
     ) -> Option<([f32; 3], usize)> {
+        let scan = self.cross_walls(from, to, skip_line_a, skip_line_b);
+        let (cross, line) = scan.nearest_front?;
+        Some(([cross[0], cross[1] - EBP_EYE_HEIGHT_OFFSET, cross[2]], line))
+    }
+
+    /// The same with the whole native result, for the search of a way around.
+    pub fn path_cross(&self, from: [f32; 3], to: [f32; 3], skip_a: usize, skip_b: usize) -> PathCross {
+        let scan = self.cross_walls(from, to, skip_a, skip_b);
+        let (front, back) = (scan.front, scan.back);
+        let Some((cross, _)) = scan.nearest_front else {
+            let code = if (skip_a != 0 || skip_b != 0) && back > 0 { 2 } else { 0 };
+            return PathCross { code, pos: to, line: scan.last_line };
+        };
+        // `sub_140451470`: two units back.
+        let d: [f32; 3] = std::array::from_fn(|i| from[i] - to[i]);
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(f32::EPSILON);
+        let pos: [f32; 3] = std::array::from_fn(|i| cross[i] + d[i] / len * 2.0);
+        let before = |line: usize| {
+            self.mCFNormal.get(line).is_some_and(|n| dot3(pos, [n[0], n[1], n[2]]) - n[3] >= 0.0)
+        };
+        let code = if front > back {
+            3
+        } else if (skip_a == 0 && skip_b == 0) || before(skip_a) || before(skip_b) {
+            1
+        } else {
+            2
+        };
+        PathCross { code, pos, line: scan.last_line }
+    }
+
+    fn cross_walls(&self, from: [f32; 3], to: [f32; 3], skip_line_a: usize, skip_line_b: usize) -> WallScan {
+        let mut scan = WallScan::default();
         if self.mCFLine.len() < 2 || self.mCFLeaf.is_empty() {
-            return None;
+            return scan;
         }
         let a = [from[0], from[1] + EBP_EYE_HEIGHT_OFFSET, from[2]];
         let b = [to[0], to[1] + EBP_EYE_HEIGHT_OFFSET, to[2]];
-        let leaves = self.GetLeafList(a, b, 32_000);
-        if leaves.is_empty() {
-            return None;
-        }
-
         let mut nearest_dist = 100_000.0f32;
-        let mut best_hit: Option<([f32; 3], usize)> = None;
+        // A wall may be in several leaves but counts once.
+        let mut seen: Vec<usize> = Vec::new();
 
-        for leaf_idx in leaves {
+        for leaf_idx in self.GetLeafList(a, b, 32_000) {
             let Some(cf_leaf) = self.mCFLeaf.get(leaf_idx as usize) else {
                 continue;
             };
@@ -1654,27 +1712,29 @@ impl CBsp {
                     a[2] + (b[2] - a[2]) * t,
                 ];
 
-                if self.EdgeTest(cross, lid) {
-                    let dx = cross[0] - a[0];
-                    let dy = cross[1] - a[1];
-                    let dz = cross[2] - a[2];
-                    let dist = (dx * dx + dy * dy + dz * dz).sqrt();
-                    if dist < nearest_dist {
-                        nearest_dist = dist;
-                        if back_to_front {
-                            best_hit = None;
-                        } else {
-                            best_hit = Some((
-                                [cross[0], cross[1] - EBP_EYE_HEIGHT_OFFSET, cross[2]],
-                                lid,
-                            ));
-                        }
+                if seen.contains(&lid) || !self.EdgeTest(cross, lid) {
+                    continue;
+                }
+                seen.push(lid);
+                if back_to_front {
+                    scan.back += 1;
+                } else {
+                    scan.front += 1;
+                }
+                let d: [f32; 3] = std::array::from_fn(|i| cross[i] - a[i]);
+                let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                if dist < nearest_dist {
+                    nearest_dist = dist;
+                    if back_to_front {
+                        scan.nearest_front = None;
+                    } else {
+                        scan.nearest_front = Some((cross, lid));
+                        scan.last_line = Some(lid);
                     }
                 }
             }
         }
-
-        best_hit
+        scan
     }
 
     /// Native: `CBsp::CanYouGoThere` @ `0x14042C3A0` (RVA `0x42C3A0`, `.c:559854-559859`).

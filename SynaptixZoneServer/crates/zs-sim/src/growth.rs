@@ -20,6 +20,7 @@ use zs_protocol::init_wire::_stat_inform_zocl;
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
 use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::move_wire::_level_up_zocl;
+use zs_protocol::notice_wire::_alter_exp_party_inform_zocl;
 use zs_protocol::social_wire::_party_member_upd;
 use zs_protocol::summon_wire::TOWER_DESTROY_RESET;
 use zs_protocol::stat_uncap::{_max_hfsp_zocl_32, _recover_zocl_32};
@@ -155,6 +156,8 @@ impl CMainThread {
                 if self.players[usize::from(slot)].m_LastInforms.is_some() {
                     self.changed_informs(slot, gate_out);
                 }
+                // Every loop in the original (`.c:53752`): an end by time has no other event.
+                self.SenseState(slot, gate_out);
             }
         }
         if due(RECOVER_INTERVAL_MS) {
@@ -165,6 +168,9 @@ impl CMainThread {
                     if self.players[slot].race_index() == 1 {
                         self.recover_stored_animus(slot as u16);
                     }
+                }
+                if self.players[slot].m_bLoad && self.players[slot].race_index() == 0 {
+                    self.charge_booster(slot as u16, gate_out);
                 }
             }
         }
@@ -296,6 +302,12 @@ impl CMainThread {
         if amount <= 0 || !p.m_bLoad || p.m_bInGuildBattle {
             return;
         }
+        let server = self.room_rate(
+            slot,
+            |r| r.PremiumBasseMastery,
+            tables.map_or(1.0, |t| t.server_rate_ini.MasteryGetRate),
+        );
+        let time = self.play_time_rate(slot);
         let mut gain = amount;
         if reason != StatReason::Reward {
             if reason == StatReason::Use {
@@ -304,7 +316,6 @@ impl CMainThread {
             // The special mastery of Cora takes no bonus.
             if class != MASTERY_SPECIAL || p.race_index() != 1 {
                 let base = gain as f32;
-                let server = tables.map_or(1.0, |t| t.server_rate_ini.MasteryGetRate);
                 let charm = match p.m_EP.have(have::MASTERY_1) {
                     0.0 => p.m_EP.have(have::MASTERY_2),
                     first => first + p.m_EP.have(have::MASTERY_2),
@@ -316,6 +327,7 @@ impl CMainThread {
                 gain = (gain as f32 + base * (p.m_EP.rate(35) - 1.0)) as i32;
             }
         }
+        gain = (f64::from(gain) * time) as i32;
         let mastery = if class == MASTERY_SKILL {
             let row = tables.and_then(|t| t.sf_use_row(0, index as u16));
             match row.map(|r| usize::try_from(r.m_nMastIndex).unwrap_or(usize::MAX)) {
@@ -365,6 +377,7 @@ impl CMainThread {
             .data_tables
             .as_deref()
             .map_or(1.0, |t| t.server_rate_ini.ForceLiverAccumRate);
+        let rate = self.room_rate(slot, |r| r.PremiumSkillForceMastery, rate);
         let p = &mut self.players[usize::from(slot)];
         let gain = scale * (i32::from(p.m_byLevel) / 10 + 1) * amount;
         let gain = (gain as f32 * rate * p.m_EP.have(have::MASTERY_1).max(1.0)) as i32;
@@ -520,6 +533,8 @@ impl CMainThread {
             }
             if allowed {
                 self.alter_exp(member, f64::from(share), ExpSource::Hunt, gate_out);
+                // `.c:56501`
+                Self::send_to(gate_out, member, _alter_exp_party_inform_zocl { fExp: share }.encode());
                 if self.players[usize::from(member)].is_riding() {
                     self.train_pilot(member, share, mon.level, gate_out);
                 }
@@ -569,6 +584,7 @@ impl CMainThread {
         let Some(tables) = tables.as_deref() else {
             return;
         };
+        let (in_pc_room, time) = (self.in_pc_room(slot), self.play_time_rate(slot));
         let p = &mut self.players[idx];
         if !p.m_bLoad || amount == 0.0 || !amount.is_finite() || p.m_byLevel >= p.m_byMaxLevel {
             return;
@@ -576,14 +592,24 @@ impl CMainThread {
         let mut gain = amount;
         if !matches!(source, ExpSource::Recovery | ExpSource::Potion) {
             let ini = &tables.server_rate_ini;
-            let server = if amount < 0.0 { ini.PlayerLostExp } else { ini.PlayerExpRate };
+            // Quests take the normal rate in a PC room too (`.c:57175`).
+            let server = match amount < 0.0 {
+                true => ini.PlayerLostExp,
+                false if in_pc_room && source != ExpSource::Quest => ini.PremiumPlayerExp,
+                false => ini.PlayerExpRate,
+            };
             gain += amount * f64::from(server - 1.0);
             // The original unlocks the bonus list of a MAU pilot for this.
             let locked = std::mem::replace(&mut p.m_EP.m_bLock, false);
             let ep = &p.m_EP;
             if gain > 0.0 && source != ExpSource::Quest {
                 let charms = [have::EXP_1, have::EXP_2, have::EXP_3, have::EXP_4, have::EXP_5];
-                let bonus: f32 = charms.iter().map(|&i| ep.have(i) - 1.0).sum();
+                let mut bonus: f32 = charms.iter().map(|&i| ep.have(i) - 1.0).sum();
+                if in_pc_room {
+                    // This charm counts only for what it gives above the room.
+                    let charm = ep.have(have::EXP_4);
+                    bonus += (charm - ini.PremiumPlayerExp).max(0.0) - (charm - 1.0);
+                }
                 gain += amount * f64::from(bonus.max(0.0));
             }
             gain += amount * f64::from(ep.rate(34) - 1.0 + ep.rate(38) - 1.0);
@@ -595,7 +621,7 @@ impl CMainThread {
             p.m_dLossExp = 0.0;
         }
 
-        let exp = (p.m_dExp + gain).max(0.0);
+        let exp = (p.m_dExp + gain * time).max(0.0);
         let limit = tables.exp_limit(p.m_byLevel).unwrap_or(f64::MAX);
         if exp < limit {
             p.m_dExp = exp;
@@ -678,7 +704,7 @@ impl CMainThread {
         self.clear_effects_on_death(slot, gate_out);
         self.leave_siege_mode(slot, gate_out);
         self.stop_mining(slot, gate_out);
-        self.animus_return(slot, crate::animus::RETURN_FORCED, gate_out);
+        self.animus_master_died(slot);
         gate_out.push(ClientGateCommand::CircleReport {
             recipients: self.gather_entity_aoi(map, pos, Some(slot)),
             except_slot: None,
@@ -974,6 +1000,9 @@ impl CMainThread {
         p.recalc_max_vitals(Some(&tables));
         if real {
             p.m_byLastClassGrade = (promotions + 1) as u8;
+        }
+        // Who played too long gets nothing for it (`.c:78258`).
+        if real && !self.played_too_long(slot) {
             self.reward_class_mastery(slot, class, gate_out);
             for (i, (code, amount)) in items.iter().enumerate() {
                 if (reward == u8::MAX || usize::from(reward) == i) && !code.starts_with("-1") {
@@ -1116,6 +1145,17 @@ impl CMainThread {
         let cost = Self::class_reset_cost(&self.players[idx]);
         let ret = self.init_class(slot, cost, gate_out).err().unwrap_or(0);
         Self::send_class_result(slot, 25, vec![ret], gate_out);
+    }
+
+    /// `RFEvent_ClassRefine::CanDoEvent` (`.c:346151`): the free reset of an event. While the event
+    /// runs the original compares the player with its own record of him and always refuses with 10
+    /// (exe `0x140290F9F`), so it never gave a reset. `[CLASS REFINE EVENT]` is off in the shipped
+    /// `WorldSystem.ini`, which is code 6.
+    pub(crate) fn class_refine_event(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        const NO_EVENT: u8 = 6;
+        if self.players[usize::from(slot)].m_bLoad {
+            Self::send_class_result(slot, 25, vec![NO_EVENT], gate_out);
+        }
     }
 
     pub(crate) fn init_class(

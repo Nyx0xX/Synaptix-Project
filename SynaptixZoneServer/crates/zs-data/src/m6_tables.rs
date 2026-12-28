@@ -238,6 +238,13 @@ impl GameDataTables {
     }
 
     /// Finds and decodes a `MonsterCharacter.dat` row by case-insensitive `m_strCode`.
+    /// `_monster_fld::m_nKillPoint` (@208).
+    pub fn monster_kill_point(&self, index: u16) -> Option<u32> {
+        let row = self.m_tblMonster.GetRecord(usize::from(index))?;
+        let point = i32::from_le_bytes(row.get(208..212)?.try_into().ok()?);
+        Some(point.max(0) as u32)
+    }
+
     pub fn find_monster_record_by_code(&self, code: &str) -> Option<MonsterRecordSummary> {
         self.m_tblMonster
             .GetRecordByCode(code)

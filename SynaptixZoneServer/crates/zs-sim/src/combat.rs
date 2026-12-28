@@ -272,6 +272,7 @@ impl CMainThread {
                 aoi = self.keep_layer(usize::from(p.m_wMapIndex), p.m_wMapLayer, near);
             }
         }
+        aoi = self.audience(slot, aoi);
         aoi.insert(slot);
         aoi
     }

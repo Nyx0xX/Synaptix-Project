@@ -867,11 +867,15 @@ mod tests {
     #[test]
     fn s2_e2e_combat_skill_force_exp_pt_levelup_loot_failures_and_relogin_persistence() {
         let Some(tables) = live_tables() else { return };
+        // Many rolls for one kill: with the real rates not every kill drops something.
+        let mut tables = (*tables).clone();
+        tables.server_rate_ini.ItemRootRate = 50.0;
+        let tables = std::sync::Arc::new(tables);
         let server_aes = VcAes::native_server();
         let db = InMemoryCharacterStore::new();
         let mut sim = CMainThread::new(SimConfig::default(), make_two_linked_maps())
             .with_data_tables(Some(tables.clone()));
-        // The same dice every time: with the real rates not every kill drops something.
+        // The same dice every time.
         sim.m_CombatRng = zs_sim::combat::CombatRng::new(7);
 
         // Spawn a Young Flem initially OUT OF RANGE (x=400.0) to test failure case -2
@@ -1568,6 +1572,7 @@ mod tests {
                     max_sockets: 0,
                 }),
             ],
+            ..Default::default()
         });
 
         // 2. NPC Buy [12, 1] + Sell [12, 4] + Currency Exchange [12, 11] / [12, 10] (10% tax)
@@ -1739,6 +1744,7 @@ mod tests {
             m_fCenterPos: base_pos,
             m_nStoreTrade: 10,
             m_items: Vec::new(),
+            ..Default::default()
         });
         let home = usize::from(sim.players[0].m_wMapIndex);
         sim.maps[home].m_pMapSet.m_strCode = "NeutralB".to_string();

@@ -32,10 +32,12 @@ use zs_protocol::world_special_wire::{
 };
 use zs_protocol::MAX_PLAYER;
 
-use crate::attack::{AttackParam, HitRule, Splash};
+use crate::player_attack::Ammo;
+const TABLE_BULLET: u8 = 10;
+use crate::attack::{AttackParam, DAMAGE_BLOCK, HitRule, Splash};
 use crate::battle::{dist_3d, dist_flat, CounterRule, Swing, Unit, OBJ_ID_PLAYER};
 use crate::combat::CombatRng;
-use crate::effect_param::plus;
+use crate::effect_param::{plus, rate};
 use crate::growth::{ExpSource, StatReason, PARTY_KILL_EXP};
 use crate::inventory::{_STORAGE_LIST_db_con, STORAGE_POS_ANIMUS, STORAGE_POS_INVEN};
 use crate::mastery::MASTERY_SPECIAL;
@@ -65,6 +67,8 @@ pub(crate) const RETURN_ORDERED: u8 = 0;
 pub(crate) const RETURN_BEATEN: u8 = 1;
 /// The master died, hid or left.
 pub(crate) const RETURN_FORCED: u8 = 2;
+/// `s_AnimusReturnDelay` (`.c:71015`).
+const MASTER_DIED_MS: u64 = 5_000;
 /// Too far away or another map: the next recall of the same charm is free.
 pub(crate) const RETURN_TOO_FAR: u8 = 3;
 
@@ -145,9 +149,15 @@ pub struct CAnimus {
     m_u64NextEatFpMs: u64,
     /// `m_byNextRecallReturn`: the animus asks to go back.
     m_byAskReturn: Option<u8>,
+    /// The master died: it goes home at this time.
+    m_MasterDied: Option<u64>,
 }
 
 impl CAnimus {
+    pub(crate) fn walks_to(&self) -> Option<[f32; 3]> {
+        self.m_bMove.then_some(self.m_fTarPos)
+    }
+
     pub fn empty(slot: u16) -> Self {
         Self {
             m_wIndex: slot,
@@ -180,6 +190,7 @@ impl CAnimus {
             m_u64IdleSinceMs: 0,
             m_u64NextEatFpMs: 0,
             m_byAskReturn: None,
+            m_MasterDied: None,
         }
     }
 
@@ -312,7 +323,9 @@ impl CMainThread {
         let out = !self.players[idx].m_bMapIn;
         let live = self.has_animus(slot);
         let p = &mut self.players[idx];
-        // Open: 13 for an observing game master.
+        if p.m_bObserver {
+            return Err(13);
+        }
         if p.m_bCarryingGravityStone {
             return Err(14);
         }
@@ -535,6 +548,14 @@ impl CMainThread {
         });
     }
 
+    /// The animus of a dead master stays for five seconds (`.c:52127`).
+    pub(crate) fn animus_master_died(&mut self, slot: u16) {
+        if self.has_animus(slot) {
+            let now = self.now_ms();
+            self.animus[usize::from(slot)].m_MasterDied.get_or_insert(now + MASTER_DIED_MS);
+        }
+    }
+
     fn set_animus_mode(&mut self, slot: u16, mode: u8, gate_out: &mut Vec<ClientGateCommand>) {
         let a = &mut self.animus[usize::from(slot)];
         if a.m_byMode != mode {
@@ -716,7 +737,9 @@ impl CMainThread {
             return;
         }
         let amount = amount as f32;
-        let gain = (amount + amount * (tables.server_rate_ini.AnimusExpRate - 1.0)) as i64;
+        let rate = self.room_rate(slot, |r| r.PremiumAnimusExp, tables.server_rate_ini.AnimusExpRate);
+        let gain = f64::from(amount + amount * (rate - 1.0)) * self.play_time_rate(slot);
+        let gain = gain as i64;
         let room = a.m_Row.m_nForLvUpExp.saturating_sub(a.m_dwExp).min(i64::MAX as u64) as i64;
         let mut gain = gain.min(room);
         if gain == 0 {
@@ -910,7 +933,7 @@ impl CMainThread {
         if a.m_byRole == ANIMUS_ROLE_HEALER {
             return Some(dst);
         }
-        let hidden = id == OBJ_ID_PLAYER && self.is_hidden(index, true);
+        let hidden = id == OBJ_ID_PLAYER && self.is_unseen(index);
         (!hidden && self.can_be_attacked(&dst, true) && !self.town_forbids(me, &dst)).then_some(dst)
     }
 
@@ -969,8 +992,16 @@ impl CMainThread {
             param.max_sel = (param.max_sel as f32 - master.plus(plus::ANIMUS_CRITICAL)) as i32;
             splash = Splash::Area { radius: 15 };
         }
+        let communion = self.communion_bullet(slot);
+        if let Some(b) = &communion {
+            param.add_point += self.communion_power(slot, b.row.m_fGAAF);
+        }
         let counter = CounterRule::Normal { near: role == ANIMUS_ROLE_GUARD };
         let swing = self.resolve_attack(me, &param, splash, dst.pos, Some(*dst), counter);
+        // A miss or a counter ends the attack before the bullet is used.
+        if let Some(b) = communion.filter(|_| swing.hits.first().is_some_and(|h| h.damage > 0 || h.damage == DAMAGE_BLOCK)) {
+            self.use_ammo(slot, &b, 1, gate_out);
+        }
         gate_out.push(ClientGateCommand::CircleReport {
             recipients: self.gather_entity_aoi(me.map, me.pos, Some(slot)),
             except_slot: None,
@@ -990,6 +1021,35 @@ impl CMainThread {
         }
         self.apply_swing(me, &swing, gate_out);
         true
+    }
+
+    /// The first bullet of type `Q` in the embellishment slots (`.c:159594-159630`).
+    pub(crate) fn communion_bullet(&self, slot: u16) -> Option<Ammo> {
+        let tables = self.data_tables.as_deref()?;
+        let worn = self.players[usize::from(slot)].m_dbEmbellish.m_pStorageList.iter().take(7);
+        worn.enumerate().filter(|(_, i)| i.m_bLoad && i.m_byTableCode == TABLE_BULLET).find_map(|(at, i)| {
+            let row = tables.bullet_row(i.m_wItemIndex)?;
+            (row.m_strBulletType.trim_end_matches('\0') == "Q").then_some(Ammo {
+                storage_index: at as u8,
+                serial: i.m_wSerial,
+                item_index: i.m_wItemIndex,
+                left: i.m_dwDur,
+                row,
+            })
+        })
+    }
+
+    /// What the master adds to the attack of the animus through it: `GetAttackFC(2, near)` times
+    /// twice the force attack bonus (`.c:159633`, `.c:161068`).
+    pub(crate) fn communion_power(&self, slot: u16, factor: f32) -> i32 {
+        let p = &self.players[usize::from(slot)];
+        let weapon = p.weapon_param(self.data_tables.as_deref());
+        if !p.m_dbEquip.m_pStorageList[6].m_bLoad {
+            return 0;
+        }
+        let force = weapon.ma[1] as f32 * p.m_EP.rate(rate::WEAPON_ATTACK_POINT)
+            + f32::from(p.m_pmMst.m_mtyStaff);
+        (force * (p.m_EP.rate(rate::FORCE_ATTACK) - 1.0) * 2.0 * factor) as i32
     }
 
     /// Native: `CAnimus::Heal`. Healing costs the animus a tenth of it in HP.
@@ -1085,9 +1145,14 @@ impl CMainThread {
                 return;
             }
         } else {
-            // Open: stop at the wall like `CanYouGoThere` does; now it waits.
+            // On the way back it stops at the wall (`CCharacter::SetTarPos`, `CanYouGoThere`).
             if back && !self.line_is_free(me.map, me.pos, near) {
-                return;
+                let Some(map) = self.maps.get(usize::from(me.map)) else { return };
+                let wall = map.m_Bsp.path_cross(me.pos, near, 0, 0).pos;
+                near = [wall[0], me.pos[1], wall[2]];
+                if dist_flat(me.pos, near) < 1.0 {
+                    return;
+                }
             }
             let a = &mut self.animus[usize::from(slot)];
             a.m_fTarPos = near;
@@ -1164,8 +1229,17 @@ impl CMainThread {
             let Some(me) = self.unit(OBJ_ID_ANIMUS, slot) else {
                 continue;
             };
+            if let Some(until) = self.animus[idx].m_MasterDied {
+                if now >= until {
+                    self.animus_return(slot, RETURN_FORCED, gate_out);
+                    continue;
+                }
+            }
             let master = self.unit(OBJ_ID_PLAYER, slot).filter(|m| m.is_with(&me));
             let Some(master) = master.filter(|_| !self.is_hidden(slot, true)) else {
+                if self.animus[idx].m_MasterDied.is_some() {
+                    continue;
+                }
                 self.animus_return(slot, RETURN_FORCED, gate_out);
                 continue;
             };
@@ -1226,7 +1300,7 @@ impl CMainThread {
         if let Some(owner) = u.owner.filter(|o| usize::from(*o) < MAX_PLAYER) {
             aoi.insert(owner);
         }
-        aoi
+        if u.id == OBJ_ID_PLAYER { self.audience(u.index, aoi) } else { aoi }
     }
 
     /// Shared AOI helper for world entities that belong to a player.
@@ -1427,6 +1501,23 @@ mod tests {
         assert_eq!(*body(&out, (22, 4)).unwrap().last().unwrap(), RETURN_BEATEN);
         sim.recover_stored_animus(0);
         assert_eq!(sim.players[0].m_dbAnimus.m_pStorageList[0].m_dwLv & 0xFFFF, 5);
+    }
+
+    #[test]
+    fn the_animus_of_a_dead_master_stays_five_seconds() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        summon(&mut sim, &mut out);
+        sim.player_corpse(0, None, &mut out);
+        assert!(!sim.players[0].m_bLive && sim.has_animus(0));
+        out.clear();
+        let mut ticks = 0;
+        while sim.has_animus(0) && ticks < 1_000 {
+            sim.tick_count += 1;
+            ticks += 1;
+            sim.tick_active_animus(&mut out);
+        }
+        assert_eq!(u64::from(ticks as u32) * sim.cfg.tick_interval_ms, 5_000);
+        assert_eq!(*body(&out, (22, 4)).unwrap().last().unwrap(), RETURN_FORCED);
     }
 
     #[test]

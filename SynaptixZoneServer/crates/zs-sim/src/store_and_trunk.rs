@@ -6,27 +6,18 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 use zs_data::m4_tables::IsOverLapItem;
-use zs_db::DqsRequest;
 use zs_protocol::item_wire::{
-    _alter_money_inform_zocl, _buy_store_failure_zocl,
-    _buy_store_request_clzo, _buy_store_success_zocl, _buy_store_success_zocl_list,
-    _economy_history_inform_zocl, _economy_rate_inform_zocl,
-    _limit_item_num_info_zocl, _request_csi_buy_clzo, cash_shop_error,
-    _result_csi_buy_zocl, _result_csi_buy_zocl_item, _result_csi_goods_list_zocl,
-    _sell_store_request_clzo, _sell_store_result_zocl, _store_list_result_zocl,
-    _store_list_result_zocl_store_pos,
+    _alter_money_inform_zocl, _store_list_result_zocl, _store_list_result_zocl_store_pos,
 };
 use zs_protocol::monster_wire::{_npc_create_zocl, _npc_destroy_zocl, _npc_fixpositon_zocl};
 use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::move_wire::_exchange_money_result_zocl;
 
 use crate::inventory::{
-    MAX_FORCE_SLOTS, MAX_OVERLAP_STACK, MAX_TRUNK_SLOTS, STORAGE_POS_ANIMUS,
-    STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE, STORAGE_POS_INVEN,
-    STORAGE_POS_TRUNK, _STORAGE_LIST, _STORAGE_LIST_db_con,
+    MAX_EXT_TRUNK_SLOTS, MAX_TRUNK_SLOTS, STORAGE_POS_EXT_TRUNK, STORAGE_POS_TRUNK, _STORAGE_LIST,
+    _STORAGE_LIST_db_con,
 };
 use crate::trunk::STORE_TRADE_BANK;
-use crate::upgrade_and_loot::{GetBitAfterSetLimSocket, GetItemUpgLimSocket};
 use crate::{CMainThread, CPlayer, ClientGateCommand};
 
 pub const MAX_DALANT: u32 = 2_000_000_000;
@@ -52,7 +43,7 @@ pub struct StoreOfferItem {
 }
 
 /// Native: `class CItemStore` (`.c:112909-113583`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CItemStore {
     pub m_dwStoreIndex: u32,
     pub m_strStoreCode: String,
@@ -62,6 +53,15 @@ pub struct CItemStore {
     pub m_fCenterPos: [f32; 3],
     pub m_nStoreTrade: i32,
     pub m_items: Vec<Option<StoreOfferItem>>,
+    /// `m_nItemUpCode`: the sockets of every item of the store.
+    pub m_dwItemUpCode: Option<u32>,
+    /// What is left of the limited goods, which are the first of the list, and how much there is
+    /// after each refill.
+    pub m_limits: Vec<i32>,
+    pub m_limits_full: Vec<i32>,
+    /// `m_nLimitItem_InitTime`: minutes between two refills, and the next one (Unix time).
+    pub m_nLimitMinutes: i32,
+    pub m_tLimitInit: i64,
 }
 
 /// Native: `class CMerchant` (`g_NPC[500]`, `SendMsg_Create` @ `0x1400EAA00`,
@@ -149,6 +149,10 @@ pub struct TrunkState {
     pub m_bCreateTrunkFree: bool,
     pub m_dbTrunk: _STORAGE_LIST,
     pub m_byItemSlotRace: [u8; MAX_TRUNK_SLOTS],
+    /// The extended bank: 40 more places from two potions.
+    pub m_byExtTrunkSlotNum: u8,
+    pub m_dbExtTrunk: _STORAGE_LIST,
+    pub m_byExtItemSlotRace: [u8; MAX_EXT_TRUNK_SLOTS],
 }
 
 impl Default for TrunkState {
@@ -164,6 +168,9 @@ impl Default for TrunkState {
             m_bCreateTrunkFree: false,
             m_dbTrunk: _STORAGE_LIST::new(STORAGE_POS_TRUNK, MAX_TRUNK_SLOTS),
             m_byItemSlotRace: [0xFF; MAX_TRUNK_SLOTS],
+            m_byExtTrunkSlotNum: 0,
+            m_dbExtTrunk: _STORAGE_LIST::new(STORAGE_POS_EXT_TRUNK, MAX_EXT_TRUNK_SLOTS),
+            m_byExtItemSlotRace: [0xFF; MAX_EXT_TRUNK_SLOTS],
         }
     }
 }
@@ -176,63 +183,21 @@ pub struct PendingCashOrder {
     pub slot: u16,
     pub total_cash_cost: i64,
     pub items: Vec<_STORAGE_LIST_db_con>,
+    /// Serials of the coupons, locked until the answer.
+    pub coupons: Vec<u16>,
+    /// Goods of the limited sale: table and item.
+    pub limited: Vec<(u8, u16)>,
 }
 
 #[inline]
-fn dist3(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dist3(a: [f32; 3], b: [f32; 3]) -> f32 {
     let dx = a[0] - b[0];
     let dy = a[1] - b[1];
     let dz = a[2] - b[2];
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
-/// Base NPC tax in percent (`.c:31846`). A constant: native never reads `Default_TaxVal`.
-const e_nTaxDft: u32 = 10;
-/// Base manage value (`.c:31845`). A constant: native never reads `Default_MgrVal`.
-const e_nMgrDft: u16 = 1000;
-
-/// Native: `IsAbrItem` (`.c:45352`): items whose price falls with their durability.
-fn IsAbrItem(table_code: u8) -> bool {
-    matches!(table_code, 10 | 11 | 16 | 19 | 25 | 27)
-}
-
 impl CMainThread {
-    /// NPC trade tax in 1/10000. Native: `eGetTexRate` (`.c:287915`), limited to 1%..30%.
-    ///
-    /// Native scales `e_nTaxDft` with the trade volume of each race (`_UpdateNewEconomy`,
-    /// `.c:288082`). This server keeps no trade history, and then every race gets the base value.
-    pub fn eGetTexRate(&self) -> u32 {
-        (e_nTaxDft * 100).clamp(100, 3000)
-    }
-
-    /// Native: `SendMsg_EconomyHistoryInform` and `SendMsg_EconomyRateInform` in `CPlayer::Create`
-    /// (`.c:50290`). See [`_economy_rate_inform_zocl`] for what the client does without them.
-    pub(crate) fn SendMsg_EconomyInform(&self, slot: u16, out: &mut Vec<ClientGateCommand>) {
-        // 100 is the native guide value of a race with average trade.
-        const AVERAGE_GUIDE: u16 = 100;
-        let race = self.players[usize::from(slot)].race_index();
-        out.push(Self::frame_for_slot(
-            slot,
-            _economy_history_inform_zocl {
-                wEconomyGuide: [[AVERAGE_GUIDE; 12]; 3],
-            }
-            .encode(),
-        ));
-        out.push(Self::frame_for_slot(
-            slot,
-            _economy_rate_inform_zocl {
-                bStart: true,
-                fPayExgRate: self.m_EconomyRate.eGetRate(race) as f32,
-                fTexRate: self.eGetTexRate() as f32 / 10_000.0,
-                wMgrValue: e_nMgrDft,
-                wEconomyGuide: [AVERAGE_GUIDE; 3],
-                // Native value while no ore is mined or cut.
-                fOreSellRate: 1.0,
-            }
-            .encode(),
-        ));
-    }
-
     /// Hydrates `m_Stores` and `m_Npcs` (`CMerchant`) from `StoreList.dat` (`14,284B` rows),
     /// `NPCharacter.dat` (`488B` rows), and `<map>.spt` `*sd` store dummies (`CMapData::_LoadStoreDummy`).
     pub fn hydrate_stores_from_tables(&mut self) {
@@ -298,10 +263,17 @@ impl CMainThread {
                     continue;
                 }
                 if let Some(proto) = tables.get_item_proto_by_code(code) {
+                    // Money prices are multiplied by the store, points are not (`.c:255971`,
+                    // `CalcSellPrice`, `.c:256470`).
+                    let money = proto.std_price.saturating_mul(summary.m_nPriceSet.max(0) as u32);
+                    let [std, process, kill, gold] = proto.points;
                     let (dalant_price, gold_price, point_price) = match proto.money_type {
-                        1 => (0, proto.gold_point.max(proto.std_price), 0),
-                        mt if mt >= 2 => (0, 0, proto.gold_point.max(proto.std_price)),
-                        _ => (proto.std_price, 0, 0),
+                        1 => (0, money, 0),
+                        2 | 3 => (0, 0, std),
+                        4 => (0, 0, process),
+                        5 => (0, 0, kill),
+                        6 => (0, 0, gold),
+                        _ => (money, 0, 0),
                     };
                     let default_dur = if IsOverLapItem(proto.table_code) {
                         1
@@ -332,6 +304,11 @@ impl CMainThread {
                 m_fCenterPos: center_pos,
                 m_nStoreTrade: summary.m_nStore_trade,
                 m_items: offer_items,
+                m_dwItemUpCode: Some(summary.m_nItemUpCode as u32),
+                m_limits: summary.m_limits.clone(),
+                m_limits_full: summary.m_limits,
+                m_nLimitMinutes: summary.m_nLimitMinutes,
+                m_tLimitInit: 0,
             });
 
             // Hydrate matching `CMerchant` (`NPCharacter.dat`, `CItemStore::GetNpcRecord`).
@@ -400,6 +377,9 @@ impl CMainThread {
                     slot: player_slot,
                     frame: npc.to_fix_position_packet().encode(),
                 });
+                if let Some(frame) = self.tickets_of_npc(npc) {
+                    Self::send_to(gate_out, player_slot, frame);
+                }
             }
         }
     }
@@ -439,6 +419,9 @@ impl CMainThread {
                     slot: player_slot,
                     frame: npc.to_fix_position_packet().encode(),
                 });
+                if let Some(frame) = self.tickets_of_npc(npc) {
+                    Self::send_to(gate_out, player_slot, frame);
+                }
             } else if was_vis && !now_vis {
                 gate_out.push(ClientGateCommand::SendFrame {
                     slot: player_slot,
@@ -490,359 +473,6 @@ impl CMainThread {
         ));
     }
 
-    /// Native: `CPlayer::pc_BuyItemStore` @ `0x1400AEF40` (`[12, 1]` -> `[12, 2]` / `[12, 3]`).
-    pub fn pc_BuyItemStore(
-        &mut self,
-        slot: u16,
-        req: &_buy_store_request_clzo,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let tax = u64::from(self.eGetTexRate());
-        let fail = |p_dalant: u32, p_gold: u32, err: u8| -> ClientGateCommand {
-            tracing::debug!(slot, err, "store buy rejected");
-            Self::frame_for_slot(
-                slot,
-                _buy_store_failure_zocl {
-                    dwDalant: p_dalant,
-                    dwGold: p_gold,
-                    dPvpCash: 0.0,
-                    dwActPoint: [0; 3],
-                    byErrCode: err,
-                }
-                .encode(),
-            )
-        };
-
-        let Some(store) = self
-            .m_Stores
-            .iter()
-            .find(|s| s.m_dwStoreIndex == req.dwStoreIndex)
-            .cloned()
-        else {
-            let (d, g) = self
-                .players
-                .get(usize::from(slot))
-                .map(|p| (p.m_dwDalant, p.m_dwGold))
-                .unwrap_or((0, 0));
-            out.push(fail(d, g, 1));
-            return;
-        };
-
-        let Some(player) = self.players.get_mut(usize::from(slot)) else {
-            return;
-        };
-        if req.OfferList.is_empty() || req.OfferList.len() > 100 {
-            out.push(fail(player.m_dwDalant, player.m_dwGold, 5));
-            return;
-        }
-        if req.bUseNPCLinkIntem == 0 {
-            if store.m_wMapIndex != player.m_wMapIndex {
-                out.push(fail(player.m_dwDalant, player.m_dwGold, 1));
-                return;
-            }
-            if dist3(store.m_fCenterPos, player.m_fCurPos) > MAX_STORE_DIST {
-                out.push(fail(player.m_dwDalant, player.m_dwGold, 3));
-                return;
-            }
-        }
-        if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != player.race_index() {
-            out.push(fail(player.m_dwDalant, player.m_dwGold, 2));
-            return;
-        }
-        let mut need_inven = 0usize;
-        let mut need_force = 0usize;
-        let mut need_equip = 0usize;
-        let mut need_embellish = 0usize;
-        let mut total_dalant = 0u64;
-        let mut total_gold = 0u64;
-        let mut total_point = 0u64;
-        let mut planned: Vec<(u8, StoreOfferItem, u64)> = Vec::with_capacity(req.OfferList.len());
-        for line in &req.OfferList {
-            match line.byStorageCode {
-                STORAGE_POS_INVEN | STORAGE_POS_ANIMUS => need_inven += 1,
-                STORAGE_POS_FORCE => need_force += 1,
-                STORAGE_POS_EQUIP => need_equip += 1,
-                STORAGE_POS_EMBELLISH => need_embellish += 1,
-                _ => {
-                    out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
-                    return;
-                }
-            }
-            let Some(Some(cat)) = store.m_items.get(line.dwGoodSerial as usize) else {
-                out.push(fail(player.m_dwDalant, player.m_dwGold, 5));
-                return;
-            };
-            let amt = if IsOverLapItem(cat.table_code) {
-                u64::from(line.byAmount.clamp(1, MAX_OVERLAP_STACK as u8))
-            } else {
-                1u64
-            };
-            // Native `CItemStore::IsSell` (`.c:256100` area) adds the tax to each line.
-            let with_tax = |price: u32| u64::from(price) * amt * (10_000 + tax) / 10_000;
-            total_dalant = total_dalant.saturating_add(with_tax(cat.dalant_price));
-            total_gold = total_gold.saturating_add(with_tax(cat.gold_price));
-            if cat.money_type >= 2 {
-                // Fail-closed on point currencies (Gold Point / Processing / Act / PvP Point):
-                // never allow free purchase while player point wallet is 0 or not yet hydrated.
-                let unit_pts = u64::from(cat.point_price.max(1));
-                total_point = total_point.saturating_add(unit_pts * amt);
-            }
-            planned.push((line.byStorageCode, cat.clone(), amt));
-        }
-
-        if player.m_dbInven.GetNumEmptyCon(player.active_inven_capacity()) < need_inven
-            || player.m_dbForce.GetNumEmptyCon(MAX_FORCE_SLOTS) < need_force
-            || player.m_dbEquip.GetNumEmptyCon(player.m_dbEquip.m_pStorageList.len()) < need_equip
-            || player
-                .m_dbEmbellish
-                .GetNumEmptyCon(player.m_dbEmbellish.m_pStorageList.len())
-                < need_embellish
-        {
-            out.push(fail(player.m_dwDalant, player.m_dwGold, 4));
-            return;
-        }
-
-        if total_dalant > u64::from(player.m_dwDalant)
-            || total_gold > u64::from(player.m_dwGold)
-            || total_point > 0
-        {
-            out.push(fail(player.m_dwDalant, player.m_dwGold, 10));
-            return;
-        }
-
-        player.m_dwDalant -= total_dalant as u32;
-        player.m_dwGold -= total_gold as u32;
-        let mut OfferList = Vec::with_capacity(planned.len());
-        for (storage_code, cat, amt) in planned {
-            let serial = player.GetNewItemSerial();
-            let dur = if IsOverLapItem(cat.table_code) {
-                amt
-            } else {
-                cat.default_dur
-            };
-            let mut item = _STORAGE_LIST_db_con {
-                m_bLoad: true,
-                m_byStorageIndex: 0,
-                m_byTableCode: cat.table_code,
-                m_wItemIndex: cat.item_index,
-                m_dwDur: dur,
-                m_dwLv: crate::inventory::new_item_lv(
-                    self.data_tables.as_deref(),
-                    cat.table_code,
-                    cat.item_index,
-                    cat.max_sockets,
-                ),
-                m_wSerial: serial,
-                m_bLock: false,
-                m_byClientIndex: 0,
-                m_byCsMethod: 0,
-                m_dwT: 0,
-            };
-            match storage_code {
-                STORAGE_POS_FORCE => {
-                    let _ = player.Emb_AddForce(item);
-                }
-                STORAGE_POS_EQUIP => {
-                    let equip_len = player.m_dbEquip.m_pStorageList.len();
-                    if let Some(idx) = player.m_dbEquip.GetIndexEmptyCon(equip_len) {
-                        item.m_byStorageIndex = idx;
-                        item.m_byClientIndex = idx;
-                        player.m_dbEquip.m_pStorageList[usize::from(idx)] = item;
-                        player.Emb_EquipLink();
-                    }
-                }
-                STORAGE_POS_EMBELLISH => {
-                    let emb_len = player.m_dbEmbellish.m_pStorageList.len();
-                    if let Some(idx) = player.m_dbEmbellish.GetIndexEmptyCon(emb_len) {
-                        item.m_byStorageIndex = idx;
-                        item.m_byClientIndex = idx;
-                        player.m_dbEmbellish.m_pStorageList[usize::from(idx)] = item;
-                    }
-                }
-                _ => {
-                    let _ = player.Emb_AddInven(item);
-                }
-            }
-            OfferList.push(_buy_store_success_zocl_list {
-                wSerial: serial,
-                byCsMethod: 0,
-                dwT: 0,
-            });
-        }
-
-        out.push(Self::frame_for_slot(
-            slot,
-            _buy_store_success_zocl {
-                dwLeftDalant: player.m_dwDalant,
-                dwLeftGold: player.m_dwGold,
-                dwConsumDanlant: total_dalant as u32,
-                dwConsumGold: total_gold as u32,
-                dwLeftPoint: 0,
-                dwConsumPoint: 0,
-                dwLeftActPoint: [0; 3],
-                dwConsumActPoint: [0; 3],
-                byDiscountRate: 0,
-                OfferList,
-            }
-            .encode(),
-        ));
-    }
-
-    /// Native: `CPlayer::pc_SellItemStore` @ `0x1400B0390` (`[12, 4]` -> `[12, 5]`).
-    pub fn pc_SellItemStore(
-        &mut self,
-        slot: u16,
-        req: &_sell_store_request_clzo,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let Some(store) = self
-            .m_Stores
-            .iter()
-            .find(|s| s.m_dwStoreIndex == req.dwStoreIndex)
-            .cloned()
-        else {
-            return;
-        };
-
-        let tax = u64::from(self.eGetTexRate());
-        let tables_ref = self.data_tables.clone();
-        let Some(player) = self.players.get_mut(usize::from(slot)) else {
-            return;
-        };
-        let send_err = |p_d: u32, p_g: u32, code: u8| -> ClientGateCommand {
-            tracing::debug!(slot, code, "store sell rejected");
-            Self::frame_for_slot(
-                slot,
-                _sell_store_result_zocl {
-                    bSucc: 0,
-                    dwLeftDalant: p_d,
-                    dwLeftGold: p_g,
-                    dwProfitDanlant: 0,
-                    dwProfitGold: 0,
-                    byDiscountRate: 0,
-                    byRetCode: code,
-                }
-                .encode(),
-            )
-        };
-
-        if req.bUseNPCLinkIntem == 0 {
-            if store.m_wMapIndex != player.m_wMapIndex {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 1));
-                return;
-            }
-            if dist3(store.m_fCenterPos, player.m_fCurPos) > MAX_STORE_DIST {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 3));
-                return;
-            }
-        }
-        if store.m_byNpcRaceCode != 0xFF && store.m_byNpcRaceCode != player.race_index() {
-            out.push(send_err(player.m_dwDalant, player.m_dwGold, 2));
-            return;
-        }
-
-        let mut seen_serials = Vec::with_capacity(req.Item.len());
-        let mut profit_dalant = 0u64;
-        let mut profit_gold = 0u64;
-        let mut mutations: Vec<(u8, u64)> = Vec::with_capacity(req.Item.len());
-        for line in &req.Item {
-            if line.byStorageCode != STORAGE_POS_INVEN {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 8));
-                return;
-            }
-            if seen_serials.contains(&line.wSerial) {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 11));
-                return;
-            }
-            seen_serials.push(line.wSerial);
-            let Some(item) = player.m_dbInven.GetPtrFromSerial(line.wSerial).cloned() else {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 8));
-                return;
-            };
-            if item.m_byTableCode == 19 {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 9));
-                return;
-            }
-            if item.m_bLock {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 10));
-                return;
-            }
-            let (sellable, _, _, std_price, _) = Self::item_proto_flags(
-                tables_ref.as_deref(),
-                item.m_byTableCode,
-                item.m_wItemIndex,
-            );
-            if !sellable {
-                out.push(send_err(player.m_dwDalant, player.m_dwGold, 15));
-                return;
-            }
-            let amt = if IsOverLapItem(item.m_byTableCode) {
-                if u64::from(line.byAmount) > item.m_dwDur || line.byAmount == 0 {
-                    out.push(send_err(player.m_dwDalant, player.m_dwGold, 12));
-                    return;
-                }
-                u64::from(line.byAmount)
-            } else {
-                1u64
-            };
-            // Native `CItemStore::IsBuy` (`.c:256275`): half price, less for worn items, less tax
-            // for items of the seller's own race, paid in gold for gold items.
-            let mut price = amt * u64::from(std_price) / 2;
-            let tables = tables_ref.as_deref();
-            let proto = tables.and_then(|t| t.get_item_proto(item.m_byTableCode, item.m_wItemIndex));
-            if IsAbrItem(item.m_byTableCode) {
-                let full = tables.map_or(0, |t| t.GetItemDurPoint(item.m_byTableCode, item.m_wItemIndex));
-                if full > 0 {
-                    let rate = (item.m_dwDur as f64 / f64::from(full)).min(1.0);
-                    price = price * (rate * 10_000.0) as u64 / 10_000;
-                }
-            }
-            let own_race = proto.as_ref().is_none_or(|p| {
-                p.civil.as_bytes().get(usize::from(player.race_index()) * 2) == Some(&b'1')
-            });
-            if own_race {
-                price = price * (10_000 - tax) / 10_000;
-            }
-            if matches!(proto.map_or(0, |p| p.money_type), 1 | 3) {
-                profit_gold = profit_gold.saturating_add(price);
-            } else {
-                profit_dalant = profit_dalant.saturating_add(price);
-            }
-            mutations.push((item.m_byStorageIndex, amt));
-        }
-
-        if u64::from(player.m_dwDalant).saturating_add(profit_dalant) > u64::from(MAX_DALANT)
-            || u64::from(player.m_dwGold).saturating_add(profit_gold) > u64::from(MAX_GOLD)
-        {
-            out.push(send_err(player.m_dwDalant, player.m_dwGold, 18));
-            return;
-        }
-
-        for (idx, amt) in mutations {
-            let tbl = player.m_dbInven.m_pStorageList[usize::from(idx)].m_byTableCode;
-            if IsOverLapItem(tbl) {
-                let _ = player.Emb_AlterDurPoint(STORAGE_POS_INVEN, idx, -(amt as i64));
-            } else {
-                let _ = player.Emb_DelStorage(STORAGE_POS_INVEN, idx);
-            }
-        }
-        player.m_dwDalant += profit_dalant as u32;
-        player.m_dwGold += profit_gold as u32;
-
-        out.push(Self::frame_for_slot(
-            slot,
-            _sell_store_result_zocl {
-                bSucc: 1,
-                dwLeftDalant: player.m_dwDalant,
-                dwLeftGold: player.m_dwGold,
-                dwProfitDanlant: profit_dalant as u32,
-                dwProfitGold: profit_gold as u32,
-                byDiscountRate: 0,
-                byRetCode: 0,
-            }
-            .encode(),
-        ));
-    }
 
     /// Native: `CPlayer::pc_ExchangeDalantForGold` (`.c:113585`), `[12, 10]` -> `[12, 13]`. The
     /// 10 % tax comes on top. Only at the bank (store type 10).
@@ -928,215 +558,12 @@ impl CMainThread {
         };
         out.push(Self::frame_for_slot(slot, result.encode()));
     }
-
-    /// Native: `CashItemRemoteStore::BuyByCash` and `_check_buyitem` (`.c:326176`, `.c:322555`).
-    /// The client sends the price it showed; it must be the one of our table. `None` when the
-    /// request is dropped without an answer.
-    ///
-    /// Discounts, one-plus-one and limited sales are off in `cash_discount.ini`. How the billing
-    /// service prices coupons is unknown, so orders with coupons are refused with code 19.
-    pub fn prepare_cash_shop_purchase(
-        &mut self,
-        slot: u16,
-        account_serial: u32,
-        req: &_request_csi_buy_clzo,
-    ) -> Option<Result<PendingCashOrder, u8>> {
-        let p = &self.players[usize::from(slot)];
-        if !p.m_bMapIn || !p.m_bLive {
-            return None;
-        }
-        let checked = self.check_cash_order(p, req);
-        Some(checked.map(|(items, total_cash_cost)| {
-            self.m_u64NextCashOrderId = self.m_u64NextCashOrderId.wrapping_add(1).max(1);
-            PendingCashOrder {
-                request_id: self.m_u64NextCashOrderId,
-                account_serial,
-                slot,
-                total_cash_cost,
-                items,
-            }
-        }))
-    }
-
-    fn check_cash_order(
-        &self,
-        p: &CPlayer,
-        req: &_request_csi_buy_clzo,
-    ) -> Result<(Vec<_STORAGE_LIST_db_con>, i64), u8> {
-        let waiting = self.m_PendingCashOrders.iter().filter(|o| o.slot == p.m_wSlotIndex);
-        let promised: usize = waiting.map(|o| o.items.len()).sum();
-        let empty = p.m_dbInven.GetNumEmptyCon(p.active_inven_capacity());
-        if req.item.is_empty() || req.item.len() + promised > empty {
-            return Err(16);
-        }
-        if req.byCouponNum > 0 {
-            return Err(19);
-        }
-        let tables = self.data_tables.as_deref().ok_or(1)?;
-        let mut items = Vec::with_capacity(req.item.len());
-        let mut cost = 0i64;
-        for line in &req.item {
-            let good = tables.cash_shop_item(line.wStoreIdx).ok_or(4)?;
-            let table = line.byTblCode;
-            let proto = tables.get_item_proto(table, line.wItemIdx).ok_or(11)?;
-            if !proto.allows_race_sex(p.m_byRaceCode) {
-                return Err(12);
-            }
-            let code = tables.item_code(table, line.wItemIdx).ok_or(11)?;
-            if !good.m_bView || code.get(..7) != good.m_strCsItemCode.get(..7) {
-                return Err(11);
-            }
-            let amount = u64::from(line.byOverlapNum);
-            let stacks = IsOverLapItem(table);
-            if amount > MAX_OVERLAP_STACK || (amount > 1 && !stacks) {
-                return Err(6);
-            }
-            if line.nPrice != good.m_nCsPrice {
-                return Err(5);
-            }
-            if line.byEventType != 5 && line.byDiscount != good.m_nCsDiscount as u8 {
-                return Err(7);
-            }
-            if line.byEventType != 5 && line.nEvent != good.m_nCsEvent {
-                return Err(18);
-            }
-            match line.byEventType {
-                1..=3 => return Err(18),
-                5 => return Err(22),
-                _ => {}
-            }
-            let amount = amount.max(1);
-            cost += i64::from(good.m_nCsPrice) * amount as i64;
-            items.push(_STORAGE_LIST_db_con {
-                m_bLoad: true,
-                m_byTableCode: table,
-                m_wItemIndex: line.wItemIdx,
-                m_dwDur: if stacks {
-                    amount
-                } else {
-                    u64::from(tables.GetItemDurPoint(table, line.wItemIdx))
-                },
-                m_dwLv: GetBitAfterSetLimSocket(proto.max_upgrade_sockets),
-                m_wSerial: crate::inventory::INVALID_ITEM_SERIAL,
-                ..Default::default()
-            });
-        }
-        // The billing database does not book empty orders.
-        if cost <= 0 {
-            return Err(4);
-        }
-        Ok((items, cost))
-    }
-
-    /// Native: `_complete_tsk_cash_update` (`.c:319940`): `[57, 4]` with the items, or the error
-    /// `[57, 0]`. Items that do not fit any more are paid back.
-    pub fn complete_cash_shop_purchase(
-        &mut self,
-        id_world: zs_protocol::_CLID,
-        order: PendingCashOrder,
-        new_cash_balance: Result<i64, String>,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let idx = usize::from(order.slot);
-        let here = self.users.get(idx).is_some_and(|u| {
-            u.m_bActive && u.m_idWorld == id_world && u.m_dwAccountSerial == order.account_serial
-        }) && self.players[idx].m_bLoad;
-        let Ok(balance) = new_cash_balance else {
-            if here {
-                out.push(Self::frame_for_slot(order.slot, cash_shop_error(1)));
-            }
-            return;
-        };
-        let tables = self.data_tables.clone();
-        let p = &mut self.players[idx];
-        let fits = here
-            && p.m_dbInven.GetNumEmptyCon(p.active_inven_capacity()) >= order.items.len();
-        if !fits {
-            self.m_DqsQueue.push(DqsRequest::RefundCashItems {
-                id_world,
-                account_serial: order.account_serial,
-                char_serial: if here { self.players[idx].m_dwAvatorSerial } else { 0 },
-                amount: order.total_cash_cost,
-                order_ref: format!("refund:{}:{}", order.account_serial, order.request_id),
-            });
-            if here {
-                out.push(Self::frame_for_slot(order.slot, cash_shop_error(15)));
-            }
-            return;
-        }
-        let mut item = Vec::with_capacity(order.items.len());
-        for mut bought in order.items {
-            if let Some(tables) = &tables {
-                (bought.m_byCsMethod, bought.m_dwT) =
-                    Self::time_limit_from_now(tables, bought.m_byTableCode, bought.m_wItemIndex);
-            }
-            let Some(at) = p.Emb_AddInven(bought) else { continue };
-            let got = &p.m_dbInven.m_pStorageList[usize::from(at)];
-            item.push(_result_csi_buy_zocl_item {
-                byTblCode: got.m_byTableCode,
-                wItemIdx: got.m_wItemIndex,
-                dwDur: got.m_dwDur as u32,
-                // The packet carries the number of sockets, not the packed state (`.c:331914`).
-                dwUp: u32::from(GetItemUpgLimSocket(got.m_dwLv)),
-                dwItemSerial: u32::from(got.m_wSerial),
-                byCsMethod: got.m_byCsMethod,
-                dwT: got.m_dwT,
-            });
-        }
-        let nCashAmount = balance.clamp(0, i64::from(i32::MAX)) as i32;
-        let result = _result_csi_buy_zocl { nCashAmount, bAdjustDiscount: false, item };
-        out.push(Self::frame_for_slot(order.slot, result.encode()));
-    }
-
-    /// The answer to `[57, 1]`: the cash of the account and no running sales.
-    pub(crate) fn send_cash_balance(
-        &self,
-        id_world: zs_protocol::_CLID,
-        account_serial: u32,
-        balance: i64,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let user = self.users.get(usize::from(id_world.wIndex));
-        if user.is_some_and(|u| {
-            u.m_bActive && u.m_idWorld == id_world && u.m_dwAccountSerial == account_serial
-        }) {
-            let list = _result_csi_goods_list_zocl {
-                nCashAmount: balance.clamp(0, i64::from(i32::MAX)) as i32,
-                ..Default::default()
-            };
-            out.push(Self::frame_for_slot(id_world.wIndex, list.encode()));
-        }
-    }
-
-    /// Native: `CPlayer::pc_LimitItemNumRequest` @ `0x1400B10B0` (`.c:113888-113952`)
-    /// -> `CPlayer::SendMsg_StoreLimitItemAmountInfo` @ `0x14009E1C0` (`.c:102744-102775`).
-    /// Sent by the 4.15 client when clicking an NPC Item Trade button (`[12, 17]` -> `[12, 18]`).
-    pub fn pc_LimitItemNumRequest(
-        &self,
-        slot: u16,
-        dw_store_index: u32,
-        out: &mut Vec<ClientGateCommand>,
-    ) {
-        let Some(player) = self.players.get(usize::from(slot)) else {
-            return;
-        };
-        if !player.m_bLoad {
-            return;
-        }
-        out.push(Self::frame_for_slot(
-            slot,
-            _limit_item_num_info_zocl {
-                dwStoreIndex: dw_store_index,
-                LimitItemInfo: Vec::new(),
-            }
-            .encode(),
-        ));
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inventory::*;
     use zs_data::_map_fld;
     use zs_protocol::item_wire::{
         _STORAGE_POS_INDIV, _buy_store_request_clzo, _buy_store_request_clzo_list,
@@ -1264,6 +691,7 @@ mod tests {
                 default_dur: 1,
                 max_sockets: 5,
             })],
+            ..Default::default()
         });
         let dalant_before = sim.players[0].m_dwDalant;
         sim.pc_BuyItemStore(
@@ -1314,6 +742,7 @@ mod tests {
             m_fCenterPos: sim.players[0].m_fCurPos,
             m_nStoreTrade: 10,
             m_items: Vec::new(),
+            ..Default::default()
         });
         let mut pw = [0u8; 13];
         pw[..4].copy_from_slice(b"1234");
@@ -1402,6 +831,7 @@ mod tests {
                 m_fCenterPos: [0.0; 3],
                 m_nStoreTrade: 0,
                 m_items: Vec::new(),
+                ..Default::default()
             });
             sim.players[0].m_dbInven.m_pStorageList[0] = crate::inventory::_STORAGE_LIST_db_con {
                 m_bLoad: true,
@@ -1501,6 +931,7 @@ mod tests {
                     max_sockets: 0,
                 }),
             ],
+            ..Default::default()
         });
 
         // Buy 50 stacked potions into INVEN + 1 Force reaver into FORCE
@@ -1601,6 +1032,7 @@ mod tests {
                 default_dur: 1,
                 max_sockets: 0,
             })],
+            ..Default::default()
         });
 
         // 1. Buy 200 stacked potions
@@ -1713,13 +1145,14 @@ mod tests {
                 table_code: 0,
                 item_index: 5,
                 item_code: "iugpt05".to_string(),
-                money_type: 2, // Gold Point
+                money_type: 2, // PvP cash
                 dalant_price: 0,
                 gold_price: 0,
                 point_price: 500,
                 default_dur: 1,
                 max_sockets: 5,
             })],
+            ..Default::default()
         });
         let mut out = Vec::new();
         sim.pc_BuyItemStore(
@@ -1739,8 +1172,8 @@ mod tests {
             .iter()
             .filter_map(|c| c.frame_for_slot(0))
             .find(|f| (f.type0, f.type1) == (12, 3))
-            .expect("expected [12, 3] buy_store_failure for 0 Gold Point");
-        assert_eq!(fail_frame.payload[28], 10, "byErrCode must be 10 (insufficient funds)");
+            .expect("expected [12, 3] buy_store_failure for 0 PvP cash");
+        assert_eq!(fail_frame.payload[28], 21, "not enough PvP cash");
         assert_eq!(sim.players[0].m_dwDalant, 100_000);
         assert_eq!(sim.players[0].m_dwGold, 100);
         assert!(!sim.players[0].m_dbInven.m_pStorageList[0].m_bLoad);

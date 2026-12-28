@@ -60,6 +60,14 @@ impl WorldStore {
         self.names.insert(c.name.to_ascii_lowercase(), c);
     }
 
+    pub(crate) fn rename_character(&mut self, serial: u32, name: &str) {
+        let old = self.names.iter().find(|(_, c)| c.serial == serial).map(|(key, _)| key.clone());
+        if let Some(mut c) = old.and_then(|key| self.names.remove(&key)) {
+            c.name = name.to_string();
+            self.add_character(c);
+        }
+    }
+
     pub(crate) fn characters(&self) -> impl Iterator<Item = &CharacterName> {
         self.names.values()
     }
@@ -276,6 +284,10 @@ impl CPlayer {
             pvp_point: self.m_dPvpPoint,
             pvp_grade: self.m_byPvpGrade,
             pvp_cash: self.m_dPvpCash,
+            action_points: self.m_dwActionPoint,
+            started: self.m_bStarted,
+            automine_bag: self.m_APM.has_bag,
+            fatigue: self.m_Fatigue.fatigue,
             pvp_day: Some(self.pvp_day_for_db()),
             cut_ore: self.m_Mining.m_wCuttingResBuffer.iter().map(|(i, n)| (*i, *n)).collect(),
             hero_result: self.m_PendingCombine.as_ref().map(|r| PersistedHeroResult {
@@ -324,6 +336,10 @@ impl CPlayer {
         self.m_dPvpPoint = extra.pvp_point;
         self.m_byPvpGrade = extra.pvp_grade;
         self.m_dPvpCash = extra.pvp_cash;
+        self.m_dwActionPoint = extra.action_points;
+        self.m_bStarted = extra.started;
+        self.m_APM.has_bag = extra.automine_bag;
+        self.m_Fatigue.fatigue = extra.fatigue;
         self.pvp_login(extra.pvp_day.as_ref());
         self.m_Mining.m_wCuttingResBuffer = extra.cut_ore.iter().copied().collect();
         self.m_PendingCombine = extra.hero_result.as_ref().map(|r| PendingCombine {
@@ -406,6 +422,18 @@ impl CMainThread {
             ore: Some((ore.m_dwTotal, ore.m_dwRemain, ore.m_byTransferCount, ore.m_dwTransfer)),
             holy: Some(self.holy_for_db()),
             patriarch: self.m_Patriarch.for_db(),
+            cash_limited: (self.m_CashEvents.limited_begin(), self.m_CashEvents.limited.clone()),
+            economy: Some(self.m_Economy.for_db(&self.m_EconomyRate)),
+            golden_box: Some(self.m_EventPoints.for_db()),
+            settlement: self.m_Settlement.for_db(),
+            greetings: self.m_Greetings.for_db(),
+            boss_record: self.m_BossRecord.for_db(),
+            store_limits: self
+                .m_Stores
+                .iter()
+                .filter(|s| !s.m_limits.is_empty())
+                .map(|s| (s.m_dwStoreIndex, s.m_tLimitInit, s.m_limits.clone()))
+                .collect(),
         }
     }
 
@@ -538,6 +566,29 @@ impl CMainThread {
             self.load_holy(holy);
         }
         self.m_Patriarch.load(&s.patriarch, self.now_ms());
+        self.m_Settlement.load(&s.settlement);
+        self.m_Greetings.load(&s.greetings);
+        self.load_boss_record(&s.boss_record);
+        if let Some(economy) = &s.economy {
+            self.m_Economy.load(economy);
+            self.m_EconomyRate.fPayExgRate = economy.pay_rate;
+        }
+        if let Some(golden) = &s.golden_box {
+            self.m_EventPoints.load(golden);
+        }
+        for (index, next, left) in &s.store_limits {
+            let store = self.m_Stores.iter_mut().find(|s| s.m_dwStoreIndex == *index);
+            if let Some(store) = store.filter(|s| s.m_limits.len() == left.len()) {
+                (store.m_tLimitInit, store.m_limits) = (*next, left.clone());
+            }
+        }
+        if s.cash_limited.0 == self.m_CashEvents.limited_begin() {
+            for &(table, item, left) in &s.cash_limited.1 {
+                if let Some(now) = self.m_CashEvents.limited_left(table, item) {
+                    *now = left.min(*now);
+                }
+            }
+        }
     }
 
     /// The answer of a [`DqsRequest::SaveWorld`].

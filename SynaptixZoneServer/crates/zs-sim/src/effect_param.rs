@@ -39,6 +39,7 @@ pub mod rate {
     pub const RECOVER_SP: usize = 20;
     pub const LAUNCHER_ATTACK: usize = 29;
     pub const WEAPON_ATTACK_POINT: usize = 32;
+    pub const LOOT: usize = 36;
 }
 
 /// Indexes of `m_fEff_Plus`.
@@ -110,6 +111,10 @@ pub mod state {
 
 /// Indexes of `m_fEff_Have`.
 pub mod have {
+    /// Cheaper and better paid trade with NPC stores: both, only selling, only buying.
+    pub const STORE_DISCOUNT: usize = 1;
+    pub const SELL_BONUS: usize = 0xA;
+    pub const BUY_DISCOUNT: usize = 0xB;
     pub const EQUIP_LEVEL: usize = 4;
     pub const EXP_1: usize = 2;
     pub const EXP_2: usize = 5;
@@ -117,6 +122,12 @@ pub mod have {
     pub const EXP_3: usize = 9;
     pub const REFLECT_ALL: usize = 42;
     pub const REFLECT: usize = 54;
+    /// Reads the chat of the other races.
+    pub const HEAR_ALL_RACES: usize = 3;
+    /// Loot count: 73 to 75 are the premium charms.
+    pub const LOOT: [usize; 4] = [8, 73, 74, 75];
+    /// A wider level gap for parties.
+    pub const PARTY_LEVEL: usize = 53;
     /// Only shown to others: bits 44 and 45 of the player state (`.c:60606`).
     pub const STATE_44: usize = 50;
     pub const STATE_45: usize = 58;
@@ -320,8 +331,8 @@ impl EffectParam {
         }
     }
 
-    /// Native: `CPlayer::apply_have_item_std_effect` (`.c:52700-52860`). Codes 59-65 (permanent
-    /// mastery) and 50 (hidden name) are not handled here.
+    /// Native: `CPlayer::apply_have_item_std_effect` (`.c:52700-52860`). No shipped item has code
+    /// 50 (hidden name) or 59-65 (mastery points), so those do nothing here.
     fn apply_have_effect(&mut self, code: usize, value: f32) {
         match code {
             15 => self.add_rate(9, value),
@@ -373,7 +384,12 @@ impl EffectParam {
         bag: impl Iterator<Item = &'a _STORAGE_LIST_db_con>,
     ) {
         let mut have = [0.0f32; HAVE_NUM];
+        let second = crate::clock::LocalTime::at(zs_db::current_unix_u32()).second_of_day();
         for item in bag.filter(|it| it.m_bLoad && it.m_byTableCode == 18) {
+            let (start_hour, minutes) = tables.charm_hours(item.m_wItemIndex);
+            if !crate::lend_items::charm_hours_active(start_hour, minutes, second) {
+                continue;
+            }
             for eff in tables.have_effects(item.m_wItemIndex) {
                 let Ok(code) = usize::try_from(eff.nEffCode) else {
                     continue;

@@ -555,6 +555,10 @@ impl CMainThread {
             return;
         }
 
+        if self.played_too_long(slot) {
+            let tired = _itembox_take_new_result_zocl { sErrorCode: 16, ..Default::default() };
+            return Self::send_to(out, slot, tired.encode());
+        }
         let of_war = matches!(bx.m_byCreateCode, BOX_OF_STONE | BOX_OF_KEEPER);
         let forbidden =
             of_war && bx.m_byStateCode == 0 && !self.may_take_war_item(slot, bx.m_byCreateCode);
@@ -676,6 +680,16 @@ impl CMainThread {
                 if bx.m_idThrower.byID == 1 {
                     let monster = Some(bx.m_idThrower.wIndex);
                     self.send_fanfare(slot, crate::crafting::FANFARE_PICK_UP, &stored, monster, out);
+                }
+                // `.c:89600`: everybody hears of a golden box that no player dropped.
+                if self.m_EventPoints.golden_runs()
+                    && bx.m_idThrower.byID != 0
+                    && self.data_tables.as_deref().is_some_and(|t| {
+                        t.item_code(stored.m_byTableCode, stored.m_wItemIndex).as_deref()
+                            == Some("bxgol03")
+                    })
+                {
+                    self.tell_golden_box(slot, crate::event_points::BOX_PICKED_UP, &stored, out);
                 }
             }
         }

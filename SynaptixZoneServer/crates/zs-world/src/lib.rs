@@ -8,6 +8,7 @@
 pub mod bsp;
 pub mod map_oper;
 pub mod mine;
+pub mod path_find;
 pub mod wall_edits;
 
 use std::collections::HashMap;

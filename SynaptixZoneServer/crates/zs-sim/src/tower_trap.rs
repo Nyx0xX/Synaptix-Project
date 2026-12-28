@@ -690,7 +690,7 @@ impl CMainThread {
         let dst = self
             .unit(target.0, target.1)
             .filter(|d| d.serial == target.2 && d.is_with(me))?;
-        let hidden = dst.id == OBJ_ID_PLAYER && self.is_hidden(dst.index, true);
+        let hidden = dst.id == OBJ_ID_PLAYER && self.is_unseen(dst.index);
         if hidden
             || !self.can_be_attacked(&dst, true)
             || !t.reaches(&dst)
@@ -723,7 +723,7 @@ impl CMainThread {
                     && (d.pos[1] - me.pos[1]).abs() <= height
                     && dist_flat(d.pos, me.pos) <= range + d.width / 2.0
                     && !self.in_town(d)
-                    && !(d.id == OBJ_ID_PLAYER && self.is_hidden(d.index, true))
+                    && !(d.id == OBJ_ID_PLAYER && self.is_unseen(d.index))
                     && self.can_be_attacked(d, true)
             })
             .take(MAX_CANDIDATES)

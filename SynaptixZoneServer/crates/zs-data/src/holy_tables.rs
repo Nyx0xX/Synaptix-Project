@@ -27,6 +27,34 @@ const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 /// Results in the order of `CRaceBuffByHolyQuest`: won with the ticket, won without, failed, lost.
 const BUFF_KEYS: [&str; 4] = ["WinGetScaner", "WinEmptyScaner", "Fail", "Lose"];
 
+/// `event_code` 0 of `schedule.dat`: the transport ships land or leave (`.c:446360`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShipTime {
+    /// Minute of the day.
+    pub minute: u16,
+    pub direct: u8,
+    pub anchor: bool,
+    /// Minutes from the landing until who stays aboard has to go.
+    pub hurry_minutes: u32,
+}
+
+pub fn ship_times(vfs: &CaseSafeFs) -> Vec<ShipTime> {
+    let mut out: Vec<ShipTime> = rows(vfs, "script/schedule.dat", 92, |row| {
+        let at = |o: usize| crate::quest_tables::i32_at(row, o);
+        (at(76) == 0).then(|| ShipTime {
+            minute: (at(68) * 60 + at(72)).clamp(0, 1_439) as u16,
+            direct: (at(80) & 1) as u8,
+            anchor: at(84) != 0,
+            hurry_minutes: at(88).max(0) as u32,
+        })
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    out.sort_by_key(|t| t.minute);
+    out
+}
+
 /// One start or announcement of `schedule.dat`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WarTime {

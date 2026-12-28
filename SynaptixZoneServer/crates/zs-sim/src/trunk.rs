@@ -1,7 +1,7 @@
 //! Account bank ("trunk", Major `34`), native `CPlayer::pc_Trunk*` (`.exe.c:115281-117020`).
 //!
-//! Not supported yet: the extended bank (storage `7`, `[34, 26]`), and moving a worn item
-//! straight between the equipment window and the bank (answered with code `44`).
+//! Our deviation: a worn item cannot go straight between the equipment window and the bank
+//! (answered with code `44`).
 
 #![allow(non_snake_case, non_camel_case_types)]
 
@@ -19,8 +19,9 @@ use zs_protocol::item_wire::{
 use zs_protocol::read_fixed_cstr;
 
 use crate::inventory::{
+    MAX_EXT_TRUNK_SLOTS,
     MAX_INVEN_SLOTS, MAX_OVERLAP_STACK, MAX_TRUNK_SLOTS, STORAGE_POS_EMBELLISH,
-    STORAGE_POS_EQUIP, STORAGE_POS_INVEN, STORAGE_POS_TRUNK, _STORAGE_LIST, _STORAGE_LIST_db_con,
+    STORAGE_POS_EQUIP, STORAGE_POS_EXT_TRUNK, STORAGE_POS_INVEN, STORAGE_POS_TRUNK, _STORAGE_LIST, _STORAGE_LIST_db_con,
 };
 use crate::store_and_trunk::{MAX_DALANT, MAX_GOLD, MAX_STORE_DIST};
 use crate::{CMainThread, CPlayer, ClientGateCommand};
@@ -60,6 +61,34 @@ impl CPlayer {
         match code {
             STORAGE_POS_INVEN => Some(&self.m_dbInven),
             STORAGE_POS_TRUNK => Some(&self.m_Trunk.m_dbTrunk),
+            STORAGE_POS_EXT_TRUNK => Some(&self.m_Trunk.m_dbExtTrunk),
+            _ => None,
+        }
+    }
+
+    fn trunk_storage_mut(&mut self, code: u8) -> Option<&mut _STORAGE_LIST> {
+        match code {
+            STORAGE_POS_INVEN => Some(&mut self.m_dbInven),
+            STORAGE_POS_TRUNK => Some(&mut self.m_Trunk.m_dbTrunk),
+            STORAGE_POS_EXT_TRUNK => Some(&mut self.m_Trunk.m_dbExtTrunk),
+            _ => None,
+        }
+    }
+
+    /// Places in use of a storage.
+    fn trunk_places(&self, code: u8) -> usize {
+        match code {
+            STORAGE_POS_TRUNK => usize::from(self.m_Trunk.m_byTrunkSlotNum),
+            STORAGE_POS_EXT_TRUNK => usize::from(self.m_Trunk.m_byExtTrunkSlotNum),
+            _ => self.active_inven_capacity(),
+        }
+    }
+
+    /// The race that stored the item of this place.
+    fn trunk_place_race(&mut self, code: u8, at: u8) -> Option<&mut u8> {
+        match code {
+            STORAGE_POS_TRUNK => self.m_Trunk.m_byItemSlotRace.get_mut(usize::from(at)),
+            STORAGE_POS_EXT_TRUNK => self.m_Trunk.m_byExtItemSlotRace.get_mut(usize::from(at)),
             _ => None,
         }
     }
@@ -76,13 +105,23 @@ impl CPlayer {
     }
 }
 
-/// One side must be the bank and the other the bag.
+/// The bank or its extension.
+fn is_bank(code: u8) -> bool {
+    matches!(code, STORAGE_POS_TRUNK | STORAGE_POS_EXT_TRUNK)
+}
+
+/// The bag and the two parts of the bank. Worn items are refused: this client moves them through
+/// the bag.
 fn check_io_pair(start: u8, target: u8) -> Result<(), u8> {
-    match (start, target) {
-        (STORAGE_POS_INVEN, STORAGE_POS_TRUNK) | (STORAGE_POS_TRUNK, STORAGE_POS_INVEN) => Ok(()),
-        (STORAGE_POS_EQUIP | STORAGE_POS_EMBELLISH, STORAGE_POS_TRUNK)
-        | (STORAGE_POS_TRUNK, STORAGE_POS_EQUIP | STORAGE_POS_EMBELLISH) => Err(ERR_EQUIP),
-        _ => Err(ERR_NO_ROOM),
+    let worn = |code| matches!(code, STORAGE_POS_EQUIP | STORAGE_POS_EMBELLISH);
+    let known = |code| code == STORAGE_POS_INVEN || is_bank(code);
+    if (is_bank(start) && worn(target)) || (worn(start) && is_bank(target)) {
+        return Err(ERR_EQUIP);
+    }
+    if start != target && known(start) && known(target) {
+        Ok(())
+    } else {
+        Err(ERR_NO_ROOM)
     }
 }
 
@@ -144,7 +183,7 @@ impl CMainThread {
 
     /// Fee for taking `amount` of an item out of the bank: the storage price plus the trade tax.
     /// Putting an item in is free (`.exe.c:115806-115819`).
-    fn trunk_fee(&self, item: &_STORAGE_LIST_db_con, amount: u64) -> u32 {
+    fn trunk_fee(&self, race: u8, item: &_STORAGE_LIST_db_con, amount: u64) -> u32 {
         let price = self
             .data_tables
             .as_deref()
@@ -157,16 +196,25 @@ impl CMainThread {
         };
         let fee = price
             .saturating_mul(count)
-            .saturating_mul(10_000 + u64::from(self.eGetTexRate()))
+            .saturating_mul(10_000 + u64::from(self.eGetTexRate(race)))
             / 10_000;
         u32::try_from(fee).unwrap_or(u32::MAX)
     }
 
     /// Items leave the bank only for a character of the race that stored them, and only in the
     /// headquarters map of that race (`.exe.c:115824-115860`).
-    fn check_trunk_race(&self, player: &CPlayer, item: &_STORAGE_LIST_db_con) -> Result<(), u8> {
+    fn check_trunk_race(
+        &self,
+        player: &CPlayer,
+        code: u8,
+        item: &_STORAGE_LIST_db_con,
+    ) -> Result<(), u8> {
         let race = player.race_index();
-        let stored = player.m_Trunk.m_byItemSlotRace[usize::from(item.m_byStorageIndex)];
+        let at = usize::from(item.m_byStorageIndex);
+        let stored = match code {
+            STORAGE_POS_EXT_TRUNK => player.m_Trunk.m_byExtItemSlotRace[at],
+            _ => player.m_Trunk.m_byItemSlotRace[at],
+        };
         // Rows saved without a race stay usable.
         if stored != 0xFF && stored != race {
             return Err(ERR_RACE);
@@ -279,25 +327,26 @@ impl CMainThread {
         };
         if byRetCode == 0 {
             reply.byPackNum = trunk.m_byTrunkSlotNum / 20;
-            reply.List = trunk
-                .m_dbTrunk
-                .m_pStorageList
-                .iter()
-                .zip(trunk.m_byItemSlotRace)
-                .take(usize::from(trunk.m_byTrunkSlotNum))
-                .filter(|(item, _)| item.m_bLoad)
-                .map(|(item, byRace)| _trunk_download_result_zocl_list {
-                    wSerial: item.m_wSerial,
-                    byTableCode: item.m_byTableCode,
-                    wItemIndex: item.m_wItemIndex,
-                    dwDurPoint: item.m_dwDur,
-                    byClientIndex: item.m_byClientIndex,
-                    dwUptInfo: item.m_dwLv,
-                    byRace,
-                    byCsMethod: item.m_byCsMethod,
-                    dwT: item.m_dwT,
-                })
-                .collect();
+            reply.byExtPackNum = trunk.m_byExtTrunkSlotNum / 20;
+            let list = |storage: &_STORAGE_LIST, races: &[u8], first: u8| {
+                let loaded = storage.m_pStorageList.iter().zip(races).filter(|(i, _)| i.m_bLoad);
+                loaded
+                    .map(|(item, byRace)| _trunk_download_result_zocl_list {
+                        wSerial: item.m_wSerial,
+                        byTableCode: item.m_byTableCode,
+                        wItemIndex: item.m_wItemIndex,
+                        dwDurPoint: item.m_dwDur,
+                        byClientIndex: item.m_byClientIndex + first,
+                        dwUptInfo: item.m_dwLv,
+                        byRace: *byRace,
+                        byCsMethod: item.m_byCsMethod,
+                        dwT: item.m_dwT,
+                    })
+                    .collect()
+            };
+            reply.List = list(&trunk.m_dbTrunk, &trunk.m_byItemSlotRace, 0);
+            // The client counts these places from 100 up (`.c:108358`).
+            reply.ExtList = list(&trunk.m_dbExtTrunk, &trunk.m_byExtItemSlotRace, 100);
         }
         out.push(Self::frame_for_slot(slot, reply.encode()));
     }
@@ -400,6 +449,25 @@ impl CMainThread {
         ));
     }
 
+    /// Native: `CPlayer::pc_PotionUseTrunkExtend` (`.c:117023`), `[34, 26]`: fills the bank up to
+    /// 100 places and adds 20 of the extended one, twice at most.
+    pub(crate) fn pc_PotionUseTrunkExtend(&mut self, slot: u16, out: &mut Vec<ClientGateCommand>) {
+        let trunk = &mut self.players[usize::from(slot)].m_Trunk;
+        let mut more = 0;
+        let ret = if trunk.m_byTrunkSlotNum == 0 {
+            ERR_NO_TRUNK
+        } else if usize::from(trunk.m_byExtTrunkSlotNum) >= MAX_EXT_TRUNK_SLOTS {
+            ERR_FULL_SIZE
+        } else {
+            more = (MAX_TRUNK_SLOTS as u8).saturating_sub(trunk.m_byTrunkSlotNum);
+            trunk.m_byTrunkSlotNum += more;
+            trunk.m_byExtTrunkSlotNum += 20;
+            0
+        };
+        let body = vec![ret, trunk.m_byExtTrunkSlotNum / 20, more / 20];
+        out.push(Self::frame_for_slot(slot, zs_protocol::frame::RfFrame::new(34, 26, body)));
+    }
+
     /// Sends `[34, 17]`. `fee` is what the action cost, or would have cost.
     fn SendMsg_TrunkIoResult(
         &self,
@@ -431,46 +499,40 @@ impl CMainThread {
         let player = &self.players[idx];
         self.check_trunk_open(player)?;
         check_io_pair(start, target)?;
-        let to_trunk = target == STORAGE_POS_TRUNK;
-        let trunk_slots = player.m_Trunk.m_byTrunkSlotNum;
-        if to_trunk && req.byClientSlotIndex >= trunk_slots {
+        let places = player.trunk_places(target);
+        if is_bank(target) && usize::from(req.byClientSlotIndex) >= places {
             return Err(ERR_NO_ROOM);
         }
-        let place = if to_trunk {
-            player
-                .m_Trunk
-                .m_dbTrunk
-                .GetIndexEmptyCon(usize::from(trunk_slots))
-        } else {
-            player
-                .m_dbInven
-                .GetIndexEmptyCon(player.active_inven_capacity())
-        }
-        .ok_or(ERR_NO_ROOM)?;
+        let place = player
+            .trunk_storage(target)
+            .and_then(|list| list.GetIndexEmptyCon(places))
+            .ok_or(ERR_NO_ROOM)?;
         let mut item = player.trunk_item(start, req.wItemSerial)?.clone();
-        if to_trunk {
+        if is_bank(target) {
             self.check_storable(&item)?;
-        } else {
-            *fee = self.trunk_fee(&item, item.m_dwDur);
+        }
+        if is_bank(start) {
+            *fee = self.trunk_fee(player.race_index(), &item, item.m_dwDur);
             if player.m_dwDalant < *fee {
                 return Err(ERR_MONEY);
             }
-            self.check_trunk_race(player, &item)?;
+            self.check_trunk_race(player, start, &item)?;
         }
 
         let player = &mut self.players[idx];
         let old_place = item.m_byStorageIndex;
         player.Emb_DelStorage(start, old_place);
         item.m_byStorageIndex = place;
+        item.m_byClientIndex = req.byClientSlotIndex.min(MAX_INVEN_SLOTS as u8 - 1);
         let race = player.race_index();
-        if to_trunk {
-            item.m_byClientIndex = req.byClientSlotIndex;
-            player.m_Trunk.m_byItemSlotRace[usize::from(place)] = race;
-            player.m_Trunk.m_dbTrunk.m_pStorageList[usize::from(place)] = item;
-        } else {
-            item.m_byClientIndex = req.byClientSlotIndex.min(MAX_INVEN_SLOTS as u8 - 1);
-            player.m_Trunk.m_byItemSlotRace[usize::from(old_place)] = 0xFF;
-            player.m_dbInven.m_pStorageList[usize::from(place)] = item;
+        if let Some(stored) = player.trunk_place_race(start, old_place) {
+            *stored = 0xFF;
+        }
+        if let Some(stored) = player.trunk_place_race(target, place) {
+            *stored = race;
+        }
+        if let Some(list) = player.trunk_storage_mut(target) {
+            list.m_pStorageList[usize::from(place)] = item;
         }
         player.m_dwDalant -= *fee;
         Ok(())
@@ -501,31 +563,38 @@ impl CMainThread {
         let player = &self.players[idx];
         self.check_trunk_open(player)?;
         check_io_pair(start, target)?;
-        let first = player.trunk_item(start, req.wStartItemSerial)?.clone();
-        let second = player.trunk_item(target, req.wTarItemSerial)?.clone();
-        let (mut bag, mut bank) = if start == STORAGE_POS_INVEN {
-            (first, second)
-        } else {
-            (second, first)
-        };
-        self.check_storable(&bag)?;
-        *fee = self.trunk_fee(&bank, bank.m_dwDur);
+        let mut first = player.trunk_item(start, req.wStartItemSerial)?.clone();
+        let mut second = player.trunk_item(target, req.wTarItemSerial)?.clone();
+        let sides = [(start, &first), (target, &second)];
+        for (code, item) in sides {
+            if !is_bank(code) {
+                self.check_storable(item)?;
+            } else {
+                *fee = fee.saturating_add(self.trunk_fee(player.race_index(), item, item.m_dwDur));
+            }
+        }
         if player.m_dwDalant < *fee {
             return Err(ERR_MONEY);
         }
         // Native checks the race only when the bank item is the first of the pair, which lets
         // the other direction go around the rule. Both directions are checked here.
-        self.check_trunk_race(player, &bank)?;
+        for (code, item) in sides.into_iter().filter(|s| is_bank(s.0)) {
+            self.check_trunk_race(player, code, item)?;
+        }
 
         let player = &mut self.players[idx];
-        std::mem::swap(&mut bag.m_byStorageIndex, &mut bank.m_byStorageIndex);
-        std::mem::swap(&mut bag.m_byClientIndex, &mut bank.m_byClientIndex);
-        // `bag` now goes to the bank place, and `bank` to the bag place.
-        let trunk_place = usize::from(bag.m_byStorageIndex);
-        let bag_place = usize::from(bank.m_byStorageIndex);
-        player.m_Trunk.m_byItemSlotRace[trunk_place] = player.race_index();
-        player.m_Trunk.m_dbTrunk.m_pStorageList[trunk_place] = bag;
-        player.m_dbInven.m_pStorageList[bag_place] = bank;
+        std::mem::swap(&mut first.m_byStorageIndex, &mut second.m_byStorageIndex);
+        std::mem::swap(&mut first.m_byClientIndex, &mut second.m_byClientIndex);
+        let race = player.race_index();
+        for (code, item) in [(target, first), (start, second)] {
+            let at = item.m_byStorageIndex;
+            if let Some(stored) = player.trunk_place_race(code, at) {
+                *stored = race;
+            }
+            if let Some(list) = player.trunk_storage_mut(code) {
+                list.m_pStorageList[usize::from(at)] = item;
+            }
+        }
         player.m_dwDalant -= *fee;
         Ok(())
     }
@@ -572,8 +641,8 @@ impl CMainThread {
         if from.m_dwDur < amount || to.m_dwDur + amount > MAX_OVERLAP_STACK {
             return Err(ERR_AMOUNT);
         }
-        if start == STORAGE_POS_TRUNK {
-            *fee = self.trunk_fee(from, amount);
+        if is_bank(start) {
+            *fee = self.trunk_fee(player.race_index(), from, amount);
         }
         if player.m_dwDalant < *fee {
             return Err(ERR_MONEY);
@@ -620,11 +689,7 @@ impl CMainThread {
         let Some(player) = self.players.get_mut(usize::from(slot)) else {
             return;
         };
-        let list = match req.byStorageIndex {
-            STORAGE_POS_INVEN => &mut player.m_dbInven,
-            STORAGE_POS_TRUNK => &mut player.m_Trunk.m_dbTrunk,
-            _ => return,
-        };
+        let Some(list) = player.trunk_storage_mut(req.byStorageIndex) else { return };
         if let Some(item) = list.GetPtrFromSerialMut(serial) {
             item.m_byClientIndex = req.byClientSlotIndex;
         }
@@ -872,6 +937,7 @@ mod tests {
             m_fCenterPos: [0.0; 3],
             m_nStoreTrade: STORE_TRADE_BANK,
             m_items: Vec::new(),
+            ..Default::default()
         }];
         sim.users[0].m_bActive = true;
         let p = &mut sim.players[0];
@@ -948,6 +1014,47 @@ mod tests {
         assert_eq!(&got[0].1[..6], b"\0abcde");
         let got = send(&mut sim, 22, &fixed::<17>("dog"));
         assert_eq!(got[0].1[0], ERR_HINT_ANSWER);
+    }
+
+    #[test]
+    fn two_potions_open_the_extended_bank_and_it_is_kept() {
+        let mut sim = world();
+        let mut out = Vec::new();
+        let mut drink = |sim: &mut CMainThread| {
+            sim.pc_PotionUseTrunkExtend(0, &mut out);
+            match out.pop() {
+                Some(ClientGateCommand::SendFrame { frame, .. }) => frame.payload.to_vec(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(drink(&mut sim), [ERR_NO_TRUNK, 0, 0]);
+        open(&mut sim);
+        // The native server divides both numbers by 20.
+        assert_eq!(drink(&mut sim), [0, 1, 4]);
+        assert_eq!(drink(&mut sim), [0, 2, 0]);
+        assert_eq!(drink(&mut sim), [ERR_FULL_SIZE, 2, 0]);
+
+        // Bag -> extended bank (place 5) -> kept over a relog -> main bank.
+        let go = |from: u8, to: u8, serial: u16, at: u8| {
+            let s = serial.to_le_bytes();
+            [from, to, s[0], s[1], at]
+        };
+        let got = send(&mut sim, 14, &go(STORAGE_POS_INVEN, STORAGE_POS_EXT_TRUNK, 10, 5));
+        assert_eq!(got[0].1[1], 0, "{got:?}");
+        assert_eq!(sim.players[0].m_Trunk.m_byExtItemSlotRace[0], sim.players[0].race_index());
+        let rec = sim.players[0].to_character_record(1, "a").trunk.unwrap();
+        assert_eq!((rec.ext_slot_num, rec.items[0].0.slot_index), (40, 100));
+        sim.players[0].apply_persisted_trunk(&rec);
+        sim.players[0].m_Trunk.m_bTrunkOpen = true;
+        sim.SendMsg_TrunkDownloadResult(0, 0, &mut out);
+        let Some(ClientGateCommand::SendFrame { frame, .. }) = out.pop() else { panic!() };
+        let list = _trunk_download_result_zocl::decode(&frame.payload).unwrap();
+        assert_eq!((list.byPackNum, list.byExtPackNum, list.List.len()), (5, 2, 0));
+        assert_eq!((list.ExtList[0].byClientIndex, list.ExtList[0].dwDurPoint), (105, 30));
+        let serial = list.ExtList[0].wSerial;
+        let got = send(&mut sim, 14, &go(STORAGE_POS_EXT_TRUNK, STORAGE_POS_TRUNK, serial, 7));
+        assert_eq!(got[0].1[1], 0, "{got:?}");
+        assert!(sim.players[0].m_Trunk.m_dbTrunk.contains_serial(serial));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Comprehensive End-to-End Live Playtest Checklist (`play.reforgedfaith.id:27780`)
 
-Target: Post-Stage 6 verification of `SynaptixZoneServer` (`synaptix-zoned`) on `reforged-faith-id-01`.
+Target: Post-Stage 7 verification of `SynaptixZoneServer` (`synaptix-zoned`) on `reforged-faith-id-01`.
 *(Living checklist — Dev Claude should append/update exact `%item` codes, expected values, and Stage 3–6 test steps as each stage is completed.)*
 
 ---
@@ -128,7 +128,7 @@ Prepare at least **2 accounts** (plus 1 opposing-race account for PvP / Chip War
   - Change the price, take it back -> unlocked. Sixth offer -> refused (5 at most, 10 for the third class).
 - [ ] **Cash Shop:**
   - Open -> the real balance is shown. Buy -> balance goes down by the price of the table, items in the bag.
-  - Full bag -> refused (code 16), nothing is paid. Coupons are not supported yet (code 19).
+  - Full bag -> refused (code 16), nothing is paid. Coupons: section 8.
 
 ---
 
@@ -202,3 +202,33 @@ Prepare at least **2 accounts** (plus 1 opposing-race account for PvP / Chip War
   - `%gm` & `%gm chipwar` -> categorized help (`<= 200B` chunks).
   - `%lv 66`, `%allskill pt 99`, `%full force`, `%full`, `%dalant 50000000`, `%gold 100000`, `%item ...`, `%spawn ...`, `%chipwar status` / `%chipwar start`, `%time 12`, `%weather 1 0.5`.
   - Verify PostgreSQL `world_security_audit_log` records both allowed GM executions and denied non-GM attempts.
+
+---
+
+## 8. Stage 7: everything that was still missing
+
+Back up the database first: the server adds one column (`world_account_trunk.ext_slot_num`) and more saved world state.
+**A GM of grade 2 or more now turns invisible in the HQ of another race.** `%show` ends it, `%hide` starts it.
+
+- [ ] **Monsters:** walk past an aggressive monster -> it notices you, calls its family, walks around walls, uses skills, gives up when far away. Kill it -> normal loot and EXP.
+- [ ] **Animus:** walk around a rock -> it does not walk through. Master dies -> the animus stays 5 seconds. `%item ibbnn01` in a bullet slot and a bonus on force attack -> the animus hits harder and uses one per hit.
+- [ ] **Items with an end:** `%item ikqsa01` lasts 10 minutes, then it is gone (also after a relog). Longer ones: `ihemy01`, `iwkho55` 4 hours, `ircsa13` 6 hours, `ircsa05` 1 day.
+- [ ] **Rename:** `%item ipche01`, use it, choose a name -> new name for you and Account B, also after a relog. A name in use -> refused, potion stays.
+- [ ] **Extended bank:** `%item ipsav01`, use it, open the bank -> new slots; put an item in, relog -> still there.
+- [ ] **Cash shop:** `%cashevent discount 600` -> lower prices for 10 minutes, `%cashevent stop` ends it. Also `set`, `oneone`, `limited`, `conditional`. Coupons: `%item cucou00` (500 off), `cucou02` (5%), `cucou19` (80%) -> used up with the order.
+- [ ] **Action points and golden box:** `%event hunt start 10`, kill monsters -> points go up. `%points 1 500` sets them. `%event goldenbox start 10`. `%event hunt stop`.
+- [ ] **Transport ship (level 35 or more):**
+  - Buy a ticket at the ship store of your HQ: `%item tibpb01` (Bellato), `ticpb01` (Cora), `tiapb01` (Accretia). Way back: `tipbb01`, `tipcb01`, `tipab01`.
+  - Every 30 minutes: minute 00 leaves the base, 05 lands at Platform 01, 15 leaves, 20 lands at the base. `%ship step` does the next step at once, `%ship ride` puts you aboard.
+  - Without a ticket -> refused (20). Below level 35 -> refused. Staying aboard after landing -> put ashore after 5 minutes.
+- [ ] **Personal mining machine:** machine `%item umbb000` (Bellato; Cora `umcc000`), battery `%item itcsa01 1000`. Stand on a vein, set it up -> it digs while you do something else. Account C attacks it -> you are told. Relog -> it is back in the bag with its battery.
+- [ ] **Guild mining machine:** `%settlement set 0 <guild>`, the guild master opens the machine, gives it gold and starts it -> ore after an hour. Another player -> refused. `%settlement clear` takes it away.
+- [ ] **Play time limit:** only accounts with an age limit. `%timelimit 1`, `%fatigue 60` -> half EXP; `%fatigue 100` -> no trade, loot or EXP. **End with `%timelimit 0`.**
+- [ ] **PC room:** `%pcroom` -> better rates and the gift window (gifts are off in `WorldSystem.ini`).
+- [ ] **Leaders:** party leader marks a target or a place -> the party sees the mark, it goes away by itself. Guild and race leader too. A greeting of the race leader is shown at the next login.
+- [ ] **Shield:** Account A hits Account C, who wears a shield -> now and then "ignored".
+- [ ] **Guild battle:** recall or teleport between two fighters -> refused.
+- [ ] **Hidden GM:** Account A `%hide` near Account B -> B sees A vanish, monsters ignore A. `%show` -> back. Account A walks into another HQ -> hidden by itself.
+- [ ] **Being thrown out:** `%kick` on Account B -> B sees a reason, not just a lost connection.
+- [ ] **Region:** walk through a map -> the name of the area changes; the buddy and guild list show it.
+- [ ] **Economy:** the day after a day with trade, compare tax and rate of exchange. Few players (10 or fewer per race) -> nothing changes.

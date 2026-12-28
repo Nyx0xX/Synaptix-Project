@@ -188,7 +188,7 @@ Open for range: the siege mode range, and the half widths, which the tolerance o
 | What may be stored | `IsExchangeItem`, `IsTrunkIOAble` | Not checked | High | `trunk.rs:131`, `m4_tables.rs` | `SynaptixData` needs both flags |
 
 Deviations: a swap checks the race in both directions, and a split into the same stack is refused.
-Open: the extended bank (storage 7, `[34, 26]`), moving worn items (code 44), the fee statistics.
+The extended bank came in stage 7. Open: moving worn items (code 44).
 
 ## Domain 16: social
 
@@ -219,7 +219,7 @@ Open: the extended bank (storage 7, `[34, 26]`), moving worn items (code 44), th
 The cost of a party invitation by name is off on the original server too. `ItemConsume.ini` says `true`,
 and native compares with `TRUE` in capitals (N 206190). The same is true for "all" chat.
 
-Open: the level bonus effect `0x35`, the loot author, regions inside a map (sent as `0xFF`), guild and
+Done in stage 7: the level bonus effect `0x35`, the loot author, regions. Open then: guild and
 race targets of `[13, 107]`, the time limit manager and stealth in a trade.
 
 ### Chat
@@ -265,8 +265,8 @@ Stage 2 found these packets wrong and left them open. Stage 4 replaced them all,
 | `[3, 45]` / `[3, 50]` | 157 / 954 bytes | Same layout; the contents of `[3, 45]` were wrong | High | `link_board.rs:26` | See bug 5 |
 | `[3, 16]` to `[3, 36]` objects | 6 to 35 bytes | Same sizes | - | None needed | None |
 | Item serials, 0-based | Equip, embellish, bag, force, animus, amine, bank, extended bank (N 122507) | Same order for what we store | - | None needed | When animus or amine items are loaded from the database one day, they must take their serials between force and bank |
-| `[1, 23]` answer to `[1, 22]` (restore a character) | 74 bytes with the character | 5 bytes with a time and "success" | Medium | **Open** | None |
-| `[3, 24]` | Two meanings: monster removed, and 202 bytes of item storage refresh (N 102588) | Only the first | Low | Open | None |
+| `[1, 23]` answer to `[1, 22]` (restore a character) | 74 bytes with the character | 5 bytes with a time and "success" | Medium | Stage 7 | None |
+| `[3, 24]` | Two meanings: monster removed, and 202 bytes of item storage refresh (N 102588) | Only the first | Low | None needed: the original never calls the second | None |
 | `[3, 40]` revive offer, `[3, 44]`, `[3, 47]`, `[3, 56]` skill delays (130), `[3, 58]`, `[3, 60]` potion delays (156), `[3, 61]` | Sent | Never sent | Medium | Open: the client does not show delays that are still running after a relog | New packets |
 
 Checked by layout and size, not by a capture of the original server.
@@ -367,8 +367,7 @@ were replaced, not adjusted. File names below are in `crates/zs-sim/src`.
 ### Deviations and open points of stage 3
 
 - A counter attack cannot be countered again. A monster that never turned counts as seeing its target.
-- Not modelled: battle mode, monster emotions (kill share 0.3 always) and monster skills, `[5, 24]`
-  code 1 (shield ignored), chaos mode, the "Q" bullet bonus of the animus, the play-time limit of a MAU.
+- Monster emotions and skills, `[5, 24]` code 1, the "Q" bullet and the play time limit came in stage 7.
 - The level limit belongs to the character, as in the original: 50 at first (N 128004), raised by quests
   (N 98855) up to 80 (`Exp.dat`, N 123503). A character that is already higher keeps its level. `%lv`
   raises the limit too. Column `world_characters.max_level` is new.
@@ -420,7 +419,7 @@ limit is also checked for a new price; a payment that would pass the money limit
 | Rooms | 5 or 20 million Dalant, 7 or 30 days, grade 2 or 3, 100 people; success is code **10** (N 316969-317110, N 86385-86740) | Missing | High | `guild_room.rs:79`, `guild_room.rs:143` | `[27, 103]`, `[27, 105]`, `[27, 107]`, `[27, 110]` |
 
 Open: vote stop sends the real key (the original has a bug there, N 251186); the second answer "2" after leaving
-a room (N 86692) is not copied; the region number in `[27, 44]` and `[27, 46]` is not modelled; the guild that
+a room (N 86692) is not copied; the region number in `[27, 44]` and `[27, 46]` came in stage 7; the guild that
 wins the week does not own the settlement tax (around N 304000).
 
 ### Guild battle
@@ -464,8 +463,8 @@ Each chance is an own random number, not the shuffled table of the original. Sam
 | Processing | Fee from the ore, results by `OreCutting.dat` (N 100828, N 100955, N 101324) | Invented fee and results | Critical | `mining.rs:359` | None |
 | Leftovers | Sold for half their gold value when the window closes (N 101141) | Lost without an answer | High | `mining.rs:511` | New: `[14, 14]` 5 bytes |
 
-Open until stage 5: the mining ticket after a war, and the refill of the stock when a war starts. Not modelled:
-personal automatic miners, premium speed.
+Open until stage 5: the mining ticket after a war, and the refill of the stock when a war starts. Stage 7 added
+personal machines and premium speed.
 
 ### Money exchange and cash shop
 
@@ -478,7 +477,7 @@ personal automatic miners, premium speed.
 | Balance `[57, 2]` | Real balance (N 326176) | Always 0 | High | `store_and_trunk.rs:1087` | None |
 | Paid but not delivered | Everything is paid back (N 320537) | Cash lost | Critical | `store_and_trunk.rs:1028` | Code 15 |
 
-Not modelled: the hourly change of the rate, sales, coupons (code 19). All sales are off in `cash_discount.ini`.
+The rates, sales and coupons came in stage 7. All sales are off in `cash_discount.ini`.
 An order that costs nothing is refused (4).
 
 ## Stage 5 of 6 (2026-12-27, on top of commit `50b502c`)
@@ -542,7 +541,7 @@ other than time. A failed quest event is not queued.
 **An error of the original that we keep:** at the end of a war N 267376 takes *all* points from a player who
 owns fewer points than the amount, also when the amount is a reward. Owners of enough points gain.
 
-Not modelled: race win rate (N 247889), golden box, web agent, personal automines, `m_dwRaceBattleRecord`.
+Stage 7 added the race win rate, golden box and personal machines, and says why the rest is not needed.
 
 ### Council: patriarch, vote, tax, punishment, nuclear bomb
 
@@ -571,7 +570,7 @@ votes are counted at the next start; the bomb item must come from the trap table
 | Teleport to a player | N 82945-83095 | Partly | High | `recall.rs:285` | `[17, 43]`, `[17, 45]` |
 | Portal `[8, 1]` | Order of the checks N 95700-96055: 19, 1, 2, 3, 4, 5, 6, 7, 8, 21, 20, 23. The player must **stand in the portal** (7); GMs need not. Tickets N 95600. A random place in the target portal | Race and level only, fixed place | High | `movement.rs:881` | The client must walk into the portal before `[8, 1]` |
 
-Not modelled: transport ship codes 9, 11 and 12; potion kinds 47, 54, 57 to 64 and 76 (refused with 25).
+The ship codes and the kinds 47, 54, 57 came in stage 7. Kinds 58 to 64 and 76 have no function in the original (25).
 
 ### Dark hole (dungeons)
 
@@ -590,7 +589,7 @@ Not modelled: transport ship codes 9, 11 and 12; potion kinds 47, 54, 57 to 64 a
 We follow two odd points of the original: the members go home at the first loop after the last mission, about
 one second later (N 258040), so there is almost no time to loot; monsters that come back in the **first**
 mission never do (N 258519). Ours alone: items left on a closed layer vanish without a message, and a broken
-script closes only its own dungeon. Not modelled: the fatigue time limit (code 28).
+script closes only its own dungeon. The time limit (code 28) came in stage 7.
 The GM command `%passdungeon` finishes the current mission (`pass dungeon`, N 225983).
 
 ### Atmosphere sync `[251, 1..4, 10, 11]`
@@ -693,11 +692,70 @@ The list of every packet with its bytes is `docs/contract/PACKETS.md`; the state
 
 - An unknown packet does not close the connection; the original closes it (N 521307).
 - More than five early speed answers always close the connection; the original sometimes stops asking instead.
-- Leaving a map is told with `[3, 22]`, not `[3, 39]` (N 52217-52290).
+- `[3, 39]` on leaving a map came in stage 7.
 - The return gate also checks the map. Thrown bullets name only the main target in the list.
 - `%` commands that the account server sends as a world message are not run.
-- `[11, 24]` ignores the type byte. Time-limited items do not expire. Automine, transport ship, extended bank, premium
-  discounts and the golden box are not built.
+- All systems that were missing here came in stage 7.
+
+## Stage 7 (2026-12-28, on top of commit `ee70f58`)
+
+Everything that stages 1 to 6 left open. **Not tested with a real client.** `STATUS_MATRIX.md` has the count: 297 of 298
+client requests handled, 620 of 669 server messages sent, each of the other 49 with its reason.
+
+### New systems
+
+| Domain / Formula / Opcode | Native 4.15 | Previous synaptix-zoned | Severity | Fix Applied (File) | Godot Client & SynaptixData Impact |
+|---|---|---|---|---|---|
+| Time-limited items | N 332201, N 111188, N 449117-449240, N 145462-145536 | Never ended | High | `lend_items.rs` | `[7, 71]`: the item is gone; show the time left |
+| Monster senses, choice of attack, skills, families, emotions, way finding | N 155218-155860, N 149718-151850, N 154245-154700, N 152849-153290, N 163462-163556 | Simple chase | High | `monster_think.rs`, `monster_skill.rs`, `monster_family.rs`, `path_find.rs` | Monsters cast (`[17, x]`, `[5, x]`) and call others |
+| Extended bank, slots 100 to 139 | N 117023-117066, N 108289-108455, N 115673-115880 | Refused | Medium | `trunk.rs` | `[34, 26]`, storage 7 |
+| Animus after the death of its master, walls | N 71015, N 134086-134187, N 559854 | Left at once, walked through | Medium | `animus.rs` | None |
+| Cash shop sales and coupons | N 322555-327290, N 331940-332170 | Code 19 | High | `cash_shop.rs` | `[57, 7..10]`; coupon list in the order |
+| Tax, exchange and ore rates by trade | N 287500-288215 | Fixed | Medium | `economy.rs` | `[12, 14]`, `[12, 15]` can change at midnight |
+| Action points, golden box | N 459954-461850, N 111355, N 265470 | None | Medium | `event_points.rs` | `[11, 36]`, `[11, 37]` |
+| Limited goods of a store | N 112909-113583, N 255880-256680, N 362770 | Unlimited | Medium | `item_store.rs` | The number left in the goods list |
+| Rename potion `[7, 66]` | N 90503-90740, N 167256, N 404661-404815 | None | Medium | `rename.rs` | `[7, 67]`, `[3, 61]` for others |
+| Settlement and the mining machine of a guild | N 303400-306850, N 308160-309000, SQL N 539560-539640 | None | High | `settlement.rs`, `automine.rs` | `[14, 15..41]` |
+| Personal mining machine | N 309946-311300, N 311894-312900 | None | High | `personal_automine.rs` | `[14, 42..67]`; object kind 11 |
+| Play time limit, PC room rates | N 459001-459830, N 53858-53955, N 111202-111300 | None | Medium | `time_limit.rs` | `[13, 143..149]` |
+| Transport ship | N 256783-257720, N 446100-446500, N 95822-95905, N 96784 | None | High | `transport_ship.rs` | `[33, 1..6]`, portal codes 9, 11, 12, 14, 20, 21 |
+| Greetings of the staff, the race leader, the guild | N 50764, N 192330, N 253394, N 187296 | None | Low | `notices.rs` | `[2, 17..19]` ask, `[2, 11]` types 15 to 17 |
+| Region of the map | N 96941 | Always `0xFF` | Low | `notices.rs`, `regions.rs` | `[8, 6]`; `[31, 5]`, `[27, 46]` |
+| Shine of a player, special part | N 60642, N 54982, N 60960 | None | Low | `notices.rs` | `[4, 41]`, end of `[3, 31]`, `[3, 32]` |
+| Soccer ball | N 90118, N 194996 | None | Low | `notices.rs` | `[7, 46]` request, `[7, 47]`, `[7, 48]`, state bit 25 |
+| Marks of party, guild and race leader | N 117919-118735 | None | Low | `party.rs`, `target.rs` | `[13, 107]`, `[13, 109..111]` |
+| PC room gifts and exchange | N 458612-458940, N 346518-346990 | None | Low | `pc_room.rs` | `[11, 32..34]`, `[59, 2]` |
+| Record of the race leaders, Elan | N 247900-248420, N 265468, N 407060-407435 | None | Medium | `war_extras.rs` | `[13, 123]`, `[59, 1]` |
+| Reason before the connection closes | N 124196 | None | Medium | `lobby_and_spawn.rs` | `[1, 16]`: 0 staff, 1 account server, 2 world exit, 8 lock |
+| Leaving a map | N 52258 | `[3, 22]` only | Low | `movement.rs` | `[3, 39]` |
+| Observing game master | N 90959, N 50340, N 52239, N 165731, N 101816 | None | Medium | `observer.rs` | State bit 9. Other staff see the figure, players do not |
+| Restore a character `[1, 22]` | N 197661, N 128849-129063 | "Success", 5 bytes | Medium | `lobby_and_spawn.rs` | `[1, 23]` is 74 bytes. Always refused (50, 57): only a merge of servers fills the list |
+| Shield ignored | N 59104-59124 | Bonus only, for everybody | Medium | `attack.rs`, `battle.rs` | `[5, 24]` code 1. A player ignores the shield of a player at least once in 100 |
+| Bullet of type `Q` | N 159594-159640, N 161068 | None | Low | `animus.rs` | The animus uses it up, `[5, 21]` |
+| State bits 29 to 31, 41, 43 | N 60558-60607 | Missing | Low | `movement.rs` | Two potions, snow man, sickness of the bomb, running aura |
+| Auras of an outlaw | N 84222 | Went on | Low | `effects.rs` | None |
+| Cure of the latest harmful effect | N 81882, N 81901 | Also took the bomb sickness | Low | `effects.rs` | None |
+| Teleport and party recall between two fighters of a guild battle | N 82990, N 248497, N 249023 | Allowed | Low | `recall.rs` | Code 9. The original means to allow it, but its test never does |
+
+### Our deviations
+
+- Worn items and the bank: refused with 44. Coupons are locked while an order runs. The conditional sale starts only by GM.
+- Changes in `.ini` files need a restart of the server.
+- The guild machine refuses to give more ore than it has. A personal machine keeps its battery when the bag is full.
+- Ship: when the server starts during a row of the war, the last row of the ship counts. `%ship step` moves only the ships.
+- PC room: only the offered set, once; the mark of a gift is lost when the server crashes.
+- `[3, 31]` and `[3, 32]` always have the special part (68 and 42 bytes); the original leaves it out when there is none (N 111683).
+- `[5, 24]` code 1 comes just after the attack, not just before it.
+- An observer stays hidden after it leaves the foreign village, as in the original. `%show` ends it.
+
+### Not applicable
+
+- `[12, 23]` coupons of nation 410; this server is nation TH.
+- Billing and text message services, the web agent: they need partners that no longer exist.
+- `m_dwRaceBattleRecord` (N 50803): login only applies it from stored procedures (N 549930) that nobody has, and the
+  shipped factors "Empty" are 0, so the result is always 0. Tournament grades (N 60615) are only read from such a table.
+- The 202 byte form of `[3, 24]` (N 102557) is never called.
+- 177 test commands of the original staff (N 225000-227500): only those that a running server needs are built.
 
 ## Logging
 

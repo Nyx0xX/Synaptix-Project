@@ -39,6 +39,7 @@ use crate::combat::{
 };
 use crate::effect_param::{cont_params_at_level, have, plus, rate, state, EffectParam};
 use crate::growth::StatReason;
+use crate::monster_ai::Provocation;
 use crate::inventory::CLOAK_PART;
 use crate::mastery::{MASTERY_FORCE, MASTERY_SKILL};
 use crate::sf_rules::{EFFECT_BULLET, EFFECT_CLASS_SKILL, EFFECT_FORCE, EFFECT_SKILL};
@@ -50,6 +51,9 @@ pub const NO_EFFECT: u16 = 0xFFFF;
 /// An attack shows a hidden player for this long (`.c:165216`).
 const REVEALED_MS: u64 = 30_000;
 const AFTER_EFFECT_CODE: &str = "17";
+/// The same table: `.c:205549`.
+const SNOW_EFFECT_CODE: &str = "16";
+const SNOWBALL_EFFECT_CODE: &str = "15";
 /// An effect may be cast again in the last tenth of its time.
 const RECAST_PART: f32 = 0.1;
 const AURA_INTERVAL_MS: u64 = 5000;
@@ -93,6 +97,9 @@ pub mod error {
     pub const GRADE: u8 = 34;
     pub const DISABLED: u8 = 21;
     pub const COMBAT_MODE: u8 = 13;
+    pub const TOO_MANY_CURSES: u8 = 7;
+    /// 29, 30 or 31: the monster got used to curses a little, more, or a lot.
+    pub const RESISTS: u8 = 29;
     /// Same effect at the same level (`-13`).
     pub const SAME_EFFECT: u8 = 243;
     pub const FAILED: u8 = 255;
@@ -201,6 +208,10 @@ impl Cast {
         Some(Self { code, index, level: 1, row, eff })
     }
 
+    pub(crate) fn with_level(self, level: u8) -> Self {
+        Self { level, ..self }
+    }
+
     pub(crate) fn harmful(&self) -> bool {
         self.eff.m_nContEffectType == 0
     }
@@ -229,8 +240,13 @@ fn dst_allowed(flags: &str, at: usize) -> bool {
 
 impl CMainThread {
     fn after_effect_index(&self) -> Option<u16> {
+        self.bullet_effect(AFTER_EFFECT_CODE)
+    }
+
+    /// Row of `BulletItemEffect.dat` with this code.
+    fn bullet_effect(&self, code: &str) -> Option<u16> {
         let table = self.data_tables.as_deref()?.m_tblEffectData.get(usize::from(EFFECT_BULLET))?;
-        table.GetRecordByCode(AFTER_EFFECT_CODE).and_then(|(i, _)| u16::try_from(i).ok())
+        table.GetRecordByCode(code).and_then(|(i, _)| u16::try_from(i).ok())
     }
 
     /// Native: `CCharacter::IsEffectableDst` (`.c:164531`).
@@ -310,6 +326,28 @@ impl CMainThread {
             .collect()
     }
 
+    /// The first part of `CMonster::InsertSFContEffect` (`.c:146895-146960`).
+    fn monster_resists(&mut self, m: u16, harmful: bool) -> Result<(), u8> {
+        let roll = self.m_CombatRng.next_range_u32(100) as i32;
+        let mon = &self.monsters[usize::from(m)];
+        let curses = mon
+            .m_SFCont
+            .as_deref()
+            .map_or(0, |l| l[SF_CONT_CODE_DAMAGE].iter().filter(|e| e.m_bExist).count());
+        if self.data_tables.is_some() && curses >= mon.curse_limit() {
+            return Err(error::TOO_MANY_CURSES);
+        }
+        let chance = mon.m_Curses.chance;
+        if !harmful || (chance * 100.0) as i32 > roll {
+            return Ok(());
+        }
+        Err(match chance {
+            c if c > 0.7 && c <= 1.0 => error::RESISTS,
+            c if c > 0.35 && c <= 0.7 => error::RESISTS + 1,
+            _ => error::RESISTS + 2,
+        })
+    }
+
     /// Puts a lasting effect on a player or monster. `Ok(trains)` or the error code.
     fn insert_effect(
         &mut self,
@@ -329,14 +367,23 @@ impl CMainThread {
         {
             return Err(error::IMMUNE);
         }
-        let dur = cast.at_level(&cast.eff.m_nContEffectSec).clamp(0, i32::from(u16::MAX)) as u16;
+        let mut dur =
+            cast.at_level(&cast.eff.m_nContEffectSec).clamp(0, i32::from(u16::MAX)) as u16;
+        let is_monster = dst.id == OBJ_ID_MONSTER;
+        if is_monster {
+            self.monster_resists(dst.index, harmful)?;
+            // Monsters have their own times (`_GetMonsterContTime`).
+            if let Some(t) = self.data_tables.as_deref() {
+                dur = t.monster_set_ini.monster_effect_secs(cast.code, cast.level);
+            }
+        }
         let aura = cast.is_aura() && dst.id == OBJ_ID_PLAYER;
         let new = NewEffect {
             code: cast.code,
             index: cast.index,
             level: cast.level,
             dur,
-            cumulative: cast.row.m_bCumulType != 0,
+            cumulative: cast.row.m_bCumulType != 0 && !is_monster,
             aura,
             aura_caster: aura && cast.eff.m_strRangeEffCode.starts_with("-1"),
             after_effect,
@@ -401,6 +448,8 @@ impl CMainThread {
                 lists[list][at] = entry;
             }
             m.rebuild_effects();
+            m.m_Curses.alter(-0.05);
+            self.monster_says(dst.index, crate::monster_think::say::CURSED, None);
             return Ok(trains);
         }
 
@@ -715,6 +764,9 @@ impl CMainThread {
             .filter(|(_, _, e)| e.m_bExist)
             .map(|(list, at, e)| (list, at, e.m_wEffectIndex))
             .collect();
+        // `.c:84222`: chaos and a sentence of the race end every aura.
+        let outlaw = self.players[i].m_ChaosUntil.is_some_and(|end| self.now_ms() < end)
+            || self.is_punished(slot, crate::race_vote::PUNISH_FREE_TARGET);
         let mut active = false;
         for (list, at, index) in running {
             let Some(cast) = Cast::load(&tables, EFFECT_SKILL, index).filter(Cast::is_aura) else {
@@ -722,7 +774,7 @@ impl CMainThread {
             };
             let p = &self.players[i];
             let fp_ok = i64::from(p.m_dwMaxFP) >= i64::from(cast.row.m_nNeedFP);
-            if fp_ok && self.grade_allows(slot, &cast.row) {
+            if !outlaw && fp_ok && self.grade_allows(slot, &cast.row) {
                 active = true;
                 self.spread_aura(slot, &cast, gate_out);
             } else {
@@ -799,7 +851,7 @@ impl CMainThread {
             let result =
                 if lasting { self.insert_effect(t, cast, by, gate_out) } else { Ok(false) };
             if lasting && result.is_ok() {
-                self.aggro_after_effect(caster, t, cast.harmful());
+                self.aggro_after_effect(caster, t, cast, false, gate_out);
             }
             results.push(result);
         }
@@ -816,7 +868,7 @@ impl CMainThread {
                         continue;
                     }
                 }
-                self.aggro_after_effect(caster, t, t.id == OBJ_ID_MONSTER);
+                self.aggro_after_effect(caster, t, cast, true, gate_out);
             }
         }
         match results.iter().any(Result::is_ok) {
@@ -826,27 +878,41 @@ impl CMainThread {
     }
 
     /// Hurting a monster, or helping somebody it hunts, makes it notice the caster.
-    fn aggro_after_effect(&mut self, caster: &Unit, dst: &Unit, harmful: bool) {
+    fn aggro_after_effect(
+        &mut self,
+        caster: &Unit,
+        dst: &Unit,
+        cast: &Cast,
+        temp: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
         if caster.id != OBJ_ID_PLAYER {
             return;
         }
-        let tick = self.tick_count;
+        let what = |support| Provocation::Effect {
+            code: cast.code,
+            index: cast.index,
+            support,
+            temp,
+        };
         if dst.id == OBJ_ID_MONSTER {
-            if harmful {
-                let m = &mut self.monsters[usize::from(dst.index)];
-                m.m_aggro.SetAggro((caster.id, caster.index, caster.serial), 0, 1.0, tick);
+            if cast.harmful() || temp {
+                self.anger_monster(dst.index, caster, 0, what(false), gate_out);
             }
             return;
         }
-        if dst.id != OBJ_ID_PLAYER {
+        if dst.id != OBJ_ID_PLAYER || dst.index == caster.index {
             return;
         }
-        // Native asks the monster that the helped player has targeted; this server does not keep
-        // the target, so it asks the monsters that hunt the player.
-        for &slot in &self.active_monster_slots {
-            let m = &mut self.monsters[usize::from(slot)];
-            if m.m_Target == Some((dst.id, dst.index, dst.serial)) && dst.index != caster.index {
-                m.m_aggro.SetAggro((caster.id, caster.index, caster.serial), 0, 1.0, tick);
+        // The monster that the helped player has selected, if it hunts somebody.
+        let selected = self.players[usize::from(dst.index)].selected_monster();
+        if let Some((m, serial)) = selected {
+            let mon = &self.monsters[usize::from(m)];
+            let helped = (dst.id, dst.index, dst.serial);
+            let hunts = mon.m_Target == Some(helped)
+                || mon.m_aggro.nodes().iter().any(|n| n.who == helped);
+            if mon.m_bLive && mon.m_dwObjSerial == serial && hunts {
+                self.anger_monster(m, caster, 0, what(true), gate_out);
             }
         }
     }
@@ -1266,7 +1332,29 @@ impl CMainThread {
             14 => self.stretch_effects(dst, buffs, Some(EFFECT_SKILL), value, gate_out),
             7 => self.remove_latest_effect(dst, buffs, is_skill, gate_out),
             8 => self.remove_latest_effect(dst, buffs, is_force, gate_out),
-            9 => self.remove_latest_effect(dst, SF_CONT_CODE_DAMAGE, |_| true, gate_out),
+            9 => {
+                // `.c:81882`: not the nuclear after-effect; `.c:81901`: nothing at all while the
+                // latest one is a snowball.
+                let after = self.after_effect_index();
+                let snowball = self.bullet_effect(SNOWBALL_EFFECT_CODE);
+                let is = |e: &_sf_continous, index: Option<u16>| {
+                    e.m_byEffectCode == EFFECT_BULLET && index == Some(e.m_wEffectIndex)
+                };
+                let latest = on_player
+                    && self.players[usize::from(dst.index)].m_SFCont[SF_CONT_CODE_DAMAGE]
+                        .iter()
+                        .filter(|e| e.m_bExist && !is(e, after))
+                        .rev()
+                        .max_by_key(|e| e.m_dwStartSec)
+                        .is_some_and(|e| is(e, snowball));
+                !latest
+                    && self.remove_latest_effect(
+                        dst,
+                        SF_CONT_CODE_DAMAGE,
+                        |e| !on_player || !is(e, after),
+                        gate_out,
+                    )
+            }
             10 => self.remove_effects_where(dst.key(), buffs, is_skill, gate_out) > 0,
             11 => self.remove_effects_where(dst.key(), buffs, is_force, gate_out) > 0,
             12 => {
@@ -1290,7 +1378,7 @@ impl CMainThread {
                 }
                 count > 0
             }
-            15 | 18 => self.turn_monsters(caster, kind == 15),
+            15 | 18 => self.turn_monsters(caster, kind == 15, gate_out),
             16 => self.drain_monsters(caster, value, gate_out),
             22 => {
                 let mut healed = false;
@@ -1314,7 +1402,7 @@ impl CMainThread {
             }
             26 => {
                 if dst.id == OBJ_ID_MONSTER {
-                    self.monster_set_damage(dst.index, 0, caster, true, gate_out);
+                    self.monster_set_damage(dst.index, 0, caster, true, Provocation::Normal, gate_out);
                 }
                 true
             }
@@ -1349,8 +1437,8 @@ impl CMainThread {
                 true
             }
             32 if dst.id == OBJ_ID_MONSTER => {
-                self.monsters[d].m_bMove = false;
-                self.turn_monster(dst.index, Some(caster));
+                self.monsters[d].stand();
+                self.turn_monster(dst.index, caster, 5000, gate_out);
                 true
             }
             32 => true,
@@ -1551,6 +1639,13 @@ impl CMainThread {
         move |e| e.m_byEffectCode == EFFECT_BULLET && Some(e.m_wEffectIndex) == after
     }
 
+    /// `_IsXmasSnowEffect` (`.c:53435`): a snowball turned the player into a snow man.
+    pub(crate) fn is_snow_man(&self, p: &crate::CPlayer) -> bool {
+        let snow = self.bullet_effect(SNOW_EFFECT_CODE);
+        let lasting = |e: &_sf_continous| e.m_bExist && e.m_byEffectCode == EFFECT_BULLET && Some(e.m_wEffectIndex) == snow;
+        snow.is_some() && p.m_SFCont.iter().flatten().any(lasting)
+    }
+
     /// Whether the player suffers from the nuclear after-effect.
     pub(crate) fn has_after_effect(&self, slot: u16) -> bool {
         let is_after = self.is_after_effect();
@@ -1607,24 +1702,6 @@ impl CMainThread {
         halved || ended > 0
     }
 
-    /// `CMonster::ConvertTargetPlayer` (`.c:144613`).
-    fn turn_monster(&mut self, index: u16, to: Option<&Unit>) {
-        let tick = self.tick_count;
-        let m = &mut self.monsters[usize::from(index)];
-        match to {
-            Some(u) => {
-                let key = (u.id, u.index, u.serial);
-                m.m_aggro.make_top(key, tick);
-                m.m_Target = Some(key);
-            }
-            None => {
-                if let Some(old) = m.m_Target.take() {
-                    m.m_aggro.remove(old);
-                }
-            }
-        }
-    }
-
     fn monsters_near(&self, me: &Unit) -> Vec<u16> {
         self.active_monster_slots
             .iter()
@@ -1639,10 +1716,19 @@ impl CMainThread {
             .collect()
     }
 
-    fn turn_monsters(&mut self, caster: &Unit, to_me: bool) -> bool {
+    fn turn_monsters(
+        &mut self,
+        caster: &Unit,
+        to_me: bool,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
         let near = self.monsters_near(caster);
         for &m in &near {
-            self.turn_monster(m, to_me.then_some(caster));
+            if to_me {
+                self.turn_monster(m, caster, 3000, gate_out);
+            } else {
+                self.monsters[usize::from(m)].m_Target = None;
+            }
         }
         !near.is_empty()
     }
@@ -1725,7 +1811,7 @@ impl CMainThread {
                 self.player_set_damage(u.index, damage, Some(by), 0, gate_out);
             }
             OBJ_ID_MONSTER => {
-                self.monster_set_damage(u.index, damage, by, false, gate_out);
+                self.monster_set_damage(u.index, damage, by, false, Provocation::Normal, gate_out);
             }
             OBJ_ID_TOWER => {
                 self.tower_set_damage(u.index, damage, by, gate_out);

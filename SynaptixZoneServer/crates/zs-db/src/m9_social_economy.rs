@@ -271,6 +271,91 @@ pub struct PersistedWorldState {
     pub ore: Option<(u32, u32, u8, u32)>,
     pub holy: Option<PersistedHoly>,
     pub patriarch: PersistedPatriarch,
+    /// Begin of the limited sale of the cash shop, and what is left: table, item, number.
+    pub cash_limited: (i64, Vec<(u8, u16, u16)>),
+    pub economy: Option<PersistedEconomy>,
+    pub golden_box: Option<PersistedGoldenBox>,
+    pub settlement: PersistedSettlement,
+    /// Limited goods of the NPC stores: store, time of the next refill, and what is left.
+    pub store_limits: Vec<(u32, i64, Vec<i32>)>,
+    pub greetings: PersistedGreetings,
+    pub boss_record: PersistedBossRecord,
+}
+
+/// Greetings at login: name and text of the operator, of each race leader, and of the guilds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedGreetings {
+    pub gm: (String, String),
+    pub race: [(String, String); 3],
+    pub guild: Vec<(u32, String)>,
+}
+
+impl Default for PersistedGreetings {
+    /// `db_LoadGreetingMsg` (`.c:187296`).
+    fn default() -> Self {
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        Self {
+            gm: pair("GM", "Welcome to RF World "),
+            race: std::array::from_fn(|_| pair("RaceBoss", "There is no Message ")),
+            guild: Vec::new(),
+        }
+    }
+}
+
+/// Chip wars since the last election, wins of each race, and `(leader, wars, wins)` of all time.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedBossRecord {
+    pub total: u8,
+    pub wins: [u8; 3],
+    pub history: Vec<(u32, u32, u32)>,
+}
+
+/// Trade of the running day and the rates that follow from the last one.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedEconomy {
+    pub day: i32,
+    pub tax: [u32; 3],
+    pub ore_rate: [f32; 3],
+    pub pay_rate: [f32; 3],
+    pub guides: Vec<[u16; 3]>,
+    pub dalant: [f64; 3],
+    pub gold: [f64; 3],
+    pub mined: [[f64; 3]; 3],
+    pub cut: [[f64; 3]; 3],
+}
+
+/// The mining machines of the settlement owners, two for each race.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedSettlement {
+    pub machines: Vec<PersistedAutoMine>,
+    /// PvP points of each guild in the running week, as the bits of an `f64`.
+    pub week_kills: Vec<(u32, u64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedAutoMine {
+    pub guild: u32,
+    pub running: bool,
+    pub ore: u8,
+    pub gauge: i32,
+    /// Place, row and amount of each ore.
+    pub places: Vec<(u8, u16, u32)>,
+}
+
+/// Counts of the golden box event that began at `begin`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedGoldenBox {
+    pub begin: i64,
+    pub starter: u32,
+    pub left: Vec<u16>,
+    pub goods: Vec<Vec<(u16, u32)>>,
+    pub leader_box: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -410,6 +495,13 @@ pub struct PersistedCharExtra {
     pub pvp_point: f64,
     pub pvp_grade: u8,
     pub pvp_cash: f64,
+    pub action_points: [u32; 3],
+    /// The character was in the world before.
+    pub started: bool,
+    /// The storage bag of the own mining machine was bought.
+    pub automine_bag: bool,
+    /// Points of the play time limit, up to 100.
+    pub fatigue: u32,
     pub pvp_day: Option<PersistedPvpDay>,
     /// Cut ore that is not in the bag yet: resource row and amount.
     pub cut_ore: Vec<(u16, u8)>,

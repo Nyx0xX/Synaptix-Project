@@ -252,7 +252,18 @@ impl CMainThread {
         None
     }
 
+    /// 23 for the own play time, 24 for that of the other player (`.c:113973`).
+    fn check_dtrade_time(&self, a: usize, b: usize) -> Result<(), u8> {
+        for (i, code) in [(a, 23), (b, 24)] {
+            if self.played_too_long(i as u16) {
+                return Err(code);
+            }
+        }
+        Ok(())
+    }
+
     fn check_dtrade_ask(&self, a: usize, b: usize) -> Result<(), u8> {
+        self.check_dtrade_time(a, b)?;
         if a == b || !self.dtrade_same_place(a, b) {
             return Err(3);
         }
@@ -282,6 +293,10 @@ impl CMainThread {
         if b >= self.players.len() {
             return;
         }
+        // `.c:198356`
+        if self.players[a].m_EP.have(crate::effect_param::have::STATE_44) > 0.0 {
+            return Self::send_to(gate_out, slot, crate::party::jade_refuses(3));
+        }
         let result = self.check_dtrade_ask(a, b);
         if result.is_ok() {
             let peer_serial = self.players[b].m_dwAvatorSerial;
@@ -304,6 +319,7 @@ impl CMainThread {
 
     fn check_dtrade_answer(&self, me: usize, req: &_d_trade_answer_request_clzo) -> Result<(), u8> {
         let asker = usize::from(req.idAsker.wIndex);
+        self.check_dtrade_time(me, asker)?;
         let other = &self.players[asker];
         if other.m_dwAvatorSerial != req.idAsker.dwSerial {
             return Err(1);
@@ -576,6 +592,9 @@ impl CMainThread {
 
     /// Everything the original checks before it moves anything (`.exe.c:114515-114660`).
     fn check_dtrade_ok(&self, a: usize, b: usize, key: [u32; 4]) -> Result<(), u8> {
+        if self.played_too_long(a as u16) {
+            return Err(23);
+        }
         let (me, other) = (&self.players[a], &self.players[b]);
         if self.dtrade_map_forbidden(a) {
             return Err(6);
@@ -665,6 +684,12 @@ impl CMainThread {
             (a, slot, bets[0], bets[1], from_b),
             (b, peer, bets[1], bets[0], from_a),
         ];
+        // The difference shrinks with the play time of the one who agreed last (`.c:114839`).
+        let time = self.play_time_rate(slot);
+        let shrunk = |have: u32, gives: u32, gets: u32| {
+            let change = (f64::from(gets) - f64::from(gives)) * time;
+            money_after_trade(have, (-change).max(0.0) as u32, change.max(0.0) as u32)
+        };
         for (i, to, gives, gets, items) in sides {
             let p = &mut self.players[i];
             let mut wStartSerial = INVALID_ITEM_SERIAL;
@@ -676,8 +701,8 @@ impl CMainThread {
                     wStartSerial = p.m_dbInven.m_pStorageList[usize::from(place)].m_wSerial;
                 }
             }
-            p.m_dwDalant = money_after_trade(p.m_dwDalant, gives.0, gets.0);
-            p.m_dwGold = money_after_trade(p.m_dwGold, gives.1, gets.1);
+            p.m_dwDalant = shrunk(p.m_dwDalant, gives.0, gets.0);
+            p.m_dwGold = shrunk(p.m_dwGold, gives.1, gets.1);
             p.m_DTrade = CDTradeState::default();
             let frame = _d_trade_accomplish_inform_zocl {
                 dwDalant: p.m_dwDalant,

@@ -1,6 +1,6 @@
 # Every packet of the original 4.15 protocol
 
-Generated on 2026-12-27 from the native ZoneServer source. The same data for programs is in
+Generated on 2026-12-28 from the native ZoneServer source. The same data for programs is in
 `native_packets.json`. How a client should use it: `GODOT_CLIENT_GUIDE.md`.
 
 - All numbers are little-endian and **packed**: there are no gaps between the fields.
@@ -32,7 +32,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[1, 13]` | S→C | `_del_char_result_zone` | 2 | 0 byRetCode: u8<br>1 bySlotIndex: u8 | sent | 124962 |
 | `[1, 14]` | C→S | `_sel_char_request_zone` | 1 | 0 bySlotIndex: u8 | handled | 202486 |
 | `[1, 15]` | S→C | `_sel_char_result_zone` | 14 | 0 byRetCode: u8<br>1 bySlotIndex: u8<br>2 dwWorldSerial: u32<br>6 dwDalant: u32<br>10 dwGold: u32 | sent | 125069 |
-| `[1, 16]` | S→C | `_server_notify_inform_zone` | 6 | 0 wMsgCode: u16<br>2 dwPushIP: u32 | not sent | 124222 |
+| `[1, 16]` | S→C | `_server_notify_inform_zone` | 6 | 0 wMsgCode: u16<br>2 dwPushIP: u32 | sent | 124222 |
 | `[1, 17]` | C→S | `_tutorial_process_report_clzo` | 1 | 0 sDum: char | handled | 202489 |
 | `[1, 21]` | S→C | `_not_arranged_char_inform_zocl` | up to 3451 | 0 byCharNum: u8<br>1 CharList: {dwSerial: u32, byLv: u8, byRaceSexCode: u8, dwDalant: u32, dwGold: u32, wszName: char[17], szServer: char[33], szClassCode: char[5]}[50] | sent | 124770 |
 | `[1, 22]` | C→S | `_alive_char_request_clzo` | 23 | 0 byCase: u8<br>1 dwSerial: u32<br>5 wszNewName: char[17]<br>22 bySlotIndex: u8 | handled | 202492 |
@@ -64,11 +64,11 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[2, 14]` | C→S | `_chat_representation_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202543 |
 | `[2, 14]` | S→C | `_trans_gm_msg_inform_zocl` | up to 1283 | 0 wMsgSize: u16<br>2 wszChatData: char[1281] | sent | 213968 |
 | `[2, 15]` | C→S | `_chat_all_recv_yesorno_clzo` | 1 | 0 byRecv: u8 | handled | 202546 |
-| `[2, 15]` | S→C | `_chat_steal_message_gm_zocl` | up to 282 | 0 byMessageType: u8<br>1 dwSenderSerial: u32<br>5 wszSenderName: char[17]<br>22 byRaceCode: u8<br>23 bFiltering: u8<br>24 byPvpGrade: u8<br>25 bySize: u8<br>26 wszChatData: char[256] | not sent | 448537 |
+| `[2, 15]` | S→C | `_chat_steal_message_gm_zocl` | up to 282 | 0 byMessageType: u8<br>1 dwSenderSerial: u32<br>5 wszSenderName: char[17]<br>22 byRaceCode: u8<br>23 bFiltering: u8<br>24 byPvpGrade: u8<br>25 bySize: u8<br>26 wszChatData: char[256] | sent | 448537 |
 | `[2, 16]` | C→S | `_chat_all_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202549 |
-| `[2, 17]` | C→S | `_chat_greeting_gm_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | not handled | 202552 |
-| `[2, 18]` | C→S | `_chat_greeting_race_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | not handled | 202555 |
-| `[2, 19]` | C→S | `_chat_greeting_guild_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | not handled | 202558 |
+| `[2, 17]` | C→S | `_chat_greeting_gm_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202552 |
+| `[2, 18]` | C→S | `_chat_greeting_race_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202555 |
+| `[2, 19]` | C→S | `_chat_greeting_guild_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202558 |
 | `[2, 20]` | C→S | `_chat_trade_request_clzo` | 258 | 0 bySubType: u8<br>1 bySize: u8<br>2 wszChatData: char[256] | handled | 202561 |
 | `[2, 99]` | C→S | `_chat_guild_request_clzo` | 261 | 0 dwDstSerial: u32<br>4 bySize: u8<br>5 wszChatData: char[256] | handled | 202564 |
 | `[2, 100]` | S→C | `pc_ChatGuildRequest` | 1 | - | sent | 77170 |
@@ -121,7 +121,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[3, 36]` | S→C | `_other_new_view_zocl` | 35 | 0 wIndex: u16<br>2 dwSerial: u32<br>6 wEquipVer: u16<br>8 zPos: i16[3]<br>14 byRaceCode: u8<br>15 byViewType: u8<br>16 dwStateFlag: u64<br>24 dwStateFlagEx: u64<br>32 wLastEffectCode: u16<br>34 byColor: u8 | sent, nearby | 101374 |
 | `[3, 37]` | C→S | `_player_revival_request_clzo` | 0 | - | handled | 202609 |
 | `[3, 38]` | S→C | `_player_revival_zocl` | 17 | 0 byRet: u8<br>1 wStartMapIndex: u16<br>3 zPos: i16[3]<br>9 byLevel: u8<br>10 wCurHP: u16<br>12 wCurFP: u16<br>14 wCurST: u16<br>16 byZoneCode: u8 | sent | 102098 |
-| `[3, 39]` | S→C | `_other_map_out_zocl` | 6 | 0 byMapOutType: u8<br>1 dwSerial: u32<br>5 byNextMap: u8 | not sent, nearby | 102388 |
+| `[3, 39]` | S→C | `_other_map_out_zocl` | 6 | 0 byMapOutType: u8<br>1 dwSerial: u32<br>5 byNextMap: u8 | sent, nearby | 102388 |
 | `[3, 40]` | S→C | `_player_resurrect_zocl` | 9 | 0 byRet: u8<br>1 byLevel: u8<br>2 wCurHP: u16<br>4 wCurFP: u16<br>6 wCurST: u16<br>8 bQuickPotion: u8 | sent | 102124 |
 | `[3, 41]` | C→S | `_exit_world_request_clzo` | 0 | - | handled | 202612 |
 | `[3, 42]` | S→C | `_exit_world_result_zocl` | 1 | - | sent | 102504 |
@@ -142,7 +142,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[3, 57]` | S→C | `_quest_history_download_result_zocl` | up to 631 | 0 bySlotNum: u8<br>1 SlotInfo: {byIndex: u8, szQuestCode: char[8]}[70] | sent | 103715 |
 | `[3, 58]` | S→C | `_inform_revival_jade_effect_zocl` | 1 | - | sent | 110909 |
 | `[3, 60]` | S→C | `_potion_delay_time_information_zocl` | 156 | 0 nMaxNum: i32<br>4 dwPotionDelayTime: u32[38] | sent | 111053 |
-| `[3, 61]` | S→C | `_other_shape_cash_rename_zocl` | 23 | 0 wIndex: u16<br>2 dwSerial: u32<br>6 wszName: char[17] | not sent, nearby | 101901 |
+| `[3, 61]` | S→C | `_other_shape_cash_rename_zocl` | 23 | 0 wIndex: u16<br>2 dwSerial: u32<br>6 wszName: char[17] | sent, nearby | 101901 |
 | `[3, 208]` | S→C | `_trap_destroy_zocl` | 5 | 0 dwSerial: u32<br>4 byDestroyCode: u8 | sent, nearby | 143580 |
 | `[3, 209]` | S→C | `_stone_destroy_zocl` | 9 | 0 dwSerial: u32<br>4 byDestroyCode: u8<br>5 dwDestroyerSerial: u32 | sent, nearby | 140504 |
 | `[3, 210]` | S→C | `_keeper_destroy_zocl` | 5 | 0 dwSerial: u32<br>4 byDestroyCode: u8 | sent, nearby | 139562 |
@@ -183,11 +183,11 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[4, 30]` | S→C | `_break_stop_result_zocl` | 11 | 0 byObjID: u8<br>1 dwObjSerial: u32<br>5 zCur: i16[3] | sent, nearby | 165350 |
 | `[4, 31]` | C→S | `_move_type_change_request_clzo` | 1 | 0 byMoveType: u8 | handled | 202648 |
 | `[4, 32]` | C→S | `MoveInfoRequeset` | 0 | - | handled | 202651 |
-| `[4, 33]` | C→S | `PlayerInfoResult` | 0 | - | not handled | 202654 |
+| `[4, 33]` | C→S | `PlayerInfoResult` | 0 | - | handled | 202654 |
 | `[4, 34]` | S→C | `_town_or_field_inform_zocl` | 1 | 0 byTown: u8 | sent | 102609 |
 | `[4, 35]` | S→C | `_trap_alter_transpar_inform_zocl` | 5 | 0 dwTrapSerial: u32<br>4 bTranspar: u8 | sent, nearby | 143700 |
 | `[4, 40]` | S→C | `_move_limit_map_zone_result_zocl` | 1 | 0 byRet: u8 | not sent | 407317 |
-| `[4, 41]` | S→C | `_state_inform_ex_zocl` | 12 | 0 dwSerial: u32<br>4 dwStateEx: u64 | not sent, nearby | 102432 |
+| `[4, 41]` | S→C | `_state_inform_ex_zocl` | 12 | 0 dwSerial: u32<br>4 dwStateEx: u64 | sent, nearby | 102432 |
 | `[4, 125]` | S→C | `_keeper_real_move_zocl` | 18 | 0 wRecIndex: u16<br>2 wIndex: u16<br>4 dwSerial: u32<br>8 zCur: i16[3]<br>14 zTar: i16[2] | not sent | 139672 |
 | `[4, 166]` | S→C | `_stone_fixpositon_zocl` | 21 | 0 wRecIndex: u16<br>2 wIndex: u16<br>4 dwSerial: u32<br>8 zCur: i16[3]<br>14 byMasterRace: u8<br>15 bOper: u8<br>16 bChip: u8<br>17 nControlLeftSec: i32 | sent | 140533 |
 | `[4, 167]` | S→C | `_keeper_fixpositon_zocl` | 14 | 0 wRecIndex: u16<br>2 wIndex: u16<br>4 dwSerial: u32<br>8 zCur: i16[3] | sent | 139646 |
@@ -208,14 +208,14 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[5, 2]` | C→S | `_attack_skill_request_clzo` | 20 | 0 byID: u8<br>1 wIndex: u16<br>3 byEffectCode: u8<br>4 wSkillIndex: u16<br>6 wBulletSerial: u16<br>8 zAreaPos: i16[2]<br>12 wConsumeItemSerial: u16[3]<br>18 wEffBulletSerial: u16 | handled | 202669 |
 | `[5, 3]` | C→S | `_attack_force_request_clzo` | 17 | 0 byID: u8<br>1 wIndex: u16<br>3 zAreaPos: i16[2]<br>7 wForceSerial: u16<br>9 wConsumeItemSerial: u16[3]<br>15 wEffBulletSerial: u16 | handled | 202672 |
 | `[5, 4]` | C→S | `_attack_unit_request_clzo` | 4 | 0 byID: u8<br>1 wIndex: u16<br>3 byWeaponPart: u8 | handled | 202675 |
-| `[5, 5]` | C→S | `_attack_test_request_clzo` | 9 | 0 byEffectCode: u8<br>1 byEffectIndex: u8<br>2 wBulletSerial: u16<br>4 byWeaponPart: u8<br>5 zTar: i16[2] | not handled | 202678 |
+| `[5, 5]` | C→S | `_attack_test_request_clzo` | 9 | 0 byEffectCode: u8<br>1 byEffectIndex: u8<br>2 wBulletSerial: u16<br>4 byWeaponPart: u8<br>5 zTar: i16[2] | handled | 202678 |
 | `[5, 6]` | S→C | `_attack_error_result_zocl` | 1 | 0 sFailureCode: char | sent | 101395 |
 | `[5, 7]` | S→C | `_attack_gen_result_zocl` | up to 331 | 0 byAtterID: u8<br>1 dwAtterSerial: u32<br>5 byAttackPart: u8<br>6 wBulletIndex: u16<br>8 bCritical: u8<br>9 bWPActive: u8<br>10 byListNum: u8<br>11 DamList: {byDstID: u8, dwDstSerial: u32, wDamage: u16, bActive: u8, wActiveDamage: u16}[32] | sent, nearby | 101434 |
 | `[5, 8]` | S→C | `_attack_skill_result_zocl` | up to 339 | 0 byAtterID: u8<br>1 dwAtterSerial: u32<br>5 byEffectCode: u8<br>6 wSkillIndex: u16<br>8 bySkillLv: u8<br>9 byAttackPart: u8<br>10 wBulletIndex: u16<br>12 bCritical: u8<br>13 zAttackPos: i16[2]<br>17 bWPActive: u8<br>18 byListNum: u8<br>19 DamList: {byDstID: u8, dwDstSerial: u32, wDamage: u16, bActive: u8, wActiveDamage: u16}[32] | sent, nearby | 101482 |
 | `[5, 9]` | S→C | `_attack_force_result_zocl` | up to 335 | 0 byAtterID: u8<br>1 dwAtterSerial: u32<br>5 byForceIndex: u8<br>6 byForceLv: u8<br>7 zAreaPos: i16[2]<br>11 byAttackPart: u8<br>12 bCritical: u8<br>13 bWPActive: u8<br>14 byListNum: u8<br>15 DamList: {byDstID: u8, dwDstSerial: u32, wDamage: u16, bActive: u8, wActiveDamage: u16}[32] | sent, nearby | 101524 |
 | `[5, 10]` | S→C | `_attack_unit_result_zocl` | up to 332 | 0 dwAtterSerial: u32<br>4 byWeaponPart: u8<br>5 wWeaponIndex: u16<br>7 wBulletIndex: u16<br>9 byAttackPart: u8<br>10 bCritical: u8<br>11 byListNum: u8<br>12 DamList: {byDstID: u8, dwDstSerial: u32, wDamage: u16, bActive: u8, wActiveDamage: u16}[32] | sent, nearby | 101565 |
 | `[5, 11]` | S→C | `_attack_count_result_zocl` | up to 328 | 0 dwAtterSerial: u32<br>4 byAttackPart: u8<br>5 bCritical: u8<br>6 bWPActive: u8<br>7 byListNum: u8<br>8 DamList: {byDstID: u8, dwDstSerial: u32, wDamage: u16, bActive: u8, wActiveDamage: u16}[32] | sent, nearby | 101602 |
-| `[5, 12]` | S→C | `_attack_test_result_zocl` | 14 | 0 dwAtterSerial: u32<br>4 wBulletIndex: u16<br>6 byEffectCode: u8<br>7 byEffectIndex: u8<br>8 byEffectLv: u8<br>9 byWeaponPart: u8<br>10 zTar: i16[2] | not sent, nearby | 101673 |
+| `[5, 12]` | S→C | `_attack_test_result_zocl` | 14 | 0 dwAtterSerial: u32<br>4 wBulletIndex: u16<br>6 byEffectCode: u8<br>7 byEffectIndex: u8<br>8 byEffectLv: u8<br>9 byWeaponPart: u8<br>10 zTar: i16[2] | sent, nearby | 101673 |
 | `[5, 15]` | S→C | `_attack_tower_inform_zocl` | 13 | 0 dwAtterSerial: u32<br>4 byAttackPart: u8<br>5 bCritical: u8<br>6 byDstID: u8<br>7 dwDstSerial: u32<br>11 wDamage: u16 | sent, nearby | 137885 |
 | `[5, 19]` | S→C | `_breakdown_equip_item_zocl` | 11 | 0 wPlayerIndex: u16<br>2 dwPlayerSerial: u32<br>6 dwEquipVer: u16<br>8 byPartIndex: u8<br>9 wItemSerial: u16 | not sent, nearby | 104879 |
 | `[5, 20]` | S→C | `_shield_equip_dur_dec_zocl` | 5 | 0 byPartIndex: u8<br>1 wSerial: u16<br>3 wLeftDurPoint: u16 | not sent | 101734 |
@@ -265,17 +265,17 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[7, 31]` | S→C | `_exchange_item_result_zocl` | 14 | 0 byErrCode: u8<br>1 NewItem: {byTableCode: u8, wItemIndex: u16, dwDurPoint: u32, wSerial: u16, dwLv: u32} | sent | 103179 |
 | `[7, 32]` | C→S | `_combine_ex_item_request_clzo` | 37 | 0 wManualIndex: u32<br>4 byCombineSlotNum: u8<br>5 iCombineSlot: {byStorageCode: u8, wItemSerial: u16, byAmount: u8}[5]<br>25 bUseNpcLink: i32<br>29 clientTimeSerial: i64 | handled | 202733 |
 | `[7, 33]` | S→C | `_combine_ex_item_result_zocl` | 308 | 0 byErrCode: u8<br>1 byDlgType: u8<br>2 dwDalant: u32<br>6 dwCheckKey: u32<br>10 bySelectItemCount: u8<br>11 ItemBuff: {byItemListNum: u8, RewardItemList: {Key: {byRewardIndex: u8, byTableCode: u8, wItemIndex: u16}, dwDur: u32, dwUpt: u32}[24]}<br>300 dwResultEffectType: u32<br>304 dwResultEffectMsgCode: u32 | sent | 103131 |
-| `[7, 34]` | S→C | `_make_item_cheatcode_setui_zocl` | 1 | 0 bEnableMakeUiButton: u8 | not sent | 103016 |
+| `[7, 34]` | S→C | `_make_item_cheatcode_setui_zocl` | 1 | 0 bEnableMakeUiButton: u8 | sent | 103016 |
 | `[7, 35]` | C→S | `_combine_ex_item_accept_request_clzo` | 30 | 0 byDlgType: u8<br>1 dwCheckKey: u32<br>5 SelectItemBuff: {bySelectNum: u8, bySelectIndexList: u8[24]} | handled | 202736 |
 | `[7, 36]` | S→C | `_combine_ex_item_accept_result_zocl` | 1 | 0 byErrCode: u8 | sent | 103150 |
 | `[7, 37]` | C→S | `_use_fire_cracker_item_request_clzo` | 2 | 0 wSerial: u16 | handled | 202739 |
 | `[7, 38]` | S→C | `_use_fire_cracker_item_result_zocl` | 3 | 0 cRet: char<br>1 wSerial: u16 | sent | 194961 |
 | `[7, 39]` | S→C | `_use_fire_cracker_item_inform_zocl` | 6 | 0 dwUserObjSerial: u32<br>4 wItemIndex: u16 | sent, nearby | 194968 |
 | `[7, 45]` | C→S | `_set_item_check_request_clzo` | 7 | 0 bSet: u8<br>1 dwSetIndex: u32<br>5 bySetItemNum: u8<br>6 bySetEffectNum: u8 | handled | 202742 |
-| `[7, 46]` | C→S | `_use_soccer_ball_item_request_clzo` | 2 | 0 wSerial: u16 | not handled | 202745 |
+| `[7, 46]` | C→S | `_use_soccer_ball_item_request_clzo` | 2 | 0 wSerial: u16 | handled | 202745 |
 | `[7, 46]` | S→C | `_set_item_check_result_zocl` | 6 | 0 byResult: u8<br>1 dwSetIndex: u32<br>5 bySetEffectNum: u8 | sent | 109426 |
-| `[7, 47]` | S→C | `_use_soccer_ball_item_result_zocl` | 3 | 0 byRet: u8<br>1 wSerial: u16 | not sent | 195026 |
-| `[7, 48]` | S→C | `_use_soccer_ball_item_inform_zocl` | 7 | 0 dwUserObjSerial: u32<br>4 wItemIndex: u16<br>6 bTakeSoccerBall: u8 | not sent, nearby | 195034 |
+| `[7, 47]` | S→C | `_use_soccer_ball_item_result_zocl` | 3 | 0 byRet: u8<br>1 wSerial: u16 | sent | 195026 |
+| `[7, 48]` | S→C | `_use_soccer_ball_item_inform_zocl` | 7 | 0 dwUserObjSerial: u32<br>4 wItemIndex: u16<br>6 bTakeSoccerBall: u8 | sent, nearby | 195034 |
 | `[7, 49]` | C→S | `_use_radar_item_request_clzo` | 10 | 0 Item: {byStorageCode: u8, wItemSerial: u16, byNum: u8}<br>4 wConsumeItemSerial: u16[3] | handled | 202748 |
 | `[7, 50]` | S→C | `_use_radar_result_zocl` | 7 | 0 byErrCode: u8<br>1 wRadarSerial: u16<br>3 dwDelay: u32 | sent | 109817 |
 | `[7, 51]` | C→S | `_radar_char_list_request_clzo` | 0 | - | handled | 202751 |
@@ -288,10 +288,10 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[7, 62]` | S→C | `_exchange_lend_item_result_zocl` | 21 | 0 byErrorCode: u8<br>1 Item: {byTblCode: u8, wItemIdx: u16, dwDur: u32, dwUp: u32, dwItemSerial: u32, byCsMethod: u8, dwT: u32} | sent | 103215 |
 | `[7, 63]` | C→S | `_use_recall_teleport_item_request_clzo` | 21 | 0 Item: {byStorageCode: u8, wItemSerial: u16, byNum: u8}<br>4 wszRecallName: char[17] | handled | 202757 |
 | `[7, 65]` | S→C | `_use_active_jade_result_zocl` | 6 | 0 nErrorCode: i32<br>4 wSerial: u16 | not sent | 110952 |
-| `[7, 66]` | C→S | `_character_rename_cash_request_clzo` | 22 | 0 bChange: u8<br>1 Item: {byStorageCode: u8, wItemSerial: u16, byNum: u8}<br>5 strCharacterName: char[17] | not handled | 202760 |
-| `[7, 67]` | S→C | `_character_rename_cash_result_zocl` | 2 | 0 bChange: u8<br>1 byErrorCode: u8 | not sent | 110974 |
+| `[7, 66]` | C→S | `_character_rename_cash_request_clzo` | 22 | 0 bChange: u8<br>1 Item: {byStorageCode: u8, wItemSerial: u16, byNum: u8}<br>5 strCharacterName: char[17] | handled | 202760 |
+| `[7, 67]` | S→C | `_character_rename_cash_result_zocl` | 2 | 0 bChange: u8<br>1 byErrorCode: u8 | sent | 110974 |
 | `[7, 69]` | S→C | `_add_lend_item_result_zocl` | 20 | 0 byTblCode: u8<br>1 wItemIdx: u16<br>3 dwDur: u32<br>7 dwUp: u32<br>11 dwItemSerial: u32<br>15 byCsMethod: u8<br>16 dwT: u32 | not sent | 450914 |
-| `[7, 71]` | S→C | `_lend_item_time_expired_zocl` | 3 | 0 byStorageCode: u8<br>1 wSerial: u16 | not sent | 111209 |
+| `[7, 71]` | S→C | `_lend_item_time_expired_zocl` | 3 | 0 byStorageCode: u8<br>1 wSerial: u16 | sent | 111209 |
 | `[7, 75]` | C→S | `_talik_crystal_exchange_clzo` | 73 | 0 byExchangeNum: u8<br>1 Item: {wSerial: u16, byItemCount: u8}[24] | handled | 202763 |
 | `[7, 76]` | S→C | `_talik_crystal_exchange_zocl` | 25 | 0 byErrorCode: u8<br>1 RemainItem: {byRemainNum: u8}[24] | sent | 474177 |
 | `[7, 108]` | S→C | `_use_potion_result_other_zocl` | 23 | 0 byRetCode: u8<br>1 wPotionIndex: u16<br>3 idPerformer: {byID: u8, wIndex: u16, dwSerial: u32}<br>10 idDster: {byID: u8, wIndex: u16, dwSerial: u32}<br>17 wHP: u16<br>19 wFP: u16<br>21 wSP: u16 | sent, nearby | 102930 |
@@ -307,7 +307,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[8, 3]` | C→S | `_regist_bind_request_clzo` | 2 | 0 wNPCIndex: u16 | handled | 202778 |
 | `[8, 4]` | S→C | `_regist_bind_result_zocl` | 1 | 0 byRetCode: u8 | sent | 103926 |
 | `[8, 5]` | S→C | `_map_env_code_inform_zocl` | 9 | 0 byMapCode: u8<br>1 dwEnvCode: u32<br>5 long_time: i32 | sent | 109308 |
-| `[8, 6]` | S→C | `_alter_region_inform_zocl` | 2 | 0 wRegionIndex: u16 | not sent | 102630 |
+| `[8, 6]` | S→C | `_alter_region_inform_zocl` | 2 | 0 wRegionIndex: u16 | sent | 102630 |
 | `[8, 7]` | S→C | `_open_return_gate_inform_zocl` | 33 | 0 wGateInx: u16<br>2 dwObjSerial: u32<br>6 dwOpenerSerial: u32<br>10 wszOpenerName: char[17]<br>27 zPos: i16[3] | sent, nearby | 159268 |
 | `[8, 8]` | S→C | `_close_return_gate_inform_zocl` | 4 | 0 dwObjSerial: u32 | sent, nearby | 159288 |
 | `[8, 9]` | C→S | `_enter_return_gate_request_clzo` | 2 | 0 wGateInx: u16 | handled | 202781 |
@@ -339,18 +339,18 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[11, 27]` | S→C | `_init_class_cost_result_zocl` | 4 | 0 m_dwCostGold: u32 | sent | 197024 |
 | `[11, 28]` | C→S | `CanSelectClassRequest` | 0 | - | handled | 202802 |
 | `[11, 29]` | S→C | `_can_select_class_result_zocl` | 2 | 0 byRet: u8<br>1 byIsRealClassUp: u8 | sent | 197051 |
-| `[11, 30]` | S→C | `_party_mode_monsterkillexp_inform_zocl` | 4 | 0 fExp: f32 | not sent | 159385 |
-| `[11, 32]` | S→C | `_pc_room_charclass_info_zocl` | 4 | 0 dwPcRoomIndex: u32 | not sent | 111097 |
-| `[11, 33]` | C→S | `_pc_room_reward_info_clzo` | 9 | 0 dwPcRoomIndex: u32<br>4 bySelect_ItemIndex: u8[5] | not handled | 202805 |
-| `[11, 34]` | S→C | `_pc_room_favor_item_error_zocl` | 1 | 0 byErrorCode: u8 | not sent | 111118 |
+| `[11, 30]` | S→C | `_party_mode_monsterkillexp_inform_zocl` | 4 | 0 fExp: f32 | sent | 159385 |
+| `[11, 32]` | S→C | `_pc_room_charclass_info_zocl` | 4 | 0 dwPcRoomIndex: u32 | sent | 111097 |
+| `[11, 33]` | C→S | `_pc_room_reward_info_clzo` | 9 | 0 dwPcRoomIndex: u32<br>4 bySelect_ItemIndex: u8[5] | handled | 202805 |
+| `[11, 34]` | S→C | `_pc_room_favor_item_error_zocl` | 1 | 0 byErrorCode: u8 | sent | 111118 |
 | `[11, 35]` | S→C | `_equip_up_item_lv_limit_zocl` | 8 | 0 byEquipItemNum: u8[8] | sent | 111184 |
-| `[11, 36]` | S→C | `_alter_action_point_zocl` | 5 | 0 byActionCode: u8<br>1 dwActionPoint: u32 | not sent | 111327 |
-| `[11, 37]` | S→C | `_Init_action_point_zocl` | 12 | 0 dwActionPoint: u32[3] | not sent | 111351 |
+| `[11, 36]` | S→C | `_alter_action_point_zocl` | 5 | 0 byActionCode: u8<br>1 dwActionPoint: u32 | sent | 111327 |
+| `[11, 37]` | S→C | `_Init_action_point_zocl` | 12 | 0 dwActionPoint: u32[3] | sent | 111351 |
 | `[11, 133]` | S→C | `_max_dp_zocl` | 2 | 0 wMaxDP: u16 | sent | 106487 |
 | `[11, 151]` | S→C | `_monster_change_state_zocl` | 6 | 0 dwSerial: u32<br>4 wMonsterState: u16 | sent, nearby | 147329 |
 | `[11, 152]` | S→C | `_monster_change_rotate_zocl` | 5 | 0 dwSerial: u32<br>4 byAngle: u8 | sent, nearby | 147351 |
 | `[11, 153]` | S→C | `_monster_change_target_player_zocl` | 8 | 0 dwSerial: u32<br>4 dwTargetSerial: u32 | sent, nearby | 147375 |
-| `[11, 154]` | S→C | `_monster_present_emotion_zocl` | 9 | 0 dwSerial: u32<br>4 byType: u8<br>5 wIndex: u16<br>7 wRIndex: u16 | not sent, nearby | 147405 |
+| `[11, 154]` | S→C | `_monster_present_emotion_zocl` | 9 | 0 dwSerial: u32<br>4 byType: u8<br>5 wIndex: u16<br>7 wRIndex: u16 | sent, nearby | 147405 |
 
 ## 12: NPC store and economy
 
@@ -419,7 +419,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[13, 39]` | C→S | `_weekly_guild_rank_request_clzo` | 5 | 0 dwVer: u32<br>4 byRace: u8 | handled | 202914 |
 | `[13, 40]` | S→C | `_weekly_guild_rank_result_zocl` | up to 260 | 0 dwVer: u32<br>4 byRace: u8<br>5 byExistSelfRankInfo: u8<br>6 byCnt: u8<br>7 list: {byRank: u8, wszGuildName: char[17], byGrade: u8, dwPvpPoint: u32}[11] | sent | 303630 |
 | `[13, 41]` | S→C | `_weekly_guild_rank_result_no_data_zocl` | 5 | 0 dwVer: u32<br>4 byRace: u8 | sent | 303646 |
-| `[13, 99]` | S→C | `_target_monster_aggro_inform_zocl` | 458 | 0 dwSerial: u32<br>4 m_AggroNode: {m_IsData: u8, m_Name: char[32], m_nAggroData: i32, m_nDamageData: i32, m_nKingPowerDamage: i32}[10]<br>454 fTimer: f32 | not sent | 109490 |
+| `[13, 99]` | S→C | `_target_monster_aggro_inform_zocl` | 458 | 0 dwSerial: u32<br>4 m_AggroNode: {m_IsData: u8, m_Name: char[32], m_nAggroData: i32, m_nDamageData: i32, m_nKingPowerDamage: i32}[10]<br>454 fTimer: f32 | sent | 109490 |
 | `[13, 100]` | S→C | `_target_monster_contsf_allinform_zocl` | up to 21 | 0 dwSerial: u32<br>4 byContCount: u8<br>5 m_MonContSf: {wSfcode: u16}[8] | sent | 109553 |
 | `[13, 101]` | S→C | `_notify_race_leader_s_owner_u_taxrate` | 222 | 0 wszRaceLeaderName: char[153]<br>153 wszSettlement1OwnerGuildName: char[17]<br>170 wszSettlement1OwnerGuildMasterName: char[17]<br>187 wszSettlement2OwnerGuildName: char[17]<br>204 wszSettlement2OwnerGuildMasterName: char[17]<br>221 byTaxRate: u8 | sent | 131211 |
 | `[13, 102]` | S→C | `_notify_unmanned_trader_weekly_daily_income_zocl` | 25 | 0 ui64TotalIncome: u64<br>8 wszRaceLeaderName: char[17] | sent | 398472 |
@@ -430,8 +430,8 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[13, 107]` | S→C | `_set_group_target_object_result_zocl` | 20 | 0 byRetCode: u8<br>1 byGroupType: u8<br>2 byMapCode: u8<br>3 byID: u8<br>4 dwSerial: u32<br>8 fPos: f32[3] | sent | 108164 |
 | `[13, 108]` | C→S | `_release_group_target_object_request_clzo` | 1 | 0 byGroupType: u8 | handled | 202926 |
 | `[13, 109]` | S→C | `_release_group_target_object_request_zocl` | 1 | 0 byGroupType: u8 | sent | 108185 |
-| `[13, 110]` | S→C | `_refresh_group_target_position_zocl` | 19 | 0 byGroupType: u8<br>1 byMapCode: u8<br>2 byID: u8<br>3 dwSerial: u32<br>7 fPos: f32[3] | not sent | 108210 |
-| `[13, 111]` | S→C | `_group_target_inform_zocl` | 66 | 0 byGroupType: u8<br>1 wszTargetName: char[65] | not sent | 108232 |
+| `[13, 110]` | S→C | `_refresh_group_target_position_zocl` | 19 | 0 byGroupType: u8<br>1 byMapCode: u8<br>2 byID: u8<br>3 dwSerial: u32<br>7 fPos: f32[3] | sent | 108210 |
+| `[13, 111]` | S→C | `_group_target_inform_zocl` | 66 | 0 byGroupType: u8<br>1 wszTargetName: char[65] | sent | 108232 |
 | `[13, 112]` | S→C | `_target_player_damage_contsf_allinform_zocl` | up to 29 | 0 dwSerial: u32<br>4 byContCount: u8<br>5 m_PlayerContSf: {wSfcode: u16, byContCount: u8}[8] | sent | 109609 |
 | `[13, 113]` | C→S | `_set_group_map_point_request_clzo` | 9 | 0 byGroupType: u8<br>1 zPos: f32[2] | handled | 202932 |
 | `[13, 114]` | S→C | `_set_group_map_point_result_zocl` | 12 | 0 byRetCode: u8<br>1 byGroupType: u8<br>2 byMapCode: u8<br>3 byRemain: u8<br>4 zPos: f32[2] | sent | 110389 |
@@ -443,7 +443,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[13, 120]` | C→S | `_pt_request_change_tax_rate_clzo` | 1 | 0 byNextTax: u8 | handled | 202941 |
 | `[13, 121]` | S→C | `_pt_result_change_tax_rate_zocl` | 2 | 0 byRet: u8<br>1 byNextTax: u8 | sent | 110444 |
 | `[13, 122]` | S→C | `_pt_inform_commission_income_zocl` | 7 | 0 byRet: u8<br>1 byMonth: u8<br>2 byDay: u8<br>3 dwCommission: u32 | sent | 110480 |
-| `[13, 123]` | S→C | `_notify_race_boss_winrate_zocl` | 10 | 0 byTotalCnt: u8<br>1 byCurWinCnt: u8<br>2 dwAccTotalCnt: u32<br>6 dwAccWinCnt: u32 | not sent | 248004 |
+| `[13, 123]` | S→C | `_notify_race_boss_winrate_zocl` | 10 | 0 byTotalCnt: u8<br>1 byCurWinCnt: u8<br>2 dwAccTotalCnt: u32<br>6 dwAccWinCnt: u32 | sent | 248004 |
 | `[13, 124]` | S→C | `_pvp_order_view_inform_zocl` | 24 | 0 nKillCnt: i32<br>4 nDeahtCnt: i32<br>8 dTodayPvpPoint: f64<br>16 dOriginalPvpPoint: f64 | sent | 448091 |
 | `[13, 125]` | S→C | `_pvp_order_view_end_zocl` | 1 | - | sent | 448142 |
 | `[13, 126]` | S→C | `_pvp_order_view_point_inform_zocl` | 12 | 0 dwSerial: u32<br>4 dPvpPoint: f64 | sent | 448120 |
@@ -456,12 +456,12 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[13, 133]` | S→C | `_uilock_inform_request_zocl` | 4 | 0 byInformType: u8<br>1 byFailCount: u8<br>2 byHintIndex: u8<br>3 byFindPassFailCount: u8 | sent | 127950 |
 | `[13, 134]` | C→S | `_uilock_find_pw_request_clzo` | 17 | 0 uszHintAnswer: char[17] | handled | 202953 |
 | `[13, 135]` | S→C | `_uilock_find_pw_result_zocl` | 15 | 0 byRet: u8<br>1 byFindPassFailCount: u8<br>2 uszUILockPW: char[13] | sent | 110827 |
-| `[13, 143]` | S→C | `_notify_player_time_limit_Info_zocl` | 14 | 0 dwFatigue: u32<br>4 wStatus: u16<br>6 dwRemainTime: u32<br>10 dwAccumPlayTime: u32 | not sent | 111246 |
-| `[13, 144]` | S→C | `_notify_update_player_time_limit_Info_zocl` | 14 | 0 dwFatigue: u32<br>4 wStatus: u16<br>6 dwRemainTime: u32<br>10 dwAccumPlayTime: u32 | not sent | 111283 |
-| `[13, 145]` | C→S | `RequestTLLogoutTime` | 0 | - | not handled | 202956 |
-| `[13, 146]` | S→C | `_time_limit_accum_logouttime_result_zocl` | 8 | 0 bEnable: i32<br>4 dwAccumLogoutTime: u32 | not sent | 212499 |
-| `[13, 147]` | S→C | `_notify_time_limit_panalty_status_zocl` | 1 | 0 byRetCode: u8 | not sent | 111304 |
-| `[13, 149]` | S→C | `_notify_gold_box_event_status_zocl` | 26 | 0 byBoxType: u8<br>1 byTableCode: u8<br>2 wItemIndex: u16<br>4 byBoxDur: u8<br>5 dwCharSerial: u32<br>9 szCharacterName: char[17] | not sent, nearby | 111382 |
+| `[13, 143]` | S→C | `_notify_player_time_limit_Info_zocl` | 14 | 0 dwFatigue: u32<br>4 wStatus: u16<br>6 dwRemainTime: u32<br>10 dwAccumPlayTime: u32 | sent | 111246 |
+| `[13, 144]` | S→C | `_notify_update_player_time_limit_Info_zocl` | 14 | 0 dwFatigue: u32<br>4 wStatus: u16<br>6 dwRemainTime: u32<br>10 dwAccumPlayTime: u32 | sent | 111283 |
+| `[13, 145]` | C→S | `RequestTLLogoutTime` | 0 | - | handled | 202956 |
+| `[13, 146]` | S→C | `_time_limit_accum_logouttime_result_zocl` | 8 | 0 bEnable: i32<br>4 dwAccumLogoutTime: u32 | sent | 212499 |
+| `[13, 147]` | S→C | `_notify_time_limit_panalty_status_zocl` | 1 | 0 byRetCode: u8 | sent | 111304 |
+| `[13, 149]` | S→C | `_notify_gold_box_event_status_zocl` | 26 | 0 byBoxType: u8<br>1 byTableCode: u8<br>2 wItemIndex: u16<br>4 byBoxDur: u8<br>5 dwCharSerial: u32<br>9 szCharacterName: char[17] | sent, nearby | 111382 |
 | `[13, 150]` | S→C | `_notify_effect_for_get_gold_box_item_zocl` | 26 | 0 byBoxType: u8<br>1 byTableCode: u8<br>2 wItemIndex: u16<br>4 byBoxDur: u8<br>5 dwCharSerial: u32<br>9 szCharacterName: char[17] | not sent, nearby | 111467 |
 
 ## 14: Mining
@@ -479,46 +479,46 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[14, 12]` | S→C | `_ore_into_bag_result_zocl` | 8 | 0 byErrCode: u8<br>1 wNewSerial: u16<br>3 byCsMethod: u8<br>4 dwT: u32 | sent | 105231 |
 | `[14, 13]` | C→S | `_cutting_complete_request_clzo` | 1 | 0 byNpcRace: u8 | handled | 202980 |
 | `[14, 14]` | S→C | `_cutting_complete_result_zocl` | 5 | 0 dwLeftGold: u32<br>4 byRet: u8 | sent | 105253 |
-| `[14, 15]` | C→S | `OpenUI` | 0 | - | not handled | 202984 |
-| `[14, 16]` | S→C | `_pt_automine_info_zocl` | up to 977 | 0 INFO: {byCollisionType: u8, byRace: u8, dwGuildSerial: u32, dwGMasterSerial: u32, bWorking: u8, bySelectedOre: u8, dwBatteryGage: u32, bySlotCnt: u8, slot: {nLumpIndex: i32, item: {bySlotIndex: u8, byTableCode: u8, wItemIndex: u16}, nOverlapNum: i32}[80]} | not sent | 306810 |
-| `[14, 17]` | C→S | `CloseUI` | 0 | - | not handled | 202988 |
-| `[14, 18]` | C→S | `StartWorkMachine` | 0 | - | not handled | 202992 |
-| `[14, 19]` | C→S | `StopWorkMachine` | 0 | - | not handled | 202996 |
-| `[14, 20]` | C→S | `SelectOreType` | 0 | - | not handled | 203000 |
-| `[14, 21]` | C→S | `GetOutOre` | 0 | - | not handled | 203004 |
-| `[14, 22]` | S→C | `_pt_automine_getoutore_zocl` | 3 | 0 byRetCode: u8<br>1 wItemSerial: u16 | not sent | 306427 |
-| `[14, 23]` | C→S | `MoveOrePos` | 0 | - | not handled | 203008 |
-| `[14, 24]` | C→S | `BatteryCharge` | 0 | - | not handled | 203012 |
-| `[14, 25]` | S→C | `_pt_automine_state_zocl` | 10 | 0 bySelectOre: u8<br>1 dwGage: u32<br>5 byPage: u8<br>6 item: {bySlotIndex: u8, byTableCode: u8, wItemIndex: u16} | not sent | 306612 |
-| `[14, 26]` | C→S | `OreMerge` | 0 | - | not handled | 203016 |
-| `[14, 27]` | S→C | `_pt_automine_result_zocl` | 2 | 0 byType: u8<br>1 byRetCode: u8 | not sent | 306642 |
+| `[14, 15]` | C→S | `OpenUI` | 0 | - | handled | 202984 |
+| `[14, 16]` | S→C | `_pt_automine_info_zocl` | up to 977 | 0 INFO: {byCollisionType: u8, byRace: u8, dwGuildSerial: u32, dwGMasterSerial: u32, bWorking: u8, bySelectedOre: u8, dwBatteryGage: u32, bySlotCnt: u8, slot: {nLumpIndex: i32, item: {bySlotIndex: u8, byTableCode: u8, wItemIndex: u16}, nOverlapNum: i32}[80]} | sent | 306810 |
+| `[14, 17]` | C→S | `CloseUI` | 0 | - | handled | 202988 |
+| `[14, 18]` | C→S | `StartWorkMachine` | 0 | - | handled | 202992 |
+| `[14, 19]` | C→S | `StopWorkMachine` | 0 | - | handled | 202996 |
+| `[14, 20]` | C→S | `SelectOreType` | 0 | - | handled | 203000 |
+| `[14, 21]` | C→S | `GetOutOre` | 0 | - | handled | 203004 |
+| `[14, 22]` | S→C | `_pt_automine_getoutore_zocl` | 3 | 0 byRetCode: u8<br>1 wItemSerial: u16 | sent | 306427 |
+| `[14, 23]` | C→S | `MoveOrePos` | 0 | - | handled | 203008 |
+| `[14, 24]` | C→S | `BatteryCharge` | 0 | - | handled | 203012 |
+| `[14, 25]` | S→C | `_pt_automine_state_zocl` | 10 | 0 bySelectOre: u8<br>1 dwGage: u32<br>5 byPage: u8<br>6 item: {bySlotIndex: u8, byTableCode: u8, wItemIndex: u16} | sent | 306612 |
+| `[14, 26]` | C→S | `OreMerge` | 0 | - | handled | 203016 |
+| `[14, 27]` | S→C | `_pt_automine_result_zocl` | 2 | 0 byType: u8<br>1 byRetCode: u8 | sent | 306642 |
 | `[14, 28]` | S→C | `_pt_automine_charge_money_db_update_fail_zocl` | up to 4 | 0 nCharge: i32 | not sent | 306721 |
-| `[14, 42]` | C→S | `make_storagebox` | 0 | - | not handled | 203020 |
-| `[14, 43]` | S→C | `_personal_amine_make_storage_zocl` | 8 | 0 dwAvatorSerial: u32<br>4 dwTotGold: u32 | not sent | 312890 |
-| `[14, 44]` | C→S | `install` | 0 | - | not handled | 203024 |
-| `[14, 45]` | S→C | `_personal_automine_install_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 dwOwnerSerial: u32<br>10 wItemTblIndex: u16<br>12 wItemSerial: u16<br>14 fPos: f32[3]<br>26 byFilledSlotCnt: u8 | not sent, nearby | 311084 |
-| `[14, 46]` | C→S | `uninstall` | 0 | - | not handled | 203028 |
-| `[14, 47]` | S→C | `_personal_automine_uninstall_zocl` | up to 24 | 0 dwObjSerial: u32<br>4 byActType: u8<br>5 dwOwnerSerial: u32<br>9 wItemSerial: u16<br>11 byCnt: u8<br>12 battery: {dwDur: u32, wSerial: u16}[2] | not sent | 310536 |
-| `[14, 48]` | C→S | `selectore` | 0 | - | not handled | 203032 |
-| `[14, 49]` | S→C | `_personal_automine_selore_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySelectOre: u8 | not sent | 312238 |
-| `[14, 50]` | C→S | `insert_battery` | 0 | - | not handled | 203036 |
-| `[14, 51]` | S→C | `_personal_automine_battery_insert_zocl` | 10 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 wItemSerial: u16 | not sent, nearby | 312286 |
-| `[14, 52]` | C→S | `extract_battery` | 0 | - | not handled | 203040 |
-| `[14, 53]` | S→C | `_personal_automine_battery_extract_zocl` | 11 | 0 dwObjSerial: u32<br>4 wSerial: u16<br>6 dwDur: u32<br>10 byRetCode: u8 | not sent | 312351 |
-| `[14, 54]` | S→C | `_personal_automine_delbattery_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySlot: u8 | not sent | 310959 |
-| `[14, 55]` | S→C | `_personal_amine_mineore_zocl` | up to 330 | 0 dwObjSerial: u32<br>4 m_byUseBattery: u8<br>5 dwBattery: u32<br>9 byChangedNum: u8<br>10 change: {wItemIndex: u16, dwDur: u32, wItemSerial: u16}[40] | not sent | 281592 |
-| `[14, 56]` | C→S | `pop_ore` | 0 | - | not handled | 203044 |
-| `[14, 57]` | S→C | `_personal_automine_popore_zocl` | 3 | 0 wItemSerial: u16<br>2 byNum: u8 | not sent | 312651 |
-| `[14, 58]` | S→C | `_personal_automine_stop_zocl` | 11 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 byStopType: u8<br>9 wItemSerial: u16 | not sent, nearby | 310985 |
-| `[14, 59]` | S→C | `_personal_amine_fixpos_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 fFixPos: f32[3]<br>18 byAct: u8<br>19 wItemTblIndex: u16<br>21 wItemSerial: u16<br>23 dwOwnerSeiral: u32 | not sent | 311187 |
-| `[14, 60]` | S→C | `_personal_automine_alter_dur_zocl` | 6 | 0 dwObjSerial: u32<br>4 wHPRate: u16 | not sent, nearby | 311114 |
-| `[14, 61]` | C→S | `Open_InvenUI` | 0 | - | not handled | 203048 |
-| `[14, 62]` | S→C | `_personal_amine_errmsg_zocl` | 1 | 0 byErrCode: u8 | not sent | 311153 |
-| `[14, 63]` | C→S | `Open_InfoUI` | 0 | - | not handled | 203052 |
-| `[14, 64]` | S→C | `_personal_amine_infoui_open_zocl` | 12 | 0 dwObjSerial: u32<br>4 dwBattery: u32[2] | not sent | 310970 |
-| `[14, 65]` | S→C | `_personal_automine_uninstall_circle_zocl` | 5 | 0 dwObjSerial: u32<br>4 byActType: u8 | not sent, nearby | 310543 |
-| `[14, 66]` | S→C | `_personal_automine_attacked_zocl` | 2 | 0 wItemSerial: u16 | not sent | 311120 |
-| `[14, 67]` | S→C | `_personal_automine_current_state_zocl` | 7 | 0 wItemSerial: u16<br>2 byFilledSlotCnt: u8<br>3 dwBatteryGage: u32 | not sent | 311219 |
+| `[14, 42]` | C→S | `make_storagebox` | 0 | - | handled | 203020 |
+| `[14, 43]` | S→C | `_personal_amine_make_storage_zocl` | 8 | 0 dwAvatorSerial: u32<br>4 dwTotGold: u32 | sent | 312890 |
+| `[14, 44]` | C→S | `install` | 0 | - | handled | 203024 |
+| `[14, 45]` | S→C | `_personal_automine_install_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 dwOwnerSerial: u32<br>10 wItemTblIndex: u16<br>12 wItemSerial: u16<br>14 fPos: f32[3]<br>26 byFilledSlotCnt: u8 | sent, nearby | 311084 |
+| `[14, 46]` | C→S | `uninstall` | 0 | - | handled | 203028 |
+| `[14, 47]` | S→C | `_personal_automine_uninstall_zocl` | up to 24 | 0 dwObjSerial: u32<br>4 byActType: u8<br>5 dwOwnerSerial: u32<br>9 wItemSerial: u16<br>11 byCnt: u8<br>12 battery: {dwDur: u32, wSerial: u16}[2] | sent | 310536 |
+| `[14, 48]` | C→S | `selectore` | 0 | - | handled | 203032 |
+| `[14, 49]` | S→C | `_personal_automine_selore_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySelectOre: u8 | sent | 312238 |
+| `[14, 50]` | C→S | `insert_battery` | 0 | - | handled | 203036 |
+| `[14, 51]` | S→C | `_personal_automine_battery_insert_zocl` | 10 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 wItemSerial: u16 | sent, nearby | 312286 |
+| `[14, 52]` | C→S | `extract_battery` | 0 | - | handled | 203040 |
+| `[14, 53]` | S→C | `_personal_automine_battery_extract_zocl` | 11 | 0 dwObjSerial: u32<br>4 wSerial: u16<br>6 dwDur: u32<br>10 byRetCode: u8 | sent | 312351 |
+| `[14, 54]` | S→C | `_personal_automine_delbattery_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySlot: u8 | sent | 310959 |
+| `[14, 55]` | S→C | `_personal_amine_mineore_zocl` | up to 330 | 0 dwObjSerial: u32<br>4 m_byUseBattery: u8<br>5 dwBattery: u32<br>9 byChangedNum: u8<br>10 change: {wItemIndex: u16, dwDur: u32, wItemSerial: u16}[40] | sent | 281592 |
+| `[14, 56]` | C→S | `pop_ore` | 0 | - | handled | 203044 |
+| `[14, 57]` | S→C | `_personal_automine_popore_zocl` | 3 | 0 wItemSerial: u16<br>2 byNum: u8 | sent | 312651 |
+| `[14, 58]` | S→C | `_personal_automine_stop_zocl` | 11 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 byStopType: u8<br>9 wItemSerial: u16 | sent, nearby | 310985 |
+| `[14, 59]` | S→C | `_personal_amine_fixpos_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 fFixPos: f32[3]<br>18 byAct: u8<br>19 wItemTblIndex: u16<br>21 wItemSerial: u16<br>23 dwOwnerSeiral: u32 | sent | 311187 |
+| `[14, 60]` | S→C | `_personal_automine_alter_dur_zocl` | 6 | 0 dwObjSerial: u32<br>4 wHPRate: u16 | sent, nearby | 311114 |
+| `[14, 61]` | C→S | `Open_InvenUI` | 0 | - | handled | 203048 |
+| `[14, 62]` | S→C | `_personal_amine_errmsg_zocl` | 1 | 0 byErrCode: u8 | sent | 311153 |
+| `[14, 63]` | C→S | `Open_InfoUI` | 0 | - | handled | 203052 |
+| `[14, 64]` | S→C | `_personal_amine_infoui_open_zocl` | 12 | 0 dwObjSerial: u32<br>4 dwBattery: u32[2] | sent | 310970 |
+| `[14, 65]` | S→C | `_personal_automine_uninstall_circle_zocl` | 5 | 0 dwObjSerial: u32<br>4 byActType: u8 | sent, nearby | 310543 |
+| `[14, 66]` | S→C | `_personal_automine_attacked_zocl` | 2 | 0 wItemSerial: u16 | sent | 311120 |
+| `[14, 67]` | S→C | `_personal_automine_current_state_zocl` | 7 | 0 wItemSerial: u16<br>2 byFilledSlotCnt: u8<br>3 dwBatteryGage: u32 | sent | 311219 |
 | `[14, 68]` | S→C | `_mine_ore_deposit_inform_zocl` | 1 | 0 byDepositRate: u8 | sent | 111019 |
 | `[14, 69]` | S→C | `_ore_carry_forword_count_zocl` | 1 | 0 byOreTransferCount: u8 | sent | 111076 |
 
@@ -677,7 +677,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[22, 10]` | S→C | `_animus_fp_inform_zocl` | 4 | 0 wAnimusItemSerial: u16<br>2 wLeftFP: u16 | sent | 94303 |
 | `[22, 11]` | S→C | `_animus_exp_inform_zocl` | 10 | 0 wAnimusItemSerial: u16<br>2 dwExp: u64 | sent | 92798 |
 | `[22, 12]` | S→C | `_animus_lvup_inform_zocl` | 7 | 0 wIndex: u16<br>2 dwSerial: u32<br>6 byLv: u8 | sent, nearby | 135248 |
-| `[22, 13]` | S→C | `_animus_recall_wait_time_free_inform_zocl` | 1 | 0 bFree: u8 | not sent | 92759 |
+| `[22, 13]` | S→C | `_animus_recall_wait_time_free_inform_zocl` | 1 | 0 bFree: u8 | sent | 92759 |
 | `[22, 14]` | S→C | `_animus_act_heal_inform_zocl` | 10 | 0 dwAnimusSerial: u32<br>4 dwDstSerial: u32<br>8 wAddHP: u16 | sent, nearby | 135271 |
 
 ## 23: MAU
@@ -708,7 +708,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[23, 22]` | S→C | `_parkingunit_change_owner_zocl` | 15 | 0 wObjIndex: u16<br>2 dwObjSerial: u32<br>6 dwOldOwnerSerial: u32<br>10 dwNewOwnerSerial: u32<br>14 byNewOwnerUnitSlotIndex: u8 | not sent | 158879 |
 | `[23, 23]` | C→S | `_unit_bullet_replace_request_clzo` | 3 | 0 bySlotIndex: u8<br>1 byPackIndex: u8<br>2 byBulletPart: u8 | handled | 203251 |
 | `[23, 24]` | S→C | `_unit_bullet_replace_result_zocl` | 1 | 0 byRetCode: u8 | sent | 104558 |
-| `[23, 25]` | S→C | `_unit_booster_charge_inform_zocl` | 3 | 0 bySlotIndex: u8<br>1 wBoosterGauge: u16 | not sent | 102283 |
+| `[23, 25]` | S→C | `_unit_booster_charge_inform_zocl` | 3 | 0 bySlotIndex: u8<br>1 wBoosterGauge: u16 | sent | 102283 |
 | `[23, 26]` | S→C | `_unit_destroy_inform_zocl` | 1 | 0 bySlotIndex: u8 | sent | 104579 |
 | `[23, 27]` | S→C | `_unit_force_return_inform_zocl` | 5 | 0 bySlotIndex: u8<br>1 dwDebt: u32 | sent | 104601 |
 
@@ -867,7 +867,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[27, 81]` | S→C | `_guild_battle_notify_destroy_ball_zocl` | 4 | 0 dwOwnerObjSerial: u32 | sent | 443404 |
 | `[27, 82]` | S→C | `_guild_battle_notify_committee_member_position_zocl` | 9 | 0 zPos: i16[2]<br>4 byColor: u8<br>5 dwObjSerial: u32 | sent | 438738 |
 | `[27, 83]` | S→C | `_guild_battle_notify_position_member_delete_zocl` | 4 | 0 dwObjSerial: u32 | sent | 439048 |
-| `[27, 84]` | S→C | `_guild_battle_restart_zocl` | 40 | 0 byColorInx: u8<br>1 dwLeftRedScore: u32<br>5 dwRightBlueScore: u32<br>9 dwLeftRedGoalCnt: u32<br>13 dwRightBlueGoalCnt: u32<br>17 byLeftHour: u8<br>18 byLeftMin: u8<br>19 byLeftSec: u8<br>20 iRedPortalInx: i32<br>24 iBluePortalInx: i32<br>28 iRegenPortalInx: i32[3] | not sent | 439842 |
+| `[27, 84]` | S→C | `_guild_battle_restart_zocl` | 40 | 0 byColorInx: u8<br>1 dwLeftRedScore: u32<br>5 dwRightBlueScore: u32<br>9 dwLeftRedGoalCnt: u32<br>13 dwRightBlueGoalCnt: u32<br>17 byLeftHour: u8<br>18 byLeftMin: u8<br>19 byLeftSec: u8<br>20 iRedPortalInx: i32<br>24 iBluePortalInx: i32<br>28 iRegenPortalInx: i32[3] | sent | 439842 |
 | `[27, 85]` | S→C | `NotifyPassGravityStoneLimitTime` | 1 | - | sent | 440388 |
 | `[27, 86]` | S→C | `_guild_battle_notify_gravity_stone_owner_die_zocl` | 5 | 0 byObjID: u8<br>1 dwObjSerial: u32 | sent, nearby | 108940 |
 | `[27, 87]` | S→C | `NotifyAllProcessEnd` | 0 | - | sent | 440408 |
@@ -973,18 +973,18 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[31, 13]` | S→C | `_buddy_add_result_zocl` | 29 | 0 byRetCode: u8<br>1 bAccept: u8<br>2 dwAskerSerial: u32<br>6 wAdderIndex: u16<br>8 dwAdderSerial: u32<br>12 wszAdderName: char[17] | sent | 109227 |
 | `[31, 15]` | C→S | `_buddy_del_request_clzo` | 4 | 0 dwSerial: u32 | handled | 203489 |
 | `[31, 16]` | S→C | `_buddy_del_result_clzo` | 5 | 0 byRetCode: u8<br>1 dwSerial: u32 | sent | 109249 |
-| `[31, 17]` | S→C | `_buddy_renewal_zocl` | 21 | 0 dwSerial: u32<br>4 wszBuddyName: char[17] | not sent | 110996 |
+| `[31, 17]` | S→C | `_buddy_renewal_zocl` | 21 | 0 dwSerial: u32<br>4 wszBuddyName: char[17] | sent | 110996 |
 
 ## 33: Transport ship
 
 | Opcode | Way | Name | Size | Fields | Server | N |
 |---|---|---|---|---|---|---|
-| `[33, 1]` | S→C | `_trans_ship_state_inform_zocl` | 7 | 0 bAnchor: u8<br>1 bHurry: u8<br>2 byDirect: u8<br>3 dwPassSec: u32 | not sent | 257657 |
-| `[33, 2]` | S→C | `_trans_ship_kick_inform_zocl` | 1 | 0 sDum: char | not sent | 257625 |
-| `[33, 3]` | S→C | `_trans_ship_ticket_pass_inform_zocl` | 3 | 0 bPass: u8<br>1 wTicketSerial: u16 | not sent | 257605 |
-| `[33, 4]` | S→C | `_trans_ship_ticket_inform_zocl` | 10 | 0 dwNpcSerial: u32<br>4 TicketList: {byDirectCode: u8, wLeftTicketNum: u16}[2] | not sent | 141245 |
-| `[33, 5]` | C→S | `_trans_ship_renew_ticket_request_clzo` | 2 | 0 wTicketItemSerial: u16 | not handled | 203499 |
-| `[33, 6]` | S→C | `_trans_ship_renew_ticket_result_zocl` | 1 | 0 byErrCode: u8 | not sent | 105082 |
+| `[33, 1]` | S→C | `_trans_ship_state_inform_zocl` | 7 | 0 bAnchor: u8<br>1 bHurry: u8<br>2 byDirect: u8<br>3 dwPassSec: u32 | sent | 257657 |
+| `[33, 2]` | S→C | `_trans_ship_kick_inform_zocl` | 1 | 0 sDum: char | sent | 257625 |
+| `[33, 3]` | S→C | `_trans_ship_ticket_pass_inform_zocl` | 3 | 0 bPass: u8<br>1 wTicketSerial: u16 | sent | 257605 |
+| `[33, 4]` | S→C | `_trans_ship_ticket_inform_zocl` | 10 | 0 dwNpcSerial: u32<br>4 TicketList: {byDirectCode: u8, wLeftTicketNum: u16}[2] | sent | 141245 |
+| `[33, 5]` | C→S | `_trans_ship_renew_ticket_request_clzo` | 2 | 0 wTicketItemSerial: u16 | handled | 203499 |
+| `[33, 6]` | S→C | `_trans_ship_renew_ticket_result_zocl` | 1 | 0 byErrCode: u8 | sent | 105082 |
 
 ## 34: Bank
 
@@ -1015,7 +1015,7 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[34, 23]` | S→C | `_trunk_hint_answer_result_zocl` | 14 | 0 byRetCode: u8<br>1 wszPassword: char[13] | sent | 108654 |
 | `[34, 24]` | C→S | `TrunkCreateCostIsFreeRequest` | 0 | - | handled | 203547 |
 | `[34, 25]` | S→C | `_trunk_create_cost_is_free_result_zocl` | 1 | 0 byRet: u8 | sent | 200049 |
-| `[34, 26]` | S→C | `_Exttrunk_extend_result_zocl` | 3 | 0 byRetCode: u8<br>1 byPackNum: u8<br>2 byExtendNum: u8 | not sent | 108478 |
+| `[34, 26]` | S→C | `_Exttrunk_extend_result_zocl` | 3 | 0 byRetCode: u8<br>1 byPackNum: u8<br>2 byExtendNum: u8 | sent | 108478 |
 
 ## 35: Dungeon
 
@@ -1059,8 +1059,8 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 
 | Opcode | Way | Name | Size | Fields | Server | N |
 |---|---|---|---|---|---|---|
-| `[52, 1]` | C→S | `_boss_sms_msg_request_clzo` | 50 | 0 bySize: u8<br>1 wszChatData: char[49] | not handled | 203581 |
-| `[52, 2]` | S→C | `_boss_sms_msg_result_zocl` | 1 | 0 byRetCode: u8 | not sent | 287028 |
+| `[52, 1]` | C→S | `_boss_sms_msg_request_clzo` | 50 | 0 bySize: u8<br>1 wszChatData: char[49] | handled | 203581 |
+| `[52, 2]` | S→C | `_boss_sms_msg_result_zocl` | 1 | 0 byRetCode: u8 | sent | 287028 |
 | `[52, 3]` | S→C | `_boss_sms_refuse_inform_zocl` | 1 | 0 sDum: char | not sent | 287212 |
 | `[52, 4]` | S→C | `_boss_sms_send_inform_zocl` | 1 | 0 byRemainCnt: u8 | not sent | 287135 |
 | `[52, 5]` | S→C | `_boss_sms_cancel_result_zocl` | 22 | 0 byRetCode: u8<br>1 dwMsgID: u32<br>5 wszBossName: char[17] | not sent | 287246 |
@@ -1089,8 +1089,8 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[56, 10]` | C→S | `_pt_request_appoint_clzo` | 18 | 0 byClassType: u8<br>1 wszAvatorName: char[17] | handled | 203612 |
 | `[56, 11]` | S→C | `_pt_propose_appoint_zocl` | 1 | 0 byClassType: u8 | sent | 295052 |
 | `[56, 12]` | C→S | `_pt_response_appoint_clzo` | 1 | 0 byResponse: u8 | handled | 203617 |
-| `[56, 13]` | S→C | `_pt_result_appoint_zocl` | 27 | 0 byLevel: u8<br>1 byClassType: u8<br>2 dPvpPoint: f64<br>10 wszAvatorName: char[17] | not sent | 296795 |
-| `[56, 14]` | S→C | `_pt_inform_appoint_zocl` | 18 | 0 byClassType: u8<br>1 wszAvatorName: char[17] | not sent | 296779 |
+| `[56, 13]` | S→C | `_pt_result_appoint_zocl` | 27 | 0 byLevel: u8<br>1 byClassType: u8<br>2 dPvpPoint: f64<br>10 wszAvatorName: char[17] | sent | 296795 |
+| `[56, 14]` | S→C | `_pt_inform_appoint_zocl` | 18 | 0 byClassType: u8<br>1 wszAvatorName: char[17] | sent | 296779 |
 | `[56, 15]` | C→S | `_pt_discharge_request_clzo` | 18 | 0 byClassType: u8<br>1 wszAvatorName: char[17] | handled | 203622 |
 | `[56, 16]` | C→S | `Doit` | 0 | - | handled | 203627 |
 | `[56, 17]` | S→C | `_pt_appoint_inform_request_zocl` | 108 | 0 body: {byLevel: u8, byClassType: u8, dPvpPoint: f64, wszAvatorName: char[17]}[4] | sent | 295337 |
@@ -1105,10 +1105,10 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 | `[57, 2]` | S→C | `_result_csi_goods_list_zocl` | 13 | 0 nCashAmount: i32<br>4 bAdjustDiscountRate: u8<br>5 bOneNOne: u8<br>6 bSetDiscount: u8<br>7 bySetDiscount: u8[4]<br>11 bLimSale: u8<br>12 byLimDiscount: u8 | sent | 327412 |
 | `[57, 3]` | C→S | `_request_csi_buy_clzo` | 895 | 0 nNum: u8<br>1 bySetKind: u8<br>2 byCouponNum: u8<br>3 CouponItem: {byStorageCode: u8, wItemSerial: u16, byNum: u8}[3]<br>15 item: {nPrice: i32, byDiscount: u8, byTblCode: u8, wItemIdx: u16, wStoreIdx: u16, byOverlapNum: u8, nEvent: i32[8], byEventType: u8}[20] | handled | 203644 |
 | `[57, 4]` | S→C | `_result_csi_buy_zocl` | up to 806 | 0 nCashAmount: i32<br>4 nNum: u8<br>5 bAdjustDiscount: u8<br>6 item: {byTblCode: u8, wItemIdx: u16, dwDur: u32, dwUp: u32, dwItemSerial: u32, byCsMethod: u8, dwT: u32}[40] | sent | 321152 |
-| `[57, 7]` | S→C | `_cash_discount_event_inform_zocl` | 15 | 0 byEventType: u8<br>1 wCsDiscount: u16<br>3 wYear: u16[2]<br>7 byMonth: u8[2]<br>9 byDay: u8[2]<br>11 byHour: u8[2]<br>13 byMinute: u8[2] | not sent | 332003 |
-| `[57, 8]` | S→C | `_cash_event_inform_zocl` | 156 | 0 byEventType: u8<br>1 byEventStatus: u8<br>2 wYear: u16[2]<br>6 byMonth: u8[2]<br>8 byDay: u8[2]<br>10 byHour: u8[2]<br>12 byMinute: u8[2]<br>14 LimitedSale: {byCount: u8, byDiscount: u8, item: {byTableCode: u8, dwIndex: u32, wNum: u16}[20]} | not sent | 332085 |
-| `[57, 9]` | S→C | `_conditional_event_inform_zocl` | 12 | 0 byEventType: u8<br>1 byEventStatus: u8<br>2 szMsgCode: char[8]<br>10 wCsDiscount: u16 | not sent | 332118 |
-| `[57, 10]` | S→C | `_limitedsale_event_inform_zocl` | 7 | 0 byTableCode: u8<br>1 dwIndex: u32<br>5 wNum: u16 | not sent | 332149 |
+| `[57, 7]` | S→C | `_cash_discount_event_inform_zocl` | 15 | 0 byEventType: u8<br>1 wCsDiscount: u16<br>3 wYear: u16[2]<br>7 byMonth: u8[2]<br>9 byDay: u8[2]<br>11 byHour: u8[2]<br>13 byMinute: u8[2] | sent | 332003 |
+| `[57, 8]` | S→C | `_cash_event_inform_zocl` | 156 | 0 byEventType: u8<br>1 byEventStatus: u8<br>2 wYear: u16[2]<br>6 byMonth: u8[2]<br>8 byDay: u8[2]<br>10 byHour: u8[2]<br>12 byMinute: u8[2]<br>14 LimitedSale: {byCount: u8, byDiscount: u8, item: {byTableCode: u8, dwIndex: u32, wNum: u16}[20]} | sent | 332085 |
+| `[57, 9]` | S→C | `_conditional_event_inform_zocl` | 12 | 0 byEventType: u8<br>1 byEventStatus: u8<br>2 szMsgCode: char[8]<br>10 wCsDiscount: u16 | sent | 332118 |
+| `[57, 10]` | S→C | `_limitedsale_event_inform_zocl` | 7 | 0 byTableCode: u8<br>1 dwIndex: u32<br>5 wNum: u16 | sent | 332149 |
 
 ## 58: Mail
 
@@ -1132,18 +1132,18 @@ Generated on 2026-12-27 from the native ZoneServer source. The same data for pro
 
 | Opcode | Way | Name | Size | Fields | Server | N |
 |---|---|---|---|---|---|---|
-| `[59, 1]` | S→C | `_notice_move_limit_map_msg_zocl` | 1 | 0 byType: u8 | not sent | 407352 |
-| `[59, 2]` | S→C | `_notice_buddha_event_msg_zocl` | 1 | 0 byErrorCode: u8 | not sent | 110690 |
-| `[59, 3]` | S→C | `_notify_excepted_from_raceranking` | 4 | 0 bExcepted: i32 | not sent | 110733 |
-| `[59, 4]` | S→C | `_notify_jade_effect_error_zocl` | 1 | 0 byErrorCode: u8 | not sent | 110930 |
+| `[59, 1]` | S→C | `_notice_move_limit_map_msg_zocl` | 1 | 0 byType: u8 | sent | 407352 |
+| `[59, 2]` | S→C | `_notice_buddha_event_msg_zocl` | 1 | 0 byErrorCode: u8 | sent | 110690 |
+| `[59, 3]` | S→C | `_notify_excepted_from_raceranking` | 4 | 0 bExcepted: i32 | sent | 110733 |
+| `[59, 4]` | S→C | `_notify_jade_effect_error_zocl` | 1 | 0 byErrorCode: u8 | sent | 110930 |
 | `[59, 5]` | S→C | `_notify_pvp_cash_point_error_zocl` | 1 | 0 byRetCode: u8 | sent | 447167 |
 | `[59, 6]` | S→C | `_notify_coupon_ensure_time_zocl` | 1 | 0 byCouponTime: u8 | not sent | 450806 |
 | `[59, 7]` | S→C | `_notify_cont_play_time_zocl` | 2 | 0 byContTime: u8<br>1 byContMin: u8 | not sent | 450834 |
 | `[59, 8]` | S→C | `_notify_coupon_error_zocl` | 1 | 0 byRetCode: u8 | not sent | 450857 |
 | `[59, 9]` | S→C | `_notify_remain_coupon_zocl` | 1 | 0 byRemainCoupon: u8 | not sent | 450882 |
-| `[59, 15]` | S→C | `_notify_max_pvp_point_zocl` | 4 | 0 nMaxPoint: i32 | not sent | 111513 |
+| `[59, 15]` | S→C | `_notify_max_pvp_point_zocl` | 4 | 0 nMaxPoint: i32 | sent | 111513 |
 | `[59, 16]` | S→C | `_notify_not_use_premium_cashitem_zocl` | 2 | 0 wItemSerial: u16 | not sent | 111536 |
-| `[59, 17]` | S→C | `_notify_buy_cashitem_mode` | 1 | 0 byMode: u8 | not sent | 111580 |
+| `[59, 17]` | S→C | `_notify_buy_cashitem_mode` | 1 | 0 byMode: u8 | sent | 111580 |
 
 ## 60: Nuclear bomb
 

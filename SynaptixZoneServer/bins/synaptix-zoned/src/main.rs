@@ -682,6 +682,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         aoi_dense_move_coalesce_ms: cfg.world.aoi_dense_move_coalesce_ms,
         mau_key_destroy_on_zero_hp: cfg.world.mau_key_destroy_on_zero_hp,
         release_service_mode: cfg.world.release_service_mode,
+        cash_items_by_gold: cfg.world.cash_items_by_gold,
         gate_public_ipv4: cfg.network.gate_public_ipv4.octets(),
         gate_public_port: cfg.network.gate_public_port,
         max_users: effective_max_users,
@@ -816,6 +817,7 @@ mod tests {
         };
         let trunk = zs_db::PersistedTrunkRecord {
             account_serial: 9001,
+            ext_slot_num: 0,
             slot_num: 40,
             password: "0000".to_string(),
             hint_index: 0,

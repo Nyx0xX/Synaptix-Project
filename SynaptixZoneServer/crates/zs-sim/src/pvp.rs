@@ -141,6 +141,7 @@ impl CMainThread {
     }
 
     pub(crate) fn alter_pvp_point(&mut self, slot: u16, add: f64, out: &mut Vec<ClientGateCommand>) {
+        let add = if add > 0.0 { add * self.play_time_rate(slot) } else { add };
         let p = &mut self.players[usize::from(slot)];
         let new = (p.m_dPvpPoint + add).max(0.0);
         if new == p.m_dPvpPoint {
@@ -151,8 +152,14 @@ impl CMainThread {
         p.m_dPvpPoint = new;
         p.m_PvpDay.last_change = add;
         p.m_PvpDay.m_dTodayPoint += add;
+        let guild = p.m_dwGuildSerial;
         Self::pvp_send(slot, RfFrame::new(11, 10, new.to_le_bytes().to_vec()), out);
         self.send_order_view(slot, out);
+        // Every change counts for the week of the guild (`.c:182070-182092`).
+        if let Some(g) = self.m_GuildMgr.m_Guilds.get_mut(&guild) {
+            g.m_dWeeklyPoint += add;
+            *self.m_Settlement.week_kills.entry(guild).or_default() += add;
+        }
     }
 
     /// Native: `CPlayer::AlterPvPCashBag` (`.c:58720`): level 40 and a first class change are
@@ -180,6 +187,7 @@ impl CMainThread {
 
     /// `[11, 15]`.
     fn alter_temp_cash(&mut self, slot: u16, add: f64, out: &mut Vec<ClientGateCommand>) {
+        let add = if add > 0.0 { add * self.play_time_rate(slot) } else { add };
         let d = &mut self.players[usize::from(slot)].m_PvpDay;
         d.m_dTempCash = (d.m_dTempCash + add).clamp(-MAX_CASH, MAX_CASH);
         Self::pvp_send(slot, RfFrame::new(11, 15, d.m_dTempCash.to_le_bytes().to_vec()), out);
@@ -285,7 +293,7 @@ impl CMainThread {
         let class = i32::from(rules.class_value(&me.m_szClassCode));
         let cash = f64::from((class * gap).max(0));
         let old_temp = him.m_PvpDay.m_dTempCash;
-        let (most, least) = (rules.most(me.m_byLevel), -rules.most(him.m_byLevel));
+        let (most, least) = (rules.most(me.m_byLevel, self.in_pc_room(slot)), -rules.most(him.m_byLevel, false));
         let pvp_map = self
             .maps
             .get(usize::from(me.m_wMapIndex))
@@ -313,7 +321,8 @@ impl CMainThread {
         }
         let wins = loses && least < old_temp && 10.0 * least <= his_cash;
         if wins {
-            self.alter_temp_cash(slot, cash.min(most - my_temp), out);
+            let room = f64::from(self.room_rate(slot, |r| r.PremiumPvpPointRate, 1.0));
+            self.alter_temp_cash(slot, (cash * room).min(most - my_temp), out);
         }
         if loses {
             let killers = &mut self.players[usize::from(dier)].m_PvpDay.m_Killers;

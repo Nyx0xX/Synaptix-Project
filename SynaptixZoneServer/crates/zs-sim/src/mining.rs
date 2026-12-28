@@ -31,7 +31,7 @@ const WEAPON_SLOT: usize = 6;
 /// `m_nType` of a mining tool in the weapon table.
 const WEAPON_TYPE_MINING: i32 = 10;
 /// `GetEff_Have` index of mining speed and its `GetEff_Rate` twin.
-const HAVE_MINE_SPEED: usize = 7;
+pub(crate) const HAVE_MINE_SPEED: usize = 7;
 const RATE_MINE_SPEED: usize = 37;
 /// `m_tmrMineGradeReSet` (`.c:167984`).
 const REGRADE_SECS: u32 = 1800;
@@ -83,15 +83,16 @@ impl OreAmount {
     }
 }
 
-struct OreRow {
-    level: i32,
+pub(crate) struct OreRow {
+    pub(crate) level: i32,
     fewest: i32,
     most: i32,
     process_price: u64,
+    process_point: u32,
 }
 
 /// `_OreItem_fld`: level @208, random @272 and @276, process price @280.
-fn ore_row(tables: &GameDataTables, index: u16) -> Option<OreRow> {
+pub(crate) fn ore_row(tables: &GameDataTables, index: u16) -> Option<OreRow> {
     let row = tables.m_tblItemData.get(usize::from(TABLE_ORE))?.GetRecord(usize::from(index))?;
     let at = |o: usize| Some(i32::from_le_bytes(row.get(o..o + 4)?.try_into().ok()?));
     Some(OreRow {
@@ -99,6 +100,7 @@ fn ore_row(tables: &GameDataTables, index: u16) -> Option<OreRow> {
         fewest: at(272)?,
         most: at(276)?,
         process_price: u64::try_from(at(280)?).unwrap_or(0),
+        process_point: u32::try_from(at(244)?).unwrap_or(0),
     })
 }
 
@@ -122,9 +124,15 @@ impl CMainThread {
         slot: u16,
         req: &_mine_start_request_clzo,
     ) -> Result<(usize, u8), u8> {
+        if self.played_too_long(slot) {
+            return Err(33);
+        }
         let p = &self.players[usize::from(slot)];
         if p.m_Mining.m_bMining {
             return Err(7);
+        }
+        if p.m_APM.installed {
+            return Err(25);
         }
         let ore = ore_row(tables, u16::from(req.byOreIndex)).ok_or(9)?;
         if !(0..=2).contains(&ore.level) {
@@ -202,14 +210,18 @@ impl CMainThread {
         let idx = usize::from(slot);
         let random = self.m_CombatRng.next_u32();
         let now = self.now_ms();
+        let slower = self.play_time_slowdown(slot);
+        let room = self.room_rate(slot, |r| r.PremiumMiningSpeed, self.mine_speed_rate());
         let p = &mut self.players[idx];
         let mut delay =
             self.maps[usize::from(p.m_wMapIndex)].m_pResDummy[vein].GetDelay(sector, random);
+        delay = (delay as f32 / room) as u32;
         for speed in [p.m_EP.have(HAVE_MINE_SPEED), p.m_EP.rate(RATE_MINE_SPEED)] {
             if speed > 1.0 {
                 delay = (delay as f32 / speed) as u32;
             }
         }
+        delay *= slower;
         let m_zMinePos = p.mine_pos();
         let mining = &mut p.m_Mining;
         mining.m_bMining = true;
@@ -245,8 +257,10 @@ impl CMainThread {
     pub fn pc_MineComplete(&mut self, slot: u16, out: &mut Vec<ClientGateCommand>) {
         let idx = usize::from(slot);
         let Some(tables) = self.data_tables.clone() else { return };
+        let golden = self.dig_golden_ore();
         let random = self.m_CombatRng.next_range_u32(3) as u8;
-        let dug = self.dig(&tables, idx, random);
+        let ore = self.players[idx].m_Mining.m_bySelectOreIndex.wrapping_add(random);
+        let dug = self.dig(&tables, idx, golden.map_or(ore, |g| g as u8));
         let p = &mut self.players[idx];
         p.m_Mining.m_bMining = false;
         let wEquipLeftDur = p.m_dbEquip.m_pStorageList[WEAPON_SLOT].m_dwDur as u16;
@@ -284,10 +298,20 @@ impl CMainThread {
         if let Some(code) = dug_ore {
             self.quest_act(slot, ACT_MINE, &code, 1, false, out);
         }
+        let byOreIndex = u16::from(frame.byOreIndex);
         out.push(Self::frame_for_slot(slot, frame.encode()));
+        if dug.is_ok() {
+            let level = ore_row(&tables, byOreIndex).map_or(0, |o| o.level);
+            self.economy_ore(slot, level, 1, false);
+            if let Some(ore) = golden {
+                self.golden_ore_dug(ore);
+                let item = plain_item(TABLE_ORE, ore, 1);
+                self.tell_golden_box(slot, crate::event_points::BOX_MINED, &item, out);
+            }
+        }
     }
 
-    fn dig(&mut self, tables: &GameDataTables, idx: usize, random: u8) -> Result<(u8, u16, u8), u8> {
+    fn dig(&mut self, tables: &GameDataTables, idx: usize, ore: u8) -> Result<(u8, u16, u8), u8> {
         if self.m_OreAmount.m_dwRemain == 0 {
             return Err(27);
         }
@@ -296,7 +320,6 @@ impl CMainThread {
         if battery.m_bLock {
             return Err(12);
         }
-        let ore = p.m_Mining.m_bySelectOreIndex.wrapping_add(random);
         ore_row(tables, u16::from(ore)).ok_or(9)?;
         let room = p.active_inven_capacity();
         let stack = p.m_dbInven.m_pStorageList.iter().take(room).position(|i| {
@@ -377,10 +400,25 @@ impl CMainThread {
         if u64::from(req.byProcessNum) > MAX_OVERLAP_STACK {
             return;
         }
-        let result = self.cut_ore(&tables, idx, req).unwrap_or_else(|byErrCode| {
+        let result = self.cut_ore(&tables, idx, req, out).unwrap_or_else(|byErrCode| {
             _ore_cutting_result_zocl { byErrCode, ..Default::default() }
         });
         out.push(Self::frame_for_slot(slot, result.encode()));
+    }
+
+    /// `.c:100970-101029`: processing points and the counts for the rates of tomorrow.
+    fn ore_was_cut(
+        &mut self,
+        slot: u16,
+        ore: &OreRow,
+        cost: u32,
+        amount: u8,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        self.economy_trade(slot, -i64::from(cost / 2000), 0);
+        self.economy_ore(slot, ore.level, u32::from(amount), true);
+        let points = ore.process_point.saturating_mul(u32::from(amount));
+        self.add_action_point(slot, crate::event_points::POINT_PROCESS, points, out);
     }
 
     fn cut_ore(
@@ -388,8 +426,9 @@ impl CMainThread {
         tables: &GameDataTables,
         idx: usize,
         req: &_ore_cutting_request_clzo,
+        out: &mut Vec<ClientGateCommand>,
     ) -> Result<_ore_cutting_result_zocl, u8> {
-        let tax = u64::from(self.eGetTexRate());
+        let tax = u64::from(self.eGetTexRate(self.players[idx].race_index()));
         let p = &mut self.players[idx];
         if !p.m_Mining.m_wCuttingResBuffer.is_empty() {
             return Err(4);
@@ -428,6 +467,8 @@ impl CMainThread {
             p.Emb_DelStorage(STORAGE_POS_INVEN, at);
         }
         p.m_dwDalant -= cost;
+        self.ore_was_cut(idx as u16, &ore, cost, req.byProcessNum, out);
+        let p = &self.players[idx];
         Ok(_ore_cutting_result_zocl {
             byErrCode: 0,
             byLeftNum: left as u8,
@@ -531,7 +572,8 @@ impl CMainThread {
         let (true, Some(tables)) = (self.players[idx].is_free_to_act(), self.data_tables.clone()) else {
             return;
         };
-        let tax = u64::from(self.eGetTexRate());
+        let tax = u64::from(self.eGetTexRate(self.players[idx].race_index()));
+        let time = self.play_time_rate(slot);
         let p = &mut self.players[idx];
         // `_ResourceItem_fld::m_nAncStdPrice` @356.
         let price = |index: u16| {
@@ -545,7 +587,7 @@ impl CMainThread {
             .iter()
             .map(|(&index, &amount)| u64::from(amount) * price(index).unwrap_or(0) / 2)
             .sum();
-        let gold = u64::from(p.m_dwGold) + worth * (10_000 - tax) / 10_000;
+        let gold = u64::from(p.m_dwGold) + (((worth * (10_000 - tax) / 10_000) as f64) * time) as u64;
         let byRet = u8::from(gold > u64::from(MAX_GOLD));
         if byRet == 0 {
             p.m_dwGold = gold as u32;
@@ -556,7 +598,7 @@ impl CMainThread {
     }
 }
 
-fn plain_item(table: u8, index: u16, amount: u8) -> _STORAGE_LIST_db_con {
+pub(crate) fn plain_item(table: u8, index: u16, amount: u8) -> _STORAGE_LIST_db_con {
     _STORAGE_LIST_db_con {
         m_bLoad: true,
         m_byTableCode: table,

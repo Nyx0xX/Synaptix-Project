@@ -1,7 +1,6 @@
 //! Buddy list (`_BUDDY_LIST`, `CPlayer::pc_Buddy*`, `.exe.c:76144-76470`, Major `31`).
 //!
-//! Regions inside a map are not simulated, so the position code is always `0xFF`, the value the
-//! original starts with.
+//! The position code is the region of the map (`notices.rs`), `0xFF` outside of every region.
 
 #![allow(non_snake_case, non_camel_case_types)]
 
@@ -18,7 +17,6 @@ use crate::{CMainThread, CPlayer, ClientGateCommand};
 const MAX_BUDDY: usize = 50;
 /// `_BUDDY_LIST::PushLastApplyTemp` keeps the last 8 requests (`.exe.c:76494`).
 const MAX_LAST_APPLY: usize = 8;
-const NO_REGION: u8 = 0xFF;
 
 const MINOR_LOGIN: u8 = 1;
 const MINOR_POS: u8 = 5;
@@ -52,7 +50,7 @@ impl CPlayer {
         _buddy_pos_inform_zocl {
             dwSerial: self.m_dwAvatorSerial,
             byMapIndex: self.m_wMapIndex as u8,
-            byPositionCode: NO_REGION,
+            byPositionCode: self.region_code(),
         }
     }
 }
@@ -86,6 +84,22 @@ impl CMainThread {
         }
     }
 
+    /// `[31, 17]`: everybody of the race who has `slot` in the list learns the new name
+    /// (`.c:63890`).
+    pub(crate) fn tell_buddies_the_name(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let me = &self.players[usize::from(slot)];
+        let (serial, name) = (me.m_dwAvatorSerial, me.m_wszAvatorName.clone());
+        let mut body = serial.to_le_bytes().to_vec();
+        body.extend(name.bytes().take(16));
+        body.resize(21, 0);
+        for (i, p) in self.players.iter_mut().enumerate().filter(|(_, p)| p.m_bLive) {
+            if let Some(b) = p.m_Buddies.iter_mut().find(|b| b.0 == serial && b.1 != name) {
+                b.1.clone_from(&name);
+                Self::send_to(gate_out, i as u16, zs_protocol::frame::RfFrame::new(31, 17, body.clone()));
+            }
+        }
+    }
+
     /// `[31, 2]` to every online buddy when `slot` leaves the world (`.exe.c:51275`).
     pub fn buddy_logoff(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
         for b in self.online_buddies(slot) {
@@ -94,9 +108,13 @@ impl CMainThread {
         }
     }
 
-    /// `[31, 5]` to every online buddy when `slot` changes the map (`.exe.c:96988`).
+    /// `[31, 5]` to every online buddy when `slot` changes the map or the region (`.exe.c:96988`).
     pub fn buddy_pos_inform(&self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
         for b in self.online_buddies(slot) {
+            // Under a jade that hides the player nobody is told of (`.c:96988`).
+            if self.players[usize::from(b)].m_EP.have(crate::effect_param::have::STATE_44) > 0.0 {
+                continue;
+            }
             let pos = self.players[usize::from(slot)].buddy_pos();
             Self::send_to(gate_out, b, pos.encode(MINOR_POS));
         }
@@ -307,7 +325,7 @@ impl CMainThread {
             sData.push(u8::from(online.is_some()));
             if let Some(b) = online {
                 sData.push(self.players[usize::from(b)].m_wMapIndex as u8);
-                sData.push(NO_REGION);
+                sData.push(self.players[usize::from(b)].region_code());
             }
         }
         Self::send_to(

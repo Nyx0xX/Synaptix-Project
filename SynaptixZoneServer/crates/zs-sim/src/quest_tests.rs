@@ -19,6 +19,7 @@ fn at_npc(code: &str) -> Option<CMainThread> {
         m_fCenterPos: [0.0; 3],
         m_nStoreTrade: 0,
         m_items: Vec::new(),
+        ..Default::default()
     }];
     sim.m_Npcs = vec![CMerchant {
         m_wSlotIndex: 0,

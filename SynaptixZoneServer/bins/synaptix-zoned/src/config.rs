@@ -113,6 +113,8 @@ pub struct WorldSection {
     /// `true` (default) follows `ReleaseType = Release` of `WorldInfo.ini`. `false` is for tests
     /// with few people: staff accounts can found a guild with two members.
     pub release_service_mode: bool,
+    /// `BuyCashItemByGold` of `WorldInfo.ini`: the cash shop takes gold instead of cash.
+    pub cash_items_by_gold: bool,
 }
 
 impl Default for WorldSection {
@@ -128,6 +130,7 @@ impl Default for WorldSection {
             aoi_dense_move_coalesce_ms: 200,
             mau_key_destroy_on_zero_hp: false,
             release_service_mode: true,
+            cash_items_by_gold: false,
         }
     }
 }

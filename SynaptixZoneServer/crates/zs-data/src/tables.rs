@@ -9,7 +9,7 @@ use crate::ini::PvpCashIni;
 use crate::holy_tables::HolyTables;
 use crate::dungeon_tables::{load_dungeon_quests, DungeonQuest};
 use crate::quest_tables::QuestTables;
-use crate::ini::{MonsterSetIni, WorldSystemIni, _server_rate_ini_data};
+use crate::ini::{AggroIni, MonsterSetIni, WorldSystemIni, _server_rate_ini_data};
 use crate::native_rows::{AnimusRow, MasteryLimit};
 use crate::trader_groups::TraderGroups;
 use crate::{CRecordData, CaseSafeFs, DataError, _base_fld, _record_bin_header};
@@ -137,6 +137,15 @@ pub struct GameDataTables {
     pub world_system_ini: WorldSystemIni,
     pub server_rate_ini: _server_rate_ini_data,
     pub monster_set_ini: MonsterSetIni,
+    pub aggro_ini: AggroIni,
+    pub cash_events: crate::ini::CashEventsIni,
+    pub point_events: crate::ini::PointEventsIni,
+    /// `Default_OreVal` of `WorldSystem.ini`.
+    pub ore_base_rate: i32,
+    pub time_limit_ini: crate::ini::TimeLimitIni,
+    pub ship_times: Vec<crate::holy_tables::ShipTime>,
+    pub regions: Arc<Vec<crate::regions::RegionMap>>,
+    pub pc_room: Arc<crate::pc_room::PcRoomGifts>,
     pub m_tblItemData: Vec<CRecordData>,
     pub m_tblEffectData: Vec<CRecordData>,
     pub m_tblPotionEffectData: CRecordData,
@@ -184,6 +193,14 @@ impl Default for GameDataTables {
             world_system_ini: WorldSystemIni::default(),
             server_rate_ini: _server_rate_ini_data::default(),
             monster_set_ini: MonsterSetIni::default(),
+            aggro_ini: AggroIni::default(),
+            cash_events: Default::default(),
+            point_events: Default::default(),
+            ore_base_rate: 10_000,
+            time_limit_ini: Default::default(),
+            ship_times: Vec::new(),
+            regions: Default::default(),
+            pc_room: Default::default(),
             m_tblItemData: vec![CRecordData::default(); 36],
             m_tblEffectData: vec![CRecordData::default(); 4],
             m_tblPotionEffectData: CRecordData::default(),
@@ -345,6 +362,15 @@ impl GameDataTables {
             world_system_ini,
             server_rate_ini,
             monster_set_ini,
+            aggro_ini: AggroIni::load(vfs),
+            cash_events: crate::ini::CashEventsIni::load(vfs),
+            point_events: crate::ini::PointEventsIni::load(vfs),
+            time_limit_ini: crate::ini::TimeLimitIni::load(vfs),
+            ship_times: crate::holy_tables::ship_times(vfs),
+            regions: Arc::new(crate::regions::load(vfs)),
+            pc_room: Arc::new(crate::pc_room::PcRoomGifts::load(vfs)),
+            ore_base_rate: crate::ini::IniDocument::from_vfs(vfs, "Initialize/WorldSystem.ini")
+                .map_or(10_000, |doc| doc.get_i32("Economy", "Default_OreVal", 10_000)),
             m_tblItemData,
             m_tblEffectData,
             m_tblPotionEffectData,

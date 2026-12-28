@@ -17,9 +17,11 @@ use zs_protocol::combat_wire::{_alter_hp_inform_zocl, _stun_inform_zocl};
 use zs_protocol::frame::RfFrame;
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
 use zs_protocol::stat_uncap::_attack_dam_list_t_32;
+use crate::personal_automine::OBJ_ID_AUTOMINE;
 use zs_protocol::summon_wire::{OBJ_ID_ANIMUS, OBJ_ID_TOWER, OBJ_ID_TRAP};
 use zs_protocol::MAX_PLAYER;
 
+use crate::monster_ai::Provocation;
 use crate::attack::{
     average_damage, random_part, AttackParam, Defender, PartDefence, ShieldDefence, Splash,
     DAMAGE_BLOCK, DAMAGE_COUNTER, PART_GRAVITY, PART_SHIELD,
@@ -103,6 +105,10 @@ pub(crate) struct Swing {
     pub critical: bool,
     /// `m_bFailure`: nothing was really hit, so no EXP, no mastery, no buff break.
     pub failure: bool,
+    /// Effect code and index of a skill; it decides how much a monster minds.
+    pub effect: Option<(u8, u16)>,
+    /// Targets whose shield did not count.
+    pub unshielded: Vec<Unit>,
 }
 
 impl Swing {
@@ -114,7 +120,7 @@ impl Swing {
     fn new(hits: Vec<Hit>, critical: bool) -> Self {
         let damages: Vec<i32> = hits.iter().map(|h| h.damage).collect();
         let failure = average_damage(&damages).is_none();
-        Self { hits, critical, failure }
+        Self { hits, critical, failure, effect: None, unshielded: Vec::new() }
     }
 
     pub fn dam_list(&self) -> Vec<_attack_dam_list_t_32> {
@@ -309,30 +315,6 @@ impl CPlayer {
 }
 
 impl CMonster {
-    /// Native: `CMonster::IsViewArea` (`.c:146553` area). A monster that never turned to anything
-    /// has no direction here, so it is treated as watching.
-    pub(crate) fn sees(&self, point: [f32; 3], looks_at: Option<[f32; 3]>) -> bool {
-        let target = looks_at.unwrap_or(self.m_fTarPos);
-        let look = [target[0] - self.m_fCurPos[0], target[2] - self.m_fCurPos[2]];
-        let len = look[0].hypot(look[1]);
-        if len < 0.01 || self.m_Row.m_nViewAngle <= 0 {
-            return true;
-        }
-        // The cone starts three units behind the monster.
-        let back = [
-            self.m_fCurPos[0] - look[0] / len * 3.0,
-            self.m_fCurPos[2] - look[1] / len * 3.0,
-        ];
-        let d = [point[0] - back[0], point[2] - back[1]];
-        let dist = d[0].hypot(d[1]);
-        if dist == 0.0 {
-            return true;
-        }
-        let cos = (d[0] * look[0] + d[1] * look[1]) / (dist * len);
-        dist <= self.m_Row.m_fViewExt
-            && cos.clamp(-1.0, 1.0).acos().to_degrees() < self.m_Row.m_nViewAngle as f32 / 2.0
-    }
-
     /// `back`: hit from outside its view, which some monsters are weak against
     /// (`GetViewAngleCap`: 1 defence, 2 critical tolerance, 3 defence skill).
     pub(crate) fn defender(&self, back: bool) -> Defender {
@@ -511,6 +493,25 @@ impl CMainThread {
                     owner: self.online_master(t.m_wMasterSlot, t.m_dwMasterSerial),
                 }
             }
+            OBJ_ID_AUTOMINE => {
+                let m = self.personal_machine(index)?;
+                Unit {
+                    id,
+                    index,
+                    serial: m.serial,
+                    race: self.players[i].race_index(),
+                    map: m.map,
+                    layer: m.layer,
+                    pos: m.pos,
+                    old_pos: m.pos,
+                    width: 0.0,
+                    level: 1,
+                    attack_dp: 0,
+                    hp: self.machine_hp(index),
+                    max_hp: m.row.m_nMaxHP.max(0) as u32,
+                    owner: Some(index),
+                }
+            }
             OBJ_ID_STONE => {
                 let s = self.m_HolySys.m_Stones.get(i).filter(|s| s.m_bLive)?;
                 Unit {
@@ -568,7 +569,7 @@ impl CMainThread {
             }
             OBJ_ID_MONSTER => {
                 let m = &self.monsters[i];
-                m.defender(!m.sees(from, self.monster_looks_at(m)))
+                m.defender(!m.sees(from))
             }
             OBJ_ID_ANIMUS => {
                 let a = &self.animus[i];
@@ -609,6 +610,10 @@ impl CMainThread {
                     r.m_nTol.map(|t| t as f32),
                 )
             }
+            OBJ_ID_AUTOMINE => {
+                let r = &self.players[i].m_APM.row;
+                plain_defender(1, 1, r.m_nDefFc as f32, r.m_fDefGap, r.m_fDefFacing, [0.0; 4])
+            }
             _ => {
                 let r = if dst.id == OBJ_ID_STONE {
                     &self.m_HolySys.m_Stones[i].m_Row
@@ -625,11 +630,6 @@ impl CMainThread {
                 )
             }
         }
-    }
-
-    fn monster_looks_at(&self, mon: &CMonster) -> Option<[f32; 3]> {
-        let (id, index, _) = mon.m_Target?;
-        self.unit(id, index).map(|u| u.pos)
     }
 
     pub(crate) fn is_stone_destroyer(&self, p: &CPlayer) -> bool {
@@ -744,8 +744,9 @@ impl CMainThread {
         };
         match dst.id {
             OBJ_ID_PLAYER => {
-                let ep = &self.players[usize::from(dst.index)].m_EP;
-                !(blocked(ep) || first && ep.state(state::INVISIBLE))
+                let p = &self.players[usize::from(dst.index)];
+                let ep = &p.m_EP;
+                !(p.m_bObserver || blocked(ep) || first && ep.state(state::INVISIBLE))
             }
             OBJ_ID_MONSTER => self.monsters[usize::from(dst.index)]
                 .m_EP
@@ -797,6 +798,11 @@ impl CMainThread {
         for &t in &self.active_trap_slots {
             push(OBJ_ID_TRAP, t);
         }
+        for (slot, p) in (0u16..).zip(&self.players) {
+            if p.m_APM.installed {
+                push(OBJ_ID_AUTOMINE, slot);
+            }
+        }
         if att.map == self.m_HolySys.m_wMapIndex {
             (0..3).for_each(|s| push(OBJ_ID_STONE, s));
             push(OBJ_ID_KEEPER, 0);
@@ -818,6 +824,8 @@ impl CMainThread {
         let one = |dst: Unit, part: usize, damage: i32| Hit { dst, part, damage, active: None };
         let first_def = first.map(|dst| (dst, self.defender_of(&dst, att.pos)));
         let mut hits = Vec::new();
+        let mut unshielded = Vec::new();
+        let param = &AttackParam { by_player: att.id == OBJ_ID_PLAYER, ..param.clone() };
 
         if let Some((dst, def)) = &first_def {
             if let CounterRule::Normal { near } = counter {
@@ -835,7 +843,11 @@ impl CMainThread {
         let rng = &mut self.m_CombatRng;
         let (point, critical) = param.total_attack_point(first_def.as_ref().map(|(_, d)| d), rng);
         if let (Some((_, def)), Some(hit)) = (&first_def, hits.first_mut()) {
-            hit.damage = param.damage_point(point, hit.part, def, rng);
+            let (damage, ignored) = param.damage_point_told(point, hit.part, def, rng);
+            hit.damage = damage;
+            if ignored {
+                unshielded.push(hit.dst);
+            }
             if hit.damage == DAMAGE_BLOCK {
                 hit.part = PART_SHIELD;
             }
@@ -855,7 +867,10 @@ impl CMainThread {
                 let def = self.defender_of(&dst, att.pos);
                 let rng = &mut self.m_CombatRng;
                 let part = random_part(rng);
-                let damage = param.damage_point(point, part, &def, rng);
+                let (damage, ignored) = param.damage_point_told(point, part, &def, rng);
+                if ignored {
+                    unshielded.push(dst);
+                }
                 if damage == DAMAGE_BLOCK {
                     hits.push(one(dst, PART_SHIELD, damage));
                 } else if damage as f32 * share >= 1.0 {
@@ -863,7 +878,7 @@ impl CMainThread {
                 }
             }
         }
-        Swing::new(hits, critical)
+        Swing { unshielded, ..Swing::new(hits, critical) }
     }
 
     /// `Some(-1)` when the target hits back instead, `Some(0)` when it only dodges.
@@ -891,16 +906,19 @@ impl CMainThread {
         swing: &Swing,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
+        for dst in &swing.unshielded {
+            self.send_attack_act_effect(1, att, dst, gate_out);
+        }
         for hit in &swing.hits {
             if hit.damage == DAMAGE_COUNTER {
                 self.send_attack_act_effect(0, att, &hit.dst, gate_out);
             }
-            self.set_damage(hit, att, swing.critical, gate_out);
+            self.set_damage(hit, att, swing, gate_out);
         }
     }
 
     /// Native: `CCharacter::SendMsg_AttackActEffect` (`[5, 24]`, 11 bytes, `.c:164081`).
-    /// Code 0: the target hits back. Code 1, an ignored shield, is not sent yet.
+    /// Code 0: the target hits back. Code 1: the attacker ignored the shield.
     fn send_attack_act_effect(
         &self,
         code: u8,
@@ -923,9 +941,10 @@ impl CMainThread {
         &mut self,
         hit: &Hit,
         att: &Unit,
-        critical: bool,
+        swing: &Swing,
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
+        let critical = swing.critical;
         let index = hit.dst.index;
         let damage = hit.damage + hit.active.unwrap_or(0);
         match hit.dst.id {
@@ -933,11 +952,18 @@ impl CMainThread {
                 self.player_set_damage(index, damage, Some(att), hit.part, gate_out);
             }
             OBJ_ID_MONSTER => {
-                self.monster_set_damage(index, damage, att, critical, gate_out);
+                let what = match swing.effect {
+                    None => Provocation::Normal,
+                    Some((code, index)) => {
+                        Provocation::Effect { code, index, support: false, temp: false }
+                    }
+                };
+                self.monster_set_damage(index, damage, att, critical, what, gate_out);
             }
             OBJ_ID_ANIMUS => self.animus_set_damage(index, damage, att, critical, gate_out),
             OBJ_ID_TOWER => self.tower_set_damage(index, damage, att, gate_out),
             OBJ_ID_TRAP => self.trap_set_damage(index, damage, gate_out),
+            OBJ_ID_AUTOMINE => self.machine_set_damage(index, damage, gate_out),
             OBJ_ID_STONE if damage > 1 => {
                 if let Some(owner) = att.owner {
                     self.apply_holy_stone_damage(index, owner, damage as u32, gate_out);

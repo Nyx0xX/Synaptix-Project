@@ -232,6 +232,9 @@ impl CMainThread {
         if !player.m_bMapIn || !player.m_bLive || player.m_DTrade.m_bTrading {
             return Err(ERR_FAIL);
         }
+        if self.played_too_long(idx as u16) {
+            return Err(17);
+        }
         let place = self.check_post_register(player, req)?;
         let receiver_name = req.wszRecvName.trim();
         if receiver_name.is_empty() || req.wszTitle.is_empty() {
@@ -242,6 +245,12 @@ impl CMainThread {
             .iter()
             .find(|p| p.m_bLoad && p.m_wszAvatorName.eq_ignore_ascii_case(receiver_name))
             .map(|p| (p.m_dwAvatorSerial, p.race_index()));
+        if online.is_some_and(|(serial, _)| {
+            let to = self.players.iter().find(|p| p.m_bLoad && p.m_dwAvatorSerial == serial);
+            to.is_some_and(|p| p.m_bLive && self.played_too_long(p.m_wSlotIndex))
+        }) {
+            return Err(18);
+        }
         let (receiver_serial, race) = online
             .or_else(|| self.m_World.find_character(receiver_name))
             .ok_or(ERR_NO_RECEIVER)?;
@@ -399,6 +408,7 @@ impl CMainThread {
         let idx = usize::from(slot);
         let post = self.post_of(slot, dwIndex).ok_or(ERR_NO_MAIL)?;
         let (has_item, gold) = (post.m_Item.is_some(), post.m_dwGold);
+        let time = self.play_time_rate(slot);
         let player = &self.players[idx];
         if has_item
             && player
@@ -438,7 +448,7 @@ impl CMainThread {
             Self::push_frame(gate_out, slot, frame);
         }
         if gold != 0 {
-            player.m_dwGold += gold;
+            player.m_dwGold += (f64::from(gold) * time) as u32;
             self.SendMsg_AlterMoneyInform(slot, 0, gate_out);
         }
         Ok(())

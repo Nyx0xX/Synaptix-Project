@@ -30,6 +30,7 @@ use crate::inventory::{
     STORAGE_POS_INVEN,
 };
 use crate::mastery::MASTERY_MAKE;
+use crate::event_points::POINT_GOLD;
 use crate::upgrade_and_loot::{
     GetBitAfterDowngrade, GetBitAfterSetLimSocket, GetBitAfterUpgrade, GetItemUpgLimSocket,
     GetItemUpgedLv, GetTalikFromSocket, EMPTY_UPT_INFO, S_DW_ITEM_MISS_RATE,
@@ -156,7 +157,7 @@ impl CPlayer {
         self.m_EP.state(state::STUN) || self.m_EP.state(state::SLEEP)
     }
 
-    fn bag_full(&self) -> bool {
+    pub(crate) fn bag_full(&self) -> bool {
         self.m_dbInven.GetIndexEmptyCon(self.active_inven_capacity()).is_none()
     }
 
@@ -200,7 +201,7 @@ impl CMainThread {
     }
 
     /// A new item with rolled sockets and, for time-limited ones, its end time.
-    fn new_item(&mut self, tables: &GameDataTables, table: u8, index: u16) -> _STORAGE_LIST_db_con {
+    pub(crate) fn new_item(&mut self, tables: &GameDataTables, table: u8, index: u16) -> _STORAGE_LIST_db_con {
         let (method, until) = Self::time_limit_from_now(tables, table, index);
         _STORAGE_LIST_db_con {
             m_bLoad: true,
@@ -216,13 +217,11 @@ impl CMainThread {
     }
 
     pub(crate) fn time_limit_from_now(tables: &GameDataTables, table: u8, index: u16) -> (u8, u32) {
-        tables.item_time_limit(table, index).map_or((0, 0), |(check, seconds)| {
-            (check, zs_db::current_unix_u32().saturating_add(seconds))
-        })
+        crate::lend_items::new_limit(Some(tables), table, index)
     }
 
     /// Puts an item in the bag and returns it as stored.
-    fn store_item(&mut self, slot: u16, item: _STORAGE_LIST_db_con) -> Option<_STORAGE_LIST_db_con> {
+    pub(crate) fn store_item(&mut self, slot: u16, item: _STORAGE_LIST_db_con) -> Option<_STORAGE_LIST_db_con> {
         let p = &mut self.players[usize::from(slot)];
         let at = p.Emb_AddInven(item)?;
         Some(p.m_dbInven.m_pStorageList[usize::from(at)].clone())
@@ -305,7 +304,7 @@ impl CMainThread {
         );
     }
 
-    fn send_reward_item(
+    pub(crate) fn send_reward_item(
         slot: u16,
         item: &_STORAGE_LIST_db_con,
         reason: u8,
@@ -796,7 +795,13 @@ impl CMainThread {
         } else {
             own.ok_or(9)?
         };
-        let spend = self.check_materials(tables, slot, &req.ipMaterials, recipe.m_listMaterial, out)?;
+        // `%freemake` (`.c:87701`): nothing is looked at or used up, and nothing is learned.
+        let free = self.players[usize::from(slot)].m_bFreeMake;
+        let spend = if free {
+            Vec::new()
+        } else {
+            self.check_materials(tables, slot, &req.ipMaterials, recipe.m_listMaterial, out)?
+        };
 
         let std_level = ((((150 * mastery + 1300) as f32).sqrt() / 2.0 + 0.5) - 18.0) as i32;
         let item_level = tables.GetItemEquipLevel(table, index);
@@ -827,6 +832,9 @@ impl CMainThread {
             dwLv: item.m_dwLv,
         };
         Self::send_result(slot, inform.encode(), out);
+        if free {
+            return Ok(());
+        }
         if table == TABLE_BULLET || std_level - item_level <= 4 {
             self.alter_stat(slot, MASTERY_MAKE, kind, 1, StatReason::Use, out);
         }
@@ -891,9 +899,15 @@ impl CMainThread {
             .filter(|s| s.m_dwDur < MAX_OVERLAP_STACK && !s.m_bLock)
             .map(|s| s.m_byStorageIndex);
         let spend = self.check_materials(tables, slot, &req.ipMaterials, recipe.m_Material, out)?;
-        // Paid with golden points, only while the golden box event runs; we have no such event.
-        if recipe.m_dwTradeMoney != u32::MAX && recipe.m_TradeValue == 6 {
-            return Err(12);
+        // Paid with golden points, only while the golden box event runs (`.c:88171-88200`).
+        let golden = recipe.m_dwTradeMoney != u32::MAX && recipe.m_TradeValue == 6;
+        if golden {
+            if !self.m_EventPoints.golden_runs() {
+                return Err(12);
+            }
+            let have = self.players[idx].m_dwActionPoint[POINT_GOLD];
+            let left = have.checked_sub(recipe.m_dwTradeMoney).ok_or(15)?;
+            self.set_action_point(slot, POINT_GOLD, left, out);
         }
         let timed = tables.item_time_limit(table, index).is_some();
         let item = match stack.filter(|_| !timed) {
@@ -909,6 +923,9 @@ impl CMainThread {
                 let item = self.new_item(tables, table, index);
                 let item = self.store_item(slot, item).ok_or(0xFF)?;
                 self.send_fanfare(slot, FANFARE_COMBINE, &item, None, out);
+                if golden && recipe.code == "bxgol04" {
+                    self.tell_golden_box(slot, crate::event_points::BOX_COMBINED, &item, out);
+                }
                 item
             }
         };
@@ -963,9 +980,19 @@ impl CMainThread {
         if used.m_bLock {
             return Err(10);
         }
-        // Golden ore only opens during the golden box event, which this server does not run.
+        // Golden ore only opens while the golden box event runs (`.c:88483-88545`).
         if used.m_byTableCode == TABLE_ORE {
-            return Err(if p.bag_full() { 3 } else { 12 });
+            let (at, ore) = (used.m_byStorageIndex, used.m_wItemIndex);
+            if p.bag_full() {
+                return Err(3);
+            }
+            if tables.ore_probability(ore).unwrap_or(0) == 0 || !self.m_EventPoints.golden_runs() {
+                return Err(12);
+            }
+            let roll = self.m_UpgradeRng.next_u32() % 10_000;
+            let good = self.m_EventPoints.open_golden_ore(ore, roll).ok_or(12)?;
+            let code = tables.item_code(TABLE_ORE, ore).ok_or(12)?;
+            return self.take_out_of_box(tables, slot, (at, &code), (good.0, good.1, 1), out);
         }
         let recipe = tables.box_recipe(req.wManualIndex).ok_or(12)?;
         let code = tables.item_code(used.m_byTableCode, used.m_wItemIndex).ok_or(12)?;
@@ -998,7 +1025,19 @@ impl CMainThread {
         if hit.and_then(resolve).is_some_and(|found| !wearable(&found)) {
             hit = recipe.m_Output.first();
         }
-        let (table, index, amount) = hit.and_then(resolve).ok_or(12)?;
+        let good = hit.and_then(resolve).ok_or(12)?;
+        self.take_out_of_box(tables, slot, (at, &code), good, out)
+    }
+
+    /// The opened box goes, its item comes (`.c:88610-88735`).
+    fn take_out_of_box(
+        &mut self,
+        tables: &GameDataTables,
+        slot: u16,
+        (at, code): (u8, &str),
+        (table, index, amount): (u8, u16, u8),
+        out: &mut Vec<ClientGateCommand>,
+    ) -> Result<_STORAGE_LIST_db_con, u8> {
         self.spend(slot, (at, 1), true, out);
         let mut item = self.new_item(tables, table, index);
         if IsOverLapItem(table) {
@@ -1006,6 +1045,7 @@ impl CMainThread {
         }
         let item = self.store_item(slot, item).ok_or(0xFF)?;
         self.send_fanfare(slot, FANFARE_BOX, &item, None, out);
+        self.golden_box_opened(slot, code, &item, out);
         Ok(item)
     }
 

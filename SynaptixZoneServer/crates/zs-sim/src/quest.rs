@@ -797,15 +797,21 @@ impl CMainThread {
             self.alter_pvp_point(slot, quest.m_nConsContribution.into(), out);
         }
         if quest.m_nConspvppoint > 0 {
-            self.alter_pvp_cash(slot, quest.m_nConspvppoint.into(), crate::pvp::CASH_QUEST, out);
+            let cash = f64::from(quest.m_nConspvppoint) * self.play_time_rate(slot);
+            self.alter_pvp_cash(slot, cash.trunc(), crate::pvp::CASH_QUEST, out);
         }
         if quest.m_nConsDalant > 0 || quest.m_nConsGold > 0 {
+            let dalant = self.earned(slot, quest.m_nConsDalant.max(0) as u32);
+            let gold = self.earned(slot, quest.m_nConsGold.max(0) as u32);
             let p = &mut self.players[idx];
-            p.m_dwDalant = (p.m_dwDalant + quest.m_nConsDalant.max(0) as u32).min(MAX_DALANT);
-            p.m_dwGold = (p.m_dwGold + quest.m_nConsGold.max(0) as u32).min(MAX_GOLD);
+            p.m_dwDalant = (p.m_dwDalant + dalant).min(MAX_DALANT);
+            p.m_dwGold = (p.m_dwGold + gold).min(MAX_GOLD);
             self.send_money(slot, out);
         }
         for (i, (code, amount, _)) in quest.m_RewardItem.iter().enumerate() {
+            if self.played_too_long(slot) {
+                break;
+            }
             if choice.is_some_and(|c| usize::from(c) != i) {
                 continue;
             }
