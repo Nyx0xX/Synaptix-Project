@@ -8,6 +8,10 @@ source_paths: []
 
 # Skill Changelog
 
+## `2026-12-28` — Track 8 Stage 7 Full Native Parity (`66c269b`)
+
+- Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md`: **`66c269b`** **LIVE** on `reforged-faith-id-01` (`319/319` PASS, `297/298` opcodes, `620/669` S2C, `loaded_tables: 80`, `ext_slot_num` live, PG `17.5`/`17.9` verified, `0` SQL warnings).
+
 ## `2026-12-27` — Track 8 Native Parity Audit Stages 3–6 Complete (`6d30417`)
 
 - Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md`: **`6d30417`** pushed (`270/270` PASS, PG `17.5` `24`-table Boot `#1/#2` verified, release green, contract `2.0.0` `PACKETS.md`/`native_packets.json`/`GODOT_CLIENT_GUIDE.md`, new `zs-sim` modules). Pre-deploy VM DB backup verified; not played with a real client yet.
@@ -125,25 +129,6 @@ source_paths: []
 
 - Merged Track 3 Phase 2C into `domains/website/reforged-faith-online/{platform-api,environment-and-security,web-platform-and-3d}.md` and marked `SynaptixWebsite` **DONE** in `contracts/licensing/product-integration-matrix.md` (zero-dep Node.js v22+ Ed25519 startup gate in `services/platform-api/src/security/synaptixLicense.ts`, `9/9` backend suites / `74` tests, fail-closed on prod / `RF_ALLOW_LIVE_WRITES` / non-empty `SYNAPTIX_CUSTOMER_ID`).
 
-## `2026-12-16` — Merge Phase 1A (`SynaptixStudio`) & Phase 1B (`SynaptixLauncher` `i686`) Licensing Deltas (`af4ae26`)
+## `2026-12-16` — Initial Scaffold, `DELTA-001`..`DELTA-006` & Licensing Phase 1 (`032aa5b`..`af4ae26`)
 
-- Merged Track 4 Phase 1A into `domains/studio/{workspace-crates,build-and-tests,invariants-and-nogos}.md`: `nyx-dev.my.id` removed, `synaptix-license-core` (`features = ["hwid", "fetch"]`) + 72h signed cache (`%APPDATA%\SynaptixStudio\license\`) + 1-click Copy HWID UI wired, and legacy `core_tests.rs` host-HWID/dev-code caveats resolved.
-- Merged Track 2 Phase 1B into `domains/auth-launcher/{launcher/workspace-and-themes,invariants/launcher-security}.md`: `synaptix-license-core` (`fetch`-only, `server_hwid = None`, `i686`), `Endpoints.license_customer_id` / `SYNAPTIX_LICENSE_CUSTOMER_ID` (fail-closed release when empty), `safe_fs`-guarded 24h cache, and bypass-proof `enforce_launch_gate` (`launch_cmd.rs:27`) + `StartButton.svelte`.
-- Marked all Phase 1 rows (`SynaptixLicense`, `SynaptixStudio`, `SynaptixLauncher`) `DONE` in `contracts/licensing/product-integration-matrix.md`.
-
-## `2026-12-16` — Merge Track 3 (4K Website) & Track 6 (Full-Ready Licensing) Deltas (`af4ae26`)
-
-- Merged Track 3 4K WebGL2/UI upgrade delta into `domains/website/reforged-faith-online/web-platform-and-3d.md` (`/atlas` route alias, `window.__RFO_WEBGL_METRICS__`, `createProceduralIBL`, `disposeObject3D` skeleton + light shadow-map cleanup, and `ShaderMaterial` `fog: true` pitfall).
-- Merged Track 6 Full-Ready Release & Rollout Kit delta into `domains/licensing/{overview-and-stack,invariants-and-security}.md` and `contracts/licensing/schema-and-crypto.md` (official Ed25519 pubkey in `SynaptixLicense/license_pubkey.hex`, SHA-256 fingerprint `58aa000a9e0e64b1`, release binaries, `examples/node-verify-v1.mjs`, `docs/integration-briefs.md`, and Svelte 5 `$state` proxy `structuredClone` pitfall).
-- Recorded owner `/swarm` model policy (`Coordinator`: High/XHigh Neon; `workers`: max High Neon for complex tasks only, Medium Neon for routine tasks) in `playbooks/dispatch-dev-task.md`.
-
-## `2026-12-16` — Merge `DELTA-006` (`Synaptix Licensing`, `af4ae26`)
-
-- Merged Track 6 Phase 1 scaffold into `domains/licensing/{overview-and-stack,invariants-and-security}.md` and `contracts/licensing/schema-and-crypto.md` with live `source_paths` (`SynaptixLicense/`), `ureq` v3 `native-tls` (`i686` SChannel) note, `SynaptixLicenseManager` identifier (`online.synaptix.licensemanager`), and full test commands.
-- Registered dev port `5176` (`SynaptixLicense` Manager Vite) in `contracts/wire-protocols/ports-and-framing.md` and marked `DELTA-006` `MERGED`.
-
-## `2026-12-16` — Initial Scaffold, `DELTA-001`..`DELTA-005` Reviews & Track 6 Onboarding (`032aa5b`)
-
-- Created `.agents/skills/synaptix/` progressive-disclosure master skill suite (`SKILL.md`, `governance/`, `maintenance/`, `contracts/`, `domains/`, `playbooks/`, `templates/`, `state/`, `scripts/{verify_skill,probe_workspace_state}.py`), linked `.agents/skills/synaptix-client-rebuild/SKILL.md` as a thin read-only bridge, and added flat `.agents/rules/` (`synaptix-guardrails.md` `always_on` + per-track `glob` rules).
-- Merged all initial track reviews (`DELTA-001` Guard, `DELTA-002` Auth/Launcher, `DELTA-003` Website, `DELTA-004` Studio, `DELTA-005` Client Rebuild) promoting 100% of leaves to `status: verified` with `0` unresolved `[TBD]` markers, and whitelisted `.agents/rules/` + `.agents/skills/synaptix/` in root `.gitignore`.
-- Froze `SynaptixLicense v1` contract (`contracts/licensing/*`, GitHub Pages `Nyx0xX/synaptix-licenses`, Ed25519 + salted SHA-256, 72h/24h offline cache) and onboarded Track 6 (`SynaptixLicense/`).
+- Rolled up initial `.agents/skills/synaptix/` scaffold (`032aa5b`, `DELTA-001`..`005`), `SynaptixLicense v1` contract (`DELTA-006`), Phase 1A/1B (`SynaptixStudio`, `SynaptixLauncher` `i686`), Track 3 4K WebGL2, and Track 6 rollout kit (`af4ae26`); dev port `5176` registered and `/swarm` model policy saved.

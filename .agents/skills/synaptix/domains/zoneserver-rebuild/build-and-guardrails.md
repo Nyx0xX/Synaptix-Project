@@ -1,8 +1,8 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: 6d30417
-last_verified_date: 2026-12-27
+last_verified_commit: 66c269b
+last_verified_date: 2026-12-28
 source_paths:
   - SynaptixZoneServer/README.md
   - SynaptixZoneServer/.gitignore
@@ -37,7 +37,11 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
-- **Stages 3–6/6 Native Parity Audit — COMPLETE (`6d30417`, pushed to `origin/main` `2026-12-27`, CI deploying `rfo-zoned`; NOT played with a real client yet):**
+- **Stage 7/7 Full Native AoP 4.15 Parity (`66c269b`, pushed & LIVE on `reforged-faith-id-01` `2026-12-28`):**
+  - Gates: **`314/314` workspace + `5/5` `zs-bot` = `319/319` PASS**; **`297/298` client opcodes**, **`620/669` server messages**; **PG `17.5` (`24` tables, Boot `#1/#2`) & PG `17.9` (upgrade from `50b502c`/`6d30417`, round-trip, rollback, drain, parallel cash debit) PASS**.
+  - **Live VM verified (`16:00 UTC`):** `rfo-zoned` `active` (`10,267,440` B), `/healthz` `status: "ok"` (`loaded_maps: 77`, `loaded_tables: 80`, `400 µs` tick, `valid_online`), `"schema verified"` + `"world state loaded guilds=0 listings=0 mailboxes=0 characters=1"`, `world_account_trunk.ext_slot_num` (`smallint`) live (`0` SQL warnings). Backup: `synaptix_auth_pre_stage7_20261228_155419Z.dump`.
+  - Features: monster AI/skills, guild/personal Automine, transport ships, `+40` extra bank slots, timed items, cash shop discounts/coupons, dynamic tax/exchange, Action Points, Golden Box, rename, PC room, play-time limits, GM stealth.
+- **Stages 3–6/6 Native Parity Audit — COMPLETE (`6d30417`, prior commit):**
   - Gates: **`265` workspace + `5` `zs-bot` = `270` PASS**, `check` / `clippy -D warnings` `0` warnings, `--release -p synaptix-zoned` green (`3m 23s`, `12,802,048` B). Local **PostgreSQL `17.5` migration test PASS** (`24` tables, `0` errors/warnings across Boot `#1` & Boot `#2`). Live pre-deploy backup saved on `reforged-faith-id-01` (`/opt/reforged-faith/backups/synaptix_auth_pre_stage3to6_20261227_173436Z.dump`).
   - **Read first:** `docs/audit/NATIVE_PARITY_AUDIT.md` (every rule with its native line), `docs/audit/STATUS_MATRIX.md` (`268/298` client opcodes handled, `549/669` server messages sent), `docs/audit/PLAYTEST_CHECKLIST_E2E.md`.
   - **Contract `2.0.0`:** `docs/contract/PACKETS.md` + `native_packets.json` hold every native opcode with byte offsets; `GODOT_CLIENT_GUIDE.md` lists login order, keepalive and what the `gdext` bridge must change. Generated layouts beat hand-written tables.
