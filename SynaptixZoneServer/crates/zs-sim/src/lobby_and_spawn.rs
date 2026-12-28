@@ -363,16 +363,27 @@ impl CMainThread {
                         slot,
                         frame: _not_arranged_char_inform_zocl::default().encode(),
                     });
-                    gate_out.push(ClientGateCommand::SendFrame {
-                        slot,
-                        frame: _uilock_inform_request_zocl {
-                            byInformType: user.m_byUILock,
-                            byFailCount: user.m_byUILock_failcnt,
-                            byHintIndex: user.m_byUILock_HintIndex,
-                            byFindPassFailCount: user.m_byUILock_FindPassFailCount,
-                        }
-                        .encode(),
-                    });
+                    if user.m_byUserDgr == 0 {
+                        // Native client (`sub_56DA50`) opens existing-password prompt for any non-zero `byInformType`.
+                        // Keep `byInformType = 0` when `m_szUILock_pw` is empty even if `require_uilock = false`
+                        // promoted server-side `m_byUILock = 2` for `SelCharRequest` bypass.
+                        let wire_inform_type =
+                            if user.m_byUILock == 0 || user.m_szUILock_pw.is_empty() {
+                                0
+                            } else {
+                                1
+                            };
+                        gate_out.push(ClientGateCommand::SendFrame {
+                            slot,
+                            frame: _uilock_inform_request_zocl {
+                                byInformType: wire_inform_type,
+                                byFailCount: user.m_byUILock_failcnt,
+                                byHintIndex: user.m_byUILock_HintIndex,
+                                byFindPassFailCount: user.m_byUILock_FindPassFailCount,
+                            }
+                            .encode(),
+                        });
+                    }
                 }
             }
             DqsCompletion::AvatorInserted {

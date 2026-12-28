@@ -2952,4 +2952,121 @@ mod tests {
             .unwrap();
         assert_eq!(_move_potal_result_zocl::decode(&pot_res.payload).unwrap().byRet, 0);
     }
+
+    #[test]
+    fn fresh_player_with_require_uilock_false_gets_inform_type_zero_and_gm_skips_inform() {
+        let cfg = SimConfig {
+            require_uilock: false,
+            ..Default::default()
+        };
+        let mut main = CMainThread::new(cfg, synthetic_hq_maps());
+        let store = InMemoryCharacterStore::new();
+
+        let (_auth_ev_tx, auth_ev_rx) = flume::unbounded();
+        let (auth_out_tx, _auth_out_rx) = flume::unbounded();
+        let (gate_ev_tx, gate_ev_rx) = flume::unbounded();
+        let (gate_cmd_tx, gate_cmd_rx) = flume::unbounded();
+        let (dqs_done_tx, dqs_done_rx) = flume::unbounded();
+        let (dqs_req_tx, dqs_req_rx) = flume::unbounded();
+
+        let pump = |m: &mut CMainThread| {
+            m.OnRun(
+                &auth_ev_rx,
+                &auth_out_tx,
+                &gate_ev_rx,
+                &gate_cmd_tx,
+                &dqs_done_rx,
+                &dqs_req_tx,
+            );
+            while let Ok(req) = dqs_req_rx.try_recv() {
+                let _ = dqs_done_tx.send(store.handle_request(req));
+            }
+            m.OnRun(
+                &auth_ev_rx,
+                &auth_out_tx,
+                &gate_ev_rx,
+                &gate_cmd_tx,
+                &dqs_done_rx,
+                &dqs_req_tx,
+            );
+        };
+
+        // Case 1: Fresh non-GM (`playtestb`), empty uilock_pw -> server promotes m_byUILock = 2,
+        // but wire [13, 133] MUST carry byInformType = 0 so stock client does not prompt existing PW.
+        let key0 = CalcCodeKey(&[11, 22, 33, 44]);
+        let mut fresh_player = sample_inform(1, "playtestb", key0);
+        fresh_player.byUserDgr = 0;
+        fresh_player.byUILock = 0;
+        fresh_player.szUILock_pw.clear();
+        assert_eq!(main.pc_TransIPKeyInform(fresh_player), 0);
+
+        // Case 2: Existing-PIN non-GM -> wire [13, 133] MUST carry byInformType = 1.
+        let key1 = CalcCodeKey(&[22, 33, 44, 55]);
+        let mut locked_player = sample_inform(2, "locked_user", key1);
+        locked_player.byUserDgr = 0;
+        locked_player.byUILock = 1;
+        locked_player.szUILock_pw = "1234".to_string();
+        assert_eq!(main.pc_TransIPKeyInform(locked_player), 0);
+
+        // Case 3: GM (byUserDgr = 4) -> must NOT receive [13, 133] at all.
+        let key2 = CalcCodeKey(&[33, 44, 55, 66]);
+        let mut gm_user = sample_inform(3, "gm_nyx", key2);
+        gm_user.byUserDgr = 4;
+        gm_user.byUILock = 0;
+        gm_user.szUILock_pw.clear();
+        assert_eq!(main.pc_TransIPKeyInform(gm_user), 0);
+
+        for (slot, serial, key) in [(0u16, 1u32, key0), (1u16, 2u32, key1), (2u16, 3u32, key2)] {
+            gate_ev_tx
+                .send(ClientGateEvent::Packet {
+                    slot,
+                    peer_ipv4: [127, 0, 0, 1],
+                    frame: _enter_world_request_zone {
+                        dwAccountSerial: serial,
+                        dwMasterKey: key,
+                        bFullMode: true,
+                        dwProtocolVer: 100_644,
+                        szClientVerCheckKey: DEFAULT_CLIENT_VER_CHECK_KEY.to_string(),
+                    }
+                    .encode(),
+                })
+                .unwrap();
+        }
+        pump(&mut main);
+        let _ = gate_cmd_rx.drain().count();
+
+        assert_eq!(main.users[0].m_byUILock, 2);
+
+        for slot in [0u16, 1u16, 2u16] {
+            gate_ev_tx
+                .send(ClientGateEvent::Packet {
+                    slot,
+                    peer_ipv4: [127, 0, 0, 1],
+                    frame: _reged_char_request_zone.encode(),
+                })
+                .unwrap();
+        }
+        pump(&mut main);
+        let cmds: Vec<_> = gate_cmd_rx.drain().collect();
+
+        let inform0 = cmds
+            .iter()
+            .filter_map(|c| c.frame_for_slot(0))
+            .find(|f| (f.type0, f.type1) == (13, 133))
+            .expect("fresh non-GM must receive [13, 133]");
+        assert_eq!(inform0.payload[0], 0, "fresh empty-PW player must get byInformType=0");
+
+        let inform1 = cmds
+            .iter()
+            .filter_map(|c| c.frame_for_slot(1))
+            .find(|f| (f.type0, f.type1) == (13, 133))
+            .expect("existing-PIN non-GM must receive [13, 133]");
+        assert_eq!(inform1.payload[0], 1, "existing-PIN player must get byInformType=1");
+
+        let inform2 = cmds
+            .iter()
+            .filter_map(|c| c.frame_for_slot(2))
+            .find(|f| (f.type0, f.type1) == (13, 133));
+        assert!(inform2.is_none(), "GM account must not receive [13, 133]");
+    }
 }
