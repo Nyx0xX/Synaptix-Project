@@ -680,12 +680,21 @@ impl CMainThread {
                 tracing::trace!(slot, payload_len = frame.payload.len(), "TutorialProcessReport [1, 17]");
             }
             (1, 22) => self.handle_alive_char_request(slot, &frame.payload, gate_out),
+            // `CNetworkEX::NotifyLocalTimeRequest` (`.c:197725`): code 1 before the player is in
+            // the world.
             (1, 26) => {
-                let now_sec = zs_db::current_unix_u32();
-                gate_out.push(ClientGateCommand::SendFrame {
-                    slot,
-                    frame: zs_protocol::frame::RfFrame::new(1, 27, now_sec.to_le_bytes().to_vec()),
-                });
+                let time = self.players[usize::from(slot)]
+                    .m_bMapIn
+                    .then(|| crate::clock::c_time(zs_db::current_unix_u32()));
+                let mut body = vec![match time {
+                    None => 1,
+                    Some(None) => 2,
+                    Some(Some(_)) => 0,
+                }];
+                for part in time.flatten().unwrap_or_default() {
+                    body.extend(part.to_le_bytes());
+                }
+                Self::send_to(gate_out, slot, RfFrame::new(1, 27, body));
             }
             (2, sub) => self.dispatch_chat_packet(slot, sub, &frame.payload, gate_out),
             (13, 17) => self.handle_alter_link_board_slot_request(slot, &frame.payload, gate_out),
@@ -2262,10 +2271,17 @@ impl CMainThread {
             return;
         }
         p.m_dwDownloadMask |= 1 << 7;
+        // The places of the windows come along (`.c:103980-103985`).
+        let w = p.m_WindowInfo;
         let linkboard = _linkboard_download_result_zocl {
             wLinkBoard: p.link_board_for_client(),
             byLinkLock: p.m_byLinkLock,
-            ..Default::default()
+            dwSkill: [w[0], w[1]],
+            dwForce: [w[2], w[3]],
+            dwCharacter: [w[4], w[5]],
+            dwAnimus: [w[6], w[7]],
+            dwInven: w[8],
+            dwInvenWindow: [w[9], w[10], w[11], w[12], w[13]],
         };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
@@ -2464,6 +2480,8 @@ impl CMainThread {
             if !std::mem::replace(&mut self.players[idx].m_bStarted, true)
                 && self.players[idx].m_byLevel == 1
             {
+                // `.c:50610-50614`
+                self.quest_event(slot, zs_data::quest_tables::EVENT_LEVEL_UP, "1", gate_out);
                 self.give_starter_boxes(slot, gate_out);
             }
             self.cash_events_at_login(slot, zs_db::current_unix_u32(), gate_out);

@@ -316,9 +316,8 @@ impl CMainThread {
 
     /// SynaptixGuard `[17, 110]` right-click buff cancel (`_effect_cancel_request_zocl`).
     /// Only allows cancelling beneficial buffs (`SF_CONT_CODE_ASSIST = 1`).
-    /// Matches `SynaptixGuard/src/server/mods/RightClickBuff.cpp:175-221` two-pass matching:
-    /// Pass 1 (exact): hex-parsed `m_strCode` (`dwRawCode` or low-16 `wEffectCode`) OR `CalcEffectBit`.
-    /// Pass 2 (fuzzy): 12-bit index + 4-bit effect-code (or `0xF` wildcard) against hex `m_strCode` or slot index.
+    /// Like `SynaptixGuard/src/server/mods/RightClickBuff.cpp:156-291`: first every own effect and
+    /// every aura by its exact code, then the same again by the low 12 bits.
     pub fn pc_EffectCancelRequest(
         &mut self,
         slot: u16,
@@ -326,7 +325,7 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         let idx = usize::from(slot);
-        if idx >= MAX_PLAYER || (req.byContType != 0 && req.byContType != 1) {
+        if idx >= MAX_PLAYER || req.byContType > 1 || req.byReserved != 0 {
             return;
         }
         let dw_raw = req.dwRawCode;
@@ -350,38 +349,29 @@ impl CMainThread {
             u32::from_str_radix(base.m_strCode.trim(), 16).unwrap_or(0)
         };
 
-        let slots = &self.players[idx].m_SFCont[SF_CONT_CODE_ASSIST];
-
-        // Pass 1: exact match against hex m_strCode (full u32 or low u16) or CalcEffectBit
-        let mut matched = slots.iter().position(|s| {
-            if !s.m_bExist {
-                return false;
-            }
-            let packed = CalcEffectBit(u16::from(s.m_byEffectCode), s.m_wEffectIndex);
-            if packed == req_code {
-                return true;
-            }
-            let parsed_code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
-            let parsed_low16 = (parsed_code & 0xFFFF) as u16;
-            (dw_raw != 0 && parsed_code != 0 && parsed_code == dw_raw)
-                || (parsed_low16 != 0 && parsed_low16 == req_code)
-        });
-
-        // Pass 2: fuzzy fallback matching 12-bit index + 4-bit type (with 0xF wildcard)
-        if matched.is_none() {
-            matched = slots.iter().position(|s| {
-                if !s.m_bExist {
-                    return false;
-                }
-                let parsed_code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
-                let hex_fuzzy = parsed_code != 0
-                    && ((parsed_code & 0x0FFF) as u16) == req_idx
-                    && (req_eff == 0x000F || req_eff == (((parsed_code >> 12) & 0x000F) as u16));
-                let idx_fuzzy = s.m_wEffectIndex == req_idx
-                    && (req_eff == 0x000F || req_eff == u16::from(s.m_byEffectCode));
-                hex_fuzzy || idx_fuzzy
-            });
-        }
+        // Exact: the code of the effect, its low half, or the packed table index.
+        let exact = |s: &_sf_continous| {
+            let code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
+            CalcEffectBit(u16::from(s.m_byEffectCode), s.m_wEffectIndex) == req_code
+                || (dw_raw != 0 && code == dw_raw)
+                || (code & 0xFFFF != 0 && (code & 0xFFFF) as u16 == req_code)
+        };
+        // Loose: the low 12 bits, with 0xF for any kind of effect.
+        let loose = |s: &_sf_continous| {
+            let code = resolve_hex_code(s.m_byEffectCode, s.m_wEffectIndex);
+            let kind_fits = |kind: u32| req_eff == 0x000F || u32::from(req_eff) == kind;
+            (code != 0 && (code & 0x0FFF) as u16 == req_idx && kind_fits((code >> 12) & 0x000F))
+                || (s.m_wEffectIndex == req_idx && kind_fits(u32::from(s.m_byEffectCode)))
+        };
+        let me = &self.players[idx];
+        let lists = [(false, &me.m_SFCont), (true, &me.m_SFContAura)];
+        let find = |fits: &dyn Fn(&_sf_continous) -> bool| {
+            lists.iter().find_map(|(aura, list)| {
+                let at = list[SF_CONT_CODE_ASSIST].iter().position(|s| s.m_bExist && fits(s))?;
+                Some((*aura, at))
+            })
+        };
+        let matched = find(&exact).or_else(|| find(&loose));
 
         tracing::info!(
             slot,
@@ -392,8 +382,8 @@ impl CMainThread {
             "RightClickBuff [17,110] received"
         );
 
-        if let Some(slot_i) = matched {
-            self.remove_effect(OBJ_ID_PLAYER, slot, SF_CONT_CODE_ASSIST, slot_i, false, gate_out);
+        if let Some((aura, at)) = matched {
+            self.remove_effect(OBJ_ID_PLAYER, slot, SF_CONT_CODE_ASSIST, at, aura, gate_out);
         }
     }
 

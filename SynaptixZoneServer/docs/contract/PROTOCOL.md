@@ -42,7 +42,7 @@ Only the messages a client meets first. Sizes are bytes after the 4 byte head.
 | `[1, 12]` / `[1, 13]` | C<->S | `_del_char_request/result_zone` | 1B / 2B | 6.1 | `DONE` |
 | `[1, 14]` / `[1, 15]` | C<->S | `_sel_char_request/result_zone` | 1B / 14B | 6.1 | `DONE` |
 | `[1, 22]` / `[1, 23]` | C<->S | `_alive_char_request/result` | 23B / 74B | 6.1 | `DONE` |
-| `[1, 26]` / `[1, 27]` | C<->S | `_notify_local_time_request/result_zone` | 0B / 4B | 6.1 | `PARTIAL` |
+| `[1, 26]` / `[1, 27]` | C<->S | `_notify_local_time_request/result_zocl` | 0B / 37B | 6.1 | `DONE` |
 | `[3, 1]` / `[3, 2]` | C<->S | `_new_pos_start_request/result` | 1B / 1B | 6.2 | `DONE` |
 | `[3, 4]` | S->C | `_base_download_result_zocl` | 274B | 6.2 | `DONE` |
 | `[3, 6]` | S->C | `_inven_download_result_zocl` | 1B or `3+21N` | 6.2 | `DONE` |

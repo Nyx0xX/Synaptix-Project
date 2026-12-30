@@ -47,14 +47,17 @@ fn the_limit_quest_opens_the_next_levels() {
     let mut out = Vec::new();
     sim.quest_level_up(0, &mut out);
     let quest = tables.quests.quest_index("Q034502").expect("Q034502");
-    assert_eq!(running(&sim), [quest]);
-    assert_eq!(bodies(&out, 0, (24, 1)).len() + bodies(&out, 0, (24, 2)).len(), 1);
+    // A good `QuestLvUpEvent.dat` also has a common quest for level 50.
+    let started = if tables.quests.level_rows_damaged() { 1 } else { 2 };
+    assert_eq!(running(&sim).len(), started);
+    assert_eq!(running(&sim).last(), Some(&quest));
+    assert_eq!(bodies(&out, 0, (24, 1)).len() + bodies(&out, 0, (24, 2)).len(), started);
 
     let row = tables.quests.quest(quest).expect("row");
     for goal in row.m_ActionNode.iter().filter(|g| g.m_nActType >= 0) {
         sim.quest_act(0, goal.m_nActType, &goal.m_strActSub, 1, false, &mut out);
     }
-    assert!(running(&sim).is_empty());
+    assert!(!running(&sim).contains(&quest));
     assert_eq!(sim.players[0].m_byMaxLevel, 56);
 }
 
@@ -84,4 +87,64 @@ fn an_npc_quest_is_listed_taken_and_stored() {
         assert_eq!(again.to_log(), log);
     }
     assert!(taken > 10, "{taken} NPCs gave a quest");
+}
+
+/// `FirstSettingData`: the start items of `Class.dat`. `.c:50610` also starts the quest of level 1
+/// for the class: `Q083000` for "CSB0". With the damaged `QuestLvUpEvent.dat` there is none.
+#[test]
+fn a_new_character_gets_its_start_items_once() {
+    let Some(tables) = live_tables() else { return };
+    let item = |code: &str| tables.resolve_item_code(code).expect("start item");
+    let good = !tables.quests.level_rows_damaged();
+    let quest = |code: &str| tables.quests.quest_index(code).expect("quest");
+    {
+        let mut sim = flat_world(WireMode::Vanilla415, Some(tables.clone()));
+        fighter(&mut sim, 0, 2, 1001, [0.0; 3]);
+        let (class, _) = tables.m_tblClass.GetRecordByCode("CSB0").expect("CSB0");
+        let p = &mut sim.players[0];
+        (p.m_byLevel, p.m_byMaxLevel, p.m_bMapIn) = (1, 50, false);
+        (p.m_szClassCode, p.m_wClassRecordIndex) = ("CSB0".to_string(), class as u16);
+        let mut rec = p.to_character_record(7, "new");
+        assert!(!rec.extra.started && rec.items.is_empty());
+        sim.players[0].Load(&rec, Some(&tables), &sim.maps);
+
+        let bag = |sim: &CMainThread| -> Vec<((u8, u16), u64)> {
+            let list = &sim.players[0].m_dbInven.m_pStorageList;
+            list.iter()
+                .filter(|i| i.m_bLoad)
+                .map(|i| ((i.m_byTableCode, i.m_wItemIndex), i.m_dwDur))
+                .collect()
+        };
+        let want = [
+            (item("iqccc00"), 10),
+            (item("iwmtc00"), 1),
+            (item("itttt00"), 1800),
+            (item("ipchp00"), 50),
+            (item("ipcfp00"), 99),
+            (item("ipcsp00"), 50),
+            (item("ipchx00"), 50),
+        ];
+        assert_eq!(bag(&sim), want);
+
+        let mut out = Vec::new();
+        sim.pc_NewPosStart(0, &[0], &mut out);
+        let first = if good { vec![quest("Q083000")] } else { vec![] };
+        assert_eq!(running(&sim), first);
+        assert!(sim.players[0].m_bStarted);
+
+        // The second time nothing is given again.
+        sim.players[0].m_dbInven.m_pStorageList[1] = Default::default();
+        rec = sim.players[0].to_character_record(7, "new");
+        assert!(rec.extra.started);
+        sim.players[0].Load(&rec, Some(&tables), &sim.maps);
+        assert_eq!(bag(&sim).len(), want.len() - 1);
+
+        // Level 4 has a quest for every class.
+        sim.players[0].m_byLevel = 4;
+        sim.players[0].m_bMapIn = true;
+        sim.quest_level_up(0, &mut out);
+        let mut both = first;
+        both.extend(good.then(|| quest("Q034040")));
+        assert_eq!(running(&sim), both);
+    }
 }

@@ -2512,14 +2512,20 @@ dependencies = [
 name = "zs-bot"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "clap",
+ "flume",
+ "sqlx",
  "synaptix-protocol",
+ "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
  "zs-auth-link",
  "zs-crypto",
  "zs-data",
  "zs-db",
+ "zs-net",
  "zs-protocol",
  "zs-sim",
  "zs-world",
@@ -2560,6 +2566,24 @@ dependencies = [
  "tokio",
  "tracing",
  "zs-protocol",
+]
+
+[[package]]
+name = "zs-net"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "flume",
+ "futures",
+ "parking_lot",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "zs-crypto",
+ "zs-protocol",
+ "zs-sim",
+ "zs-world",
 ]
 
 [[package]]

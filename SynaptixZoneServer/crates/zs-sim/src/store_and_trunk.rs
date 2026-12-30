@@ -611,6 +611,8 @@ mod tests {
         }
         if let Some((_sx, _sy, flat)) = sim.maps[0].GetSectorIndex(10.0, 10.0) {
             sim.maps[0].insert_player_in_sector(flat, 0);
+            // Somebody next to the player, who sees the changed equipment.
+            sim.maps[0].insert_player_in_sector(flat, 1);
             sim.players[0].m_curSectorFlat = Some(flat);
         }
 
@@ -634,7 +636,8 @@ mod tests {
             &mut out,
         );
         assert!(sim.players[0].m_dbEquip.m_pStorageList[6].m_bLoad);
-        assert!(out.iter().any(|c| c.frame_for_slot(0).is_some_and(|f| (f.type0, f.type1) == (3, 34))));
+        // The player itself is left out, like in the original.
+        assert!(out.iter().any(|c| c.frame_for_slot(1).is_some_and(|f| (f.type0, f.type1) == (3, 34))));
 
         // 4. Unequip weapon, throw to CItemBox ground loot [3, 20], and pick back up [7, 2] -> [3, 28]
         sim.pc_OffPart(

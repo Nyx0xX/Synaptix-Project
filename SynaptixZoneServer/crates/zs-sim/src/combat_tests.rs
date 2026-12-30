@@ -605,3 +605,79 @@ fn live_rf_bin_a_third_amulet_is_refused_if_present() {
     assert_eq!(worn, [50, 52]);
     assert!(sim.players[0].m_dbInven.GetPtrFromSerial(51).is_some());
 }
+
+/// `[17, 110]` for every kind of effect the client shows, with the codes `Synaptix.dll` sends:
+/// the hexadecimal `m_strCode` and its low half. It goes through the packet router, twice for an
+/// aura, which lives in its own list.
+#[test]
+fn right_click_cancels_forces_skills_boosters_and_auras() {
+    let Some(tables) = live_tables() else { return };
+    let force = |code: &str| {
+        (0..tables.m_tblEffectData[1].record_count())
+            .filter_map(|i| tables.decode_force_effect(i))
+            .find(|f| f.m_strCode == code)
+            .map(|f| f.m_dwIndex as u16)
+            .expect("force")
+    };
+    // Velocity, the booster (skill 47) and the mount effect (skill 48).
+    let cases = [(1u8, force("8005"), 0x8005u32), (0, 47, 0xAF1F1), (0, 48, 0xAF1F2)];
+    for (kind, index, raw) in cases {
+        for aura in [false, true] {
+            let mut sim = caster(&tables);
+            let effect = _sf_continous {
+                m_bExist: true,
+                m_byEffectCode: kind,
+                m_wEffectIndex: index,
+                m_byLv: 1,
+                m_wDurSec: 60,
+                m_dwStartSec: zs_db::current_unix_u32(),
+                ..Default::default()
+            };
+            let p = &mut sim.players[0];
+            let lists = if aura { &mut p.m_SFContAura } else { &mut p.m_SFCont };
+            lists[SF_CONT_CODE_ASSIST][3] = effect;
+            let mut body = vec![1u8, 0];
+            body.extend((raw as u16).to_le_bytes());
+            body.extend(raw.to_le_bytes());
+            let frame = zs_protocol::frame::RfFrame::new(17, 110, body);
+            let (mut out, mut auth, mut db) = (Vec::new(), Vec::new(), Vec::new());
+            sim.ClientLineAnalysis(0, [127, 0, 0, 1], &frame, &mut out, &mut auth, &mut db);
+            let bit = CalcEffectBit(u16::from(kind), index);
+            let removed = bodies(&out, 0, (17, 11));
+            assert_eq!(removed.len(), 1, "{raw:#x} aura {aura}");
+            assert_eq!(removed[0][..2], bit.to_le_bytes());
+            assert_eq!(removed[0][2..], 1001u32.to_le_bytes());
+            let p = &sim.players[0];
+            assert!(!p.m_SFCont[1][3].m_bExist && !p.m_SFContAura[1][3].m_bExist);
+        }
+    }
+}
+
+/// `CircleReport` of the original leaves the player itself out (`.c:165732`).
+#[test]
+fn a_changed_part_is_told_to_the_others_only() {
+    let mut sim = flat_world(WireMode::Vanilla415, None);
+    fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+    fighter(&mut sim, 1, 0, 1002, [5.0, 0.0, 0.0]);
+    let mut out = Vec::new();
+    sim.SendMsg_EquipPartChange(0, 1, &mut out);
+    assert!(bodies(&out, 0, (3, 34)).is_empty());
+    assert_eq!(bodies(&out, 1, (3, 34)).len(), 1);
+}
+
+/// `[1, 27]` always has 37 bytes; code 1 before the player is in the world (`.c:197725`).
+#[test]
+fn the_local_time_has_the_original_form() {
+    let mut sim = flat_world(WireMode::Vanilla415, None);
+    fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+    for in_world in [true, false] {
+        sim.players[0].m_bMapIn = in_world;
+        let ask = zs_protocol::frame::RfFrame::new(1, 26, Vec::new());
+        let (mut out, mut auth, mut db) = (Vec::new(), Vec::new(), Vec::new());
+        sim.ClientLineAnalysis(0, [127, 0, 0, 1], &ask, &mut out, &mut auth, &mut db);
+        let body = &bodies(&out, 0, (1, 27))[0];
+        assert_eq!((body.len(), body[0]), (37, u8::from(!in_world)));
+        let year = i32::from_le_bytes([body[21], body[22], body[23], body[24]]);
+        assert_eq!(year > 100, in_world);
+    }
+}

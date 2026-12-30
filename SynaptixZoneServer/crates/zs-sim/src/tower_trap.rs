@@ -98,7 +98,8 @@ mod error {
 #[derive(Debug, Clone)]
 pub(crate) struct TowerToRestore {
     m_dwMasterSerial: u32,
-    m_wItemSerial: u16,
+    /// Place in the bag: serials are new after every login (`byItemIndex`, `.c:50565`).
+    m_byItemIndex: u8,
     m_wMapIndex: u16,
     m_wMapLayer: u16,
     m_fCurPos: [f32; 3],
@@ -524,11 +525,13 @@ impl CMainThread {
         gate_out: &mut Vec<ClientGateCommand>,
     ) {
         for t in self.towers_of(slot) {
-            if code == TOWER_DESTROY_LOGOUT {
+            let bag = &self.players[usize::from(slot)].m_dbInven;
+            let item = bag.find_by_serial(self.guard_towers[usize::from(t)].m_wItemSerial);
+            if let Some(at) = item.filter(|_| code == TOWER_DESTROY_LOGOUT) {
                 let t = &self.guard_towers[usize::from(t)];
                 self.m_TowersToRestore.push(TowerToRestore {
                     m_dwMasterSerial: t.m_dwMasterSerial,
-                    m_wItemSerial: t.m_wItemSerial,
+                    m_byItemIndex: at as u8,
                     m_wMapIndex: t.m_wMapIndex,
                     m_wMapLayer: t.m_wMapLayer,
                     m_fCurPos: t.m_fCurPos,
@@ -556,23 +559,24 @@ impl CMainThread {
                 continue;
             }
             let bag = &self.players[usize::from(slot)].m_dbInven;
-            let Some((index, hp)) = bag
-                .GetPtrFromSerial(old.m_wItemSerial)
-                .filter(|i| i.m_byTableCode == TOWER_TABLE && !i.m_bLock)
-                .map(|i| (i.m_wItemIndex, i.m_dwDur as u32))
+            let Some((serial, index, hp)) = bag
+                .m_pStorageList
+                .get(usize::from(old.m_byItemIndex))
+                .filter(|i| i.m_bLoad && i.m_byTableCode == TOWER_TABLE && !i.m_bLock)
+                .map(|i| (i.m_wSerial, i.m_wItemIndex, i.m_dwDur as u32))
             else {
                 continue;
             };
             let Some(row) = tables.guard_tower_row(index) else { continue };
             let place = Unit { map: old.m_wMapIndex, layer: old.m_wMapLayer, ..me };
             let Some(t_slot) =
-                self.put_tower(&place, old.m_wItemSerial, index, row, old.m_fCurPos, hp, gate_out)
+                self.put_tower(&place, serial, index, row, old.m_fCurPos, hp, gate_out)
             else {
                 continue;
             };
             let t = &mut self.guard_towers[usize::from(t_slot)];
             t.m_bComplete = old.m_bComplete;
-            let mut body = old.m_wItemSerial.to_le_bytes().to_vec();
+            let mut body = serial.to_le_bytes().to_vec();
             body.extend(t.m_wRecIndex.to_le_bytes());
             body.extend(t_slot.to_le_bytes());
             body.extend(t.m_dwObjSerial.to_le_bytes());
@@ -1380,8 +1384,11 @@ mod tests {
         sim.return_all_towers(0, TOWER_DESTROY_LOGOUT, &mut out);
         assert!(sim.active_tower_slots.is_empty());
         out.clear();
+        // The login numbers the items again; the tower knows its place in the bag.
+        sim.players[0].m_dbInven.m_pStorageList[0].m_wSerial = 900;
         sim.restore_towers(0, &mut out);
-        assert_eq!(bodies(&out, 0, (17, 30))[0].len(), 10);
+        let told = &bodies(&out, 0, (17, 30))[0];
+        assert_eq!((told.len(), &told[..2]), (10, &900u16.to_le_bytes()[..]));
         let tower = sim.active_tower_slots[0];
         let t = &sim.guard_towers[usize::from(tower)];
         assert_eq!((t.m_dwHP, t.m_bComplete), (77, true));

@@ -59,7 +59,8 @@ impl CMainThread {
     /// The slot of `serial` when online and holding `me` as a buddy too (`__list::ON`).
     fn online_buddy(&self, me: u32, serial: u32) -> Option<u16> {
         let i = self.players.iter().position(|p| {
-            p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == serial && p.is_buddy(me)
+            // Dead players are online too: `m_bLive` is not `m_bCorpse` (`.c:52146`).
+            p.m_bLoad && p.m_dwAvatorSerial == serial && p.is_buddy(me)
         })?;
         u16::try_from(i).ok()
     }
@@ -137,7 +138,7 @@ impl CMainThread {
         let target = self
             .players
             .get(dst)
-            .filter(|p| p.m_bLoad && p.m_bLive)
+            .filter(|p| p.m_bLoad)
             .filter(|p| req.wDstIndex == u16::MAX || p.m_dwAvatorSerial == req.dwDstSerial)
             .ok_or(ERR_NOT_FOUND)?;
         // The original compares the index here instead of the serial, so it never finds a double.
@@ -206,7 +207,7 @@ impl CMainThread {
         let asker = self
             .players
             .get(usize::from(req.wAskerIndex))
-            .filter(|p| p.m_bLoad && p.m_bLive && p.m_dwAvatorSerial == req.dwAskerSerial)
+            .filter(|p| p.m_bLoad && p.m_dwAvatorSerial == req.dwAskerSerial)
             .ok_or((ERR_NOT_FOUND, false))?;
         if !asker.m_BuddyLastApply.contains(&me.m_dwAvatorSerial) {
             return Err((ERR_NOT_ASKED, false));

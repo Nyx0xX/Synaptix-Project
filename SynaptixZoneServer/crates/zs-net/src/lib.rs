@@ -73,7 +73,7 @@ impl CNetProcessHandle {
         };
         let guard = self.slots.read();
         if let Some(Some(tx)) = guard.get(usize::from(dwClientIndex)) {
-            tx.try_send(enc).is_ok()
+            queue(dwClientIndex, tx, enc)
         } else {
             false
         }
@@ -91,12 +91,25 @@ impl CNetProcessHandle {
     }
 }
 
+/// Queues a packet for a client. A full queue loses it: the original closes the connection then
+/// (`ExpulsionSocket`, `.c:521543`); here only the log tells it.
+fn queue(slot: u16, tx: &mpsc::Sender<Bytes>, packet: Bytes) -> bool {
+    match tx.try_send(packet) {
+        Ok(()) => true,
+        Err(mpsc::error::TrySendError::Full(_)) => {
+            tracing::warn!(slot, "send queue full, packet lost");
+            false
+        }
+        Err(mpsc::error::TrySendError::Closed(_)) => false,
+    }
+}
+
 impl CircleReportTarget for CNetProcessHandle {
     fn CircleReport(&self, recipients: &PlayerBitset, encrypted_envelope: Bytes) {
         let guard = self.slots.read();
         for slot in recipients.iter_slots() {
             if let Some(Some(tx)) = guard.get(usize::from(slot)) {
-                let _ = tx.try_send(encrypted_envelope.clone());
+                queue(slot, tx, encrypted_envelope.clone());
             }
         }
     }
@@ -113,7 +126,7 @@ impl CircleReportTarget for CNetProcessHandle {
                 continue;
             }
             if let Some(Some(tx)) = guard.get(usize::from(slot)) {
-                let _ = tx.try_send(encrypted_envelope.clone());
+                queue(slot, tx, encrypted_envelope.clone());
             }
         }
     }
@@ -207,7 +220,7 @@ pub async fn serve_client_gate(
                         continue;
                     }
                 };
-                let (out_tx, out_rx) = mpsc::channel::<Bytes>(128);
+                let (out_tx, out_rx) = mpsc::channel::<Bytes>(SEND_QUEUE);
                 let Some(slot) = net_handle.allocate_slot(out_tx.clone()) else {
                     tracing::warn!(peer = %peer, "ClientLine (:27780) full (2532/2532); dropping connection");
                     drop(stream);
@@ -227,6 +240,9 @@ pub async fn serve_client_gate(
     cmd_driver.abort();
 }
 
+/// Packets that wait for one client. The original keeps 40,000 bytes (`.c:208796`), about 1,300
+/// packets of a usual size; entering a crowded map sends some hundred in one tick.
+const SEND_QUEUE: usize = 2_048;
 /// Silence after which the server shows that it is alive (`0x9C4`).
 const KEEPALIVE_AFTER: Duration = Duration::from_millis(2_500);
 /// `m_dwRecvPopMissTime` (`.c:521333`): a packet must be complete after this time.

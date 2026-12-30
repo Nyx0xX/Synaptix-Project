@@ -357,6 +357,9 @@ impl GameDataTables {
         if quests.quests.is_empty() || quests.events[crate::quest_tables::EVENT_NPC].is_empty() {
             tracing::warn!("Quest.dat or QuestNPCEvent.dat could not be read: no NPC offers a quest");
         }
+        if quests.level_rows_damaged() {
+            tracing::warn!("QuestLvUpEvent.dat is damaged (\"00001\" instead of \"1\"): no quests at a new level");
+        }
 
         let mut tables = Self {
             world_system_ini,

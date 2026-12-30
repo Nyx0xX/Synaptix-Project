@@ -1,11 +1,12 @@
 # How the Godot client talks to `synaptix-zoned`
 
-Written on 2026-12-27, updated on 2026-12-28 after stage 7 of the native parity audit, for the people who build
+Written on 2026-12-27, updated on 2026-12-29 after stage 7 of the native parity audit, for the people who build
 `SynaptixClient` (Godot 4.8 with the Rust bridge `gdext`). It says what the connection looks like, what the
 client must send and in which order, and what has to change in the bridge.
 
 | Need | File |
 |---|---|
+| **What to send, what comes back, what each code means, what to show, per feature** | `FLOWS.md` |
 | Byte layout of any packet, for people | `PACKETS.md` |
 | The same for programs (a code generator can read it) | `native_packets.json` |
 | Conventions, main messages, test bytes | `protocol.json`, `PROTOCOL.md` |
@@ -65,7 +66,9 @@ without a word are dropped here too, so do not lock the window for ever.
 
 Spawn packets that the client must accept (order may differ): `[14, 68]`, `[14, 69]`, `[13, 124]`,
 `[13, 101]`, `[3, 60]` potion delays, `[3, 56]`, `[11, 5]` when a class can be chosen, `[11, 20]`, `[30, 25]`, `[30, 26]`,
-`[30, 39]`, `[12, 14]`, `[12, 15]`, `[4, 25]`. `[3, 47]` can also come later.
+`[30, 39]`, `[12, 14]`, `[12, 15]`, `[4, 25]`. `[3, 47]` can also come later. New since stage 7: `[13, 123]` record of the
+race leaders, `[2, 11]` greetings (none, one or more), `[13, 143]` play time, `[33, 1]` ship, `[11, 37]` action points,
+`[57, 7]` sales, `[59, 17]`, `[8, 6]` region. Do not count the packets: the spawn is complete at `[3, 2]`.
 
 After a map change the server sends `[8, 2]`; load the map, then send `[3, 1]` with `1` again
 (`portal_sequence.md`).
@@ -106,7 +109,7 @@ they are why a window seems dead.
 | `[26, 1]`, `[13, 115]` race vote, punishment | text up to 255 / 127 | text up to 1279 |
 | `[27, 5]` guild data, `[27, 16]` leave | 0 B | 1 B, any value |
 | `[27, 13]` accept applicant | serial, yes/no | `u8` yes/no, then `u32` serial |
-| `[27, 56]` join the guild battle | 5 B | 0 B. A battle is proposed as a guild suggestion with `[27, 19]` (83 B) |
+| `[27, 56]` join the guild battle | 5 B | 0 B. A battle is proposed by the guild master with `[27, 123]` type 0 (`FLOWS.md` section 31). `[27, 19]` (83 B) only starts the vote for a new master |
 | `[27, 73]` guild battle goal | 6 B position | 4 B `i32` portal index |
 | `[30, 11]` take back an offer | 4 B | 7 B: `u8` store, `u16` item serial, `u32` offer |
 | `[30, 30]` buy | 8 B | 93 B: division, class, subclass, `u32` version, store, count, 10 x (`u32` offer, `u32` price), `i32` flag |
@@ -128,6 +131,8 @@ return gate `[8, 9]` with the gate index, cash shop `[57, 1]` and `[57, 3]`, ren
 soccer ball `[7, 46]`, PC room gifts `[11, 33]`, `[13, 145]`. Requests are the rows with `C→S` in `PACKETS.md`.
 
 ## 7. Answers that changed: what the client must do, by system
+
+The whole flow of each system, with all codes, is in `FLOWS.md`. This table only lists what is new for the bridge.
 
 The layouts are in `PACKETS.md`. "Decode" means that there is no decoder today or that it reads the old layout.
 

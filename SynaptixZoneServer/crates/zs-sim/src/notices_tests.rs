@@ -376,3 +376,16 @@ fn a_communion_bullet_lends_the_force_of_the_master_to_the_animus() {
     assert_eq!(sim.players[0].m_dbEmbellish.m_pStorageList[2].m_dwDur, 49);
     println!("bullet of type Q: {code}");
 }
+
+#[test]
+fn a_dead_player_reads_notices_and_chat() {
+    let mut sim = cora(2);
+    sim.players[1].m_bLive = false;
+    let mut out = Vec::new();
+    sim.pc_AllUserGMNoticeInform("hello", &mut out);
+    let reaches = out.iter().any(|c| match c {
+        ClientGateCommand::CircleReport { recipients, .. } => recipients.contains(1),
+        _ => false,
+    });
+    assert!(reaches);
+}

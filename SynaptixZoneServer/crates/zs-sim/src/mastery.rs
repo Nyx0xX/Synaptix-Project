@@ -190,6 +190,40 @@ pub fn passes_mastery_level_gap(my_level: i32, dst_level: i32) -> bool {
 
 impl CPlayer {
     /// `(current, base)` class types when the player was promoted, `(current, None)` before.
+    /// The mastery part of `CUserDB::FirstSettingData` (`.c:128742-128784`): every bonus replaces
+    /// the counter, and a skill mastery is shared by its skills, rounded up.
+    pub(crate) fn first_masteries(&mut self, tables: &GameDataTables) {
+        let Some(row) = tables.class_row(self.m_wClassRecordIndex) else { return };
+        let b = &row.m_nBnsMastery;
+        let mut set = |stat: usize, amount: i32| {
+            if amount > 0 {
+                self.m_StatCum[stat] = amount as u32;
+            }
+        };
+        for (stat, amount) in [(0, b[0]), (1, b[1]), (STAT_SPECIAL, b[2]), (2, b[3]), (3, b[4])] {
+            set(stat, amount);
+        }
+        for i in 0..3 {
+            set(STAT_MAKE + i, b[5 + i]);
+        }
+        for mastery in 0..8usize {
+            let skills: Vec<usize> = (0..SKILL_NUM as u16)
+                .filter(|&i| {
+                    tables.sf_use_row(0, i).is_some_and(|r| r.m_nMastIndex == mastery as i32)
+                })
+                .map(usize::from)
+                .collect();
+            let bonus = b[8 + mastery].max(0) as u32;
+            if !skills.is_empty() {
+                let share = bonus.div_ceil(skills.len() as u32) as i32;
+                skills.iter().for_each(|s| set(STAT_SKILL + s, share));
+            }
+        }
+        for i in 0..24 {
+            set(STAT_FORCE + i, b[16 + i]);
+        }
+    }
+
     pub(crate) fn class_types(&self, tables: &GameDataTables) -> Option<(i32, Option<i32>)> {
         let current = tables.class_row(self.m_wClassRecordIndex)?.m_nClass;
         let base = match self.m_wClassHistory[0] {

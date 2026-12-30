@@ -1582,6 +1582,17 @@ impl CBsp {
         self.GetFirstYpos_BoundsI16(pos, min_i16, max_i16)
     }
 
+    /// The floor of the storey that `pos` is in: the highest one from 150 units below to 60 above.
+    /// [`Self::GetFirstYpos`] gives the roof or the mountain when something is above.
+    pub fn floor_near(&self, pos: [f32; 3]) -> Option<f32> {
+        let y = self.GetFirstYpos_BoundsF32(
+            pos,
+            [pos[0], pos[1] - 150.0, pos[2]],
+            [pos[0], pos[1] + 60.0, pos[2]],
+        );
+        (y > -60_000.0).then_some(y)
+    }
+
     /// Native: `CBsp::EdgeTest` @ `0x140451730` (RVA `0x451730`, `.c:582527-582588`).
     /// Clips `cross` against all 4 3D edges of the vertical EBP wall quad `[start_bot, start_top, end_top, end_bot]`.
     pub fn EdgeTest(&self, cross: [f32; 3], line_idx: usize) -> bool {

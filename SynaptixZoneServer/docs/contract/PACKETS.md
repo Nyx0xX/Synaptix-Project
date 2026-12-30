@@ -51,7 +51,7 @@ Generated on 2026-12-28 from the native ZoneServer source. The same data for pro
 | `[2, 5]` | C→S | `_chat_party_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202516 |
 | `[2, 6]` | C→S | `_chat_race_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202519 |
 | `[2, 7]` | C→S | `_chat_cheat_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202522 |
-| `[2, 8]` | C→S | `ChatManageRequest` | 0 | - | handled | 202525 |
+| `[2, 8]` | C→S | `_chat_race_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202525 |
 | `[2, 9]` | C→S | `_chat_mgr_whisper_request_clzo` | 257 | 0 bySize: u8<br>1 wszChatData: char[256] | handled | 202528 |
 | `[2, 10]` | C→S | `_chat_map_recv_yesorno_clzo` | 1 | 0 byRecv: u8 | handled | 202531 |
 | `[2, 10]` | S→C | `_chat_message_receipt_udp` | up to 282 | 0 byMessageType: u8<br>1 dwSenderSerial: u32<br>5 wszSenderName: char[17]<br>22 byRaceCode: u8<br>23 bFiltering: u8<br>24 byPvpGrade: u8<br>25 bySize: u8<br>26 wszChatData: char[256] | sent | 76817 |
@@ -484,37 +484,37 @@ Generated on 2026-12-28 from the native ZoneServer source. The same data for pro
 | `[14, 17]` | C→S | `CloseUI` | 0 | - | handled | 202988 |
 | `[14, 18]` | C→S | `StartWorkMachine` | 0 | - | handled | 202992 |
 | `[14, 19]` | C→S | `StopWorkMachine` | 0 | - | handled | 202996 |
-| `[14, 20]` | C→S | `SelectOreType` | 0 | - | handled | 203000 |
-| `[14, 21]` | C→S | `GetOutOre` | 0 | - | handled | 203004 |
+| `[14, 20]` | C→S | `_pt_automine_selectore_clzo` | 1 | 0 bySelected: u8 | handled | 203000 |
+| `[14, 21]` | C→S | `_pt_automine_getoutore_clzo` | 11 | 0 bySrcPage: u8<br>1 dwSrcK.bySlotIndex: u8<br>2 dwSrcK.byTableCode: u8<br>3 dwSrcK.wItemIndex: u16<br>5 byDstBag: u8<br>6 dwDstKey: u32<br>10 byOverlapNum: u8 | handled | 203004 |
 | `[14, 22]` | S→C | `_pt_automine_getoutore_zocl` | 3 | 0 byRetCode: u8<br>1 wItemSerial: u16 | sent | 306427 |
-| `[14, 23]` | C→S | `MoveOrePos` | 0 | - | handled | 203008 |
-| `[14, 24]` | C→S | `BatteryCharge` | 0 | - | handled | 203012 |
+| `[14, 23]` | C→S | `_pt_automine_moveore_clzo` | 4 | 0 bySrcPage: u8<br>1 bySrcSlot: u8<br>2 byDstPage: u8<br>3 byDstSlot: u8 | handled | 203008 |
+| `[14, 24]` | C→S | `_pt_automine_charge_clzo` | 8 | 0 nCharge: i32<br>4 nGold: i32 | handled | 203012 |
 | `[14, 25]` | S→C | `_pt_automine_state_zocl` | 10 | 0 bySelectOre: u8<br>1 dwGage: u32<br>5 byPage: u8<br>6 item: {bySlotIndex: u8, byTableCode: u8, wItemIndex: u16} | sent | 306612 |
-| `[14, 26]` | C→S | `OreMerge` | 0 | - | handled | 203016 |
+| `[14, 26]` | C→S | `_pt_automine_merge_clzo` | 6 | 0 byPage: u8<br>1 item.bySlotIndex: u8<br>2 item.byTableCode: u8<br>3 item.wItemIndex: u16<br>5 byOverlapNum: u8 | handled | 203016 |
 | `[14, 27]` | S→C | `_pt_automine_result_zocl` | 2 | 0 byType: u8<br>1 byRetCode: u8 | sent | 306642 |
 | `[14, 28]` | S→C | `_pt_automine_charge_money_db_update_fail_zocl` | up to 4 | 0 nCharge: i32 | not sent | 306721 |
-| `[14, 42]` | C→S | `make_storagebox` | 0 | - | handled | 203020 |
+| `[14, 42]` | C→S | `_personal_amine_make_storage_clzo` | 4 | 0 dwAvatorSerial: u32 | handled | 203020 |
 | `[14, 43]` | S→C | `_personal_amine_make_storage_zocl` | 8 | 0 dwAvatorSerial: u32<br>4 dwTotGold: u32 | sent | 312890 |
-| `[14, 44]` | C→S | `install` | 0 | - | handled | 203024 |
+| `[14, 44]` | C→S | `_personal_automine_install_clzo` | 3 | 0 byMineDummyIndex: u8<br>1 wItemSerial: u16 | handled | 203024 |
 | `[14, 45]` | S→C | `_personal_automine_install_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 dwOwnerSerial: u32<br>10 wItemTblIndex: u16<br>12 wItemSerial: u16<br>14 fPos: f32[3]<br>26 byFilledSlotCnt: u8 | sent, nearby | 311084 |
-| `[14, 46]` | C→S | `uninstall` | 0 | - | handled | 203028 |
+| `[14, 46]` | C→S | `_personal_automine_uninstall_clzo` | 6 | 0 dwObjSerial: u32<br>4 wItemSerial: u16 | handled | 203028 |
 | `[14, 47]` | S→C | `_personal_automine_uninstall_zocl` | up to 24 | 0 dwObjSerial: u32<br>4 byActType: u8<br>5 dwOwnerSerial: u32<br>9 wItemSerial: u16<br>11 byCnt: u8<br>12 battery: {dwDur: u32, wSerial: u16}[2] | sent | 310536 |
-| `[14, 48]` | C→S | `selectore` | 0 | - | handled | 203032 |
+| `[14, 48]` | C→S | `_personal_automine_selore_clzo` | 5 | 0 dwObjSerial: u32<br>4 bySelectOre: u8 | handled | 203032 |
 | `[14, 49]` | S→C | `_personal_automine_selore_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySelectOre: u8 | sent | 312238 |
-| `[14, 50]` | C→S | `insert_battery` | 0 | - | handled | 203036 |
+| `[14, 50]` | C→S | `_personal_automine_battery_insert_clzo` | 7 | 0 dwObjSerial: u32<br>4 byInPos: u8<br>5 wItemSerial: u16 | handled | 203036 |
 | `[14, 51]` | S→C | `_personal_automine_battery_insert_zocl` | 10 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 wItemSerial: u16 | sent, nearby | 312286 |
-| `[14, 52]` | C→S | `extract_battery` | 0 | - | handled | 203040 |
+| `[14, 52]` | C→S | `_personal_automine_battery_extract_clzo` | 6 | 0 dwObjSerial: u32<br>4 byPos: u8<br>5 bySlotIdx: u8 | handled | 203040 |
 | `[14, 53]` | S→C | `_personal_automine_battery_extract_zocl` | 11 | 0 dwObjSerial: u32<br>4 wSerial: u16<br>6 dwDur: u32<br>10 byRetCode: u8 | sent | 312351 |
 | `[14, 54]` | S→C | `_personal_automine_delbattery_zocl` | 5 | 0 dwObjSerial: u32<br>4 bySlot: u8 | sent | 310959 |
 | `[14, 55]` | S→C | `_personal_amine_mineore_zocl` | up to 330 | 0 dwObjSerial: u32<br>4 m_byUseBattery: u8<br>5 dwBattery: u32<br>9 byChangedNum: u8<br>10 change: {wItemIndex: u16, dwDur: u32, wItemSerial: u16}[40] | sent | 281592 |
-| `[14, 56]` | C→S | `pop_ore` | 0 | - | handled | 203044 |
+| `[14, 56]` | C→S | `_personal_automine_popore_clzo` | 5 | 0 wItemSerial: u16<br>2 byNum: u8<br>3 byStorageIndex_L: u8<br>4 byStorageIndex_R: u8 | handled | 203044 |
 | `[14, 57]` | S→C | `_personal_automine_popore_zocl` | 3 | 0 wItemSerial: u16<br>2 byNum: u8 | sent | 312651 |
 | `[14, 58]` | S→C | `_personal_automine_stop_zocl` | 11 | 0 dwObjSerial: u32<br>4 dwOwnerSerial: u32<br>8 byStopType: u8<br>9 wItemSerial: u16 | sent, nearby | 310985 |
 | `[14, 59]` | S→C | `_personal_amine_fixpos_zocl` | 27 | 0 dwObjSerial: u32<br>4 wObjIndex: u16<br>6 fFixPos: f32[3]<br>18 byAct: u8<br>19 wItemTblIndex: u16<br>21 wItemSerial: u16<br>23 dwOwnerSeiral: u32 | sent | 311187 |
 | `[14, 60]` | S→C | `_personal_automine_alter_dur_zocl` | 6 | 0 dwObjSerial: u32<br>4 wHPRate: u16 | sent, nearby | 311114 |
-| `[14, 61]` | C→S | `Open_InvenUI` | 0 | - | handled | 203048 |
+| `[14, 61]` | C→S | `_personal_automine_ui_open_clzo` | 1 | 0 bIsOpen: u8 | handled | 203048 |
 | `[14, 62]` | S→C | `_personal_amine_errmsg_zocl` | 1 | 0 byErrCode: u8 | sent | 311153 |
-| `[14, 63]` | C→S | `Open_InfoUI` | 0 | - | handled | 203052 |
+| `[14, 63]` | C→S | `_personal_automine_ui_open_clzo` | 1 | 0 bIsOpen: u8 | handled | 203052 |
 | `[14, 64]` | S→C | `_personal_amine_infoui_open_zocl` | 12 | 0 dwObjSerial: u32<br>4 dwBattery: u32[2] | sent | 310970 |
 | `[14, 65]` | S→C | `_personal_automine_uninstall_circle_zocl` | 5 | 0 dwObjSerial: u32<br>4 byActType: u8 | sent, nearby | 310543 |
 | `[14, 66]` | S→C | `_personal_automine_attacked_zocl` | 2 | 0 wItemSerial: u16 | sent | 311120 |

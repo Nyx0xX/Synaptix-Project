@@ -4,10 +4,11 @@
 //! Notes on the original:
 //! - A quest that cannot be repeated can be started **once**; giving it up does not bring it back
 //!   (`m_StartHistory`, `.c:98185`).
-//! - The level-up and the kill events are looked up with the plain number ("12"), but the rows of
-//!   our `QuestLvUpEvent.dat` and `QuestKillOtherRaceEvent.dat` are called "00012" and "00100"
-//!   (`cvt_string`, `.c:270337`). They never match, so those quests do not start in the original
-//!   either.
+//! - The level-up and the kill events are looked up with the plain number ("12"; `cvt_string`,
+//!   `.c:270337`). A good `QuestLvUpEvent.dat` has "1" to "70" and the class ("CWB0") of each row.
+//!   A damaged export of 2025-12-25 has "00001" and "0000C" instead: nothing matches and no level
+//!   gives a quest (`QuestTables::level_rows_damaged`). `QuestKillOtherRaceEvent.dat` has "00100"
+//!   in every copy we know, so those quests do not start in the original either.
 
 #![allow(non_snake_case, non_camel_case_types)]
 
@@ -426,6 +427,7 @@ impl CMainThread {
         let Some((tables, p)) = self.quest_player(slot) else { return false };
         let race = p.race_index();
         let events = &tables.quests.events[table];
+        // The original compares the text (`strcmp`, `.c:48479`).
         let Some(first) = events.iter().position(|e| e.m_strCode == code) else { return false };
         let mut found = None;
         for (row, event) in events.iter().enumerate().skip(first) {

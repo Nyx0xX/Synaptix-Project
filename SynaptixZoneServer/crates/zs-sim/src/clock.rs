@@ -24,6 +24,23 @@ pub fn midnight_after(unix: i64, days: u32) -> i64 {
     later.map_or(unix + i64::from(days) * 86_400, |t| t.timestamp())
 }
 
+/// `struct tm` of the local time: second, minute, hour, day, month from 0, year from 1900, weekday
+/// from Sunday, day of the year from 0 and daylight saving, which is not known here and stays 0.
+pub fn c_time(unix: u32) -> Option<[i32; 9]> {
+    let t = Local.timestamp_opt(i64::from(unix), 0).earliest()?;
+    Some([
+        t.second() as i32,
+        t.minute() as i32,
+        t.hour() as i32,
+        t.day() as i32,
+        t.month0() as i32,
+        t.year() - 1900,
+        t.weekday().num_days_from_sunday() as i32,
+        t.ordinal0() as i32,
+        0,
+    ])
+}
+
 impl LocalTime {
     pub fn at(unix: u32) -> Self {
         let Some(t) = Local.timestamp_opt(i64::from(unix), 0).earliest() else {
@@ -67,6 +84,13 @@ impl LocalTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c_time_counts_like_the_c_library() {
+        let noon = Local.with_ymd_and_hms(2026, 12, 27, 12, 34, 56).earliest().expect("date");
+        // A Sunday, and the 361st day of the year.
+        assert_eq!(c_time(noon.timestamp() as u32), Some([56, 34, 12, 27, 11, 126, 0, 360, 0]));
+    }
 
     #[test]
     fn a_month_apart_counts_calendar_days() {

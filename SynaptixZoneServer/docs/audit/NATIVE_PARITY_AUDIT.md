@@ -498,9 +498,10 @@ them on the real `RF_Bin` tables.
 | Lists at login | `[3, 12]` and `[3, 57]` (N 103643, N 103682) | Empty | High | `quest.rs:941` | Both lists are filled |
 | Level limit | 50 until a level quest is done, then 56 and 80 (N 270282) | 80 for everybody | High | `quest.rs:877` | Show that EXP stops at the limit |
 
-Facts of the shipped data: with this server and these tables **the level-up quests, the race kill quests and
-the class conditions never match** (N 270337 makes "5" where the table says "05"; the compare N 48479 is
-exact). Only NPC quests, class promotion and the level limit start quests. We follow the original.
+Facts of the shipped data (corrected 2026-12-29): the level-up quests and their class conditions do not match
+because our copy of `QuestLvUpEvent.dat` is damaged ("00001", "0000C"), not because of the original (N 270337,
+N 48479 is an exact compare). The 2021 copy has "1" and "CWB0" and works. The race kill rows ("00100") are the
+same in every copy we know and never match. NPC quests, class promotion and the level limit are not affected.
 A given-up quest that cannot be repeated is closed for ever (N 98531). The level limit quests are:
 
 | Race | At level 50 | At level 56 |
@@ -756,6 +757,24 @@ client requests handled, 620 of 669 server messages sent, each of the other 49 w
   shipped factors "Empty" are 0, so the result is always 0. Tournament grades (N 60615) are only read from such a table.
 - The 202 byte form of `[3, 24]` (N 102557) is never called.
 - 177 test commands of the original staff (N 225000-227500): only those that a running server needs are built.
+
+## Live playtest of `2d89b1c` (2026-12-29)
+
+N = line in the native server source. The bots of `bins/zs-bot` (command `checklist`) found the last five.
+
+| Point | Native | Before | Change |
+|---|---|---|---|
+| Start items of a new character | N 128705-128847 | None | `first_setting_data`: given at the first login of a new character. Characters that already played do not get them |
+| Start quest | N 50610-50614, N 270337 | None | The server is right, the data is not: `QuestLvUpEvent.dat` of `RFO_AoP_415` is damaged since 2025-12-25 ("00001" instead of "1", "0000C" instead of "CWB0"); the good file is `Synaptix_Client_Server_Rebuild_AoP_4.15/Server/Synaptix-ZoneServer/bin/Release_x64/script/QuestLvUpEvent.dat`. All 834 fields that differ are these codes. The log warns now |
+| `%item ipphp01` | - | "no such item" | The code does not exist in the item tables. Correct: `ipchp01`, `ipahp01`, `ipbhp01` |
+| Cancel a buff `[17, 110]` | - | Works on the server | Request, codes and answers match and the bot proves it. Whether the client DLL sends the request is not proven: look for `RightClickBuff [17,110] received` in the log |
+| Blank set tooltip | N 101772 | Data and `[7, 46]` were right | The player now also gets the own `[3, 34]`. The cause of the blank text is **unknown** |
+| `[1, 27]` local time | `_notify_local_time_result_zocl` | 4 bytes | 37 bytes |
+| Bridge floor `SectorRMPlug` | - (our map fix) | Wrong unit, so no floor | In server units |
+| Window places | N 103980-103985 | Saved, never sent back | Sent in `[3, 45]` |
+| Guard tower after a relog | N 50560-50605 | Never came back: it was looked up by the serial, and serials are new after a login | Looked up by its place in the bag (`byItemIndex`) |
+| Packets that wait for one client | N 208796, N 521543 | 128; more in one tick were lost without a word (a crowded map, many drops) | 2,048 and a warning in the log. The original keeps 40,000 bytes and closes the connection when they are full |
+| Dead players: notices, chat, buddies | N 213970, N 52146 | A dead player read nothing and looked offline | `m_bLive` stays set for a corpse, so they count |
 
 ## Logging
 

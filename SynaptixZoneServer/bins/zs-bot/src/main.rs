@@ -4,13 +4,19 @@
 //! Security contract:
 //! - Password MUST be supplied at runtime via `--password` or `SYNAPTIX_BOT_PASSWORD`.
 //! - Never hardcodes credentials and never logs passwords or master keys.
+//!
+//! `zs-bot checklist` needs no server and no password: it plays the whole playtest checklist with
+//! three accounts against the server code in this process (see [`checklist`]).
+
+mod checklist;
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use synaptix_protocol::{
     ClientCommand, NetworkEvent, NetworkWorkerHandle, SessionPhase,
 };
@@ -49,6 +55,48 @@ struct Cli {
     /// Per-step network timeout in milliseconds.
     #[arg(long, default_value_t = 5000)]
     timeout_ms: u64,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Plays docs/audit/PLAYTEST_CHECKLIST_E2E.md with three accounts and writes a report.
+    Checklist {
+        /// Folder RF_Bin with the tables and maps of the server.
+        #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../RFO_AoP_415/Server/Zoneserver/RF_Bin"))]
+        rf_bin: PathBuf,
+
+        /// Where the report goes.
+        #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/audit/PLAYTEST_REPORT_LATEST.md"))]
+        report: PathBuf,
+
+        /// Only this section (2 to 8). Section 1 always runs, because it makes the characters.
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=8))]
+        section: Option<u8>,
+
+        /// Use the PostgreSQL database of SYNAPTIX_TEST_DATABASE_URL. Its name must contain "test":
+        /// the run makes characters and world rows in it.
+        #[arg(long)]
+        postgres: bool,
+
+        /// Show the log of the server (else only errors).
+        #[arg(long)]
+        verbose: bool,
+    },
+}
+
+/// The test database, never another one.
+fn test_database() -> Result<String, String> {
+    let url = std::env::var("SYNAPTIX_TEST_DATABASE_URL")
+        .map_err(|_| "set SYNAPTIX_TEST_DATABASE_URL for --postgres".to_string())?;
+    let name = url.rsplit('/').next().unwrap_or("").split('?').next().unwrap_or("");
+    if name.contains("test") {
+        Ok(url)
+    } else {
+        Err("the name of the database in SYNAPTIX_TEST_DATABASE_URL must contain \"test\"".to_string())
+    }
 }
 
 struct CheckRow {
@@ -338,12 +386,37 @@ fn run_live_bot(cli: &Cli, password: &str) -> Vec<CheckRow> {
 }
 
 fn main() -> ExitCode {
+    let cli = Cli::parse();
+    if let Some(Command::Checklist { rf_bin, report, section, postgres, verbose }) = &cli.command {
+        let level = if *verbose { tracing::Level::INFO } else { tracing::Level::ERROR };
+        tracing_subscriber::fmt().with_max_level(level).with_target(false).compact().init();
+        let database_url = match postgres.then(test_database).transpose() {
+            Ok(url) => url,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let set = checklist::Settings {
+            world: checklist::world::Options { rf_bin: rf_bin.clone(), database_url },
+            report: report.clone(),
+            section: section.map(usize::from),
+        };
+        return match checklist::play(&set) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     tracing_subscriber::fmt()
         .with_target(false)
         .compact()
         .init();
 
-    let cli = Cli::parse();
     let password = match resolve_password(cli.password.clone()) {
         Ok(p) => p,
         Err(e) => {

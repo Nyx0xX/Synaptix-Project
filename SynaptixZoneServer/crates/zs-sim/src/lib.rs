@@ -18,7 +18,7 @@ pub mod buddy;
 pub mod cash_shop;
 pub mod chat_and_gm;
 pub mod chipwar;
-pub(crate) mod clock;
+pub mod clock;
 pub mod combat;
 pub mod crafting;
 pub mod dark_hole;
@@ -1015,6 +1015,9 @@ impl CPlayer {
                 }
             }
         }
+        if !self.m_bStarted && self.m_byLevel == 1 {
+            self.first_setting_data(tables);
+        }
         // Native: CPlayerDB::AppointSerialStorageItem @ 0x1400C54B0 (.exe.c:122507-122575)
         // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force -> Animus order
         // so server serials match RF_Online_415.bin's local download counter 1:1.
@@ -1063,6 +1066,42 @@ impl CPlayer {
             self.m_dwFP = rec.fp.min(self.m_dwMaxFP);
             self.m_dwSP = rec.sp.min(self.m_dwMaxSP);
             self.m_dwDP = rec.dp.min(self.m_dwMaxDP);
+        }
+    }
+
+    /// Native: `CUserDB::FirstSettingData` (`.c:128705-128847`): a character that enters the world
+    /// for the first time gets the items and the mastery points of its starting class
+    /// (`Class.dat`). Item `i` of the class goes to bag slot `i`.
+    fn first_setting_data(&mut self, tables: Option<&GameDataTables>) {
+        let Some(tables) = tables else { return };
+        self.first_masteries(tables);
+        let class = self.m_wClassRecordIndex;
+        for (i, (code, amount)) in tables.class_reward_items(class).iter().enumerate() {
+            if code.is_empty() || code.starts_with("-1") {
+                continue;
+            }
+            let Some((table, index)) = tables.resolve_item_code(code) else {
+                tracing::warn!(code, class = %self.m_szClassCode, "start item is not in the item tables");
+                continue;
+            };
+            // The original gives no unit keys here.
+            if table == 19 || self.m_dbInven.m_pStorageList[i].m_bLoad {
+                continue;
+            }
+            let lv = match table {
+                24 => inventory::new_item_lv(Some(tables), table, index, 0),
+                _ => 0x0FFF_FFFF,
+            };
+            self.m_dbInven.m_pStorageList[i] = _STORAGE_LIST_db_con {
+                m_bLoad: true,
+                m_byStorageIndex: i as u8,
+                m_byTableCode: table,
+                m_wItemIndex: index,
+                m_dwDur: (*amount).max(0) as u64,
+                m_dwLv: lv,
+                m_byClientIndex: i as u8,
+                ..Default::default()
+            };
         }
     }
 

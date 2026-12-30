@@ -227,6 +227,12 @@ impl QuestTables {
         }
     }
 
+    /// No row of `QuestLvUpEvent.dat` has a plain level number, only "00001": a damaged export.
+    pub fn level_rows_damaged(&self) -> bool {
+        let rows = &self.events[EVENT_LEVEL_UP];
+        !rows.is_empty() && rows.iter().all(|e| e.m_strCode.starts_with('0'))
+    }
+
     pub fn quest(&self, index: u16) -> Option<&QuestRow> {
         self.quests.get(usize::from(index))
     }

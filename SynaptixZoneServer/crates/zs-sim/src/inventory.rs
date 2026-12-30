@@ -494,7 +494,8 @@ impl CMainThread {
                 player.m_wMapIndex,
                 player.m_wMapLayer,
                 player.m_fCurPos,
-                None,
+                // `CircleReport` with `bToOne` 0 (`.c:101770`, `.c:165732`): not to the player itself.
+                Some(slot),
                 pkt.encode(),
             )
         {

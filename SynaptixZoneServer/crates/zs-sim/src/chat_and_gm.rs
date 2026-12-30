@@ -134,7 +134,7 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "upforce", category: GmCategory::Skills, default_min_dgr: 1, usage: "%upforce <idx> <cum>", summary: "Set one force cum" },
     GmCommandSpec { canonical: "spawn", category: GmCategory::Spawn, default_min_dgr: 1, usage: "%spawn <rec_idx> [cnt]", summary: "Spawn monster(s) nearby" },
     GmCommandSpec { canonical: "kill", category: GmCategory::Kill, default_min_dgr: 1, usage: "%kill <name|mob>", summary: "Kill player or nearest mob" },
-    GmCommandSpec { canonical: "move", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%move <map> [x z]", summary: "Teleport to map/coords" },
+    GmCommandSpec { canonical: "move", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%move <map> [x z | x y z]", summary: "Teleport to map/coords, y picks the storey" },
     GmCommandSpec { canonical: "goto", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%goto <player>", summary: "Teleport to player" },
     GmCommandSpec { canonical: "recall", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%recall <player>", summary: "Summon player to GM" },
     GmCommandSpec { canonical: "pos", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%pos", summary: "Show current map/pos" },
@@ -262,7 +262,9 @@ impl CMainThread {
     pub fn pc_AllUserGMNoticeInform(&self, msg: &str, gate_out: &mut Vec<ClientGateCommand>) {
         let mut recipients = PlayerBitset::EMPTY;
         for (i, p) in self.players.iter().enumerate() {
-            if p.m_bLoad && p.m_bLive {
+            // Dead players read it too: `m_bLive` stays set for a corpse in the original
+            // (`.c:213970`, `m_bCorpse` `.c:52146`).
+            if p.m_bLoad {
                 recipients.insert(i as u16);
             }
         }
@@ -301,7 +303,7 @@ impl CMainThread {
                         let reached = req.byRaceCode == 0xFF
                             || self.users[i].m_byUserDgr > 0
                             || p.race_index() == req.byRaceCode;
-                        if p.m_bLoad && p.m_bLive && reached {
+                        if p.m_bLoad && reached {
                             self.SendData_ChatTrans(
                                 i as u16,
                                 CHAT_TYPE_SYSTEM,
@@ -735,7 +737,8 @@ impl CMainThread {
         }
         let mut recipients = PlayerBitset::EMPTY;
         for (i, p) in self.players.iter().enumerate() {
-            if p.m_bLoad && p.m_bLive && reached(i) {
+            // A dead player still reads (`m_bLive` is not `m_bCorpse`, `.c:52146`).
+            if p.m_bLoad && reached(i) {
                 recipients.insert(i as u16);
             }
         }
@@ -1544,7 +1547,16 @@ impl CMainThread {
                 let Some((tar_idx, tar_map)) = found else {
                     return false;
                 };
-                let tar_pos = if args.len() >= 3 {
+                let tar_pos = if args.len() >= 4 {
+                    let at: Vec<f32> = args[1..4].iter().filter_map(|a| a.parse().ok()).collect();
+                    let &[x, y, z] = at.as_slice() else {
+                        return false;
+                    };
+                    let Some(floor) = tar_map.m_Bsp.floor_near([x, y, z]) else {
+                        return false;
+                    };
+                    [x, floor, z]
+                } else if args.len() == 3 {
                     let Ok(x) = args[1].parse::<f32>() else {
                         return false;
                     };

@@ -10,14 +10,35 @@ use crate::bsp::{CBsp, FloorPatch};
 
 /// Invisible floor added under the Crag Mine bridge deck (`COLLISION_DELTA.md` #1, node `SectorRMPlug`).
 /// Closes a gap where a player could otherwise fall out of the map.
+/// The client's list has it in Godot units (y -158.2, x -46.4 to -9.5, z -426.5 to -421.6): one Godot
+/// unit is ten RF units and Z points the other way.
 pub const CRAG_MINE_BRIDGE_PLUG: FloorPatch = FloorPatch {
     name: "SectorRMPlug",
-    y: -158.2,
-    x_min: -46.4,
-    x_max: -9.5,
-    z_min: -426.5,
-    z_max: -421.6,
+    y: -1582.0,
+    x_min: -464.0,
+    x_max: -95.0,
+    z_min: 4216.0,
+    z_max: 4265.0,
 };
+
+/// A straight walk of about 300 units through every changed gate: name, start, end (RF units, the
+/// feet on the floor of the hall). For `%move resources x y z` and for the tests.
+pub const CRAG_MINE_GATE_WALKS: [(&str, [f32; 3], [f32; 3]); 10] = [
+    ("p01b", [-2638.0, -1688.0, -2040.0], [-2927.0, -1690.0, -1962.0]),
+    ("p01c", [-2473.0, -1687.0, -2011.0], [-2174.0, -1691.0, -1985.0]),
+    ("p01d", [-269.0, -1540.0, 3393.0], [-269.0, -1535.0, 3693.0]),
+    ("p01e", [-243.0, -1539.0, 3854.0], [-269.0, -1539.0, 4153.0]),
+    ("p02b", [-455.0, -290.0, -3658.0], [-353.0, -290.0, -3376.0]),
+    ("p02d", [-267.0, -285.0, -3241.0], [-117.0, -289.0, -2981.0]),
+    ("p02f", [2357.0, -1190.0, 2704.0], [2383.0, -1194.0, 3003.0]),
+    ("p02g", [2378.0, -1194.0, 2246.0], [2352.0, -1190.0, 2545.0]),
+    ("p04a", [-2473.0, -1687.0, -1958.0], [-2173.0, -1691.0, -1958.0]),
+    ("p06c", [-307.0, -1535.0, 3853.0], [-281.0, -1539.0, 4152.0]),
+];
+
+/// The same for the bridge over the floor patch.
+pub const CRAG_MINE_BRIDGE_WALK: ([f32; 3], [f32; 3]) =
+    ([-400.0, -1538.0, 4220.0], [-160.0, -1538.0, 4220.0]);
 
 struct WallEnd {
     tip: u16,
@@ -440,13 +461,40 @@ mod tests {
         let _ = apply("resources", &mut bsp);
         assert_eq!(bsp.extra_floors.len(), 1);
         assert_eq!(bsp.extra_floors[0].name, "SectorRMPlug");
-        // Standing on the bridge plug AABB (x=-28.0, z=-424.0) snaps to y=-158.2.
-        let snapped = bsp.GetNextYposForServer([-28.0, -155.0, -424.0], [-28.0, -160.0, -424.0]);
-        assert_eq!(snapped, Some(-158.2));
+        // Standing on the bridge plug snaps to its height.
+        let snapped = bsp.GetNextYposForServer([-280.0, -1579.0, 4240.0], [-280.0, -1584.0, 4240.0]);
+        assert_eq!(snapped, Some(-1582.0));
         // Outside the bridge plug AABB returns None on the empty synthetic BSP.
         assert_eq!(
-            bsp.GetNextYposForServer([0.0, -155.0, 0.0], [0.0, -160.0, 0.0]),
+            bsp.GetNextYposForServer([0.0, -1579.0, 0.0], [0.0, -1584.0, 0.0]),
             None
         );
+    }
+
+    /// Every step of ten units is allowed both ways and has a floor without a jump.
+    #[test]
+    fn crag_mine_gates_and_bridge_can_be_walked() {
+        let Some(mut bsp) = load("resources") else {
+            return;
+        };
+        apply("resources", &mut bsp);
+        let (from, to) = CRAG_MINE_BRIDGE_WALK;
+        for (name, from, to) in CRAG_MINE_GATE_WALKS.into_iter().chain([("bridge", from, to)]) {
+            let mut at = from;
+            at[1] = bsp.floor_near(from).unwrap_or_else(|| panic!("{name}: no floor at the start"));
+            assert!((at[1] - from[1]).abs() < 30.0, "{name}: floor {} at {from:?}", at[1]);
+            let steps = ((to[0] - from[0]).hypot(to[2] - from[2]) / 10.0).ceil();
+            for i in 1..=steps as i32 {
+                let t = i as f32 / steps;
+                let mut next = [from[0] + (to[0] - from[0]) * t, at[1], from[2] + (to[2] - from[2]) * t];
+                next[1] = bsp
+                    .GetNextYposForServer(at, next)
+                    .unwrap_or_else(|| panic!("{name}: no floor at {next:?}"));
+                assert!(bsp.CanYouGoThere(at, next), "{name}: {at:?} -> {next:?}");
+                assert!(bsp.CanYouGoThere(next, at), "{name}: {next:?} -> {at:?}");
+                at = next;
+            }
+            assert!((at[1] - to[1]).abs() < 30.0, "{name}: ends at {at:?}");
+        }
     }
 }
