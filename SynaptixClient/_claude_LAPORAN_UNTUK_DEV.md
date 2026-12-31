@@ -1,9 +1,9 @@
 # Laporan serah terima: pekerjaan Claude di SynaptixClient
 
-Diperbarui 27 Desember 2026. Semua path relatif terhadap folder `SynaptixClient/`.
+Diperbarui 31 Desember 2026. Semua path relatif terhadap folder `SynaptixClient/`.
 
 ## Ringkasan
-Ada dua puluh lima perubahan. Semuanya **sudah terpasang di klien live** dan **belum di-commit** (`SynaptixClient/` tidak dilacak git). Nomor 10 juga mengubah `SynaptixZoneServer`.
+Ada tiga puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode nomor 1 sampai 25 ada di git sejak commit `7cec25c`; nomor 26 sampai 32 **belum di-commit**. Aset tidak dilacak git. Nomor 10 juga mengubah `SynaptixZoneServer`.
 
 | # | Perubahan | Folder | Terpasang (WIB) | RunId untuk rollback |
 |---|---|---|---|---|
@@ -32,8 +32,15 @@ Ada dua puluh lima perubahan. Semuanya **sudah terpasang di klien live** dan **b
 | 23 | Monster dan NPC dari server, dengan model dan nama | `_claude_real_world_drop/actors/` | 25 Des, 21:40 | `20261225_144025` |
 | 24 | Efek Frost Nova dan Sand Storm | `_claude_vfx_forces2_drop/` | 26 Des, 06:09 | `20261225_230932` |
 | 25 | Efek Blaze Pearl, Raging Wave, Venom, Wind Blast | `_claude_vfx_forces3_drop/` | 26 Des, 06:11 | `20261225_231104` |
+| 26 | Sambungan ke server: `gdext` dan inti klien, gelombang 1 | `_claude_core_drop/wave1/` | 31 Des, 19:33 | `20261231_123336` |
+| 27 | Layar karakter dan alamat server login | `_claude_ui_lobby_drop/wave1/` | 31 Des, 19:37 | `20261231_123743` |
+| 28 | 36 suara di dalam proyek | `_claude_audio_drop/wave1/` | 31 Des, 19:39 | `20261231_123958` |
+| 29 | Peta dan gambar hujan tampil di versi rilis | `_claude_map_fixes_drop/wave1/` (set `maps`) | 31 Des, 19:46 | `20261231_194602` |
+| 30 | Nomor portal dari tabel server | `_claude_map_fixes_drop/wave1/` (set `portals`) | 31 Des, 19:46 | `20261231_194604` |
+| 31 | Monster `bloodvaferrex` dan `bloodkingtweezer` | `_claude_release_drop/monsters3/` | 31 Des, 19:49 | `20261231_194909` |
+| 32 | Masuk dari launcher, log jaringan, dan perbaikan kapsul | `_claude_core_drop/wave1b/` | 31 Des, 21:28 | `20261231_142835` |
 
-RunId memakai jam UTC. Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
+RunId memakai jam UTC, kecuali nomor 29 sampai 31 (WIB). Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
 
 ## Urutan baca
 1. Dokumen ini.
@@ -279,6 +286,26 @@ Diuji: 31 tes Rust, dan uji Godot dengan pesan tiruan di peta Cora HQ. **Belum d
 - Batasannya sama dengan nomor 20: hotbar selalu mengirim `force_id` 7, dan yang tampil selalu level 1.
 - Perintah debug: `%vfx force ice|sand|pearl|wave|venom|wind 1-7`.
 
+## 26, 27, dan 28. Gelombang 1 Track 7 (16, 5, dan 37 file)
+Rincian, tes, dan batasannya ada di `REPORT.md` tiap folder. Rencana tim: `_claude_team_hq/END_TO_END_PLAN.md`.
+- **26:** isi paket ke server diperbaiki, `[3, 1]` dikirim setelah map dimuat, tas, perlengkapan, force, dan EXP asli dibaca, cuaca server tersambung ke langit. DLL tidak lagi butuh runtime Visual C++. Daftar sinyal untuk UI: `EVENTS_FOR_UI.md`.
+- **27:** membuat, menghapus, dan memilih karakter. `PUBLIC_HOST` di `server_address.gd` masih kosong dan harus diisi sebelum rilis.
+- **28:** `godot/assets/audio/`, 74 MB. Folder `Snd` asli hanya cadangan di versi debug.
+- **Belum diuji:** server sungguhan untuk nomor 26 dan 27, speaker sungguhan untuk nomor 28.
+
+## 29, 30, dan 31. Peta, portal, dan dua monster (2, 1, dan 11 file)
+- **29:** nama file peta dicari dengan huruf besar-kecil yang tepat di dalam paket rilis, dan gambar hujan dimuat sebagai aset. Lima peta sudah dicoba di hasil export.
+- **30:** 95 dari 98 portal memakai nomor dari tabel server; tiga di `Dungeon00` ditolak dengan pesan. Butuh nomor 26.
+- **31:** `mutant` tidak ikut karena kaki depannya terpuntir, dan tidak ada monster server yang memakai modelnya. Papan nama Blood Vafer Rex ada di dalam badan model, sama seperti Vafer Rex asli.
+- **Belum diuji:** pindah ke map lain dan monster ini dengan server sungguhan.
+
+## 32. Masuk dari launcher, log jaringan, dan perbaikan kapsul (7 file)
+- Dengan argumen `start` dari launcher, klien berhenti di layar karakter. Hanya `--auto-enter` yang masuk sendiri. Masalah pada `DefaultSet.tmp` atau sesi ditampilkan sebagai pesan.
+- Log: `user://logs/synaptix_net.log`, tanpa nama akun, password, dan kunci.
+- Server mengirim balik gerakan pemain sendiri; dulu itu digambar sebagai kapsul di badan pemain. Sekarang dilewati di `adapter.rs`.
+- **Sudah diuji di server live (31 Desember, lewat launcher, sebelum perbaikan kapsul):** login, daftar karakter, membuat dan menghapus karakter, masuk, jalan, dua portal di map yang sama, cuaca, sekitar 7 menit tersambung.
+- **Belum diuji di server live:** serangan, loot, pindah ke map lain, dan perbaikan kapsul (baru dengan server tiruan).
+
 ## Hasil pengujian
 | Pemeriksaan | Hasil |
 |---|---|
@@ -324,7 +351,7 @@ Diuji: 31 tes Rust, dan uji Godot dengan pesan tiruan di peta Cora HQ. **Belum d
 ## Rollback
 Tutup Godot dulu. Jalankan dari folder `SynaptixClient`. Nomor 3 tidak bergantung pada nomor 1 dan 2.
 
-**Bila semuanya dibatalkan, urutan amannya: 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 berdiri sendiri (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
+**Bila semuanya dibatalkan, urutan amannya: 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 32, 30, dan 27 harus dibatalkan sebelum 26, dan 26 sebelum 23. Nomor 28 tidak bergantung pada 26 dan 27. Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 hanya bisa dibatalkan sesudah 26 (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
 
 **Peta: tebing (16) dan tembok (10), remaster (5), permukaan dunia (4), warna senjata (2), lalu langit (1).** Nomor 10, 5, dan 4 mengubah `map_loader.gd` yang sama, dan rollback langit menimpa file yang diubah nomor 2, 4, 5, 7, dan 9.
 

@@ -7,12 +7,13 @@
 //! - Anti-SpeedHack safety floor (`sub_896D10` / `ZS sub_896800`): incoming `[102, 2]` challenges
 //!   are queued and answered strictly after `>= 5050 ms` (above native `> 5000 ms` threshold;
 //!   `< 4500 ms` causes immediate server kick `SH: XX`).
-//! - NetLib idle keepalive (`sub_8957C0`): transmits `[101, 0]` after `2500 ms` of outbound silence.
+//! - NetLib idle keepalive (`sub_8957C0`): transmits `[101, 1]` after `2500 ms` of outbound silence.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actors::{decode_actor_appeared, decode_actor_gone, ActorAppeared, ActorGone};
 use crate::default_set::DefaultSetHandoff;
+use crate::netlog::{NetLog, PacketTrace};
 use crate::frame::{
     encode_encrypted_frame, encode_plain_frame, FrameStreamDecoder, LoginCryptKey, WireMessage,
 };
@@ -63,7 +65,7 @@ use crate::packets::{
     build_reged_char_request, build_res_division_request, build_res_separation_request,
     build_revival_request, build_select_char_request, build_select_class_request,
     build_select_world_request, build_sell_store_request, build_siege_release_request,
-    build_siege_transform_request, build_skill_buff_request, build_speed_challenge_response,
+    build_guild_battle_join_request, build_siege_transform_request, build_skill_buff_request, build_speed_challenge_response,
     build_storage_inven_change_request, build_store_list_request, build_throw_storage_request,
     build_trunk_download_request, build_trunk_est_request, build_trunk_io_money_request,
     build_trunk_io_move_request, build_unit_delivery_request, build_unit_frame_buy_request,
@@ -86,7 +88,7 @@ use crate::packets::{
     decode_sell_store_result, decode_server_capabilities, decode_speed_challenge,
     decode_trunk_download, decode_vitals_recover, decode_weather_state_sync,
     decode_world_list_result, decode_world_time_sync, msg_type, AssistBuffEvent,
-    AtmosphereSnapshot, AuctionResult, AuctionSearchResult, BaseDownloadInfo, BuddyEntry,
+    AtmosphereSnapshot, AuctionQuery, AuctionResult, AuctionSearchResult, BaseDownloadInfo, BuddyEntry,
     BuddyEvent, CharacterLobbySlot, ChatReceiptInfo, ChipWarPhaseSync, ClassSelectedInfo,
     CombatAttackResult, CombineItemResult, DTradeEvent, GestureEvent, GuildBattleScoreEvent,
     GuildEvent, InventoryDownloadResult, ItemBoxAppeared, ItemBoxPickupResult, ItemOpResult,
@@ -169,6 +171,8 @@ pub enum ClientCommand {
         slot_index: u8,
     },
     ReturnToLobby,
+    /// `[3, 1]` with 1: the map is loaded.
+    MapReady,
     LogoutWorld,
     SendMove {
         move_type: u8,
@@ -231,6 +235,7 @@ pub enum ClientCommand {
     },
     SelectClass {
         class_index: u16,
+        reward_item: u8,
     },
     InitClass,
     RequestInitClassCost,
@@ -262,6 +267,8 @@ pub enum ClientCommand {
         jewel_serials: Vec<u16>,
     },
     CombineItems {
+        manual_index: u16,
+        overlap_serial: u16,
         materials: Vec<(u8, u16, u8)>,
     },
     AddBag {
@@ -325,7 +332,7 @@ pub enum ClientCommand {
     DTradeAdd {
         slot_index: u8,
         storage_code: u8,
-        item_serial: u16,
+        item_serial: u32,
         amount: u8,
     },
     DTradeDel {
@@ -335,9 +342,7 @@ pub enum ClientCommand {
         money_unit: u8,
         amount: u32,
     },
-    DTradeOk {
-        key_code: u32,
-    },
+    DTradeOk,
     AuctionRegister {
         store_index: u8,
         item_serial: u16,
@@ -347,6 +352,8 @@ pub enum ClientCommand {
         price: u32,
     },
     AuctionCancel {
+        store_index: u8,
+        item_serial: u16,
         regist_serial: u32,
     },
     AuctionBuy {
@@ -354,7 +361,7 @@ pub enum ClientCommand {
         expected_price: u32,
     },
     AuctionSearch {
-        table_code: u8,
+        query: AuctionQuery,
         page: u8,
     },
     AuctionTaxRate,
@@ -364,7 +371,6 @@ pub enum ClientCommand {
         content: String,
         item_serial: u16,
         item_amount: u8,
-        dalant: u32,
         gold: u32,
     },
     PostList,
@@ -431,8 +437,11 @@ pub enum ClientCommand {
     },
     GuildBattleSuggest {
         dest_guild_serial: u32,
-        map_idx: u8,
+        start_hour: u32,
+        number: u32,
+        map_index: u32,
     },
+    GuildBattleJoin,
     GuildBattleTakeGravityStone {
         portal_inx: i32,
     },
@@ -440,7 +449,7 @@ pub enum ClientCommand {
         portal_inx: i32,
     },
     GuildBattleGoal {
-        pos: [i16; 3],
+        portal_index: i32,
     },
     GuildList {
         page: u8,
@@ -460,8 +469,7 @@ pub enum ClientCommand {
         buddy_serial: u32,
     },
     QuestSelectWaited {
-        event_code: u8,
-        event_index: u32,
+        select_index: u8,
     },
     QuestSelectReward {
         quest_slot: u8,
@@ -479,7 +487,7 @@ pub enum ClientCommand {
         quest_slot: u8,
     },
     SendGesture {
-        gesture_index: u16,
+        gesture_type: u8,
     },
     SetBlockFlag {
         sub_type: u8,
@@ -708,7 +716,8 @@ pub enum NetworkEvent {
         level_up: PlayerLevelUp,
     },
     ExpUpdated {
-        exp_rate: u16,
+        /// Part of the current level, 0 to 100_000_000.
+        exp_rate: u32,
     },
     HpAltered {
         hp: u32,
@@ -731,6 +740,13 @@ pub enum NetworkEvent {
     },
     ItemBoxPickedUp {
         pickup: ItemBoxPickupResult,
+    },
+    /// The carried lists after a change; replace, do not patch.
+    ItemsChanged {
+        bag_count: u8,
+        bag: Vec<crate::items::BagItem>,
+        equipment: Vec<crate::items::WornItem>,
+        forces: Vec<crate::items::ForceEntry>,
     },
     ItemOpCompleted {
         result: ItemOpResult,
@@ -848,6 +864,11 @@ pub trait ProtocolAdapter: Send {
     fn on_inbound_bytes(&mut self, raw: &[u8], now_ms: u64, out_frames: &mut Vec<Vec<u8>>, events: &mut Vec<NetworkEvent>);
     fn on_tick(&mut self, now_ms: u64, out_frames: &mut Vec<Vec<u8>>, events: &mut Vec<NetworkEvent>);
     fn take_pending_connect(&mut self) -> Option<(SocketAddr, bool)>;
+    /// Keeps a list of packet numbers and sizes for the test log.
+    fn set_tracing(&mut self, _on: bool) {}
+    fn take_trace(&mut self) -> Vec<PacketTrace> {
+        Vec::new()
+    }
 }
 
 struct PendingChallenge {
@@ -862,6 +883,13 @@ pub struct AoP415Adapter {
     aes: VcAes,
     decoder: FrameStreamDecoder,
     encrypted_line: bool,
+    /// `dwKey` of the last `[18, 6]`, answered by `[18, 22]`.
+    dtrade_key: [u32; 4],
+    auction_query: AuctionQuery,
+    auction_version: u32,
+    items: crate::items::ItemBook,
+    tracing: bool,
+    trace: Vec<PacketTrace>,
     pending_connect: Option<(SocketAddr, bool)>,
     pending_login_creds: Option<(String, String)>,
     login_serial: u32,
@@ -896,6 +924,12 @@ impl AoP415Adapter {
             aes: VcAes::native_client(),
             decoder: FrameStreamDecoder::new_plain(),
             encrypted_line: false,
+            dtrade_key: [0; 4],
+            auction_query: AuctionQuery::default(),
+            auction_version: 0,
+            items: crate::items::ItemBook::default(),
+            tracing: false,
+            trace: Vec::new(),
             pending_connect: None,
             pending_login_creds: None,
             login_serial: 0,
@@ -943,6 +977,9 @@ impl AoP415Adapter {
                 self.tx_bytes += bytes.len() as u64;
                 self.last_tx_ms = now_ms;
                 out_frames.push(bytes);
+                if self.tracing {
+                    self.trace.push(PacketTrace::new(true, msg.msg_type, msg.sub_type, &msg.payload));
+                }
             }
             Err(err) => {
                 events.push(NetworkEvent::ProtocolWarning {
@@ -959,6 +996,14 @@ impl AoP415Adapter {
         out_frames: &mut Vec<Vec<u8>>,
         events: &mut Vec<NetworkEvent>,
     ) {
+        if self.items.apply(&msg) {
+            events.push(NetworkEvent::ItemsChanged {
+                bag_count: self.items.bag_count,
+                bag: self.items.bag.clone(),
+                equipment: self.items.equipment.clone(),
+                forces: self.items.forces.clone(),
+            });
+        }
         match (msg.msg_type, msg.sub_type) {
             // LoginServer [21, 13] CryptKey
             (msg_type::LOGIN, 13) => match decode_login_crypt_key_inform(&msg) {
@@ -1173,7 +1218,11 @@ impl AoP415Adapter {
             // ZoneServer [4, 4 | 5 | 9 | 20 | 21] Remote actor motion
             (msg_type::MOVE, 4 | 5 | 9 | 20 | 21) => {
                 if let Ok(motion) = decode_remote_actor_motion(&msg) {
-                    events.push(NetworkEvent::RemoteActorMoved { motion });
+                    // The server sends our own movement back; it must not become a second figure.
+                    let own = !motion.is_monster && motion.serial == self.world_serial;
+                    if !own {
+                        events.push(NetworkEvent::RemoteActorMoved { motion });
+                    }
                 }
             }
             // ZoneServer [3, 23] Player died / [3, 38] Player revival
@@ -1300,6 +1349,14 @@ impl AoP415Adapter {
             }
             // S3 Direct Trade ([18, *])
             (msg_type::DTRADE, sub) => {
+                if sub == 6 && msg.payload.len() >= 30 {
+                    for (i, key) in self.dtrade_key.iter_mut().enumerate() {
+                        let o = 14 + i * 4;
+                        *key = u32::from_le_bytes([
+                            msg.payload[o], msg.payload[o + 1], msg.payload[o + 2], msg.payload[o + 3],
+                        ]);
+                    }
+                }
                 let code = msg.payload.first().copied().unwrap_or(0);
                 let (peer_index, peer_serial, peer_name) = if sub == 3 && msg.payload.len() >= 23 {
                     let idx = u16::from_le_bytes([msg.payload[0], msg.payload[1]]);
@@ -1335,6 +1392,10 @@ impl AoP415Adapter {
                 });
             }
             (msg_type::AUCTION, 33) => {
+                if msg.sub_type == 33 && msg.payload.len() >= 13 {
+                    let v = &msg.payload[9..13];
+                    self.auction_version = u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
+                }
                 if let Ok(result) = decode_auction_search_list(&msg) {
                     events.push(NetworkEvent::AuctionSearchCompleted { result });
                 }
@@ -1376,7 +1437,7 @@ impl AoP415Adapter {
                     events.push(NetworkEvent::ClassSelected { outcome });
                 }
             }
-            (msg_type::EFFECT, 13) => {
+            (msg_type::EFFECT, 4) => {
                 if let Ok(exp_rate) = decode_alter_exp(&msg) {
                     events.push(NetworkEvent::ExpUpdated { exp_rate });
                 }
@@ -1579,18 +1640,11 @@ impl AoP415Adapter {
                     },
                 });
             }
-            // ZoneServer [8, 2] Portal map warp result (`_move_potal_result_zocl`)
-            // P0-4: On success (`err_code == 0`), ZoneServer has already called `OutOfMap`
-            // (`m_bMapIn = false`) and waits for C->S [3, 1] `_new_pos_start_request_clzo`
-            // (`byMapInMode = 1`) before completing map re-entry and AOI streaming.
+            // ZoneServer [8, 2] Portal map warp result. The server waits for [3, 1] with 1, sent by
+            // `ClientCommand::MapReady` once the game has loaded the map.
             (msg_type::MAP, 2) => {
                 if let Ok(portal) = decode_move_portal_result(&msg) {
-                    let succeeded = portal.err_code == 0;
                     events.push(NetworkEvent::MapPortalMoved { portal });
-                    if succeeded {
-                        let new_pos_start = WireMessage::new(msg_type::INIT, 1, vec![1]);
-                        self.queue_msg(&new_pos_start, now_ms, out_frames, events);
-                    }
                 }
             }
             // ZoneServer [251, 1..=4] Server-authoritative atmosphere, time, weather & Chip War sync
@@ -1623,7 +1677,11 @@ impl AoP415Adapter {
                     });
                 }
             }
-            // NetLib [101, _] Keepalive echo: silently ignored
+            // NetLib keepalive: answer the server's [101, 1] with [101, 2]; ignore the rest
+            (msg_type::KEEPALIVE, 1) if self.encrypted_line => {
+                let pong = WireMessage::new(msg_type::KEEPALIVE, 2, vec![0]);
+                self.queue_msg(&pong, now_ms, out_frames, events);
+            }
             (msg_type::KEEPALIVE, _) => {}
             _ => {
                 if let Some(actor) = decode_actor_appeared(&msg) {
@@ -1755,8 +1813,15 @@ impl ProtocolAdapter for AoP415Adapter {
                     format!("Selecting character slot {slot_index}"),
                     events,
                 );
+                self.items.clear();
                 let req = build_select_char_request(slot_index);
                 self.queue_msg(&req, now_ms, out_frames, events);
+            }
+            ClientCommand::MapReady => {
+                if self.phase == SessionPhase::InWorldActive {
+                    let pkt = WireMessage::new(msg_type::INIT, 1, vec![1]);
+                    self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
             }
             ClientCommand::ReturnToLobby => {
                 if self.phase == SessionPhase::InWorldActive {
@@ -1918,32 +1983,35 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::SelectClass { class_index } => {
+            ClientCommand::SelectClass { class_index, reward_item } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_select_class_request(class_index);
+                    let pkt = build_select_class_request(class_index, reward_item);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
             ClientCommand::InitClass => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_init_class_request();
+                    let pkt = build_init_class_request(0);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
             ClientCommand::EquipItem { storage_code, item_serial } => {
                 if self.phase == SessionPhase::InWorldActive {
+                    self.items.expect(crate::items::ItemRequest::Equip(item_serial));
                     let pkt = build_equip_part_request(storage_code, item_serial);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
             ClientCommand::UnequipItem { storage_code, item_serial } => {
                 if self.phase == SessionPhase::InWorldActive {
+                    self.items.expect(crate::items::ItemRequest::Unequip(item_serial));
                     let pkt = build_off_part_request(storage_code, item_serial);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
             ClientCommand::DropItem { storage_code, item_serial, amount } => {
                 if self.phase == SessionPhase::InWorldActive {
+                    self.items.expect(crate::items::ItemRequest::Drop(item_serial, amount));
                     let pkt = build_throw_storage_request(storage_code, item_serial, amount);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
@@ -1960,9 +2028,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::CombineItems { materials } => {
+            ClientCommand::CombineItems { manual_index, overlap_serial, materials } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_combine_item_request(&materials);
+                    let pkt = build_combine_item_request(manual_index, overlap_serial, &materials);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2080,9 +2148,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::DTradeOk { key_code } => {
+            ClientCommand::DTradeOk => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_dtrade_ok_request(key_code);
+                    let pkt = build_dtrade_ok_request(&self.dtrade_key);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2092,21 +2160,25 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::AuctionCancel { regist_serial } => {
+            ClientCommand::AuctionCancel { store_index, item_serial, regist_serial } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_atrade_clear_item_request(regist_serial);
+                    let pkt = build_atrade_clear_item_request(store_index, item_serial, regist_serial);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
             ClientCommand::AuctionBuy { regist_serial, expected_price } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_atrade_buy_item_request(regist_serial, expected_price);
+                    let pkt = build_atrade_buy_item_request(&self.auction_query, self.auction_version, &[(regist_serial, expected_price)]);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::AuctionSearch { table_code, page } => {
+            ClientCommand::AuctionSearch { query, page } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_atrade_search_list_request(table_code, page);
+                    if query != self.auction_query {
+                        self.auction_query = query;
+                        self.auction_version = 0;
+                    }
+                    let pkt = build_atrade_search_list_request(&query, self.auction_version, page);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2116,9 +2188,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::PostSend { recv_name, title, content, item_serial, item_amount, dalant, gold } => {
+            ClientCommand::PostSend { recv_name, title, content, item_serial, item_amount, gold } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_post_send_request(&recv_name, &title, &content, item_serial, item_amount, dalant, gold);
+                    let pkt = build_post_send_request(&recv_name, &title, &content, item_serial, item_amount, gold);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2268,9 +2340,15 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::GuildBattleSuggest { dest_guild_serial, map_idx } => {
+            ClientCommand::GuildBattleSuggest { dest_guild_serial, start_hour, number, map_index } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_guild_battle_suggest_request(dest_guild_serial, map_idx);
+                    let pkt = build_guild_battle_suggest_request(dest_guild_serial, start_hour, number, map_index);
+                    self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
+            }
+            ClientCommand::GuildBattleJoin => {
+                if self.phase == SessionPhase::InWorldActive {
+                    let pkt = build_guild_battle_join_request();
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2286,9 +2364,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::GuildBattleGoal { pos } => {
+            ClientCommand::GuildBattleGoal { portal_index } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_guild_battle_goal_request(pos);
+                    let pkt = build_guild_battle_goal_request(portal_index);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2322,9 +2400,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::QuestSelectWaited { event_code, event_index } => {
+            ClientCommand::QuestSelectWaited { select_index } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_quest_select_waited_request(event_code, event_index);
+                    let pkt = build_quest_select_waited_request(select_index);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2352,9 +2430,9 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
-            ClientCommand::SendGesture { gesture_index } => {
+            ClientCommand::SendGesture { gesture_type } => {
                 if self.phase == SessionPhase::InWorldActive {
-                    let pkt = build_gesture_request(gesture_index);
+                    let pkt = build_gesture_request(gesture_type);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2590,6 +2668,15 @@ impl ProtocolAdapter for AoP415Adapter {
         }
     }
 
+    fn set_tracing(&mut self, on: bool) {
+        self.tracing = on;
+        self.trace.clear();
+    }
+
+    fn take_trace(&mut self) -> Vec<PacketTrace> {
+        std::mem::take(&mut self.trace)
+    }
+
     fn on_inbound_bytes(
         &mut self,
         raw: &[u8],
@@ -2606,6 +2693,9 @@ impl ProtocolAdapter for AoP415Adapter {
             match self.decoder.next_message() {
                 Ok(Some(msg)) => {
                     self.rx_packets += 1;
+                    if self.tracing {
+                        self.trace.push(PacketTrace::new(false, msg.msg_type, msg.sub_type, &msg.payload));
+                    }
                     self.dispatch_message(msg, now_ms, out_frames, events);
                 }
                 Ok(None) => break,
@@ -2634,7 +2724,7 @@ impl ProtocolAdapter for AoP415Adapter {
             }
         }
 
-        // 2. Transmit [101, 0] NetLib keepalive after > 2500 ms idle on an active Zone connection
+        // 2. Transmit [101, 1] NetLib keepalive after > 2500 ms idle on an active Zone connection
         if self.encrypted_line
             && !matches!(self.phase, SessionPhase::Disconnected | SessionPhase::Error)
             && now_ms.saturating_sub(self.last_tx_ms) >= IDLE_KEEPALIVE_INTERVAL_MS
@@ -2743,7 +2833,13 @@ impl NetworkWorkerHandle {
         Self::spawn_with_adapter(Box::new(AoP415Adapter::new()))
     }
 
-    pub fn spawn_with_adapter(mut adapter: Box<dyn ProtocolAdapter>) -> Self {
+    pub fn spawn_with_adapter(adapter: Box<dyn ProtocolAdapter>) -> Self {
+        Self::spawn_logged(adapter, None)
+    }
+
+    /// As `spawn_with_adapter`; with a log, packets, events and notes go into it.
+    pub fn spawn_logged(mut adapter: Box<dyn ProtocolAdapter>, log: Option<Arc<Mutex<NetLog>>>) -> Self {
+        adapter.set_tracing(log.is_some());
         let (cmd_tx, cmd_rx) = mpsc::sync_channel::<ClientCommand>(512);
         let (evt_tx, evt_rx) = mpsc::sync_channel::<NetworkEvent>(2048);
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
@@ -2768,6 +2864,9 @@ impl NetworkWorkerHandle {
                         let is_disconnect = matches!(cmd, ClientCommand::Disconnect);
                         adapter.handle_command(cmd, now_ms, &mut out_frames, &mut events);
                         if is_disconnect {
+                            if let Some(mut log) = log.as_ref().and_then(|l| l.lock().ok()) {
+                                log.note("the client closes the connection");
+                            }
                             stream = None;
                             pending_write.clear();
                             out_frames.clear();
@@ -2850,6 +2949,20 @@ impl NetworkWorkerHandle {
                         }
                     }
 
+                    if let Some(log) = log.as_ref() {
+                        if let Ok(mut log) = log.lock() {
+                            // Without a socket nothing was sent; leave those lines out.
+                            for p in adapter.take_trace() {
+                                if stream.is_some() || !p.sent {
+                                    log.packet(&p);
+                                }
+                            }
+                            for ev in &events {
+                                log.event(ev);
+                            }
+                        }
+                    }
+
                     for ev in events.drain(..) {
                         if let Err(TrySendError::Disconnected(_)) = evt_tx.try_send(ev) {
                             return;
@@ -2896,6 +3009,66 @@ impl Drop for NetworkWorkerHandle {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_movement_is_not_a_remote_actor() {
+        let mut adapter = AoP415Adapter::new();
+        let (mut out, mut evs) = (Vec::new(), Vec::new());
+        let mut chosen = vec![0u8; 14];
+        chosen[2..6].copy_from_slice(&77u32.to_le_bytes());
+        adapter.on_inbound_bytes(&encode_plain_frame(1, 15, &chosen).unwrap(), 1, &mut out, &mut evs);
+        // (sub, payload length, offset of the serial)
+        for (sub, len, at) in [(4u8, 17usize, 0usize), (9, 34, 2), (20, 10, 0), (21, 41, 2)] {
+            for (serial, actors) in [(77u32, 0usize), (78, 1)] {
+                let mut payload = vec![0u8; len];
+                payload[at..at + 4].copy_from_slice(&serial.to_le_bytes());
+                evs.clear();
+                adapter.on_inbound_bytes(&encode_plain_frame(4, sub, &payload).unwrap(), 2, &mut out, &mut evs);
+                assert_eq!(evs.len(), actors, "[4, {sub}] of {serial}");
+            }
+        }
+        // A monster may carry the same number as our character.
+        let mut monster = vec![0u8; 14];
+        monster[0..4].copy_from_slice(&77u32.to_le_bytes());
+        evs.clear();
+        adapter.on_inbound_bytes(&encode_plain_frame(4, 5, &monster).unwrap(), 3, &mut out, &mut evs);
+        assert_eq!(evs.len(), 1);
+    }
+
+    #[test]
+    fn trace_lists_packets_without_keys() {
+        let mut adapter = AoP415Adapter::new();
+        adapter.set_tracing(true);
+        let handoff = DefaultSetHandoff {
+            gate_ip: Ipv4Addr::new(127, 0, 0, 1),
+            gate_port: 27780,
+            account_id: "tester".into(),
+            account_serial: 42,
+            master_keys: [0x1122_3344, 20, 30, 40],
+            world_id: 0,
+            personal_serial_echo: 42,
+            premium: 1,
+            is_adult: false,
+            nation_index: 6,
+        };
+        let (mut out, mut evs) = (Vec::new(), Vec::new());
+        adapter.handle_command(
+            ClientCommand::ConnectZoneHandoff { handoff: handoff.clone(), protocol_ver: ZONE_PROTOCOL_VER_DEFAULT },
+            1_000,
+            &mut out,
+            &mut evs,
+        );
+        let trace = adapter.take_trace();
+        assert_eq!(trace.len(), 1);
+        assert!(trace[0].sent && trace[0].msg_type == 1 && trace[0].body.is_empty());
+        assert!(PacketTrace::new(false, 101, 1, &[1, 2, 3, 4]).body.is_empty());
+        assert_eq!(PacketTrace::new(false, 5, 2, &[7]).body, vec![7]);
+        assert!(PacketTrace::new(false, 5, 2, &[0; 9]).body.is_empty());
+        let text = crate::netlog::describe(&NetworkEvent::WorldHandoffReady { handoff }).unwrap();
+        assert_eq!(text, "WorldHandoffReady");
+        let refused = NetworkEvent::CharacterCreated { ret_code: 3, slot_index: 1 };
+        assert_eq!(crate::netlog::describe(&refused).unwrap(), "CharacterCreated ret_code=3 slot_index=1");
+    }
+
     use super::*;
     use crate::frame::calc_code_key;
 
@@ -2948,8 +3121,8 @@ mod tests {
         while let Some(m) = early_dec.next_message().unwrap() {
             assert_eq!(
                 (m.msg_type, m.sub_type),
-                (msg_type::KEEPALIVE, 0),
-                "only [101, 0] keepalive is allowed before 5,050 ms elapsed"
+                (msg_type::KEEPALIVE, 1),
+                "only [101, 1] keepalive is allowed before 5,050 ms elapsed"
             );
         }
         out.clear();
@@ -3038,7 +3211,7 @@ mod tests {
     }
 
     #[test]
-    fn portal_success_queues_new_pos_start_and_error_does_not() {
+    fn portal_result_waits_for_the_map() {
         let mut adapter = AoP415Adapter::new();
         let mut out = Vec::new();
         let mut evs = Vec::new();
@@ -3055,21 +3228,7 @@ mod tests {
             e,
             NetworkEvent::MapPortalMoved { portal } if portal.err_code == 0 && portal.map_index == 2
         )));
-        let mut dec = FrameStreamDecoder::new_plain();
-        for f in &out {
-            dec.push_bytes(f).unwrap();
-        }
-        let mut queued_3_1 = None;
-        while let Some(m) = dec.next_message().unwrap() {
-            if (m.msg_type, m.sub_type) == (msg_type::INIT, 1) {
-                queued_3_1 = Some(m.payload);
-            }
-        }
-        assert_eq!(
-            queued_3_1.as_deref(),
-            Some(&[1u8][..]),
-            "P0-4: successful [8, 2] must immediately queue C->S [3, 1] with byMapInMode = 1"
-        );
+        assert!(out.is_empty(), "[3, 1] waits until the game has loaded the map");
 
         // 2. Failure [8, 2]: err_code = 3 (portal unavailable) must NOT queue [3, 1]
         out.clear();

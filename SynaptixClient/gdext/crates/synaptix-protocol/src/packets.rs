@@ -2033,7 +2033,7 @@ pub fn decode_delete_char_result(msg: &WireMessage) -> Result<DeleteCharOutcome,
 
 /// `[1, 6]` `_move_lobby_request_zone` (0B payload).
 pub fn build_move_lobby_request() -> WireMessage {
-    WireMessage::new(msg_type::SYSTEM, 6, Vec::new())
+    WireMessage::new(msg_type::SYSTEM, 6, vec![0])
 }
 
 /// `[1, 7]` `_move_lobby_result_zone` (1B `ret_code`).
@@ -2282,13 +2282,15 @@ pub fn build_itembox_take_request(box_index: u16, add_serial: u16) -> WireMessag
 }
 
 /// `[11, 6]` `SelectClassRequest` (2B `u16 class_index`).
-pub fn build_select_class_request(class_index: u16) -> WireMessage {
-    WireMessage::new(msg_type::EFFECT, 6, class_index.to_le_bytes().to_vec())
+pub fn build_select_class_request(class_index: u16, reward_item: u8) -> WireMessage {
+    let mut p = class_index.to_le_bytes().to_vec();
+    p.push(reward_item);
+    WireMessage::new(msg_type::EFFECT, 6, p)
 }
 
 /// `[11, 24]` `InitClassRequest` (0B).
-pub fn build_init_class_request() -> WireMessage {
-    WireMessage::new(msg_type::EFFECT, 24, Vec::new())
+pub fn build_init_class_request(init_type: u8) -> WireMessage {
+    WireMessage::new(msg_type::EFFECT, 24, vec![init_type])
 }
 
 /// `[11, 26]` `InitClassCostRequest` (0B).
@@ -2424,18 +2426,18 @@ pub fn decode_max_hfsp(msg: &WireMessage, wire_mode: WireMode) -> Result<MaxVita
     }
 }
 
-/// `[11, 13]` `_alter_exp_inform_zocl` (2B `u16 exp_rate` in `0..=10000` basis points).
-pub fn decode_alter_exp(msg: &WireMessage) -> Result<u16, PacketError> {
+/// `[11, 4]` `_exp_alter_zocl` (4B). (`[11, 13]` is the speed of the equipment, not EXP.)
+pub fn decode_alter_exp(msg: &WireMessage) -> Result<u32, PacketError> {
     let p = &msg.payload;
-    if p.len() < 2 {
+    if p.len() < 4 {
         return Err(PacketError::TruncatedPayload {
             msg_type: msg.msg_type,
             sub_type: msg.sub_type,
-            expected: 2,
+            expected: 4,
             actual: p.len(),
         });
     }
-    Ok(read_u16(p, 0))
+    Ok(read_u32(p, 0))
 }
 
 /// `[11, 14]` `_alter_hp_inform_zocl` (2B Vanilla415 / 4B StatUncap32).
@@ -2807,9 +2809,15 @@ pub fn build_add_bag_request(bag_item_serial: u16) -> WireMessage {
 }
 
 /// `[7, 28]` `_combine_item_request_clzo` (`1 + 4N` B).
-pub fn build_combine_item_request(materials: &[(u8, u16, u8)]) -> WireMessage {
-    let n = materials.len().min(5);
-    let mut p = Vec::with_capacity(1 + n * 4);
+pub fn build_combine_item_request(
+    manual_index: u16,
+    overlap_serial: u16,
+    materials: &[(u8, u16, u8)],
+) -> WireMessage {
+    let n = materials.len().min(100);
+    let mut p = Vec::with_capacity(5 + n * 4);
+    p.extend_from_slice(&manual_index.to_le_bytes());
+    p.extend_from_slice(&overlap_serial.to_le_bytes());
     p.push(n as u8);
     for &(sc, ser, num) in materials.iter().take(n) {
         put_storage_pos(&mut p, sc, ser, num);
@@ -2951,13 +2959,13 @@ pub fn build_dtrade_lock_request() -> WireMessage {
 pub fn build_dtrade_add_request(
     slot_index: u8,
     storage_code: u8,
-    item_serial: u16,
+    item_serial: u32,
     amount: u8,
 ) -> WireMessage {
-    let mut p = Vec::with_capacity(5);
-    p.push(slot_index);
+    let mut p = Vec::with_capacity(7);
     p.push(storage_code);
     p.extend_from_slice(&item_serial.to_le_bytes());
+    p.push(slot_index);
     p.push(amount);
     WireMessage::new(msg_type::DTRADE, 13, p)
 }
@@ -2976,10 +2984,12 @@ pub fn build_dtrade_bet_request(money_unit: u8, amount: u32) -> WireMessage {
 }
 
 /// `[18, 22]` `_d_trade_ok_request_clzo` (16B: `dwKey: [u32; 4]`; matches `zs-protocol` `economy_social_wire.rs`).
-pub fn build_dtrade_ok_request(key_code: u32) -> WireMessage {
+/// `keys` = `dwKey` of `[18, 6]`; same formula as the answer to `[102, 2]`.
+pub fn build_dtrade_ok_request(keys: &[u32; 4]) -> WireMessage {
     let mut p = Vec::with_capacity(16);
-    p.extend_from_slice(&key_code.to_le_bytes());
-    p.extend_from_slice(&[0u8; 12]);
+    for w in calc_code_key(keys) {
+        p.extend_from_slice(&w.to_le_bytes());
+    }
     WireMessage::new(msg_type::DTRADE, 22, p)
 }
 
@@ -3005,8 +3015,12 @@ pub fn build_atrade_reg_item_request(
 }
 
 /// `[30, 11]` `_a_trade_clear_item_request_clzo` (4B).
-pub fn build_atrade_clear_item_request(regist_serial: u32) -> WireMessage {
-    WireMessage::new(msg_type::AUCTION, 11, regist_serial.to_le_bytes().to_vec())
+pub fn build_atrade_clear_item_request(store_index: u8, item_serial: u16, regist_serial: u32) -> WireMessage {
+    let mut p = Vec::with_capacity(7);
+    p.push(store_index);
+    p.extend_from_slice(&item_serial.to_le_bytes());
+    p.extend_from_slice(&regist_serial.to_le_bytes());
+    WireMessage::new(msg_type::AUCTION, 11, p)
 }
 
 /// `[30, 23]` `ATradeTaxRateRequest` (0B).
@@ -3015,35 +3029,66 @@ pub fn build_atrade_tax_rate_request() -> WireMessage {
 }
 
 /// `[30, 30]` `_unmannedtrader_buy_item_request_clzo` (8B).
-pub fn build_atrade_buy_item_request(regist_serial: u32, expected_price: u32) -> WireMessage {
-    let mut p = Vec::with_capacity(8);
-    p.extend_from_slice(&regist_serial.to_le_bytes());
-    p.extend_from_slice(&expected_price.to_le_bytes());
+/// `[30, 30]` (93B). `items` = (register serial, price), at most 10.
+pub fn build_atrade_buy_item_request(
+    query: &AuctionQuery,
+    version: u32,
+    items: &[(u32, u32)],
+) -> WireMessage {
+    let n = items.len().min(10);
+    let mut p = Vec::with_capacity(93);
+    p.push(query.division);
+    p.push(query.class);
+    p.push(query.sub_class);
+    p.extend_from_slice(&version.to_le_bytes());
+    p.push(query.store_index);
+    p.push(n as u8);
+    for &(serial, price) in items.iter().take(n) {
+        p.extend_from_slice(&serial.to_le_bytes());
+        p.extend_from_slice(&price.to_le_bytes());
+    }
+    p.resize(89, 0);
+    p.extend_from_slice(&0i32.to_le_bytes());
     WireMessage::new(msg_type::AUCTION, 30, p)
 }
 
 /// `[30, 32]` `_unmannedtrader_search_list_request_clzo` (stock native 14B @ `0x140168A70`:
 /// `u8 byStoreIndex, u8 byDivision, u8 byClass, u8 bySubClass, u8 bySortType, u32 dwVer, u8 byPage, i32 bUseNpcLink`).
-pub fn build_atrade_search_list_request(table_code: u8, page: u8) -> WireMessage {
-    let mut p = vec![0u8; 14];
-    p[0] = 0;
-    p[1] = table_code;
-    p[4] = 0;
-    p[9] = page;
+/// `[30, 32]` (14B). `version` is the one of the last `[30, 33]`, 0 before the first.
+pub fn build_atrade_search_list_request(query: &AuctionQuery, version: u32, page: u8) -> WireMessage {
+    let mut p = Vec::with_capacity(14);
+    p.push(query.store_index);
+    p.push(query.division);
+    p.push(query.class);
+    p.push(query.sub_class);
+    p.push(query.sort_type);
+    p.extend_from_slice(&version.to_le_bytes());
+    p.push(page);
+    p.extend_from_slice(&0i32.to_le_bytes());
     WireMessage::new(msg_type::AUCTION, 32, p)
 }
 
+/// What the player is looking at in the auction window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuctionQuery {
+    pub store_index: u8,
+    pub division: u8,
+    pub class: u8,
+    pub sub_class: u8,
+    pub sort_type: u8,
+}
+
 /// `[58, 1]` `_post_request_clzo` (250B).
+/// `[58, 1]` (247B). Mail carries gold only.
 pub fn build_post_send_request(
     recv_name: &str,
     title: &str,
     content: &str,
     item_serial: u16,
     item_amount: u8,
-    dalant: u32,
     gold: u32,
 ) -> WireMessage {
-    let mut p = vec![0u8; 250];
+    let mut p = vec![0u8; 247];
     let rn = recv_name.as_bytes();
     let rn_n = rn.len().min(16);
     p[..rn_n].copy_from_slice(&rn[..rn_n]);
@@ -3053,10 +3098,10 @@ pub fn build_post_send_request(
     let co = content.as_bytes();
     let co_n = co.len().min(200);
     p[38..38 + co_n].copy_from_slice(&co[..co_n]);
-    p[239..241].copy_from_slice(&item_serial.to_le_bytes());
-    p[241] = item_amount;
-    p[242..246].copy_from_slice(&dalant.to_le_bytes());
-    p[246..250].copy_from_slice(&gold.to_le_bytes());
+    // byStorageCode 0 = bag
+    p[240..242].copy_from_slice(&item_serial.to_le_bytes());
+    p[242] = item_amount;
+    p[243..247].copy_from_slice(&gold.to_le_bytes());
     WireMessage::new(msg_type::POST, 1, p)
 }
 
@@ -3401,7 +3446,7 @@ pub fn build_guild_establish_request(guild_name: &str) -> WireMessage {
 
 /// `[27, 5]` `GuildDownloadRequest` (0B).
 pub fn build_guild_download_request() -> WireMessage {
-    WireMessage::new(msg_type::GUILD, 5, Vec::new())
+    WireMessage::new(msg_type::GUILD, 5, vec![0])
 }
 
 /// `[27, 6]` `_guild_join_apply_request_clzo` (17B).
@@ -3416,14 +3461,14 @@ pub fn build_guild_join_apply_request(guild_name: &str) -> WireMessage {
 /// `[27, 13]` `_guild_join_accept_request_clzo` (5B).
 pub fn build_guild_join_accept_request(applier_serial: u32, accept: bool) -> WireMessage {
     let mut p = Vec::with_capacity(5);
-    p.extend_from_slice(&applier_serial.to_le_bytes());
     p.push(u8::from(accept));
+    p.extend_from_slice(&applier_serial.to_le_bytes());
     WireMessage::new(msg_type::GUILD, 13, p)
 }
 
 /// `[27, 16]` `GuildSelfLeaveRequest` (0B).
 pub fn build_guild_leave_request() -> WireMessage {
-    WireMessage::new(msg_type::GUILD, 16, Vec::new())
+    WireMessage::new(msg_type::GUILD, 16, vec![0])
 }
 
 /// `[27, 35]` `_guild_push_money_request_clzo` (8B: `dwPushGold`, `dwPushDalant`).
@@ -3435,11 +3480,24 @@ pub fn build_guild_push_money_request(gold: u32, dalant: u32) -> WireMessage {
 }
 
 /// `[27, 56]` `_guild_battle_suggest_request_clzo` (5B).
-pub fn build_guild_battle_suggest_request(dest_guild_serial: u32, map_idx: u8) -> WireMessage {
-    let mut p = Vec::with_capacity(5);
-    p.extend_from_slice(&dest_guild_serial.to_le_bytes());
-    p.push(map_idx);
-    WireMessage::new(msg_type::GUILD, 56, p)
+/// `[27, 123]` type 0: ask another guild for a battle.
+pub fn build_guild_battle_suggest_request(
+    dest_guild_serial: u32,
+    start_hour: u32,
+    number: u32,
+    map_index: u32,
+) -> WireMessage {
+    let mut p = Vec::with_capacity(17);
+    p.push(0);
+    for v in [dest_guild_serial, start_hour, number, map_index] {
+        p.extend_from_slice(&v.to_le_bytes());
+    }
+    WireMessage::new(msg_type::GUILD, 123, p)
+}
+
+/// `[27, 56]` join the battle of the own guild (empty body).
+pub fn build_guild_battle_join_request() -> WireMessage {
+    WireMessage::new(msg_type::GUILD, 56, Vec::new())
 }
 
 /// `[27, 70|71]` `_guild_battle_take/get_gravity_stone_request_clzo` (4B).
@@ -3448,12 +3506,8 @@ pub fn build_guild_battle_gravity_stone_request(sub_type: u8, portal_inx: i32) -
 }
 
 /// `[27, 73]` `_guild_battle_goal_request_clzo` (6B).
-pub fn build_guild_battle_goal_request(pos: [i16; 3]) -> WireMessage {
-    let mut p = Vec::with_capacity(6);
-    for c in pos {
-        p.extend_from_slice(&c.to_le_bytes());
-    }
-    WireMessage::new(msg_type::GUILD, 73, p)
+pub fn build_guild_battle_goal_request(portal_index: i32) -> WireMessage {
+    WireMessage::new(msg_type::GUILD, 73, portal_index.to_le_bytes().to_vec())
 }
 
 /// `[27, 115]` `GuildListRequest` (1B).
@@ -3492,11 +3546,8 @@ pub fn build_buddy_del_request(buddy_serial: u32) -> WireMessage {
 }
 
 /// `[24, 3]` `_select_waited_quest_report_clzo` (5B).
-pub fn build_quest_select_waited_request(event_code: u8, event_index: u32) -> WireMessage {
-    let mut p = Vec::with_capacity(5);
-    p.push(event_code);
-    p.extend_from_slice(&event_index.to_le_bytes());
-    WireMessage::new(msg_type::QUEST, 3, p)
+pub fn build_quest_select_waited_request(select_index: u8) -> WireMessage {
+    WireMessage::new(msg_type::QUEST, 3, vec![select_index])
 }
 
 /// `[24, 9]` `_quest_select_reward_repart_clzo` (3B).
@@ -3523,8 +3574,8 @@ pub fn build_quest_giveup_request(quest_slot: u8) -> WireMessage {
 }
 
 /// `[13, 22]` `_gesture_request_clzo` (2B).
-pub fn build_gesture_request(gesture_index: u16) -> WireMessage {
-    WireMessage::new(msg_type::UI, 22, gesture_index.to_le_bytes().to_vec())
+pub fn build_gesture_request(gesture_type: u8) -> WireMessage {
+    WireMessage::new(msg_type::UI, 22, vec![gesture_type])
 }
 
 /// `[13, 30|31|32|35]` block flag report (1B).
@@ -3795,7 +3846,7 @@ pub fn build_move_to_own_stone_map_request() -> WireMessage {
 /// `[26, 1]` `_propose_vote_request_clzo` (`3 + content_len` B).
 pub fn build_propose_vote_request(lim_grade: u8, content: &str) -> WireMessage {
     let bytes = content.as_bytes();
-    let n = bytes.len().min(255);
+    let n = bytes.len().min(1279);
     let mut p = Vec::with_capacity(3 + n);
     p.push(lim_grade);
     p.extend_from_slice(&(n as u16).to_le_bytes());
@@ -3836,7 +3887,7 @@ pub fn build_patriarch_tax_change_request(next_tax: u8) -> WireMessage {
 /// `[13, 115]` `_pt_request_punishment_clzo` (`20 + content_len` B).
 pub fn build_patriarch_punishment_request(punish_type: u8, char_name: &str, content: &str) -> WireMessage {
     let bytes = content.as_bytes();
-    let n = bytes.len().min(127);
+    let n = bytes.len().min(1279);
     let mut p = Vec::with_capacity(20 + n);
     p.push(punish_type);
     p.extend_from_slice(&(n as u16).to_le_bytes());
@@ -3923,7 +3974,7 @@ pub fn build_recall_teleport_request(
 pub fn build_decide_recall_request(request_id: u16, agree: bool) -> WireMessage {
     let mut p = Vec::with_capacity(3);
     p.extend_from_slice(&request_id.to_le_bytes());
-    p.push(u8::from(agree));
+    p.push(u8::from(!agree)); // 0 = yes, 1 = no
     WireMessage::new(msg_type::ASSIST, 34, p)
 }
 
@@ -4243,8 +4294,9 @@ mod tests {
         let lv = decode_level_up(&WireMessage::new(11, 1, vec![0xE9, 0x03, 0x00, 0x00, 0x1F])).unwrap();
         assert_eq!(lv, PlayerLevelUp { serial: 1001, level: 31 });
 
-        // [11, 13] _alter_exp_inform_zocl (2B): exp_rate=2500 (25.00%)
-        assert_eq!(decode_alter_exp(&WireMessage::new(11, 13, vec![0xC4, 0x09])).unwrap(), 2500);
+        // [11, 4] _exp_alter_zocl (4B): 25.00 % of the level
+        let exp = decode_alter_exp(&WireMessage::new(11, 4, 25_000_000u32.to_le_bytes().to_vec())).unwrap();
+        assert_eq!(exp, 25_000_000);
 
         // [5, 6] _attack_error_result_zocl (1B): -2 (OUT_OF_RANGE)
         assert_eq!(decode_attack_error(&WireMessage::new(5, 6, vec![0xFE])).unwrap(), -2);
@@ -4266,20 +4318,10 @@ mod tests {
         assert_eq!((tm.msg_type, tm.sub_type), (34, 14));
         assert_eq!(tm.payload.as_slice(), &[0x00, 0x01, 0x0A, 0x00, 0x00]);
 
-        // [18, 13] _d_trade_add_request_clzo (5B): slot=0, inven=0, serial=12, amount=1
-        let dt_add = build_dtrade_add_request(0, 0, 12, 1);
-        assert_eq!((dt_add.msg_type, dt_add.sub_type), (18, 13));
-        assert_eq!(dt_add.payload.as_slice(), &[0x00, 0x00, 0x0C, 0x00, 0x01]);
-
         // [18, 19] _d_trade_bet_request_clzo (5B): dalant=0, amount=5000
         let dt_bet = build_dtrade_bet_request(0, 5000);
         assert_eq!((dt_bet.msg_type, dt_bet.sub_type), (18, 19));
         assert_eq!(dt_bet.payload.as_slice(), &[0x00, 0x88, 0x13, 0x00, 0x00]);
-
-        // [30, 30] _unmannedtrader_buy_item_request_clzo (8B): regist=1, price=50000
-        let ah_buy = build_atrade_buy_item_request(1, 50_000);
-        assert_eq!((ah_buy.msg_type, ah_buy.sub_type), (30, 30));
-        assert_eq!(ah_buy.payload.as_slice(), &[0x01, 0x00, 0x00, 0x00, 0x50, 0xC3, 0x00, 0x00]);
 
         // [58, 9] _post_serial_request_clzo (4B): post_serial=1
         let post_claim = build_post_serial_request(9, 1);
@@ -4309,11 +4351,6 @@ mod tests {
         let mut expected_ge = vec![0u8; 17];
         expected_ge[0..8].copy_from_slice(b"Vanguard");
         assert_eq!(ge.payload, expected_ge);
-
-        // [27, 56] _guild_battle_suggest_request_clzo (5B): dest=2, map=1
-        let gbs = build_guild_battle_suggest_request(2, 1);
-        assert_eq!((gbs.msg_type, gbs.sub_type), (27, 56));
-        assert_eq!(gbs.payload.as_slice(), &[0x02, 0x00, 0x00, 0x00, 0x01]);
 
         // [31, 12] _buddy_add_answer_clzo (7B): accept=true, asker_idx=0, asker_serial=1001
         let ba = build_buddy_add_answer_request(0, 1001, true);

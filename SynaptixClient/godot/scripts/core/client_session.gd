@@ -10,6 +10,22 @@ extends Node
 signal phase_changed(phase: String, detail: String)
 signal world_list_received(account_serial: int, worlds: Array)
 signal character_list_received(characters: Array)
+signal character_created(ret_code: int, slot: int)
+signal character_deleted(ret_code: int, slot: int)
+signal returned_to_lobby(ret_code: int)
+signal exp_changed(fraction: float)
+signal level_changed(level: int)
+signal bag_changed(bag_count: int, items: Array)
+signal equipment_changed(items: Array)
+signal forces_changed(forces: Array)
+signal item_request_result(op: String, code: int)
+signal loot_appeared(info: Dictionary)
+signal loot_gone(box_index: int)
+signal loot_result(code: int, item: Dictionary)
+signal attack_failed(code: int)
+signal local_died()
+signal revived_on_map(map_index: int, pos: Vector3, map_changed: bool)
+signal local_revived(pos: Vector3, level: int, map_changed: bool)
 signal vitals_changed(hp: int, max_hp: int, fp: int, max_fp: int, sp: int, max_sp: int, dp: int, max_dp: int)
 signal identity_changed(char_name: String, level: int, faction: String, preset_code: String)
 signal entered_field(world_serial: int, map_index: int, spawn_pos: Vector3)
@@ -79,6 +95,10 @@ var license_info: Dictionary = {
 }
 
 var auto_select_first_character: bool = false
+## True from a `start` handoff of the launcher until the character list arrives.
+var _awaiting_launcher: bool = false
+var _launcher_waited: float = 0.0
+const LAUNCHER_WAIT: float = 15.0
 var cached_account_serial: int = 0
 var cached_worlds: Array = []
 var cached_characters: Array = []
@@ -201,6 +221,7 @@ func _init_gdext_bridges() -> void:
 		gdext_available = true
 		active_phase = "disconnected"
 		status_detail = "Synaptix ready"
+		_start_net_log()
 	if ClassDB.class_exists(&"SynaptixDataTableBridge"):
 		_data_bridge = ClassDB.instantiate(&"SynaptixDataTableBridge")
 		_data_bridge.name = "SynaptixDataTableBridge"
@@ -236,12 +257,20 @@ func get_license_badge_text() -> String:
 		_:
 			return "LIC PREVIEW"
 
+## The original game folder next to the project; a released client never looks there.
+func _editor_only_paths(res_paths: Array[String]) -> PackedStringArray:
+	var out := PackedStringArray()
+	if OS.has_feature("editor"):
+		for path: String in res_paths:
+			out.append(ProjectSettings.globalize_path(path))
+	return out
+
 func _try_autoload_nd_language() -> void:
 	if _data_bridge == null:
 		return
-	var candidates := PackedStringArray([
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/DataTable/en-gb/NDLanguage.edf"),
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/DataTable/NDLanguage.edf"),
+	var candidates := _editor_only_paths([
+		"res://../../RFO_AoP_415/Client/DataTable/en-gb/NDLanguage.edf",
+		"res://../../RFO_AoP_415/Client/DataTable/NDLanguage.edf",
 	])
 	for cand: String in candidates:
 		if FileAccess.file_exists(cand):
@@ -252,10 +281,8 @@ func _try_autoload_skill_force_edf() -> void:
 	if _data_bridge == null or not _data_bridge.has_method("load_skill_force_edf"):
 		return
 	var exe_dir: String = OS.get_executable_path().get_base_dir()
-	var candidates := PackedStringArray([
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/DataTable/SkillForce.edf"),
-		exe_dir.path_join("DataTable/SkillForce.edf"),
-	])
+	var candidates := _editor_only_paths(["res://../../RFO_AoP_415/Client/DataTable/SkillForce.edf"])
+	candidates.append(exe_dir.path_join("DataTable/SkillForce.edf"))
 	for cand: String in candidates:
 		if not FileAccess.file_exists(cand):
 			continue
@@ -340,6 +367,170 @@ func cycle_armor_slot_tier(slot_name: String) -> String:
 	push_system_chat("Armor Slot [%s] -> %s" % [s.to_upper(), next_tier], "SYSTEM")
 	return next_tier
 
+# --- [T7-4] wave 1: lobby, items, loot, forces (contract: EVENTS_FOR_UI.md) ---
+
+const ServerForces: GDScript = preload("res://scripts/core/server_forces.gd")
+
+## Own place in the server's player list, needed by requests that name a player.
+var local_slot_index: int = 0
+var bag_items: Array = []
+var equipment_items: Array = []
+var force_items: Array = []
+
+func _call_bridge(method: String, args: Array = []) -> bool:
+	if not gdext_available or _net_bridge == null or not _net_bridge.has_method(method):
+		return false
+	return bool(_net_bridge.callv(method, args))
+
+func create_character(slot: int, char_name: String, race_sex_code: int, class_code: String, base_shape: int) -> bool:
+	return _call_bridge("create_character", [slot, char_name, race_sex_code, class_code, base_shape])
+
+func delete_character(slot: int) -> bool:
+	return _call_bridge("delete_character", [slot])
+
+## The map is loaded: the server may now show what is around the character.
+func map_ready() -> bool:
+	_net_note("map ready sent")
+	return _call_bridge("send_map_ready")
+
+func equip_item(serial: int) -> bool:
+	return _call_bridge("equip_item", [0, serial])
+
+func unequip_item(serial: int) -> bool:
+	for item: Dictionary in equipment_items:
+		if int(item["serial"]) == serial:
+			return _call_bridge("unequip_item", [2 if int(item["part"]) >= 8 else 1, serial])
+	return false
+
+func drop_item(serial: int, amount: int) -> bool:
+	return _call_bridge("drop_item", [0, serial, amount])
+
+func use_potion(serial: int) -> bool:
+	return _call_bridge("use_potion", [local_slot_index, local_world_serial, serial])
+
+func pickup_loot(box_index: int) -> bool:
+	return _call_bridge("pickup_item_box", [box_index, 65535])
+
+func revive_player() -> bool:
+	return _call_bridge("revive_player")
+
+## The learned force with this serial, or an empty dictionary.
+func force_entry(serial: int) -> Dictionary:
+	for entry: Dictionary in force_items:
+		if int(entry["serial"]) == serial:
+			return entry
+	return {}
+
+## Serial of the learned force that is row `edf_index` of Force.dat; -1 when it is not learned.
+func force_serial_for(edf_index: int) -> int:
+	var code: String = ServerForces.code_of_row(edf_index)
+	if code.is_empty():
+		return -1
+	for entry: Dictionary in force_items:
+		if str(entry["force_code"]) == code:
+			return int(entry["serial"])
+	return -1
+
+func _whole_numbers(raw: Array) -> Array:
+	var out: Array = []
+	for value: Variant in raw:
+		var entry: Dictionary = {}
+		for key: Variant in (value as Dictionary):
+			entry[key] = int((value as Dictionary)[key])
+		out.append(entry)
+	return out
+
+## Events added in wave 1. True when the event is done with.
+func _dispatch_wave1_event(ev: Dictionary) -> bool:
+	if ev.has("ItemsChanged"):
+		var d: Dictionary = ev["ItemsChanged"]
+		bag_items = _whole_numbers(d.get("bag", []))
+		equipment_items = _whole_numbers(d.get("equipment", []))
+		force_items = _whole_numbers(d.get("forces", []))
+		for entry: Dictionary in force_items:
+			entry["force_code"] = ServerForces.code_of(int(entry["force_index"]))
+		bag_changed.emit(int(d.get("bag_count", 0)), bag_items)
+		equipment_changed.emit(equipment_items)
+		forces_changed.emit(force_items)
+	elif ev.has("CharacterCreated"):
+		var d: Dictionary = ev["CharacterCreated"]
+		character_created.emit(int(d.get("ret_code", 0)), int(d.get("slot_index", 0)))
+	elif ev.has("CharacterDeleted"):
+		var d: Dictionary = ev["CharacterDeleted"]
+		character_deleted.emit(int(d.get("ret_code", 0)), int(d.get("slot_index", 0)))
+	elif ev.has("ReturnedToLobby"):
+		returned_to_lobby.emit(int(ev["ReturnedToLobby"].get("ret_code", 0)))
+	elif ev.has("ExpUpdated"):
+		exp_changed.emit(clampf(float(ev["ExpUpdated"].get("exp_rate", 0)) / 100000000.0, 0.0, 1.0))
+	elif ev.has("PlayerLevelUp"):
+		var d: Dictionary = ev["PlayerLevelUp"].get("level_up", {})
+		if int(d.get("serial", -1)) == local_world_serial:
+			level_changed.emit(int(d.get("level", 0)))
+	elif ev.has("HpAltered"):
+		local_hp = int(ev["HpAltered"].get("hp", local_hp))
+		_emit_vitals()
+	elif ev.has("MaxVitalsUpdated"):
+		var d: Dictionary = ev["MaxVitalsUpdated"].get("max_vitals", {})
+		local_max_hp = maxi(1, int(d.get("max_hp", local_max_hp)))
+		local_max_fp = maxi(1, int(d.get("max_fp", local_max_fp)))
+		local_max_sp = maxi(1, int(d.get("max_sp", local_max_sp)))
+		_emit_vitals()
+	elif ev.has("MoneyUpdated"):
+		var d: Dictionary = ev["MoneyUpdated"].get("money", {})
+		currency_changed.emit(int(d.get("dalant", 0)), int(d.get("gold", 0)))
+	elif ev.has("ItemOpCompleted"):
+		var d: Dictionary = ev["ItemOpCompleted"].get("result", {})
+		var op: String = {6: "drop", 8: "potion", 10: "equip", 14: "unequip"}.get(int(d.get("sub_type", 0)), "")
+		if not op.is_empty():
+			item_request_result.emit(op, int(d.get("err_code", 0)))
+	elif ev.has("ItemBoxAppeared"):
+		var box: Dictionary = ev["ItemBoxAppeared"].get("item_box", {})
+		var p: Array = box.get("pos", [0.0, 0.0, 0.0])
+		loot_appeared.emit({
+			"box_index": int(box.get("box_index", 0)),
+			"table_code": int(box.get("item_table_code", 0)),
+			"item_index": int(box.get("item_rec_index", 0)),
+			"amount": int(box.get("amount", 0)),
+			"owner_serial": int(box.get("owner_serial", 0)),
+			"pos": rf_to_godot_pos(float(p[0]), float(p[1]), float(p[2])),
+		})
+	elif ev.has("ItemBoxGone"):
+		loot_gone.emit(int(ev["ItemBoxGone"].get("box_index", 0)))
+	elif ev.has("ItemBoxPickedUp"):
+		var d: Dictionary = ev["ItemBoxPickedUp"].get("pickup", {})
+		loot_result.emit(int(d.get("error_code", 0)), {
+			"serial": int(d.get("item_serial", 0)),
+			"table_code": int(d.get("table_code", 0)),
+			"item_index": int(d.get("item_index", 0)),
+			"amount": int(d.get("dur_or_amount", 0)),
+			"upgrade": int(d.get("upt_info", 0)),
+		})
+	elif ev.has("AttackError"):
+		attack_failed.emit(int(ev["AttackError"].get("failure_code", 0)))
+	elif ev.has("PlayerDied"):
+		if int(ev["PlayerDied"].get("died", {}).get("serial", -1)) == local_world_serial:
+			local_hp = 0
+			_emit_vitals()
+			local_died.emit()
+	elif ev.has("PlayerRevived"):
+		var d: Dictionary = ev["PlayerRevived"].get("revived", {})
+		if int(d.get("ret_code", 1)) == 0:
+			local_hp = int(d.get("hp", local_hp))
+			local_fp = int(d.get("fp", local_fp))
+			local_sp = int(d.get("sp", local_sp))
+			_emit_vitals()
+			var p: Array = d.get("pos", [0.0, 0.0, 0.0])
+			var where: Vector3 = rf_to_godot_pos(float(p[0]), float(p[1]), float(p[2]))
+			local_godot_pos = where
+			local_revived.emit(where, int(d.get("level", 0)), int(d.get("zone_code", 0)) == 1)
+			revived_on_map.emit(int(d.get("map_index", 0)), where, int(d.get("zone_code", 0)) == 1)
+	else:
+		return false
+	return true
+
+func _emit_vitals() -> void:
+	vitals_changed.emit(local_hp, local_max_hp, local_fp, local_max_fp, local_sp, local_max_sp, local_dp, local_max_dp)
+
 func send_portal_move(portal_index: int) -> bool:
 	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and _net_bridge.has_method("send_portal_move"):
 		return bool(_net_bridge.call("send_portal_move", portal_index))
@@ -350,36 +541,64 @@ func request_map_switch(map_name: String) -> void:
 		return
 	map_switch_requested.emit(map_name)
 
-## Detects `SynaptixLauncher` `NextGenX64` direct spawn (`"<exe>" start` / `/start`) and `System/DefaultSet.tmp`.
+## `SynaptixLauncher` starts the game as `"<exe>" start` after writing `System/DefaultSet.tmp`.
+## The game then stops at the character screen; only `--auto-enter` enters by itself.
 func _check_launcher_handoff_args() -> void:
 	var args := OS.get_cmdline_args()
 	var user_args := OS.get_cmdline_user_args()
 	if ("--auto-enter" in args) or ("--auto-enter" in user_args):
 		auto_select_first_character = true
 
-	if not gdext_available or _net_bridge == null:
-		return
-	if not bool(license_info.get("allowed", true)):
-		return
 	var has_start := ("start" in args) or ("/start" in args) or ("--start" in args) \
 		or ("start" in user_args) or ("--start" in user_args)
 	if not has_start:
 		return
+	_net_note("started by the launcher")
+	if not gdext_available or _net_bridge == null:
+		_launcher_failed("synaptix_gdext.dll did not load. Run the launcher's file check.")
+		return
+	if not bool(license_info.get("allowed", true)):
+		_launcher_failed(str(license_info.get("message", "SynaptixLicense v1 verification failed")))
+		return
 
-	auto_select_first_character = true
-	var candidates := get_default_set_candidates()
-	for candidate: String in candidates:
-		if FileAccess.file_exists(candidate):
-			connect_from_default_set(candidate)
+	for candidate: String in get_default_set_candidates():
+		if not FileAccess.file_exists(candidate):
+			continue
+		var res: Dictionary = connect_from_default_set(candidate)
+		if not bool(res.get("ok", false)):
+			_launcher_failed("The launcher's file System/DefaultSet.tmp could not be used (%s). Close the game and start it again from the launcher." % str(res.get("error", "unknown error")))
 			return
+		_awaiting_launcher = true
+		_launcher_waited = 0.0
+		return
+	_launcher_failed("The launcher's file System/DefaultSet.tmp is missing. Close the game and start it again from the launcher.")
+
+## The login screen is built after this node, so the message waits for the end of the frame.
+func _launcher_failed(message: String) -> void:
+	_awaiting_launcher = false
+	_net_note("launcher handoff failed")
+	_show_launcher_problem.call_deferred(message)
+
+func _show_launcher_problem(message: String) -> void:
+	protocol_warning_received.emit(message)
+	var overlay: Node = get_tree().root.find_child("LoginLobbyOverlay", true, false)
+	if overlay != null and overlay.has_method("is_open") and not bool(overlay.call("is_open")):
+		lobby_overlay_requested.emit()
 
 func get_default_set_candidates() -> PackedStringArray:
 	var exe_dir := OS.get_executable_path().get_base_dir()
-	return PackedStringArray([
-		exe_dir.path_join("System/DefaultSet.tmp"),
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/System/DefaultSet.tmp"),
-		ProjectSettings.globalize_path("res://../../System/DefaultSet.tmp"),
-	])
+	var candidates := PackedStringArray([exe_dir.path_join("System/DefaultSet.tmp")])
+	candidates.append_array(_editor_only_paths(["res://../../RFO_AoP_415/Client/System/DefaultSet.tmp", "res://../../System/DefaultSet.tmp"]))
+	return candidates
+
+func _start_net_log() -> void:
+	if _net_bridge.has_method("set_net_log"):
+		var path: String = ProjectSettings.globalize_path("user://logs/synaptix_net.log")
+		_net_bridge.call("set_net_log", path, "Started " + Time.get_datetime_string_from_system(false, true))
+
+func _net_note(text: String) -> void:
+	if _net_bridge != null and _net_bridge.has_method("net_note"):
+		_net_bridge.call("net_note", text)
 
 func set_hud_chrome_visible(vis: bool) -> void:
 	if hud_chrome_visible == vis:
@@ -716,6 +935,11 @@ func _apply_selected_character_meta(slot_dict: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_tick_local_buff_timers(delta)
+	if _awaiting_launcher:
+		# Capped, so the frames spent loading the first map do not count as waiting.
+		_launcher_waited += minf(delta, 0.1)
+		if _launcher_waited > LAUNCHER_WAIT:
+			_launcher_failed("The world server does not answer. Close the game and start it again from the launcher.")
 	if not gdext_available or _net_bridge == null:
 		return
 	var raw_json: String = str(_net_bridge.call("poll_events_json", 256))
@@ -753,11 +977,15 @@ func _tick_local_buff_timers(delta: float) -> void:
 		buff_updated.emit({"active": true})
 
 func _dispatch_event(ev: Dictionary) -> void:
+	if _dispatch_wave1_event(ev):
+		return
 	if ev.has("PhaseChanged"):
 		var d: Dictionary = ev["PhaseChanged"]
 		active_phase = str(d.get("phase", active_phase)).to_snake_case()
 		status_detail = str(d.get("detail", ""))
 		phase_changed.emit(active_phase, status_detail)
+		if _awaiting_launcher and (active_phase == "error" or active_phase == "disconnected"):
+			_launcher_failed("The world could not be entered with the launcher's login. Close the game and start it again from the launcher. (%s)" % status_detail)
 	elif ev.has("WorldListReceived"):
 		var d: Dictionary = ev["WorldListReceived"]
 		cached_account_serial = int(d.get("account_serial", 0))
@@ -773,6 +1001,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 	elif ev.has("CharacterListReceived"):
 		var d: Dictionary = ev["CharacterListReceived"]
 		cached_characters = d.get("characters", [])
+		_awaiting_launcher = false
 		character_list_received.emit(cached_characters)
 		if auto_select_first_character and not cached_characters.is_empty():
 			var first_char: Dictionary = cached_characters[0]
@@ -795,6 +1024,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 			local_sp, local_max_sp,
 			local_dp, local_max_dp
 		)
+		local_slot_index = int(base.get("zone_index", 0))
+		exp_changed.emit(clampf(float(base.get("exp_rate", 0)) / 100000000.0, 0.0, 1.0))
 		var pos_arr: Array = base.get("position", [0.0, 0.0, 0.0])
 		var spawn := rf_to_godot_pos(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
 		local_godot_pos = spawn

@@ -89,6 +89,7 @@ var _map_env_data: Dictionary = {}
 # Where the server put the character, until it stands there
 var _server_spawn_pos: Vector3 = Vector3.ZERO
 var _server_spawn_pending: bool = false
+var _server_wants_ready: bool = false
 var _server_spawn_seq: int = 0
 
 func _ready() -> void:
@@ -183,6 +184,10 @@ func _ready() -> void:
 	ClientSession.identity_changed.connect(_on_identity_changed)
 	ClientSession.entered_field.connect(_on_server_entered_field)
 	ClientSession.map_portal_moved.connect(_on_server_portal_moved)
+	ClientSession.revived_on_map.connect(_on_server_revived)
+	var weather_bridge: AtmosphereSyncBridge = AtmosphereSyncBridge.new()
+	weather_bridge.name = "AtmosphereSyncBridge"
+	add_child(weather_bridge)
 	ClientSession.phase_changed.connect(_on_session_phase_changed)
 	ClientSession.talic_resonance_changed.connect(_on_talic_resonance_changed)
 	ClientSession.weapon_changed.connect(_on_weapon_changed)
@@ -228,6 +233,11 @@ func _on_portal_travel_requested(target_map: String, _portal_index: int, from_ma
 		)
 
 func _on_server_entered_field(_world_serial: int, map_index: int, spawn_pos: Vector3) -> void:
+	_server_wants_ready = true
+	_go_to_server_map(map_index, spawn_pos)
+
+func _on_server_revived(map_index: int, spawn_pos: Vector3, map_changed: bool) -> void:
+	_server_wants_ready = map_changed
 	_go_to_server_map(map_index, spawn_pos)
 
 func _on_server_portal_moved(res: Dictionary) -> void:
@@ -236,6 +246,7 @@ func _on_server_portal_moved(res: Dictionary) -> void:
 		ClientSession.push_system_chat("The server refused the passage (code %d)." % err, "SYSTEM")
 		return
 	var p: Array = res.get("target_pos", [0.0, 0.0, 0.0])
+	_server_wants_ready = true
 	_go_to_server_map(int(res.get("map_index", -1)), ClientSession.rf_to_godot_pos(float(p[0]), float(p[1]), float(p[2])))
 
 func _on_session_phase_changed(phase: String, _detail: String) -> void:
@@ -309,6 +320,12 @@ func _place_at_server_position(seq: int) -> void:
 	ClientSession.local_godot_pos = target_pos
 	_server_spawn_pending = false
 	_hold_player(false)
+	# The server shows the surroundings only now
+	if _server_wants_ready:
+		_server_wants_ready = false
+		ClientSession.map_ready()
+		# Time, weather and server settings ([251, 10])
+		(get_node("AtmosphereSyncBridge") as AtmosphereSyncBridge).request_server_sync()
 	if _combat_director != null and _combat_director.has_method("clear_dummy_sentinels"):
 		_combat_director.call("clear_dummy_sentinels")
 	if _portal_manager != null:

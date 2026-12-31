@@ -12,7 +12,7 @@ Written by [T7-0] Client Lead, 2026-12-31. The owner (Nyx, they/them) approved D
 ## This laptop
 6. **One Godot at a time.** Before starting Godot, run `mkdir "SynaptixClient/_claude_team_hq/godot.lock"` and write your session name and the time into `owner.txt` inside it. If the folder exists, somebody else is using Godot: do other work first. Remove the folder when you are done. Also check `tasklist` for a Godot that the owner opened, and never close one that you did not start.
 7. No `--import` or `--editor` in the live project or in a copy that is linked to it. Never delete through a junction.
-8. **Disk D: is almost full (11 GB free on 31 December).** Check with `df -h /d` before anything over 500 MB. Below 8 GB: stop and report. Delete only temporary files that you made yourself.
+8. **Disk D: fills up fast (34 GB free on 31 December, 8 GB earlier that day).** Check with `df -h /d` before anything over 500 MB. Below 8 GB: stop and report. Delete only temporary files that you made yourself.
 9. PowerShell 5.1 syntax for scripts. Python as `python -B`. Strict typing in GDScript, no `:=`.
 
 ## Look and content

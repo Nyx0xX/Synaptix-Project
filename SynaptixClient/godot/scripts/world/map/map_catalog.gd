@@ -76,13 +76,19 @@ static func resolve_exact_filename(dir_abs: String, filename: String) -> String:
 	var norm_dir: String = dir_abs.simplify_path()
 	if not _dir_cache.has(norm_dir):
 		var map_dict: Dictionary = {}
-		var da: DirAccess = DirAccess.open(norm_dir)
+		# In an exported package globalize_path() only strips "res://", and what is left is a folder inside the package.
+		var list_dir: String = norm_dir if norm_dir.is_absolute_path() else "res://" + norm_dir
+		var da: DirAccess = DirAccess.open(list_dir)
 		if da != null:
 			da.list_dir_begin()
 			var entry_name: String = da.get_next()
 			while not entry_name.is_empty():
 				if entry_name != "." and entry_name != "..":
 					map_dict[entry_name.to_lower()] = entry_name
+					# A package lists an imported or converted file only by its "<name>.import" or "<name>.remap".
+					var real_name: String = entry_name.trim_suffix(".import").trim_suffix(".remap")
+					if not map_dict.has(real_name.to_lower()):
+						map_dict[real_name.to_lower()] = real_name
 				entry_name = da.get_next()
 			da.list_dir_end()
 		_dir_cache[norm_dir] = map_dict

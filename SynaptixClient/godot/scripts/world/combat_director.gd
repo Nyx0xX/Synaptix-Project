@@ -1290,7 +1290,12 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 			if AudioDirector != null:
 				AudioDirector.play_combat_3d("melee_swing", p_origin)
 		elif kind == "force":
-			ClientSession.send_attack_force(dst_id, dst_idx, int(sdef.get("force_id", 1)), t_node.global_position)
+			var force_serial: int = _force_serial_of(sdef)
+			if force_serial >= 0:
+				ClientSession.send_attack_force(dst_id, dst_idx, force_serial, t_node.global_position)
+			elif ClientSession.active_phase == "in_world_active":
+				ClientSession.push_system_chat("You have not learned this force.", "COMBAT")
+				return
 			var shown: bool = _show_own_force(sdef, p_origin, t_node)
 			if _combat_vfx != null and not shown:
 				_combat_vfx.spawn_force_nova(t_node.global_position)
@@ -1340,6 +1345,12 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 
 ## Remastered look of the force in this slot, found by its row in the force table. False when it has none yet.
 ## The own actions of the first eight slots only borrow a row, so they never count.
+## The serial the server expects for this hotbar force. A slot nobody filled casts the first learned one.
+func _force_serial_of(sdef: Dictionary) -> int:
+	if bool(sdef.get("picked", false)):
+		return ClientSession.force_serial_for(int(sdef.get("edf_index", -1)))
+	return int(ClientSession.force_items[0]["serial"]) if not ClientSession.force_items.is_empty() else -1
+
 func _show_own_force(sdef: Dictionary, source: Vector3, target: Node3D) -> bool:
 	_own_force = {}
 	var fx: Node = get_node_or_null("../RfEffectPlayer")

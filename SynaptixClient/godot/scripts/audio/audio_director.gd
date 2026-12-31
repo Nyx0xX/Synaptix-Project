@@ -1,7 +1,7 @@
 extends Node
 ## Spatial 3D Audio & Authentic RF Online 4.15 BGM / Combat / Surface SFX Engine (`AudioDirector` Autoload):
-## - Read-only loader resolving authentic `.mp3` BGM and `.wav` SFX directly from `RFO_AoP_415/Client/Snd/`
-##   with legacy metadata isolated from the PCM playback copy.
+## - Sounds come from `res://assets/audio/` (the original samples as Godot resources, lower-case names).
+##   Debug builds may still read a sound that is not packed yet from `RFO_AoP_415/Client/Snd/`.
 ## - Dual-deck `1.5 s` zone BGM crossfader (`NeutralBS1`, `NeutralCS1`, `NeutralAS1`, `Sette`).
 ## - Zero-allocation ring-buffered Spatial 3D SFX pool (`16` `AudioStreamPlayer3D` slots) + `6` 2D UI SFX slots.
 
@@ -9,6 +9,7 @@ signal bgm_changed(map_name: String, track_path: String)
 signal sfx_3d_played(rel_path: String, world_pos: Vector3, pitch_scale: float, gain_offset_db: float)
 
 const StockWave: Script = preload("res://scripts/audio/rf_wave.gd")
+const PACK_DIR: String = "res://assets/audio/"
 const SFX_3D_POOL_SIZE: int = 16
 const SFX_UI_POOL_SIZE: int = 6
 const BGM_CROSSFADE_SEC: float = 1.5
@@ -100,10 +101,12 @@ func _on_target_changed(info: Dictionary) -> void:
 	if serial == _target_serial:
 		return
 	_target_serial = serial
-	if serial != 0 and not _snd_root_abs.is_empty() and FileAccess.file_exists(_snd_root_abs.path_join(TARGET_LOCK_SFX)):
+	if serial != 0:
 		_play_ui_rel(TARGET_LOCK_SFX)
 
 func _resolve_snd_root() -> void:
+	if not OS.is_debug_build():
+		return
 	var exe_dir: String = OS.get_executable_path().get_base_dir()
 	var candidates: Array[String] = [
 		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/Snd"),
@@ -293,14 +296,23 @@ func _play_3d_rel(
 		p3.play()
 	sfx_3d_play_count += 1
 
+## The packed copy, or null. Lower case, because names inside an exported package are case-sensitive.
+func _load_packed(rel_path: String) -> AudioStream:
+	var path: String = PACK_DIR + rel_path.to_lower().get_basename() + ".res"
+	return load(path) as AudioStream if ResourceLoader.exists(path) else null
+
 func _load_mp3_stream(rel_path: String) -> AudioStream:
 	var cache_key: String = "mp3:" + rel_path.to_lower()
 	if _stream_cache.has(cache_key):
 		return _stream_cache[cache_key] as AudioStream
-	if _snd_root_abs.is_empty():
-		return null
+	var packed: AudioStream = _load_packed(rel_path)
+	if packed != null:
+		_stream_cache[cache_key] = packed
+		return packed
 	var abs_p: String = _snd_root_abs.path_join(rel_path)
-	if not FileAccess.file_exists(abs_p):
+	if _snd_root_abs.is_empty() or not FileAccess.file_exists(abs_p):
+		push_warning("Missing music: " + rel_path)
+		_stream_cache[cache_key] = null
 		return null
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(abs_p)
 	if bytes.is_empty():
@@ -321,6 +333,10 @@ func _load_wav_stream(rel_path: String) -> AudioStream:
 	var cache_key: String = "wav:" + rel_path.to_lower()
 	if _stream_cache.has(cache_key):
 		return _stream_cache[cache_key] as AudioStream
+	var packed: AudioStream = _load_packed(rel_path)
+	if packed != null:
+		_stream_cache[cache_key] = packed
+		return packed
 	if not _snd_root_abs.is_empty():
 		var abs_p: String = _snd_root_abs.path_join(rel_path)
 		if FileAccess.file_exists(abs_p):

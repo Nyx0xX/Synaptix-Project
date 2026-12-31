@@ -7,7 +7,9 @@ pub mod adapter;
 pub mod default_set;
 pub mod edf;
 pub mod frame;
+pub mod items;
 pub mod license_gate;
+pub mod netlog;
 pub mod packets;
 pub mod vc_aes;
 

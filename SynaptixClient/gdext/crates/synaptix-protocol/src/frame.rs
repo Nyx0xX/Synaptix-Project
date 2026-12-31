@@ -58,7 +58,7 @@ impl WireMessage {
     pub fn heartbeat() -> Self {
         Self {
             msg_type: 101,
-            sub_type: 0,
+            sub_type: 1,
             payload: vec![0],
         }
     }

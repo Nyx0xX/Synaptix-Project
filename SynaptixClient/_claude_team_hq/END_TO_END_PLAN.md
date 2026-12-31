@@ -37,7 +37,7 @@ Checked on disk today. Four points differ from the brief:
 | B5 | Bag, mail, guild and buddies show sample data; EXP, attack and defence are empty | `arsenal_window.gd:70`, `post_window.gd:62`, `guild_roster_window.gd:94` | T7-4, T7-3 |
 | B6 | Server weather never reaches the sky: nothing creates the `AtmosphereSyncBridge` node | `atmosphere_sync_bridge.gd` | T7-4 |
 | B7 | The client reads sounds, key maps and text tables from `RFO_AoP_415/Client/`, which players will not have | `audio_director.gd:109`, `client_session.gd:243-256, 380`, `keybind_manager.gd:236-240` | T7-2 for sound, T7-5 for the rest |
-| B8 | No release build was found. The export preset has no filter for the 955 or more JSON files that the scripts read directly, so they would probably be missing from the package | `godot/export_presets.cfg` | T7-5 |
+| B8 | A release build starts, but the first map is silently missing: names in a package are case-sensitive, and `map_catalog.gd` cannot correct them there. Tested on 31 December with a small trial; a candidate fix works in the trial. JSON files are packed without a filter, unlike this plan first said | `_claude_release_drop/wave1/REPORT.md` | T7-1, T7-5 |
 | B9 | The login screen starts with `127.0.0.1` | `login_lobby_overlay.gd:78` | T7-3 |
 
 The server side is ahead of the client: Track 8 reports `56b51c7` live, and its automatic checklist shows 103 pass, 0 fail and 9 that need human eyes. The full 25-drop client has not been played against a server.
@@ -187,7 +187,7 @@ The FPS limits are my proposal. "HIGH never costs more than Classic" stays a goa
 | Risk | What we do |
 |---|---|
 | The release build may reveal more missing files than B7 and B8 | Trial build in wave 1, not at the end |
-| Drive D: has 11 GB free (97% full, it was 17 GB earlier the same day). The Crag Mine remaster takes 0.8 GB live, plus 1.1 GB of working files | Check free space before each map and each build. Stop below 8 GB and ask the owner. Nothing is deleted without a yes |
+| Drive D: has 34 GB free after the server build folder was cleaned on 31 December. A full release build needs about 17 GB. The Crag Mine remaster takes 0.8 GB live, plus 1.1 GB of working files | Check free space before each map and each build. Stop below 8 GB and ask the owner. Nothing is deleted without a yes |
 | 100 players in full armour already cost about 30 ms of processor time per frame | T7-5 starts with nearby players only; large battles come after the first test |
 | Two people editing `gdext` overwrite each other | D2, and a hash check before each install |
 | No tests on a dedicated graphics card yet | Ask one player with such a PC to join the first test |

@@ -34,6 +34,13 @@ from .common import (
 
 MON_RESUME_VERSION = "mon_v2_pbr_tex:"
 
+# Meshes that ship without a skeleton (.bn) or bounds (.bbx) of their own, mapped to their family.
+# Checked by bone names, vertex count and clip fit.
+BN_FALLBACK = {
+    "bloodkingtweezer": "kingtweezer",
+    "bloodvaferrex": "vaferrex",
+}
+
 BOSS_TOKENS = (
     "boss", "belphegor", "dagan", "dagon", "dagnu", "holystone", "keeper",
     "princess", "queen", "king", "lord", "dragon", "infernal", "icemonster",
@@ -120,6 +127,8 @@ def export_monsters(ctx: ExportContext) -> DomainReport:
         if bn_src is None:
             base_prefix = re.sub(r"[_-]?\d+$", "", stem)
             bn_src = dirs["Bone"].index.get(base_prefix + ".bn")
+        if bn_src is None and stem in BN_FALLBACK:
+            bn_src = dirs["Bone"].index.get(BN_FALLBACK[stem] + ".bn")
         if bn_src is None:
             report.gaps.append({"item": stem, "reason": "No matching .bn skeleton"})
             continue
@@ -177,7 +186,10 @@ def export_monsters(ctx: ExportContext) -> DomainReport:
             )
             met, rgh = _monster_pbr_profile(stem)
             normalize_glb_pbr(out_glb, metallic=met, roughness=rgh, bind_primary_on_untextured=True)
-            bbx_rec = write_bbx_json(dirs["Bone"].index.get(stem + ".bbx"), out_glb, ctx.client_root)
+            bbx_src = dirs["Bone"].index.get(stem + ".bbx")
+            if bbx_src is None and stem in BN_FALLBACK:
+                bbx_src = dirs["Bone"].index.get(BN_FALLBACK[stem] + ".bbx")
+            bbx_rec = write_bbx_json(bbx_src, out_glb, ctx.client_root)
             sockets = extract_mesh_sockets(mesh)
             sz = out_glb.stat().st_size
             report.output_bytes += sz

@@ -11,6 +11,7 @@ extends Node3D
 signal portal_travel_requested(target_map: String, portal_index: int, from_map: String, arrival_dm: String)
 
 const MapSpots: GDScript = preload("res://scripts/world/map/map_spots.gd")
+const ServerPortals: GDScript = preload("res://scripts/core/server_portals.gd")
 
 const CORE_MAP_CATALOG: Array[Dictionary] = [
 	{"map": "neutralB", "label": "BELLATO UNION HQ  ·  neutralB", "short": "BELLATO HQ", "portal_idx": 0, "color": Color("#7ac4ea")},
@@ -60,7 +61,7 @@ var _last_spot: int = -1
 func _ready() -> void:
 	_build_travel_matrix_ui()
 	ClientSession.map_switch_requested.connect(func(target_map: String) -> void:
-		trigger_portal_travel(target_map, _map_name_to_portal_idx(target_map), active_map_name, "")
+		trigger_portal_travel(target_map, -1, active_map_name, "")
 	)
 
 func _process(delta: float) -> void:
@@ -172,7 +173,7 @@ func spawn_portals_for_map(map_name: String, env_data: Dictionary, player_spawn:
 			"TacticalGate_%s" % target_m,
 			desired,
 			target_m,
-			_map_name_to_portal_idx(target_m),
+			-1,
 			_map_name_to_color(target_m),
 			""
 		)
@@ -204,7 +205,8 @@ func spawn_portals_for_map(map_name: String, env_data: Dictionary, player_spawn:
 			var raw_target: String = str(pdict.get("target_map", "")).strip_edges()
 			var target_m: String = _resolve_canonical_map_name(raw_target) if not raw_target.is_empty() else ("Sette" if map_name.to_lower() != "sette" else "NeutralBS1")
 			var link_dm: String = str(pdict.get("link_dm", "")).strip_edges()
-			var p_idx: int = int(pdict.get("index", _map_name_to_portal_idx(target_m)))
+			# The index of the server, -1 when the server has no such gate
+			var p_idx: int = int(ServerPortals.index_of(map_name, str(pdict.get("dm_code", ""))))
 			var label_txt: String = str(pdict.get("label", str(pdict.get("dm_code", str(pdict.get("name", "Portal_%d" % spawned_env))))))
 			_spawn_portal_pad(
 				label_txt,
@@ -226,6 +228,10 @@ func trigger_portal_travel(target_map: String, portal_index: int = 0, from_map: 
 	var canon_target: String = _resolve_canonical_map_name(target_map)
 	var src_map: String = from_map if not from_map.is_empty() else active_map_name
 	_portal_cooldown = 3.0
+	# Refuse before the warp sound: nobody travels.
+	if portal_index < 0 and ClientSession.active_phase == "in_world_active":
+		ClientSession.push_system_chat("The server has no passage here.", "SYSTEM")
+		return
 	if _travel_panel != null:
 		_travel_panel.visible = false
 	if AudioDirector != null:
@@ -349,7 +355,6 @@ func _build_travel_matrix_ui() -> void:
 	grid.add_theme_constant_override("h_separation", 14)
 	for entry: Dictionary in _get_travel_entries():
 		var m_name: String = str(entry["map"])
-		var p_idx: int = int(entry["portal_idx"])
 		var line: HBoxContainer = Kit.item(grid)
 		Kit.wide(line.get_parent() as Control)
 		Kit.picture(line, Kit.line_icon("gate"), 20.0, "text_secondary")
@@ -357,7 +362,7 @@ func _build_travel_matrix_ui() -> void:
 		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.tooltip_text = m_name
 		Kit.wide(lbl)
-		_travel_btns[m_name] = Kit.button(line, "Travel", func() -> void: trigger_portal_travel(m_name, p_idx, active_map_name, ""))
+		_travel_btns[m_name] = Kit.button(line, "Travel", func() -> void: trigger_portal_travel(m_name, -1, active_map_name, ""))
 	Kit.label(_travel_view, "Portals and arrival points on this map", &"RfHead")
 	_native_picker_box = Kit.scroll(_travel_view, 126.0)
 
@@ -387,7 +392,7 @@ func _rebuild_native_picker() -> void:
 			var cap_t: String = target_m
 			var cap_dm: String = link_dm
 			btn.pressed.connect(func() -> void:
-				trigger_portal_travel(cap_t, _map_name_to_portal_idx(cap_t), active_map_name, cap_dm)
+				trigger_portal_travel(cap_t, -1, active_map_name, cap_dm)
 			)
 			_native_picker_box.add_child(btn)
 

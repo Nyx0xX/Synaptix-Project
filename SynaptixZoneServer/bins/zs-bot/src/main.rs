@@ -862,7 +862,7 @@ mod tests {
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
         assert!(sim.players[0].m_bMove, "player must enter moving state after [4, 1]");
 
-        // 6. Change map via portal TWICE (map 0 -> map 1 -> map 0) with P0-4 auto [3, 1]
+        // 6. Change map via portal TWICE (map 0 -> map 1 -> map 0) with [3, 1] after the map is loaded
         evs.clear();
         adapter.handle_command(ClientCommand::SendPortalMove { portal_index: 0 }, now_ms, &mut out, &mut evs);
         pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
@@ -871,7 +871,9 @@ mod tests {
             NetworkEvent::MapPortalMoved { portal } if portal.err_code == 0 && portal.map_index == 1
         )));
         assert_eq!(sim.players[0].m_wMapIndex, 1);
-        assert!(sim.players[0].m_bMapIn, "P0-4 auto [3, 1] must re-enter map 1");
+        adapter.handle_command(ClientCommand::MapReady, now_ms, &mut out, &mut evs);
+        pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
+        assert!(sim.players[0].m_bMapIn, "[3, 1] must re-enter map 1");
 
         evs.clear();
         adapter.handle_command(ClientCommand::SendPortalMove { portal_index: 0 }, now_ms, &mut out, &mut evs);
@@ -881,7 +883,9 @@ mod tests {
             NetworkEvent::MapPortalMoved { portal } if portal.err_code == 0 && portal.map_index == 0
         )));
         assert_eq!(sim.players[0].m_wMapIndex, 0);
-        assert!(sim.players[0].m_bMapIn, "P0-4 auto [3, 1] must re-enter map 0");
+        adapter.handle_command(ClientCommand::MapReady, now_ms, &mut out, &mut evs);
+        pump_exchange(&mut adapter, &mut sim, &db, &server_aes, 0, &mut now_ms, &mut out, &mut evs);
+        assert!(sim.players[0].m_bMapIn, "[3, 1] must re-enter map 0");
 
         // 7. Logout ([3, 41] -> socket disconnect -> DQS SaveAvatorLogout) and relogin on a fresh AoP415Adapter
         evs.clear();
@@ -2422,9 +2426,9 @@ mod tests {
         evs_a.clear();
         bot_a.handle_command(ClientCommand::QuestNpcDialog { store_index: 1 }, now_ms, &mut out_a, &mut evs_a);
         bot_a.handle_command(ClientCommand::QuestNpcAccept { store_index: 1, quest_index: 10 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::QuestSelectWaited { event_code: 1, event_index: 2 }, now_ms, &mut out_a, &mut evs_a);
+        bot_a.handle_command(ClientCommand::QuestSelectWaited { select_index: 2 }, now_ms, &mut out_a, &mut evs_a);
         bot_a.handle_command(ClientCommand::QuestGiveUp { quest_slot: 0 }, now_ms, &mut out_a, &mut evs_a);
-        bot_a.handle_command(ClientCommand::SendGesture { gesture_index: 3 }, now_ms, &mut out_a, &mut evs_a);
+        bot_a.handle_command(ClientCommand::SendGesture { gesture_type: 3 }, now_ms, &mut out_a, &mut evs_a);
         bot_a.handle_command(ClientCommand::SetBlockFlag { sub_type: 30, block: true }, now_ms, &mut out_a, &mut evs_a);
         bot_a.handle_command(ClientCommand::SetBlockFlag { sub_type: 31, block: true }, now_ms, &mut out_a, &mut evs_a);
         let mut win_words = [0u32; 14];

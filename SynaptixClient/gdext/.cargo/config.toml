@@ -1,0 +1,4 @@
+# The C runtime is linked in: the library must load on a PC without the Visual C++ runtime.
+# Cargo reads this file only when it is run from inside gdext/.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

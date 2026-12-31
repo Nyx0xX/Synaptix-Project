@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use godot::prelude::*;
 use synaptix_protocol::{
@@ -14,6 +15,9 @@ use synaptix_protocol::{
     SkillForceEdfRecord, WireMode, NATION_INDEX_PH, ZONE_PROTOCOL_VER_DEFAULT,
     ZONE_PROTOCOL_VER_NATIVE_CLIENT_415,
 };
+use synaptix_protocol::packets::AuctionQuery;
+use synaptix_protocol::netlog::NetLog;
+use synaptix_protocol::AoP415Adapter;
 
 struct SynaptixClientExtension;
 
@@ -29,6 +33,7 @@ unsafe impl ExtensionLibrary for SynaptixClientExtension {}
 pub struct SynaptixNetworkBridge {
     base: Base<Node>,
     worker: Option<NetworkWorkerHandle>,
+    net_log: Option<Arc<Mutex<NetLog>>>,
     active_phase: String,
     last_atmosphere_snapshot_json: String,
 }
@@ -39,6 +44,7 @@ impl INode for SynaptixNetworkBridge {
         Self {
             base,
             worker: None,
+            net_log: None,
             active_phase: "disconnected".to_string(),
             last_atmosphere_snapshot_json: "{}".to_string(),
         }
@@ -67,9 +73,13 @@ impl SynaptixNetworkBridge {
     #[signal]
     fn chip_war_phase_synced(phase: i32, progress: f32, winner_faction: i32);
 
+    fn spawn_worker(&self) -> NetworkWorkerHandle {
+        NetworkWorkerHandle::spawn_logged(Box::new(AoP415Adapter::new()), self.net_log.clone())
+    }
+
     fn ensure_worker(&mut self) -> &NetworkWorkerHandle {
         if self.worker.is_none() {
-            self.worker = Some(NetworkWorkerHandle::spawn_aop415());
+            self.worker = Some(self.spawn_worker());
         }
         self.worker.as_ref().expect("worker initialized")
     }
@@ -78,9 +88,30 @@ impl SynaptixNetworkBridge {
     #[func]
     pub fn start_worker(&mut self) -> bool {
         self.shutdown_worker();
-        self.worker = Some(NetworkWorkerHandle::spawn_aop415());
+        self.worker = Some(self.spawn_worker());
         self.active_phase = "disconnected".to_string();
         true
+    }
+
+    /// Writes packet numbers, sizes and refusal codes to `path` from the next connection on.
+    #[func]
+    pub fn set_net_log(&mut self, path_str: GString, header: GString) -> bool {
+        match NetLog::create(Path::new(&path_str.to_string()), &header.to_string()) {
+            Ok(log) => {
+                self.shutdown_worker();
+                self.net_log = Some(Arc::new(Mutex::new(log)));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Adds a line of the game's own to the network log.
+    #[func]
+    pub fn net_note(&self, text: GString) {
+        if let Some(mut log) = self.net_log.as_ref().and_then(|l| l.lock().ok()) {
+            log.note(&text.to_string());
+        }
     }
 
     /// Cleanly stops and joins the background network worker thread.
@@ -236,6 +267,10 @@ impl SynaptixNetworkBridge {
     }
 
     /// Sends `[1, 6]` request to return from the active world back to the character lobby.
+    #[func]
+    pub fn send_map_ready(&mut self) -> bool {
+        self.ensure_worker().send_command(ClientCommand::MapReady)
+    }
     #[func]
     pub fn return_to_lobby(&mut self) -> bool {
         self.ensure_worker()
@@ -430,6 +465,18 @@ impl SynaptixNetworkBridge {
         self.ensure_worker().send_command(ClientCommand::RevivePlayer)
     }
 
+    /// `[7, 7]`: a potion from the bag on yourself. `own_index` is `wZoneIndex` of `[3, 4]`.
+    #[func]
+    pub fn use_potion(&mut self, own_index: i32, own_serial: i64, item_serial: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::UsePotion {
+            dst_id: 0,
+            dst_index: own_index.clamp(0, 65535) as u16,
+            dst_serial: own_serial.clamp(0, i64::from(u32::MAX)) as u32,
+            storage_code: 0,
+            item_serial: item_serial.clamp(0, 65535) as u16,
+        })
+    }
+
     /// Queues `[7, 2]` `_itembox_take_request_clzo` (`add_serial = 65535` for new slot).
     #[func]
     pub fn pickup_item_box(&mut self, box_index: i32, add_serial: i32) -> bool {
@@ -441,9 +488,10 @@ impl SynaptixNetworkBridge {
 
     /// Queues `[11, 6]` `SelectClassRequest` (level 30/40+ class promotion).
     #[func]
-    pub fn select_class(&mut self, class_index: i32) -> bool {
+    pub fn select_class(&mut self, class_index: i32, reward_item: i32) -> bool {
         self.ensure_worker().send_command(ClientCommand::SelectClass {
             class_index: class_index.clamp(0, 65535) as u16,
+            reward_item: reward_item.clamp(0, 255) as u8,
         })
     }
 
@@ -621,17 +669,11 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn dtrade_add(
-        &mut self,
-        slot_index: i32,
-        storage_code: i32,
-        item_serial: i32,
-        amount: i32,
-    ) -> bool {
+    pub fn dtrade_add(&mut self, slot_index: i32, storage_code: i32, item_serial: i64, amount: i32) -> bool {
         self.ensure_worker().send_command(ClientCommand::DTradeAdd {
             slot_index: slot_index.clamp(0, 14) as u8,
             storage_code: storage_code.clamp(0, 255) as u8,
-            item_serial: item_serial.clamp(0, 65535) as u16,
+            item_serial: item_serial.clamp(0, i64::from(u32::MAX)) as u32,
             amount: amount.clamp(1, 99) as u8,
         })
     }
@@ -645,10 +687,8 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn dtrade_ok(&mut self, key_code: i64) -> bool {
-        self.ensure_worker().send_command(ClientCommand::DTradeOk {
-            key_code: key_code.clamp(0, i64::from(u32::MAX)) as u32,
-        })
+    pub fn dtrade_ok(&mut self) -> bool {
+        self.ensure_worker().send_command(ClientCommand::DTradeOk)
     }
 
     #[func]
@@ -681,32 +721,27 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn auction_search(&mut self, table_code: i32, page: i32) -> bool {
-        self.ensure_worker()
-            .send_command(ClientCommand::AuctionSearch {
-                table_code: table_code.clamp(0, 255) as u8,
-                page: page.clamp(0, 255) as u8,
-            })
+    pub fn auction_search(&mut self, store_index: i32, division: i32, class: i32, sub_class: i32, sort_type: i32, page: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::AuctionSearch {
+            query: AuctionQuery {
+                store_index: store_index.clamp(0, 255) as u8,
+                division: division.clamp(0, 255) as u8,
+                class: class.clamp(0, 255) as u8,
+                sub_class: sub_class.clamp(0, 255) as u8,
+                sort_type: sort_type.clamp(0, 255) as u8,
+            },
+            page: page.clamp(0, 255) as u8,
+        })
     }
 
     #[func]
-    pub fn post_send(
-        &mut self,
-        recv_name: GString,
-        title: GString,
-        content: GString,
-        item_serial: i32,
-        item_amount: i32,
-        dalant: i64,
-        gold: i64,
-    ) -> bool {
+    pub fn post_send(&mut self, recv_name: GString, title: GString, content: GString, item_serial: i32, item_amount: i32, gold: i64) -> bool {
         self.ensure_worker().send_command(ClientCommand::PostSend {
             recv_name: recv_name.to_string(),
             title: title.to_string(),
             content: content.to_string(),
             item_serial: item_serial.clamp(0, 65535) as u16,
             item_amount: item_amount.clamp(0, 99) as u8,
-            dalant: dalant.clamp(0, i64::from(u32::MAX)) as u32,
             gold: gold.clamp(0, i64::from(u32::MAX)) as u32,
         })
     }
@@ -882,12 +917,17 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn guild_battle_suggest(&mut self, dest_guild_serial: i64, map_idx: i32) -> bool {
-        self.ensure_worker()
-            .send_command(ClientCommand::GuildBattleSuggest {
-                dest_guild_serial: dest_guild_serial.clamp(0, i64::from(u32::MAX)) as u32,
-                map_idx: map_idx.clamp(0, 255) as u8,
-            })
+    pub fn guild_battle_suggest(&mut self, dest_guild_serial: i64, start_hour: i32, number: i32, map_index: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::GuildBattleSuggest {
+            dest_guild_serial: dest_guild_serial.clamp(0, i64::from(u32::MAX)) as u32,
+            start_hour: start_hour.clamp(0, 22) as u32,
+            number: number.clamp(0, 4) as u32,
+            map_index: map_index.clamp(0, 255) as u32,
+        })
+    }
+    #[func]
+    pub fn guild_battle_join(&mut self) -> bool {
+        self.ensure_worker().send_command(ClientCommand::GuildBattleJoin)
     }
 
     #[func]
@@ -903,15 +943,8 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn guild_battle_goal(&mut self, x: i32, y: i32, z: i32) -> bool {
-        self.ensure_worker()
-            .send_command(ClientCommand::GuildBattleGoal {
-                pos: [
-                    x.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
-                    y.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
-                    z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
-                ],
-            })
+    pub fn guild_battle_goal(&mut self, portal_index: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::GuildBattleGoal { portal_index })
     }
 
     #[func]
@@ -954,12 +987,10 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn quest_select_waited(&mut self, event_code: i32, event_index: i64) -> bool {
-        self.ensure_worker()
-            .send_command(ClientCommand::QuestSelectWaited {
-                event_code: event_code.clamp(0, 255) as u8,
-                event_index: event_index.clamp(0, i64::from(u32::MAX)) as u32,
-            })
+    pub fn quest_select_waited(&mut self, select_index: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::QuestSelectWaited {
+            select_index: select_index.clamp(0, 255) as u8,
+        })
     }
 
     #[func]
@@ -1003,11 +1034,10 @@ impl SynaptixNetworkBridge {
     }
 
     #[func]
-    pub fn send_gesture(&mut self, gesture_index: i32) -> bool {
-        self.ensure_worker()
-            .send_command(ClientCommand::SendGesture {
-                gesture_index: gesture_index.clamp(0, 65535) as u16,
-            })
+    pub fn send_gesture(&mut self, gesture_type: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::SendGesture {
+            gesture_type: gesture_type.clamp(0, 255) as u8,
+        })
     }
 
     #[func]

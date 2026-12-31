@@ -88,7 +88,7 @@ func load_entities(dir_res: String, dir_abs: String, map_name: String) -> void:
 	_entity_colliders_root.name = "MapEntityCollidersRoot"
 	add_child(_entity_colliders_root)
 
-	_spawn_map_rain_emitter(root_dict, dir_abs)
+	_spawn_map_rain_emitter(root_dict, dir_res, dir_abs)
 
 	var anim_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	anim_rng.seed = 0xB14D415
@@ -379,18 +379,22 @@ void fragment() {
 }
 """
 
-func _spawn_map_rain_emitter(manifest: Dictionary, dir_abs: String) -> void:
+func _spawn_map_rain_emitter(manifest: Dictionary, dir_res: String, dir_abs: String) -> void:
 	var profiles: Array = manifest.get("rain_profiles", []) as Array
 	var sprite: Dictionary = manifest.get("rain_sprite", {}) as Dictionary
 	if profiles.is_empty() or sprite.is_empty():
 		return # Count-only legacy manifests cannot place rain.
-	var path: String = dir_abs.path_join(str(sprite["texture_rel"]))
-	if not FileAccess.file_exists(path):
+	var rel: String = MapCatalog.resolve_exact_rel_path(dir_abs, str(sprite["texture_rel"]))
+	var path: String = dir_abs.path_join(rel)
+	# The imported picture: an exported package does not hold the PNG itself.
+	var source_tex: Texture2D = MapLoader.load_texture_with_fallback(dir_res.path_join(rel) if not dir_res.is_empty() else "", path)
+	var image: Image = source_tex.get_image() if source_tex != null else null
+	if image == null or image.is_empty():
 		push_warning("Missing MapEntity rain sprite: " + path)
 		return
-	var image: Image = Image.load_from_file(path)
-	if image == null or image.is_empty():
-		return
+	# It is imported without mipmaps, and thin streaks shimmer without them.
+	if image.is_compressed():
+		image.decompress()
 	image.generate_mipmaps()
 	var texture: ImageTexture = ImageTexture.create_from_image(image)
 	var size_m: Array = sprite["size_m"] as Array

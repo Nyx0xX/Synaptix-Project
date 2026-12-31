@@ -45,3 +45,37 @@ Done when: the test copy finds every used sound inside the project.
 ## Waiting
 - **[T7-3]** starts when `EVENTS_FOR_UI.md` exists: character create and delete screen, and the server address on the login screen.
 - **[T7-1]** starts when one of the three has finished: audit and plan for `neutralB`.
+
+## Status, 31 December, 19:05 (by [T7-0])
+- Client code is in git: `7cec25c`, 410 files, pushed. The next commit follows after each approved install.
+- **[T7-2]** done. The lead checked the package: 37 files match their hashes, the live base is unchanged, dry run and static tests pass. Waits for the owner's yes to install.
+- **[T7-5]** release trial done; now the three monsters (`_claude_release_drop/monsters3/`).
+- **[T7-4]** and **[T7-3]** working.
+- **Next for [T7-1]**, as soon as one of the three working sessions stops:
+  1. `map_catalog.gd`: review and package `_claude_release_drop/wave1/requests/map_catalog.gd`. Without it a release build has no map.
+  2. `entity_spawner.gd`: the rain picture, request 2 in `_claude_release_drop/wave1/REPORT.md`.
+  3. What [T7-4] left in `_claude_core_drop/wave1/for_T7-1/`.
+  4. Then the audit and plan for `neutralB`.
+
+## Status, 31 December, evening (by [T7-0])
+Checked by the lead: every file matches its manifest, the live base is unchanged, and the dry runs pass.
+
+| Order | Package | State |
+|---|---|---|
+| 1 | [T7-4] `_claude_core_drop/wave1` (16 files) | **Live**, RunId `20261231_123336` |
+| 2 | [T7-3] `_claude_ui_lobby_drop/wave1` (5 files) | **Live**, RunId `20261231_123743` |
+| 3 | [T7-2] `_claude_audio_drop/wave1` (37 files) | **Live**, RunId `20261231_123958` |
+| 4 | [T7-1] `_claude_map_fixes_drop/wave1` | **Live**, RunIds `20261231_194602` (maps), `20261231_194604` (portals) |
+| 5 | [T7-5] `_claude_release_drop/monsters3` | **Live** without `mutant`, RunId `20261231_194909` |
+| 6 | [T7-4] `_claude_core_drop/wave1b` (7 files) | **Live**, RunId `20261231_142835` |
+| 7 | [T7-5] `_claude_release_drop/wave1/export_presets.cfg` | Ready, not urgent; needs the `brand` files |
+
+**Open after the installs**
+- First test on the live server through the launcher passed (login, create, enter, walk, portal inside a map, weather). Still open: attack, loot, a portal to another map, the capsule fix in the game.
+- [T7-1]: `portal_manager.gd` still sends movement during a map change and the server refuses it.
+- [T7-4]: remove build paths (Windows user name) from the release DLL before a public release.
+- [T7-4]: remove `AFB0` from `EVENTS_FOR_UI.md`; keep `base_shape` of the chosen character for the world.
+- Item names: `item_names_index.json` uses other table numbers than the server and has no potions. The real bag waits for this. Owner of the file: [T7-5].
+- Public server address for `PUBLIC_HOST` in `server_address.gd`: the owner fills it in before a release.
+
+**Before the next commit (tell Master):** package 1 changes `gdext/crates/synaptix-protocol/`, so a push to `main` deploys `synaptix-zoned`. `SynaptixZoneServer/bins/zs-bot` also uses this crate; Track 8 has adapted the bot; its `main.rs` goes into the same commit.
