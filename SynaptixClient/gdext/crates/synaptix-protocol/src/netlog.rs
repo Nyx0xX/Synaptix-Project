@@ -16,9 +16,9 @@ pub const BODY_LIMIT: usize = 8;
 pub const SECRET_TYPES: [u8; 3] = [1, 21, 101];
 const PACKET_LINE_LIMIT: u64 = 400_000;
 /// Event fields that may be written. Everything else in an event is left out.
-const FIELDS: [&str; 16] = [
+const FIELDS: [&str; 18] = [
     "phase", "detail", "message", "ret_code", "ret", "code", "err_code", "result", "failure_code",
-    "reason", "slot_index", "map_index", "map_code", "portal_index", "count", "bag_count",
+    "reason", "slot_index", "map_index", "map_code", "portal_index", "count", "bag_count", "grade", "serial",
 ];
 /// Events that arrive many times a second; the packet lines already show them.
 const QUIET: [&str; 6] = [

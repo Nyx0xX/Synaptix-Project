@@ -1,6 +1,7 @@
 // Sky body shared by the quarter and half resolution variants.
 // Rule: no built-in clock, light or camera position here. Each would re-render the
 // ambient cubemap every frame. Animation arrives through global values instead.
+uniform bool lean_deck = true;          // LOW to HIGH: closed decks without the volume march, steady sampling
 #include "res://shaders/atmosphere/rf_atmosphere.gdshaderinc"
 #include "res://shaders/atmosphere/rf_clouds.gdshaderinc"
 
@@ -23,7 +24,6 @@ uniform int light_steps = 3;
 uniform vec3 night_glow = vec3(0.0);
 uniform float star_gain = 1.0;
 uniform bool bolt_on = true;
-uniform bool lean_deck = true;          // closed decks without the volume march (HIGH and below)
 uniform float radiance_epoch = 0.0;
 
 float hash13(vec3 p) {
@@ -283,14 +283,17 @@ void sky() {
 		}
 	} else if (AT_QUARTER_RES_PASS || AT_HALF_RES_PASS) {
 		vec2 px = FRAGCOORD.xy + atm_sky.w * 5.588238;
-		float j = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+		// A per-pixel dither sticks to the screen while clouds and camera move, so the sky seems to shiver.
+		// Only ULTRA and EXTREME have the steps and the resolution to hide it.
+		float j = lean_deck ? 0.5 : fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
 		vec4 c = lean_deck && (deck_closed() >= 1.0 || atm_mood.z >= 0.99) ? vec4(0.0, 0.0, 0.0, 1.0) : AT_CUBEMAP_PASS
 			? march_clouds(dir, 6, 2, 0.5, cloud_tint)
 			: march_clouds(dir, cloud_steps, light_steps, j, cloud_tint);
 		if (cloud_sea > 0.5 && dir.y < 0.0) {
 			c = vec4(sea_of_clouds(dir, AT_CUBEMAP_PASS ? 4 : cloud_steps, j, cloud_tint), 0.0);
 		} else if (c.a > 0.02) {
-			c.rgb += aurora(dir, AT_CUBEMAP_PASS ? 5 : aurora_steps, j) * c.a;
+			// Twice the steps on LOW to HIGH, so that fewer curtain crossings are missed without a dither.
+			c.rgb += aurora(dir, AT_CUBEMAP_PASS ? 5 : lean_deck ? min(aurora_steps * 2, 16) : aurora_steps, j) * c.a;
 		}
 		COLOR = c.rgb;
 		ALPHA = c.a;

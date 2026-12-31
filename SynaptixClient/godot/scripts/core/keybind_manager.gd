@@ -1,8 +1,7 @@
 extends Node
 ## Authentic RF Online AoP 4.15 Keybinding & Control-Mode Manager (`CInputKeyMgr` `0x0054AFD0` Parity).
-## - Parses `RFO_AoP_415/Client/DataTable/en-ph/KeyMap.dat` (`MOUSE` Classic / MAU Piloting Mode)
-##   and `RFO_AoP_415/Client/DataTable/en-ph/KeyMap_NKM.dat` (`KB_NKM` New Keyboard / WASD Mode)
-##   strictly READ-ONLY, with embedded 1:1 verbatim fallbacks for standalone builds.
+## - Holds the native keys of `KeyMap.dat` (mouse mode) and `KeyMap_NKM.dat` (WASD mode) as text in this file.
+##   The player's own choices are kept in `user://keybinds.cfg` only.
 ## - Implements stock RF Online 4.15's Dual-Mode `Ctrl` Binding Rule (`sub_54D130`, `C:317460-317479`):
 ##   `Ctrl+<Key>` entries fire as bare single-key hotkeys during normal play (when no `LineEdit` has
 ##   text focus and `chatting_mode == false`), and require `Ctrl+<Key>` while typing in chat.
@@ -17,101 +16,182 @@ const SAVE_PATH: String = "user://keybinds.cfg"
 const MODE_KEYBOARD_NKM: String = "KB_NKM"
 const MODE_MOUSE_CLASSIC: String = "MOUSE"
 
+## The default keys: the native `KeyMap.dat` and `KeyMap_NKM.dat`, built in. No file beside the program is read.
 const EMBEDDED_KEYMAP_MOUSE: String = """
 [WINDOW]
-INVENTORY = Ctrl+I
-FORCE_WINDOW = Ctrl+F
-PARTY_WINDOW = Ctrl+P
-ANIMUS_WINDOW = Ctrl+U
-MINIMAP = Ctrl+M
-OPTION_WINDOW = Ctrl+O
-GMREQUEST_WINDOW = Ctrl+L
-MACRO_WINDOW = Ctrl+Y
-AVATAR_INFO_WINDOW = Ctrl+C
-SKILL_WINDOW = Ctrl+S
-RADAR_WINDOW = Ctrl+R
-JOURNAL_WINDOW = Ctrl+J
-GUILD_WINDOW = Ctrl+G
-BUDDY_WINDOW = Ctrl+B
-COLLECTION_WINDOW = Ctrl+V
-POST_WINDOW = Ctrl+N
+INVENTORY		= Ctrl+I
+FORCE_WINDOW		= Ctrl+F
+PARTY_WINDOW		= Ctrl+P
+ANIMUS_WINDOW		= Ctrl+U
+MINIMAP			= Ctrl+M
+OPTION_WINDOW		= Ctrl+O
+GMREQUEST_WINDOW	= Ctrl+L
+MACRO_WINDOW		= Ctrl+Y
+AVATAR_INFO_WINDOW      = Ctrl+C
+SKILL_WINDOW            = Ctrl+S
+RADAR_WINDOW            = Ctrl+R
+JOURNAL_WINDOW		= Ctrl+J
+GUILD_WINDOW		= Ctrl+G
+BUDDY_WINDOW		= Ctrl+B
+COLLECTION_WINDOW	= Ctrl+V
+POST_WINDOW		= Ctrl+N
 [COMBAT]
-COMBAT_MODE = Ctrl+A
-MOVE_MODE = Ctrl+W
-AUTO_ATTACK_MODE = Ctrl+Z
-ATTACK = Ctrl+SPACE
-AUTO_TARGET = Tab
-ANIMUS_TARGET = ,
-ANIMUS_ATTACK = .
-ANIMUS_MOVE = /
+COMBAT_MODE		= Ctrl+A
+MOVE_MODE		= Ctrl+W
+AUTO_ATTACK_MODE	= Ctrl+Z
+ATTACK			= Ctrl+SPACE
+FREE_TARGET_MODE	= Alt+?
+AUTO_TARGET		= Tab
+ANIMUS_TARGET		= ,
+ANIMUS_ATTACK		= .
+ANIMUS_MOVE		= /
 [BEHAVIOR]
-ITEM_LOOTING = Ctrl+X
-CANCEL_TARGET = ESC
-KEYBOARD_MOVE_METHOD = Ctrl+H
-MOVE_LEFT = LEFT
-MOVE_UP = UP
-MOVE_RIGHT = RIGHT
-MOVE_DOWN = DOWN
+ITEM_LOOTING		= Ctrl+X
+CHANGE_TARGET_TO_LASTEST= Ctrl+?
+CANCEL_TARGET		= ESC
+KEYBOARD_MOVE_METHOD	= Ctrl+H
+CAMERA_ROT_LEFT		= ALT+?
+CAMERA_ROT_RIGHT	= ALT+?
+MOVE_LEFT		= LEFT
+MOVE_UP			= UP
+MOVE_RIGHT		= RIGHT
+MOVE_DOWN		= DOWN
+MOVE_JUMP		= ALT+?
 [CHAT]
-INPUT_CHAT = ENTER
-END_CHAT = ESC
-WHISPER = '
+INPUT_CHAT              = ENTER
+END_CHAT                = ESC
+PREV_SEND_MSG		= Ctrl+Q
+PREV_WHISPER_CHAR	= Ctrl+E
+WHISPER                 = '
 [GAME]
-QUIT = Alt+Q
-CHATING_MODE = Ctrl+T
-HIDE_UI = Alt+H
-SKY_CAMERA_MODE = Ctrl+K
-ZOOM_IN = PGUP
-ZOOM_OUT = PGDN
-ALL_WINDOW_CLOSE = F12
-HIDE_CHAR_NAME = =
+QUIT			= Alt+Q
+LOGOUT			= Ctrl+?
+CHATING_MODE		= Ctrl+T
+SCREENSHOT		= SNAPSHOT
+AUTO_MOUSE_MODE		= Alt+?
+AUTO_TARGET_MODE	= Alt+?
+RENDER_SHADOW		= Alt+?
+HIDE_UI			= Alt+H
+CHANGE_TO_OBSERVER	= Alt+B
+CHANGE_OBSERVER_MODE	= Alt+?
+PLAY_MOVIE		= Alt+?
+MOVIE_WIDE_MODE		= Alt+?
+MOVIE_CAMERA_MODE	= Alt+?
+SKY_CAMERA_MODE		= Ctrl+K
+ZOOM_IN			= PGUP
+ZOOM_OUT		= PGDN
+ALL_WINDOW_CLOSE	= F12
+HIDE_CHAR_NAME		= =
+[BELT]
+SLOT_1			= Ctrl+F1
+SLOT_2			= Ctrl+F2
+SLOT_3			= Ctrl+F3
+SLOT_4			= Ctrl+F4
+SLOT_5			= Ctrl+F5
+SLOT_6			= Ctrl+F6
+SLOT_7			= Ctrl+F7
+SLOT_8			= Ctrl+F8
+SLOT_9			= Ctrl+F9
+SLOT_10			= Ctrl+F10
+CHANGE_BELT_KEY		= Ctrl+\\
+[PATRIARCH]
+SHOUT_1			= Shift+1
+SHOUT_2			= Shift+2
+SHOUT_3			= Shift+3
+SHOUT_4			= Shift+4
+SHOUT_5			= Shift+5
+SHOUT_6			= Shift+6
+SHOUT_7			= Shift+7
+SHOUT_8			= Shift+8
+SHOUT_9			= Shift+9
+SHOUT_10		= Shift+0
+SHOUT_ADMIN		= Shift+`
 """
 
 const EMBEDDED_KEYMAP_NKM: String = """
 [WINDOW]
-INVENTORY = Ctrl+I
-FORCE_WINDOW = Ctrl+F
-PARTY_WINDOW = Ctrl+P
-ANIMUS_WINDOW = Ctrl+U
-MINIMAP = Ctrl+M
-OPTION_WINDOW = Ctrl+O
-MACRO_WINDOW = Ctrl+Y
-AVATAR_INFO_WINDOW = Ctrl+C
-SKILL_WINDOW = Ctrl+L
-RADAR_WINDOW = Ctrl+R
-JOURNAL_WINDOW = Ctrl+J
-GUILD_WINDOW = Ctrl+G
-BUDDY_WINDOW = Ctrl+B
-POST_WINDOW = Ctrl+N
+INVENTORY		= Ctrl+I
+FORCE_WINDOW		= Ctrl+F
+PARTY_WINDOW		= Ctrl+P
+ANIMUS_WINDOW		= Ctrl+U
+MINIMAP			= Ctrl+M
+OPTION_WINDOW		= Ctrl+O
+MACRO_WINDOW		= Ctrl+Y
+AVATAR_INFO_WINDOW      = Ctrl+C
+SKILL_WINDOW            = Ctrl+L
+RADAR_WINDOW            = Ctrl+R
+JOURNAL_WINDOW		= Ctrl+J
+GUILD_WINDOW		= Ctrl+G
+BUDDY_WINDOW		= Ctrl+B
+POST_WINDOW		= Ctrl+N
 [COMBAT]
-COMBAT_MODE = Ctrl+;
-MOVE_MODE = Ctrl+N
-AUTO_ATTACK_MODE = Ctrl+Z
-ATTACK = Ctrl+SPACE
-ANIMUS_TARGET = ,
-ANIMUS_ATTACK = .
-ANIMUS_MOVE = /
-AUTO_TARGET = TAB
+COMBAT_MODE		= Ctrl+;
+MOVE_MODE		= Ctrl+N
+AUTO_ATTACK_MODE	= Ctrl+Z
+ATTACK			= Ctrl+SPACE
+FREE_TARGET_MODE	= Alt+?
+ANIMUS_TARGET		= ,
+ANIMUS_ATTACK		= .
+ANIMUS_MOVE		= /
+AUTO_TARGET		= TAB
 [BEHAVIOR]
-ITEM_LOOTING = Ctrl+X
-CANCEL_TARGET = ESC
-KEYBOARD_MOVE_METHOD = Ctrl+H
-CAMERA_ROT_LEFT = CTRL+Q
-CAMERA_ROT_RIGHT = CTRL+E
-MOVE_LEFT = CTRL+A
-MOVE_UP = CTRL+W
-MOVE_RIGHT = CTRL+D
-MOVE_DOWN = CTRL+S
-MOVE_JUMP = CTRL+V
+ITEM_LOOTING		= Ctrl+X
+CHANGE_TARGET_TO_LASTEST= Ctrl+?
+CANCEL_TARGET		= ESC
+KEYBOARD_MOVE_METHOD	= Ctrl+H
+CAMERA_ROT_LEFT	= CTRL+Q
+CAMERA_ROT_RIGHT	= CTRL+E
+MOVE_LEFT		= CTRL+A
+MOVE_UP		= CTRL+W
+MOVE_RIGHT		= CTRL+D
+MOVE_DOWN		= CTRL+S
+MOVE_JUMP		= CTRL+V
 [CHAT]
-INPUT_CHAT = ENTER
-END_CHAT = ESC
-WHISPER = '
+INPUT_CHAT              = ENTER
+END_CHAT                = ESC
+PREV_SEND_MSG		= -
+PREV_WHISPER_CHAR	= Ctrl+Y
+WHISPER                 = '
 [GAME]
-CHATING_MODE = Ctrl+T
-HIDE_UI = Alt+H
-SKY_CAMERA_MODE = Ctrl+K
-HIDE_CHAR_NAME = =
+QUIT			= Ctrl+?
+LOGOUT			= Ctrl+?
+CHATING_MODE		= Ctrl+T
+SCREENSHOT		= SNAPSHOT
+AUTO_MOUSE_MODE		= Alt+?
+AUTO_TARGET_MODE	= Alt+?
+RENDER_SHADOW		= Alt+?
+HIDE_UI			= Alt+H
+CHANGE_TO_OBSERVER	= Alt+B
+CHANGE_OBSERVER_MODE	= Alt+?
+PLAY_MOVIE		= Alt+?
+MOVIE_WIDE_MODE		= Alt+?
+MOVIE_CAMERA_MODE	= Alt+?
+SKY_CAMERA_MODE		= Ctrl+K
+HIDE_CHAR_NAME		= =
+[BELT]
+SLOT_1			= Ctrl+F1
+SLOT_2			= Ctrl+F2
+SLOT_3			= Ctrl+F3
+SLOT_4			= Ctrl+F4
+SLOT_5			= Ctrl+F5
+SLOT_6			= Ctrl+F6
+SLOT_7			= Ctrl+F7
+SLOT_8			= Ctrl+F8
+SLOT_9			= Ctrl+F9
+SLOT_10			= Ctrl+F10
+CHANGE_BELT_KEY		= Ctrl+\\
+[PATRIARCH]
+SHOUT_1			= Shift+1
+SHOUT_2			= Shift+2
+SHOUT_3			= Shift+3
+SHOUT_4			= Shift+4
+SHOUT_5			= Shift+5
+SHOUT_6			= Shift+6
+SHOUT_7			= Shift+7
+SHOUT_8			= Shift+8
+SHOUT_9			= Shift+9
+SHOUT_10		= Shift+0
+SHOUT_ADMIN		= `
 """
 
 const KEY_TOKEN_MAP: Dictionary = {
@@ -148,11 +228,6 @@ const KEY_TOKEN_MAP: Dictionary = {
 
 var active_mode: String = MODE_KEYBOARD_NKM
 var chatting_mode: bool = false
-var loaded_mouse_dat_from_disk: bool = false
-var loaded_nkm_dat_from_disk: bool = false
-var mouse_dat_source_path: String = "embedded://KeyMap.dat"
-var nkm_dat_source_path: String = "embedded://KeyMap_NKM.dat"
-
 # Mode -> { ACTION_NAME -> Dictionary {section, raw, keycode, ctrl, alt, shift, strict_ctrl, unbound} }
 var _tables: Dictionary = {
 	MODE_MOUSE_CLASSIC: {},
@@ -161,7 +236,7 @@ var _tables: Dictionary = {
 var _user_overrides: Dictionary = {}
 
 func _ready() -> void:
-	load_from_rf_datatable()
+	load_default_keys()
 	_load_user_config()
 	_sync_godot_input_map()
 
@@ -176,8 +251,8 @@ func get_mode_badge_text() -> String:
 
 func get_mode_full_label() -> String:
 	if active_mode == MODE_KEYBOARD_NKM:
-		return "KEYBOARD MODE (KeyMap_NKM.dat · WASD + V Parkour)"
-	return "MOUSE MODE (KeyMap.dat · Classic Click / MAU Ready)"
+		return "Keyboard mode (WASD, V to jump)"
+	return "Mouse mode (click to move)"
 
 func toggle_control_mode() -> String:
 	var next_mode: String = MODE_MOUSE_CLASSIC if active_mode == MODE_KEYBOARD_NKM else MODE_KEYBOARD_NKM
@@ -230,41 +305,9 @@ func get_action_hint(action_name: String) -> String:
 		return "Ctrl+" + key_lbl
 	return key_lbl
 
-func load_from_rf_datatable() -> void:
-	var exe_dir: String = OS.get_executable_path().get_base_dir()
-	var mouse_candidates: Array[String] = [
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/DataTable/en-ph/KeyMap.dat"),
-		exe_dir.path_join("DataTable/en-ph/KeyMap.dat"),
-	]
-	var nkm_candidates: Array[String] = [
-		ProjectSettings.globalize_path("res://../../RFO_AoP_415/Client/DataTable/en-ph/KeyMap_NKM.dat"),
-		exe_dir.path_join("DataTable/en-ph/KeyMap_NKM.dat"),
-	]
-
-	var mouse_txt: String = EMBEDDED_KEYMAP_MOUSE
-	loaded_mouse_dat_from_disk = false
-	for p: String in mouse_candidates:
-		if FileAccess.file_exists(p):
-			var raw: String = FileAccess.get_file_as_string(p)
-			if not raw.is_empty():
-				mouse_txt = raw
-				loaded_mouse_dat_from_disk = true
-				mouse_dat_source_path = p
-				break
-
-	var nkm_txt: String = EMBEDDED_KEYMAP_NKM
-	loaded_nkm_dat_from_disk = false
-	for p: String in nkm_candidates:
-		if FileAccess.file_exists(p):
-			var raw: String = FileAccess.get_file_as_string(p)
-			if not raw.is_empty():
-				nkm_txt = raw
-				loaded_nkm_dat_from_disk = true
-				nkm_dat_source_path = p
-				break
-
-	var mouse_tbl: Dictionary = parse_keymap_text(mouse_txt)
-	var nkm_tbl: Dictionary = parse_keymap_text(nkm_txt)
+func load_default_keys() -> void:
+	var mouse_tbl: Dictionary = parse_keymap_text(EMBEDDED_KEYMAP_MOUSE)
+	var nkm_tbl: Dictionary = parse_keymap_text(EMBEDDED_KEYMAP_NKM)
 
 	# Conflict-free NKM refinements keeping 100% stock `KeyMap_NKM.dat` fidelity:
 	# 1. `COLLECTION_WINDOW` uses strict `Ctrl+V` in NKM so bare `V` is exclusively `MOVE_JUMP` / Parkour.
@@ -283,24 +326,13 @@ func load_from_rf_datatable() -> void:
 		(nkm_tbl["COLLECTION_WINDOW"] as Dictionary)["strict_ctrl"] = true
 
 	# 2. In stock `KeyMap_NKM.dat`, `POST_WINDOW = Ctrl+N` and `MOVE_MODE = Ctrl+N` share `N`.
-	#    Keep bare `N` / `Ctrl+N` for `POST_WINDOW` and assign bare `R` to `MOVE_MODE` (Walk/Run)
-	#    while `Ctrl+R` (strict Ctrl) opens `RADAR_WINDOW` alongside `M` (`MINIMAP`).
+	#    Walk/Run keeps bare `N` (used far more often); Post opens with `Ctrl+N` or from the menu.
+	#    `R` stays free for `RADAR_WINDOW`, as in both native files.
 	if nkm_tbl.has("MOVE_MODE") and nkm_tbl.has("POST_WINDOW"):
 		var mm_info: Dictionary = nkm_tbl["MOVE_MODE"] as Dictionary
 		var pw_info: Dictionary = nkm_tbl["POST_WINDOW"] as Dictionary
 		if int(mm_info.get("keycode", 0)) == int(pw_info.get("keycode", -1)):
-			nkm_tbl["MOVE_MODE"] = {
-				"section": "COMBAT",
-				"raw": "R",
-				"keycode": KEY_R,
-				"ctrl": true,
-				"alt": false,
-				"shift": false,
-				"strict_ctrl": false,
-				"unbound": false,
-			}
-			if nkm_tbl.has("RADAR_WINDOW"):
-				(nkm_tbl["RADAR_WINDOW"] as Dictionary)["strict_ctrl"] = true
+			pw_info["strict_ctrl"] = true
 
 	# 3. Ensure `ALL_WINDOW_CLOSE = F12` & `ZOOM_IN = PGUP` / `ZOOM_OUT = PGDN` are available in NKM too.
 	for carry_key: String in ["ALL_WINDOW_CLOSE", "ZOOM_IN", "ZOOM_OUT", "QUIT"]:

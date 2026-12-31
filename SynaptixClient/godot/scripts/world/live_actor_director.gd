@@ -28,6 +28,7 @@ func setup(combat: Node) -> void:
 		if int(result.get("err_code", 1)) == 0:
 			clear()
 	)
+	ClientSession.left_field.connect(clear)
 	ClientSession.phase_changed.connect(func(phase: String, _detail: String) -> void:
 		if phase == "disconnected" or phase == "error":
 			clear()

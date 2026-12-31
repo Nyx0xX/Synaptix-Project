@@ -361,6 +361,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	var typing: bool = focus is LineEdit or focus is TextEdit
 	var code: Key = ke.keycode
+	# The travel map is a tool of a game master. This runs before the portal code sees F11.
+	if code == KEY_F11 and not (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm"):
+		get_viewport().set_input_as_handled()
+		return
 	if code >= KEY_F1 and code <= KEY_F10 and not ke.alt_pressed and ke.ctrl_pressed == ke.shift_pressed:
 		if ke.ctrl_pressed:
 			if not ke.echo and _tools_allowed():
@@ -390,6 +394,9 @@ func _tools_allowed() -> bool:
 
 ## The old developer keys F2 to F10, now with Ctrl+Shift.
 func _tool(code: Key) -> void:
+	# Another race, sex or weapon is a preview of a game master.
+	if code in [KEY_F3, KEY_F4, KEY_F7, KEY_F8, KEY_F9] and not (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm"):
+		return
 	match code:
 		KEY_F2:
 			ClientSession.request_lobby_overlay()

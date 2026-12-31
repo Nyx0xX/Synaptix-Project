@@ -24,6 +24,13 @@ signal loot_gone(box_index: int)
 signal loot_result(code: int, item: Dictionary)
 signal attack_failed(code: int)
 signal local_died()
+# --- [T7-4] wave 1c (contract: wave1c/EVENTS_FOR_UI.md) ---
+signal revive_refused(ret_code: int)
+signal actor_died(serial: int)
+signal actor_stood_up(serial: int)
+## The character left the world for the character screen.
+signal left_field()
+signal gm_state_changed(is_gm: bool)
 signal revived_on_map(map_index: int, pos: Vector3, map_changed: bool)
 signal local_revived(pos: Vector3, level: int, map_changed: bool)
 signal vitals_changed(hp: int, max_hp: int, fp: int, max_fp: int, sp: int, max_sp: int, dp: int, max_dp: int)
@@ -207,10 +214,15 @@ static func preset_to_faction(preset_code: String) -> String:
 			return "BELLATO UNION"
 
 func _ready() -> void:
+	entered_field.connect(_on_entered_field_reset)
+	phase_changed.connect(func(phase: String, _detail: String) -> void:
+		if phase == "disconnected" or phase == "error":
+			is_dead = false
+	)
 	_init_gdext_bridges()
 	_run_startup_license_gate()
 	_try_autoload_nd_language()
-	_try_autoload_skill_force_edf()
+	_load_skill_force_table()
 	_check_launcher_handoff_args()
 
 func _init_gdext_bridges() -> void:
@@ -277,24 +289,22 @@ func _try_autoload_nd_language() -> void:
 			_data_bridge.call("load_nd_language", cand)
 			break
 
-func _try_autoload_skill_force_edf() -> void:
-	if _data_bridge == null or not _data_bridge.has_method("load_skill_force_edf"):
+## The skill and force table the client ships (made by `tools/build_skill_force_data.py`).
+const SKILL_FORCE_TABLE: String = "res://data/skill_force.json"
+
+func _load_skill_force_table() -> void:
+	if _data_bridge == null or not _data_bridge.has_method("load_skill_force_json"):
 		return
-	var exe_dir: String = OS.get_executable_path().get_base_dir()
-	var candidates := _editor_only_paths(["res://../../RFO_AoP_415/Client/DataTable/SkillForce.edf"])
-	candidates.append(exe_dir.path_join("DataTable/SkillForce.edf"))
-	for cand: String in candidates:
-		if not FileAccess.file_exists(cand):
-			continue
-		var res: Dictionary = _data_bridge.call("load_skill_force_edf", cand) as Dictionary
-		if bool(res.get("ok", false)):
-			skill_force_loaded = true
-			edf_skill_count = int(res.get("skill_count", 0))
-			edf_force_count = int(res.get("force_count", 0))
-			skill_catalog = _parse_catalog_json(str(_data_bridge.call("get_skill_catalog_json")))
-			force_catalog = _parse_catalog_json(str(_data_bridge.call("get_force_catalog_json")))
-			skill_force_catalog_loaded.emit(edf_skill_count, edf_force_count)
-			return
+	var res: Dictionary = _data_bridge.call("load_skill_force_json", FileAccess.get_file_as_string(SKILL_FORCE_TABLE)) as Dictionary
+	if not bool(res.get("ok", false)):
+		push_warning("Skill and force table: %s" % str(res.get("error", "unreadable")))
+		return
+	skill_force_loaded = true
+	edf_skill_count = int(res.get("skill_count", 0))
+	edf_force_count = int(res.get("force_count", 0))
+	skill_catalog = _parse_catalog_json(str(_data_bridge.call("get_skill_catalog_json")))
+	force_catalog = _parse_catalog_json(str(_data_bridge.call("get_force_catalog_json")))
+	skill_force_catalog_loaded.emit(edf_skill_count, edf_force_count)
 
 func _parse_catalog_json(raw: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -366,6 +376,82 @@ func cycle_armor_slot_tier(slot_name: String) -> String:
 	set_armor_slot_tier(s, next_tier)
 	push_system_chat("Armor Slot [%s] -> %s" % [s.to_upper(), next_tier], "SYSTEM")
 	return next_tier
+
+# --- [T7-4] wave 1c: death, GM, leaving (contract: wave1c/EVENTS_FOR_UI.md) ---
+
+const GmCommands: GDScript = preload("res://scripts/core/gm_commands.gd")
+const ATTACK_FAILURES: Dictionary = {
+	-3: "Too far.", -5: "Too fast.", -6: "No good target.", -9: "Wrong weapon.", -14: "Your mastery is too low.",
+	-15: "Your class does not know this skill.", -16: "No such force.", -17: "No ammunition.", -21: "Not while riding.",
+	-24: "Wrong class.", -25: "Not enough HP, FP or SP.", -31: "Not in a town.", -36: "Outside the map.",
+	-37: "Not possible now.", -38: "You are hidden.", -41: "Not while flying.", -50: "This target cannot be attacked.",
+}
+
+## True from the server's death notice until the server revives the character.
+var is_dead: bool = false
+## Set by the death window when it exists; without it the R key revives.
+var death_window_present: bool = false
+var gm_grade: int = 0
+var login_name: String = ""
+
+## The only test for "is this a game master" the interface should use. It only shows or hides things:
+## the server refuses a GM command from an account without the grade.
+func is_gm_account() -> bool:
+	return gm_grade > 0 or login_name.begins_with("!")
+
+func is_in_world() -> bool:
+	return active_phase == "in_world_active"
+
+func can_preview_identity() -> bool:
+	return not (is_in_world() or active_phase == "zone_field_downloading") or is_gm_account()
+
+func attack_failure_text(code: int) -> String:
+	return str(ATTACK_FAILURES.get(code, "Attack refused (code %d)." % code))
+
+## `cmd` without `%`, from `GmCommands.LIST`; `args` as one line. The server answers in the chat.
+func send_gm_command(cmd: String, args: String = "") -> bool:
+	if not is_in_world() or not is_gm_account() or GmCommands.find(cmd).is_empty():
+		return false
+	var line: String = "%" + cmd
+	var rest: String = args.replace("\n", " ").strip_edges()
+	if not rest.is_empty():
+		line += " " + rest
+	if rest.contains("%") or line.to_utf8_buffer().size() > 250:
+		return false
+	if not _call_bridge("send_chat", [7, line]):
+		return false
+	chat_received.emit("GM", local_char_name, line, false)
+	return true
+
+## Native "Logout": `[1, 6]`. The server saves the character and keeps the connection,
+## `[1, 7]` answers, and the character list comes again. No new login.
+func return_to_character_select() -> bool:
+	if not is_in_world():
+		return false
+	_net_note("back to the character screen")
+	return _call_bridge("return_to_lobby")
+
+## Leaves the world in order (`[3, 41]`, the server saves) and closes the game.
+func quit_game() -> void:
+	if is_in_world():
+		_net_note("quit game")
+		_call_bridge("logout_world")
+		await get_tree().create_timer(0.5).timeout
+	get_tree().quit()
+
+func _on_entered_field_reset(world_serial: int, _map_index: int, _spawn_pos: Vector3) -> void:
+	is_dead = false
+	_net_note("own world serial %d" % world_serial)
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if not is_dead or death_window_present or key == null or not key.pressed or key.echo or key.keycode != KEY_R:
+		return
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	revive_player()
+	get_viewport().set_input_as_handled()
 
 # --- [T7-4] wave 1: lobby, items, loot, forces (contract: EVENTS_FOR_UI.md) ---
 
@@ -459,7 +545,11 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 		var d: Dictionary = ev["CharacterDeleted"]
 		character_deleted.emit(int(d.get("ret_code", 0)), int(d.get("slot_index", 0)))
 	elif ev.has("ReturnedToLobby"):
-		returned_to_lobby.emit(int(ev["ReturnedToLobby"].get("ret_code", 0)))
+		var back_code: int = int(ev["ReturnedToLobby"].get("ret_code", 0))
+		if back_code == 0:
+			is_dead = false
+			left_field.emit()
+		returned_to_lobby.emit(back_code)
 	elif ev.has("ExpUpdated"):
 		exp_changed.emit(clampf(float(ev["ExpUpdated"].get("exp_rate", 0)) / 100000000.0, 0.0, 1.0))
 	elif ev.has("PlayerLevelUp"):
@@ -506,15 +596,32 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 			"upgrade": int(d.get("upt_info", 0)),
 		})
 	elif ev.has("AttackError"):
-		attack_failed.emit(int(ev["AttackError"].get("failure_code", 0)))
+		var fail_code: int = int(ev["AttackError"].get("failure_code", 0))
+		attack_failed.emit(fail_code)
+		if fail_code != -5:
+			push_system_chat(attack_failure_text(fail_code), "COMBAT")
 	elif ev.has("PlayerDied"):
-		if int(ev["PlayerDied"].get("died", {}).get("serial", -1)) == local_world_serial:
+		var died_serial: int = int(ev["PlayerDied"].get("died", {}).get("serial", -1))
+		if died_serial == local_world_serial:
+			is_dead = true
 			local_hp = 0
 			_emit_vitals()
 			local_died.emit()
+			if not death_window_present:
+				push_system_chat("You died. Press R to revive.", "SYSTEM")
+		else:
+			actor_died.emit(died_serial)
+	elif ev.has("PlayerStoodUp"):
+		actor_stood_up.emit(int(ev["PlayerStoodUp"].get("serial", -1)))
+	elif ev.has("AccountGrade"):
+		gm_grade = int(ev["AccountGrade"].get("grade", 0))
+		gm_state_changed.emit(is_gm_account())
 	elif ev.has("PlayerRevived"):
 		var d: Dictionary = ev["PlayerRevived"].get("revived", {})
+		if int(d.get("ret_code", 1)) != 0:
+			revive_refused.emit(int(d.get("ret_code", 1)))
 		if int(d.get("ret_code", 1)) == 0:
+			is_dead = false
 			local_hp = int(d.get("hp", local_hp))
 			local_fp = int(d.get("fp", local_fp))
 			local_sp = int(d.get("sp", local_sp))
@@ -614,6 +721,10 @@ func cycle_player_preset() -> void:
 func set_player_preset(preset_code: String) -> void:
 	if not (preset_code in PRESET_CYCLE):
 		return
+	# Race and sex come from the server. A game master may look at another body on this computer only.
+	if not can_preview_identity():
+		push_system_chat("Race and sex cannot be changed.", "SYSTEM")
+		return
 	local_preset_code = preset_code
 	local_faction = preset_to_faction(preset_code)
 	identity_changed.emit(local_char_name, local_level, local_faction, local_preset_code)
@@ -700,6 +811,10 @@ func _recompute_buff_modifiers() -> void:
 	speed_buff_multiplier = 1.28 if has_spd else 1.0
 
 func adjust_local_vitals(dhp: int, dfp: int, dsp: int, ddp: int) -> void:
+	# For a server character only the server changes HP, FP, SP and DP. The local potions, rest and
+	# practice damage are for the offline stage.
+	if is_in_world():
+		return
 	local_hp = clampi(local_hp + dhp, 0, local_max_hp)
 	local_fp = clampi(local_fp + dfp, 0, local_max_fp)
 	local_sp = clampi(local_sp + dsp, 0, local_max_sp)
@@ -734,7 +849,9 @@ func connect_from_default_set(default_set_path: String) -> Dictionary:
 	if not gdext_available or _net_bridge == null:
 		return {"ok": false, "error": "synaptix_gdext.dll not loaded"}
 	cached_characters.clear()
+	gm_grade = 0
 	var res: Dictionary = _net_bridge.call("connect_zone_from_default_set", default_set_path, false) # false = our own protocol version. The bridge still asks for this second value.
+	login_name = str(res.get("account_id", ""))
 	return res
 
 func connect_login(host_ip: String, port: int, username: String, password: String) -> bool:
@@ -745,6 +862,8 @@ func connect_login(host_ip: String, port: int, username: String, password: Strin
 		return false
 	cached_worlds.clear()
 	cached_characters.clear()
+	gm_grade = 0
+	login_name = username
 	return bool(_net_bridge.call("connect_login", host_ip, port, username, password))
 
 func select_world(world_index: int) -> bool:
@@ -776,32 +895,32 @@ func request_lobby_overlay() -> void:
 	lobby_overlay_requested.emit()
 
 func send_move(move_type: int, cur_godot_pos: Vector3, tar_godot_pos: Vector3, direct: int = 1, add_speed: float = 0.0) -> void:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		var rf_cur := godot_to_rf_pos(cur_godot_pos)
 		var rf_tar := godot_to_rf_pos(tar_godot_pos)
 		_net_bridge.call("send_move", move_type, rf_cur, int(roundf(rf_tar.x)), int(roundf(rf_tar.z)), direct, add_speed)
 
 func send_real_move(cur_godot_pos: Vector3) -> void:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		_net_bridge.call("send_real_move", godot_to_rf_pos(cur_godot_pos))
 
 func send_stop(cur_godot_pos: Vector3) -> void:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		_net_bridge.call("send_stop", godot_to_rf_pos(cur_godot_pos))
 
 func send_attack_gen(dst_id: int, dst_index: int, att_part: int = 0, bullet_serial: int = 65535) -> bool:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		return bool(_net_bridge.call("send_attack_gen", dst_id, dst_index, att_part, bullet_serial))
 	return false
 
 func send_attack_skill(dst_id: int, dst_index: int, effect_code: int, skill_index: int, target_godot_pos: Vector3) -> bool:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		var rf_tar := godot_to_rf_pos(target_godot_pos)
 		return bool(_net_bridge.call("send_attack_skill", dst_id, dst_index, effect_code, skill_index, int(roundf(rf_tar.x)), int(roundf(rf_tar.z))))
 	return false
 
 func send_attack_force(dst_id: int, dst_index: int, force_serial: int, target_godot_pos: Vector3) -> bool:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
+	if gdext_available and _net_bridge != null and active_phase == "in_world_active" and not is_dead:
 		var rf_tar := godot_to_rf_pos(target_godot_pos)
 		return bool(_net_bridge.call("send_attack_force", dst_id, dst_index, force_serial, int(roundf(rf_tar.x)), int(roundf(rf_tar.z))))
 	return false
@@ -810,6 +929,12 @@ func send_chat_message(channel_name: String, text: String) -> void:
 	var trimmed: String = text.strip_edges()
 	if trimmed.is_empty():
 		return
+	# A game master's server command goes to the server, not to a local preview with the same name.
+	if trimmed.begins_with("%") and active_phase == "in_world_active" and is_gm_account():
+		var gm_word: String = trimmed.substr(1).get_slice(" ", 0).to_lower()
+		if not GmCommands.find(gm_word).is_empty():
+			send_gm_command(gm_word, trimmed.substr(gm_word.length() + 1))
+			return
 	var sub_type: int = 2
 	match channel_name.to_upper():
 		"PARTY":

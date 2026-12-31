@@ -3,15 +3,20 @@ extends RefCounted
 ## The size (small, medium, large) is a choice in the settings. The quest list is as wide as the radar.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const GmGate: GDScript = preload("res://scripts/ui/gm_gate.gd")
 const RadarCanvas: GDScript = preload("res://scripts/ui/radar_canvas.gd")
 const Commands: GDScript = preload("res://scripts/world/atmosphere/atmosphere_commands.gd")
 const WAR_NAMES: Array[String] = ["", "Omen", "War", "Climax", "Ending"]
-const SIZES: Dictionary = {"small": Vector2(190.0, 172.0), "medium": Vector2(230.0, 208.0), "large": Vector2(274.0, 250.0)}
+const SIZES: Dictionary = {"small": Vector2(190.0, 172.0), "medium": Vector2(230.0, 208.0), "large": Vector2(274.0, 250.0), "map": Vector2(560.0, 520.0)}
 const TRACKED: int = 3
 ## First match wins.
 const WEATHER_PICS: Array[Array] = [["storm", "storm"], ["thunder", "storm"], ["rain", "rain"], ["snow", "snow"], ["blizz", "snow"], ["ash", "dust"], ["sand", "dust"], ["dust", "dust"], ["fog", "fog"], ["mist", "fog"], ["cloud", "fog"], ["overcast", "fog"], ["ecl", "ecl"]]
 
 var panel: PanelContainer = null
+var _sky: Button = null
+var _gm: Button = null
+var _browser: Button = null
+var _map: Button = null
 var canvas: Control = null
 var _column: VBoxContainer = null
 var _title: Label = null
@@ -44,7 +49,9 @@ func build(parent_root: Control, open_map: Callable, open_sky: Callable) -> void
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title.mouse_filter = Control.MOUSE_FILTER_STOP
 	Kit.wide(_title)
-	Kit.icon_button(head, "map", "Travel map   [F11]", open_map, Vector2(24.0, 24.0), 16)
+	_gm = Kit.icon_button(head, "leader", "GM panel", func() -> void: panel.get_tree().call_group(&"gm_panel", &"toggle"), Vector2(24.0, 24.0), 16)
+	_browser = Kit.icon_button(head, "eye", "Asset browser   [Ctrl+Shift+F9]", func() -> void: panel.get_tree().call_group(&"gameplay_windows_gm", &"open_asset_browser"), Vector2(24.0, 24.0), 16)
+	_map = Kit.icon_button(head, "map", "Travel map   [F11]", open_map, Vector2(24.0, 24.0), 16)
 
 	canvas = RadarCanvas.new()
 	canvas.clip_contents = true
@@ -62,9 +69,9 @@ func build(parent_root: Control, open_map: Callable, open_sky: Callable) -> void
 
 	Kit.rule(box)
 	var sky: HBoxContainer = Kit.row(Kit.pad(box, 5, 2, 8, 2), 6)
-	var sky_btn: Button = Kit.icon_button(sky, "sky", "Sky and weather   [Shift+F8]", open_sky, Vector2(24.0, 24.0), 20)
-	sky_btn.icon = null
-	_weather_icon = Kit.symbol(sky_btn, "sun", 16.0)
+	_sky = Kit.icon_button(sky, "sky", "", open_sky, Vector2(24.0, 24.0), 20)
+	_sky.icon = null
+	_weather_icon = Kit.symbol(_sky, "sun", 16.0)
 	_weather_icon.position = Vector2(4.0, 4.0)
 	_weather = Kit.label(sky, "")
 	_weather.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -91,6 +98,20 @@ func build(parent_root: Control, open_map: Callable, open_sky: Callable) -> void
 	_folded = bool(Kit.pref("quests_folded", false))
 	_show_fold()
 	set_size(str(Kit.pref("radar_size", "small")))
+	ClientSession.phase_changed.connect(func(_phase: String, _detail: String) -> void: refresh_gm())
+	if ClientSession.has_signal(&"gm_state_changed"):
+		ClientSession.connect(&"gm_state_changed", func(_is_gm: bool) -> void: refresh_gm())
+	refresh_gm()
+
+## For a player the weather picture is only a picture: no click, no hover, no hand, no words about a window.
+## A GM account opens the sky window there and has the GM panel, asset browser and travel map in the radar head.
+func refresh_gm() -> void:
+	var gm: bool = GmGate.is_gm()
+	_sky.mouse_filter = Control.MOUSE_FILTER_STOP if gm else Control.MOUSE_FILTER_IGNORE
+	_sky.tooltip_text = "Sky and weather   [Shift+F8]" if gm else ""
+	_gm.visible = gm
+	_browser.visible = gm
+	_map.visible = gm
 
 func set_size(id: String) -> void:
 	var box: Vector2 = SIZES.get(id, SIZES["small"])

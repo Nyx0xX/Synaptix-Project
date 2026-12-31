@@ -11,6 +11,7 @@ extends Node3D
 
 const LoginLobbyScript: GDScript = preload("res://scripts/ui/login_lobby_overlay.gd")
 const GameplayWindowsScript: GDScript = preload("res://scripts/ui/gameplay_windows.gd")
+const LootDirectorScript: GDScript = preload("res://scripts/world/loot_director.gd")
 const GraphicsSettingsPanelScript: GDScript = preload("res://scripts/ui/graphics_settings_panel.gd")
 const CombatDirectorScript: GDScript = preload("res://scripts/world/combat_director.gd")
 const ChipWarCrowdScript: GDScript = preload("res://scripts/world/chip_war_crowd_manager.gd")
@@ -179,6 +180,10 @@ func _ready() -> void:
 	_atmosphere_drawer.call("setup", _atmosphere)
 	add_child(_atmosphere_drawer)
 	ClientSession.atmosphere_command_requested.connect(_on_atmosphere_command)
+
+	var loot: Node3D = LootDirectorScript.new() as Node3D
+	loot.name = "LootDirector"
+	add_child(loot)
 
 	ThemeManager.theme_changed.connect(func(_id: String, _tok: Dictionary) -> void: _sync_environment_with_theme())
 	ClientSession.identity_changed.connect(_on_identity_changed)

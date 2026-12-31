@@ -2406,8 +2406,9 @@ pub struct MaxVitalsInfo {
 /// `[11, 3]` `_max_hfsp_zocl` (6B Vanilla415 / 12B StatUncap32).
 pub fn decode_max_hfsp(msg: &WireMessage, wire_mode: WireMode) -> Result<MaxVitalsInfo, PacketError> {
     let p = &msg.payload;
+    // The native message is exactly 6 bytes, so the length alone tells the two layouts apart.
     match wire_mode {
-        WireMode::StatUncap32 if p.len() >= 12 => Ok(MaxVitalsInfo {
+        _ if p.len() >= 12 => Ok(MaxVitalsInfo {
             max_hp: read_u32(p, 0),
             max_fp: read_u32(p, 4),
             max_sp: read_u32(p, 8),
@@ -2444,7 +2445,7 @@ pub fn decode_alter_exp(msg: &WireMessage) -> Result<u32, PacketError> {
 pub fn decode_alter_hp(msg: &WireMessage, wire_mode: WireMode) -> Result<u32, PacketError> {
     let p = &msg.payload;
     match wire_mode {
-        WireMode::StatUncap32 if p.len() >= 4 => Ok(read_u32(p, 0)),
+        _ if p.len() >= 4 => Ok(read_u32(p, 0)),
         _ if p.len() >= 2 => Ok(u32::from(read_u16(p, 0))),
         _ => Err(PacketError::TruncatedPayload {
             msg_type: msg.msg_type,

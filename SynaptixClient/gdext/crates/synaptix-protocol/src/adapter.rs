@@ -709,6 +709,14 @@ pub enum NetworkEvent {
     PlayerDied {
         died: PlayerDied,
     },
+    /// `[3, 48]`: somebody else stands up again.
+    PlayerStoodUp {
+        serial: u32,
+    },
+    /// `[1, 2]` `byUserGrade`: 0 is an ordinary account, above 0 a game master.
+    AccountGrade {
+        grade: u8,
+    },
     PlayerRevived {
         revived: PlayerRevived,
     },
@@ -1077,6 +1085,7 @@ impl AoP415Adapter {
             // ZoneServer [1, 2] EnterWorldResult
             (msg_type::SYSTEM, 2) => match decode_enter_world_result(&msg) {
                 Ok(res) if res.result == 0 => {
+                    events.push(NetworkEvent::AccountGrade { grade: res.user_grade });
                     let req = build_reged_char_request();
                     self.queue_msg(&req, now_ms, out_frames, events);
                 }
@@ -1229,6 +1238,12 @@ impl AoP415Adapter {
             (msg_type::INIT, 23) => {
                 if let Ok(died) = decode_player_die(&msg) {
                     events.push(NetworkEvent::PlayerDied { died });
+                }
+            }
+            (msg_type::INIT, 48) => {
+                if let Some(bytes) = msg.payload.get(..4) {
+                    let serial = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                    events.push(NetworkEvent::PlayerStoodUp { serial });
                 }
             }
             (msg_type::INIT, 38) => {

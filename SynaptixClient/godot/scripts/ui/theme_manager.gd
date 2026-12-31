@@ -30,6 +30,9 @@ const FX_LEVELS: Dictionary = {
 }
 ## Follow the graphics preset.
 const FX_AUTO: String = "auto"
+## Window sizes this close to the 1920x1080 design are not scaled.
+const SNAP_LOW: float = 0.88
+const SNAP_HIGH: float = 1.08
 const FX_CONFIG_PATH: String = "user://ui_theme.cfg"
 const FX_TEXTURES: Dictionary = {
 	"none": {},
@@ -167,6 +170,20 @@ func _ready() -> void:
 		fx_choice = saved if FX_LEVELS.has(saved) else FX_AUTO
 	_rebuild_active()
 	_connect_session.call_deferred()
+	get_window().size_changed.connect(_snap_scale)
+	_snap_scale()
+
+## A window a little smaller than 1920x1080 (maximised, with its title bar) would shrink the whole interface
+## to about 93% and blur every letter and line. Close to full size, one unit of the interface stays one pixel.
+func _snap_scale() -> void:
+	var win: Window = get_window()
+	var base: Vector2 = Vector2(win.content_scale_size)
+	if base.x <= 0.0 or base.y <= 0.0 or win.size.x <= 0:
+		return
+	var fit: float = minf(win.size.x / base.x, win.size.y / base.y)
+	var want: float = 1.0 / fit if fit > SNAP_LOW and fit < SNAP_HIGH else 1.0
+	if not is_equal_approx(win.content_scale_factor, want):
+		win.content_scale_factor = want
 
 ## `ClientSession` loads after this autoload, so it is looked up once the tree is ready.
 func _connect_session() -> void:

@@ -34,6 +34,7 @@ const VFX_PRESET_STEMS: Array[String] = [
 
 ## For the scene recorder: every visible effect, as method and arguments.
 signal taped(method: StringName, args: Array)
+const DeathFx: GDScript = preload("res://scripts/vfx/death_fx.gd")
 
 var authentic_vfx_glb_count: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -103,6 +104,27 @@ func _ready() -> void:
 	_rng.seed = 0x4152026
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_init_pools()
+	ClientSession.local_died.connect(func() -> void: spawn_death(ClientSession.local_godot_pos, true))
+	ClientSession.actor_died.connect(_on_player_died)
+
+func _on_player_died(serial: int) -> void:
+	var director: Node = get_parent()
+	if director == null or not director.has_method("get_actor_world_position"):
+		return
+	var pos: Variant = director.call("get_actor_world_position", serial)
+	if typeof(pos) == TYPE_VECTOR3:
+		spawn_death(pos, false)
+
+## The death of a player. Others are dimmer and at most 6 run at once; your own always shows.
+func spawn_death(pos: Vector3, own: bool) -> void:
+	taped.emit(&"spawn_death", [pos, own])
+	if not own and get_tree().get_nodes_in_group(&"rf_death_fx").size() >= 6:
+		return
+	var fx: Node3D = DeathFx.new() as Node3D
+	fx.set("brightness", 1.0 if own else 0.6)
+	fx.add_to_group(&"rf_death_fx")
+	add_child(fx)
+	fx.global_position = pos
 
 func get_pool_stats() -> Dictionary:
 	var aura_total: int = 0

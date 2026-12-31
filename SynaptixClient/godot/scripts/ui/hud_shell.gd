@@ -5,32 +5,34 @@ extends CanvasLayer
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 const DEV_KEY: String = "developer_panel"
-## Two rows of nine: icon, action, name, key when the action has none in the keymap.
+const ExitWindow: GDScript = preload("res://scripts/ui/windows/exit_window.gd")
+const TravelWindow: GDScript = preload("res://scripts/ui/windows/travel_window.gd")
+const DeathWindow: GDScript = preload("res://scripts/ui/windows/death_window.gd")
+const GmPanel: GDScript = preload("res://scripts/ui/windows/gm_panel_window.gd")
+## Two rows of seven: icon, action, name, key when the action has none in the keymap. Related entries stand
+## side by side or above each other. The last three of the lower row are Settings, Support, Exit.
 const MENU: Array[Array] = [
 	["char", "AVATAR_INFO_WINDOW", "Character", "C"],
 	["inv", "INVENTORY", "Inventory", "I"],
 	["skill", "SKILL_WINDOW", "Skills and forces", "L"],
 	["animus", "ANIMUS_WINDOW", "Animus deck", "U"],
 	["social", "GUILD_WINDOW", "Party, guild and buddies", "G"],
-	["quest", "JOURNAL_WINDOW", "Quest journal", "J"],
-	["post", "POST_WINDOW", "Post", "N"],
-	["relic", "COLLECTION_WINDOW", "Relic collection", "V"],
 	["chat", "CHAT", "Chat", "Ctrl+Shift+H"],
-	["link", "LINK_BOARD", "Link Board", "K"],
+	["post", "POST_WINDOW", "Post", "N"],
+	["quest", "JOURNAL_WINDOW", "Quest journal", "J"],
+	["relic", "COLLECTION_WINDOW", "Relic collection", "V"],
 	["macro", "MACRO_WINDOW", "Macro and auto-potion", "Y"],
-	["npc", "GMREQUEST_WINDOW", "GM support", ""],
-	["eye", "CORPUS_BROWSER", "Asset browser", "Ctrl+Shift+F9"],
 	["radar", "RADAR_WINDOW", "Radar and quest list", ""],
-	["map", "PORTAL_MATRIX", "Travel map", "F11"],
-	["sky", "SKY_PANEL", "Sky and weather", "Shift+F8"],
-	["gate", "SESSION", "Login and session", "Ctrl+Shift+F2"],
 	["settings", "OPTION_WINDOW", "Settings", "O"],
+	["npc", "GMREQUEST_WINDOW", "Support", ""],
+	["gate", "EXIT", "Exit", ""],
 ]
 
 var crowd_manager_path: NodePath = NodePath("../ChipWarCrowdManager")
 var show_percent_mode: bool = false
 
 var _root: Control = null
+var _exit: CanvasLayer = null
 var _face: TextureRect = null
 var _level: Label = null
 var _name: Label = null
@@ -47,6 +49,7 @@ var _draw_calls: int = 0
 var _crowd_count: int = 0
 
 func _ready() -> void:
+	add_child((preload("res://scripts/ui/world_text.gd") as GDScript).new()) # Names and numbers of the world, drawn sharp.
 	layer = 9 # Same layer as the windows and earlier in the tree, so windows open above the HUD.
 	add_to_group(&"hud_shell")
 	_root = Kit.root(self, "HudRoot")
@@ -54,6 +57,18 @@ func _ready() -> void:
 	_build_menu()
 	_build_exp()
 	_build_dev()
+	_exit = ExitWindow.new()
+	_exit.name = "ExitWindow"
+	add_child(_exit)
+	var gm: CanvasLayer = GmPanel.new()
+	gm.name = "GmPanelWindow"
+	add_child(gm)
+	var travel: CanvasLayer = TravelWindow.new()
+	travel.name = "TravelWindow"
+	add_child(travel)
+	var death: CanvasLayer = DeathWindow.new()
+	death.name = "DeathWindow"
+	add_child(death)
 	_refresh_identity()
 	_refresh_vitals()
 	ThemeManager.race_changed.connect(func(_id: String) -> void: _refresh_identity())
@@ -168,7 +183,7 @@ func _build_menu() -> void:
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	panel.offset_right = -Kit.GUTTER
 	panel.offset_bottom = -30.0
-	var cells: GridContainer = Kit.grid(Kit.pad(panel, 5, 5, 5, 5), 9, 0)
+	var cells: GridContainer = Kit.grid(Kit.pad(panel, 5, 5, 5, 5), 7, 0)
 	for def: Array in MENU:
 		var action: String = str(def[1])
 		var b: Button = Kit.icon_button(cells, str(def[0]), "", func() -> void: _open(action), Vector2(33.0, 36.0), 20)
@@ -182,7 +197,7 @@ func _build_menu() -> void:
 		red.content_margin_right = 3.0
 		badge.add_theme_stylebox_override("normal", red)
 		badge.add_theme_color_override("font_color", Color.WHITE)
-		badge.add_theme_font_size_override("font_size", 10)
+		badge.add_theme_font_size_override("font_size", 11)
 		badge.position = Vector2(21.0, 0.0)
 		badge.visible = false
 		_menu[action] = b
@@ -196,20 +211,10 @@ func _refresh_hints() -> void:
 	if _ctrl_btn != null:
 		_ctrl_btn.text = "Keyboard" if KeybindManager.is_keyboard_mode() else "Mouse"
 
-func _travel() -> Object:
-	var client: Node = get_parent()
-	return client.call("get_portal_manager") as Object if client != null and client.has_method("get_portal_manager") else null
-
 func _open(action: String) -> void:
 	match action:
-		"PORTAL_MATRIX":
-			var pm: Object = _travel()
-			if pm != null:
-				pm.call("toggle_travel_matrix")
-		"SKY_PANEL":
-			get_tree().call_group(&"atmosphere_drawer", &"toggle")
-		"SESSION":
-			ClientSession.request_lobby_overlay()
+		"EXIT":
+			_exit.call("toggle")
 		_:
 			var gw: Node = get_node_or_null("../GameplayWindows")
 			if gw != null:
@@ -217,15 +222,8 @@ func _open(action: String) -> void:
 
 func _is_open(action: String) -> bool:
 	match action:
-		"PORTAL_MATRIX":
-			var pm: Object = _travel()
-			return pm != null and bool(pm.call("is_travel_matrix_open"))
-		"SKY_PANEL":
-			var sky: Node = get_tree().get_first_node_in_group(&"atmosphere_drawer")
-			return sky != null and bool(sky.call("is_open"))
-		"SESSION":
-			var lobby: Node = get_tree().get_first_node_in_group(&"session_window")
-			return lobby != null and bool(lobby.call("is_open"))
+		"EXIT":
+			return bool(_exit.call("is_open"))
 		"OPTION_WINDOW":
 			var panel: Node = get_tree().get_first_node_in_group(&"settings_window")
 			return panel != null and bool(panel.call("is_open"))

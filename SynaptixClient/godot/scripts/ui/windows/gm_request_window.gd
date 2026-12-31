@@ -18,7 +18,7 @@ var _tickets: Array[Dictionary] = []
 
 func build(parent_root: Control, toast_cb: Callable) -> void:
 	_toast_cb = toast_cb
-	_win = Kit.window(parent_root, "GmRequestWindowPanel", "npc", "GM Support", 560.0, Vector2(500.0, 200.0))
+	_win = Kit.window(parent_root, "GmRequestWindowPanel", "npc", "Support", 560.0, Vector2(500.0, 200.0))
 	panel = _win["panel"]
 	var body: VBoxContainer = _win["body"]
 	var defs: Array = []
@@ -47,7 +47,7 @@ func set_key(key: String) -> void:
 func _submit_ticket() -> void:
 	var msg: String = _msg_edit.text.strip_edges()
 	if msg.is_empty():
-		_toast_cb.call("GM support", "Write what happened first.", false)
+		_toast_cb.call("Support", "Write what happened first.", false)
 		return
 	var ticket_id: String = "TKT-%d" % _next_ticket_num
 	_next_ticket_num += 1

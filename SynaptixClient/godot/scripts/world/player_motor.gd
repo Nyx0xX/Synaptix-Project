@@ -145,6 +145,17 @@ func _ready() -> void:
 	_ensure_visual_pivot_hierarchy()
 	ClientSession.entered_field.connect(_on_entered_field)
 	ClientSession.rubberband_received.connect(_on_rubberband)
+	ClientSession.local_died.connect(_on_local_died)
+	ClientSession.local_revived.connect(func(_pos: Vector3, _level: int, _map_changed: bool) -> void: _stand_up())
+	ClientSession.left_field.connect(func() -> void:
+		_stop_all_motion()
+		_stand_up()
+	)
+	# The server stops the character when it refuses an attack.
+	ClientSession.attack_failed.connect(func(_code: int) -> void:
+		has_waypoint = false
+		_pursue_target_serial = 0
+	)
 	_setup_fallback_weapon_trail()
 
 func _ensure_visual_pivot_hierarchy() -> void:
@@ -271,6 +282,43 @@ func trigger_combat_action_swing(face_target_pos: Variant = null, allow_move_whi
 			_active_clip = chosen_clip
 	# Upgrade 2: `BladeTrail3D` emits EXCLUSIVELY on combat weapon swings (never on Double-Jump or Dodge Roll!)
 	_pulse_weapon_trail(0.38)
+
+func _stop_all_motion() -> void:
+	_cancel_all_parkour_states()
+	_dodge_land.auto_run_active = false
+	_dodge_land.is_sitting = false
+	has_waypoint = false
+	_pursue_target_serial = 0
+	_lmb_held = false
+	_was_moving = false
+	_attack_anim_lock_sec = 0.0
+	_jump_anim_lock_sec = 0.0
+	velocity = Vector3.ZERO
+
+## Plays the body's death clip. A body without one is laid on its back until it is revived.
+func _on_local_died() -> void:
+	_stop_all_motion()
+	_ensure_visual_pivot_hierarchy()
+	# A body that dies while running or in the air keeps no lean.
+	_dodge_land.sprint_pitch_rad = 0.0
+	_dodge_land.bank_roll_rad = 0.0
+	_visual_root.rotation = Vector3.ZERO
+	if _anim_player != null and _anim_player.has_animation(&"Death"):
+		_anim_player.play(&"Death", 0.1)
+		_active_clip = &"Death"
+		return
+	if _anim_player != null:
+		_anim_player.pause()
+	_visual_root.rotation.x = PI * 0.5
+	_visual_root.position.y = 0.25
+
+func _stand_up() -> void:
+	if _visual_root != null:
+		_visual_root.rotation.x = 0.0
+		_visual_root.position.y = 0.0
+	if _anim_player != null and _anim_player.has_animation(&"Idle"):
+		_anim_player.play(&"Idle", 0.1)
+		_active_clip = &"Idle"
 
 func toggle_walk_run_mode() -> bool:
 	is_running = not is_running
@@ -510,6 +558,8 @@ func _on_rubberband(_err_code: int, server_pos: Vector3) -> void:
 	_air_physics.reset_grounded(server_pos)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if ClientSession.is_dead:
+		return
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	var typing_in_ui: bool = (focus_owner is LineEdit) or (focus_owner is TextEdit)
 
@@ -704,6 +754,9 @@ func _step_mouse_target_pursuit() -> Vector3:
 	return to_tar.normalized()
 
 func _physics_process(delta: float) -> void:
+	if ClientSession.is_dead:
+		velocity = Vector3.ZERO
+		return
 	_since_last_move_pkt += delta
 	var cur_surf: String = _surface_detector.sample_surface(self, delta)
 	_ledge_ctrl.tick_cooldowns(delta, is_on_floor())
@@ -1034,6 +1087,9 @@ func _physics_process(delta: float) -> void:
 	ClientSession.local_yaw_rad = rotation.y
 
 func _process(delta: float) -> void:
+	# A dead body keeps the pose `_on_local_died` gave it.
+	if ClientSession.is_dead:
+		return
 	_ensure_visual_pivot_hierarchy()
 	# Upgrade 5: `VisualRoot.position.y` carries ONLY stair damping (`0.0` on flat ground) — NEVER flat crouch root-sinking!
 	_visual_root.position.y = _stair_stepper.damp_visual_offset(delta)

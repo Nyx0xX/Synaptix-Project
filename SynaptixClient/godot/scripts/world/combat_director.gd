@@ -63,6 +63,8 @@ const BOSS_PRESET_CATALOG: Dictionary = {
 
 var _skill_bar_defs: Array[Dictionary] = []
 var _combat_vfx: CombatVfxPool = null
+var _auto_serial: int = 0
+var _auto_slot: int = 1
 var _traversal_vfx: TraversalVfxPool = null
 var _actors: Dictionary = {}
 var _live: Node = null # monsters and NPCs reported by the server
@@ -124,6 +126,10 @@ func _ready() -> void:
 	_live.setup(self)
 	ClientSession.combat_resolved.connect(_on_wire_combat_resolved)
 	ClientSession.entered_field.connect(_on_entered_field)
+	ClientSession.attack_failed.connect(_on_attack_refused)
+	ClientSession.actor_died.connect(_on_actor_died)
+	ClientSession.actor_stood_up.connect(func(serial: int) -> void: _set_actor_fallen(serial, false))
+	ClientSession.left_field.connect(_on_left_field)
 	ClientSession.vitals_changed.connect(func(_a: int, _b: int, _c: int, _d: int, _e: int, _f: int, _g: int, _h: int) -> void:
 		if _selected_serial == SELF_SERIAL and bool(ClientSession.active_target.get("is_self", false)):
 			_publish_selected_target()
@@ -1209,8 +1215,55 @@ func _unhandled_input(event: InputEvent) -> void:
 			trigger_hotbar_slot(belt_slot)
 			get_viewport().set_input_as_handled()
 
+## A normal attack goes on until the target is gone, another is picked, or the character walks away.
+func _tick_auto_attack() -> void:
+	if _auto_serial == 0:
+		return
+	var player: CharacterBody3D = get_node_or_null(player_path) as CharacterBody3D
+	if not ClientSession.is_in_world() or ClientSession.is_dead or player == null \
+			or _selected_serial != _auto_serial or not _actors.has(_auto_serial) \
+			or Vector2(player.velocity.x, player.velocity.z).length() > 0.5:
+		_auto_serial = 0
+		return
+	var node: Node3D = (_actors[_auto_serial] as Dictionary).get("node", null) as Node3D
+	var sdef: Dictionary = _skill_bar_defs[_auto_slot - 1]
+	if node == null or ClientSession.local_godot_pos.distance_to(node.global_position) > float(sdef.get("range_m", 8.0)):
+		return
+	if float(_cooldowns.get(_auto_slot, 0.0)) <= 0.01:
+		trigger_hotbar_slot(_auto_slot)
+
+func _on_attack_refused(code: int) -> void:
+	# -5 too fast: wait longer and go on. The other codes listed are about a skill or force, not the normal attack.
+	if code == -5 and _auto_serial != 0:
+		_cooldowns[_auto_slot] = 1.5
+	elif not code in [-14, -15, -16, -25, -30]:
+		_auto_serial = 0
+
+func _on_actor_died(serial: int) -> void:
+	_auto_serial = 0 if _auto_serial == serial else _auto_serial
+	_set_actor_fallen(serial, true)
+
+func _set_actor_fallen(serial: int, fallen: bool) -> void:
+	if not _actors.has(serial):
+		return
+	var rec: Dictionary = _actors[serial]
+	var root: Node3D = rec.get("node", null) as Node3D
+	var ap: AnimationPlayer = rec.get("anim_player", null) as AnimationPlayer
+	if root == null:
+		return
+	if ap != null and ap.has_animation(&"Death"):
+		ap.play(&"Death" if fallen else &"Idle", 0.1)
+	else:
+		root.rotation.x = PI * 0.5 if fallen else 0.0
+
+func _on_left_field() -> void:
+	_auto_serial = 0
+	for serial_var: Variant in _actors.keys():
+		remove_live_actor(int(serial_var))
+	_on_entered_field(0, 0, Vector3.ZERO)
+
 func trigger_hotbar_slot(slot_num: int) -> void:
-	if slot_num < 1 or slot_num > _skill_bar_defs.size():
+	if ClientSession.is_dead or slot_num < 1 or slot_num > _skill_bar_defs.size():
 		return
 	var rem_cd: float = float(_cooldowns.get(slot_num, 0.0))
 	if rem_cd > 0.01:
@@ -1237,6 +1290,11 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 			return
 		last_prereq_block_reason = ""
 
+	# On a server the costs and refusals are the server's; the numbers in this table are for the offline stage.
+	var online: bool = ClientSession.is_in_world()
+	if online and kind in ["gen", "skill", "force"]:
+		fp_cost = 0
+		sp_cost = 0
 	if ClientSession.local_fp < fp_cost or ClientSession.local_sp < sp_cost:
 		ClientSession.push_system_chat("Insufficient FP/SP for %s." % str(sdef["name"]), "COMBAT")
 		return
@@ -1278,6 +1336,9 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 		var dst_idx: int = int(target_rec["net_index"])
 		if kind == "gen":
 			ClientSession.send_attack_gen(dst_id, dst_idx, 0, 65535)
+			if online:
+				_auto_serial = _selected_serial
+				_auto_slot = slot_num
 			if _combat_vfx != null:
 				_combat_vfx.spawn_melee_slash(p_origin, p_yaw, 1.0, "basic")
 			if AudioDirector != null:
@@ -1686,6 +1747,7 @@ func _process(delta: float) -> void:
 	if cd_changed:
 		cooldowns_updated.emit(_cooldowns)
 
+	_tick_auto_attack()
 	_tick_monster_ai_and_auras(delta)
 	_tick_animus_companion(delta)
 	_tick_mau_companion(delta)

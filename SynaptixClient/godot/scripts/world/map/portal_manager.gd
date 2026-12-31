@@ -9,6 +9,19 @@ extends Node3D
 ## - Provides a compact Native Portal / Arrival Picker inside the `[F11]` Travel Matrix overlay.
 
 signal portal_travel_requested(target_map: String, portal_index: int, from_map: String, arrival_dm: String)
+## The player walked into a gate. Each entry: portal_index (server), map, name, warning. Also sent for one destination.
+signal gate_opened(destinations: Array[Dictionary])
+## The player left the gate, closed the window or chose: close the window.
+signal gate_closed()
+## &"far", &"near" or &"travelling"
+signal gate_state_changed(gate: Node3D, state: StringName)
+
+const GateLevels: GDScript = preload("res://scripts/world/map/gate_levels.gd")
+## [T7-2]'s effect, used when it exists. A plain glow and ring until then.
+const GATE_FX_PATH: String = "res://scripts/vfx/gate_fx.gd"
+const GATE_RADIUS: float = 1.55
+## No answer from the server after this long: the player may move again.
+const ANSWER_WAIT_S: float = 10.0
 
 const MapSpots: GDScript = preload("res://scripts/world/map/map_spots.gd")
 const ServerPortals: GDScript = preload("res://scripts/core/server_portals.gd")
@@ -39,6 +52,13 @@ var _catalog_entries: Array[Dictionary] = []
 
 var _portal_root: Node3D = null
 var _portal_rings: Array[MeshInstance3D] = []
+var _gates: Array[Dictionary] = []
+var _open_gate: Dictionary = {}
+var _held: bool = false
+var _answer_left: float = 0.0
+var _gate_panel: PanelContainer = null
+var _gate_list: VBoxContainer = null
+var _glow_texture: GradientTexture2D = null
 var _portal_cooldown: float = 0.0
 var _active_env_data: Dictionary = {}
 
@@ -63,6 +83,123 @@ func _ready() -> void:
 	ClientSession.map_switch_requested.connect(func(target_map: String) -> void:
 		trigger_portal_travel(target_map, -1, active_map_name, "")
 	)
+	ClientSession.map_portal_moved.connect(_on_portal_answer)
+	ClientSession.phase_changed.connect(func(phase: String, _detail: String) -> void:
+		if phase != "in_world_active":
+			_release_player(true)
+	)
+
+func _physics_process(delta: float) -> void:
+	if _held and _answer_left > 0.0:
+		_answer_left -= delta
+		if _answer_left <= 0.0:
+			_release_player(true)
+			ClientSession.push_system_chat("The server did not answer the passage.", "SYSTEM")
+	if _gates.is_empty():
+		return
+	var player: Node3D = _player()
+	if player == null:
+		return
+	for gate: Dictionary in _gates:
+		var offset: Vector3 = player.global_position - (gate["node"] as Node3D).global_position
+		var reach: float = GATE_RADIUS + (0.3 if bool(gate["inside"]) else 0.0)
+		var inside: bool = Vector2(offset.x, offset.z).length() <= reach and offset.y > -1.2 and offset.y < 3.0
+		if inside == bool(gate["inside"]):
+			if not inside:
+				gate["armed"] = true
+			continue
+		gate["inside"] = inside
+		if inside:
+			# Arriving on a gate does not open it: the player has to step in.
+			if bool(gate["armed"]) and not _held:
+				_open(gate)
+		else:
+			gate["armed"] = true
+			if not _open_gate.is_empty() and _open_gate["node"] == gate["node"]:
+				_close()
+			_set_gate_state(gate, &"far")
+
+func _player() -> CharacterBody3D:
+	return get_tree().root.find_child("LocalPlayer", true, false) as CharacterBody3D
+
+func _open(gate: Dictionary) -> void:
+	_open_gate = gate
+	_set_gate_state(gate, &"near")
+	var destinations: Array[Dictionary] = _destinations_for(gate)
+	if gate_opened.get_connections().is_empty():
+		_show_gate_panel(destinations)
+	else:
+		gate_opened.emit(destinations)
+
+func _close() -> void:
+	_open_gate = {}
+	if _gate_panel != null:
+		_gate_panel.visible = false
+	gate_closed.emit()
+
+## The window was closed: it opens again after the player steps out and in.
+func dismiss_gate() -> void:
+	if not _open_gate.is_empty():
+		_close()
+
+## Travels to one destination of the open gate. False when no open gate has it.
+func choose_destination(portal_index: int) -> bool:
+	if _open_gate.is_empty() or _held:
+		return false
+	var gate: Dictionary = _open_gate
+	for dest: Dictionary in gate["destinations"]:
+		if int(dest["portal_index"]) == portal_index:
+			_close()
+			gate["armed"] = false
+			_set_gate_state(gate, &"travelling")
+			trigger_portal_travel(str(dest["map"]), portal_index, active_map_name, str(dest["link_dm"]))
+			return true
+	return false
+
+func _destinations_for(gate: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for dest: Dictionary in gate["destinations"]:
+		var there: int = GateLevels.need(active_map_name, str(dest["map"]))
+		var back: int = GateLevels.need(str(dest["map"]), active_map_name)
+		var warning: String = ""
+		if ClientSession.local_level < there:
+			warning = "Needs level %d" % there
+		elif ClientSession.local_level < back:
+			warning = "The way back needs level %d" % back
+		out.append({"portal_index": int(dest["portal_index"]), "map": str(dest["map"]), "name": MapCatalog.get_display_name(str(dest["map"])), "warning": warning})
+	return out
+
+## Stops every move message between the choice and the arrival; the server refuses them then.
+func _hold_player() -> void:
+	var player: CharacterBody3D = _player()
+	if player == null:
+		return
+	_held = true
+	_answer_left = ANSWER_WAIT_S
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)
+	player.set_process_unhandled_input(false)
+
+## `full` also restarts its physics. After an answer the client's own placement does that.
+func _release_player(full: bool) -> void:
+	if not _held:
+		return
+	_held = false
+	var player: CharacterBody3D = _player()
+	if player == null:
+		return
+	player.set_process_unhandled_input(true)
+	if full:
+		player.set_physics_process(true)
+
+func _on_portal_answer(res: Dictionary) -> void:
+	if int(res.get("err_code", 0)) == 0:
+		_answer_left = 0.0
+		return
+	_release_player(true)
+	for gate: Dictionary in _gates:
+		if bool(gate["inside"]):
+			_set_gate_state(gate, &"near")
 
 func _process(delta: float) -> void:
 	if _portal_cooldown > 0.0:
@@ -83,6 +220,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				warp_to_spot(_last_spot + 1)
 			else:
 				toggle_travel_matrix()
+			get_viewport().set_input_as_handled()
+		elif not typing and ke.keycode == KEY_ESCAPE and _gate_panel != null and _gate_panel.visible:
+			dismiss_gate()
 			get_viewport().set_input_as_handled()
 		elif not typing and ke.keycode == KEY_ESCAPE and _travel_panel != null and _travel_panel.visible:
 			_travel_panel.visible = false
@@ -106,6 +246,9 @@ func is_travel_matrix_open() -> bool:
 func clear_portals() -> void:
 	spawned_portal_count = 0
 	_portal_rings.clear()
+	if not _open_gate.is_empty():
+		_close()
+	_gates.clear()
 	if _portal_root != null and is_instance_valid(_portal_root):
 		_portal_root.queue_free()
 	_portal_root = null
@@ -152,39 +295,13 @@ func spawn_portals_for_map(map_name: String, env_data: Dictionary, player_spawn:
 	_portal_root.name = "MapPortalsRoot_" + map_name
 	add_child(_portal_root)
 
-	# 1. Spawn guaranteed reachable plaza tactical warp pad(s) (`Sette` from any HQ, or HQs from `Sette`)
-	var dest_maps: Array[String] = []
-	if map_name.to_lower() == "sette":
-		dest_maps = ["neutralBS1", "neutralCS1", "neutralAS1"]
-	else:
-		dest_maps = ["Sette"]
+	_release_player(false)
 
-	var offsets: Array[Vector3] = [
-		Vector3(-9.5, 0.0, -5.5),
-		Vector3(9.5, 0.0, -5.5),
-		Vector3(0.0, 0.0, 10.0),
-	]
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state if get_world_3d() != null else null
-	for i: int in range(dest_maps.size()):
-		var target_m: String = dest_maps[i]
-		var desired: Vector3 = player_spawn + offsets[i % offsets.size()]
-		desired = _snap_to_ground(space, desired)
-		_spawn_portal_pad(
-			"TacticalGate_%s" % target_m,
-			desired,
-			target_m,
-			-1,
-			_map_name_to_color(target_m),
-			""
-		)
-
-	# 2. Spawn ALL authentic native `_environment.json["portals"]` gates (no 6-gate cap, co-located <= 1.0 m grouped)
+	# One gate per place of the map data (<= 1.0 m), with every destination the server has a number for.
+	var places: Array[Dictionary] = []
 	var portals_var: Variant = env_data.get("portals", [])
 	if typeof(portals_var) == TYPE_ARRAY:
-		var p_arr: Array = portals_var as Array
-		var placed_positions: Array[Vector3] = []
-		var spawned_env: int = 0
-		for p_var: Variant in p_arr:
+		for p_var: Variant in (portals_var as Array):
 			if typeof(p_var) != TYPE_DICTIONARY:
 				continue
 			var pdict: Dictionary = p_var as Dictionary
@@ -193,31 +310,23 @@ func spawn_portals_for_map(map_name: String, env_data: Dictionary, player_spawn:
 				continue
 			var gp: Array = gp_var as Array
 			var pos: Vector3 = Vector3(float(gp[0]), float(gp[1]), float(gp[2]))
-
-			var is_colocated: bool = false
-			for prev_p: Vector3 in placed_positions:
-				if prev_p.distance_to(pos) <= 1.0:
-					is_colocated = true
-					break
-			if is_colocated:
-				continue
-
 			var raw_target: String = str(pdict.get("target_map", "")).strip_edges()
-			var target_m: String = _resolve_canonical_map_name(raw_target) if not raw_target.is_empty() else ("Sette" if map_name.to_lower() != "sette" else "NeutralBS1")
-			var link_dm: String = str(pdict.get("link_dm", "")).strip_edges()
-			# The index of the server, -1 when the server has no such gate
 			var p_idx: int = int(ServerPortals.index_of(map_name, str(pdict.get("dm_code", ""))))
-			var label_txt: String = str(pdict.get("label", str(pdict.get("dm_code", str(pdict.get("name", "Portal_%d" % spawned_env))))))
-			_spawn_portal_pad(
-				label_txt,
-				pos,
-				target_m,
-				p_idx,
-				_map_name_to_color(target_m),
-				link_dm
-			)
-			placed_positions.append(pos)
-			spawned_env += 1
+			if p_idx < 0 or raw_target.is_empty():
+				continue
+			var place: Dictionary = {}
+			for other: Dictionary in places:
+				if (other["pos"] as Vector3).distance_to(pos) <= 1.0:
+					place = other
+					break
+			if place.is_empty():
+				place = {"pos": pos, "destinations": []}
+				places.append(place)
+			(place["destinations"] as Array).append({"portal_index": p_idx, "map": _resolve_canonical_map_name(raw_target), "link_dm": str(pdict.get("link_dm", "")).strip_edges()})
+
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state if get_world_3d() != null else null
+	for place: Dictionary in places:
+		_spawn_gate(_floor_under(space, place["pos"] as Vector3), place["destinations"] as Array)
 
 	_refresh_travel_buttons()
 	_rebuild_native_picker()
@@ -239,41 +348,27 @@ func trigger_portal_travel(target_map: String, portal_index: int = 0, from_map: 
 	travel_count += 1
 	if ClientSession.active_phase == "in_world_active":
 		# The server moves the character; the map loads when its answer arrives.
-		ClientSession.send_portal_move(portal_index)
+		if ClientSession.send_portal_move(portal_index):
+			_hold_player()
 		return
 	portal_travel_requested.emit(canon_target, portal_index, src_map, arrival_dm)
 
-func _spawn_portal_pad(
-	label_name: String,
-	world_pos: Vector3,
-	target_map: String,
-	portal_index: int,
-	glow_col: Color,
-	link_dm: String = ""
-) -> void:
+func _spawn_gate(world_pos: Vector3, destinations: Array) -> void:
+	var first: String = str((destinations[0] as Dictionary)["map"])
+	var glow_col: Color = _map_name_to_color(first)
 	var pad: Node3D = Node3D.new()
-	pad.name = "PortalPad_%02d_%s" % [spawned_portal_count, target_map]
+	pad.name = "PortalPad_%02d_%s" % [spawned_portal_count, first]
 	pad.position = world_pos
 	_portal_root.add_child(pad)
 
-	var ring_mi: MeshInstance3D = MeshInstance3D.new()
-	var torus: TorusMesh = TorusMesh.new()
-	torus.inner_radius = 1.35
-	torus.outer_radius = 1.68
-	torus.rings = 28
-	torus.ring_segments = 12
-	ring_mi.mesh = torus
-	ring_mi.position = Vector3(0.0, 0.14, 0.0)
-	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = glow_col
-	ring_mi.material_override = mat
-	pad.add_child(ring_mi)
-	_portal_rings.append(ring_mi)
+	var names: PackedStringArray = PackedStringArray()
+	for dest: Dictionary in destinations:
+		var dest_name: String = MapCatalog.get_display_name(str(dest["map"]))
+		if not dest_name in names:
+			names.append(dest_name)
 
 	var tag: Label3D = Label3D.new()
-	tag.text = "PORTAL -> %s\n[%s]" % [target_map.to_upper(), label_name]
+	tag.text = "\n".join(names)
 	tag.font_size = 22
 	tag.outline_size = 5
 	tag.modulate = glow_col.lightened(0.20)
@@ -281,42 +376,116 @@ func _spawn_portal_pad(
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.pixel_size = 0.0046
 	tag.position = Vector3(0.0, 2.35, 0.0)
+	tag.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tag.visibility_range_end = 60.0
+	tag.visible = false
 	pad.add_child(tag)
 
-	var area: Area3D = Area3D.new()
-	area.collision_layer = 0
-	area.collision_mask = 1
-	var cs: CollisionShape3D = CollisionShape3D.new()
-	var cyl: CylinderShape3D = CylinderShape3D.new()
-	cyl.radius = 1.55
-	cyl.height = 2.40
-	cs.shape = cyl
-	cs.position = Vector3(0.0, 1.20, 0.0)
-	area.add_child(cs)
+	var gate: Dictionary = {"node": pad, "destinations": destinations, "tag": tag, "inside": false, "armed": false, "state": &"", "fx": null}
+	if ResourceLoader.exists(GATE_FX_PATH):
+		var fx: Node3D = (load(GATE_FX_PATH) as GDScript).new() as Node3D
+		pad.add_child(fx)
+		fx.call("setup", glow_col, GATE_RADIUS)
+		gate["fx"] = fx
+	else:
+		# Far: a faint light on the floor. Near: the ring as well.
+		var glow: MeshInstance3D = MeshInstance3D.new()
+		var quad: PlaneMesh = PlaneMesh.new()
+		quad.size = Vector2(4.2, 4.2)
+		glow.mesh = quad
+		glow.position = Vector3(0.0, 0.08, 0.0)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var glow_mat: StandardMaterial3D = StandardMaterial3D.new()
+		glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow_mat.albedo_texture = _soft_circle()
+		glow_mat.albedo_color = Color(glow_col, 0.45)
+		glow.material_override = glow_mat
+		pad.add_child(glow)
 
-	var cap_target: String = target_map
-	var cap_idx: int = portal_index
-	var cap_from: String = active_map_name
-	var cap_dm: String = link_dm
-	area.body_entered.connect(func(body: Node3D) -> void:
-		if _portal_cooldown <= 0.0 and body.name == "LocalPlayer":
-			trigger_portal_travel(cap_target, cap_idx, cap_from, cap_dm)
-	)
-	pad.add_child(area)
+		var ring_mi: MeshInstance3D = MeshInstance3D.new()
+		var torus: TorusMesh = TorusMesh.new()
+		torus.inner_radius = 1.35
+		torus.outer_radius = 1.55
+		torus.rings = 28
+		torus.ring_segments = 12
+		ring_mi.mesh = torus
+		ring_mi.position = Vector3(0.0, 0.14, 0.0)
+		ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = glow_col
+		ring_mi.material_override = mat
+		ring_mi.visible = false
+		pad.add_child(ring_mi)
+		_portal_rings.append(ring_mi)
+		gate["ring"] = ring_mi
+
+	_gates.append(gate)
+	_set_gate_state(gate, &"far")
 	spawned_portal_count += 1
 
-func _snap_to_ground(space: PhysicsDirectSpaceState3D, pos: Vector3) -> Vector3:
+func _set_gate_state(gate: Dictionary, state: StringName) -> void:
+	if gate["state"] == state:
+		return
+	gate["state"] = state
+	(gate["tag"] as Label3D).visible = state == &"near"
+	if gate.has("ring"):
+		(gate["ring"] as MeshInstance3D).visible = state != &"far"
+	if gate["fx"] != null:
+		(gate["fx"] as Node3D).call("set_state", state)
+	gate_state_changed.emit(gate["node"], state)
+
+func _soft_circle() -> GradientTexture2D:
+	if _glow_texture == null:
+		var fade: Gradient = Gradient.new()
+		fade.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		fade.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+		_glow_texture = GradientTexture2D.new()
+		_glow_texture.gradient = fade
+		_glow_texture.fill = GradientTexture2D.FILL_RADIAL
+		_glow_texture.fill_from = Vector2(0.5, 0.5)
+		_glow_texture.fill_to = Vector2(1.0, 0.5)
+		_glow_texture.width = 128
+		_glow_texture.height = 128
+	return _glow_texture
+
+## The map data stores the middle of the server's gate box, up to 13 m over the floor: the gate goes on the floor in it.
+func _floor_under(space: PhysicsDirectSpaceState3D, pos: Vector3) -> Vector3:
 	if space == null:
 		return pos
-	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(pos + Vector3(0.0, 30.0, 0.0), pos - Vector3(0.0, 45.0, 0.0))
-	q.collision_mask = 2
-	var hit: Dictionary = space.intersect_ray(q)
-	if not hit.is_empty():
-		var hp: Vector3 = hit["position"] as Vector3
-		return hp + Vector3(0.0, 0.05, 0.0)
+	for span: Array in [[0.5, -15.0], [12.5, 0.5]]:
+		var at: Vector3 = pos + Vector3(0.0, float(span[0]), 0.0)
+		for _i: int in range(12):
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(at, pos + Vector3(0.0, float(span[1]), 0.0))
+			q.collision_mask = 2
+			var hit: Dictionary = space.intersect_ray(q)
+			if hit.is_empty():
+				break
+			var found: Vector3 = hit["position"] as Vector3
+			if (hit["normal"] as Vector3).y >= 0.6:
+				return Vector3(pos.x, found.y + 0.02, pos.z)
+			at = found - Vector3(0.0, 0.05, 0.0)
 	return pos
+
+## Stands in for [T7-3]'s "Destination" window while nothing listens to `gate_opened`.
+func _show_gate_panel(destinations: Array[Dictionary]) -> void:
+	if _gate_panel == null:
+		var win: Dictionary = Kit.window(Kit.root(_travel_layer, "GateRoot"), "GatePanel", "gate", "Destination", 420.0, Vector2.ZERO, false)
+		_gate_panel = win["panel"]
+		(win["close"] as Button).pressed.connect(dismiss_gate)
+		Kit.draggable(_gate_panel)
+		_gate_list = Kit.col(win["body"], 6)
+	for child: Node in _gate_list.get_children():
+		_gate_list.remove_child(child)
+		child.queue_free()
+	for dest: Dictionary in destinations:
+		var index: int = int(dest["portal_index"])
+		Kit.button(_gate_list, str(dest["name"]), func() -> void: choose_destination(index))
+		if not str(dest["warning"]).is_empty():
+			Kit.label(_gate_list, str(dest["warning"]), &"RfHead")
+	_gate_panel.visible = true
 
 func _map_name_to_portal_idx(map_name: String) -> int:
 	var low: String = map_name.to_lower()

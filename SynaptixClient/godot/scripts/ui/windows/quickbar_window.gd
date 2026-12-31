@@ -50,7 +50,7 @@ func build(parent_root: Control, store: Node, open_macro: Callable, open_board: 
 	var side: PanelContainer = Kit.hud_panel(_bar, "QuickbarSide", 0.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_END
 	var side_box: VBoxContainer = Kit.col(Kit.pad(side, 4, 5, 4, 5), 2)
-	_board_btn = Kit.icon_button(side_box, "link", "Link Board: all 50 links   [K]", open_board, Vector2(28.0, 28.0), 18)
+	_board_btn = Kit.icon_button(side_box, "link", "Link Board   [K]", open_board, Vector2(28.0, 28.0), 18)
 	_store.connect("changed", refresh)
 	_store.connect("cooled", _show_cooldowns)
 	refresh()

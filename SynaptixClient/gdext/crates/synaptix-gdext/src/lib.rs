@@ -1632,6 +1632,34 @@ impl SynaptixDataTableBridge {
         }
     }
 
+    /// Takes the client's own table (`res://data/skill_force.json`): `{"skills": [...], "forces": [...]}`.
+    /// The player build ships this instead of `SkillForce.edf`.
+    #[func]
+    pub fn load_skill_force_json(&mut self, text: GString) -> VarDictionary {
+        let parsed = serde_json::from_str::<serde_json::Value>(&text.to_string()).and_then(|mut table| {
+            let skills: Vec<SkillForceEdfRecord> = serde_json::from_value(table["skills"].take())?;
+            let forces: Vec<SkillForceEdfRecord> = serde_json::from_value(table["forces"].take())?;
+            Ok((skills, forces))
+        });
+        match parsed {
+            Ok((skills, forces)) => {
+                let skill_count = skills.len() as i64;
+                let force_count = forces.len() as i64;
+                self.skills = skills;
+                self.forces = forces;
+                vdict! {
+                    "ok" => true,
+                    "skill_count" => skill_count,
+                    "force_count" => force_count,
+                }
+            }
+            Err(err) => vdict! {
+                "ok" => false,
+                "error" => &GString::from(&err.to_string()),
+            },
+        }
+    }
+
     #[func]
     pub fn get_skill_catalog_json(&self) -> GString {
         serde_json::to_string(&self.skills)

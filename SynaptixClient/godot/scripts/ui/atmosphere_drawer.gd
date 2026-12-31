@@ -48,7 +48,7 @@ func toggle() -> void:
 	set_open(not _open)
 
 func set_open(open_state: bool) -> void:
-	_open = open_state and _director != null
+	_open = open_state and _director != null and (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm") as bool
 	if _open:
 		_refresh()
 	_panel.visible = _open
@@ -111,6 +111,7 @@ func _build() -> void:
 	(_time_btns["AUTO"] as Button).tooltip_text = "Shared time, the same for every player"
 
 	Kit.label(body, "Weather", &"RfHead")
+	Kit.label(body, "These buttons change only your own picture. World weather returns to the shared one.", &"RfMuted", true)
 	var kinds: Array = [[&"", "World weather"]]
 	for id: StringName in _director.call("get_weather_choices"):
 		kinds.append([id, str(id).capitalize()])

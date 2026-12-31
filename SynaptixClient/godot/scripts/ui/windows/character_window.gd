@@ -3,11 +3,11 @@ extends RefCounted
 ## Combat values come from the server later, so they show "—" instead of made-up numbers.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const GmGate: GDScript = preload("res://scripts/ui/gm_gate.gd")
 const ARMOR: Array[Array] = [["helmet", "Helmet"], ["upper", "Upper armour"], ["lower", "Lower armour"], ["gauntlet", "Gloves"], ["shoe", "Shoes"]]
 const ARMOR_ROW: Dictionary = {"bellato": 0, "cora": 5, "accretia": 10}
 const WEAPON_CELLS: Array[int] = [15, 16, 15, -1]
 const TIER_NAMES: Dictionary = {"t0_recruit": "Recruit", "t1_warrior": "Warrior", "t2_ranger": "Ranger", "t3_mystic": "Mystic"}
-const PRESETS: Dictionary = {"BM": "Bellato man", "BF": "Bellato woman", "CM": "Cora man", "CF": "Cora woman", "AA": "Accretia"}
 const PT: Array[Array] = [["melee", "Melee"], ["range", "Range"], ["force", "Force"], ["defense", "Defense"]]
 
 var panel: PanelContainer = null
@@ -28,7 +28,10 @@ func build(parent_root: Control) -> void:
 	var doll: HBoxContainer = Kit.row(left, 6)
 	var col_a: VBoxContainer = Kit.col(doll, 4)
 	for def: Array in ARMOR:
-		_gear[def[0]] = _gear_slot(col_a, func() -> void: ClientSession.cycle_armor_slot_tier(str(def[0])))
+		_gear[def[0]] = _gear_slot(col_a, func() -> void:
+			if GmGate.is_gm():
+				ClientSession.cycle_armor_slot_tier(str(def[0]))
+		)
 	var frame: Control = Control.new()
 	frame.custom_minimum_size = Vector2(176.0, 266.0)
 	frame.clip_contents = true
@@ -58,7 +61,10 @@ func build(parent_root: Control) -> void:
 	_sub = Kit.label(names, "")
 	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var col_b: VBoxContainer = Kit.col(doll, 4)
-	_gear["weapon"] = _gear_slot(col_b, func() -> void: ClientSession.cycle_weapon_preset())
+	_gear["weapon"] = _gear_slot(col_b, func() -> void:
+		if GmGate.is_gm():
+			ClientSession.cycle_weapon_preset()
+	)
 	for id: String in ["Shield", "Booster", "Ring", "Amulet"]:
 		var empty: Button = _gear_slot(col_b, Callable())
 		empty.set("word", "—")
@@ -98,6 +104,10 @@ func refresh_vitals() -> void:
 func refresh_ui() -> void:
 	if panel == null:
 		return
+	var gm: bool = GmGate.is_gm()
+	(_tabs["TOOLS"] as Button).visible = gm
+	if not gm and active_tab == "TOOLS":
+		active_tab = "STATS"
 	Kit.pick(_tabs, active_tab)
 	_art.texture = Kit.race_picture(ClientSession.local_faction)
 	_name.text = ClientSession.local_char_name
@@ -112,14 +122,14 @@ func refresh_ui() -> void:
 		s.disabled = not has_pack
 		s.set("count_text", tier.left(2).to_upper() if has_pack else "")
 		s.set("grade", Color.TRANSPARENT if tier == "t0_recruit" or not has_pack else Kit.GRADES[[0, 4, 7, 2][maxi(0, ClientSession.ARMOR_TIER_ORDER.find(tier))]])
-		s.tooltip_text = "%s: %s\nClick for the next look" % [ARMOR[i][1], TIER_NAMES.get(tier, tier)] if has_pack else "%s: no armour models for this character yet" % ARMOR[i][1]
+		s.tooltip_text = "%s: %s%s" % [ARMOR[i][1], TIER_NAMES.get(tier, tier), "\nClick for the next look" if gm else ""] if has_pack else "%s: no armour models for this character yet" % ARMOR[i][1]
 	var w: Button = _gear["weapon"]
 	var at: int = clampi(ClientSession.active_weapon_idx, 0, WEAPON_CELLS.size() - 1)
 	w.set("art", Kit.icon(WEAPON_CELLS[at]))
 	w.set("word", "—")
 	w.set("plus_text", "+%d" % ClientSession.active_talic_level if ClientSession.active_talic_level > 0 else "")
 	w.set("grade", ClientSession.active_talic_color if ClientSession.active_talic_level > 0 else Color.TRANSPARENT)
-	w.tooltip_text = "%s\n%s\nClick for the next weapon [Ctrl+Shift+F7]" % [ClientSession.active_weapon_name, ClientSession.active_talic_name]
+	w.tooltip_text = "%s\n%s%s" % [ClientSession.active_weapon_name, ClientSession.active_talic_name, "\nClick for the next weapon [Ctrl+Shift+F7]" if gm else ""]
 	_fill_pane()
 	Kit.fit(panel)
 
@@ -143,18 +153,6 @@ func _fill_pane() -> void:
 				Kit.bar(_pane, "accent_active", 8.0).call("put", now, 99)
 		"TOOLS":
 			Kit.label(_pane, "For trying looks on this computer. Nothing is sent to the server.", &"RfMuted", true)
-			Kit.label(_pane, "Character", &"RfHead")
-			var presets: Dictionary = {}
-			var list: Array = []
-			for code: String in ClientSession.PRESET_CYCLE:
-				list.append([code, code])
-			presets = Kit.tabs(_pane, list, func(code: String) -> void:
-				ClientSession.set_player_preset(code)
-				refresh_ui()
-			, &"RfSeg")
-			for code: String in presets:
-				(presets[code] as Button).tooltip_text = str(PRESETS.get(code, code))
-			Kit.pick(presets, ClientSession.local_preset_code)
 			Kit.label(_pane, "Weapon", &"RfHead")
 			var weapons: Array = []
 			for i: int in range(ClientSession.WEAPON_PRESETS.size()):

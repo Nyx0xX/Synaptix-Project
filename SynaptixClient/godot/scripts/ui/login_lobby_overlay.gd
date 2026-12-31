@@ -153,6 +153,7 @@ func _on_connect_login_pressed() -> void:
 		_show_warning("Enter the server address and a port from 1 to 65535.")
 		return
 	_asked = "%s:%d" % [host, port]
+	(preload("res://scripts/ui/gm_gate.gd") as GDScript).set("login_name", user)
 	_start_attempt()
 	if not ClientSession.connect_login(host, port, user, _pass_edit.text):
 		_end_attempt()

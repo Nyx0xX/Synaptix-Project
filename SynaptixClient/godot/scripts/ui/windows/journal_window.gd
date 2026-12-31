@@ -19,7 +19,7 @@ var _changed: Callable = Callable()
 var _quests: Array[Dictionary] = [
 	{"id": "defeat_plaza_monsters", "title": "HQ perimeter sweep", "place": "Headquarters", "desc": "Defeat monsters around the HQ plaza.", "progress": 0, "goal": 3, "dalant": 25000, "gold": 25, "claimed": false},
 	{"id": "equip_t1_armor", "title": "Armour check", "place": "Anywhere", "desc": "Wear any armour of tier 1 or higher. Open the character window [%s] and click an armour slot.", "action": ["AVATAR_INFO_WINDOW", "C"], "progress": 0, "goal": 1, "dalant": 15000, "gold": 15, "claimed": false},
-	{"id": "travel_sette", "title": "Sette desert frontier", "place": "Sette", "desc": "Travel to the Sette desert by the HQ portal or the travel map [F11].", "progress": 0, "goal": 1, "dalant": 35000, "gold": 40, "claimed": false},
+	{"id": "travel_sette", "title": "Sette desert frontier", "place": "Sette", "desc": "Travel to the Sette desert by the HQ portal.", "progress": 0, "goal": 1, "dalant": 35000, "gold": 40, "claimed": false},
 	{"id": "inspect_skill_force", "title": "Know your skills", "place": "Anywhere", "desc": "Open the skill window [%s] or the force window [%s].", "action": ["SKILL_WINDOW", "L", "FORCE_WINDOW", "F"], "progress": 0, "goal": 1, "dalant": 10000, "gold": 10, "claimed": false},
 ]
 

@@ -26,7 +26,8 @@ vec2 cloud_density(vec3 p, float h, float lod, bool detail) {
 	float shape = smoothstep(0.0, 0.16, h) * (1.0 - smoothstep(0.35 * tall, tall, h));
 	vec3 q = p + vec3(atm_cloud_off.x, 0.0, atm_cloud_off.y) * ATM_WEATHER_KM;
 	float n = textureLod(noise_tex, q * 0.23, lod).r;
-	float hull = (cov * shape - (1.0 - n) * 0.74) / 0.30;
+	// Far clouds get a wider edge on LOW to HIGH: a hard edge finer than a buffer texel flickers.
+	float hull = (cov * shape - (1.0 - n) * 0.74) / (0.30 + (lean_deck ? 0.09 * lod : 0.0));
 	float d = clamp(hull, 0.0, 1.0);
 	if (detail && d > 0.0) {
 		float e = mix(textureLod(noise_tex, q * 0.95, lod).g, textureLod(noise_tex, q * 2.7, lod).g, 0.35);
@@ -61,7 +62,8 @@ vec4 march_clouds(vec3 dir, int steps, int light_steps, float jitter, vec3 tint)
 	float t0 = shell_distance(dir.y, ATM_CLOUD_BASE_KM);
 	float t1 = min(shell_distance(dir.y, CLOUD_TOP_KM), t0 + 9.0);
 	float dt = (t1 - t0) / float(steps);
-	float lod = clamp(log2(t0 / 12.0), 0.0, 2.0);
+	// LOW to HIGH march at a quarter of the screen: the noise is filtered to the size of one texel there.
+	float lod = lean_deck ? clamp(log2(t0 / 1.5), 0.0, 4.0) : clamp(log2(t0 / 12.0), 0.0, 2.0);
 	float c = dot(dir, atm_key_dir);
 	float phase = mix(hg(c, 0.72), hg(c, -0.18), 0.45) * 12.566;
 	float deck = smoothstep(0.7, 1.0, atm_cloud.x);

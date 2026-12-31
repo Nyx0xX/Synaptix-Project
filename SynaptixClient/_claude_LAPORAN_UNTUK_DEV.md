@@ -1,9 +1,9 @@
 # Laporan serah terima: pekerjaan Claude di SynaptixClient
 
-Diperbarui 31 Desember 2026. Semua path relatif terhadap folder `SynaptixClient/`.
+Diperbarui 1 Januari 2027. Semua path relatif terhadap folder `SynaptixClient/`.
 
 ## Ringkasan
-Ada tiga puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode nomor 1 sampai 25 ada di git sejak commit `7cec25c`; nomor 26 sampai 32 **belum di-commit**. Aset tidak dilacak git. Nomor 10 juga mengubah `SynaptixZoneServer`.
+Ada tiga puluh sembilan perubahan. Semuanya **sudah terpasang di klien live**. Kode nomor 1 sampai 25 ada di git sejak commit `7cec25c`; nomor 26 sampai 32 sejak `9bb76b7`; nomor 33 sampai 39 dan perubahan converter **belum di-commit**. Aset tidak dilacak git. Nomor 10 juga mengubah `SynaptixZoneServer`.
 
 | # | Perubahan | Folder | Terpasang (WIB) | RunId untuk rollback |
 |---|---|---|---|---|
@@ -39,8 +39,15 @@ Ada tiga puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode n
 | 30 | Nomor portal dari tabel server | `_claude_map_fixes_drop/wave1/` (set `portals`) | 31 Des, 19:46 | `20261231_194604` |
 | 31 | Monster `bloodvaferrex` dan `bloodkingtweezer` | `_claude_release_drop/monsters3/` | 31 Des, 19:49 | `20261231_194909` |
 | 32 | Masuk dari launcher, log jaringan, dan perbaikan kapsul | `_claude_core_drop/wave1b/` | 31 Des, 21:28 | `20261231_142835` |
+| 33 | Serangan otomatis, mati dan bangkit, perintah GM, kembali ke layar karakter | `_claude_core_drop/wave1c/` | 1 Jan, 00:23 | `20261231_172306` |
+| 34 | Data skill dan force sebagai JSON di dalam paket | `_claude_core_drop/wave1d/` | 1 Jan, 00:23 | `20261231_172357` |
+| 35 | UI gelombang 2: teks tajam, menu 7 + 7, Exit, panel GM | `_claude_ui_lobby_drop/wave2/` | 1 Jan, 00:25 | `20261231_172506` |
+| 36 | Portal di lantai, satu portal banyak tujuan | `_claude_map_fixes_drop/wave2/` | 1 Jan, 00:25 | `20270101_002535` |
+| 37 | Loot di tanah dan memungutnya | `_claude_core_drop/wave1e/` | 1 Jan, 00:52 | `20261231_175241` |
+| 38 | Efek portal, efek mati, dan langit lebih tenang | `_claude_vfx_wave2_drop/` | 1 Jan, 00:59 | `20261231_175916` |
+| 39 | Tombol `%matchless`, badan mati tidak miring | `_claude_core_drop/wave1f/` | 1 Jan, 01:45 | `20261231_184526` |
 
-RunId memakai jam UTC, kecuali nomor 29 sampai 31 (WIB). Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
+RunId memakai jam UTC, kecuali nomor 29 sampai 31 dan 36 (WIB). Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
 
 ## Urutan baca
 1. Dokumen ini.
@@ -306,6 +313,20 @@ Rincian, tes, dan batasannya ada di `REPORT.md` tiap folder. Rencana tim: `_clau
 - **Sudah diuji di server live (31 Desember, lewat launcher, sebelum perbaikan kapsul):** login, daftar karakter, membuat dan menghapus karakter, masuk, jalan, dua portal di map yang sama, cuaca, sekitar 7 menit tersambung.
 - **Belum diuji di server live:** serangan, loot, pindah ke map lain, dan perbaikan kapsul (baru dengan server tiruan).
 
+## 33 sampai 38. Gelombang 2 Track 7 (11, 6, 20, 2, 2, 8 file)
+- **33:** serangan biasa berulang, SP dan HP hanya mengikuti server, pemain mati dan bangkit, daftar perintah GM, kembali ke layar karakter, keluar. Ganti ras dan gender ditutup untuk pemain.
+- **34:** `skill_force.json` (65 skill, 88 force) menggantikan pembacaan `SkillForce.edf`. Folder `DataTable` tidak dibaca lagi. Paket ini menambah satu skrip baru, `tools/build_skill_force_data.py`; tidak ada file `tools/` lama yang diubah.
+- **35:** UI digambar 1:1 (dulu diperkecil 93,4%). Tombol bawaan ada di dalam klien, jadi `KeyMap*.dat` tidak perlu. Panel GM, cuaca, Travel map, dan Asset browser hanya untuk GM. `R` radar, `M` radar besar, `N` jalan/lari, `Ctrl+N` surat.
+- **36:** 58 dari 98 portal dulu melayang. Syarat level dibaca dari tabel server. `Dungeon00` belum punya portal.
+- **37:** klik atau `Ctrl+X`. Nama barang dari `item_names_server.json`.
+- **38:** kedip langit di LOW, MEDIUM, dan HIGH turun sekitar sepertiga, belum hilang. ULTRA dan EXTREME tidak diubah.
+- **Sudah diuji:** server tiruan dan klien live tanpa error. **Belum diuji:** server live dan hasil export.
+- **Converter (dipasang dev utama, 1 Januari):** pelindung file remaster, animasi mati di lima badan, `item_names_server.json` (72.846 nama), dan tes menu; 37 dari 37 lolos. Lima badan lama: `_backups_converter_handover/20270101_old_chars/`. Impor Godot sudah dilakukan; cadangannya di `_claude_release_drop/test_build/import_backup_20270101_013834/`.
+
+## 39. Tombol `%matchless` (2 file)
+- `%matchless` (dengan konfirmasi) dan `%nomatchless` di panel GM, untuk akun grade 1. Butuh server dari commit `fb9aafa`.
+- Karakter yang mati saat berlari atau melompat tidak lagi miring. Diuji dengan server tiruan, belum di server live.
+
 ## Hasil pengujian
 | Pemeriksaan | Hasil |
 |---|---|
@@ -351,7 +372,7 @@ Rincian, tes, dan batasannya ada di `REPORT.md` tiap folder. Rencana tim: `_clau
 ## Rollback
 Tutup Godot dulu. Jalankan dari folder `SynaptixClient`. Nomor 3 tidak bergantung pada nomor 1 dan 2.
 
-**Bila semuanya dibatalkan, urutan amannya: 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 32, 30, dan 27 harus dibatalkan sebelum 26, dan 26 sebelum 23. Nomor 28 tidak bergantung pada 26 dan 27. Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 hanya bisa dibatalkan sesudah 26 (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
+**Bila semuanya dibatalkan, urutan amannya: 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 32, 30, dan 27 harus dibatalkan sebelum 26, dan 26 sebelum 23. Nomor 28 tidak bergantung pada 26 dan 27. Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 hanya bisa dibatalkan sesudah 26 (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
 
 **Peta: tebing (16) dan tembok (10), remaster (5), permukaan dunia (4), warna senjata (2), lalu langit (1).** Nomor 10, 5, dan 4 mengubah `map_loader.gd` yang sama, dan rollback langit menimpa file yang diubah nomor 2, 4, 5, 7, dan 9.
 
@@ -360,6 +381,40 @@ Tutup Godot dulu. Jalankan dari folder `SynaptixClient`. Nomor 3 tidak bergantun
 Bila file sudah disunting orang lain, skrip nomor 5, 8, 10, 14, 16, 17, 18, 19, dan 20 berhenti dan nomor 3 melewatinya, tetapi nomor 1, 2, 4, 6, 7, 9, 11, 12, 13, dan 15 langsung menimpanya.
 
 Tutup game dan `synaptix-zoned` sebelum membatalkan nomor 10. Skripnya juga mengembalikan server versi 13:28, jadi baca `walls/README.md` dulu bila server sudah diubah lagi.
+
+Nomor 39 sampai 33, dari yang terbaru:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave1f\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_184526
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_vfx_wave2_drop\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_175916
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave1e\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_175241
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_map_fixes_drop\wave2\INSTALL.ps1 -Rollback 20270101_002535
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave2\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_172506
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave1d\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_172357
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave1c\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261231_172306
+```
+
+Nomor 32 sampai 26: jalankan skrip di folder masing-masing dengan RunId dari tabel di atas (`VERIFY_AND_APPLY.ps1 -Rollback -RunId <id>`; nomor 29 sampai 31: `INSTALL.ps1 -Rollback <id>`).
+
+Nomor 25 ke bawah:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\_claude_vfx_forces3_drop\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_231104

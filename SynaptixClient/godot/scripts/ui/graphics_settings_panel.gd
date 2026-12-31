@@ -29,12 +29,12 @@ const KEY_ROWS: Array[Array] = [
 	["AVATAR_INFO_WINDOW", "Character"], ["INVENTORY", "Inventory"], ["SKILL_WINDOW", "Skills"], ["FORCE_WINDOW", "Forces"],
 	["MACRO_WINDOW", "Macro and auto-potion"], ["JOURNAL_WINDOW", "Quest journal"], ["PARTY_WINDOW", "Party list"], ["GUILD_WINDOW", "Guild"],
 	["BUDDY_WINDOW", "Buddies"], ["ANIMUS_WINDOW", "Animus deck"], ["COLLECTION_WINDOW", "Relic collection"], ["POST_WINDOW", "Post"],
-	["GMREQUEST_WINDOW", "GM support"], ["MINIMAP", "Radar"], ["OPTION_WINDOW", "Settings"], ["ALL_WINDOW_CLOSE", "Close all windows"],
+	["GMREQUEST_WINDOW", "Support"], ["RADAR_WINDOW", "Radar"], ["MINIMAP", "Large map view"], ["OPTION_WINDOW", "Settings"], ["ALL_WINDOW_CLOSE", "Close all windows"],
 	["HIDE_UI", "Hide the interface"], ["CHATING_MODE", "Direct chat"],
 ]
 const FIXED_KEYS: Array[Array] = [
 	["1 to 0", "Quickbar row 1"], ["F1 to F10", "Quickbar row 2"], ["Alt+1 to 0", "Quickbar row 3"], ["K", "Link Board"], ["Ctrl+\\", "Swap rows 1 and 2"],
-	["F11", "Travel map"], ["Shift+F6", "Next graphics preset"], ["Shift+F8", "Sky and weather"],
+	["Shift+F6", "Next graphics preset"],
 	["Ctrl+Shift+F2", "Login and session"], ["Ctrl+Shift+F9", "Asset browser"], ["Ctrl+Shift+F10", "Next theme"],
 ]
 

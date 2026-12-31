@@ -19,7 +19,7 @@ const CELL: float = 64.0
 const HEAD: float = 42.0
 const GUTTER: float = 14.0
 ## Width of the menu at the bottom right. Other HUD blocks keep this room free.
-const MENU_W: float = 314.0
+const MENU_W: float = 248.0
 ## Border colours of the item grades, as in the mockup.
 const GRADES: Array[Color] = [Color("#c8d9ff"), Color("#ffff80"), Color("#bd91ff"), Color("#fc9d07"), Color("#0099ff"), Color("#ffccff"), Color("#9af0fc"), Color("#66ff66"), Color("#66ff66"), Color("#ecd0a6"), Color("#ff5a3c"), Color("#59b4ff")]
 
@@ -225,7 +225,7 @@ static func theme() -> Theme:
 	_label(t, &"RfWarn", num, 12, c("status_warn"))
 	_label(t, &"RfAccent", mid, 12, high)
 	_label(t, &"RfRace", bold, 13, ThemeManager.get_active_accent(ThemeManager.Scope.RACE).lerp(Color.WHITE, 0.2))
-	_label(t, &"RfKey", num, 11, muted)
+	_label(t, &"RfKey", num, 12, muted)
 	t.set_stylebox(&"normal", &"RfKey", _flat(Color(abyss, 0.5), hair, 5.0, 1.0))
 	_label(t, &"RfChip", num, 12, high)
 	t.set_stylebox(&"normal", &"RfChip", _flat(Color.TRANSPARENT, Color(accent, 0.6), 6.0, 1.0))

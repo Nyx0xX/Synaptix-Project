@@ -304,6 +304,9 @@ func set_radar_size(id: String) -> void:
 	_radar_win.call("set_size", id)
 	get_tree().call_group(&"hud_shell", &"set_radar_room", _radar_win.call("get_width"))
 
+func open_asset_browser() -> void:
+	dispatch_keymap_window_action("CORPUS_BROWSER")
+
 func dispatch_keymap_window_action(action_name: String) -> bool:
 	var act_up: String = action_name.to_upper()
 	last_dispatched_window_action = act_up
@@ -337,7 +340,16 @@ func dispatch_keymap_window_action(action_name: String) -> bool:
 			_toggle(_gm_win)
 		"PARTY_WINDOW":
 			_party_win.panel.visible = not _party_win.panel.visible
-		"MINIMAP", "RADAR_WINDOW":
+		"MINIMAP":
+			# The map key: a large view of the surroundings and back.
+			var now: String = str(Kit.pref("radar_size", "small"))
+			if now == "map":
+				set_radar_size(str(Kit.pref("radar_size_before", "small")))
+			else:
+				Kit.set_pref("radar_size_before", now)
+				set_radar_size("map")
+			(_radar_win.get("panel") as Control).get_parent_control().visible = true
+		"RADAR_WINDOW":
 			var radar: Control = (_radar_win.get("panel") as Control).get_parent_control() # With the quest list.
 			radar.visible = not radar.visible
 		"CHAT":
@@ -345,7 +357,8 @@ func dispatch_keymap_window_action(action_name: String) -> bool:
 		"OPTION_WINDOW":
 			GraphicsSettings.request_toggle_panel()
 		"CORPUS_BROWSER":
-			_corpus_win.toggle()
+			if (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm"):
+				_corpus_win.toggle()
 		"LINK_BOARD":
 			_toggle(_board_win)
 		"ALL_WINDOW_CLOSE":
@@ -451,6 +464,10 @@ func _build_windows_tree() -> void:
 	_gm_win.build(_root, show_hotkey_toast)
 	_corpus_win.build(_root)
 	_refresh_window_keys()
+	add_to_group(&"gameplay_windows_gm")
+	# Back to character selection: no window of the old character stays open.
+	if ClientSession.has_signal(&"left_field"):
+		ClientSession.connect(&"left_field", func() -> void: dispatch_keymap_window_action("ALL_WINDOW_CLOSE"))
 
 	for win: Object in [_character_win, _arsenal_win, _sf_win, _macro_win, _journal_win, _guild_win, _animus_win, _collection_win, _post_win, _gm_win, _corpus_win, _board_win]:
 		_register_draggable_modal(win.get("panel") as PanelContainer)
