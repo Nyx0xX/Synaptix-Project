@@ -825,31 +825,45 @@ impl CMainThread {
         let first_def = first.map(|dst| (dst, self.defender_of(&dst, att.pos)));
         let mut hits = Vec::new();
         let mut unshielded = Vec::new();
+        let matchless = att.id == OBJ_ID_PLAYER
+            && self.players[usize::from(att.index)].m_bCheat_Matchless;
         let param = &AttackParam { by_player: att.id == OBJ_ID_PLAYER, ..param.clone() };
 
         if let Some((dst, def)) = &first_def {
-            if let CounterRule::Normal { near } = counter {
-                if let Some(damage) = self.counter_damage(att, dst, def, near) {
-                    return Swing::new(vec![one(*dst, 0, damage)], false);
+            if matchless {
+                // Native: `CAttack` (`.c:154495`, `159521`): matchless sets damage to target's current HP.
+                let part = param.part.unwrap_or_else(|| random_part(&mut self.m_CombatRng));
+                hits.push(one(*dst, part, dst.hp.min(i32::MAX as u32) as i32));
+            } else {
+                if let CounterRule::Normal { near } = counter {
+                    if let Some(damage) = self.counter_damage(att, dst, def, near) {
+                        return Swing::new(vec![one(*dst, 0, damage)], false);
+                    }
                 }
+                let part = param.part.unwrap_or_else(|| random_part(&mut self.m_CombatRng));
+                if param.misses(part, def, &mut self.m_CombatRng) {
+                    return Swing::new(vec![one(*dst, part, 0)], false);
+                }
+                hits.push(one(*dst, part, 0));
             }
-            let part = param.part.unwrap_or_else(|| random_part(&mut self.m_CombatRng));
-            if param.misses(part, def, &mut self.m_CombatRng) {
-                return Swing::new(vec![one(*dst, part, 0)], false);
-            }
-            hits.push(one(*dst, part, 0));
         }
 
         let rng = &mut self.m_CombatRng;
-        let (point, critical) = param.total_attack_point(first_def.as_ref().map(|(_, d)| d), rng);
-        if let (Some((_, def)), Some(hit)) = (&first_def, hits.first_mut()) {
-            let (damage, ignored) = param.damage_point_told(point, hit.part, def, rng);
-            hit.damage = damage;
-            if ignored {
-                unshielded.push(hit.dst);
-            }
-            if hit.damage == DAMAGE_BLOCK {
-                hit.part = PART_SHIELD;
+        let (point, critical) = if matchless {
+            (0, false)
+        } else {
+            param.total_attack_point(first_def.as_ref().map(|(_, d)| d), rng)
+        };
+        if !matchless {
+            if let (Some((_, def)), Some(hit)) = (&first_def, hits.first_mut()) {
+                let (damage, ignored) = param.damage_point_told(point, hit.part, def, rng);
+                hit.damage = damage;
+                if ignored {
+                    unshielded.push(hit.dst);
+                }
+                if hit.damage == DAMAGE_BLOCK {
+                    hit.part = PART_SHIELD;
+                }
             }
         }
         if splash != Splash::Single {
@@ -860,6 +874,12 @@ impl CMainThread {
                 let Some(mut share) = splash.share(att.pos, center, dst.pos, dst.width) else {
                     continue;
                 };
+                if matchless {
+                    // Native area/flash/sector variants (`.c:160300-160930`).
+                    let part = random_part(&mut self.m_CombatRng);
+                    hits.push(one(dst, part, dst.hp.min(i32::MAX as u32) as i32));
+                    continue;
+                }
                 if att.id == OBJ_ID_MONSTER {
                     // `ModifyMonsterAttFc` (`.c:156029`).
                     share = 1.0 - (1.0 - share) * 0.25;

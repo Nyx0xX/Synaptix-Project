@@ -893,8 +893,10 @@ impl CMainThread {
         out: &mut Vec<ClientGateCommand>,
     ) -> bool {
         let staff = self.users[usize::from(attacker)].m_byUserDgr != 0;
+        let matchless = self.players[usize::from(attacker)].m_bCheat_Matchless;
+        // Native `CHolyStone::SetDamage` (`.c:140414`): matchless attacker counts as no attacker in release service mode.
         if self.m_HolySys.m_Scene != HolyScene::Battle
-            || (self.cfg.release_service_mode && staff)
+            || (self.cfg.release_service_mode && (staff || matchless))
         {
             return false;
         }

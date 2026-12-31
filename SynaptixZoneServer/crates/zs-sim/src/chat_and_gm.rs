@@ -144,6 +144,8 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "pos", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%pos", summary: "Show current map/pos" },
     GmCommandSpec { canonical: "where", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%where", summary: "Alias for %pos" },
     GmCommandSpec { canonical: "neverdie", category: GmCategory::God, default_min_dgr: 1, usage: "%neverdie", summary: "Toggle god mode" },
+    GmCommandSpec { canonical: "matchless", category: GmCategory::God, default_min_dgr: 1, usage: "%matchless", summary: "One-hit kill mode (native mgr_matchless)" },
+    GmCommandSpec { canonical: "nomatchless", category: GmCategory::God, default_min_dgr: 1, usage: "%nomatchless", summary: "Disable one-hit kill mode" },
     GmCommandSpec { canonical: "hide", category: GmCategory::God, default_min_dgr: 2, usage: "%hide", summary: "Only game masters see you (%show ends it)" },
     GmCommandSpec { canonical: "show", category: GmCategory::God, default_min_dgr: 2, usage: "%show", summary: "Everybody sees you again" },
     GmCommandSpec { canonical: "full", category: GmCategory::God, default_min_dgr: 1, usage: "%full", summary: "Restore HP/FP/SP" },
@@ -1533,6 +1535,23 @@ impl CMainThread {
             "neverdie" => {
                 self.players[idx].m_bNeverDie = !self.players[idx].m_bNeverDie;
                 true
+            }
+            // Native: `ct_set_matchless` / `ct_release_matchless` -> `CPlayer::mgr_matchless` (`.c:90981`).
+            "matchless" => {
+                if self.players[idx].m_bCheat_Matchless {
+                    false
+                } else {
+                    self.players[idx].m_bCheat_Matchless = true;
+                    true
+                }
+            }
+            "nomatchless" => {
+                if !self.players[idx].m_bCheat_Matchless {
+                    false
+                } else {
+                    self.players[idx].m_bCheat_Matchless = false;
+                    true
+                }
             }
             "passdungeon" => self.gm_finish_mission(slot),
             "100succ" => {

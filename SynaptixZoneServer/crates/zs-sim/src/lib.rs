@@ -392,6 +392,8 @@ pub struct CPlayer {
     pub m_MacroRaw: Option<Vec<u8>>,
     pub m_WindowInfo: [u32; 14],
     pub m_bNeverDie: bool,
+    /// Native `CPlayer::m_bCheat_Matchless` (`.c:90981`): every hit deals the target's current HP.
+    pub m_bCheat_Matchless: bool,
     /// A game master that only other game masters see.
     pub m_bObserver: bool,
     pub m_curSectorFlat: Option<usize>,
@@ -616,6 +618,7 @@ impl CPlayer {
             m_MacroRaw: None,
             m_WindowInfo: [0; 14],
             m_bNeverDie: false,
+            m_bCheat_Matchless: false,
             m_bObserver: false,
             m_curSectorFlat: None,
             m_dwDownloadMask: 0,
@@ -909,6 +912,7 @@ impl CPlayer {
         self.m_MacroRaw = rec.macro_raw.clone();
         self.m_WindowInfo = rec.window_info;
         self.m_bNeverDie = false;
+        self.m_bCheat_Matchless = false;
         self.m_bObserver = false;
         self.m_curSectorFlat = None;
         self.m_dwDownloadMask = 0;

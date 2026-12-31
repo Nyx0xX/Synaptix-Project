@@ -717,3 +717,64 @@ fn the_gauges_that_the_dll_reads_are_wide_in_stat_uncap32() {
         assert_eq!(sizes(&out, (17, 12)), [2]);
     }
 }
+
+#[test]
+fn matchless_command_deals_current_hp_and_is_blocked_on_holy_stone_in_release_mode() {
+    use crate::attack::{AttackParam, Splash};
+    use crate::battle::{CounterRule, OBJ_ID_PLAYER};
+
+    let mut sim = flat_world(WireMode::Vanilla415, None);
+    fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+    let mut out = Vec::new();
+    let mon0 = sim.spawn_monster(0, 1, [20.0, 0.0, 0.0], None, None, &mut out).unwrap();
+    let mon1 = sim.spawn_monster(0, 1, [25.0, 0.0, 0.0], None, None, &mut out).unwrap();
+    sim.monsters[usize::from(mon0)].m_dwHP = 12_345;
+    sim.monsters[usize::from(mon0)].m_dwMaxHP = 12_345;
+    sim.monsters[usize::from(mon1)].m_dwHP = 6_789;
+    sim.monsters[usize::from(mon1)].m_dwMaxHP = 6_789;
+
+    // Non-GM refused and audited.
+    sim.users[0].m_byUserDgr = 0;
+    let denied = sim.ProcessCheatCommand(0, "matchless", &mut out);
+    assert!(!denied);
+    assert!(!sim.players[0].m_bCheat_Matchless);
+
+    // GM enables matchless (second enable returns false per native mgr_matchless).
+    sim.users[0].m_byUserDgr = 1;
+    assert!(sim.ProcessCheatCommand(0, "matchless", &mut out));
+    assert!(sim.players[0].m_bCheat_Matchless);
+    assert!(!sim.ProcessCheatCommand(0, "matchless", &mut out));
+
+    // Matchless is distinct from neverdie: m_bNeverDie remains false.
+    assert!(!sim.players[0].m_bNeverDie);
+
+    // Both primary target and area target take their exact current HP.
+    let att = sim.unit(OBJ_ID_PLAYER, 0).unwrap();
+    let dst0 = sim.unit(1, mon0).unwrap();
+    let swing = sim.resolve_attack(
+        &att,
+        &AttackParam::default(),
+        Splash::Area { radius: 50 },
+        dst0.pos,
+        Some(dst0),
+        CounterRule::Never,
+    );
+    assert_eq!(swing.hits.len(), 2);
+    assert_eq!(swing.hits[0].damage, 12_345);
+    assert_eq!(swing.hits[1].damage, 6_789);
+
+    // Release service mode blocks matchless attacker from damaging a Holy Stone even if grade == 0.
+    sim.cfg.release_service_mode = true;
+    sim.users[0].m_byUserDgr = 0;
+    sim.m_HolySys.m_Scene = crate::chipwar::HolyScene::Battle;
+    sim.m_HolySys.m_Stones[0].m_bOper = true;
+    sim.m_HolySys.m_Stones[0].m_dwHP = 1_000;
+    assert!(!sim.apply_holy_stone_damage(0, 0, 500, &mut out));
+    assert_eq!(sim.m_HolySys.m_Stones[0].m_dwHP, 1_000);
+
+    // nomatchless disables it (second disable returns false per native mgr_matchless).
+    sim.users[0].m_byUserDgr = 1;
+    assert!(sim.ProcessCheatCommand(0, "nomatchless", &mut out));
+    assert!(!sim.players[0].m_bCheat_Matchless);
+    assert!(!sim.ProcessCheatCommand(0, "nomatchless", &mut out));
+}
