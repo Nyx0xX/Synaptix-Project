@@ -22,6 +22,7 @@ from pathlib import Path
 import struct
 from typing import Any, Sequence
 
+from .protected import refuse
 from .binary_readers import (
     AniFile,
     BspFile,
@@ -1227,6 +1228,7 @@ def export_bsp_to_glb(
         gltf["samplers"] = samplers
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    refuse(out_path)
     out_path.write_bytes(pack_glb(gltf, bytes(bb.buf)))
     mask_count = sum(1 for m in materials if m.get("alphaMode") == "MASK")
     blend_count = sum(1 for m in materials if m.get("alphaMode") == "BLEND")
@@ -1738,6 +1740,7 @@ def export_character_to_glb(
         gltf["textures"] = textures
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    refuse(out_path)
     out_path.write_bytes(pack_glb(gltf, bytes(bb.buf)))
     return {
         "meshes": len(gltf_meshes),
@@ -2054,6 +2057,7 @@ def export_weapon_to_glb(
 
     bake_mirrored_nodes(gltf, bb.buf)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    refuse(out_path)
     out_path.write_bytes(pack_glb(gltf, bytes(bb.buf)))
     return {
         "meshes": len(gltf_meshes),
@@ -2660,6 +2664,7 @@ def export_r3e_to_glb(
         gltf["textures"] = textures
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    refuse(out_path)
     out_path.write_bytes(pack_glb(gltf, bytes(bb.buf)))
     return {
         "meshes": len(gltf_meshes),

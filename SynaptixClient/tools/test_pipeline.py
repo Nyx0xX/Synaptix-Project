@@ -1351,10 +1351,30 @@ class RfAssetPipelineTests(unittest.TestCase):
         self.assertRegex(build_menu, r"icon_button\([^\n]*_open\(action\)")
         open_fn = _gd_function(hud_gd, "_open")
         self.assertIn('"dispatch_keymap_window_action", action', open_fn)
-        self.assertIn("toggle_travel_matrix", open_fn)
         gw_gd = (BASE / "godot" / "scripts" / "ui" / "gameplay_windows.gd").read_text(encoding="utf-8")
         routed = _window_dispatch_arms(gw_gd) | set(re.findall(r'^\t\t"(\w+)":', open_fn, re.M))
         self.assertEqual(set(menu_actions) - routed, set())
+        # Travel map and asset browser are tools of a game master: not in the player's menu.
+        self.assertNotIn("PORTAL_MATRIX", menu_actions)
+        self.assertNotIn("CORPUS_BROWSER", menu_actions)
+        # A GM still reaches both: two buttons in the radar head, shown to a GM only.
+        radar_gd = (BASE / "godot" / "scripts" / "ui" / "windows" / "radar_frame.gd").read_text(encoding="utf-8")
+        radar_build = _gd_function(radar_gd, "build")
+        self.assertRegex(radar_build, r"_map = Kit\.icon_button\([^\n]*open_map")
+        self.assertRegex(radar_build, r'_browser = Kit\.icon_button\([^\n]*"open_asset_browser"')
+        refresh_gm = _gd_function(radar_gd, "refresh_gm")
+        self.assertIn("GmGate.is_gm()", refresh_gm)
+        self.assertIn("_map.visible = gm", refresh_gm)
+        self.assertIn("_browser.visible = gm", refresh_gm)
+        self.assertIn("toggle_travel_matrix", gw_gd)
+        self.assertIn('"CORPUS_BROWSER"', _gd_function(gw_gd, "open_asset_browser"))
+        # Their keys answer a GM only.
+        self.assertRegex(_gd_function(gw_gd, "dispatch_keymap_window_action"), r'"CORPUS_BROWSER":\n\t\t\tif [^\n]*is_gm')
+        links_gd = (BASE / "godot" / "scripts" / "ui" / "link_store.gd").read_text(encoding="utf-8")
+        self.assertRegex(
+            _gd_function(links_gd, "_unhandled_key_input"),
+            r"if code == KEY_F11 and not [^\n]*is_gm[^\n]*\n\t\tget_viewport\(\)\.set_input_as_handled\(\)\n\t\treturn",
+        )
         # The key shown on each button comes from the player's key table.
         self.assertIn("Kit.hint(", _gd_function(hud_gd, "_refresh_hints"))
         kit_gd = (BASE / "godot" / "scripts" / "ui" / "kit" / "rf_kit.gd").read_text(encoding="utf-8")

@@ -36,6 +36,8 @@ from .. import (
 )
 from ..actors import Directory as RfsDir, Source as RfsSource
 
+from ..protected import refuse
+
 DEFAULT_CLIENT_REL = Path("RFO_AoP_415") / "Client"
 
 
@@ -218,6 +220,7 @@ def normalize_glb_pbr(
     tail = data[json_end:]
     total_len = 20 + len(new_json) + len(tail)
     header = struct.pack("<4sIIII", b"glTF", 2, total_len, len(new_json), 0x4E4F534A)
+    refuse(glb_path)
     tmp = glb_path.with_suffix(".glb.tmp")
     tmp.write_bytes(header + new_json + tail)
     os.replace(tmp, glb_path)

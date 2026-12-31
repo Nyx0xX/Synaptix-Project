@@ -20,6 +20,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from .protected import is_protected
+
 RF_TO_GODOT_SCALE: float = 0.1
 
 
@@ -406,7 +408,8 @@ def export_native_portals_all(
                     "reason": "link_dm_missing_in_target",
                 })
 
-    # Patch each <map>_environment.json in-place preserving all other fields
+    # Patch each <map>_environment.json in-place preserving all other fields.
+    # A protected sidecar is left as it is; its portals are still listed in portal_graph.json.
     total_portals = 0
     total_arrivals = 0
     graph_maps: dict[str, Any] = {}
@@ -424,10 +427,13 @@ def export_native_portals_all(
             env_doc.pop("default_spawn_godot", None)
             env_doc.pop("default_spawn_code", None)
 
-        ef.write_text(
-            json.dumps(env_doc, allow_nan=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
+        if is_protected(ef):
+            print(f"[SKIP] Protected remaster file left unchanged: {ef.name}")
+        else:
+            ef.write_text(
+                json.dumps(env_doc, allow_nan=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
 
         total_portals += len(pdata["portals"])
         total_arrivals += len(pdata["arrivals"])

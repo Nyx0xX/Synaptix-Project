@@ -57,6 +57,7 @@ from rf_asset_pipeline.actors import export_npcs
 from rf_asset_pipeline.audio import export_audio
 from rf_asset_pipeline.collision import map_collision, surface_policies
 from rf_asset_pipeline.native_portals import build_map_native_portal_payload, export_native_portals_all
+from rf_asset_pipeline.protected import ProtectedFileError, is_protected_map
 from rf_asset_pipeline.effects import export_effects
 from rf_asset_pipeline.rain import export_rain
 
@@ -265,6 +266,14 @@ def enforce_write_guardrail(client_root: Path, out_dir: Path) -> None:
         raise PermissionError(
             f"SINGLE-DOOR DEPLOY LAW VIOLATION: Refusing to write inside read-only '{resolved_out}'."
         )
+
+
+def _unprotected_maps(names):
+    for name in names:
+        if is_protected_map(name):
+            print(f"[SKIP] Protected remastered map: {name}")
+        else:
+            yield name
 
 
 def sha256_file(path: Path) -> str:
@@ -1017,6 +1026,8 @@ def convert_single_map(client_root: Path, out_dir: Path, map_name: str) -> dict[
     enforce_write_guardrail(client_root, out_dir)
     if not map_name or map_name in (".", "..") or re.search(r'[/\\:]', map_name):
         raise ValueError("Expected a single map directory name")
+    if is_protected_map(map_name):
+        raise ProtectedFileError(f"Map '{map_name}' is remastered by hand; converting it would overwrite protected files.")
     map_dir = client_root / "Map" / map_name
     if not map_dir.is_dir():
         raise FileNotFoundError(f"Map folder not found: {map_dir}")
@@ -1215,7 +1226,8 @@ def _actor_bounds(bones: RfsDirectoryResolver, name: str, glb: Path) -> dict:
 
 def convert_player_preset(client_root: Path, out_dir: Path, preset_code: str) -> dict[str, Any]:
     """Exports a full rigged, multi-part default player character (`BM`, `BF`, `CM`, `CF`, `AA`)
-    with `Idle`, `Walk`, `Run`, `Attack`, and `Jump` `.ANI` clips (`tick=160` loop-clean)."""
+    with `Idle`, `Walk`, `Run`, `Attack`, `Jump` and `Death` `.ANI` clips (`tick=160` loop-clean).
+    The originals have no hit animation for player bodies, so there is no `Hit` clip."""
     enforce_write_guardrail(client_root, out_dir)
     code = preset_code.strip().upper()
     if code not in PLAYER_PRESETS:
@@ -1325,6 +1337,7 @@ def convert_player_preset(client_root: Path, out_dir: Path, preset_code: str) ->
                 f"{prefix}_PEACE_FLY_NONE_NONE_01_00.ANI",
             ),
         ),
+        ("Death", (f"{prefix}_COMMON_DEAD1_NONE_NONE_01_00.ANI",)),
     ]
     anims = []
     resolved_clips: dict[str, str] = {}
@@ -1335,6 +1348,9 @@ def convert_player_preset(client_root: Path, out_dir: Path, preset_code: str) ->
                 anims.append((clip_label, parse_ani(raw_ani)))
                 resolved_clips[clip_label] = cand
                 break
+
+    if "Death" not in resolved_clips:
+        raise FileNotFoundError(f"Player preset {code} has no death animation under {player_root / 'Ani'}")
 
     glb_out = out_char_dir / f"{preset_name}.glb"
     stats = export_character_to_glb(
@@ -2399,8 +2415,8 @@ def main(argv: list[str] | None = None) -> int:
         folders = sorted({path.parent for path in (args.client_root / "Map").rglob("*.bsp")})
         if not folders:
             parser.error("No BSP maps found")
-        for folder in folders:
-            convert_single_map(args.client_root, args.out_dir, folder.name)
+        for name in _unprotected_maps([folder.name for folder in folders]):
+            convert_single_map(args.client_root, args.out_dir, name)
         ran_any = True
     if args.convert_npcs:
         print(f"[OK] NPC rigs: {len(export_npcs(args.client_root, args.out_dir))}")
@@ -2454,15 +2470,15 @@ def main(argv: list[str] | None = None) -> int:
         convert_armor_presets(args.client_root, args.out_dir, race_code=args.race)
         ran_any = True
     if args.convert_core_maps:
-        for mname in CORE_MAPS:
+        for mname in _unprotected_maps(CORE_MAPS):
             convert_single_map(args.client_root, args.out_dir, mname)
         ran_any = True
     if args.convert_war_maps:
-        for mname in WAR_MAPS:
+        for mname in _unprotected_maps(WAR_MAPS):
             convert_single_map(args.client_root, args.out_dir, mname)
         ran_any = True
     if args.convert_m7_maps:
-        for mname in M7_MAPS:
+        for mname in _unprotected_maps(M7_MAPS):
             convert_single_map(args.client_root, args.out_dir, mname)
         ran_any = True
     if args.convert_unit_preset:
