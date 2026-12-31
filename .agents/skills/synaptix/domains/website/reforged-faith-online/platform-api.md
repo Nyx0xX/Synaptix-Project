@@ -17,7 +17,7 @@ source_paths:
 
 - Stack: Express `^4.21.2`, TypeScript `^5.7.2` (ESM), `dotenv`, `helmet`, `cors`, `jsonwebtoken`, `zod`, `mssql`, built-in `node:sqlite` (`DatabaseSync`), `tsx`.
 - Default listen: `HOST=127.0.0.1`, `PORT=4150` (`environment.ts`, `index.ts`). No `express.static` — serve `web-platform/dist` behind a reverse proxy forwarding `/api` → `127.0.0.1:4150`.
-- Tests: **15** backend test suites (**`109`** tests total, incl. `linuxNoMssqlFallback.test.ts`, `midtransPayments.test.ts`, `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
+- Tests: **16** backend test suites (**`113`** tests total, incl. `ownerAuthAndLauncherNewsSync.test.ts`, `linuxNoMssqlFallback.test.ts`, `midtransPayments.test.ts`, `synaptixLicense.test.ts`, Phase 1–3 security/perf/EXPLAIN suites, and `itemChargeUpgrade.test.ts`) run directly via `node --import tsx --test "src/tests/*.test.ts"`.
 
 ## SQLite Performance, Store Saga & Audit Chain v2
 
@@ -25,6 +25,7 @@ source_paths:
 - **Store saga & idempotency (`storeSagaReconciler.ts`, `idempotency.ts`):** Per-`accountId` FIFO mutex (`withAccountWalletLock`), explicit saga states, 30s background crash reconciler, `res.on('close')` lock cleanup, and retry key preservation in `WebStorePage.tsx`.
 - **Midtrans Snap Top-Up (`modules/payments/midtrans{Packages,Client,Routes}.ts`):** SQLite `payment_orders` + 3 covering indexes (`idx_payment_orders_{user_idempotency,user_created,status_updated}`); mounted at `/api/v1/payments/midtrans/{config,checkout,webhook,orders,orders/:orderId/reconcile,orders/:orderId/expire}` with server-authoritative IDR→Cash Coin catalog (`cc_10k`..`cc_500k`), `SHA-512` + `crypto.timingSafeEqual` webhook verification, `withAccountWalletLock` single-credit idempotency, and `AuditLogInput` (`actorRole: StaffRole | 'player' | 'system'`, `targetType: ... | 'PAYMENT'`).
 - **Write batching & Audit Chain v2 (`publicRoutes.ts`, `ticketSyncService.ts`, `auditHelper.ts`):** 15s batched news `view_count` flusher, 20s single-flight Discord ticket sync debounce, canonical JSON `hash_version=2` + `UNIQUE(prev_hash)` + `SAVEPOINT` + keyset `verifyAuditLogChain`.
+- **Owner `forward_auth` Gate & News → Launcher Hub Auto-Sync:** Loopback-only `GET /api/v1/internal/auth/verify-owner` (`internalOwnerAuthRoutes.ts`) validates session + Owner `grade >= 4` (`200` / `401` / `403` fail-closed) for Caddy `panel.reforgedfaith.id`. News CMS mutations (`launcherHubNewsSync.ts`) push the latest 5 published articles via `PATCH /api/v1/launcher-hub/news` (fallback `GET`+`PUT /api/v1/launcher-hub/config`), non-blocking.
 
 ## Catalog, MSSQL & Staff ItemCharge (`+0..+7` Talics)
 

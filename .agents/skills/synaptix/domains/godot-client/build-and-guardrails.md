@@ -1,8 +1,8 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: 6362527
-last_verified_date: 2026-12-25
+last_verified_commit: ed8b77c
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixClient/README.md
   - SynaptixClient/.gitignore
@@ -12,7 +12,7 @@ source_paths:
 
 # Godot Client — Build, Performance & Guardrails
 
-> **Live drops & rollback order:** Open [live-drops-and-rollback.md](./live-drops-and-rollback.md) before editing, rolling back, or re-applying anything in `SynaptixClient/` (13 live Claude drops, no Git history).
+> **Live drops & rollback order:** Open [live-drops-and-rollback.md](./live-drops-and-rollback.md) before editing, rolling back, or re-applying anything in `SynaptixClient/` (38 live packages; `godot/assets/` has no Git history). Converter work: [converter-and-protected-assets.md](./converter-and-protected-assets.md).
 
 ## Toolchain & Build Commands (Windows PowerShell 5.1)
 
@@ -28,6 +28,9 @@ Set-Location "D:\Coding Zone\Synaptix_Project\SynaptixClient\godot"
 & $env:GODOT_BIN --headless --quit --import; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $env:GODOT_BIN --headless --export-release "Windows Desktop" "..\dist\ReforgedFaithOnline.exe"
 ```
+
+- **One Godot at a time:** `mkdir SynaptixClient/_claude_team_hq/godot.lock` with your name in `owner.txt` before starting it, remove it afterwards. Never close a Godot that you did not start.
+- **Current test counts:** `cargo test` in `gdext/` 50 pass; `tools/test_pipeline.py` 36 of 37 until patch 1.4 is applied.
 
 ## Verified Asset, Orientation, VFX & Normals Rules (M6–M7 + Drops #2/#3)
 
@@ -46,18 +49,23 @@ Set-Location "D:\Coding Zone\Synaptix_Project\SynaptixClient\godot"
 
 - **Strict typing:** use `var x: Type = ...` (never `:=`) in new GDScript; cast `Dictionary` and `call()` results explicitly (152 older lines still use `:=`).
 - **Shader & sky traps:** `const vec3 A` indexed by `A[i]` floods `OpVectorExtractDynamic` (use `const float A[3]`); shader `TIME` drifts & resets at 1h (pass own uniform); sky `TIME`/`LIGHTn_*`/moving `POSITION`/uniform or fog changes re-render the ambient cubemap (animate via shader globals).
+- **NaN in shaders:** clamp varyings before `pow()`, `sqrt()`, `log()`, or a division (MSAA extrapolates them; this caused white light balls).
+- **Sky jitter (LOW–HIGH):** cloud edges finer than the quarter-size cloud buffer plus a screen-fixed dither. Reduced by about a third on 2027-01-01, not gone.
 - **Rendering quirks:** thin rain vanishes under TAA (check `HIGH`/`ULTRA`); writing `NORMAL` in lava shader double-runs it; mirrored negative-scale two-sided meshes light inverted (bake mirror into mesh); `Texture2DArray` requires a GPU (unavailable in `--headless`); headless skips shader compilation; during map swaps the new map mounts before the old leaves (only the last owner reverts globals).
 
 ## Performance Reality (AMD iGPU, 1080p) & Targets
 
+- **Quality rule (owner):** `ULTRA` and `EXTREME` are for dedicated GPUs. Never lower their render scale, effects, or detail for the iGPU laptop. There, only the same picture for less work; cheaper pictures only in lower presets or by the player's choice.
 - **Targets:** `>= 120 FPS` standard / `>= 60 FPS` in 300–500 player Crag Mine Chip Wars at 1080p–4K (`RenderingServer`/`MultiMesh`, skeletal LOD/throttling, `StreamedTexture2D`, off-thread Rust `gdext`).
+- **Audit on neutralC (AMD iGPU):** cost follows the pixel count, not the draw calls. MEDIUM 720p about 77 FPS, MEDIUM 1080p 38, HIGH 1080p 26, ULTRA 1080p 14 to 18; no crowd, no combat.
 - **Measured AMD iGPU reality (report, ~1 ms noise, spikes to 3 ms):** `HIGH` costs `+1.7..+3.3 ms` over Classic in 4 test scenes (target *not met*; plants + SSAO dominate). Crag Mine remaster kit is `1.2..5.4 ms` faster on `HIGH` than the prior map. 500 full-armor characters exceed `1 s/frame` (`33,600` draws, dominated by character rigs). `ULTRA`/`EXTREME` unmeasured on dedicated GPUs.
 
 ## Open Client ↔ Server Gaps
 
-- **Missing UI payloads:** `EXP`, `Attack`, `Defense`, `bag`, `mail`, and `guild` (currently empty or sample data).
-- **Atmosphere & collision:** instantiate `AtmosphereSyncBridge` (`[251, 1..4]` live test pending); ZoneServer still lacks the invisible Crag Mine bridge floor from `COLLISION_DELTA.md`.
-- **Self-buffs & login version:** `link_store.gd` `_give_slot()` turns every dragged skill into an attack (fix staged in `phase3_upgrade`; client bridge sends `[5, x]`, not native force/skill **`[17, 1/4/7]`** — never stale `type0 = 6`). Client always sends `126455` (`100644` belongs to native `RF_Online_415.bin`; remove remaining legacy publisher label per `phase2b_login_cleanup/PROMPT_DEV_UTAMA.md`).
+- See [server-connection.md](./server-connection.md) for what is proven and what is missing.
+- ZoneServer still lacks the invisible Crag Mine bridge floor from `COLLISION_DELTA.md`.
+- Skill names exist in two versions (client "Shining Cut", server "Slash": 35 skills, 45 forces). The client keeps its own names; undecided. The PT requirement for forces is invented by the client.
+- `SynaptixData/` is the source of `skill_force.json`, but is not in Git.
 
 ## Launcher, Licensing & Non-Negotiable Guardrails
 

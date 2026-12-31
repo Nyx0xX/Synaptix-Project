@@ -1,45 +1,80 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: 6362527
-last_verified_date: 2026-12-25
+last_verified_commit: ed8b77c
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixClient/_claude_LAPORAN_UNTUK_DEV.md
-  - SynaptixClient/_claude_skill_delta_proposal/SKILL_DELTA_FOR_MASTER.md
+  - SynaptixClient/_claude_core_drop/INSTALL_REPORT_20270101.md
 ---
 
-# Godot Client — Live Drops & Rollback (`SynaptixClient/`)
+# Godot Client — Live Packages & Rollback (`SynaptixClient/`)
 
-`SynaptixClient/` is **not tracked in Git** (0 tracked files as of `2026-12-25`, HEAD `6362527`). The 13 live Claude drops below and their `_backups/<RunId>/` folders are the only rollback history. Install scripts live at `<folder>/VERIFY_AND_APPLY.ps1`; all RunIds are UTC.
+Client code is in Git since `7cec25c` (packages 1 to 25) and `9bb76b7` (26 to 32). Packages 33 to 38 wait for the third commit. `godot/assets/` and all `_claude_*_drop/` folders are **not** in Git, so `_backups/<RunId>/` stays the only way back for assets. The full report with commands is `_claude_LAPORAN_UNTUK_DEV.md`.
 
-## 13 Live Claude Drops (Verified Present on Disk)
+## 38 Live Packages (under `SynaptixClient/`)
 
-| # | Drop | Folder (under `SynaptixClient/`) | RunId (UTC) | Roll Back These First |
-|---:|---|---|---|---|
-| 1 | Dynamic sky | `_claude_sky_system_drop` | `20261223_013929` | 2, 4, 5, 7, 9, 11, 12, 13 |
-| 2 | Weapon colours (v2) | `_claude_weapon_color_drop` | `20261223_173017` | 11, 12, 13 |
-| 3 | Normals fix (1,189 GLBs) | `_claude_normals_fix_drop` | `20261223_175611` | none (re-import in Godot afterwards) |
-| 4 | World surface polish | `_claude_world_surface_polish_drop` | `20261224_181427` | 5, 10 |
-| 5 | Crag Mine remaster | `_claude_map_remaster_resources_drop` | `20261225_031624` | 10 |
-| 6 | UI themes 0A | `_claude_ui_redesign_concept_drop/phase0_theme` | `20261225_034856` | 7, 9 |
-| 7 | UI glass 0B | `_claude_ui_redesign_concept_drop/phase0b_glass` | `20261225_041504` | 9, 11 |
-| 8 | F11 spots | `_claude_map_remaster_resources_drop/f11_spots` | `20261225_035143` | 9 |
-| 9 | HUD & windows | `_claude_ui_redesign_concept_drop/phase1_windows` | `20261225_062508` | 11, 12 |
-| 10 | Gate walls + ZoneServer | `_claude_map_remaster_resources_drop/walls` | `20261225_063041` | none |
-| 11 | Link Board | `_claude_ui_redesign_concept_drop/phase2_link_board` | `20261225_070240` | 12, 13 |
-| 12 | Login clean-up | `_claude_ui_redesign_concept_drop/phase2b_login_cleanup` | `20261225_071105` | 13 |
-| 13 | Status text | `_claude_ui_redesign_concept_drop/phase2c_status_text` | `20261225_071744` | none |
+RunIds are UTC, except 29, 30, 31, and 36 (WIB).
+
+| # | Package | Folder | RunId |
+|---:|---|---|---|
+| 1 | Dynamic sky | `_claude_sky_system_drop` | `20261223_013929` |
+| 2 | Weapon colours (v2) | `_claude_weapon_color_drop` | `20261223_173017` |
+| 3 | Normals fix (1,189 GLBs) | `_claude_normals_fix_drop` | `20261223_175611` |
+| 4 | World surface polish | `_claude_world_surface_polish_drop` | `20261224_181427` |
+| 5 | Crag Mine remaster | `_claude_map_remaster_resources_drop` | `20261225_031624` |
+| 6 | UI themes 0A | `_claude_ui_redesign_concept_drop/phase0_theme` | `20261225_034856` |
+| 7 | UI glass 0B | `_claude_ui_redesign_concept_drop/phase0b_glass` | `20261225_041504` |
+| 8 | F11 spots | `_claude_map_remaster_resources_drop/f11_spots` | `20261225_035143` |
+| 9 | HUD and windows | `_claude_ui_redesign_concept_drop/phase1_windows` | `20261225_062508` |
+| 10 | Gate walls + ZoneServer | `_claude_map_remaster_resources_drop/walls` | `20261225_063041` |
+| 11 | Link Board | `_claude_ui_redesign_concept_drop/phase2_link_board` | `20261225_070240` |
+| 12 | Login clean-up | `_claude_ui_redesign_concept_drop/phase2b_login_cleanup` | `20261225_071105` |
+| 13 | Status text | `_claude_ui_redesign_concept_drop/phase2c_status_text` | `20261225_071744` |
+| 14 | Auras and race skills | `_claude_vfx_remaster_drop` | `20261225_092044` |
+| 15 | UI round 3 | `_claude_ui_redesign_concept_drop/phase3_upgrade` | `20261225_093156` |
+| 16 | Crag Mine cliffs | `_claude_map_remaster_resources_drop/cliffs` | `20261225_094044` |
+| 17 | Camera and stuck fix | `_claude_map_remaster_resources_drop/camera_stuck` | `20261225_101839` |
+| 18 | Scene recorder | `_claude_scene_recorder_drop` | `20261225_103449` |
+| 19 | MSAA light ball fix | `_claude_orb_fix_drop` | `20261225_113459` |
+| 20 | Chain Lightning, Meteor Swarm | `_claude_vfx_forces_drop` | `20261225_115359` |
+| 21 | Race, server map, gates | `_claude_real_world_drop/stage1` | `20261225_125835` |
+| 22 | `gdext` world connect | `_claude_real_world_drop/gdext_fix` | `20261225_133312` |
+| 23 | Server monsters and NPCs | `_claude_real_world_drop/actors` | `20261225_144025` |
+| 24 | Frost Nova, Sand Storm | `_claude_vfx_forces2_drop` | `20261225_230932` |
+| 25 | Four more forces | `_claude_vfx_forces3_drop` | `20261225_231104` |
+| 26 | Core and `gdext`, wave 1 | `_claude_core_drop/wave1` | `20261231_123336` |
+| 27 | Character screen, server address | `_claude_ui_lobby_drop/wave1` | `20261231_123743` |
+| 28 | 36 sounds | `_claude_audio_drop/wave1` | `20261231_123958` |
+| 29 | Maps in the release build | `_claude_map_fixes_drop/wave1` (set `maps`) | `20261231_194602` |
+| 30 | Gate numbers | `_claude_map_fixes_drop/wave1` (set `portals`) | `20261231_194604` |
+| 31 | Two monsters | `_claude_release_drop/monsters3` | `20261231_194909` |
+| 32 | Launcher start, net log, capsule | `_claude_core_drop/wave1b` | `20261231_142835` |
+| 33 | Combat, death, GM list, return | `_claude_core_drop/wave1c` | `20261231_172306` |
+| 34 | Skill data as JSON | `_claude_core_drop/wave1d` | `20261231_172357` |
+| 35 | UI wave 2 | `_claude_ui_lobby_drop/wave2` | `20261231_172506` |
+| 36 | Gates wave 2 | `_claude_map_fixes_drop/wave2` | `20270101_002535` |
+| 37 | Loot | `_claude_core_drop/wave1e` | `20261231_175241` |
+| 38 | Gate, death, sky effects | `_claude_vfx_wave2_drop` | `20261231_175916` |
+
+## Undo Order
+
+- **Everything:** `38 → 37 → 36 → 35 → 34 → 33 → 32 → 31 → 30 → 29 → 28 → 27 → 26 → 25 → 24 → 23 → 21 → 20 → 19 → 18 → 17 → 15 → 14 → 13 → 12 → 11 → 9 → 8 → 7 → 6 → 16 → 10 → 5 → 4 → 2 → 1`. Package 3 is independent. Package 22 can only be undone after 26.
+- For one package, undo every later package that shares a file with it first (compare the two `APPLY_MANIFEST.json`).
+- Command: `<folder>\VERIFY_AND_APPLY.ps1 -Rollback -RunId <id>`. Packages 29, 30, 31, and 36: `<folder>\INSTALL.ps1 -Rollback <id>`. Close the game and Godot first.
 
 ## Rollback & Safety Rules
 
-- **Safe full rollback order:** `13 → 12 → 11 → 9 → 8 → 7 → 6 → 10 → 5 → 4 → 2 → 1`. Drop `#3` is independent.
-- **Hidden dependency correction:** `_claude_LAPORAN_UNTUK_DEV.md` misses that drops **`#11`, `#12`, and `#13`** must be rolled back **before `#2`** (they share `client_session.gd` and `main_client.gd`).
-- **Never delete `_backups/`** inside any drop folder (it is the only restore path while `SynaptixClient/` is untracked).
-- **Script behavior differs:** drops `#5`, `#8`, and `#10` stop if a file was edited later; `#3` skips edited files; all others **overwrite** — copy later edits out first.
-- **Drop `#10` warning:** rollback also restores an older `synaptix-zoned.exe`. If `SynaptixZoneServer` changed since installation, revert `wall_edits.rs` by hand per `walls/README.md`.
-- **Drop `#9` extra step:** also restore `phase1_windows/_backups/test_pipeline/test_pipeline_before.py`.
+- **Never delete `_backups/`** in any package folder.
+- **Scripts differ:** 1, 2, 4, 6, 7, 9, 11, 12, 13, and 15 **overwrite** files that were edited later; copy those edits out first. 3 skips them. 5, 8, 10, 14, and 16 to 20 stop.
+- **Package 3** needs a Godot re-import after a rollback.
+- **Package 10** also restores an older `synaptix-zoned.exe`. If `SynaptixZoneServer` changed since, revert `wall_edits.rs` by hand per `walls/README.md`.
+- **Package 9:** also restore `phase1_windows/_backups/test_pipeline/test_pipeline_before.py`.
+- **No `git checkout`, `restore`, `stash`, or `clean` on `SynaptixClient/`:** changed line endings break the installers' hash checks.
 - **Never re-apply:** `_gemini_converter_perfection_drop/PATCH_NOTES_MAIN_CLIENT.md`; `map_loader.gd` or water/lightmap shaders from `_gemini_3fix_drop` and `_gemini_5fix_drop`; `_astra_perfect_pipeline_drop` (its `gltf_writer.py` reverts the normals fix).
 
-## Staged (Not Live — Awaiting Owner Approval)
+## Prepared, Not Live
 
-- Council auras (`_claude_vfx_remaster_drop/`), UI round 3 (`_claude_ui_redesign_concept_drop/phase3_upgrade/`), and Crag Mine cliffs (`_claude_map_remaster_resources_drop/cliffs/`).
+- Converter patches 1.1 to 1.4: main client dev ([converter-and-protected-assets.md](./converter-and-protected-assets.md)).
+- `_claude_release_drop/wave1/export_presets.cfg`: needs the `brand` files first.
+- Remaster of `neutralB`: audit and plan only, no start without the owner's yes.

@@ -19,6 +19,7 @@ description: >-
 
 - **Workspace root:** `D:\Coding Zone\Synaptix_Project` (private Git repo `main`).
 - **Source of truth:** Live code, scripts, shipped assets (`RFO_AoP_415/Client`), and IDA decompiles override all docs.
+- **Decision model (cross-track):** See [domains/godot-client/decision-model.md](./domains/godot-client/decision-model.md) (sections 2–8 apply across tracks: source-of-truth order, decision path, when to ask, and unknown cases).
 - **Language:** Reply to the owner (Nyx) in Bahasa Indonesia (English identifiers). Write all skills, docs, code, comments, commits, and dev briefs in International Game-Development English.
 - **Shell & Python:** Windows PowerShell 5.1 (no `&&` or `||`; use `;` and check `$LASTEXITCODE`). Invoke Python as `python -B`.
 - **Protected boundaries:** Never overwrite `RFO_AoP_415/Client/DataTable/*`, never edit `.agents/skills/synaptix-client-rebuild/` without explicit owner approval, never start/stop live game servers without approval, and never expose or commit secrets.

@@ -20,7 +20,7 @@ source_paths:
 
 ## Required & Mode-Specific `.env` Keys (`environment.ts`)
 
-- **Core / Production:** `NODE_ENV`, `HOST` (default `127.0.0.1`), `PORT` (`4150`), `CORS_ORIGIN` (prod: `https://reforgedfaith.id`), `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `TRUST_PROXY` (dev default `false`; prod behind Caddy+Cloudflare: `1`).
+- **Core / Production:** `NODE_ENV`, `HOST` (default `127.0.0.1`), `PORT` (`4150`), `CORS_ORIGIN` (prod: `https://reforgedfaith.id`), `JWT_SECRET`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `COOKIE_DOMAIN` (optional; empty → `__Host-rfo_session`, set e.g. `.reforgedfaith.id` in prod → `__Secure-rfo_session` with `Domain=<COOKIE_DOMAIN>` per RFC 6265bis via `buildSessionCookieOptions`), `TRUST_PROXY` (dev default `false`; prod behind Cloudflare+Caddy: `2`).
 - **SynaptixLicense v1 (`.env.example:22-29`, `environment.ts:47-56`):** `SYNAPTIX_CUSTOMER_ID`, `SYNAPTIX_LICENSE_CACHE_DIR` (defaults to gitignored `services/platform-api/data/storage/license-cache`, blank-safe via `.transform()`), optional `SYNAPTIX_LICENSE_BASE_URL` (HTTPS-only enforced at runtime).
 - **Sandbox (`RF_GAME_DRIVER=sandbox`):** Runs with defaults; with `SEED_DEV_DATA=true` (non-prod) requires `SEED_DEV_STAFF_PASSWORD` + `SEED_DEV_PLAYER_PASSWORD` (`>= 8` chars). Optional frontend: `VITE_DEV_STAFF_PASSWORD`, `VITE_DEV_PLAYER_PASSWORD`.
 - **Live MSSQL (`RF_GAME_DRIVER=mssql`):** `RF_MSSQL_HOST`, `RF_MSSQL_PORT`, `RF_MSSQL_USER`, `RF_MSSQL_PASSWORD` (empty → `sqlcmd -E`), `RF_MSSQL_ENCRYPT`, `RF_MSSQL_TRUST_SERVER_CERTIFICATE`, `RF_DB_USER`, `RF_DB_WORLD`, `RF_DB_BILLING`, `RF_ALLOW_LIVE_WRITES`, optional `SERVER_DISPLAY_INI_PATH` (default `''`).

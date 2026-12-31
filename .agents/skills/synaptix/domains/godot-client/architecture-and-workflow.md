@@ -1,26 +1,34 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: 6362527
-last_verified_date: 2026-12-25
+last_verified_commit: ed8b77c
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixClient/README.md
   - SynaptixClient/.gitignore
   - SynaptixClient/_claude_LAPORAN_UNTUK_DEV.md
-  - SynaptixClient/_claude_skill_delta_proposal/SKILL_DELTA_FOR_MASTER.md
+  - SynaptixClient/_claude_team_hq/TEAM_RULES.md
 ---
 
 # Godot Client — Architecture & Split Workflow (`ReforgedFaithOnline.exe`)
 
 Track 7 owns `SynaptixClient/` — the clean-room next-generation **RF Online AoP 4.15** client built on **Godot 4.8 Stable (MIT)** + **Rust `gdext` (`GDExtension`)**, superseding Track 5 (`03. Rebuild` C++20/D3D11, now **FROZEN / READ-ONLY REFERENCE**).
 
-## Owner-Approved Division of Labor
+## Division of Labor (Owner-Approved 2026-12-31 and 2027-01-01)
 
-- **Feature Author (13 Live Drops) — Claude sessions:** Ship isolated `_claude_*_drop/` packages (sky, weapon colors, normals, world surfaces, Crag Mine remaster/walls, UI `v0/v1/v2` + glass + windows + Link Board). Nothing installs live without explicit owner approval. See [../../playbooks/godot-client-owner-playbook.md](../../playbooks/godot-client-owner-playbook.md).
-- **Converter, Corpus & Foundation Author — Gemini Desktop App / Astra:** Delivered initial M0–M7 architecture, asset converters, full corpus exports, and UI/DataTable/`gdext` drops, backed by read-only 0-RAM IDA MCP servers:
-  - `Tools/Client_RE_MCP/` (`http://127.0.0.1:13339/mcp` — `34,787` client funcs, `1,408` RTTI vtables, `29,805` strings, and all 4 static-complete Aether HolyBooks)
-  - `Tools/ZoneServer_RE_MCP/` (`http://127.0.0.1:13338/mcp` — `23,564` ZoneServer funcs, `16,794` types, `35,620` call edges)
-- **Build, Compile, Package & QA Runner — Antigravity Track 7 (`7. [Synaptix] - Godot Client`):** Runs `cargo check`/`build`/`test`, `godot --headless` validation/export, batch asset conversions, and integration smoke tests. Edits source code **only** to fix build/CI blockers or when explicitly asked by the owner.
+| Who | Owns |
+|---|---|
+| **[T7-0] Client Lead** | Plan, file locks, install order, owner questions, `_claude_LAPORAN_UNTUK_DEV.md` |
+| **[T7-1] Maps** | `world/map/`, gates, water and lava, Crag Mine kit |
+| **[T7-2] VFX & Audio** | `vfx/`, `audio/`, sky shaders on request, review of Astra's effects |
+| **[T7-3] UI/UX** | `ui/`, windows, keys, GM panel |
+| **[T7-4] Client Core** | `gdext/`, `core/`, combat, death, loot, tests with the fake server |
+| **[T7-5] Characters & Release** | Actors, converter proposals, exports |
+| **Main client dev (`Antigravity Track 7`)** | Reviews and applies every change to `tools/`, runs conversions |
+| **Synaptix Master** | The only one who commits, pushes, and edits `.agents/` |
+
+- Each session writes only in its own `_claude_<area>_drop/`. Live installs need the owner's yes **for that install**. Rules: `SynaptixClient/_claude_team_hq/TEAM_RULES.md`.
+- Read-only references: `Tools/Client_RE_MCP/` (`http://127.0.0.1:13339/mcp`) and `Tools/ZoneServer_RE_MCP/` (`http://127.0.0.1:13338/mcp`).
 
 ## Target Architecture (Path C — Phased Hybrid)
 
@@ -33,7 +41,7 @@ Track 7 owns `SynaptixClient/` — the clean-room next-generation **RF Online Ao
 - **Single writer:** in Procedural mode only `godot/scripts/world/atmosphere/atmosphere_director.gd` writes sun, `Environment`, and atmosphere shader globals. Other scripts call it via group `atmosphere`.
 - **Server entry points:** `apply_server_snapshot(snapshot)` (`version: 1`), `set_world_time(day_fraction, day_length_sec, slew)`, `set_weather_state(state_id, intensity, transition_sec)`, `set_chip_war_phase(phase, progress, winner_faction)`.
 - **Priority:** Chip War > server weather > manual `%weather` > biome schedule (sealed-map rules always win). `%sky`, `%time`, `%tod`, `%weather` are local only.
-- **Sync status:** ZoneServer codec `[251, 1..4]`, `gdext` signals, and `godot/scripts/core/atmosphere_sync_bridge.gd` exist, **but nothing instantiates `AtmosphereSyncBridge` yet** — add it as a child node after `ClientSession` has `_net_bridge`, then test against a live server.
+- **Sync status:** `main_client.gd` creates `AtmosphereSyncBridge` and sends `[251, 10]` after each map load. Weather was seen on the live server on 2026-12-31. Players cannot change sky or weather; only a GM can open that panel.
 - **Steam & mist:** `fog_vents.gd` caps per preset are `0 / 4 / 8 / 12 / 16` (`Presets.FOG_VENTS`); off in Classic, sealed maps, and Smart Mode (`FogVolume` only on `ULTRA`/`EXTREME`).
 - **Baked data:** `assets/atmosphere/water_waves.res` and `lava_crust.res`; water ripples use uniform `ripple_now` (never shader `TIME`).
 
@@ -50,7 +58,11 @@ Track 7 owns `SynaptixClient/` — the clean-room next-generation **RF Online Ao
 - **New windows:** build with `godot/scripts/ui/kit/rf_kit.gd` (`Kit.window()`, `Kit.theme()`) plus `rf_slot.gd`, `rf_bar.gd`, `rf_switch.gd`. No local styleboxes or raw hexes — query `Kit.c(role)`. Window shapes stay identical across `v0`/`v1`/`v2`.
 - **Glass:** `ui_blur_effect.gd` renders one blurred copy per frame shared by all panels. Never add `hint_screen_texture` to a panel shader.
 - **Color roles:** `value_gold` for currency, VIP, and tier badges. `accent_gold` is a legacy alias following the active UI accent (brushed silver in `v0`). Race color via `ThemeManager.get_active_accent(Scope.RACE)` is for **player identity marks only** in the in-game HUD.
-- **Hotkeys & local links:** `1–0`, `F1–F10`, `Alt+1–Alt+0` are quickbar rows 1–3; `K` opens Link Board (`user://link_board.cfg`, local per character). Theme cycling moved from `F10` to **`Ctrl+Shift+F10`** (or Settings). Developer keys `Ctrl+Shift+F2–F10` require a debug build or developer panel.
+- **Sharp text:** the UI is drawn 1:1 for windows of 88 to 108% of the design size (`theme_manager.gd`). `ui/world_text.gd` draws every world `Label3D` as flat 2D text; new world labels need nothing extra.
+- **Menu (two rows of 7):** Character, Inventory, Skills and forces, Animus deck, Party/guild/buddies, Chat, Post / Quest journal, Relic collection, Macro and auto-potion, Radar and quest list, Settings, Support, Exit. Exit asks: character selection or quit.
+- **GM only:** GM panel, sky and weather, Travel map, Asset browser, race/sex and gear preview (`ui/gm_gate.gd`). They are hidden, not greyed out; the weather picture at the radar looks normal but takes no click.
+- **Keys are built in** (`keybind_manager.gd`, no `KeyMap*.dat`): `R` radar, `M` large radar, `N` walk/run, `Ctrl+N` post, `Ctrl+X` pick up. There is no screen to rebind one key.
+- **Hotkeys & local links:** `1–0`, `F1–F10`, `Alt+1–Alt+0` are quickbar rows 1–3; `K` opens Link Board (`user://link_board.cfg`, local per character). Theme cycling moved from `F10` to **`Ctrl+Shift+F10`** (or Settings). Developer keys `Ctrl+Shift+F2–F10` require a debug build or developer panel; body, upgrade, and weapon preview are GM only.
 
 ## Read-Only Upstream References (Never Mutate)
 

@@ -1,15 +1,15 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: 6362527
-last_verified_date: 2026-12-25
+last_verified_commit: ed8b77c
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixClient/_claude_skill_delta_proposal/USER_PLAYBOOK.md
 ---
 
 # Track 7 Owner & Session Playbook (`SynaptixClient/`)
 
-Distilled from 13 live drops (`2026-12-23` to `2026-12-25`). Every rule reflects real friction or proven workflow on this machine.
+Distilled from 38 live packages (`2026-12-23` to `2027-01-01`). Every rule reflects real friction or proven workflow on this machine.
 
 ## 1. Working With the Owner (Nyx)
 
@@ -23,12 +23,17 @@ Distilled from 13 live drops (`2026-12-23` to `2026-12-25`). Every rule reflects
 | UI density | Compact — keep combat visible (radar, quest list, and windows must stay tight) |
 | Scalability | Scale effects `LOW → EXTREME` (`LOW` cheap for laptops, `ULTRA`/`EXTREME` allowed to push higher-end GPUs) |
 | Player control & naming | Keep toggles/macros/bar rows customizable; use only **Reforged Faith Online** and **Synaptix** (never old publisher names) |
+| Who checks | The lead does not investigate; findings go to the session that owns the files, and the lead reports the result |
+| Low-end vs. high-end | `ULTRA` and `EXTREME` never lose quality for the test laptop |
+| Converter | Changes go to the main client dev first; that dev converts, never over the remaster |
+| Live tests | The owner tests through launcher → client → live server and types the password; no mock server for the owner |
+| Tools for GMs | Anything a player should not use is hidden for players, not greyed out |
 | Honesty & handover | Label untested items and sample/missing data openly; keep `_claude_LAPORAN_UNTUK_DEV.md` current (files, RunId, undo order, open items) |
 
 ## 2. Parallel Sessions & File Ownership
 
 - **One session per area** (map, VFX, UI) with its own `_claude_<topic>_drop/`. A coordinator directs, verifies hashes/diffs/live client, and maintains the handover report without editing feature drop folders.
-- **One writer per live file per round.** High-contention shared files (`godot/scripts/`): `core/client_session.gd` (5 live, 1 staged), `ui/graphics_settings_panel.gd` (4 live, 1 staged), `core/main_client.gd` (3 live, 1 staged), `world/map/map_loader.gd` (3 live), `core/graphics_settings.gd` (2 live, 1 staged), `world/combat_director.gd` (2 staged).
+- **One writer per live file per round.** High-contention shared files (`godot/scripts/`): `core/client_session.gd`, `core/main_client.gd`, `ui/graphics_settings_panel.gd`, `ui/hud_shell.gd`, `world/map/map_loader.gd`, `world/map/portal_manager.gd`, `world/combat_director.gd`, `core/graphics_settings.gd`, and the two `gdext` DLLs.
 - **Rebase, never force:** when two staged drops touch one file, install one, then rebase, re-hash, and re-test the other.
 - **Subagents:** best for read-only audits, independent reviews, or isolated components with an exact output dir and read-only boundary list. Never trust a report without checking hashes, diff, or live runtime.
 

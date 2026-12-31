@@ -1,8 +1,8 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: e41730b
-last_verified_date: 2026-12-19
+last_verified_commit: ed8b77c
+last_verified_date: 2027-01-01
 source_paths:
   - README.md
   - .aether/README.md
@@ -23,7 +23,7 @@ Strict single-owner write boundaries prevent cross-chat file collisions. A dev t
 | **4. Synaptix Studio** | `SynaptixStudio/` | Rust/eframe desktop suite (`synaptix-core`, `synaptix-parser`, `synaptix-sprite`, `synaptix-studio`). |
 | **5. Client Rebuild (`FROZEN / REF`)** | `Synaptix_Client_Server_Rebuild_AoP_4.15/Client/03. Rebuild/`, `05. Dev_Tracks/02. Antigravity_2026-11-22/`, `05. Dev_Tracks/Checklists/`, `.agents/skills/synaptix-client-rebuild/` | **Frozen read-only reference** for AoP 4.15 wire framing, formats, and 126 windows (superseded by Track 7 Godot 4.8). Canonical skill stays protected; Master never edits it without owner approval. |
 | **6. Synaptix Licensing** | `SynaptixLicense/` | Shared Rust Ed25519 licensing SDK (`synaptix-license-core`), signer CLI (`synaptix-license-cli`), local Desktop License Manager UI (Tauri v2 + Svelte 5), and GitHub Pages license repo schema tooling. |
-| **7. Godot Client** | `SynaptixClient/` | Next-gen Godot 4.8 + Rust `gdext` client (`ReforgedFaithOnline.exe`, Path C hybrid). **Claude sessions** (13 live feature drops) & **Gemini Desktop App / Astra** (converters, corpus, foundation) author code/assets; **Antigravity Track 7** owns build, compile, export & QA. |
+| **7. Godot Client** | `SynaptixClient/` | Next-gen Godot 4.8 + Rust `gdext` client (`ReforgedFaithOnline.exe`, Path C hybrid). **Claude sessions `[T7-0]..[T7-5]`** author code/UI/VFX/audio/maps/exports in `_claude_*_drop/`; **Antigravity Track 7 (Main client dev)** reviews/applies `tools/` changes and runs conversions; **Synaptix Master** owns git commits, pushes, and `.agents/`. |
 | **8. ZoneServer Rebuild** | `SynaptixZoneServer/` | Cross-platform Linux + Windows Rust clean-room AoP 4.15 ZoneServer (`synaptix-zoned`, PostgreSQL 17, strict as-is PDB naming). **Gemini Web App (`Gemini Neon`)** is primary architect/author (via `ZoneServer_RE_MCP` `:13338`); **Antigravity Track 8** owns sync, build, test & QA. |
 
 ## Aether Specialist Dev Team (4 Chats, Under Synaptix Master)
