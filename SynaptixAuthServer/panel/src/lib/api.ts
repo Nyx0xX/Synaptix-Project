@@ -2,8 +2,20 @@ import type { LicenseStatus, PanelBootstrap } from './types';
 
 export type { LicenseStatus };
 
+export const HOSTED_LOGIN_REDIRECT = 'https://reforgedfaith.id';
+
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export function isHostedWebMode(): boolean {
+  return !isTauri() && typeof window !== 'undefined';
+}
+
+export function redirectToHomepage(): void {
+  if (typeof window !== 'undefined') {
+    window.location.replace(HOSTED_LOGIN_REDIRECT);
+  }
 }
 
 export async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -39,18 +51,30 @@ export function errorText(e: unknown): string {
 export class AuthApiClient {
   constructor(
     public baseUrl: string,
-    public token: string
+    public token: string,
+    public hostedWeb = false
   ) {}
 
   async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const trimmedToken = this.token.trim();
+    if (!this.hostedWeb && trimmedToken) {
+      headers.Authorization = `Bearer ${trimmedToken}`;
+    }
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
+      credentials: 'same-origin',
       headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.token}`,
+        ...headers,
         ...(init?.headers ?? {}),
       },
     });
+    if (this.hostedWeb && (res.status === 401 || res.status === 403)) {
+      redirectToHomepage();
+      throw new ApiError(res.status, 'Session expired or unauthorized', 'auth.unauthorized');
+    }
     if (!res.ok) {
       const raw = await res.text().catch(() => '');
       let message = raw.trim();
@@ -86,9 +110,12 @@ export class AuthApiClient {
         return `${u}/ws/v1/live?ticket=${encodeURIComponent(ticket)}`;
       }
     } catch (e) {
-      if (e instanceof ApiError && e.status !== 404) {
+      if (this.hostedWeb || (e instanceof ApiError && e.status !== 404)) {
         throw e;
       }
+    }
+    if (this.hostedWeb || !this.token.trim()) {
+      throw new ApiError(401, 'WebSocket ticket required');
     }
     return `${u}/ws/v1/live?token=${encodeURIComponent(this.token)}`;
   }

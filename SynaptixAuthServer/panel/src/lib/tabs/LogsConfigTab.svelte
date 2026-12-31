@@ -5,10 +5,11 @@
     logs: LogEntry[];
     apiUrl: string;
     apiToken: string;
+    hostedWeb?: boolean;
     onUpdateConnection: (url: string, token: string) => void;
   }
 
-  let { logs, apiUrl, apiToken, onUpdateConnection }: Props = $props();
+  let { logs, apiUrl, apiToken, hostedWeb = false, onUpdateConnection }: Props = $props();
 
   let levelFilter = $state('ALL');
   let urlInput = $state('');
@@ -27,15 +28,24 @@
 <div class="stack">
   <div class="card stack">
     <h2 class="card-title">Daemon Connection</h2>
-    <form class="connection-fields" onsubmit={(e) => { e.preventDefault(); onUpdateConnection(urlInput, tokenInput); }}>
-      <label class="field">API URL
-        <input class="input mono" bind:value={urlInput} placeholder="http://127.0.0.1:28080" spellcheck={false} />
-      </label>
-      <label class="field">API bearer token
-        <input class="input mono" type="password" bind:value={tokenInput} placeholder="Bearer token" autocomplete="off" />
-      </label>
-      <button class="btn btn-accent" type="submit">Reconnect</button>
-    </form>
+    {#if hostedWeb}
+      <div class="section-bar">
+        <div class="text-caption text-secondary">
+          Hosted Web Mode (<span class="mono">{apiUrl}</span>) — authenticated via <span class="mono">reforgedfaith.id</span> owner session (bearer token injected server-side).
+        </div>
+        <button class="btn btn-accent" type="button" onclick={() => onUpdateConnection(apiUrl, '')}>Reconnect</button>
+      </div>
+    {:else}
+      <form class="connection-fields" onsubmit={(e) => { e.preventDefault(); onUpdateConnection(urlInput, tokenInput); }}>
+        <label class="field">API URL
+          <input class="input mono" bind:value={urlInput} placeholder="http://127.0.0.1:28080" spellcheck={false} />
+        </label>
+        <label class="field">API bearer token
+          <input class="input mono" type="password" bind:value={tokenInput} placeholder="Bearer token" autocomplete="off" />
+        </label>
+        <button class="btn btn-accent" type="submit">Reconnect</button>
+      </form>
+    {/if}
   </div>
 
   <div class="card stack">

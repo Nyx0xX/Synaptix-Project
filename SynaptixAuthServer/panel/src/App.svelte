@@ -1,7 +1,17 @@
 <script lang="ts">
   import appIcon from '../src-tauri/icons/icon.png';
   import { onMount, onDestroy } from 'svelte';
-  import { ApiError, AuthApiClient, errorText, fetchLicenseStatus, getBootstrap, isTauri, tauriInvoke } from './lib/api';
+  import {
+    ApiError,
+    AuthApiClient,
+    errorText,
+    fetchLicenseStatus,
+    getBootstrap,
+    isHostedWebMode,
+    isTauri,
+    redirectToHomepage,
+    tauriInvoke,
+  } from './lib/api';
   import type {
     EngineOverview,
     FirewallSnapshot,
@@ -48,6 +58,7 @@
   const page = $derived(pages.find(({ id }) => id === activeTab) ?? pages[0]);
   let workspace: HTMLElement;
   let desktop = $state(false);
+  let hostedWeb = $state(false);
   let bootstrap = $state<PanelBootstrap | null>(null);
   let apiUrl = $state('http://127.0.0.1:28080');
   let apiToken = $state('');
@@ -63,7 +74,7 @@
   let licenseStatus = $state<LicenseStatus | null>(null);
   let toast = $state<{ text: string; err: boolean } | null>(null);
 
-  let api = $derived(new AuthApiClient(apiUrl, apiToken));
+  let api = $derived(new AuthApiClient(apiUrl, apiToken, hostedWeb));
   let ws: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let connectSeq = 0;
@@ -101,14 +112,18 @@
     }
     if (reconnectTimer) clearTimeout(reconnectTimer);
     authFailed = false;
-    if (!apiToken) return;
+    if (!hostedWeb && !apiToken) return;
     let url: string;
     try {
       url = await api.createWsUrl();
     } catch (e) {
       if (seq !== connectSeq) return;
       connected = false;
-      if (e instanceof ApiError && e.status === 401) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        if (hostedWeb) {
+          redirectToHomepage();
+          return;
+        }
         authFailed = true;
         notify('The AuthServer rejected the API token. Check it under Logs & Config.', true);
         return;
@@ -162,7 +177,11 @@
           try {
             await api.request('/api/v1/overview');
           } catch (e) {
-            if (e instanceof ApiError && e.status === 401) {
+            if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+              if (hostedWeb) {
+                redirectToHomepage();
+                return;
+              }
               authFailed = true;
               notify('The AuthServer rejected the API token. Check it under Logs & Config.', true);
               return;
@@ -186,7 +205,7 @@
   }
 
   async function refreshLicenseStatus() {
-    if (!apiToken) {
+    if (!hostedWeb && !apiToken) {
       licenseStatus = null;
       return;
     }
@@ -345,8 +364,15 @@
 
   onMount(async () => {
     desktop = isTauri();
+    hostedWeb = isHostedWebMode();
+    if (hostedWeb) {
+      apiUrl = window.location.origin;
+      apiToken = '';
+    }
     if (theme.error) notify(theme.error, true);
-    await refreshBootstrap();
+    if (desktop) {
+      await refreshBootstrap();
+    }
     connectWs();
   });
 
@@ -441,8 +467,8 @@
 
       {#if !connected}
         <div class="connection-notice" class:rejected={authFailed}>
-          <span>{authFailed ? 'The daemon rejected the API token.' : apiToken ? 'Live data is unavailable. Check that the daemon is running.' : 'Configure the daemon connection to receive live telemetry.'}</span>
-          {#if activeTab !== 'logs'}<button class="btn" onclick={() => navigate('logs')}>Connection settings</button>{/if}
+          <span>{authFailed ? 'The daemon rejected the API token.' : hostedWeb || apiToken ? 'Live data is unavailable. Check that the daemon is running.' : 'Configure the daemon connection to receive live telemetry.'}</span>
+          {#if !hostedWeb && activeTab !== 'logs'}<button class="btn" onclick={() => navigate('logs')}>Connection settings</button>{/if}
         </div>
       {/if}
       {#if connected && licenseStatus && !licenseStatus.allowed}
@@ -511,9 +537,10 @@
         {logs}
         {apiUrl}
         {apiToken}
+        {hostedWeb}
         onUpdateConnection={(u, t) => {
-          apiUrl = u;
-          apiToken = t;
+          apiUrl = hostedWeb ? window.location.origin : u;
+          apiToken = hostedWeb ? '' : t;
           connectWs();
         }}
       />

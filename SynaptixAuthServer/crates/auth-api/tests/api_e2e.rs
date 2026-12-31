@@ -1072,3 +1072,116 @@ async fn launcher_and_patch_no_store_cache_headers() {
         let _ = std::fs::remove_dir(&patches_dir);
     }
 }
+
+#[tokio::test]
+async fn patch_launcher_hub_news_updates_only_news_bumps_revision_and_resigns() {
+    let engine = make_api_test_engine();
+    let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_addr = api_listener.local_addr().unwrap();
+    let router = build_router(Arc::clone(&engine));
+    tokio::spawn(async move {
+        let _ = axum::serve(api_listener, router).await;
+    });
+    let token = "test-secret-token-123456";
+
+    // Seed launcher_update and patch_url via PUT
+    let seed_body = r#"{
+        "theme": "ether-of-heaven",
+        "news": [{"tag": "OLD", "date": "2026-01-01", "title": "Old", "body": "Old body", "url": ""}],
+        "gates": [{"name": "Main Gate", "ip": "play.reforgedfaith.id", "port": 10001}],
+        "login_ip": "play.reforgedfaith.id",
+        "login_port": 10001,
+        "patch_url": "https://api.reforgedfaith.id/patches",
+        "launcher_version": "0.5.4",
+        "launcher_update": {
+            "version": "0.5.4",
+            "url": "https://api.reforgedfaith.id/patches/SynaptixLauncher.exe?v=0.5.4",
+            "size": 4860928,
+            "sha256": "b9c16ba72786960c9b4cc654f385eb6f5aed46015ae2f7c619553897c2f833d7"
+        }
+    }"#;
+    let (st, put_body) = http_req(
+        api_addr,
+        "PUT",
+        "/api/v1/launcher-hub/config",
+        Some(token),
+        Some(seed_body),
+    )
+    .await;
+    assert_eq!(st, 200, "PUT seed failed: {put_body}");
+    let put_json: serde_json::Value = serde_json::from_str(&put_body).unwrap();
+    let rev_before = put_json["config"]["revision"].as_u64().unwrap();
+
+    // Unauthenticated PATCH is rejected
+    let (st, _) = http_req(
+        api_addr,
+        "PATCH",
+        "/api/v1/launcher-hub/news",
+        None,
+        Some(r#"{"news":[]}"#),
+    )
+    .await;
+    assert_eq!(st, 401);
+
+    // Unsafe URL scheme is rejected
+    let (st, _) = http_req(
+        api_addr,
+        "PATCH",
+        "/api/v1/launcher-hub/news",
+        Some(token),
+        Some(r#"{"news":[{"tag":"WEB","date":"2027-01-01","title":"Bad","body":"x","url":"javascript:alert(1)"}]}"#),
+    )
+    .await;
+    assert_eq!(st, 400);
+
+    // >10 items rejected
+    let too_many: Vec<serde_json::Value> = (0..11)
+        .map(|i| serde_json::json!({"tag":"NEWS","date":"2027-01-01","title":format!("Item {i}"),"body":"Body","url":""}))
+        .collect();
+    let (st, _) = http_req(
+        api_addr,
+        "PATCH",
+        "/api/v1/launcher-hub/news",
+        Some(token),
+        Some(&serde_json::json!({"news": too_many}).to_string()),
+    )
+    .await;
+    assert_eq!(st, 400);
+
+    // Valid PATCH replaces only news, bumps revision, preserves launcher_update, and re-signs validly
+    let patch_body = r#"{
+        "news": [
+            {"tag": "UPDATE", "date": "2027-01-01", "title": "  Patch 1.2 Live  ", "body": "New raid open.", "url": "https://reforgedfaith.id/news/patch-1-2"},
+            {"tag": "EVENT", "date": "2027-01-02", "title": "Chip War Bonus", "body": "2x drop weekend.", "url": ""}
+        ]
+    }"#;
+    let (st, resp_body) = http_req(
+        api_addr,
+        "PATCH",
+        "/api/v1/launcher-hub/news",
+        Some(token),
+        Some(patch_body),
+    )
+    .await;
+    assert_eq!(st, 200, "PATCH failed: {resp_body}");
+    let resp: serde_json::Value = serde_json::from_str(&resp_body).unwrap();
+    assert_eq!(resp["config"]["revision"].as_u64().unwrap(), rev_before + 1);
+    assert_eq!(resp["config"]["news"].as_array().unwrap().len(), 2);
+    assert_eq!(resp["config"]["news"][0]["title"], "Patch 1.2 Live");
+    assert_eq!(resp["config"]["launcher_version"], "0.5.4");
+    assert_eq!(
+        resp["config"]["launcher_update"]["sha256"],
+        "b9c16ba72786960c9b4cc654f385eb6f5aed46015ae2f7c619553897c2f833d7"
+    );
+    assert_eq!(resp["config"]["patch_url"], "https://api.reforgedfaith.id/patches");
+
+    // Verify public /launcher/remote.json + .sig match the updated signature
+    let (st, remote_json) = http_req(api_addr, "GET", "/launcher/remote.json", None, None).await;
+    assert_eq!(st, 200);
+    let (st, remote_sig) = http_req(api_addr, "GET", "/launcher/remote.json.sig", None, None).await;
+    assert_eq!(st, 200);
+    let pk_hex = resp["public_key_hex"].as_str().unwrap();
+    assert!(verify_hex(remote_json.as_bytes(), remote_sig.trim(), pk_hex).is_ok());
+    assert!(remote_json.contains("Patch 1.2 Live"));
+    assert!(remote_json.contains("SynaptixLauncher.exe?v=0.5.4"));
+}

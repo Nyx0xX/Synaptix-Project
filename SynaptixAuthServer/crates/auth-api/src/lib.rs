@@ -111,7 +111,7 @@ use axum::extract::{ConnectInfo, Path as AxumPath, Query, Request, State, WebSoc
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json, Router};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
@@ -135,7 +135,14 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
         .collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::OPTIONS])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
 
     let protected = Router::new()
@@ -197,6 +204,7 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
         )
         .route("/api/v1/launcher-hub", get(api_get_launcher_hub))
         .route("/api/v1/launcher-hub/config", put(api_put_launcher_hub))
+        .route("/api/v1/launcher-hub/news", patch(api_patch_launcher_hub_news))
         .route("/api/v1/launcher-hub/keygen", post(api_keygen_launcher_hub))
         .route("/api/v1/logs", get(api_recent_logs))
         .route("/api/v1/ws/ticket", post(api_issue_ws_ticket))
@@ -1754,6 +1762,85 @@ async fn api_put_launcher_hub(
         None,
         None,
         "Updated and Ed25519-signed remote.json",
+    );
+    Ok(Json(LauncherHubDto {
+        config: hub.config.clone(),
+        public_key_hex: hub.public_key_hex.clone(),
+        sig_hex: hub.sig_hex.clone(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct PatchLauncherNewsReq {
+    news: Vec<auth_config::stores::RemoteNewsItem>,
+}
+
+const MAX_LAUNCHER_NEWS_ITEMS: usize = 10;
+
+async fn api_patch_launcher_hub_news(
+    State(engine): State<Arc<AuthEngine>>,
+    Json(body): Json<PatchLauncherNewsReq>,
+) -> Result<impl IntoResponse, (StatusCode, String)> {
+    if body.news.len() > MAX_LAUNCHER_NEWS_ITEMS {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("At most {MAX_LAUNCHER_NEWS_ITEMS} news items are allowed"),
+        ));
+    }
+
+    let mut sanitized = Vec::with_capacity(body.news.len());
+    for (idx, item) in body.news.into_iter().enumerate() {
+        let tag = item.tag.trim().to_owned();
+        let date = item.date.trim().to_owned();
+        let title = item.title.trim().to_owned();
+        let text = item.body.trim().to_owned();
+        let url = item.url.trim().to_owned();
+
+        if title.is_empty() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("news[{idx}].title must not be empty"),
+            ));
+        }
+        if tag.chars().count() > 32
+            || date.chars().count() > 32
+            || title.chars().count() > 140
+            || text.chars().count() > 600
+            || url.chars().count() > 512
+        {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("news[{idx}] exceeds allowed field length"),
+            ));
+        }
+        if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("news[{idx}].url must use http:// or https://"),
+            ));
+        }
+        sanitized.push(auth_config::stores::RemoteNewsItem {
+            tag,
+            date,
+            title,
+            body: text,
+            url,
+        });
+    }
+
+    let path = engine.config.read().launcher_hub.remote_config_path.clone();
+    let count = sanitized.len();
+    let mut hub = engine.launcher_hub.write();
+    let mut next_cfg = hub.config.clone();
+    next_cfg.news = sanitized;
+    hub.update_and_sign(next_cfg, Path::new(&path))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let rev = hub.config.revision;
+    engine.events.push_audit(
+        "LAUNCHER_HUB_NEWS_SYNC",
+        None,
+        None,
+        format!("Synced {count} news item(s) and Ed25519-signed remote.json (revision={rev})"),
     );
     Ok(Json(LauncherHubDto {
         config: hub.config.clone(),
