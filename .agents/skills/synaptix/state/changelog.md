@@ -8,6 +8,14 @@ source_paths: []
 
 # Skill Changelog
 
+## `2026-12-31` — Track 8 `stat_uncap32` Width Audit Live (`597461b`) & Godot Client Tracked (`7cec25c`, `9bb76b7`)
+
+- Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md`: **`597461b`** **LIVE** on `reforged-faith-id-01` (`327/327` + `5/5` = **`332/332` PASS**, `STAT_UNCAP32_WIDTH_AUDIT.md`, `loaded_maps: 77` / `loaded_tables: 80`, `453 µs` tick, `0` SQL/startup warnings; carries `086e4d7`, `840e383`, `2c29494`, and `SynaptixClient` `9bb76b7`).
+
+## `2026-12-30` — Guard `QuestLvUpEvent.dat` Live Deploy & `zs-bot checklist` PASS
+
+- Updated `domains/synaptix-guard/build-deploy/package-and-deploy.md` (`New-ReleasePackage.ps1` packages `content/server/script/`, `QuestLvUpEvent.dat` deployed via `deploy.bat -Apply`, SHA-256 `3453F066...7304`) and `domains/zoneserver-rebuild/build-and-guardrails.md` (`zs-bot checklist`: **`103 PASS / 0 FAIL / 9 SKIP / 112 total`**, `58.1s`, `0` lost).
+
 ## `2026-12-28` — Track 8 Stage 7 Full Native Parity (`66c269b`)
 
 - Updated `domains/zoneserver-rebuild/{build-and-guardrails,INDEX}.md`: **`66c269b`** **LIVE** on `reforged-faith-id-01` (`319/319` PASS, `297/298` opcodes, `620/669` S2C, `loaded_tables: 80`, `ext_slot_num` live, PG `17.5`/`17.9` verified, `0` SQL warnings).

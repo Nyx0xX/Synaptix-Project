@@ -1,8 +1,8 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: 66c269b
-last_verified_date: 2026-12-28
+last_verified_commit: 597461b
+last_verified_date: 2026-12-31
 source_paths:
   - SynaptixZoneServer/README.md
   - SynaptixZoneServer/.gitignore
@@ -37,7 +37,11 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
-- **Stage 7/7 Full Native AoP 4.15 Parity (`66c269b`, pushed & LIVE on `reforged-faith-id-01` `2026-12-28`):**
+- **`stat_uncap32` Width Audit + Animus/GM/First-Row Fixes (`597461b`, pushed & LIVE on `reforged-faith-id-01` `2026-12-31`):**
+  - Gates: **`327/327` workspace + `5/5` `zs-bot` = `332/332` PASS**, `cargo check`, `clippy -D warnings` `0` warnings, `0` legacy publisher hits. Includes `STAT_UNCAP32_WIDTH_AUDIT.md` (`10` messages aligned to `Synaptix.dll` readers, keeping `[22, 2/9/10]` 16-bit), `086e4d7` (Animus/Fast Recall, `area_type -1` skills), `840e383` (GM `%animuslv`/`%recallexp`/`%anipow`), `2c29494` (repeated `.dat` first-row match + add-char/briefing logs), and `9bb76b7` (Godot Wave 1/1b).
+  - **Live VM verified (`15:03 UTC`):** `rfo-zoned` `active` (`12,922,600` B, `Dec 31 14:50 UTC`), `/healthz` `status: "ok"` (`loaded_maps: 77`, `loaded_tables: 80`, `453 µs` tick, `valid_online`), `"schema verified"` + `"world state loaded ... characters=3"`, **`0` SQL/startup warnings**.
+- **Stage 7/7 Full Native AoP 4.15 Parity (`66c269b`, prior baseline):**
+  - **`zs-bot checklist` (`2026-12-30`):** **`PASS 103, FAIL 0, SKIP 9, total 112`** (`58.1 s`; `5,437` sent / `27,173` recv / `0` lost); `[4/112]` start items + starter quests (`Q083000`, `Q082000`, `Q091010`) PASS (`7/9`, `6/9`, `5/9` kinds in bag A/B/C).
   - Gates: **`314/314` workspace + `5/5` `zs-bot` = `319/319` PASS**; **`297/298` client opcodes**, **`620/669` server messages**; **PG `17.5` (`24` tables, Boot `#1/#2`) & PG `17.9` (upgrade from `50b502c`/`6d30417`, round-trip, rollback, drain, parallel cash debit) PASS**.
   - **Live VM verified (`16:00 UTC`):** `rfo-zoned` `active` (`10,267,440` B), `/healthz` `status: "ok"` (`loaded_maps: 77`, `loaded_tables: 80`, `400 µs` tick, `valid_online`), `"schema verified"` + `"world state loaded guilds=0 listings=0 mailboxes=0 characters=1"`, `world_account_trunk.ext_slot_num` (`smallint`) live (`0` SQL warnings). Backup: `synaptix_auth_pre_stage7_20261228_155419Z.dump`.
   - Features: monster AI/skills, guild/personal Automine, transport ships, `+40` extra bank slots, timed items, cash shop discounts/coupons, dynamic tax/exchange, Action Points, Golden Box, rename, PC room, play-time limits, GM stealth.
