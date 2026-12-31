@@ -14,7 +14,7 @@
 #![allow(non_snake_case)]
 
 use zs_data::m4_tables::IsOverLapItem;
-use zs_protocol::combat_wire::{_player_die_zocl, _player_revival_zocl};
+use zs_protocol::combat_wire::{_max_dp_zocl, _player_die_zocl, _player_revival_zocl};
 use zs_protocol::frame::RfFrame;
 use zs_protocol::init_wire::_stat_inform_zocl;
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
@@ -134,10 +134,9 @@ impl CMainThread {
             self.send_recover(slot, gate_out);
         }
         if p.m_dwMaxDP != old_dp.0 {
-            let max = p.m_dwMaxDP.min(u32::from(u16::MAX)) as u16;
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
-                frame: RfFrame::new(11, 133, max.to_le_bytes().to_vec()),
+                frame: _max_dp_zocl { dwMaxDP: p.m_dwMaxDP }.encode_for_mode(self.cfg.wire_mode),
             });
         }
         if p.m_dwDP != old_dp.1 {

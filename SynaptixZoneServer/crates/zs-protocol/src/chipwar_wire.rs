@@ -12,7 +12,7 @@ use bytes::{BufMut, BytesMut};
 
 use crate::frame::RfFrame;
 use crate::stat_uncap::_attack_dam_list_t_32;
-use crate::{ProtocolError, Result, WireMode};
+use crate::{ProtocolError, Result};
 
 /// Native object IDs for Chip War world entities.
 /// `CMainThread::ObjectInit` (`.c:209048`, `.c:209073`): stone 5, keeper 6, trap 7.
@@ -341,7 +341,10 @@ impl _keeper_fixpositon_zocl {
     }
 }
 
-/// Native: `_attack_keeper_inform_zocl` (`[5, 151]` / `[5, -105]` S→C, `6 + N * dam_entry`).
+/// Native: `_attack_keeper_inform_zocl` (`[5, 151]` / `[5, -105]` S→C, `6 + N * 10B`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not switch the entry size for it, so the
+/// client (`sub_5839B0` -> `sub_582570`) reads 10 byte entries.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct _attack_keeper_inform_zocl {
     pub dwAtterSerial: u32,
@@ -350,14 +353,14 @@ pub struct _attack_keeper_inform_zocl {
 }
 
 impl _attack_keeper_inform_zocl {
-    pub fn encode_for_mode(&self, mode: WireMode) -> RfFrame {
+    pub fn encode(&self) -> RfFrame {
         let count = self.DamList.len().min(32);
-        let mut buf = BytesMut::with_capacity(6 + count * 14);
+        let mut buf = BytesMut::with_capacity(6 + count * 10);
         buf.put_u32_le(self.dwAtterSerial);
         buf.put_u8(u8::from(self.bCritical));
         buf.put_u8(count as u8);
         for entry in self.DamList.iter().take(count) {
-            entry.write_for_mode(mode, &mut buf);
+            entry.write_native(&mut buf);
         }
         RfFrame::new(5, SUB_KEEPER_ATTACK, buf.to_vec())
     }
@@ -970,19 +973,24 @@ mod tests {
         assert_eq!((sf.type0, sf.type1, sf.payload.len()), (4, 166, 21));
         let kc = _keeper_create_zocl::default().encode();
         assert_eq!((kc.type0, kc.type1, kc.payload.len()), (3, 212, 14));
+        let hit = |serial, damage| _attack_dam_list_t_32 {
+            byDstID: 0,
+            dwDstSerial: serial,
+            dwDamage: damage,
+            bActive: 0,
+            dwActiveDamage: 0,
+        };
         let ka = _attack_keeper_inform_zocl {
             dwAtterSerial: 99,
             bCritical: true,
-            DamList: vec![_attack_dam_list_t_32 {
-                byDstID: 0,
-                dwDstSerial: 500,
-                dwDamage: 45_000,
-                bActive: 0,
-                dwActiveDamage: 0,
-            }],
-        };
-        assert_eq!(ka.encode_for_mode(WireMode::Vanilla415).payload.len(), 6 + 10);
-        assert_eq!(ka.encode_for_mode(WireMode::StatUncap32).payload.len(), 6 + 14);
+            DamList: vec![hit(500, 85_000), hit(501, 1_200)],
+        }
+        .encode();
+        // The second target starts 10 bytes after the first, where the client reads it.
+        assert_eq!(ka.payload.len(), 6 + 2 * 10);
+        assert_eq!(ka.payload[11..13], 0xFFFDu16.to_le_bytes());
+        assert_eq!(ka.payload[17..21], 501u32.to_le_bytes());
+        assert_eq!(ka.payload[21..23], 1_200u16.to_le_bytes());
     }
 
     #[test]

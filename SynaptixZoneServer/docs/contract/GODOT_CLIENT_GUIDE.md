@@ -88,9 +88,19 @@ A clock that runs too fast on the player's computer has the same effect as a che
 ## 5. Wire mode
 
 `[wire] mode` in `zoneserver.toml` is `vanilla415` in the sample file; the live server was set to `stat_uncap32` for
-`Synaptix.dll`. In `stat_uncap32` HP, FP, SP and damage are 32 bit in `[5, 7..10]`, `[5, 23]`, `[5, 24]`, `[11, 2]`, `[11, 3]`, `[11, 14]`,
-`[17, 13]` and the monster attacks. `PACKETS.md` shows the 16 bit form. The animus messages
-(`[22, 2]`, `[22, 9]`, `[22, 10]`) stay 16 bit in both modes.
+`Synaptix.dll`. A message is wide in `stat_uncap32` only when the DLL patches the client's reader of it
+(`SynaptixGuard/src/client/mods/StatUncap.cpp`):
+
+| 32 bit in `stat_uncap32` | What |
+|---|---|
+| `[5, 7]`, `[5, 8]`, `[5, 9]`, `[5, 25]` | damage and active damage of every target (14 byte entry), also for monster and animus attacks |
+| `[11, 2]`, `[11, 3]` | HP, FP, SP, DP and their maxima |
+| `[11, 12]`, `[11, 14]`, `[11, 133]` | SP, HP, max DP |
+| `[17, 13]`, `[17, 14]` | HP and SP set by an effect or a revival |
+
+`PACKETS.md` shows the 16 bit form, which every other message keeps in both modes. Among them are
+`[5, 10]`, `[5, 15]`, `[5, 122]`, `[5, 151]`, `[5, 152]`, `[17, 12]`, `[17, 21]`, `[17, 22]` and the animus
+messages (`[22, 2]`, `[22, 9]`, `[22, 10]`). The gauge of `[5, 23]` is 32 bit in both modes.
 Read the mode from `[251, 11]`; never guess it from the length.
 
 ## 6. Bridge functions that send the wrong bytes today

@@ -3,6 +3,10 @@
 //!
 //! Verified 1:1 against `SynaptixGuard/src/shared/protocol/{Protocol.h, StatUncapProtocol.h}`
 //! and `SynaptixClient/docs/PROTOCOL_CONCORDANCE.md` §6.
+//!
+//! A message is wide in `stat_uncap32` only when `Synaptix.dll` patches the client function that
+//! reads it (`SynaptixGuard/src/client/mods/StatUncap.cpp`). The hooks are `[5, 7/8/9/25]`,
+//! `[11, 2/3/12/14/133]` and `[17, 13/14]`; every other message keeps the 16 bit native layout.
 
 #![allow(non_snake_case, non_camel_case_types)]
 
@@ -132,6 +136,11 @@ pub struct _attack_dam_list_t_32 {
 }
 
 impl _attack_dam_list_t_32 {
+    /// The 10 byte native entry, for the attack messages that stay narrow in both modes.
+    pub fn write_native(self, dst: &mut BytesMut) {
+        self.write_for_mode(WireMode::Vanilla415, dst);
+    }
+
     pub fn write_for_mode(self, mode: WireMode, dst: &mut BytesMut) {
         dst.put_u8(self.byDstID);
         dst.put_u32_le(self.dwDstSerial);

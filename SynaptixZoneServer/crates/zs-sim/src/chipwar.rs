@@ -1167,7 +1167,7 @@ impl CMainThread {
             bCritical: swing.critical,
             DamList: swing.dam_list(),
         };
-        self.holy_circle(me.pos, inform.encode_for_mode(self.cfg.wire_mode), out);
+        self.holy_circle(me.pos, inform.encode(), out);
         self.apply_swing(&me, &swing, out);
     }
 

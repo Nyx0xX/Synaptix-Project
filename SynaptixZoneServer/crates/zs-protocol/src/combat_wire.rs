@@ -511,8 +511,11 @@ impl _attack_force_result_zocl {
     }
 }
 
-/// Native: `struct _attack_siege_result_zocl` (`[5, 122]` S→C, `14B` hdr + `N*(10B|14B)`,
+/// Native: `struct _attack_siege_result_zocl` (`[5, 122]` S→C, `14B` hdr + `N*10B`,
 /// `SendMsg_AttackResult_Siege` @ `0x140098840`, `.h:42457`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not switch the entry size for it, so the
+/// client (`sub_5834B0` -> `sub_582570`) reads 10 byte entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct _attack_siege_result_zocl {
     pub byAtterID: u8,
@@ -529,13 +532,9 @@ impl _attack_siege_result_zocl {
     pub const TYPE1: u8 = 122;
     pub const HEADER_LEN: usize = 14;
 
-    pub fn encode_for_mode(&self, mode: WireMode) -> RfFrame {
+    pub fn encode(&self) -> RfFrame {
         let count = self.DamList.len().min(MAX_ATTACK_TARGETS);
-        let entry_sz = match mode {
-            WireMode::Vanilla415 => 10,
-            WireMode::StatUncap32 => 14,
-        };
-        let mut buf = BytesMut::with_capacity(Self::HEADER_LEN + count * entry_sz);
+        let mut buf = BytesMut::with_capacity(Self::HEADER_LEN + count * 10);
         buf.put_u8(self.byAtterID);
         buf.put_u32_le(self.dwAtterSerial);
         buf.put_u8(self.byAttackPart);
@@ -545,7 +544,7 @@ impl _attack_siege_result_zocl {
         buf.put_i16_le(self.zTar[1]);
         buf.put_u8(count as u8);
         for d in self.DamList.iter().take(count) {
-            d.write_for_mode(mode, &mut buf);
+            d.write_native(&mut buf);
         }
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
@@ -801,8 +800,34 @@ impl _stun_inform_zocl {
     }
 }
 
+/// One gauge value: `u16` as in the original, `u32` for `Synaptix.dll` in `stat_uncap32`.
+fn gauge_frame(type0: u8, type1: u8, value: u32, mode: WireMode) -> RfFrame {
+    let mut buf = BytesMut::with_capacity(4);
+    match mode {
+        WireMode::Vanilla415 => buf.put_u16_le(value.min(u32::from(u16::MAX)) as u16),
+        WireMode::StatUncap32 => buf.put_u32_le(value),
+    }
+    RfFrame::new(type0, type1, buf.freeze())
+}
+
+/// Native: `struct _alter_sp_inform_zocl` (`[11, 12]` S→C, `2B` Vanilla415 / `4B` StatUncap32,
+/// `CPlayer::SendMsg_AlterSPInform` @ `0x1400A2710`, `.h:107268`). Read by `hkUnpackAlterSP`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _alter_sp_inform_zocl {
+    pub dwNewSP: u32,
+}
+
+impl _alter_sp_inform_zocl {
+    pub const TYPE0: u8 = 11;
+    pub const TYPE1: u8 = 12;
+
+    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
+        gauge_frame(Self::TYPE0, Self::TYPE1, self.dwNewSP, mode)
+    }
+}
+
 /// Native: `struct _alter_hp_inform_zocl` (`[11, 14]` S→C, `2B` Vanilla415 / `4B` StatUncap32,
-/// `CPlayer::SendMsg_AlterHPInform` @ `0x1400A2830`, `.h:107279`).
+/// `CPlayer::SendMsg_AlterHPInform` @ `0x1400A2830`, `.h:107279`). Read by `hkUnpackAlterHP`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _alter_hp_inform_zocl {
     pub dwHP: u32,
@@ -813,23 +838,28 @@ impl _alter_hp_inform_zocl {
     pub const TYPE1: u8 = 14;
 
     pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        match mode {
-            WireMode::Vanilla415 => {
-                let mut buf = BytesMut::with_capacity(2);
-                buf.put_u16_le(self.dwHP.min(u16::MAX as u32) as u16);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-            WireMode::StatUncap32 => {
-                let mut buf = BytesMut::with_capacity(4);
-                buf.put_u32_le(self.dwHP);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-        }
+        gauge_frame(Self::TYPE0, Self::TYPE1, self.dwHP, mode)
+    }
+}
+
+/// Native: `struct _max_dp_zocl` (`[11, 133]` S→C, `2B` Vanilla415 / `4B` StatUncap32,
+/// `CPlayer::SendMsg_AlterMaxDP` @ `0x1400A2C10`). Read by `hkUnpackMaxDP`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _max_dp_zocl {
+    pub dwMaxDP: u32,
+}
+
+impl _max_dp_zocl {
+    pub const TYPE0: u8 = 11;
+    pub const TYPE1: u8 = 133;
+
+    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
+        gauge_frame(Self::TYPE0, Self::TYPE1, self.dwMaxDP, mode)
     }
 }
 
 /// Native: `struct _set_hp_inform_zocl` (`[17, 13]` S→C, `2B` Vanilla415 / `4B` StatUncap32,
-/// `CPlayer::SendMsg_SetHPInform` @ `0x1400A3BF0`, `.h:107380`).
+/// `CPlayer::SendMsg_SetHPInform` @ `0x1400A3BF0`, `.h:107380`). Read by `hkUnpackSetHP`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct _set_hp_inform_zocl {
     pub dwHP: u32,
@@ -840,18 +870,23 @@ impl _set_hp_inform_zocl {
     pub const TYPE1: u8 = 13;
 
     pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        match mode {
-            WireMode::Vanilla415 => {
-                let mut buf = BytesMut::with_capacity(2);
-                buf.put_u16_le(self.dwHP.min(u16::MAX as u32) as u16);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-            WireMode::StatUncap32 => {
-                let mut buf = BytesMut::with_capacity(4);
-                buf.put_u32_le(self.dwHP);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-        }
+        gauge_frame(Self::TYPE0, Self::TYPE1, self.dwHP, mode)
+    }
+}
+
+/// Native: `struct _set_sp_inform_zocl` (`[17, 14]` S→C, `2B` Vanilla415 / `4B` StatUncap32,
+/// `CPlayer::SendMsg_SetSPInform` @ `0x1400A3C90`, `.h:107386`). Read by `hkUnpackSetSP`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct _set_sp_inform_zocl {
+    pub dwSP: u32,
+}
+
+impl _set_sp_inform_zocl {
+    pub const TYPE0: u8 = 17;
+    pub const TYPE1: u8 = 14;
+
+    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
+        gauge_frame(Self::TYPE0, Self::TYPE1, self.dwSP, mode)
     }
 }
 
@@ -1203,5 +1238,26 @@ mod tests {
         let hp = _alter_hp_inform_zocl { dwHP: 125_000 };
         assert_eq!(hp.encode_for_mode(WireMode::Vanilla415).payload.len(), 2);
         assert_eq!(hp.encode_for_mode(WireMode::StatUncap32).payload.len(), 4);
+
+        let hit = |serial| _attack_dam_list_t_32 {
+            byDstID: 0,
+            dwDstSerial: serial,
+            dwDamage: 85_000,
+            bActive: 0,
+            dwActiveDamage: 0,
+        };
+        let siege = _attack_siege_result_zocl {
+            byAtterID: 0,
+            dwAtterSerial: 1,
+            byAttackPart: 0,
+            wBulletIndex: 0,
+            bCritical: false,
+            zTar: [0; 2],
+            DamList: vec![hit(500), hit(501)],
+        }
+        .encode();
+        // 10 bytes a target in both modes, where the client reads it.
+        assert_eq!(siege.payload.len(), _attack_siege_result_zocl::HEADER_LEN + 2 * 10);
+        assert_eq!(siege.payload[25..29], 501u32.to_le_bytes());
     }
 }

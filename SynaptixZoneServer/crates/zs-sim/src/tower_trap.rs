@@ -513,7 +513,7 @@ impl CMainThread {
         };
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: result.encode_for_mode(self.cfg.wire_mode),
+            frame: result.encode(),
         });
     }
 
@@ -589,7 +589,7 @@ impl CMainThread {
             gate_out.push(ClientGateCommand::SendFrame {
                 slot,
                 frame: _alter_tower_hp_zocl { wItemSerial: tower.m_wItemSerial, dwLeftHP: hp }
-                    .encode_for_mode(self.cfg.wire_mode),
+                    .encode(),
             });
         }
     }
@@ -814,7 +814,7 @@ impl CMainThread {
                 dwDstSerial: dst.serial,
                 dwDamage: damage as u32,
             }
-            .encode_for_mode(self.cfg.wire_mode),
+            .encode(),
         });
         self.apply_swing(me, &swing, gate_out);
     }
@@ -1162,7 +1162,7 @@ impl CMainThread {
                 bCritical: swing.critical,
                 DamList: swing.dam_list(),
             }
-            .encode_for_mode(self.cfg.wire_mode),
+            .encode(),
         });
         // Gone from the lists first, so that two traps never set each other off for ever.
         self.traps[usize::from(trap_slot)].m_dwHP = 0;

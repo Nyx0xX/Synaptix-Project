@@ -6,6 +6,7 @@ use zs_data::GameDataTables;
 use zs_protocol::combat_wire::*;
 use zs_protocol::item_wire::{_STORAGE_POS_INDIV, _set_item_check_request_clzo};
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
+use zs_protocol::move_wire::_move_request_clzo;
 use zs_protocol::WireMode;
 use zs_world::{CBsp, _BSP_LEAF, _BSP_NODE, _TOOL_COL_LEAF, _TOOL_COL_LINE};
 
@@ -679,5 +680,40 @@ fn the_local_time_has_the_original_form() {
         assert_eq!((body.len(), body[0]), (37, u8::from(!in_world)));
         let year = i32::from_le_bytes([body[21], body[22], body[23], body[24]]);
         assert_eq!(year > 100, in_world);
+    }
+}
+
+/// `Synaptix.dll` reads `[11, 12]`, `[11, 133]`, `[17, 13]` and `[17, 14]` as 32 bit in
+/// `stat_uncap32`, so a 16 bit body is read past its end. It does not patch `[17, 12]`.
+#[test]
+fn the_gauges_that_the_dll_reads_are_wide_in_stat_uncap32() {
+    for (mode, width) in [(WireMode::Vanilla415, 2), (WireMode::StatUncap32, 4)] {
+        let mut sim = flat_world(mode, None);
+        fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+        let sizes = |out: &[_], kind| bodies(out, 0, kind).iter().map(Vec::len).collect::<Vec<_>>();
+
+        // Starting to run costs a little SP at once.
+        let run = _move_request_clzo {
+            byMoveType: 1,
+            fCur: [0.0; 3],
+            dwSerial: 1,
+            zTar: [10, 10],
+            byDirect: 0,
+        };
+        let mut out = Vec::new();
+        let (plus, xor) = (sim.players[0].m_byPlusKey, sim.players[0].m_wXorKey);
+        sim.NextPoint(0, &run.encode_encrypted(plus, xor).payload, &mut out);
+        assert_eq!(sizes(&out, (11, 12)), [width]);
+
+        out.clear();
+        sim.players[0].m_dwMaxDP = 999;
+        sim.refresh_vitals_after_equip_change(0, &mut out);
+        assert_eq!(sizes(&out, (11, 133)), [width]);
+
+        out.clear();
+        sim.self_destruct(0, 1.0, &mut out);
+        assert_eq!(sizes(&out, (17, 13)), [width]);
+        assert_eq!(sizes(&out, (17, 14)), [width]);
+        assert_eq!(sizes(&out, (17, 12)), [2]);
     }
 }

@@ -13,7 +13,7 @@ use bytes::{BufMut, BytesMut};
 use crate::combat_wire::MAX_ATTACK_TARGETS;
 use crate::frame::RfFrame;
 use crate::stat_uncap::_attack_dam_list_t_32;
-use crate::{check_exact_len, check_min_len, ProtocolError, WireMode};
+use crate::{check_exact_len, check_min_len, ProtocolError};
 
 /// Native `CGameObject::m_ObjID.m_byID` object kind constants.
 pub const OBJ_ID_ANIMUS: u8 = 3;
@@ -1291,6 +1291,9 @@ impl _attack_unit_request_clzo {
 
 /// Native: `struct _attack_unit_result_zocl` (`[5, 10]` S→C, `.h:33932-33944`,
 /// `CPlayer::SendMsg_AttackResult_Unit` @ `0x1400981A0`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not switch the entry size for it, so the
+/// client (`sub_5832A0` -> `sub_582570`) reads 10 byte entries.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct _attack_unit_result_zocl {
     pub dwAtterSerial: u32,
@@ -1306,13 +1309,9 @@ impl _attack_unit_result_zocl {
     pub const TYPE0: u8 = 5;
     pub const TYPE1: u8 = 10;
 
-    pub fn encode_for_mode(&self, mode: WireMode) -> RfFrame {
+    pub fn encode(&self) -> RfFrame {
         let count = self.DamList.len().min(MAX_ATTACK_TARGETS);
-        let entry_sz = match mode {
-            WireMode::Vanilla415 => 10,
-            WireMode::StatUncap32 => 14,
-        };
-        let mut buf = BytesMut::with_capacity(12 + count * entry_sz);
+        let mut buf = BytesMut::with_capacity(12 + count * 10);
         buf.put_u32_le(self.dwAtterSerial);
         buf.put_u8(self.byWeaponPart);
         buf.put_u16_le(self.wWeaponIndex);
@@ -1321,7 +1320,7 @@ impl _attack_unit_result_zocl {
         buf.put_u8(u8::from(self.bCritical));
         buf.put_u8(count as u8);
         for d in self.DamList.iter().take(count) {
-            d.write_for_mode(mode, &mut buf);
+            d.write_native(&mut buf);
         }
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
@@ -1453,8 +1452,10 @@ impl _back_tower_request_clzo {
     }
 }
 
-/// Native: `struct _back_tower_result_zocl` (`[17, 21]` S→C, `5B` Vanilla / `7B` StatUncap32,
+/// Native: `struct _back_tower_result_zocl` (`[17, 21]` S→C, `5B`,
 /// `.h:107427-107432`, `CPlayer::SendMsg_BackTowerResult` @ `0x1400A4030`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not patch its reader (client `sub_580040`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _back_tower_result_zocl {
     pub byErrCode: u8,
@@ -1466,20 +1467,19 @@ impl _back_tower_result_zocl {
     pub const TYPE0: u8 = 17;
     pub const TYPE1: u8 = 21;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(7);
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(5);
         buf.put_u8(self.byErrCode);
         buf.put_u16_le(self.wItemSerial);
-        match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(self.dwLeftHP.min(u32::from(u16::MAX)) as u16),
-            WireMode::StatUncap32 => buf.put_u32_le(self.dwLeftHP),
-        }
+        buf.put_u16_le(gauge16(self.dwLeftHP));
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
 }
 
-/// Native: `struct _alter_tower_hp_zocl` (`[17, 22]` S→C, `4B` Vanilla / `6B` StatUncap32,
+/// Native: `struct _alter_tower_hp_zocl` (`[17, 22]` S→C, `4B`,
 /// `.h:107434-107440`, `CPlayer::SendMsg_AlterTowerHP` @ `0x1400A40E0`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not patch its reader (client `sub_5800E0`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _alter_tower_hp_zocl {
     pub wItemSerial: u16,
@@ -1490,13 +1490,10 @@ impl _alter_tower_hp_zocl {
     pub const TYPE0: u8 = 17;
     pub const TYPE1: u8 = 22;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(6);
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(4);
         buf.put_u16_le(self.wItemSerial);
-        match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(self.dwLeftHP.min(u32::from(u16::MAX)) as u16),
-            WireMode::StatUncap32 => buf.put_u32_le(self.dwLeftHP),
-        }
+        buf.put_u16_le(gauge16(self.dwLeftHP));
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
 }
@@ -1603,8 +1600,11 @@ impl _tower_fixpositon_zocl {
     }
 }
 
-/// Native: `struct _attack_tower_inform_zocl` (`[5, 15]` S→C, `13B` Vanilla / `15B` StatUncap32,
+/// Native: `struct _attack_tower_inform_zocl` (`[5, 15]` S→C, `13B`,
 /// `.h:106174-106182`, `CGuardTower::SendMsg_Attack` @ `0x1400E3C60`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not patch its reader, the client
+/// (`sub_5838B0`) takes a `u16` damage at byte 11.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _attack_tower_inform_zocl {
     pub dwAtterSerial: u32,
@@ -1619,17 +1619,14 @@ impl _attack_tower_inform_zocl {
     pub const TYPE0: u8 = 5;
     pub const TYPE1: u8 = 15;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(15);
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(13);
         buf.put_u32_le(self.dwAtterSerial);
         buf.put_u8(self.byAttackPart);
         buf.put_u8(u8::from(self.bCritical));
         buf.put_u8(self.byDstID);
         buf.put_u32_le(self.dwDstSerial);
-        match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(crate::stat_uncap::damage_to_u16(self.dwDamage)),
-            WireMode::StatUncap32 => buf.put_u32_le(self.dwDamage),
-        }
+        buf.put_u16_le(crate::stat_uncap::damage_to_u16(self.dwDamage));
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
 }
@@ -1896,6 +1893,9 @@ impl _trap_alter_transpar_inform_zocl {
 
 /// Native: `struct _attack_trap_inform_zocl` (`[5, 152]` (`-104i8 as u8`) S→C, `.h:37620-37626`,
 /// `CTrap::SendMsg_Attack` @ `0x1400EFFB0`).
+///
+/// Narrow in `stat_uncap32` too: `Synaptix.dll` does not switch the entry size for it, so the
+/// client (`sub_583940` -> `sub_582570`) reads 10 byte entries.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct _attack_trap_inform_zocl {
     pub dwAtterSerial: u32,
@@ -1907,18 +1907,14 @@ impl _attack_trap_inform_zocl {
     pub const TYPE0: u8 = 5;
     pub const TYPE1: u8 = 152; // -104i8 as u8
 
-    pub fn encode_for_mode(&self, mode: WireMode) -> RfFrame {
+    pub fn encode(&self) -> RfFrame {
         let count = self.DamList.len().min(MAX_ATTACK_TARGETS);
-        let entry_sz = match mode {
-            WireMode::Vanilla415 => 10,
-            WireMode::StatUncap32 => 14,
-        };
-        let mut buf = BytesMut::with_capacity(6 + count * entry_sz);
+        let mut buf = BytesMut::with_capacity(6 + count * 10);
         buf.put_u32_le(self.dwAtterSerial);
         buf.put_u8(u8::from(self.bCritical));
         buf.put_u8(count as u8);
         for d in self.DamList.iter().take(count) {
-            d.write_for_mode(mode, &mut buf);
+            d.write_native(&mut buf);
         }
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
@@ -2050,8 +2046,32 @@ mod tests {
             dwDstSerial: 0x1000_0001,
             dwDamage: 85_000,
         };
-        assert_eq!(att_t.encode_for_mode(WireMode::Vanilla415).payload.len(), 13);
-        assert_eq!(att_t.encode_for_mode(WireMode::StatUncap32).payload.len(), 15);
+        let f_att = att_t.encode();
+        assert_eq!(f_att.payload.len(), 13);
+        // Damage at byte 11 as the client reads it, and no wrap above 16 bit.
+        assert_eq!(f_att.payload[11..13], 0xFFFDu16.to_le_bytes());
+
+        let back = _back_tower_result_zocl { byErrCode: 0, wItemSerial: 7, dwLeftHP: 70_000 }
+            .encode();
+        assert_eq!(back.payload[..], [0, 7, 0, 0xFF, 0xFF]);
+        let tower_hp = _alter_tower_hp_zocl { wItemSerial: 7, dwLeftHP: 70_000 }.encode();
+        assert_eq!(tower_hp.payload[..], [7, 0, 0xFF, 0xFF]);
+
+        let hit = |serial| _attack_dam_list_t_32 {
+            byDstID: 0,
+            dwDstSerial: serial,
+            dwDamage: 85_000,
+            bActive: 0,
+            dwActiveDamage: 0,
+        };
+        let unit = _attack_unit_result_zocl {
+            DamList: vec![hit(500), hit(501)],
+            ..Default::default()
+        }
+        .encode();
+        // Header 12, then 10 bytes a target.
+        assert_eq!(unit.payload.len(), 12 + 2 * 10);
+        assert_eq!(unit.payload[23..27], 501u32.to_le_bytes());
 
         let trap_create = _trap_create_zocl {
             wRecIndex: 5,
@@ -2084,7 +2104,7 @@ mod tests {
                 dwActiveDamage: 0,
             }],
         };
-        let f_ta = trap_att.encode_for_mode(WireMode::Vanilla415);
+        let f_ta = trap_att.encode();
         assert_eq!((f_ta.type0, f_ta.type1), (5, 152));
         assert_eq!(f_ta.payload.len(), 16);
     }

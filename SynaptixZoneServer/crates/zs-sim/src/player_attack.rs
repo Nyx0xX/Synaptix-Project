@@ -20,6 +20,7 @@ use zs_protocol::combat_wire::{
     _attack_gen_result_zocl, _attack_selfdestruction_result_zocl, _attack_siege_request_clzo,
     _attack_siege_result_zocl, _attack_skill_request_clzo, _attack_skill_result_zocl,
 };
+use zs_protocol::combat_wire::{_set_hp_inform_zocl, _set_sp_inform_zocl};
 use zs_protocol::frame::RfFrame;
 use zs_protocol::summon_wire::{
     _attack_unit_request_clzo, _attack_unit_result_zocl, OBJ_ID_ANIMUS,
@@ -1503,7 +1504,7 @@ impl CMainThread {
             zTar: [center[0] as i16, center[2] as i16],
             DamList: swing.dam_list(),
         }
-        .encode_for_mode(self.cfg.wire_mode);
+        .encode();
         self.report_attack(att, &swing, frame, gate_out);
         let trained = self.trained_mastery(slot, &swing, MASTERY_DAMAGE_SIEGE);
         self.apply_swing(att, &swing, gate_out);
@@ -1619,7 +1620,7 @@ impl CMainThread {
             bCritical: swing.critical,
             DamList: swing.dam_list(),
         }
-        .encode_for_mode(self.cfg.wire_mode);
+        .encode();
         self.report_attack(att, &swing, frame, gate_out);
         self.apply_swing(att, &swing, gate_out);
         Ok(())
@@ -1682,11 +1683,13 @@ impl CMainThread {
         p.m_byMoveType = 0;
         (p.m_dwHP, p.m_dwFP, p.m_dwSP) = (1, 1, 1);
         self.SenseState(slot, gate_out);
-        for sub in [13, 12, 14] {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: RfFrame::new(17, sub, 1u16.to_le_bytes().to_vec()),
-            });
+        let mode = self.cfg.wire_mode;
+        for frame in [
+            _set_hp_inform_zocl { dwHP: 1 }.encode_for_mode(mode),
+            RfFrame::new(17, 12, 1u16.to_le_bytes().to_vec()),
+            _set_sp_inform_zocl { dwSP: 1 }.encode_for_mode(mode),
+        ] {
+            gate_out.push(ClientGateCommand::SendFrame { slot, frame });
         }
     }
 }

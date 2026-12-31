@@ -24,7 +24,7 @@ use zs_protocol::combat_wire::{
     _skill_result_one_zocl,
 };
 use zs_protocol::frame::RfFrame;
-use zs_protocol::combat_wire::_CHRID;
+use zs_protocol::combat_wire::{_CHRID, _set_hp_inform_zocl, _set_sp_inform_zocl};
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
 use zs_protocol::social_wire::_party_member_upd;
 use zs_protocol::summon_wire::OBJ_ID_TOWER;
@@ -1292,16 +1292,17 @@ impl CMainThread {
 
     fn send_gauge(&self, slot: u16, sub: u8, gate_out: &mut Vec<ClientGateCommand>) {
         let p = &self.players[usize::from(slot)];
-        let value = match sub {
-            12 => p.m_dwFP,
-            13 => p.m_dwHP,
-            _ => p.m_dwSP,
+        let mode = self.cfg.wire_mode;
+        let frame = match sub {
+            // `Synaptix.dll` does not patch the FP reader (client `sub_57F970`): always 16 bit.
+            12 => {
+                let fp = p.m_dwFP.min(u32::from(u16::MAX)) as u16;
+                RfFrame::new(17, 12, fp.to_le_bytes().to_vec())
+            }
+            13 => _set_hp_inform_zocl { dwHP: p.m_dwHP }.encode_for_mode(mode),
+            _ => _set_sp_inform_zocl { dwSP: p.m_dwSP }.encode_for_mode(mode),
         };
-        let value = value.min(u32::from(u16::MAX)) as u16;
-        gate_out.push(ClientGateCommand::SendFrame {
-            slot,
-            frame: RfFrame::new(17, sub, value.to_le_bytes().to_vec()),
-        });
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame });
     }
 
     /// The one-time effects. `Ok(true)` when it did something, `Ok(false)` when not, `Err` when the
@@ -1873,6 +1874,26 @@ mod tests {
             aura: false,
             aura_caster: false,
             after_effect: None,
+        }
+    }
+
+    #[test]
+    fn an_effect_sets_hp_and_sp_wide_only_for_the_dll() {
+        use crate::test_support::{bodies, fighter, flat_world};
+        use zs_protocol::WireMode;
+
+        for (mode, width) in [(WireMode::Vanilla415, 2), (WireMode::StatUncap32, 4)] {
+            let mut sim = flat_world(mode, None);
+            fighter(&mut sim, 0, 0, 1001, [0.0; 3]);
+            let mut out = Vec::new();
+            for sub in [12, 13, 14] {
+                sim.send_gauge(0, sub, &mut out);
+            }
+            assert_eq!(bodies(&out, 0, (17, 12))[0], 10_000u16.to_le_bytes());
+            // `fighter` has 100 000 HP: clamped in 16 bit, whole in 32 bit.
+            let hp = 100_000u32.min(if width == 2 { u32::from(u16::MAX) } else { u32::MAX });
+            assert_eq!(bodies(&out, 0, (17, 13))[0], hp.to_le_bytes()[..width]);
+            assert_eq!(bodies(&out, 0, (17, 14))[0], 10_000u32.to_le_bytes()[..width]);
         }
     }
 

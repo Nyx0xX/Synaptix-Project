@@ -4,7 +4,7 @@
 //! Encrypt-Once `CircleReport` Fan-Out (`[4, 4]`, `[4, 20]`, `[4, 25]`), and Portal / GM Teleportation
 //! (`pc_MovePortal` @ `0x14008B350`, `OutOfMap` @ `0x1400274D0`, `[8, 1..2]`, `[4, 26]`, `[4, 28]`).
 
-use zs_protocol::frame::RfFrame;
+use zs_protocol::combat_wire::_alter_sp_inform_zocl;
 use zs_protocol::notice_wire::_player_map_out_zocl;
 use zs_protocol::init_wire::{
     float_to_short3, _map_env_code_inform_zocl, _player_destroy_zocl, _player_fixpositon_zocl,
@@ -433,8 +433,8 @@ impl CMainThread {
             if !p.is_riding() && !p.m_bMove && req.byMoveType == 1 {
                 let p = &mut self.players[idx];
                 p.m_dwSP = (p.m_dwSP as f32 - start).max(0.0) as u32;
-                let sp = p.m_dwSP.min(u32::from(u16::MAX)) as u16;
-                let frame = RfFrame::new(11, 12, sp.to_le_bytes().to_vec());
+                let frame = _alter_sp_inform_zocl { dwNewSP: p.m_dwSP }
+                    .encode_for_mode(self.cfg.wire_mode);
                 gate_out.push(ClientGateCommand::SendFrame { slot, frame });
             }
         }
