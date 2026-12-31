@@ -1,8 +1,8 @@
 ---
 owner: zoneserver-rebuild
 status: verified
-last_verified_commit: 597461b
-last_verified_date: 2026-12-31
+last_verified_commit: 94b1308
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixZoneServer/README.md
   - SynaptixZoneServer/.gitignore
@@ -37,6 +37,9 @@ cargo build --workspace --release; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
   - **Standalone `bins/zs-bot`:** **`5/5` PASS** (`s1_e2e`..`s5_e2e`, `0.17s`). Combined total: **`140/140` PASS**. `SynaptixClient/gdext`: **`37/37` PASS** (untracked in `SynaptixClient/`).
   - **Ops & contract:** `50 MiB` `RotatingLogFile` (`<log_file>.1`, `main.rs:157`); `docs/RELEASE_NOTES_S6_RC.md`; `docs/contract/protocol.json` **`1.5.0`** (`milestone: "S6-RC"`); `STATUS_MATRIX.md` `91 DONE / 159 PARTIAL / 30 MISSING (deferred OQ-10) / 29 WONT_IMPLEMENT = 309`; `OQ-02` keeps `100644` during dual-client rollout; `0` `unsafe`, `0` prod `.unwrap()`, `0` legacy publisher hits, `CaseSafeFs` intact.
   - **Deploy & doc alignment:** Root `.github/workflows/deploy-production.yml` is the canonical CI deploy path (systemd **`rfo-zoned`**, OS user **`synaptix`**, binary `/opt/reforged-faith/zone/synaptix-zoned`, healthcheck `127.0.0.1:28180/healthz`). Nested `SynaptixZoneServer/.github/workflows/zoneserver-linux-release.yml` does **not** run in this monorepo (`docs/M10_SECURITY_AND_RELEASE_CHECKLIST.md` aligned to `rfo-zoned` in `d903b45`).
+- **Dedicated Mount Slot & PG 17 `world_character_mounts` (`94b1308`, pushed & CI `#34` GREEN `2027-01-01`):**
+  - Gates: **`338/338` workspace + `5/5` `zs-bot` = `343/343` PASS**, `zs-bot checklist --section 4 --postgres` **`19 PASS / 0 FAIL / 2 SKIP`** on local PG `17.5` (`world_character_mounts` verified).
+  - Deploy: GitHub Actions `Build & Deploy Production (reforgedfaith.id) #34` completed green (`6m 6s`, carrying client commit **`072da5d`** `#33` `4m 12s` and **`fb9aafa`** `%matchless`/`%nomatchless`). Direct VM `/healthz` + `world_character_mounts` journal check pending SSH from owner's VM terminal.
 - **`stat_uncap32` Width Audit + Animus/GM/First-Row Fixes (`597461b`, pushed & LIVE on `reforged-faith-id-01` `2026-12-31`):**
   - Gates: **`327/327` workspace + `5/5` `zs-bot` = `332/332` PASS**, `cargo check`, `clippy -D warnings` `0` warnings, `0` legacy publisher hits. Includes `STAT_UNCAP32_WIDTH_AUDIT.md` (`10` messages aligned to `Synaptix.dll` readers, keeping `[22, 2/9/10]` 16-bit), `086e4d7` (Animus/Fast Recall, `area_type -1` skills), `840e383` (GM `%animuslv`/`%recallexp`/`%anipow`), `2c29494` (repeated `.dat` first-row match + add-char/briefing logs), and `9bb76b7` (Godot Wave 1/1b).
   - **Live VM verified (`15:03 UTC`):** `rfo-zoned` `active` (`12,922,600` B, `Dec 31 14:50 UTC`), `/healthz` `status: "ok"` (`loaded_maps: 77`, `loaded_tables: 80`, `453 µs` tick, `valid_online`), `"schema verified"` + `"world state loaded ... characters=3"`, **`0` SQL/startup warnings**.
