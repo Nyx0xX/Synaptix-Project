@@ -11,6 +11,7 @@
   import LoginForm from './ui/widgets/LoginForm.svelte';
   import NewsFeed from './ui/widgets/NewsFeed.svelte';
   import PatcherProgress from './ui/widgets/PatcherProgress.svelte';
+  import SelfUpdateOverlay from './ui/widgets/SelfUpdateOverlay.svelte';
   import ServerList from './ui/widgets/ServerList.svelte';
   import SettingsPanel from './ui/widgets/SettingsPanel.svelte';
   import StartButton from './ui/widgets/StartButton.svelte';
@@ -52,6 +53,6 @@
     {#snippet servers()}<ChipWarBanner /><ServerList /><GateSelector /><FactionOnline />{/snippet}
     {#snippet launch()}<StartButton />{/snippet}
     {#snippet links()}<LinksBar />{/snippet}
-    {#snippet overlay()}<SettingsPanel />{/snippet}
+    {#snippet overlay()}<SettingsPanel /><SelfUpdateOverlay />{/snippet}
   </Shell>
 {/if}
