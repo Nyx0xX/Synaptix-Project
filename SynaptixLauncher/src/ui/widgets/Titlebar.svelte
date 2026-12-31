@@ -1,4 +1,5 @@
 <script lang="ts">
+  import pkg from '../../../package.json';
   import { invoke } from '../../core/ipc/invoke';
   import { bgm } from '../../core/stores/bgm.svelte';
   import { settings } from '../../core/stores/settings.svelte';
@@ -8,7 +9,7 @@
 </script>
 
 <div class="bar" data-tauri-drag-region>
-  <span class="ver">v0.5.2</span>
+  <span class="ver">v{pkg.version}</span>
   <div class="actions">
     <button type="button" class="pill" onclick={() => void theme.setLang(theme.lang === 'en' ? 'id' : 'en')}>
       {theme.lang.toUpperCase()}
