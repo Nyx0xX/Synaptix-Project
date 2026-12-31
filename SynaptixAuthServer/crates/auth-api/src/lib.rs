@@ -450,7 +450,10 @@ async fn prometheus_metrics(State(engine): State<Arc<AuthEngine>>) -> impl IntoR
     )
 }
 
-async fn serve_patch_file(AxumPath(raw_path): AxumPath<String>) -> Response {
+async fn serve_patch_file(
+    AxumPath(raw_path): AxumPath<String>,
+    axum::extract::RawQuery(raw_query): axum::extract::RawQuery,
+) -> Response {
     let trimmed = raw_path.trim_start_matches('/');
     if trimmed.is_empty()
         || trimmed.contains("..")
@@ -501,14 +504,29 @@ async fn serve_patch_file(AxumPath(raw_path): AxumPath<String>) -> Response {
         _ => "application/octet-stream",
     };
 
-    (
+    let mut resp = (
         [
             (header::CONTENT_TYPE, content_type.to_owned()),
             (header::CONTENT_LENGTH, len.to_string()),
         ],
         body,
     )
-        .into_response()
+        .into_response();
+
+    let is_unversioned = raw_query
+        .as_deref()
+        .is_none_or(|q| !q.split('&').any(|kv| kv.starts_with("v=")));
+    let file_name = canon_target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let no_store = matches!(file_name, "manifest.json" | "manifest.json.sig")
+        || (file_name.eq_ignore_ascii_case("SynaptixLauncher.exe") && is_unversioned);
+    if no_store {
+        resp.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    resp
 }
 
 async fn launcher_race_online(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {
@@ -517,12 +535,24 @@ async fn launcher_race_online(State(engine): State<Arc<AuthEngine>>) -> impl Int
 
 async fn launcher_remote_json(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {
     let bytes = engine.launcher_hub.read().json_bytes.clone();
-    ([(header::CONTENT_TYPE, "application/json")], bytes)
+    (
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        bytes,
+    )
 }
 
 async fn launcher_remote_sig(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {
     let sig = engine.launcher_hub.read().sig_hex.clone();
-    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], sig)
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        sig,
+    )
 }
 
 async fn api_overview(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {

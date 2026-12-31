@@ -147,6 +147,7 @@ jobs:
     ```toml
     trusted_proxy_cidrs = ["127.0.0.1/32", "<cloudflare_ipv4_and_ipv6_cidrs>"]
     ```
+- **Cloudflare Cache Bypass for Launcher Updates & Manifests:** Always append `?v=<version>` to `launcher_update.url` inside `remote.json` (e.g., `https://api.reforgedfaith.id/patches/SynaptixLauncher.exe?v=0.5.4`) so Cloudflare edge never serves a stale binary after a release swap. `rfo-authd` also sends `Cache-Control: no-store` on `/launcher/remote.json`, `/launcher/remote.json.sig`, `manifest.json`, `manifest.json.sig`, and unversioned `SynaptixLauncher.exe`. Optionally add a Cloudflare Cache Rule to **Bypass Cache** for URI Path starting with `/patches/`.
 - **Never** commit `authserver.toml`, bearer tokens, DB passwords, webhook URLs, `discord*_bot.env`, or `*.key` files into the repository or workflow secrets unnecessarily.
 - The VM's `/etc/machine-id` HWID is already bound to license `reforged-faith-online` (`valid_online`); swapping the `synaptix-authd` binary does not alter the machine ID or invalidate the license cache.
 - Keep `authserver.toml` on the VM with `0600` permissions owned by the dedicated non-root `synaptix` service user.

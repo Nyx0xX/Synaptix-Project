@@ -989,3 +989,86 @@ async fn api_wave3_identity_email_forgot_2fa_e2e() {
     .await;
     assert_eq!(st, 401);
 }
+
+#[tokio::test]
+async fn launcher_and_patch_no_store_cache_headers() {
+    async fn get_raw_headers(addr: SocketAddr, path: &str) -> (u16, String) {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        s.read_to_end(&mut raw).await.unwrap();
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let head = text.split("\r\n\r\n").next().unwrap_or(&text).to_owned();
+        let status = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse::<u16>().ok())
+            .unwrap_or(0);
+        (status, head.to_ascii_lowercase())
+    }
+
+    let engine = make_api_test_engine();
+    let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_addr = api_listener.local_addr().unwrap();
+    let router = build_router(Arc::clone(&engine));
+    tokio::spawn(async move {
+        let _ = axum::serve(api_listener, router).await;
+    });
+
+    for path in ["/launcher/remote.json", "/launcher/remote.json.sig"] {
+        let (st, hdrs) = get_raw_headers(api_addr, path).await;
+        assert_eq!(st, 200, "expected 200 for {path}");
+        assert!(
+            hdrs.contains("cache-control: no-store"),
+            "missing Cache-Control: no-store on {path}: {hdrs}"
+        );
+    }
+
+    let patches_dir = std::path::PathBuf::from("./patches");
+    let created_dir = !patches_dir.exists();
+    if created_dir {
+        let _ = std::fs::create_dir_all(&patches_dir);
+    }
+    let test_files = [
+        ("manifest.json", r#"{"schema":2,"generated":"2026-12-31T00:00:00Z","revision":1,"expires_at":1893456000,"files":[]}"#),
+        ("manifest.json.sig", "00"),
+        ("SynaptixLauncher.exe", "MZ"),
+    ];
+    let mut created_files = Vec::new();
+    for (name, content) in test_files {
+        let p = patches_dir.join(name);
+        if !p.exists() {
+            std::fs::write(&p, content).unwrap();
+            created_files.push(p);
+        }
+    }
+
+    for path in [
+        "/patches/manifest.json",
+        "/patches/manifest.json.sig",
+        "/patches/SynaptixLauncher.exe",
+    ] {
+        let (st, hdrs) = get_raw_headers(api_addr, path).await;
+        assert_eq!(st, 200, "expected 200 for {path}");
+        assert!(
+            hdrs.contains("cache-control: no-store"),
+            "missing Cache-Control: no-store on {path}: {hdrs}"
+        );
+    }
+
+    let (st, versioned_hdrs) = get_raw_headers(api_addr, "/patches/SynaptixLauncher.exe?v=0.5.4").await;
+    assert_eq!(st, 200);
+    assert!(
+        !versioned_hdrs.contains("cache-control: no-store"),
+        "versioned SynaptixLauncher.exe?v=... should not force no-store: {versioned_hdrs}"
+    );
+
+    for p in created_files {
+        let _ = std::fs::remove_file(p);
+    }
+    if created_dir {
+        let _ = std::fs::remove_dir(&patches_dir);
+    }
+}
