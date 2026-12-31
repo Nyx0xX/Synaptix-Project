@@ -44,6 +44,19 @@ max_auth_fails_per_account = 10
 # Per-IP hourly allowances (0 = unlimited). Loopback callers are not limited.
 max_registrations_per_hour = 5
 max_recovery_requests_per_hour = 5
+# Max simultaneous active game windows per client PC (HWID).
+# Note: this does NOT limit saved accounts in the launcher — only concurrent active logins/windows.
+#   0 = unlimited (no cap)
+#   1 = single window per PC
+#   2 = dual-client per PC
+#   N = up to N simultaneous windows per PC
+# Changes saved from SynaptixAuthPanel are persisted in firewall_rules.json and override these defaults.
+max_windows_per_hwid = 1
+# Reject logins that omit client_hwid_hash when max_windows_per_hwid > 0.
+# Keep false during phased rollout of updated launchers; set true once all players use the new launcher.
+require_client_hwid = false
+# Exempt staff/GM accounts ('!' prefix or user_code == 1) from window limits and HWID requirement.
+dev_hwid_exempt = true
 # Browser origins allowed to call this API (the control panel). Native clients are unaffected.
 cors_allowed_origins = ["http://127.0.0.1:5175", "http://localhost:5175", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]
 

@@ -186,6 +186,10 @@ pub fn build_router_with_shutdown(engine: Arc<AuthEngine>, shutdown: Arc<Notify>
             post(api_add_dev_cidr).delete(api_remove_dev_cidr),
         )
         .route(
+            "/api/v1/firewall/window-limit",
+            get(api_get_window_limit).put(api_put_window_limit),
+        )
+        .route(
             "/api/v1/firewall/db-blocks",
             get(api_list_db_blocks)
                 .post(api_upsert_db_block)
@@ -997,6 +1001,8 @@ struct ClientLoginReq {
     password: String,
     #[serde(default)]
     totp_code: Option<String>,
+    #[serde(default)]
+    client_hwid_hash: Option<String>,
 }
 
 async fn api_client_login(
@@ -1010,7 +1016,13 @@ async fn api_client_login(
         Err(resp) => return resp,
     };
     match engine
-        .http_client_login(&body.account_id, &body.password, body.totp_code.as_deref(), ip)
+        .http_client_login(
+            &body.account_id,
+            &body.password,
+            body.totp_code.as_deref(),
+            body.client_hwid_hash.as_deref(),
+            ip,
+        )
         .await
     {
         Ok(res) => Json(res).into_response(),
@@ -1589,6 +1601,27 @@ async fn api_remove_dev_cidr(
     let cidr = parse_cidr_input(&body.cidr)?;
     engine.firewall.remove_dev_cidr(cidr);
     Ok(Json(engine.firewall_snapshot()))
+}
+
+async fn api_get_window_limit(State(engine): State<Arc<AuthEngine>>) -> impl IntoResponse {
+    Json(engine.firewall.window_limit())
+}
+
+async fn api_put_window_limit(
+    State(engine): State<Arc<AuthEngine>>,
+    Json(body): Json<auth_config::stores::WindowLimitConfig>,
+) -> Result<impl IntoResponse, (StatusCode, String)> {
+    engine.firewall.set_window_limit(body);
+    engine.events.push_audit(
+        "FIREWALL_WINDOW_LIMIT_UPDATE",
+        None,
+        None,
+        format!(
+            "Updated window limit: max_windows_per_hwid={}, require_client_hwid={}, dev_hwid_exempt={}",
+            body.max_windows_per_hwid, body.require_client_hwid, body.dev_hwid_exempt
+        ),
+    );
+    Ok(Json(body))
 }
 
 #[derive(Deserialize)]

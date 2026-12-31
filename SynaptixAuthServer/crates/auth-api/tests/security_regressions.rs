@@ -822,3 +822,221 @@ async fn persistent_totp_last_step_prevents_replay_across_engines() {
     assert_eq!(st, 401);
     assert_eq!(j["code"], "login.2fa_reused");
 }
+
+#[tokio::test]
+async fn max_windows_per_hwid_enforces_cap_reconnect_logout_and_exemptions() {
+    let (engine, repo) = make_engine(|cfg| {
+        cfg.security.max_windows_per_hwid = 1;
+        cfg.security.require_client_hwid = false;
+        cfg.security.dev_hwid_exempt = true;
+    });
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    for id in ["winu1", "winu2", "winu3", "winu4"] {
+        repo.create_player_account_ex(id, "PassWord123", None, true, ip)
+            .await
+            .unwrap();
+    }
+    let api = serve_api(&engine).await;
+    let hwid_a = "a".repeat(64);
+    let hwid_b = "b".repeat(64);
+
+    // 1. max=1: first account succeeds, second account on same HWID is blocked (429).
+    let (st, j1) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu1","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200, "first login on hwid_a failed: {j1}");
+    let tok1 = j1["session_token"].as_str().unwrap().to_owned();
+
+    let (st, j2) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu2","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 429);
+    assert_eq!(j2["code"], "login.maxWindowsReached");
+
+    // 2. Masked HWID is exposed on /api/v1/sessions (never raw 64-hex hash).
+    let (st, sess_json) = req(api, "GET", "/api/v1/sessions", Some(ADMIN), None, None).await;
+    assert_eq!(st, 200);
+    let sess_str = sess_json.to_string();
+    assert!(!sess_str.contains(&hwid_a), "raw client HWID must never leak in sessions API");
+    assert!(sess_str.contains("************aaaaaa"), "masked HWID missing: {sess_str}");
+
+    // 3. Same-account reconnect on the same HWID is allowed.
+    let (st, j1_re) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu1","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200, "same-account reconnect must succeed: {j1_re}");
+    let tok1_re = j1_re["session_token"].as_str().unwrap().to_owned();
+    let _ = tok1;
+
+    // 4. Different HWID is isolated and allowed.
+    let (st, j_other) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu2","password":"PassWord123","client_hwid_hash":"{hwid_b}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200, "different HWID must be allowed: {j_other}");
+
+    // 5. After winu1 logs out, winu3 can use hwid_a.
+    let mut s = TcpStream::connect(api).await.unwrap();
+    let logout_req = format!(
+        "POST /api/v1/client/logout HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nAuthorization: Bearer {tok1_re}\r\nContent-Length: 0\r\n\r\n"
+    );
+    s.write_all(logout_req.as_bytes()).await.unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).await.unwrap();
+
+    let (st, j3) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu3","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200, "after logout, slot on hwid_a must free up: {j3}");
+
+    // 6. Malformed HWID rejected with 400 login.hwidRequired.
+    let (st, j_bad) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(r#"{"account_id":"winu1","password":"PassWord123","client_hwid_hash":"not-hex"}"#),
+    )
+    .await;
+    assert_eq!(st, 400);
+    assert_eq!(j_bad["code"], "login.hwidRequired");
+
+    // 7. Admin-only GET/PUT /api/v1/firewall/window-limit updates policy live and rejects unauthenticated.
+    let (st, _) = req(api, "GET", "/api/v1/firewall/window-limit", None, None, None).await;
+    assert_eq!(st, 401);
+
+    let (st, wl) = req(
+        api,
+        "PUT",
+        "/api/v1/firewall/window-limit",
+        Some(ADMIN),
+        None,
+        Some(r#"{"max_windows_per_hwid":2,"require_client_hwid":true,"dev_hwid_exempt":true}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(wl["max_windows_per_hwid"], 2);
+    assert_eq!(wl["require_client_hwid"], true);
+
+    // max=2: winu3 is already on hwid_a, so winu1 is allowed (2/2) and winu4 is blocked (429).
+    let (st, _) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu1","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    let (st, j4_block) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu4","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 429, "3rd window must be blocked when max=2: {j4_block}");
+    assert_eq!(j4_block["code"], "login.maxWindowsReached");
+
+    // Missing HWID on HTTP rejected when require_client_hwid=true (403 login.hwidRequired).
+    let (st, j_miss) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(r#"{"account_id":"winu2","password":"PassWord123"}"#),
+    )
+    .await;
+    assert_eq!(st, 403);
+    assert_eq!(j_miss["code"], "login.hwidRequired");
+
+    // Legacy TCP login returns ret_code=4 (NEVER 6) when require_client_hwid=true.
+    let (tcp_denied, _) = engine.handle_login(99, ip, "winu2", "PassWord123").await;
+    assert_eq!(tcp_denied.payload[0], 4);
+    assert_ne!(tcp_denied.payload[0], 6);
+
+    // Staff/GM ('!') is exempt from both window limit and HWID requirement.
+    let (st, j_staff) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(r#"{"account_id":"!gm","password":"gmpw"}"#),
+    )
+    .await;
+    assert_eq!(st, 200, "staff account must be exempt: {j_staff}");
+
+    // max=0 (unlimited): 3rd+ account on hwid_a succeeds even without hitting cap.
+    let (st, _) = req(
+        api,
+        "PUT",
+        "/api/v1/firewall/window-limit",
+        Some(ADMIN),
+        None,
+        Some(r#"{"max_windows_per_hwid":0,"require_client_hwid":false,"dev_hwid_exempt":true}"#),
+    )
+    .await;
+    assert_eq!(st, 200);
+    let (st, j_unlim) = req(
+        api,
+        "POST",
+        "/api/v1/client/login",
+        None,
+        None,
+        Some(&format!(
+            r#"{{"account_id":"winu4","password":"PassWord123","client_hwid_hash":"{hwid_a}"}}"#
+        )),
+    )
+    .await;
+    assert_eq!(st, 200, "max=0 must allow unlimited windows: {j_unlim}");
+}

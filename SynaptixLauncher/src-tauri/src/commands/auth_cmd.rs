@@ -92,8 +92,15 @@ pub async fn login(
             let pw = password.expose().to_owned();
             let (s, cash_balance, billing_type, is_staff) =
                 tauri::async_runtime::spawn_blocking(move || -> Result<(NetSession, i64, i16, bool), CmdError> {
-                    let s = synaptix_auth::login(&api_url, &user, &pw, totp_code.as_deref())
-                        .map_err(|e| CmdError { code: e.code, message: e.message })?;
+                    let hwid = synaptix_core::auth::client_hwid::client_hwid_hash();
+                    let s = synaptix_auth::login(
+                        &api_url,
+                        &user,
+                        &pw,
+                        totp_code.as_deref(),
+                        hwid.as_deref(),
+                    )
+                    .map_err(|e| CmdError { code: e.code, message: e.message })?;
                     let net = NetSession {
                         transport: AuthTransport::SynaptixHttp { api_url, token: s.session_token },
                         account: user,

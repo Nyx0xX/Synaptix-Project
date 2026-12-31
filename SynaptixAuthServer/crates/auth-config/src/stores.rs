@@ -7,12 +7,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::ConfigError;
 
+/// Runtime-configurable simultaneous game window policy per PC (HWID).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowLimitConfig {
+    /// Maximum simultaneous active game windows per client HWID hash (`0` = unlimited).
+    pub max_windows_per_hwid: usize,
+    /// Require a valid `client_hwid_hash` on login when `max_windows_per_hwid > 0`.
+    pub require_client_hwid: bool,
+    /// Exempt staff/GM accounts (`!` prefix or `user_code == 1`).
+    pub dev_hwid_exempt: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FirewallRulesStore {
     pub blocked_ips: Vec<String>,
     pub whitelist_cidrs: Vec<String>,
     pub dev_allowed_cidrs: Vec<String>,
+    /// Optional runtime override set via SynaptixAuthPanel (`PUT /api/v1/firewall/window-limit`).
+    /// When `None`, `[security]` values from `authserver.toml` are used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_limit: Option<WindowLimitConfig>,
 }
 
 impl FirewallRulesStore {

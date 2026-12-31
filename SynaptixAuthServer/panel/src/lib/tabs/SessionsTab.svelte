@@ -21,6 +21,7 @@
         s.account_id.toLowerCase().includes(q) ||
         String(s.account_serial).includes(q) ||
         s.client_ip.includes(q) ||
+        (s.masked_hwid ?? '').toLowerCase().includes(q) ||
         (s.char_name ?? '').toLowerCase().includes(q)
       );
     })
@@ -112,13 +113,14 @@
           <th>World</th>
           <th>Character</th>
           <th>IP Address</th>
+          <th>HWID</th>
           <th>Grade</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         {#if filtered.length === 0}
-          <tr><td colspan="8" class="empty-state">No matching active sessions</td></tr>
+          <tr><td colspan="9" class="empty-state">No matching active sessions</td></tr>
         {:else}
           {#each filtered as s (s.account_serial)}
             <tr>
@@ -132,6 +134,7 @@
               <td class="mono">{s.world_code !== null ? `W${s.world_code}` : '-'}</td>
               <td>{s.char_name ? `${s.char_name} (Lv.${s.level})` : '-'}</td>
               <td class="mono">{s.client_ip}</td>
+              <td class="mono text-caption">{s.masked_hwid ?? '—'}</td>
               <td>{s.user_dgr > 0 ? `GM-${s.user_dgr}` : 'Player'}</td>
               <td class="actions">
                 <button class="btn" onclick={() => mute(s)}>Mute</button>

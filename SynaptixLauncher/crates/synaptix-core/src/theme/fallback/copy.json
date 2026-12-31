@@ -20,6 +20,8 @@
   "login.wrongPassword": "Wrong password.",
   "login.blocked": "This account is blocked.",
   "login.devIpDenied": "Staff login denied from this IP address (not in Dev-IP whitelist).",
+  "login.maxWindowsReached": "Maximum simultaneous game windows reached on this PC. Close another game window first.",
+  "login.hwidRequired": "Please update your launcher to continue.",
   "login.seceded": "This account has been closed.",
   "login.alreadyIn": "This account is already signed in on another computer.",
   "login.database": "The login service had a database problem. Try again shortly.",

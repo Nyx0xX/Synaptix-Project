@@ -56,6 +56,39 @@ fn wire_ipv4_octets(ip: IpAddr) -> [u8; 4] {
     }
 }
 
+/// Masks a SHA-256 client HWID hash so raw identifiers never appear in logs or UI.
+pub fn mask_client_hwid(hash: &str) -> String {
+    let tail = hash.get(hash.len().saturating_sub(6)..).unwrap_or(hash);
+    format!("************{tail}")
+}
+
+/// Validates and lowercases an optional 64-character hex client HWID hash.
+/// Empty or missing values map to `Ok(None)`; malformed non-empty values map to `Err(())`.
+fn normalize_client_hwid_hash(raw: Option<&str>) -> Result<Option<String>, ()> {
+    let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if val.len() == 64 && val.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(Some(val.to_ascii_lowercase()))
+    } else {
+        Err(())
+    }
+}
+
+/// Counts active sessions across all phases bound to `hwid_hash`, excluding `exclude_serial`.
+fn count_active_windows_for_hwid(
+    sessions: &HashMap<u32, AccountSession>,
+    hwid_hash: &str,
+    exclude_serial: u32,
+) -> usize {
+    sessions
+        .values()
+        .filter(|s| {
+            s.account_serial != exclude_serial && s.client_hwid_hash.as_deref() == Some(hwid_hash)
+        })
+        .count()
+}
+
 /// Why a credential check was refused. `Invalid` deliberately covers both an
 /// unknown account and a wrong password.
 #[derive(Debug, Clone)]
@@ -155,6 +188,7 @@ pub struct AccountSession {
     pub account_id: String,
     pub account_serial: u32,
     pub client_ip: IpAddr,
+    pub client_hwid_hash: Option<String>,
     pub user_code: u8,
     pub user_dgr: u8,
     pub sub_dgr: u8,
@@ -263,6 +297,7 @@ pub struct SessionSnapshot {
     pub char_name: Option<String>,
     pub level: u8,
     pub client_ip: String,
+    pub masked_hwid: Option<String>,
     pub user_dgr: u8,
     pub billing_type: i16,
     pub chat_lock: bool,
@@ -1013,6 +1048,35 @@ impl AuthEngine {
             );
         }
 
+        // The legacy [21, 3] packet has no field for client HWID; enforce when required.
+        let wl = self.firewall.window_limit();
+        let is_staff_account = acc.account_id.starts_with('!') || acc.user_code == 1;
+        if wl.max_windows_per_hwid > 0
+            && wl.require_client_hwid
+            && !(is_staff_account && wl.dev_hwid_exempt)
+        {
+            self.events.push_audit(
+                "LOGIN_DENIED_HWID_REQUIRED",
+                Some(&acc.account_id),
+                Some(ip_str),
+                format!(
+                    "Refused direct TCP login for '{}': client HWID required",
+                    acc.account_id
+                ),
+            );
+            return (
+                encode_login_result(&LoginResultPayload {
+                    ret_code: login_ret::BLOCKED_OR_DENIED,
+                    account_serial: 0,
+                    changed_pass: 0,
+                    billing_type: 0,
+                    is_adult: false,
+                    block_reason: "Use Launcher (HWID required)".into(),
+                }),
+                None,
+            );
+        }
+
         self.firewall.on_account_success(&acc.account_id);
 
         // Check duplicate / overlap session
@@ -1164,6 +1228,7 @@ impl AuthEngine {
             account_id: acc.account_id.clone(),
             account_serial: serial,
             client_ip,
+            client_hwid_hash: None,
             user_code: acc.user_code,
             user_dgr: acc.user_dgr,
             sub_dgr: acc.sub_dgr,
@@ -1530,6 +1595,7 @@ impl AuthEngine {
         account_id: &str,
         password: &str,
         totp_code: Option<&str>,
+        client_hwid_hash: Option<&str>,
         client_ip: IpAddr,
     ) -> Result<HttpLoginResult, HttpAuthError> {
         let _permit = self.firewall.try_acquire(client_ip).map_err(|reason| HttpAuthError {
@@ -1579,6 +1645,13 @@ impl AuthEngine {
                 message: "Invalid account or password format".into(),
             });
         }
+
+        let normalized_hwid =
+            normalize_client_hwid_hash(client_hwid_hash).map_err(|_| HttpAuthError {
+                status: 400,
+                code: "login.hwidRequired".into(),
+                message: "Invalid client HWID hash format".into(),
+            })?;
 
         if account_id.starts_with('!') && !self.firewall.is_dev_ip_allowed(client_ip) {
             self.events.push_audit(
@@ -1683,6 +1756,30 @@ impl AuthEngine {
         }
         self.firewall.on_account_success(&acc.account_id);
 
+        let wl = self.firewall.window_limit();
+        let is_staff_account = acc.account_id.starts_with('!') || acc.user_code == 1;
+        let is_hwid_exempt = is_staff_account && wl.dev_hwid_exempt;
+        if wl.max_windows_per_hwid > 0
+            && !is_hwid_exempt
+            && normalized_hwid.is_none()
+            && wl.require_client_hwid
+        {
+            self.events.push_audit(
+                "LOGIN_DENIED_HWID_REQUIRED",
+                Some(&acc.account_id),
+                Some(ip_str),
+                format!(
+                    "Refused HTTP login for '{}': client HWID required",
+                    acc.account_id
+                ),
+            );
+            return Err(HttpAuthError {
+                status: 403,
+                code: "login.hwidRequired".into(),
+                message: "Client HWID is required. Please update your launcher.".into(),
+            });
+        }
+
         // Handle same-IP / cross-IP overlap identically to TCP login.
         enum HttpOverlap {
             None,
@@ -1695,9 +1792,25 @@ impl AuthEngine {
             AlreadyClosing,
         }
 
-        let overlap = {
+        let (overlap, window_blocked) = {
             let mut sessions = self.sessions_by_serial.write();
-            if let Some(existing) = sessions.get_mut(&acc.account_serial) {
+            let mut blocked = None;
+            if wl.max_windows_per_hwid > 0 && !is_hwid_exempt {
+                if let Some(ref h) = normalized_hwid {
+                    let active_other =
+                        count_active_windows_for_hwid(&sessions, h, acc.account_serial);
+                    if active_other >= wl.max_windows_per_hwid {
+                        blocked = Some((
+                            active_other,
+                            wl.max_windows_per_hwid,
+                            mask_client_hwid(h),
+                        ));
+                    }
+                }
+            }
+            if blocked.is_some() {
+                (HttpOverlap::None, blocked)
+            } else if let Some(existing) = sessions.get_mut(&acc.account_serial) {
                 if existing.client_ip == client_ip {
                     match &existing.phase {
                         SessionPhase::InWorld {
@@ -1714,16 +1827,20 @@ impl AuthEngine {
                                 pusher_ip: client_ip,
                                 waiter: Some(Arc::new(Mutex::new(Some(tx)))),
                             };
-                            HttpOverlap::WaitZone {
-                                world_code: wc,
-                                zone_clid: clid,
-                                rx,
-                            }
+                            (
+                                HttpOverlap::WaitZone {
+                                    world_code: wc,
+                                    zone_clid: clid,
+                                    rx,
+                                },
+                                None,
+                            )
                         }
-                        SessionPhase::ClosingForPush { .. } => HttpOverlap::AlreadyClosing,
-                        SessionPhase::Lobby { .. } | SessionPhase::HandoverToWorld { .. } => {
-                            HttpOverlap::Immediate(sessions.remove(&acc.account_serial).unwrap())
-                        }
+                        SessionPhase::ClosingForPush { .. } => (HttpOverlap::AlreadyClosing, None),
+                        SessionPhase::Lobby { .. } | SessionPhase::HandoverToWorld { .. } => (
+                            HttpOverlap::Immediate(sessions.remove(&acc.account_serial).unwrap()),
+                            None,
+                        ),
                     }
                 } else {
                     return Err(HttpAuthError {
@@ -1733,9 +1850,26 @@ impl AuthEngine {
                     });
                 }
             } else {
-                HttpOverlap::None
+                (HttpOverlap::None, None)
             }
         };
+
+        if let Some((active_other, limit, masked)) = window_blocked {
+            self.events.push_audit(
+                "WINDOW_LIMIT_BLOCKED",
+                Some(&acc.account_id),
+                Some(ip_str),
+                format!(
+                    "Blocked '{}' (hwid={masked}): {active_other}/{limit} active window(s) on this PC",
+                    acc.account_id
+                ),
+            );
+            return Err(HttpAuthError {
+                status: 429,
+                code: "login.maxWindowsReached".into(),
+                message: format!("Maximum simultaneous game windows ({limit}) reached on this PC"),
+            });
+        }
 
         match overlap {
             HttpOverlap::None => {}
@@ -1796,6 +1930,7 @@ impl AuthEngine {
             account_id: acc.account_id.clone(),
             account_serial: serial,
             client_ip,
+            client_hwid_hash: normalized_hwid.clone(),
             user_code: acc.user_code,
             user_dgr: acc.user_dgr,
             sub_dgr: acc.sub_dgr,
@@ -1818,7 +1953,48 @@ impl AuthEngine {
             },
         };
 
-        self.sessions_by_serial.write().insert(serial, session);
+        // Re-check window limit atomically right before insert (guards against WaitZone races).
+        let wl_now = self.firewall.window_limit();
+        let insert_blocked = {
+            let mut sessions = self.sessions_by_serial.write();
+            if wl_now.max_windows_per_hwid > 0 && !(is_staff_account && wl_now.dev_hwid_exempt) {
+                if let Some(ref h) = normalized_hwid {
+                    let active_other = count_active_windows_for_hwid(&sessions, h, serial);
+                    if active_other >= wl_now.max_windows_per_hwid {
+                        Some((
+                            active_other,
+                            wl_now.max_windows_per_hwid,
+                            mask_client_hwid(h),
+                        ))
+                    } else {
+                        sessions.insert(serial, session);
+                        None
+                    }
+                } else {
+                    sessions.insert(serial, session);
+                    None
+                }
+            } else {
+                sessions.insert(serial, session);
+                None
+            }
+        };
+        if let Some((active_other, limit, masked)) = insert_blocked {
+            self.events.push_audit(
+                "WINDOW_LIMIT_BLOCKED",
+                Some(&acc.account_id),
+                Some(ip_str),
+                format!(
+                    "Blocked '{}' (hwid={masked}): {active_other}/{limit} active window(s) on this PC",
+                    acc.account_id
+                ),
+            );
+            return Err(HttpAuthError {
+                status: 429,
+                code: "login.maxWindowsReached".into(),
+                message: format!("Maximum simultaneous game windows ({limit}) reached on this PC"),
+            });
+        }
         self.http_sessions.write().insert(
             token.clone(),
             HttpClientSession {
@@ -2390,6 +2566,7 @@ impl AuthEngine {
                     char_name,
                     level,
                     client_ip: s.client_ip.to_string(),
+                    masked_hwid: s.client_hwid_hash.as_deref().map(mask_client_hwid),
                     user_dgr: s.user_dgr,
                     billing_type: s.billing_type,
                     chat_lock: s.chat_lock,

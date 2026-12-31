@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use auth_config::stores::FirewallRulesStore;
+use auth_config::stores::{FirewallRulesStore, WindowLimitConfig};
 use auth_config::{parse_cidrs_checked, SecuritySection};
 use ipnet::IpNet;
 use parking_lot::{Mutex, RwLock};
@@ -140,6 +140,8 @@ struct FirewallState {
     whitelist_cidrs: Vec<IpNet>,
     dev_allowed_cidrs: Vec<IpNet>,
     zone_allowed_cidrs: Vec<IpNet>,
+    window_limit: WindowLimitConfig,
+    window_limit_persisted: bool,
 }
 
 pub struct TrafficGuard {
@@ -192,6 +194,16 @@ impl TrafficGuard {
             );
         }
 
+        let default_window_limit = WindowLimitConfig {
+            max_windows_per_hwid: sec.max_windows_per_hwid,
+            require_client_hwid: sec.require_client_hwid,
+            dev_hwid_exempt: sec.dev_hwid_exempt,
+        };
+        let (window_limit, window_limit_persisted) = match store.window_limit {
+            Some(saved) => (saved, true),
+            None => (default_window_limit, false),
+        };
+
         Arc::new(Self {
             state: RwLock::new(FirewallState {
                 stats: HashMap::new(),
@@ -199,6 +211,8 @@ impl TrafficGuard {
                 whitelist_cidrs,
                 dev_allowed_cidrs,
                 zone_allowed_cidrs,
+                window_limit,
+                window_limit_persisted,
             }),
             account_fails: Mutex::new(HashMap::new()),
             store_path,
@@ -520,12 +534,26 @@ impl TrafficGuard {
         self.persist_rules();
     }
 
+    pub fn window_limit(&self) -> WindowLimitConfig {
+        self.state.read().window_limit
+    }
+
+    pub fn set_window_limit(&self, cfg: WindowLimitConfig) {
+        {
+            let mut st = self.state.write();
+            st.window_limit = cfg;
+            st.window_limit_persisted = true;
+        }
+        self.persist_rules();
+    }
+
     fn persist_rules(&self) {
         let st = self.state.read();
         let store = FirewallRulesStore {
             blocked_ips: st.blocked_ips.iter().map(ToString::to_string).collect(),
             whitelist_cidrs: st.whitelist_cidrs.iter().map(ToString::to_string).collect(),
             dev_allowed_cidrs: st.dev_allowed_cidrs.iter().map(ToString::to_string).collect(),
+            window_limit: st.window_limit_persisted.then_some(st.window_limit),
         };
         if let Err(e) = store.save(&self.store_path) {
             tracing::warn!("Failed to persist firewall rules: {e}");

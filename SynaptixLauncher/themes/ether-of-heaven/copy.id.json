@@ -20,6 +20,8 @@
   "login.wrongPassword": "Kata sandi salah.",
   "login.blocked": "Akun ini sedang diblokir.",
   "login.devIpDenied": "Login akun staff ditolak dari IP ini (belum ada di whitelist Dev-IP).",
+  "login.maxWindowsReached": "Batas maksimal jendela game aktif di PC ini sudah tercapai. Tutup jendela game lain terlebih dahulu.",
+  "login.hwidRequired": "Silakan perbarui launcher Anda untuk melanjutkan.",
   "login.seceded": "Akun ini telah ditutup.",
   "login.alreadyIn": "Akun ini sedang aktif di komputer lain.",
   "login.database": "Layanan login mengalami gangguan database. Coba lagi sebentar.",

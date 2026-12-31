@@ -242,7 +242,7 @@ async fn six_hour_refresh_revocation_immediately_blocks_tcp_and_http_logins_with
     let (tcp_ok, _) = engine.handle_login(1, ip, "test1", "test1").await;
     assert_eq!(tcp_ok.payload[0], login_ret::SUCCESS);
 
-    let http_ok = engine.http_client_login("test1", "test1", None, ip).await;
+    let http_ok = engine.http_client_login("test1", "test1", None, None, ip).await;
     assert!(http_ok.is_ok(), "active license must permit HTTP login");
 
     // Remote license flips to REVOKED on revision 2 at t0 + 6h (21_600s).
@@ -270,7 +270,7 @@ async fn six_hour_refresh_revocation_immediately_blocks_tcp_and_http_logins_with
 
     // Subsequent HTTP login must immediately fail with 503 + code "license.inactive".
     let http_denied = engine
-        .http_client_login("test1", "test1", None, ip)
+        .http_client_login("test1", "test1", None, None, ip)
         .await
         .expect_err("revoked license must block HTTP login");
     assert_eq!(http_denied.status, 503);
@@ -393,7 +393,7 @@ async fn offline_72h_grace_refresh_allows_until_expiry_then_blocks_logins() {
     assert_eq!(cached.effective_max_users, 900);
 
     let ip = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1));
-    assert!(engine.http_client_login("test1", "test1", None, ip).await.is_ok());
+    assert!(engine.http_client_login("test1", "test1", None, None, ip).await.is_ok());
 
     // Past 72h grace -> fails closed, logins immediately blocked!
     let expired = refresh_license_once_at(&engine, &pubkey, t0 + 72 * 3600 + 1).await;
@@ -403,7 +403,7 @@ async fn offline_72h_grace_refresh_allows_until_expiry_then_blocks_logins() {
     assert_eq!(expired.effective_max_users, 0);
 
     let err = engine
-        .http_client_login("test1", "test1", None, ip)
+        .http_client_login("test1", "test1", None, None, ip)
         .await
         .expect_err("expired offline grace must block login");
     assert_eq!(err.status, 503);

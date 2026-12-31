@@ -1,4 +1,4 @@
-//! Multi-account MRU index (up to 8 accounts) paired with DPAPI `CredentialStore` slots.
+//! Multi-account MRU index (up to 5 accounts) paired with DPAPI `CredentialStore` slots.
 //! No passwords are ever written to disk; only account names live in `saved_accounts.json`.
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::credentials::Secret;
 use super::secure_storage::{CredentialStore, StoreError};
 
-pub const MAX_SAVED_ACCOUNTS: usize = 8;
+pub const MAX_SAVED_ACCOUNTS: usize = 5;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,7 +139,7 @@ mod tests {
     use crate::auth::secure_storage::MemoryStore;
 
     #[test]
-    fn migrates_legacy_and_caps_at_eight_accounts() {
+    fn migrates_legacy_and_caps_at_five_accounts() {
         let dir = tempfile::tempdir().unwrap();
         let idx_path = dir.path().join("saved_accounts.json");
         let store = MemoryStore::default();
@@ -149,16 +149,17 @@ mod tests {
         assert_eq!(first.active.as_deref(), Some("LegacyUser"));
         assert_eq!(resolve_secret_at(&idx_path, &store, "legacyuser").unwrap().unwrap().expose(), "oldpw");
 
-        for i in 1..=8 {
+        for i in 1..=6 {
             remember_at(&idx_path, &store, &format!("Acc{i}"), &Secret::new(format!("pw{i}"))).unwrap();
         }
         let after = list_at(&idx_path, &store);
-        assert_eq!(after.accounts.len(), 8);
-        assert_eq!(after.active.as_deref(), Some("Acc8"));
+        assert_eq!(after.accounts.len(), 5);
+        assert_eq!(after.active.as_deref(), Some("Acc6"));
         assert!(!after.accounts.iter().any(|a| a == "LegacyUser"));
+        assert!(!after.accounts.iter().any(|a| a == "Acc1"));
 
-        let removed = forget_at(&idx_path, &store, "Acc8").unwrap();
-        assert_eq!(removed.accounts.len(), 7);
-        assert_eq!(removed.active.as_deref(), Some("Acc7"));
+        let removed = forget_at(&idx_path, &store, "Acc6").unwrap();
+        assert_eq!(removed.accounts.len(), 4);
+        assert_eq!(removed.active.as_deref(), Some("Acc5"));
     }
 }

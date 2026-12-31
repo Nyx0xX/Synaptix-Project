@@ -57,6 +57,7 @@ export interface SessionSnapshot {
   char_name: string | null;
   level: number;
   client_ip: string;
+  masked_hwid?: string | null;
   user_dgr: number;
   billing_type: number;
   chat_lock: boolean;
@@ -104,6 +105,12 @@ export interface FirewallSnapshot {
   total_rejected_accepts: number;
   total_malformed_drops: number;
   total_dev_guard_blocks: number;
+}
+
+export interface WindowLimitConfig {
+  max_windows_per_hwid: number;
+  require_client_hwid: boolean;
+  dev_hwid_exempt: boolean;
 }
 
 export interface LogEntry {

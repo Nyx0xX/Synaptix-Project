@@ -29,6 +29,8 @@ struct LoginReq<'a> {
     password: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     totp_code: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_hwid_hash: Option<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -72,10 +74,12 @@ pub fn login(
     account_id: &str,
     password: &str,
     totp_code: Option<&str>,
+    client_hwid_hash: Option<&str>,
 ) -> Result<HttpAuthSession, SynaptixAuthError> {
     let base = api_url.trim().trim_end_matches('/');
     let url = format!("{base}/api/v1/client/login");
     let clean_totp = totp_code.map(str::trim).filter(|s| !s.is_empty());
+    let clean_hwid = client_hwid_hash.map(str::trim).filter(|s| !s.is_empty());
     let dto: LoginResDto = post_json(
         &url,
         None,
@@ -83,6 +87,7 @@ pub fn login(
             account_id,
             password,
             totp_code: clean_totp,
+            client_hwid_hash: clean_hwid,
         },
         256 * 1024,
     )?;

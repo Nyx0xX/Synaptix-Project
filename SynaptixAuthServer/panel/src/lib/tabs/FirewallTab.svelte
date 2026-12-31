@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DbIpBlockEntry, FirewallSnapshot } from '../types';
+  import type { DbIpBlockEntry, FirewallSnapshot, WindowLimitConfig } from '../types';
   import { errorText, type AuthApiClient } from '../api';
 
   interface Props {
@@ -20,6 +20,13 @@
   let dbIpCidr = $state('');
   let dbReason = $state('');
   let dbExpiresHours = $state('0');
+
+  // Simultaneous Game Window Limit per PC (HWID)
+  let windowLimitLoading = $state(false);
+  let windowLimitSaving = $state(false);
+  let maxWindowsPerHwid = $state(1);
+  let requireClientHwid = $state(false);
+  let devHwidExempt = $state(true);
 
   async function callFw(path: string, method: 'POST' | 'DELETE', body: Record<string, string>, okMsg: string) {
     try {
@@ -42,8 +49,54 @@
     }
   }
 
+  async function loadWindowLimit() {
+    windowLimitLoading = true;
+    try {
+      const cfg = await api.request<WindowLimitConfig>('/api/v1/firewall/window-limit');
+      maxWindowsPerHwid = cfg.max_windows_per_hwid;
+      requireClientHwid = cfg.require_client_hwid;
+      devHwidExempt = cfg.dev_hwid_exempt;
+    } catch (e) {
+      onNotify(errorText(e), true);
+    } finally {
+      windowLimitLoading = false;
+    }
+  }
+
+  async function saveWindowLimit() {
+    const parsed = Math.trunc(Number(maxWindowsPerHwid));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      onNotify('Max windows per PC must be 0 (unlimited) or a positive integer', true);
+      return;
+    }
+    windowLimitSaving = true;
+    try {
+      const saved = await api.request<WindowLimitConfig>('/api/v1/firewall/window-limit', {
+        method: 'PUT',
+        body: JSON.stringify({
+          max_windows_per_hwid: parsed,
+          require_client_hwid: requireClientHwid,
+          dev_hwid_exempt: devHwidExempt,
+        }),
+      });
+      maxWindowsPerHwid = saved.max_windows_per_hwid;
+      requireClientHwid = saved.require_client_hwid;
+      devHwidExempt = saved.dev_hwid_exempt;
+      onNotify(
+        saved.max_windows_per_hwid === 0
+          ? 'Window limit updated: unlimited windows per PC'
+          : `Window limit updated: max ${saved.max_windows_per_hwid} window(s) per PC`
+      );
+    } catch (e) {
+      onNotify(errorText(e), true);
+    } finally {
+      windowLimitSaving = false;
+    }
+  }
+
   $effect(() => {
     loadDbBlocks();
+    loadWindowLimit();
   });
 
   async function addDbBlock() {
@@ -84,6 +137,47 @@
 </script>
 
 <div class="stack">
+  <div class="card stack">
+    <div class="section-bar">
+      <div class="emphasis">Window Limit per PC (HWID)</div>
+      <span class="badge badge-info">
+        {maxWindowsPerHwid === 0 ? 'Unlimited' : `Max ${maxWindowsPerHwid} / PC`}
+      </span>
+    </div>
+    <div class="text-caption text-muted">
+      Caps simultaneous active game windows per PC HWID hash without limiting saved launcher accounts.
+      Saved changes apply immediately and persist across restarts in firewall_rules.json.
+    </div>
+    <div class="actions">
+      <label class="actions text-small text-secondary">
+        Max windows / PC
+        <input
+          class="input mono control-short"
+          type="number"
+          min="0"
+          step="1"
+          aria-label="Maximum simultaneous windows per PC (0 for unlimited)"
+          bind:value={maxWindowsPerHwid}
+        />
+      </label>
+      <span class="text-caption text-muted">0 = unlimited, 1 = single, 2 = dual-client</span>
+      <label class="actions text-small text-secondary">
+        <input type="checkbox" bind:checked={requireClientHwid} />
+        Require Client HWID
+      </label>
+      <label class="actions text-small text-secondary">
+        <input type="checkbox" bind:checked={devHwidExempt} />
+        Exempt Staff / GM (!)
+      </label>
+      <button class="btn" disabled={windowLimitLoading || windowLimitSaving} onclick={loadWindowLimit}>
+        {windowLimitLoading ? 'Loading...' : 'Reload'}
+      </button>
+      <button class="btn btn-accent" disabled={windowLimitSaving} onclick={saveWindowLimit}>
+        {windowLimitSaving ? 'Saving...' : 'Save Policy'}
+      </button>
+    </div>
+  </div>
+
   <div class="split-three">
     <div class="card stack">
       <div class="emphasis">Runtime Blocked IPs ({firewall?.blocked_ips.length ?? 0})</div>

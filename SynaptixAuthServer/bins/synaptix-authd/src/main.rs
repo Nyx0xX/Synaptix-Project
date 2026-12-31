@@ -170,6 +170,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 blocked_ips: bundle.blocked_ips,
                 whitelist_cidrs: Vec::new(),
                 dev_allowed_cidrs: bundle.config.security.dev_account_allowed_cidrs.clone(),
+                window_limit: None,
             };
             store.save(PathBuf::from(&bundle.config.security.firewall_store_path).as_path())?;
         }
@@ -201,6 +202,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 blocked_ips: bundle.blocked_ips,
                 whitelist_cidrs: Vec::new(),
                 dev_allowed_cidrs: bundle.config.security.dev_account_allowed_cidrs.clone(),
+                window_limit: None,
             };
             store.save(PathBuf::from(&bundle.config.security.firewall_store_path).as_path())?;
         }

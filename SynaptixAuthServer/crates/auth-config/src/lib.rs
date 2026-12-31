@@ -121,6 +121,12 @@ pub struct SecuritySection {
     pub cors_allowed_origins: Vec<String>,
     pub audit_log_max_bytes: u64,
     pub totp_encryption_key: String,
+    /// Max simultaneous active game windows allowed per client HWID hash (`0` = unlimited).
+    pub max_windows_per_hwid: usize,
+    /// Require a valid client HWID hash on login when `max_windows_per_hwid > 0`.
+    pub require_client_hwid: bool,
+    /// Exempt staff/GM accounts (`!` prefix or `user_code == 1`) from window limits and HWID requirement.
+    pub dev_hwid_exempt: bool,
 }
 
 impl Default for SecuritySection {
@@ -156,6 +162,9 @@ impl Default for SecuritySection {
             ],
             audit_log_max_bytes: 50 * 1024 * 1024,
             totp_encryption_key: String::new(),
+            max_windows_per_hwid: 1,
+            require_client_hwid: false,
+            dev_hwid_exempt: true,
         }
     }
 }
