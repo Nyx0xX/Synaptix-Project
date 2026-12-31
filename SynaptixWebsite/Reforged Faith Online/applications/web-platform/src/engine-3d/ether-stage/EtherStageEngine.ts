@@ -38,6 +38,7 @@ import {
 } from './vfx/sanctuaryVfx';
 import {
   loadHeroAndAnimus,
+  prefetchHeroAndIsisGlbs,
   type HeroAndAnimusHandle,
 } from './world/heroAndAnimus';
 import {
@@ -441,6 +442,30 @@ export class EtherStageEngine {
       const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
       const gltfLoader = createConfiguredGLTFLoader();
       const textureLoader = new THREE.TextureLoader();
+      const bootTheme = this.themeId;
+
+      // Track monotonic combined download progress so World + Hero GLBs stream in parallel
+      // without stalling at 56% during the 4.8 MB Hero/Isis download.
+      let worldFraction = 0;
+      let heroDownloadFraction = 0;
+      let maxProgress = 4;
+      let currentStageLabel = 'Streaming Sanctuary glacier & atmosphere';
+      const emitCombinedProgress = (pct: number, label?: string): void => {
+        if (this.disposed) return;
+        const clamped = Math.max(maxProgress, Math.min(100, Math.round(pct)));
+        if (label) currentStageLabel = label;
+        maxProgress = clamped;
+        this.callbacks.onProgress?.(clamped, currentStageLabel);
+      };
+
+      // Prefetch Hero + Wings + Staff + Isis GLBs in parallel with Sanctuary World
+      const prefetchedHero = prefetchHeroAndIsisGlbs(gltfLoader, bootTheme, (fraction) => {
+        heroDownloadFraction = Math.max(heroDownloadFraction, fraction);
+        const combined = 5 + worldFraction * 30 + heroDownloadFraction * 45;
+        emitCombinedProgress(combined);
+      });
+      // Prevent unhandled rejection if world loading fails first
+      prefetchedHero.glbs.catch(() => {});
 
       // 1. Load Floating Glacial Iceberg Sanctuary world (glacier, dais, mirror pool, atmosphere, portals, shards)
       const world = await loadSanctuaryWorld(
@@ -449,9 +474,9 @@ export class EtherStageEngine {
         maxAniso,
         this.sharedUniforms,
         (fraction, label) => {
-          if (!this.disposed) {
-            this.callbacks.onProgress?.(Math.round(5 + fraction * 40), label);
-          }
+          worldFraction = Math.max(worldFraction, fraction);
+          const combined = 5 + worldFraction * 30 + heroDownloadFraction * 45;
+          emitCombinedProgress(combined, label);
         },
       );
       if (this.disposed) {
@@ -465,7 +490,7 @@ export class EtherStageEngine {
       this.applyReflectionProfile();
 
       // 2. Build GPU VFX & Weather system (passing seamless cloudNoiseFbm for low spindrift mist)
-      this.callbacks.onProgress?.(47, 'Conjuring stratospheric weather & runes');
+      emitCombinedProgress(Math.max(maxProgress, 47), 'Conjuring stratospheric weather & runes');
       const vfx = createSanctuaryVfx(
         maxAniso,
         this.currentDpr,
@@ -499,12 +524,11 @@ export class EtherStageEngine {
         vfx.registerPortalBeacon(_beaconPos, PORTAL_BEACON_V1_HEX);
       }
 
-      // 3. Load active theme's Cora Grazier hero set (Absolute Zero or Infernal Dragonborn) & Isis only (~fast boot)
+      // 3. Attach prefetched Cora Grazier hero set (Absolute Zero or Infernal Dragonborn) & Isis
       const heroSpawnY = world.sampleHeight(SHOWCASE_HERO_X, SHOWCASE_HERO_Z);
       const animusSpawnY = world.sampleHeight(SHOWCASE_ANIMUS_X, SHOWCASE_ANIMUS_Z);
       const heroSpawn = new THREE.Vector3(SHOWCASE_HERO_X, heroSpawnY, SHOWCASE_HERO_Z);
       const animusSpawn = new THREE.Vector3(SHOWCASE_ANIMUS_X, animusSpawnY, SHOWCASE_ANIMUS_Z);
-      const bootTheme = this.themeId;
 
       const heroAndAnimus = await loadHeroAndAnimus({
         scene: this.scene,
@@ -513,14 +537,13 @@ export class EtherStageEngine {
         maxAniso,
         runeTexture: vfx.runeTexture,
         initialTheme: bootTheme,
+        prefetchedGlbs: prefetchedHero,
         heroSpawn,
         heroYaw: SHOWCASE_HERO_YAW,
         animusSpawn,
         animusYaw: SHOWCASE_ANIMUS_YAW,
         onProgress: (fraction, label) => {
-          if (!this.disposed) {
-            this.callbacks.onProgress?.(Math.round(50 + fraction * 40), label);
-          }
+          emitCombinedProgress(50 + fraction * 40, label);
         },
       });
       if (this.disposed) {

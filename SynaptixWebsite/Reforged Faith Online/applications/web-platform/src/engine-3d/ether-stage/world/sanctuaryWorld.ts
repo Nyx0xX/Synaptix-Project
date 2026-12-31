@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGltfBatchWithProgress } from './loadGltfProgress';
 
 import { disposeObject3D } from '../../shared/modelConditioning';
 import { createAtmosphereSystem, type AtmosphereSystem } from '../shaders/atmosphereShaders';
@@ -296,19 +297,23 @@ export async function loadSanctuaryWorld(
   const [
     textures,
     heightmap,
-    gIceberg,
-    gDais,
-    gObelisk,
-    gArchipelago,
-    gShard,
+    [gIceberg, gDais, gObelisk, gArchipelago, gShard],
   ] = await Promise.all([
     loadSanctuaryTextures(textureLoader, maxAniso),
     fetchHeightmap(),
-    gltfLoader.loadAsync(`/models/sanctuary/hero_iceberg.glb?v=${ASSET_VERSION}`),
-    gltfLoader.loadAsync(`/models/sanctuary/sanctuary_dais.glb?v=${ASSET_VERSION}`),
-    gltfLoader.loadAsync(`/models/sanctuary/runestone_obelisk.glb?v=${ASSET_VERSION}`),
-    gltfLoader.loadAsync(`/models/sanctuary/archipelago_pack.glb?v=${ASSET_VERSION}`),
-    gltfLoader.loadAsync(`/models/sanctuary/ether_shard.glb?v=${ASSET_VERSION}`),
+    loadGltfBatchWithProgress(
+      gltfLoader,
+      [
+        { url: `/models/sanctuary/hero_iceberg.glb?v=${ASSET_VERSION}`, estimatedBytes: 1_187_000 },
+        { url: `/models/sanctuary/sanctuary_dais.glb?v=${ASSET_VERSION}`, estimatedBytes: 488_000 },
+        { url: `/models/sanctuary/runestone_obelisk.glb?v=${ASSET_VERSION}`, estimatedBytes: 26_000 },
+        { url: `/models/sanctuary/archipelago_pack.glb?v=${ASSET_VERSION}`, estimatedBytes: 347_000 },
+        { url: `/models/sanctuary/ether_shard.glb?v=${ASSET_VERSION}`, estimatedBytes: 22_000 },
+      ],
+      (fraction) => {
+        onProgress?.(0.05 + fraction * 0.67, 'Streaming Sanctuary glacier & atmosphere');
+      },
+    ),
   ]);
 
   onProgress?.(0.75, 'Forging glacial shaders & mirror pool');

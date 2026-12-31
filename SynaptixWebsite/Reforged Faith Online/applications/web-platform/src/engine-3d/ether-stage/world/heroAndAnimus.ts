@@ -23,6 +23,7 @@ import {
   type StageThemeId,
 } from '../etherTypes';
 import { buildGradeAniExtras, type GradeAniExtrasHandle } from '../vfx/sanctuaryVfx';
+import { loadGltfBatchWithProgress } from './loadGltfProgress';
 
 export const HERO_ASSET_VERSION = 'hero-dual-v3';
 
@@ -155,6 +156,36 @@ export interface AnimusEntry {
   startReveal: number;
 }
 
+export interface PrefetchedHeroGlbs {
+  readonly theme: StageThemeId;
+  readonly glbs: Promise<readonly [GLTF, GLTF, GLTF, GLTF]>;
+}
+
+export function prefetchHeroAndIsisGlbs(
+  gltfLoader: GLTFLoader,
+  theme: StageThemeId,
+  onProgress?: (fraction: number) => void,
+): PrefetchedHeroGlbs {
+  const urls = HERO_SET_URLS[theme];
+  const isisBytes = 1_840_000;
+  const coraBytes = theme === 'cauldron-of-ash' ? 2_050_000 : 1_990_000;
+  const wingsBytes = theme === 'cauldron-of-ash' ? 556_000 : 589_000;
+  const staffBytes = theme === 'cauldron-of-ash' ? 368_000 : 501_000;
+  return {
+    theme,
+    glbs: loadGltfBatchWithProgress(
+      gltfLoader,
+      [
+        { url: urls.cora, estimatedBytes: coraBytes },
+        { url: urls.wings, estimatedBytes: wingsBytes },
+        { url: urls.staff, estimatedBytes: staffBytes },
+        { url: ANIMUS_ASSET_URLS.isis, estimatedBytes: isisBytes },
+      ],
+      onProgress,
+    ),
+  };
+}
+
 export interface LoadHeroAndAnimusOptions {
   scene: THREE.Scene;
   gltfLoader: GLTFLoader;
@@ -162,6 +193,7 @@ export interface LoadHeroAndAnimusOptions {
   maxAniso: number;
   runeTexture: THREE.Texture;
   initialTheme?: StageThemeId;
+  prefetchedGlbs?: PrefetchedHeroGlbs;
   heroSpawn?: THREE.Vector3;
   heroYaw?: number;
   animusSpawn?: THREE.Vector3;
@@ -570,6 +602,7 @@ export async function loadHeroAndAnimus(
     maxAniso,
     runeTexture,
     initialTheme = 'ether-of-heaven',
+    prefetchedGlbs,
     heroSpawn = DEFAULT_HERO_SPAWN,
     heroYaw = DEFAULT_HERO_YAW,
     animusSpawn = DEFAULT_ANIMUS_SPAWN,
@@ -633,17 +666,19 @@ export async function loadHeroAndAnimus(
   };
 
   // 2. Parallel boot download: ONLY the initial active theme's hero set (3 GLBs) + Isis + Isis Grade Ani textures
-  const initialUrls = HERO_SET_URLS[initialTheme];
   const initialSetLabel =
     initialTheme === 'cauldron-of-ash'
       ? 'Infernal Dragonborn armor & Relic'
       : 'Absolute Zero armor & Frost Relic';
   onProgress?.(0.15, 'Summoning Cora Grazier & Isis');
-  const [gCora, gWings, gStaff, gIsis] = await Promise.all([
-    gltfLoader.loadAsync(initialUrls.cora),
-    gltfLoader.loadAsync(initialUrls.wings),
-    gltfLoader.loadAsync(initialUrls.staff),
-    gltfLoader.loadAsync(ANIMUS_ASSET_URLS.isis),
+  const heroBatchPromise =
+    prefetchedGlbs && prefetchedGlbs.theme === initialTheme
+      ? prefetchedGlbs.glbs
+      : prefetchHeroAndIsisGlbs(gltfLoader, initialTheme, (fraction) => {
+          onProgress?.(0.15 + fraction * 0.58, 'Summoning Cora Grazier & Isis');
+        }).glbs;
+  const [[gCora, gWings, gStaff, gIsis]] = await Promise.all([
+    heroBatchPromise,
     ensureAnimusTextures('isis'),
   ]);
 

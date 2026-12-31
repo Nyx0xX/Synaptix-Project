@@ -2266,8 +2266,37 @@ body.entered .weather-caption {
   background: linear-gradient(90deg, var(--cora-gold-dim), var(--cora-gold), #fff2d8);
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 0.25s var(--ease-out);
   will-change: transform;
+}
+.loadbar:not(.complete)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 244, 220, 0.55),
+    transparent
+  );
+  transform: translateX(-120%);
+  animation: loadbarShimmer 2.1s var(--ease-io) infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+@keyframes loadbarShimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loadbar:not(.complete)::after {
+    animation: none;
+    opacity: 0;
+  }
 }
 .load-meta {
   margin-top: 14px;
@@ -2304,12 +2333,14 @@ body.entered .weather-caption {
 #enterBtn {
   opacity: 0.35;
   visibility: visible;
-  transform: none;
+  transform: translateY(4px);
   min-width: 180px;
   justify-content: center;
+  transition: opacity 0.45s var(--ease-out), transform 0.45s var(--ease-out);
 }
 #enterBtn.show {
   opacity: 1;
+  transform: translateY(0);
 }
 .gateway-audio {
   display: block;
