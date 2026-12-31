@@ -1,12 +1,14 @@
 ---
 owner: auth-launcher
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_commit: cabb83d
+last_verified_date: 2027-01-01
 source_paths:
   - SynaptixLauncher/src-tauri/src/launch
   - SynaptixLauncher/src-tauri/src/commands/launch_cmd.rs
   - SynaptixLauncher/crates/synaptix-core/src/process/default_set.rs
+  - SynaptixLauncher/crates/synaptix-core/src/process/nextgen_handoff.rs
+  - SynaptixLauncher/crates/synaptix-core/src/process/client_manifest.rs
   - SynaptixLauncher/src-tauri/launcher.manifest
   - SynaptixGuard/src/client/app/Exports.def
 ---
@@ -23,5 +25,5 @@ source_paths:
 ## 32-Bit Injection vs. 64-Bit Direct Spawn (`launch/mod.rs`, `launch_cmd.rs`)
 
 - **x86 (`RF_Online.bin`, PE `0x014C`):** Verifies `Synaptix\Synaptix.dll` + 32-bit launcher → INI sync → `DefaultSet.tmp` → `ensure_laa` (one-time `.bak`, sets `0x0020`) → `CREATE_SUSPENDED` (`"<exe>" start`) → `CreateRemoteThread(LoadLibraryW)` (`10s` timeout) → `ResumeThread` (`TerminateProcess` on error).
-- **x64 (`ClientEngine::NextGenX64` / `SynaptixClient.exe` / `Reforged Faith Online.bin`, PE `0x8664`):** Fully aligned on both sides — Launcher detects PE64 and spawns `"<exe>" start` directly via `start_x64_exe` (bypassing DLL injection and LAA); `SynaptixClient.exe` implements SynaptixGuard client mods natively (`SynaptixMods`), reads `System/DefaultSet.tmp`, accepts `start`/`/start`, and loads neither 32-bit `Synaptix.dll` nor server DLLs.
+- **x64 (`ClientEngine::NextGenX64` / `SynaptixClient.exe` / `Reforged Faith Online.bin`, PE `0x8664`):** Phase S5 (`cabb83d`) replaces `DefaultSet.tmp` with a zero-disk **stdin handoff**: `nextgen_handoff.rs` spawns `<exe> --stdin-handoff start` with piped UTF-8 JSON `NextGenHandoff` (`schema: "synaptix.launch_handoff"`, `version: 1`, `ttl_sec: 45`, `BCryptGenRandom` 16-byte nonce, raw un-XORed `nation` index, `<= 4096` bytes), flushes, and closes stdin EOF (`DefaultSet.tmp` is NOT written for `NextGenX64`). Before spawn, `preflight_nextgen` runs `client_manifest.rs` Ed25519 verification on `client_manifest.json` + `.sig` (domain separator `b"SYNAPTIX-CLIENT-MANIFEST-V1\n"`, multi-key `kid`, `safe_fs` reparse check, open-handle SHA-256). Track 7 still needs to wire `--stdin-handoff` reader (`synaptix_shield::handoff::read_and_validate_handoff`) and publish `<kid>:<64-hex>` for `src-tauri/client_manifest_pubkey.hex`.
 - **Frozen `Synaptix.dll` client exports (`Exports.def`):** `SynaptixInit`, `SynaptixVersion`, `SynaptixConfig`, `SynAPI_{SetHost,Login,GetServers,Launch}`. (`Synaptix_Wakeup` is `SynaptixBoot.dll`'s server export.)
