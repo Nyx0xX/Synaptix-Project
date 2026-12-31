@@ -328,18 +328,16 @@ impl CMainThread {
     }
 
     fn send_charm_gauges(
-        &self,
         slot: u16,
         serial: u16,
         hp: u32,
         fp: u32,
         out: &mut Vec<ClientGateCommand>,
     ) {
-        let mode = self.cfg.wire_mode;
         let hp = _animus_hp_inform_zocl { wAnimusItemSerial: serial, dwLeftHP: hp };
-        out.push(ClientGateCommand::SendFrame { slot, frame: hp.encode_for_mode(mode) });
+        out.push(ClientGateCommand::SendFrame { slot, frame: hp.encode() });
         let fp = _animus_fp_inform_zocl { wAnimusItemSerial: serial, dwLeftFP: fp };
-        out.push(ClientGateCommand::SendFrame { slot, frame: fp.encode_for_mode(mode) });
+        out.push(ClientGateCommand::SendFrame { slot, frame: fp.encode() });
     }
 
     /// Native: `dev_set_animus_lv` (`.c:94230`). Every charm gets the level, with full HP and FP.
@@ -373,7 +371,7 @@ impl CMainThread {
             item.m_dwDur = exp;
             item.m_dwLv = pack_animus_param(hp, fp);
             Self::send_charm_exp(slot, serial, exp, gate_out);
-            self.send_charm_gauges(slot, serial, hp, fp, gate_out);
+            Self::send_charm_gauges(slot, serial, hp, fp, gate_out);
         }
         true
     }
@@ -407,7 +405,7 @@ impl CMainThread {
             let (hp, fp) = (row.m_nMaxHP.max(0) as u32, row.m_nMaxFP.max(0) as u32);
             self.players[usize::from(slot)].m_dbAnimus.m_pStorageList[at].m_dwLv =
                 pack_animus_param(hp, fp);
-            self.send_charm_gauges(slot, serial, hp, fp, gate_out);
+            Self::send_charm_gauges(slot, serial, hp, fp, gate_out);
         }
         true
     }
@@ -502,7 +500,6 @@ impl CMainThread {
         if idx >= MAX_PLAYER || !self.players[idx].m_bLoad || !self.players[idx].m_bLive {
             return;
         }
-        let wire_mode = self.cfg.wire_mode;
         let (at, row, hp, fp, free) = match self.check_animus_recall(slot, req, &tables) {
             Ok(found) => found,
             Err(code) => {
@@ -513,7 +510,7 @@ impl CMainThread {
                         dwLeftFP: self.players[idx].m_dwFP,
                         ..Default::default()
                     }
-                    .encode_for_mode(wire_mode),
+                    .encode(),
                 });
                 return;
             }
@@ -582,7 +579,7 @@ impl CMainThread {
         });
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
-            frame: result.encode_for_mode(wire_mode),
+            frame: result.encode(),
         });
     }
 
@@ -892,7 +889,7 @@ impl CMainThread {
         gate_out.push(ClientGateCommand::SendFrame {
             slot,
             frame: _animus_hp_inform_zocl { wAnimusItemSerial: a.m_wItemSerial, dwLeftHP: a.m_dwHP }
-                .encode_for_mode(self.cfg.wire_mode),
+                .encode(),
         });
     }
 

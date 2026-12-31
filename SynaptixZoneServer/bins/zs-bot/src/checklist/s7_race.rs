@@ -17,6 +17,7 @@ const UNIT_KEY: u8 = 19;
 pub fn items() -> Vec<(&'static str, Test)> {
     vec![
         run("Animus: recall, attack, return, EXP and HP after a relog", animus),
+        run("Animus: Fast Recall ends the wait for the next recall", fast_recall),
         run("Guard tower: 3 minutes to build, back after a relog, taken back", tower),
         run("Trap: only an enemy race sets it off", trap),
         run("MAU (Bellato): buy 1,100,000, delivery 10,000, ride, get off", mau_buy),
@@ -96,6 +97,34 @@ fn animus(w: &mut World) -> Check {
     w.relog(B)?;
     ensure(charm(w).map(|i| (i.m_dwDur, i.m_dwLv)) == before, || format!("{before:?} is lost"))?;
     Ok(format!("class {class}, animus level {level}, object {animus}"))
+}
+
+/// The class skill with temp effect 34, `SF_MakeZeroAnimusRecallTimeOnce` (`.c:82906`).
+fn fast_recall(w: &mut World) -> Check {
+    call_animus(w)?;
+    let skill = w.class_with(B, 34)?;
+    let charm = |w: &World| w.p(B).m_dbAnimus.m_pStorageList.iter().find(|i| i.m_bLoad).cloned();
+    let serial = charm(w).ok_or("no charm")?.m_wSerial;
+    let recall = |w: &mut World| {
+        w.heal(B);
+        let body = b().u32(serial.into()).u16(0).u16(0);
+        w.ask(B, (22, 1), body, (22, 2)).map(|a| a.b(0))
+    };
+    let slot = usize::from(w.slot(B));
+    if !w.sim.animus[slot].m_bLive {
+        w.skip(60_000);
+        let out = recall(w)?;
+        ensure(out == 0, || format!("first recall: code {out}"))?;
+    }
+    w.ask_code(B, (22, 3), b(), (22, 4), 0)?;
+    let waits = recall(w)?;
+    ensure(waits == 9, || format!("recall at once: code {waits}"))?;
+    w.heal(B);
+    let used = w.skill(B, true, skill, B)?;
+    ensure(used == 0, || format!("skill {skill}: code {used}"))?;
+    let after = recall(w)?;
+    ensure(after == 0, || format!("recall after the skill: code {after}"))?;
+    Ok(format!("class skill {skill}"))
 }
 
 fn towers(w: &World) -> usize {

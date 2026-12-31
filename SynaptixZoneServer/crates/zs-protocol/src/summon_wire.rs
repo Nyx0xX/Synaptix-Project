@@ -92,8 +92,11 @@ impl _animus_recall_request_clzo {
     }
 }
 
-/// Native: `struct _animus_recall_result_zocl` (`[22, 2]` S→C, `19B` Vanilla / `25B` StatUncap32,
+/// Native: `struct _animus_recall_result_zocl` (`[22, 2]` S→C, `19B`,
 /// `.h:106890-106898`, `CPlayer::SendMsg_AnimusRecallResult` @ `0x14009F1D0`).
+///
+/// The animus messages keep the 16 bit gauges in `stat_uncap32` too: `Synaptix.dll` does not
+/// patch their readers (client `sub_571AA0`, `sub_571FE0`), so a wide one is read out of place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _animus_recall_result_zocl {
     pub byResultCode: u8,
@@ -107,33 +110,22 @@ pub struct _animus_recall_result_zocl {
 impl _animus_recall_result_zocl {
     pub const TYPE0: u8 = 22;
     pub const TYPE1: u8 = 2;
-    pub const PAYLOAD_LEN_VANILLA: usize = 19;
-    pub const PAYLOAD_LEN_UNCAP32: usize = 25;
+    pub const PAYLOAD_LEN: usize = 19;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        match mode {
-            WireMode::Vanilla415 => {
-                let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN_VANILLA);
-                buf.put_u8(self.byResultCode);
-                buf.put_u32_le(self.dwAnimusSerial);
-                buf.put_u16_le(self.dwAnimusHP.min(u32::from(u16::MAX)) as u16);
-                buf.put_u16_le(self.dwAnimusFP.min(u32::from(u16::MAX)) as u16);
-                buf.put_u64_le(self.dwAnimusExp);
-                buf.put_u16_le(self.dwLeftFP.min(u32::from(u16::MAX)) as u16);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-            WireMode::StatUncap32 => {
-                let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN_UNCAP32);
-                buf.put_u8(self.byResultCode);
-                buf.put_u32_le(self.dwAnimusSerial);
-                buf.put_u32_le(self.dwAnimusHP);
-                buf.put_u32_le(self.dwAnimusFP);
-                buf.put_u64_le(self.dwAnimusExp);
-                buf.put_u32_le(self.dwLeftFP);
-                RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
-            }
-        }
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(Self::PAYLOAD_LEN);
+        buf.put_u8(self.byResultCode);
+        buf.put_u32_le(self.dwAnimusSerial);
+        buf.put_u16_le(gauge16(self.dwAnimusHP));
+        buf.put_u16_le(gauge16(self.dwAnimusFP));
+        buf.put_u64_le(self.dwAnimusExp);
+        buf.put_u16_le(gauge16(self.dwLeftFP));
+        RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
+}
+
+fn gauge16(value: u32) -> u16 {
+    value.min(u32::from(u16::MAX)) as u16
 }
 
 /// Native: `struct _animus_return_request_clzo` (`[22, 3]` C→S, `0B`, `.h:104613-104617`).
@@ -275,7 +267,7 @@ impl _animus_target_result_zocl {
     }
 }
 
-/// Native: `struct _animus_hp_inform_zocl` (`[22, 9]` S→C, `4B` Vanilla / `6B` StatUncap32,
+/// Native: `struct _animus_hp_inform_zocl` (`[22, 9]` S→C, `4B`,
 /// `.h:106914-106920`, `CPlayer::SendMsg_AnimusHPInform` @ `0x14009F420`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _animus_hp_inform_zocl {
@@ -287,18 +279,15 @@ impl _animus_hp_inform_zocl {
     pub const TYPE0: u8 = 22;
     pub const TYPE1: u8 = 9;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(6);
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(4);
         buf.put_u16_le(self.wAnimusItemSerial);
-        match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(self.dwLeftHP.min(u32::from(u16::MAX)) as u16),
-            WireMode::StatUncap32 => buf.put_u32_le(self.dwLeftHP),
-        }
+        buf.put_u16_le(gauge16(self.dwLeftHP));
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
 }
 
-/// Native: `struct _animus_fp_inform_zocl` (`[22, 10]` S→C, `4B` Vanilla / `6B` StatUncap32,
+/// Native: `struct _animus_fp_inform_zocl` (`[22, 10]` S→C, `4B`,
 /// `.h:106921-106927`, `CPlayer::SendMsg_AnimusFPInform` @ `0x14009F4F0`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct _animus_fp_inform_zocl {
@@ -310,13 +299,10 @@ impl _animus_fp_inform_zocl {
     pub const TYPE0: u8 = 22;
     pub const TYPE1: u8 = 10;
 
-    pub fn encode_for_mode(self, mode: WireMode) -> RfFrame {
-        let mut buf = BytesMut::with_capacity(6);
+    pub fn encode(self) -> RfFrame {
+        let mut buf = BytesMut::with_capacity(4);
         buf.put_u16_le(self.wAnimusItemSerial);
-        match mode {
-            WireMode::Vanilla415 => buf.put_u16_le(self.dwLeftFP.min(u32::from(u16::MAX)) as u16),
-            WireMode::StatUncap32 => buf.put_u32_le(self.dwLeftFP),
-        }
+        buf.put_u16_le(gauge16(self.dwLeftFP));
         RfFrame::new(Self::TYPE0, Self::TYPE1, buf.freeze())
     }
 }
@@ -1962,11 +1948,11 @@ mod tests {
             dwAnimusExp: 999_999,
             dwLeftFP: 5_000,
         };
-        let v_frame = res.encode_for_mode(WireMode::Vanilla415);
-        assert_eq!((v_frame.type0, v_frame.type1), (22, 2));
-        assert_eq!(v_frame.payload.len(), _animus_recall_result_zocl::PAYLOAD_LEN_VANILLA);
-        let u_frame = res.encode_for_mode(WireMode::StatUncap32);
-        assert_eq!(u_frame.payload.len(), _animus_recall_result_zocl::PAYLOAD_LEN_UNCAP32);
+        let frame = res.encode();
+        assert_eq!((frame.type0, frame.type1), (22, 2));
+        assert_eq!(frame.payload.len(), _animus_recall_result_zocl::PAYLOAD_LEN);
+        // FP at byte 7, where the client reads it, and no wrap above 16 bit.
+        assert_eq!(frame.payload[7..9], u16::MAX.to_le_bytes());
 
         let create = _animus_create_zocl {
             wIndex: 7,

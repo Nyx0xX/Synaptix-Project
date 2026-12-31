@@ -835,10 +835,9 @@ impl CMainThread {
         cast: &Cast,
         gate_out: &mut Vec<ClientGateCommand>,
     ) -> Result<bool, u8> {
-        let mut targets = match cast.eff.m_nContAreaType {
-            0 | 1 => vec![*dst],
-            _ => return Err(0),
-        };
+        // `FindEffectDst`: any other area type is the target alone. 39 class skills have `-1`.
+        // Party and cone areas (2, 3, 10) are in no table.
+        let mut targets = vec![*dst];
         if cast.eff.m_nContAreaType == 1 {
             let radius = AREA_LIMIT_RADIUS[cast.row.m_nLv.clamp(0, 3) as usize];
             let flags = &cast.row.m_strActableDst;
