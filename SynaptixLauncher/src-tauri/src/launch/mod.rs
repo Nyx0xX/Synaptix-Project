@@ -6,13 +6,18 @@ mod inject;
 mod probe_test;
 mod spawn;
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
+use synaptix_core::process::client_manifest;
 use synaptix_core::process::laa_patch::{self, MACHINE_X64, MACHINE_X86};
+use synaptix_core::process::nextgen_handoff::{self, NextGenHandoff};
 use windows_sys::Win32::Foundation::GetLastError;
 
 pub const NEXTGEN_EXE: &str = "SynaptixClient.exe";
 pub const HOOK_DLL: [&str; 2] = ["Synaptix", "Synaptix.dll"];
+const CLIENT_MANIFEST_KEY_FILE: &str = include_str!("../../client_manifest_pubkey.hex");
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
@@ -60,6 +65,7 @@ pub fn hook_dll(game_dir: &Path) -> PathBuf {
 }
 
 /// Preflight for the 64-bit NextGen client (`SynaptixClient.exe`, PE64 `0x8664`).
+/// Verifies `client_manifest.json` + `.sig` when a dedicated Ed25519 key is embedded.
 pub fn preflight_nextgen(game_dir: &Path) -> Result<(), LaunchError> {
     let exe = nextgen_exe(game_dir);
     if !exe.is_file() {
@@ -68,12 +74,36 @@ pub fn preflight_nextgen(game_dir: &Path) -> Result<(), LaunchError> {
     if laa_patch::pe_machine(&exe)? != MACHINE_X64 {
         return Err(LaunchError::Message("SynaptixClient.exe is not a 64-bit executable"));
     }
+    let ring = client_manifest::parse_keyring(CLIENT_MANIFEST_KEY_FILE);
+    if !ring.is_empty() {
+        client_manifest::verify_client_dir(game_dir, &ring)
+            .map_err(|_| LaunchError::Message("Client integrity manifest verification failed"))?;
+    }
     Ok(())
 }
 
-/// Spawns `SynaptixClient.exe start` directly without 32-bit DLL injection or LAA patching.
-pub fn start_nextgen(game_dir: &Path) -> Result<(), LaunchError> {
-    start_x64_exe(&nextgen_exe(game_dir), game_dir)
+/// Spawns `SynaptixClient.exe --stdin-handoff start` with piped UTF-8 JSON `NextGenHandoff`
+/// and immediately closes child stdin (EOF). Zero disk footprint, zero CLI secret exposure.
+pub fn start_nextgen_with_handoff(game_dir: &Path, handoff: &NextGenHandoff) -> Result<(), LaunchError> {
+    let payload = nextgen_handoff::serialize_handoff(handoff)
+        .map_err(|_| LaunchError::Message("Failed to serialize NextGen launch handoff"))?;
+    let mut child = Command::new(nextgen_exe(game_dir))
+        .args(["--stdin-handoff", "start"])
+        .current_dir(game_dir)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| LaunchError::Win { op: "CreateProcess", code: e.raw_os_error().unwrap_or(0) as u32 })?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&payload)
+            .and_then(|()| stdin.flush())
+            .map_err(|e| LaunchError::Win { op: "WritePipe", code: e.raw_os_error().unwrap_or(0) as u32 })?;
+        // Dropping `stdin` closes the write end immediately (EOF).
+    } else {
+        let _ = child.kill();
+        return Err(LaunchError::Message("Child stdin pipe unavailable"));
+    }
+    Ok(())
 }
 
 pub fn preflight_bin(game_dir: &Path, exe: &Path, machine: u16) -> Result<(), LaunchError> {

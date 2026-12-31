@@ -1,0 +1,4 @@
+# Dedicated Ed25519 public key(s) for verifying NextGenX64 `client_manifest.json` + `.sig`.
+# Strictly separate from `remote_pubkey.hex` and `SYNAPTIX_LICENSE_PUBKEY_HEX`.
+# Format per line: `<kid>:<64-hex-pubkey>` (or `<64-hex-pubkey>` for kid `"default"`).
+# Leave empty while Track 7 finalizes build-time manifest signing.

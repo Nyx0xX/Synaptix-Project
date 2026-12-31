@@ -20,10 +20,14 @@ pub const NATION_XOR: u16 = 0x32D7;
 const NATIONS: [&str; 11] = ["KR", "BR", "CN", "GB", "ID", "JP", "PH", "RU", "TW", "US", "TH"];
 const DEFAULT_NATION: u16 = 6; // PH
 
-pub fn nation_code(nation: &str) -> u16 {
+/// Country code → raw nation index (`0..=10`; default `PH` = `6`).
+pub fn nation_index(nation: &str) -> u16 {
     let key = nation.trim().to_ascii_uppercase();
-    let index = NATIONS.iter().position(|n| *n == key).map_or(DEFAULT_NATION, |i| i as u16);
-    index ^ NATION_XOR
+    NATIONS.iter().position(|n| *n == key).map_or(DEFAULT_NATION, |i| i as u16)
+}
+
+pub fn nation_code(nation: &str) -> u16 {
+    nation_index(nation) ^ NATION_XOR
 }
 
 pub struct LaunchData<'a> {

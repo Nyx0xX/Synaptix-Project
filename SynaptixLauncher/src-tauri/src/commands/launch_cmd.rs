@@ -5,6 +5,7 @@ use synaptix_core::config::launcher_ini::{resolve_ipv4, ClientEngine};
 use synaptix_core::network::packets;
 use synaptix_core::process::bins::{self, ClientBin};
 use synaptix_core::process::default_set::{self, LaunchData};
+use synaptix_core::process::nextgen_handoff::{self, NextGenHandoff, DEFAULT_HANDOFF_TTL_SEC, HANDOFF_SCHEMA, HANDOFF_VERSION};
 use synaptix_core::process::{files, laa_patch};
 use tauri::State;
 
@@ -68,8 +69,24 @@ pub async fn launch_game(state: State<'_, AppState>, bin_name: Option<String>) -
             if let Ok(renderer) = synaptix_core::config::renderer_settings::load_or_migrate(&game_dir) {
                 let _ = crate::settings_source::sync_from_r3_settings(&game_dir, &renderer);
             }
-            files::write_private(&files::default_set_path(&game_dir), &blob).map_err(|e| fail("launch.writeFailed", e.to_string()))?;
-            return launch::start_nextgen(&game_dir).map_err(map);
+            let handoff = NextGenHandoff {
+                schema: HANDOFF_SCHEMA.to_owned(),
+                version: HANDOFF_VERSION,
+                issued_unix_sec: nextgen_handoff::now_unix_sec(),
+                ttl_sec: DEFAULT_HANDOFF_TTL_SEC,
+                launch_nonce_hex: nextgen_handoff::generate_nonce_hex()
+                    .map_err(|code| fail(code, "Failed to generate launch nonce".into()))?,
+                zone_ip: ip.to_string(),
+                zone_port: port,
+                username: account,
+                account_serial: serial,
+                master_keys: endpoint.master_keys,
+                world_id: 0,
+                premium: true,
+                adult: false,
+                nation: default_set::nation_index(&cfg.nation),
+            };
+            return launch::start_nextgen_with_handoff(&game_dir, &handoff).map_err(map);
         }
         let target_name = if let Some(name) = explicit_bin {
             name
