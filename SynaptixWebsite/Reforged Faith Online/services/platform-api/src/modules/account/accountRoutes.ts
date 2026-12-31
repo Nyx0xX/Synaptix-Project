@@ -15,7 +15,10 @@ import {
   type TalicType,
   type WebSessionInfo,
 } from '@reforged-faith/shared-contracts';
-import type { PlatformEnvironment } from '../../configuration/environment.js';
+import {
+  buildSessionCookieOptions,
+  type PlatformEnvironment,
+} from '../../configuration/environment.js';
 import {
   EXTERNAL_AUTH_PASSWORD_SENTINEL,
   hashPassword,
@@ -763,7 +766,7 @@ export function createAccountRouter(deps: {
       .run(new Date().toISOString(), sessionId, auth.accountId);
 
     if (sessionId === auth.sessionId) {
-      res.clearCookie(deps.env.COOKIE_NAME, { path: '/' });
+      res.clearCookie(deps.env.COOKIE_NAME, buildSessionCookieOptions(deps.env));
     }
 
     sendSuccess(res, { revoked: true, sessionId });

@@ -150,6 +150,14 @@ export interface SynaptixDbIpBlockRecord {
   created_at: string;
 }
 
+export interface LauncherHubNewsItem {
+  tag: string;
+  date: string;
+  title: string;
+  body: string;
+  url: string;
+}
+
 export type FetchLike = typeof fetch;
 
 /**
@@ -551,5 +559,29 @@ export class SynaptixAuthClient {
         body: JSON.stringify({ ip_cidr: ipCidr }),
       },
     );
+  }
+
+  public async patchLauncherHubNews(
+    news: LauncherHubNewsItem[],
+  ): Promise<{ ok?: boolean }> {
+    return this.requestJson<{ ok?: boolean }>('/api/v1/launcher-hub/news', {
+      method: 'PATCH',
+      body: JSON.stringify({ news }),
+    });
+  }
+
+  public async getLauncherHubConfig(): Promise<Record<string, unknown>> {
+    return this.requestJson<Record<string, unknown>>('/api/v1/launcher-hub', {
+      method: 'GET',
+    });
+  }
+
+  public async putLauncherHubConfig(
+    config: Record<string, unknown>,
+  ): Promise<{ ok?: boolean }> {
+    return this.requestJson<{ ok?: boolean }>('/api/v1/launcher-hub/config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    });
   }
 }

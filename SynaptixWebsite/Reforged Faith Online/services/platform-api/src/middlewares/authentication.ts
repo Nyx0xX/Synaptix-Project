@@ -31,7 +31,7 @@ export interface JwtClaims {
   sid: string;
 }
 
-function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
   if (!cookieHeader) return result;
   for (const part of cookieHeader.split(';')) {

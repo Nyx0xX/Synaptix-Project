@@ -12,7 +12,10 @@ import {
   type AuthSession,
   type StaffRole,
 } from '@reforged-faith/shared-contracts';
-import type { PlatformEnvironment } from '../../configuration/environment.js';
+import {
+  buildSessionCookieOptions,
+  type PlatformEnvironment,
+} from '../../configuration/environment.js';
 import {
   EXTERNAL_AUTH_PASSWORD_SENTINEL,
   hashPassword,
@@ -118,12 +121,7 @@ const DUMMY_HASH = hashPasswordSync(crypto.randomUUID());
 const PENDING_ORDER_LEASE_WINDOW_MS = 120_000;
 
 function buildClearCookieOptions(env: PlatformEnvironment) {
-  return {
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: env.NODE_ENV === 'production',
-    path: '/',
-  };
+  return buildSessionCookieOptions(env);
 }
 
 function setSessionCookie(res: Response, env: PlatformEnvironment, token: string): void {

@@ -46,6 +46,7 @@ import { createAdministrationRouter } from './modules/administration/administrat
 import { createAuthRouter } from './modules/auth/authRoutes.js';
 import { createHealthRouter } from './modules/health/healthRoutes.js';
 import { createInternalDiscordTicketsRouter } from './modules/internal/internalDiscordTicketsRoutes.js';
+import { createInternalOwnerAuthRouter } from './modules/internal/internalOwnerAuthRoutes.js';
 import { MidtransClient, type IMidtransClient } from './modules/payments/midtransClient.js';
 import { createMidtransRouter } from './modules/payments/midtransRoutes.js';
 import { createPublicRouter } from './modules/public/publicRoutes.js';
@@ -64,6 +65,7 @@ export interface PlatformAppContext {
 
 export interface CreatePlatformAppOptions {
   midtransClient?: IMidtransClient;
+  authClient?: SynaptixAuthClient;
 }
 
 export function createPlatformApp(
@@ -79,7 +81,7 @@ export function createPlatformApp(
 
   const decoder = new ItemCodeDecoder(env.CATALOG_DIR);
   const serverDisplayReader = new ServerDisplayReader(env.SERVER_DISPLAY_INI_PATH);
-  const authClient = new SynaptixAuthClient(env);
+  const authClient = options.authClient ?? new SynaptixAuthClient(env);
   const discordBridge = new DiscordTicketBridgeClient(env);
   const midtransClient = options.midtransClient ?? new MidtransClient(env);
 
@@ -286,6 +288,10 @@ export function createPlatformApp(
     }),
   );
   app.use('/api/v1/internal', createInternalDiscordTicketsRouter({ platformDb, env }));
+  app.use(
+    '/api/v1/internal',
+    createInternalOwnerAuthRouter({ platformDb, env, authClient }),
+  );
   app.use(
     '/api/v1/payments/midtrans',
     createMidtransRouter({

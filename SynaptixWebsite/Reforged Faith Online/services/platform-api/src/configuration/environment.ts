@@ -207,6 +207,10 @@ const RawEnvironmentSchema = z.object({
     emptyStringToUndefined,
     z.string().trim().min(1).default('rfo_session'),
   ),
+  COOKIE_DOMAIN: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default(''),
+  ),
   RATE_LIMIT_AUTH_MAX: z.preprocess(
     emptyStringToUndefined,
     z.coerce.number().int().positive().optional(),
@@ -390,15 +394,53 @@ export function loadEnvironment(
   // Validate TRUST_PROXY eagerly (rejects unsafe TRUST_PROXY=true in production and malformed values)
   parseTrustProxySetting(parsed.TRUST_PROXY, { nodeEnv: parsed.NODE_ENV });
 
-  const resolvedCookieName =
-    parsed.NODE_ENV === 'production' && parsed.COOKIE_NAME === 'rfo_session'
-      ? '__Host-rfo_session'
-      : parsed.COOKIE_NAME;
+  const normalizedCookieDomain = parsed.COOKIE_DOMAIN.trim();
+  if (
+    normalizedCookieDomain.length > 0 &&
+    !/^\.?[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(normalizedCookieDomain)
+  ) {
+    throw new Error(
+      `Invalid COOKIE_DOMAIN "${parsed.COOKIE_DOMAIN}". Expected a valid domain such as ".reforgedfaith.id".`,
+    );
+  }
+
+  // RFC 6265bis invariant: __Host- cookies MUST NOT include a Domain attribute.
+  // When COOKIE_DOMAIN is set in production, upgrade to __Secure-rfo_session instead.
+  let resolvedCookieName = parsed.COOKIE_NAME;
+  if (normalizedCookieDomain.length > 0) {
+    if (
+      (parsed.NODE_ENV === 'production' && resolvedCookieName === 'rfo_session') ||
+      resolvedCookieName.startsWith('__Host-')
+    ) {
+      resolvedCookieName = '__Secure-rfo_session';
+    }
+  } else if (parsed.NODE_ENV === 'production' && resolvedCookieName === 'rfo_session') {
+    resolvedCookieName = '__Host-rfo_session';
+  }
 
   return {
     ...parsed,
     COOKIE_NAME: resolvedCookieName,
+    COOKIE_DOMAIN: normalizedCookieDomain,
     JWT_SECRET: resolvedJwtSecret,
+  };
+}
+
+export function buildSessionCookieOptions(
+  envConfig: Pick<PlatformEnvironment, 'NODE_ENV' | 'COOKIE_DOMAIN'>,
+): {
+  httpOnly: true;
+  sameSite: 'lax';
+  secure: boolean;
+  path: '/';
+  domain?: string;
+} {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: envConfig.NODE_ENV === 'production',
+    path: '/',
+    ...(envConfig.COOKIE_DOMAIN ? { domain: envConfig.COOKIE_DOMAIN } : {}),
   };
 }
 

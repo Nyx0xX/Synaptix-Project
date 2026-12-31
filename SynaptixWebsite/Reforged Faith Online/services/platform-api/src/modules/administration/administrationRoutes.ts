@@ -31,6 +31,7 @@ import {
   type ItemCodeDecoder,
 } from '../../game-integration/itemCodeDecoder.js';
 import type { SynaptixAuthClient } from '../../game-integration/synaptixAuthClient.js';
+import { syncLatestPublishedNewsToLauncherHub } from './launcherHubNewsSync.js';
 import type { DiscordTicketBridgeClient } from '../../game-integration/discordTicketBridgeClient.js';
 import {
   invalidateTicketSyncDebounce,
@@ -1198,7 +1199,7 @@ export function createAdministrationRouter(deps: {
     });
   });
 
-  router.post('/news', requirePermission('news:publish'), (req, res, next) => {
+  router.post('/news', requirePermission('news:publish'), async (req, res, next) => {
     const auth = req.auth!;
     const parsed = PublishNewsSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1292,10 +1293,16 @@ export function createAdministrationRouter(deps: {
       updatedAt: now,
     };
 
+    await syncLatestPublishedNewsToLauncherHub(
+      deps.platformDb,
+      deps.env,
+      deps.authClient,
+    );
+
     sendSuccess(res, created, 201);
   });
 
-  router.patch('/news/:id', requirePermission('news:publish'), (req, res, next) => {
+  router.patch('/news/:id', requirePermission('news:publish'), async (req, res, next) => {
     const auth = req.auth!;
     const newsId = String(req.params['id'] ?? '').trim();
     const existing = deps.platformDb
@@ -1421,10 +1428,16 @@ export function createAdministrationRouter(deps: {
       updatedAt: now,
     };
 
+    await syncLatestPublishedNewsToLauncherHub(
+      deps.platformDb,
+      deps.env,
+      deps.authClient,
+    );
+
     sendSuccess(res, updated);
   });
 
-  router.delete('/news/:id', requirePermission('news:publish'), (req, res, next) => {
+  router.delete('/news/:id', requirePermission('news:publish'), async (req, res, next) => {
     const auth = req.auth!;
     const newsId = String(req.params['id'] ?? '').trim();
     const existing = deps.platformDb
@@ -1451,6 +1464,12 @@ export function createAdministrationRouter(deps: {
         title: existing.title,
       },
     });
+
+    await syncLatestPublishedNewsToLauncherHub(
+      deps.platformDb,
+      deps.env,
+      deps.authClient,
+    );
 
     sendSuccess(res, { id: newsId, slug: existing.slug, deleted: true });
   });
