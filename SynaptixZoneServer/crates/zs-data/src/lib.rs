@@ -221,6 +221,7 @@ pub struct CRecordData {
     pub m_Header: _record_bin_header,
     raw_records: Vec<u8>,
     code_to_index: HashMap<String, usize>,
+    folded_to_index: HashMap<String, usize>,
 }
 
 impl CRecordData {
@@ -263,13 +264,17 @@ impl CRecordData {
         }
 
         let raw_records = bytes[12..expected_total].to_vec();
+        // The original takes the first row with the code (`strcmp`, `.c:48479`). Tables repeat
+        // codes: `MonsterCharacter.dat` has spare `00000` rows after Young Flym.
         let mut code_to_index = HashMap::with_capacity(count);
+        let mut folded_to_index = HashMap::with_capacity(count);
         if stride >= _base_fld::SIZE {
             for i in 0..count {
                 let row = &raw_records[i * stride..(i + 1) * stride];
                 if let Some(base) = _base_fld::from_row_prefix(row) {
                     if !base.m_strCode.is_empty() {
-                        code_to_index.insert(base.m_strCode.to_ascii_lowercase(), i);
+                        folded_to_index.entry(base.m_strCode.to_ascii_lowercase()).or_insert(i);
+                        code_to_index.entry(base.m_strCode).or_insert(i);
                     }
                 }
             }
@@ -280,6 +285,7 @@ impl CRecordData {
             m_Header: header,
             raw_records,
             code_to_index,
+            folded_to_index,
         })
     }
 
@@ -304,7 +310,8 @@ impl CRecordData {
 
     #[inline]
     pub fn GetRecordByCode(&self, code: &str) -> Option<(usize, &[u8])> {
-        let idx = *self.code_to_index.get(&code.to_ascii_lowercase())?;
+        let exact = self.code_to_index.get(code);
+        let idx = *exact.or_else(|| self.folded_to_index.get(&code.to_ascii_lowercase()))?;
         Some((idx, self.GetRecord(idx)?))
     }
 }
@@ -432,6 +439,24 @@ mod tests {
         assert_eq!(table.record_count(), 2);
         let (found_idx, _) = table.GetRecordByCode("IZBBB00").unwrap();
         assert_eq!(found_idx, 1);
+    }
+
+    #[test]
+    fn a_repeated_code_means_its_first_row_and_the_exact_case_comes_first() {
+        let codes = ["00000", "0a", "0A", "00000"];
+        let mut blob = Vec::new();
+        for n in [codes.len() as i32, 2, 68] {
+            blob.extend_from_slice(&n.to_le_bytes());
+        }
+        for (idx, code) in codes.iter().enumerate() {
+            blob.extend_from_slice(&(idx as u32).to_le_bytes());
+            blob.extend_from_slice(&write_fixed_cstr::<64>(code));
+        }
+        let table = CRecordData::LoadRecordData_FromBytes("Test.dat", &blob, Some(68)).unwrap();
+        let row = |code| table.GetRecordByCode(code).map(|(i, _)| i);
+        assert_eq!(row("00000"), Some(0));
+        assert_eq!(row("0a"), Some(1));
+        assert_eq!(row("0A"), Some(2));
     }
 
     #[test]

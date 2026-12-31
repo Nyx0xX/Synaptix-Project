@@ -773,6 +773,12 @@ pub struct WorldRepository {
     pool: PgPool,
 }
 
+/// The player only sees "Error: Character creation", so the database's reason goes to the log.
+fn add_char_db_error(stage: &str, error: &sqlx::Error) -> (u8, Option<_REGED_AVATOR_DB>) {
+    tracing::warn!(stage, %error, "add character: database error");
+    (DB_RET_QUERY_ERR, None)
+}
+
 impl WorldRepository {
     /// Connects to PostgreSQL 17 and verifies pool liveness.
     /// Native counterpart: `CMainThread::DatabaseInit` @ `0x140181B90` (`.c:209614-209688`).
@@ -1027,7 +1033,7 @@ impl WorldRepository {
     ) -> (u8, Option<_REGED_AVATOR_DB>) {
         let mut tx = match self.pool.begin().await {
             Ok(tx) => tx,
-            Err(_) => return (DB_RET_QUERY_ERR, None),
+            Err(e) => return add_char_db_error("begin", &e),
         };
 
         let dup_name: Result<Option<(i64,)>, _> = sqlx::query_as(
@@ -1038,7 +1044,7 @@ impl WorldRepository {
         .await;
         match dup_name {
             Ok(Some(_)) => return (DB_RET_DUPLICATE_NAME, None),
-            Err(_) => return (DB_RET_QUERY_ERR, None),
+            Err(e) => return add_char_db_error("name check", &e),
             Ok(None) => {}
         }
 
@@ -1049,8 +1055,10 @@ impl WorldRepository {
         .bind(i16::from(slot_index))
         .fetch_optional(&mut *tx)
         .await;
-        if !matches!(slot_occupied, Ok(None)) {
-            return (DB_RET_QUERY_ERR, None);
+        match slot_occupied {
+            Ok(None) => {}
+            Ok(Some(_)) => return (DB_RET_QUERY_ERR, None),
+            Err(e) => return add_char_db_error("slot check", &e),
         }
 
         let now_unix = current_unix_u32();
@@ -1078,16 +1086,16 @@ impl WorldRepository {
 
         let serial_i64 = match inserted {
             Ok((serial,)) => serial,
-            Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
-                if db_err.constraint().is_some_and(|c| c.contains("name")) {
-                    return (DB_RET_DUPLICATE_NAME, None);
-                }
-                return (DB_RET_QUERY_ERR, None);
+            Err(sqlx::Error::Database(db_err))
+                if db_err.code().as_deref() == Some("23505")
+                    && db_err.constraint().is_some_and(|c| c.contains("name")) =>
+            {
+                return (DB_RET_DUPLICATE_NAME, None);
             }
-            Err(_) => return (DB_RET_QUERY_ERR, None),
+            Err(e) => return add_char_db_error("insert", &e),
         };
-        if tx.commit().await.is_err() {
-            return (DB_RET_QUERY_ERR, None);
+        if let Err(e) = tx.commit().await {
+            return add_char_db_error("commit", &e);
         }
 
         let rec = CharacterRecord {

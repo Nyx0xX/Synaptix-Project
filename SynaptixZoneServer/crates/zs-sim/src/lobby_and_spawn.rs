@@ -1598,49 +1598,21 @@ impl CMainThread {
             return;
         }
         if self.users[idx].m_bDBWait {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_DB_WAIT,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_DB_WAIT, "the last request is still with the database", gate_out);
             return;
         }
 
         let s = usize::from(req.bySlotIndex);
         if s >= 3 || req.byRaceSexCode > 4 {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_INVALID_SLOT,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_INVALID_SLOT, "no such slot or race", gate_out);
             return;
         }
         if self.users[idx].m_RegedList[s].m_bySlotIndex != 0xFF {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_SLOT_STATE,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_SLOT_STATE, "the slot is taken", gate_out);
             return;
         }
         if !is_valid_avator_name(&req.wszCharName, self.users[idx].m_byUserDgr) {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_INVALID_CHAR_NAME,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_INVALID_CHAR_NAME, "the name is not allowed", gate_out);
             return;
         }
 
@@ -1650,14 +1622,7 @@ impl CMainThread {
             .iter()
             .any(|av| av.m_bySlotIndex != 0xFF && (av.m_byRaceSexCode >> 1) != race_code);
         if cross_race_violation {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_SLOT_STATE,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_SLOT_STATE, "the account has a character of another race", gate_out);
             return;
         }
         let class_ok = if let Some(tables) = self.data_tables.as_deref() {
@@ -1668,14 +1633,7 @@ impl CMainThread {
             is_valid_fallback_starter_class(race_code, &req.szClassCode)
         };
         if !class_ok {
-            gate_out.push(ClientGateCommand::SendFrame {
-                slot,
-                frame: _add_char_result_zone {
-                    byRetCode: RET_ERR_SLOT_STATE,
-                    byAddSlotIndex: req.bySlotIndex,
-                }
-                .encode(),
-            });
+            Self::refuse_add_char(slot, &req, RET_ERR_SLOT_STATE, "not a starting class of this race", gate_out);
             return;
         }
 
@@ -1697,6 +1655,19 @@ impl CMainThread {
             start_map_index,
             start_pos,
         });
+    }
+
+    /// The client shows "Error: Character creation" for every one of these, so the log says which.
+    fn refuse_add_char(
+        slot: u16,
+        req: &_add_char_request_zone,
+        code: u8,
+        why: &str,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        tracing::info!(slot, code, why, "add character refused");
+        let frame = _add_char_result_zone { byRetCode: code, byAddSlotIndex: req.bySlotIndex };
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame: frame.encode() });
     }
 
     /// Native: `CNetworkEX::DelCharRequest` @ `0x140166710` -> `CUserDB::Delete_Char_Request` @ `0x1400CA4C0`.

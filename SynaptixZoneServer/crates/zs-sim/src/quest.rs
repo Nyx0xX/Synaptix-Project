@@ -877,6 +877,7 @@ impl CMainThread {
         let Some((tables, p)) = self.quest_player(slot) else { return };
         let run = p.m_QuestMgr.m_List.get(usize::from(place)).filter(|q| q.byQuestType != EMPTY);
         if let Some(quest) = run.and_then(|q| tables.quests.quest(q.wIndex)) {
+            tracing::info!(slot, place, quest = %quest.m_strCode, "briefing read");
             self.quest_act(slot, ACT_BRIEFING, &quest.m_strCode, 1, false, out);
         }
     }

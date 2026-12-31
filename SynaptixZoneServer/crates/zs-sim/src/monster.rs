@@ -1474,6 +1474,18 @@ mod tests {
         assert_eq!(monster_loot_rate(5_000_000, -60, 2, &ini), 50_000);
     }
 
+    /// The Accretia Young Flym showed as "Translation", the wrong size: the server sent a spare
+    /// `00000` row (1528) instead of the first one.
+    #[test]
+    fn live_young_flym_codes_mean_the_first_rows_if_present() {
+        let Some(tables) = crate::test_support::live_tables() else {
+            return;
+        };
+        assert_eq!(tables.monster_index("00000"), Some(0));
+        assert_eq!(tables.monster_index("00001"), Some(1));
+        assert_eq!(tables.monster_index("00002"), Some(2));
+    }
+
     /// Regression for the "every monster drops everything" playtest bug, on the real tables.
     #[test]
     fn live_rf_bin_loot_drops_match_native_expectation_if_present() {
