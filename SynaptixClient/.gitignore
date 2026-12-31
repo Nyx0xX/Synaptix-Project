@@ -1,0 +1,38 @@
+# Godot 4.8 generated caches & exports
+.godot/
+godot/.godot/
+*.import
+*.translation
+*.pck
+*.exe
+*.dll
+*.pdb
+*.so
+*.dylib
+export_presets.cfg
+
+# Rust GDExtension build outputs
+target/
+gdext/target/
+build/
+dist/
+
+# Batch-converted legacy RF Online 4.15 runtime assets (generated locally from RFO_AoP_415/Client)
+converted_assets/
+assets_cache/
+godot/assets/imported_rf/
+godot/assets/generated/
+
+# Python, logs, scratch, and secrets
+__pycache__/
+*.pyc
+*.log
+*.tmp
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+vault.json

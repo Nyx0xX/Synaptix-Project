@@ -1,0 +1,14 @@
+[package]
+name = "synaptix-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "RF Online Age of Patron 4.15 wire protocol, VCAES crypto, DefaultSet.tmp, EDF/RFS loaders, and Path C ProtocolAdapter"
+
+[dependencies]
+encoding_rs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+synaptix-license-core.workspace = true
+thiserror.workspace = true

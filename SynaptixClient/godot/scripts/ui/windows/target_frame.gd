@@ -1,0 +1,98 @@
+class_name TargetFrameWindow
+extends RefCounted
+## Target block at the top centre, and the buff row below the player block (`ui/windows/target_frame.gd`).
+
+const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+## Pictures for the client's own buffs, by effect id. Server buffs arrive as "FORCE #<n>".
+const BUFF_ICONS: Dictionary = {301: 237, 302: 229, 303: 228}
+const LOW_SEC: int = 10
+
+var target_panel: PanelContainer = null
+var _face: TextureRect = null
+var _name: Label = null
+var _level: Label = null
+var _sub: Label = null
+var _hp_text: Label = null
+var _dist: Label = null
+var _hp: Control = null
+var _buffs: HBoxContainer = null
+var _cells: Dictionary = {}
+
+func build(parent_root: Control) -> void:
+	target_panel = Kit.hud_panel(parent_root, "TargetFramePanel", 470.0)
+	target_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	target_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	target_panel.offset_top = Kit.GUTTER
+	target_panel.visible = false
+	var box: VBoxContainer = Kit.col(Kit.pad(target_panel, 11, 8, 11, 10), 6)
+	var head: HBoxContainer = Kit.row(box, 9)
+	_face = Kit.symbol(head, "foe", 30.0, "status_danger")
+	var names: VBoxContainer = Kit.col(head, 0)
+	Kit.wide(names)
+	var top: HBoxContainer = Kit.row(names, 8)
+	_name = Kit.label(top, "", &"RfName")
+	_level = Kit.label(top, "", &"RfChip")
+	_sub = Kit.label(names, "", &"RfMuted")
+	var right: VBoxContainer = Kit.col(head, 0)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hp_text = Kit.label(right, "", &"RfNum")
+	_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_dist = Kit.label(right, "", &"RfNumMuted")
+	_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	Kit.icon_button(head, "x", "Clear target", func() -> void: ClientSession.clear_active_target(), Vector2(24.0, 24.0), 15)
+	_hp = Kit.bar(box, "gauge_hp", 20.0)
+	_hp.set("ticks", true)
+
+	_buffs = Kit.row(parent_root, 6)
+	_buffs.name = "BuffRow"
+	_buffs.position = Vector2(Kit.GUTTER + 2.0, 122.0)
+	_buffs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func refresh_target(tinfo: Dictionary) -> void:
+	if target_panel == null:
+		return
+	target_panel.visible = not tinfo.is_empty()
+	if tinfo.is_empty():
+		return
+	var lv: int = int(tinfo.get("level", 1))
+	var diff: int = lv - ClientSession.local_level
+	var hp: int = int(tinfo.get("hp", 0))
+	var full: int = maxi(1, int(tinfo.get("max_hp", 1)))
+	var monster: bool = bool(tinfo.get("is_monster", true))
+	Kit.show_pic(_face, "foe" if monster else "char", "status_danger" if monster else "accent_active")
+	_name.text = str(tinfo.get("name", "Target"))
+	_level.text = "Lv %d%s" % [lv, "" if diff == 0 else " (%+d)" % diff]
+	_sub.text = "Monster" if monster else ("Yourself" if bool(tinfo.get("is_self", false)) else "Player")
+	_hp_text.text = Kit.money(hp)
+	_dist.text = "%.0f m" % float(tinfo.get("distance_m", 0.0))
+	_hp.call("put", hp, full, "%.0f%%" % (100.0 * hp / full))
+
+## Only new or ended buffs change the row. The seconds are written into the existing cells.
+func refresh_buffs() -> void:
+	if _buffs == null:
+		return
+	var seen: Dictionary = {}
+	for b: Dictionary in ClientSession.active_buffs:
+		var id: int = int(b.get("effect_index", 0))
+		var left: int = int(b.get("left_sec", 0))
+		seen[id] = true
+		if not _cells.has(id):
+			var box: VBoxContainer = Kit.col(_buffs, 1)
+			var art: Texture2D = Kit.icon(int(BUFF_ICONS[id])) if BUFF_ICONS.has(id) else null
+			if art == null:
+				# From 10000 on: own skills, from 20000 on: own forces (combat_director.gd). Below: force numbers of the server.
+				var entry: Array = Kit.skill_entry(id < 10000 or id >= 20000, id % 10000)
+				art = Kit.icon(int(entry[0])) if not entry.is_empty() and int(entry[0]) >= 0 else null
+			Kit.slot(box, 32.0, art if art != null else Kit.line_icon("support"), str(b.get("title", "Buff"))).set("line_art", art == null)
+			var time: Label = Kit.label(box, "", &"RfNum")
+			time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			time.add_theme_constant_override("outline_size", 4)
+			time.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.7))
+			_cells[id] = [box, time]
+		var lbl: Label = _cells[id][1]
+		lbl.text = "%d:%02d" % [floori(left / 60.0), left % 60]
+		lbl.theme_type_variation = &"RfWarn" if left <= LOW_SEC else &"RfNum"
+	for id: int in _cells.keys():
+		if not seen.has(id):
+			(_cells[id][0] as Node).queue_free()
+			_cells.erase(id)

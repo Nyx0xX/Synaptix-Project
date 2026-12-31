@@ -1,0 +1,120 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/main_client.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/world/player_motor.gd" id="2_motor"]
+[ext_resource type="Script" path="res://scripts/world/rf_camera_rig.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://scenes/ui/HudShell.tscn" id="4_hud"]
+[ext_resource type="Shader" path="res://shaders/talic_resonance_pbr.gdshader" id="5_talic"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_rf"]
+sky_top_color = Color(0.035, 0.062, 0.118, 1)
+sky_horizon_color = Color(0.11, 0.165, 0.255, 1)
+ground_bottom_color = Color(0.015, 0.024, 0.043, 1)
+ground_horizon_color = Color(0.075, 0.11, 0.17, 1)
+
+[sub_resource type="Sky" id="Sky_rf"]
+sky_material = SubResource("ProceduralSkyMaterial_rf")
+
+[sub_resource type="Environment" id="Environment_4k_pbr"]
+background_mode = 2
+sky = SubResource("Sky_rf")
+ambient_light_source = 3
+ambient_light_color = Color(0.106, 0.165, 0.259, 1)
+ambient_light_sky_contribution = 0.65
+tonemap_mode = 4
+tonemap_exposure = 1.05
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.55
+glow_bloom = 0.08
+fog_enabled = true
+fog_light_color = Color(0.043, 0.075, 0.133, 1)
+fog_density = 0.0018
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(240, 1, 240)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.078, 0.102, 0.145, 1)
+metallic = 0.35
+roughness = 0.62
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(240, 1, 240)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.42
+height = 1.8
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_player_talic"]
+render_priority = 0
+shader = ExtResource("5_talic")
+shader_parameter/albedo_tint = Color(0.22, 0.28, 0.38, 1)
+shader_parameter/metallic_base = 0.72
+shader_parameter/roughness_base = 0.28
+shader_parameter/normal_scale = 1.0
+shader_parameter/talic_level = 6
+shader_parameter/talic_color = Color(0.847, 0.69, 0.396, 1)
+shader_parameter/pulse_speed = 1.8
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_player"]
+material = SubResource("ShaderMaterial_player_talic")
+radius = 0.42
+height = 1.8
+
+[node name="MainClient" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_4k_pbr")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.40558, 0.40558, 0, 0.707107, 0.707107, -0.573576, -0.579228, 0.579228, 0, 28, 0)
+light_color = Color(0.918, 0.953, 1, 1)
+light_energy = 1.35
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 100.0
+
+[node name="WorldStage" type="Node3D" parent="."]
+
+[node name="StagingFloor" type="StaticBody3D" parent="WorldStage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+collision_layer = 3
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WorldStage/StagingFloor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WorldStage/StagingFloor"]
+mesh = SubResource("BoxMesh_floor")
+
+[node name="RemoteActors" type="Node3D" parent="."]
+
+[node name="LocalPlayer" type="CharacterBody3D" parent="."]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("2_motor")
+camera_rig_path = NodePath("../RfCameraRig")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LocalPlayer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="AvatarMesh" type="MeshInstance3D" parent="LocalPlayer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_player")
+
+[node name="WeaponPivot" type="Node3D" parent="LocalPlayer"]
+
+[node name="RfCameraRig" type="Node3D" parent="."]
+script = ExtResource("3_cam")
+target_path = NodePath("../LocalPlayer")
+
+[node name="Camera3D" type="Camera3D" parent="RfCameraRig"]
+fov = 55.0
+near = 0.2
+far = 1400.0
+
+[node name="HudShell" parent="." instance=ExtResource("4_hud")]
