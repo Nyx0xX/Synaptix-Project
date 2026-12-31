@@ -31,7 +31,8 @@ pub use m10_security_audit::{
 pub use m4_persistence::{
     ensure_m4_schema, pg_debit_cash_coins_acid, pg_refund_cash_coins, pg_load_account_trunk, pg_load_character_items,
     pg_save_account_trunk, pg_save_account_trunk_tx, pg_save_character_items,
-    pg_save_character_items_tx, M4_WORLD_SCHEMA_SQL, PersistedItemRow, PersistedTrunkRecord,
+    pg_save_character_items_tx, pg_load_character_mount, pg_save_character_mount_tx,
+    MOUNT_SLOT_INDEX, M4_WORLD_SCHEMA_SQL, PersistedItemRow, PersistedTrunkRecord,
 };
 pub use m7_summons::{
     ensure_m7_schema, pg_load_character_animus, pg_load_character_units, pg_save_character_animus,
@@ -309,6 +310,8 @@ pub struct CharacterRecord {
     pub block_flags: u8,
     pub buddies: Vec<(u32, String)>,
     pub items: Vec<PersistedItemRow>,
+    /// The worn mount (`world_character_mounts`).
+    pub mount: Option<PersistedItemRow>,
     pub trunk: Option<PersistedTrunkRecord>,
     pub sf_cont: Vec<PersistedSfContRow>,
     pub quests: PersistedQuestLog,
@@ -578,6 +581,7 @@ pub async fn pg_save_character_tx(
         return Err(DbError::NoCharacter(rec.serial));
     }
     pg_save_character_items_tx(tx, rec.serial, &rec.items).await?;
+    pg_save_character_mount_tx(tx, rec.serial, rec.mount.as_ref()).await?;
     if let Some(ref trunk) = rec.trunk {
         pg_save_account_trunk_tx(tx, trunk).await?;
     }
@@ -979,6 +983,7 @@ impl WorldRepository {
             block_flags,
             buddies: Vec::new(),
             items: Vec::new(),
+            mount: None,
             trunk: None,
             sf_cont: Vec::new(),
             quests: PersistedQuestLog::default(),
@@ -1133,6 +1138,7 @@ impl WorldRepository {
             block_flags: 0,
             buddies: Vec::new(),
             items: Vec::new(),
+            mount: None,
             trunk: None,
             sf_cont: Vec::new(),
             quests: PersistedQuestLog::default(),
@@ -1210,6 +1216,10 @@ impl WorldRepository {
                 let Ok(quests) = pg_load_character_quests(&self.pool, rec.serial).await else {
                     return (DB_RET_QUERY_ERR, None);
                 };
+                let Ok(mount) = pg_load_character_mount(&self.pool, rec.serial).await else {
+                    return (DB_RET_QUERY_ERR, None);
+                };
+                rec.mount = mount;
                 rec.quests = quests;
                 let buddies = pg_load_character_buddies(&self.pool, rec.serial)
                     .await
@@ -1703,6 +1713,7 @@ impl InMemoryCharacterStore {
                     buddies: Vec::new(),
                     last_conn_unix: current_unix_u32(),
                     items: Vec::new(),
+                    mount: None,
                     trunk: None,
                     sf_cont: Vec::new(),
             quests: PersistedQuestLog::default(),

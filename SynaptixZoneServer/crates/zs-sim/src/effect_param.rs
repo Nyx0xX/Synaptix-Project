@@ -512,6 +512,23 @@ impl EffectParam {
                 }
                 ep.apply_talics(t, item);
             }
+            // A ridden mount gives what it would give worn, and its booster speed (SynaptixGuard
+            // `ApplyMountRidingEffects`).
+            let level_bonus = ep.have(have::EQUIP_LEVEL);
+            let ridden = player.m_Mount.as_ref().filter(|m| {
+                player.ride_effect_slot().is_some() && player.is_effectable_equip(t, m, level_bonus)
+            });
+            if let Some(mount) = ridden {
+                if let Some(proto) = t.get_item_proto(mount.m_byTableCode, mount.m_wItemIndex) {
+                    for (code, unit) in proto.eff_codes.iter().zip(proto.eff_units) {
+                        ep.apply_item_effect(*code, unit);
+                    }
+                    if proto.booster_speed.is_finite() && proto.booster_speed > 0.0 {
+                        ep.add_plus(plus::MOVE_SPEED, proto.booster_speed);
+                    }
+                }
+                ep.apply_talics(t, mount);
+            }
             let kit = player.m_bSiegeMode.then_some(player.m_wSiegeKitSerial);
             let kit = kit.and_then(|serial| player.m_dbInven.GetPtrFromSerial(serial));
             if let Some(proto) = kit.and_then(|k| t.get_item_proto(k.m_byTableCode, k.m_wItemIndex)) {

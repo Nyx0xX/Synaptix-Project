@@ -2101,6 +2101,10 @@ impl CMainThread {
             }
             .encode(),
         });
+        // After the download: the Guard client forgets the slot when one arrives.
+        if self.players[usize::from(slot)].m_Mount.is_some() {
+            self.send_mount_state(slot, gate_out);
+        }
     }
 
     /// Native: `CPlayer::SendMsg_InvenDownloadResult` @ `0x14009C870` (`[3, 5]` -> `[3, 6]`).

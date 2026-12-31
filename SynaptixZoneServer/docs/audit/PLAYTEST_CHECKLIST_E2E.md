@@ -142,6 +142,10 @@ Prepare at least **2 accounts** (plus 1 opposing-race account for PvP / Chip War
   - Use FireCracker (`table 32`) -> firework VFX visible to self & Account B.
 - [ ] **Mount Item (`iv*`):**
   - `%item ivevc01` (Cora), `ivevb01` (Bellato) or `iveva01` (Accretia) -> enters inventory as Mount (table `7`), not Bag (`12`).
+  - Wear a cloak, then the mount: it goes to the **mount slot**, the cloak stays on.
+  - Ride Mount skill without a mount -> refused; with a mount in peace mode -> move speed goes up.
+  - Walk/run change or a hit -> the ride ends.
+  - Relog: mount still worn, not riding. Take it off -> back in the bag.
 
 ---
 

@@ -26,6 +26,19 @@ CREATE TABLE IF NOT EXISTS world_character_items (
     is_locked       BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (char_serial, storage_code, slot_index)
 );
+-- The mount slot. A table of its own: an older server rewrites `world_character_items`
+-- and would delete a row it does not know.
+CREATE TABLE IF NOT EXISTS world_character_mounts (
+    char_serial     BIGINT PRIMARY KEY REFERENCES world_characters(serial) ON DELETE CASCADE,
+    table_code      SMALLINT NOT NULL CHECK (table_code = 7),
+    item_index      INTEGER NOT NULL,
+    dur_point       BIGINT NOT NULL DEFAULT 1,
+    upt_info        BIGINT NOT NULL DEFAULT 268435455,
+    cs_method       SMALLINT NOT NULL DEFAULT 0,
+    expire_t        BIGINT NOT NULL DEFAULT 0,
+    is_locked       BOOLEAN NOT NULL DEFAULT FALSE
+);
+
 -- Older databases allow only 0 to 4; 6 is the storage bag of the mining machine.
 ALTER TABLE world_character_items
     DROP CONSTRAINT IF EXISTS world_character_items_storage_code_check;
@@ -113,6 +126,71 @@ pub struct PersistedTrunkRecord {
     pub dalant: f64,
     pub gold: f64,
     pub items: Vec<(PersistedItemRow, u8)>,
+}
+
+/// Slot number of the worn mount, as SynaptixGuard's client shows it.
+pub const MOUNT_SLOT_INDEX: u8 = 15;
+
+/// The worn mount of a character. The row has no item serial: each login gives a new one.
+pub async fn pg_load_character_mount(
+    pool: &PgPool,
+    char_serial: u32,
+) -> Result<Option<PersistedItemRow>, DbError> {
+    let row = sqlx::query(
+        r#"
+        SELECT table_code, item_index, dur_point, upt_info, cs_method, expire_t, is_locked
+        FROM world_character_mounts
+        WHERE char_serial = $1
+        "#,
+    )
+    .bind(i64::from(char_serial))
+    .fetch_optional(pool)
+    .await?;
+    let Some(r) = row else { return Ok(None) };
+    Ok(Some(PersistedItemRow {
+        storage_code: 1,
+        slot_index: MOUNT_SLOT_INDEX,
+        item_serial: u16::MAX,
+        table_code: r.try_get::<i16, _>("table_code")?.clamp(0, i16::from(u8::MAX)) as u8,
+        item_index: r.try_get::<i32, _>("item_index")?.clamp(0, i32::from(u16::MAX)) as u16,
+        dur_point: r.try_get::<i64, _>("dur_point")?.max(0) as u64,
+        upt_info: r.try_get::<i64, _>("upt_info")?.clamp(0, i64::from(u32::MAX)) as u32,
+        client_index: MOUNT_SLOT_INDEX,
+        cs_method: r.try_get::<i16, _>("cs_method")?.clamp(0, i16::from(u8::MAX)) as u8,
+        expire_t: r.try_get::<i64, _>("expire_t")?.clamp(0, i64::from(u32::MAX)) as u32,
+        is_locked: r.try_get::<bool, _>("is_locked")?,
+    }))
+}
+
+/// Replaces the worn mount within the character's save transaction.
+pub async fn pg_save_character_mount_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    char_serial: u32,
+    mount: Option<&PersistedItemRow>,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM world_character_mounts WHERE char_serial = $1")
+        .bind(i64::from(char_serial))
+        .execute(&mut **tx)
+        .await?;
+    let Some(it) = mount else { return Ok(()) };
+    sqlx::query(
+        r#"
+        INSERT INTO world_character_mounts (
+            char_serial, table_code, item_index, dur_point, upt_info, cs_method, expire_t, is_locked
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        "#,
+    )
+    .bind(i64::from(char_serial))
+    .bind(i16::from(it.table_code))
+    .bind(i32::from(it.item_index))
+    .bind(i64::try_from(it.dur_point).unwrap_or(i64::MAX))
+    .bind(i64::from(it.upt_info))
+    .bind(i16::from(it.cs_method))
+    .bind(i64::from(it.expire_t))
+    .bind(it.is_locked)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Loads all persisted items (`Inven=0`, `Equip=1`, `Embellish=2`) for `char_serial`.
@@ -453,6 +531,7 @@ mod tests {
         assert!(M4_WORLD_SCHEMA_SQL.contains("CREATE TABLE IF NOT EXISTS world_account_trunk"));
         assert!(M4_WORLD_SCHEMA_SQL.contains("CREATE TABLE IF NOT EXISTS world_account_trunk_items"));
         assert!(M4_WORLD_SCHEMA_SQL.contains("CREATE TABLE IF NOT EXISTS account_billing"));
+        assert!(M4_WORLD_SCHEMA_SQL.contains("CREATE TABLE IF NOT EXISTS world_character_mounts"));
         assert!(M4_WORLD_SCHEMA_SQL.contains("CREATE TABLE IF NOT EXISTS cash_transactions"));
         assert!(M4_WORLD_SCHEMA_SQL.contains("CHECK (slot_num BETWEEN 0 AND 100)"));
         assert!(M4_WORLD_SCHEMA_SQL.contains("CHECK (cash_balance >= 0)"));

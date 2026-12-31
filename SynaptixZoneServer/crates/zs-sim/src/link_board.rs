@@ -14,6 +14,7 @@ use crate::inventory::{
     INVALID_ITEM_SERIAL, STORAGE_POS_EMBELLISH, STORAGE_POS_EQUIP, STORAGE_POS_FORCE,
     STORAGE_POS_INVEN,
 };
+use crate::mount::MOUNT_LINK_POSITION;
 use crate::CPlayer;
 
 pub const LINK_EMPTY: u16 = u16::MAX;
@@ -23,7 +24,7 @@ const LINK_CODE_NONE: u8 = 0xFF;
 const LINK_INDEX_MASK: u16 = 0x0FFF;
 
 /// Native: `_LINKKEY::SetData` (`.exe.c:112016`).
-const fn link_key(code: u8, index: u16) -> u16 {
+pub(crate) const fn link_key(code: u8, index: u16) -> u16 {
     index | ((code as u16) << 12)
 }
 
@@ -45,9 +46,16 @@ impl CPlayer {
             let place = list.find_by_serial(serial)?;
             Some((u16::from(code) << 8) | place as u16)
         })
+        .or_else(|| {
+            let mount = self.m_Mount.as_ref().filter(|m| m.m_wSerial == serial)?;
+            (mount.m_wSerial != INVALID_ITEM_SERIAL).then_some(MOUNT_LINK_POSITION)
+        })
     }
 
     fn link_serial_at(&self, position: u16) -> Option<u16> {
+        if position == MOUNT_LINK_POSITION {
+            return self.m_Mount.as_ref().map(|m| m.m_wSerial);
+        }
         let list = match (position >> 8) as u8 {
             STORAGE_POS_INVEN => &self.m_dbInven,
             STORAGE_POS_EQUIP => &self.m_dbEquip,

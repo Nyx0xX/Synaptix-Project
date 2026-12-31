@@ -83,6 +83,14 @@ impl CMainThread {
                 continue;
             }
             let mut changed = new_hour;
+            let mount = self.players[idx].m_Mount.as_ref();
+            if mount.is_some_and(|m| m.m_byCsMethod != 0 && m.m_dwT <= now) {
+                self.dismount(slot, out);
+                self.players[idx].m_Mount = None;
+                self.send_mount_state(slot, out);
+                tracing::info!(slot, "time limited mount ran out");
+                changed = true;
+            }
             while let Some((code, at, serial)) = self.players[idx].expired_item(now) {
                 let mut body = vec![code];
                 body.extend(serial.to_le_bytes());

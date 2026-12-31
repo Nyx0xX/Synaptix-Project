@@ -278,7 +278,9 @@ impl CMainThread {
     }
 
     /// Native: `CPlayer::BreakCloakBooster` (`.c:60775`). Does nothing while no booster runs.
+    /// SynaptixGuard hooks it to end a ride too.
     pub fn break_cloak_booster(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        self.dismount(slot, gate_out);
         let effect_slot = self
             .players
             .get(usize::from(slot))
@@ -295,7 +297,12 @@ impl CMainThread {
         let idx = usize::from(slot);
         self.players[idx].m_byMoveType = 1;
         self.SenseState(slot, gate_out);
-        let p = &self.players[idx];
+        self.resend_move(slot, gate_out);
+    }
+
+    /// A moving player gets a new move packet, so everybody sees the new speed at once.
+    pub(crate) fn resend_move(&mut self, slot: u16, gate_out: &mut Vec<ClientGateCommand>) {
+        let p = &self.players[usize::from(slot)];
         if !p.m_bMapIn || !p.m_bMove {
             return;
         }

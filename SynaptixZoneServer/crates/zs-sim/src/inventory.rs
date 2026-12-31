@@ -215,6 +215,7 @@ impl CPlayer {
                 && !self.m_dbAutomine.contains_serial(cand)
                 && !self.m_Trunk.m_dbTrunk.contains_serial(cand)
                 && !self.m_Trunk.m_dbExtTrunk.contains_serial(cand)
+                && self.m_Mount.as_ref().is_none_or(|m| m.m_wSerial != cand)
             {
                 return cand;
             }
@@ -652,11 +653,21 @@ impl CMainThread {
         pItem: _STORAGE_POS_INDIV,
         out: &mut Vec<ClientGateCommand>,
     ) {
-        let allowed = self
+        let item = self
             .players
             .get(usize::from(slot))
             .and_then(|p| p.m_dbInven.GetPtrFromSerial(pItem.wItemSerial))
-            .is_some_and(|item| self.may_equip(slot, item));
+            .cloned();
+        let mount = item.as_ref().filter(|i| {
+            self.data_tables
+                .as_deref()
+                .is_some_and(|t| t.is_mount_item(i.m_byTableCode, i.m_wItemIndex))
+        });
+        if let Some(mount) = mount {
+            self.equip_mount(slot, mount, out);
+            return;
+        }
+        let allowed = item.as_ref().is_some_and(|item| self.may_equip(slot, item));
         let byErrCode: u8 = {
             let Some(player) = self.players.get_mut(usize::from(slot)) else {
                 return;
@@ -727,6 +738,13 @@ impl CMainThread {
         pItem: _STORAGE_POS_INDIV,
         out: &mut Vec<ClientGateCommand>,
     ) {
+        let worn_mount = self.players.get(usize::from(slot)).and_then(|p| p.m_Mount.as_ref());
+        if matches!(pItem.byStorageCode, STORAGE_POS_EQUIP | STORAGE_POS_EMBELLISH)
+            && worn_mount.is_some_and(|m| m.m_wSerial == pItem.wItemSerial)
+        {
+            self.off_mount(slot, out);
+            return;
+        }
         let mut changed_equip_part: Option<u8> = None;
         let byErrCode: u8 = {
             let Some(player) = self.players.get_mut(usize::from(slot)) else {

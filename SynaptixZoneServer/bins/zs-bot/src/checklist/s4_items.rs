@@ -1,6 +1,9 @@
 //! Section 4: equipment, set items, upgrade, crafting and consumables.
 
 use zs_data::craft_tables::{code_str, Code};
+use zs_sim::effect_param::plus;
+use zs_sim::inventory::CLOAK_PART;
+use zs_sim::mount::RIDE_MOUNT_SKILL_INDEX;
 use zs_sim::upgrade_and_loot::GetItemUpgedLv;
 
 use super::world::{b, Body, Bytes, Res, World, A, B};
@@ -18,7 +21,7 @@ pub fn items() -> Vec<(&'static str, Test)> {
         run("Hero NPC combination waits for its answer, also after a relog", hero_npc),
         run("Stack of 200: throw, take, throw 10, 190 are left", stack),
         run("Fire cracker is seen by both players", fire_cracker),
-        run("%item ivevc01 is a mount (table 7)", mount),
+        run("Mount slot: beside the cloak, Ride Mount, relog, take off", mount),
         eyes("Tooltip, glow and fire works look right", "set tooltip (bug 4), glow of +1..+7, fire works"),
     ]
 }
@@ -313,8 +316,43 @@ fn fire_cracker(w: &mut World) -> Check {
 }
 
 fn mount(w: &mut World) -> Check {
-    let serial = w.item(A, "ivevc01")?;
-    let table = w.in_bag(A, serial).map(|i| i.m_byTableCode);
-    ensure(table == Some(7), || format!("table {table:?}"))?;
-    Ok(String::new())
+    w.set_class(B, "CWB0")?;
+    w.grow(B, 50)?;
+    w.empty_bag(B);
+    let race = w.p(B).m_byRaceCode;
+    let cloak = (0..2_000u16)
+        .find_map(|i| {
+            let p = w.tables.get_item_proto(7, i)?;
+            (p.exist && p.allows_race_sex(race) && !w.tables.is_mount_item(7, i)).then_some(p.code)
+        })
+        .ok_or("no cloak for this race")?;
+    w.wear(B, &cloak)?;
+    let worn_cloak = |w: &World| {
+        let c = &w.p(B).m_dbEquip.m_pStorageList[usize::from(CLOAK_PART)];
+        c.m_bLoad.then_some(c.m_wItemIndex)
+    };
+    let before = worn_cloak(w);
+    ensure(w.skill(B, false, RIDE_MOUNT_SKILL_INDEX, B)? == 22, || "rides without a mount".into())?;
+    w.wear(B, "ivevc01")?;
+    ensure(worn_cloak(w) == before, || "the mount pushed the cloak out".into())?;
+    let speed = |w: &World| w.p(B).m_EP.plus(plus::MOVE_SPEED);
+    let on_foot = speed(w);
+    w.heal(B);
+    let code = w.skill(B, false, RIDE_MOUNT_SKILL_INDEX, B)?;
+    ensure(code == 0, || format!("Ride Mount: code {code}"))?;
+    let riding = speed(w);
+    ensure(riding > on_foot, || format!("speed stays {riding}"))?;
+    w.relog(B)?;
+    ensure(w.p(B).ride_effect_slot().is_none(), || "the ride came back after the relog".into())?;
+    let state = w.all(B, (250, 16));
+    let serial = w.p(B).m_Mount.as_ref().map(|m| m.m_wSerial).ok_or("the mount is lost")?;
+    ensure(state.len() == 1 && state[0].get(6) == Some(&1), || format!("[250, 16]: {state:?}"))?;
+    ensure(worn_cloak(w) == before, || "the cloak is gone after the relog".into())?;
+    let off = w.ask(B, (7, 13), b().pos(1, serial, 1), (7, 14))?;
+    ensure(off.b(0) == 0 && w.p(B).m_Mount.is_none(), || format!("take off: {off:?}"))?;
+    ensure(w.in_bag(B, serial).is_some(), || "the mount is not in the bag".into())?;
+    w.clear();
+    w.relog(A)?;
+    ensure(w.all(A, (250, 16)).is_empty(), || "[250, 16] without a mount".into())?;
+    Ok(format!("cloak {cloak} stays; speed {on_foot} -> {riding}"))
 }

@@ -206,6 +206,31 @@ pub struct CashShopRecordSummary {
 }
 
 impl GameDataTables {
+    /// A row of `MountItem.dat`. It shares table 7 and is found by its own item index.
+    pub(crate) fn mount_row(&self, index: u16) -> Option<&[u8]> {
+        let table = self.m_tblMountItem.as_ref()?;
+        (0..table.record_count()).filter_map(|i| table.GetRecord(i)).find(|row| {
+            _base_fld::from_row_prefix(row).is_some_and(|b| b.m_dwIndex == u32::from(index))
+        })
+    }
+
+    /// Whether an item goes into the mount slot (SynaptixGuard `IsServerMountItem`): a cloak table
+    /// row with `m_nFixPart` 200, index 2040 to 2069, or a code that starts with `ikev` or `iv`.
+    pub fn is_mount_item(&self, table_code: u8, index: u16) -> bool {
+        if table_code != 7 {
+            return false;
+        }
+        let cloak = self.m_tblItemData.get(7).and_then(|t| t.GetRecord(usize::from(index)));
+        let Some(row) = cloak.or_else(|| self.mount_row(index)) else {
+            return false;
+        };
+        let starts = |prefix: &[u8]| {
+            row.get(4..4 + prefix.len()).is_some_and(|c| c.eq_ignore_ascii_case(prefix))
+        };
+        let fix_part = row.get(212..216).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes);
+        fix_part == Some(200) || (2040..=2069).contains(&index) || starts(b"ikev") || starts(b"iv")
+    }
+
     pub fn get_item_proto(&self, table_code: u8, item_index: u16) -> Option<ItemProtoSummary> {
         if let Some(row) = self
             .m_tblItemData

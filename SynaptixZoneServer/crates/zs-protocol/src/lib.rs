@@ -14,6 +14,7 @@ pub mod chipwar_wire;
 pub mod combat_wire;
 pub mod council_wire;
 pub mod craft_wire;
+pub mod mount_wire;
 pub mod economy_social_wire;
 pub mod frame;
 pub mod gate_wire;

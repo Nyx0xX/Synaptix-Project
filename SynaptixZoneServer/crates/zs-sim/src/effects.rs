@@ -30,6 +30,7 @@ use zs_protocol::social_wire::_party_member_upd;
 use zs_protocol::summon_wire::OBJ_ID_TOWER;
 use zs_protocol::MAX_PLAYER;
 
+use crate::mount::{is_ride_effect, RIDE_MOUNT_SKILL_INDEX};
 use crate::recall::RecallKind;
 use crate::attack::AREA_LIMIT_RADIUS;
 use crate::battle::{dist_flat, Swing, Unit, OBJ_ID_PLAYER};
@@ -484,6 +485,9 @@ impl CMainThread {
             self.players[d].m_byMoveType = 2;
             self.SenseState(dst.index, gate_out);
         }
+        if list == SF_CONT_CODE_ASSIST && is_ride_effect(cast.code, cast.index) {
+            self.resend_move(dst.index, gate_out);
+        }
         Ok(trains)
     }
 
@@ -535,6 +539,9 @@ impl CMainThread {
             && is_booster_effect(true, old.m_byEffectCode, old.m_wEffectIndex)
         {
             self.end_booster_flight(index, gate_out);
+        }
+        if list == SF_CONT_CODE_ASSIST && is_ride_effect(old.m_byEffectCode, old.m_wEffectIndex) {
+            self.resend_move(index, gate_out);
         }
         true
     }
@@ -1209,7 +1216,15 @@ impl CMainThread {
         if cast.harmful() && self.town_forbids(me, &dst) {
             return Err(error::TOWN);
         }
-        if item_skill {
+        if item_skill && index == RIDE_MOUNT_SKILL_INDEX {
+            // SynaptixGuard `Detour_EquipSF_IsEnableSkill`: a mount in its slot, in peace mode.
+            if p.m_Mount.is_none() {
+                return Err(error::NO_CLOAK);
+            }
+            if p.m_byModeType != 0 {
+                return Err(error::COMBAT_MODE);
+            }
+        } else if item_skill {
             // `m_strFixWeapon[12]`: the skill needs a cloak (`.c:130690`).
             if dst_allowed(&cast.row.m_strFixWeapon, 12) {
                 if !p.m_dbEquip.m_pStorageList[usize::from(CLOAK_PART)].m_bLoad {

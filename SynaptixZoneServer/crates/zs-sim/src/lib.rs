@@ -57,6 +57,7 @@ pub mod monster_ai;
 mod monster_family;
 mod monster_skill;
 mod monster_think;
+pub mod mount;
 pub mod movement;
 pub mod party;
 pub mod persist;
@@ -402,6 +403,8 @@ pub struct CPlayer {
     pub m_wXorKey: u16,
     pub m_dbInven: _STORAGE_LIST,
     pub m_dbEquip: _STORAGE_LIST,
+    /// The mount slot of SynaptixGuard; see `mount.rs`.
+    pub m_Mount: Option<_STORAGE_LIST_db_con>,
     pub m_dbEmbellish: _STORAGE_LIST,
     /// Sets the client has switched on (`CSetItemEffect::m_setCount`).
     pub m_setCount: [Option<combat::SetOnInfo>; 6],
@@ -626,6 +629,7 @@ impl CPlayer {
             m_wXorKey: 0x1357u16.wrapping_add(slot),
             m_dbInven: _STORAGE_LIST::new(STORAGE_POS_INVEN, MAX_INVEN_SLOTS),
             m_dbEquip: _STORAGE_LIST::new(STORAGE_POS_EQUIP, MAX_EQUIP_SLOTS),
+            m_Mount: None,
             m_dbEmbellish: _STORAGE_LIST::new(STORAGE_POS_EMBELLISH, MAX_EMBELLISH_SLOTS),
             m_setCount: [None; 6],
             m_dbForce: _STORAGE_LIST::new(STORAGE_POS_FORCE, MAX_FORCE_SLOTS),
@@ -1022,22 +1026,47 @@ impl CPlayer {
         if !self.m_bStarted && self.m_byLevel == 1 {
             self.first_setting_data(tables);
         }
+        self.m_Mount = None;
+        if let Some(row) = &rec.mount {
+            self.wear_mount(_STORAGE_LIST_db_con {
+                m_byTableCode: row.table_code,
+                m_wItemIndex: row.item_index,
+                m_dwDur: row.dur_point,
+                m_dwLv: row.upt_info,
+                m_wSerial: inventory::INVALID_ITEM_SERIAL,
+                m_bLock: false,
+                m_byCsMethod: row.cs_method,
+                m_dwT: lend_items::loaded_time(row.cs_method, row.expire_t, current_unix_u32()),
+                ..Default::default()
+            });
+        }
+        if let Some(t) = tables {
+            self.repair_mount_in_cloak_slot(t);
+        }
         // Native: CPlayerDB::AppointSerialStorageItem @ 0x1400C54B0 (.exe.c:122507-122575)
         // Assign 0-based sequential serials in Equip -> Embellish -> Inven -> Force -> Animus order
         // so server serials match RF_Online_415.bin's local download counter 1:1.
         self.AppointSerialStorageItem();
-        self.load_link_board(rec.link_board);
-
         if let Some(ref tr) = rec.trunk {
             self.apply_persisted_trunk(tr);
         }
+        // Last, so the serials the client counts itself during the download do not move.
+        if self.m_Mount.is_some() {
+            let serial = self.GetNewItemSerial();
+            if let Some(m) = self.m_Mount.as_mut() {
+                m.m_wSerial = serial;
+            }
+        }
+        self.load_link_board(rec.link_board);
 
         self.clear_all_sfcont();
         let now_sec = current_unix_u32();
         for row in &rec.sf_cont {
             let cat = usize::from(row.cont_code);
             let si = usize::from(row.slot_index);
-            if cat < 2 && si < MAX_SF_CONT_SLOTS && row.rem_sec > 0 {
+            // A ride never resumes by itself.
+            let ride = mount::is_ride_effect(row.effect_code, row.effect_index);
+            if cat < 2 && si < MAX_SF_CONT_SLOTS && row.rem_sec > 0 && !ride {
                 self.m_SFCont[cat][si] = _sf_continous {
                     m_bExist: true,
                     m_byEffectCode: row.effect_code,
@@ -1265,7 +1294,7 @@ impl CPlayer {
         let mut sf_cont = Vec::new();
         for (cat_i, cat) in self.m_SFCont.iter().enumerate() {
             for (slot_i, eff) in cat.iter().enumerate() {
-                if !eff.m_bExist {
+                if !eff.m_bExist || mount::is_ride_effect(eff.m_byEffectCode, eff.m_wEffectIndex) {
                     continue;
                 }
                 let elapsed = now_sec.saturating_sub(eff.m_dwStartSec);
@@ -1286,7 +1315,21 @@ impl CPlayer {
             }
         }
 
+        let mount = self.m_Mount.as_ref().map(|m| PersistedItemRow {
+            storage_code: STORAGE_POS_EQUIP,
+            slot_index: zs_db::MOUNT_SLOT_INDEX,
+            item_serial: m.m_wSerial,
+            table_code: m.m_byTableCode,
+            item_index: m.m_wItemIndex,
+            dur_point: m.m_dwDur,
+            upt_info: m.m_dwLv,
+            client_index: m.m_byClientIndex,
+            cs_method: m.m_byCsMethod,
+            expire_t: lend_items::stored_time(m.m_byCsMethod, m.m_dwT, current_unix_u32()),
+            is_locked: m.m_bLock,
+        });
         CharacterRecord {
+            mount,
             serial: self.m_dwAvatorSerial,
             account_serial,
             account_id: account_id.to_string(),

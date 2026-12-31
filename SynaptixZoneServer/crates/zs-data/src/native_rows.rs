@@ -647,7 +647,8 @@ fn atof(text: &str) -> f64 {
 
 impl GameDataTables {
     fn item_row(&self, table_code: usize, index: u16) -> Option<&[u8]> {
-        self.m_tblItemData.get(table_code)?.GetRecord(usize::from(index))
+        let row = self.m_tblItemData.get(table_code)?.GetRecord(usize::from(index));
+        row.or_else(|| if table_code == 7 { self.mount_row(index) } else { None })
     }
 
     /// Tables 0-5 only.
