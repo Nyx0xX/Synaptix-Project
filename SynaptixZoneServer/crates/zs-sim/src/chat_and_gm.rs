@@ -132,6 +132,10 @@ pub const GM_COMMAND_SPECS: &[GmCommandSpec] = &[
     GmCommandSpec { canonical: "fullforce", category: GmCategory::Skills, default_min_dgr: 1, usage: "%fullforce", summary: "Grant all force reavers" },
     GmCommandSpec { canonical: "upskill", category: GmCategory::Skills, default_min_dgr: 1, usage: "%upskill <idx> <cum>", summary: "Set one skill cum" },
     GmCommandSpec { canonical: "upforce", category: GmCategory::Skills, default_min_dgr: 1, usage: "%upforce <idx> <cum>", summary: "Set one force cum" },
+    GmCommandSpec { canonical: "animuslv", category: GmCategory::Level, default_min_dgr: 1, usage: "%animuslv <lv>", summary: "Level of the animus not summoned" },
+    GmCommandSpec { canonical: "recalllv", category: GmCategory::Level, default_min_dgr: 1, usage: "%recalllv <lv>", summary: "Alias for %animuslv" },
+    GmCommandSpec { canonical: "recallexp", category: GmCategory::Level, default_min_dgr: 1, usage: "%recallexp <exp>", summary: "EXP of the animus not summoned" },
+    GmCommandSpec { canonical: "anipow", category: GmCategory::Level, default_min_dgr: 1, usage: "%anipow", summary: "Fill HP/FP of the animus not summoned" },
     GmCommandSpec { canonical: "spawn", category: GmCategory::Spawn, default_min_dgr: 1, usage: "%spawn <rec_idx> [cnt]", summary: "Spawn monster(s) nearby" },
     GmCommandSpec { canonical: "kill", category: GmCategory::Kill, default_min_dgr: 1, usage: "%kill <name|mob>", summary: "Kill player or nearest mob" },
     GmCommandSpec { canonical: "move", category: GmCategory::Teleport, default_min_dgr: 1, usage: "%move <map> [x z | x y z]", summary: "Teleport to map/coords, y picks the storey" },
@@ -1380,6 +1384,19 @@ impl CMainThread {
                 self.close_slot_with_reason(t_slot as u16, Some((2, 7)), "gm_ban_command", gate_out);
                 true
             }
+            // `ct_set_animus_lv`, `ct_set_animus_exp`, `ct_full_animus_gauge` (`.c:279851-282640`).
+            "animuslv" | "recalllv" => args
+                .first()
+                .and_then(|s| s.parse::<i32>().ok())
+                .is_some_and(|level| args.len() == 1 && self.dev_set_animus_lv(slot, level, gate_out)),
+            "recallexp" => {
+                let Some(exp) = args.first().and_then(|s| s.parse::<u64>().ok()) else {
+                    return false;
+                };
+                self.dev_set_animus_exp(slot, exp, gate_out);
+                true
+            }
+            "anipow" => self.dev_full_animus_gauge(slot, gate_out),
             "lv" | "level" => {
                 let Some(lv) = args.first().and_then(|s| s.parse::<u8>().ok()) else {
                     return false;

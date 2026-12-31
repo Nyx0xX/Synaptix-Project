@@ -740,6 +740,18 @@ impl GameDataTables {
         AnimusRow::decode(table.GetRecord(table.record_count().checked_sub(1)?)?)
     }
 
+    /// Native: `GetAnimusFldFromLv` (`.c:135557`): the row of the level, else the last one.
+    pub fn animus_row_of_level(&self, index: u16, level: i32) -> Option<AnimusRow> {
+        let table = self.m_tblAnimusGrowth.get(usize::from(index))?;
+        for i in 0..80 {
+            let row = AnimusRow::decode(table.GetRecord(i)?)?;
+            if row.m_nLevel == level {
+                return Some(row);
+            }
+        }
+        AnimusRow::decode(table.GetRecord(table.record_count().checked_sub(1)?)?)
+    }
+
     pub fn unmanned_miner_row(&self, index: u16) -> Option<UnmannedMinerRow> {
         self.item_row(33, index).and_then(UnmannedMinerRow::decode)
     }

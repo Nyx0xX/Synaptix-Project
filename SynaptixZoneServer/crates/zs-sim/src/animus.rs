@@ -23,7 +23,7 @@ use zs_protocol::init_wire::float_to_short3;
 use zs_protocol::monster_wire::OBJ_ID_MONSTER;
 use zs_protocol::summon_wire::{
     OBJ_ID_ANIMUS, _animus_command_inform_zocl, _animus_command_request_clzo, _animus_create_zocl,
-    _animus_destroy_zocl, _animus_exp_inform_zocl, _animus_fixpositon_zocl, _animus_hp_inform_zocl,
+    _animus_destroy_zocl, _animus_exp_inform_zocl, _animus_fixpositon_zocl, _animus_fp_inform_zocl, _animus_hp_inform_zocl,
     _animus_move_zocl, _animus_recall_request_clzo, _animus_recall_result_zocl,
     _animus_return_result_zocl, _animus_target_request_clzo, _animus_target_result_zocl,
 };
@@ -309,6 +309,107 @@ impl CMainThread {
             item.m_dwDur = a.m_dwExp;
             item.m_dwLv = pack_animus_param(a.m_dwHP, a.m_dwFP);
         }
+    }
+
+    /// The charms the developer cheats change. The summoned one is locked and stays as it is.
+    /// Place, record, serial and EXP of each.
+    fn cheat_charms(&self, slot: u16) -> Vec<(usize, u16, u16, u64)> {
+        let list = &self.players[usize::from(slot)].m_dbAnimus.m_pStorageList;
+        list.iter()
+            .enumerate()
+            .filter(|(_, c)| c.m_bLoad && !c.m_bLock)
+            .map(|(at, c)| (at, c.m_wItemIndex, c.m_wSerial, c.m_dwDur))
+            .collect()
+    }
+
+    fn send_charm_exp(slot: u16, serial: u16, exp: u64, gate_out: &mut Vec<ClientGateCommand>) {
+        let inform = _animus_exp_inform_zocl { wAnimusItemSerial: serial, dwExp: exp };
+        gate_out.push(ClientGateCommand::SendFrame { slot, frame: inform.encode() });
+    }
+
+    fn send_charm_gauges(
+        &self,
+        slot: u16,
+        serial: u16,
+        hp: u32,
+        fp: u32,
+        out: &mut Vec<ClientGateCommand>,
+    ) {
+        let mode = self.cfg.wire_mode;
+        let hp = _animus_hp_inform_zocl { wAnimusItemSerial: serial, dwLeftHP: hp };
+        out.push(ClientGateCommand::SendFrame { slot, frame: hp.encode_for_mode(mode) });
+        let fp = _animus_fp_inform_zocl { wAnimusItemSerial: serial, dwLeftFP: fp };
+        out.push(ClientGateCommand::SendFrame { slot, frame: fp.encode_for_mode(mode) });
+    }
+
+    /// Native: `dev_set_animus_lv` (`.c:94230`). Every charm gets the level, with full HP and FP.
+    pub(crate) fn dev_set_animus_lv(
+        &mut self,
+        slot: u16,
+        level: i32,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let idx = usize::from(slot);
+        if level <= 0 || level > i32::from(self.players[idx].m_byMaxLevel) {
+            return false;
+        }
+        let Some(tables) = self.data_tables.clone() else { return false };
+        for (at, record, serial, _) in self.cheat_charms(slot) {
+            let Some(row) = tables.animus_row_of_level(record, level) else {
+                return false;
+            };
+            // One EXP past the level below.
+            let exp = if level == 1 {
+                0
+            } else {
+                let Some(below) = tables.animus_row_of_level(record, level - 1) else {
+                    return false;
+                };
+                below.m_nForLvUpExp.saturating_add(1)
+            };
+            let hp = row.m_nMaxHP.max(0) as u32;
+            let fp = row.m_nMaxFP.max(0) as u32;
+            let item = &mut self.players[idx].m_dbAnimus.m_pStorageList[at];
+            item.m_dwDur = exp;
+            item.m_dwLv = pack_animus_param(hp, fp);
+            Self::send_charm_exp(slot, serial, exp, gate_out);
+            self.send_charm_gauges(slot, serial, hp, fp, gate_out);
+        }
+        true
+    }
+
+    /// Native: `dev_set_animus_exp` (`.c:92764`).
+    pub(crate) fn dev_set_animus_exp(
+        &mut self,
+        slot: u16,
+        exp: u64,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) {
+        for (at, _, serial, dur) in self.cheat_charms(slot) {
+            if dur != exp {
+                self.players[usize::from(slot)].m_dbAnimus.m_pStorageList[at].m_dwDur = exp;
+                Self::send_charm_exp(slot, serial, exp, gate_out);
+            }
+        }
+    }
+
+    /// Native: `dev_full_animus_gauge` (`.c:94310`).
+    pub(crate) fn dev_full_animus_gauge(
+        &mut self,
+        slot: u16,
+        gate_out: &mut Vec<ClientGateCommand>,
+    ) -> bool {
+        let Some(tables) = self.data_tables.clone() else { return false };
+        for (at, record, serial, dur) in self.cheat_charms(slot) {
+            let Some(row) = tables.animus_row(record, dur) else {
+                return false;
+            };
+            let (hp, fp) = (row.m_nMaxHP.max(0) as u32, row.m_nMaxFP.max(0) as u32);
+            self.players[usize::from(slot)].m_dbAnimus.m_pStorageList[at].m_dwLv =
+                pack_animus_param(hp, fp);
+            self.send_charm_gauges(slot, serial, hp, fp, gate_out);
+        }
+        true
     }
 
     /// The checks of `[22, 1]`. Returns the charm slot, its row, HP, FP and whether it is free.
@@ -1435,6 +1536,12 @@ mod tests {
     }
 
     fn summon(sim: &mut CMainThread, out: &mut Vec<ClientGateCommand>) {
+        equip(sim, out);
+        recall(sim, out);
+    }
+
+    /// Moves the charm from the bag to the animus window.
+    fn equip(sim: &mut CMainThread, out: &mut Vec<ClientGateCommand>) {
         let change = _storage_inven_change_request_clzo {
             byStorageCode: 0,
             wItemSerial: 77,
@@ -1443,6 +1550,9 @@ mod tests {
         };
         sim.pc_AnimusInvenChangeRequest(0, &change, out);
         assert_eq!(body(out, (13, 5)), Some(vec![0]));
+    }
+
+    fn recall(sim: &mut CMainThread, out: &mut Vec<ClientGateCommand>) {
         let recall = _animus_recall_request_clzo {
             dwAnimusItemSerial: 77,
             wAnimusClientHP: 100,
@@ -1473,6 +1583,29 @@ mod tests {
         };
         sim.pc_AnimusRecallRequest(0, &again, &mut out);
         assert_eq!(body(&out, (22, 2)).unwrap()[0], 9);
+    }
+
+    #[test]
+    fn the_cheats_change_the_charm_that_is_not_summoned() {
+        let (mut sim, mut out) = (world(), Vec::new());
+        equip(&mut sim, &mut out);
+        out.clear();
+        assert!(!sim.dev_set_animus_lv(0, 0, &mut out));
+        let max = i32::from(sim.players[0].m_byMaxLevel);
+        assert!(!sim.dev_set_animus_lv(0, max + 1, &mut out));
+        assert!(sim.dev_set_animus_lv(0, 2, &mut out));
+        // One past the 1000 that ends level 1.
+        assert_eq!(sim.players[0].m_dbAnimus.m_pStorageList[0].m_dwDur, 1001);
+        assert_eq!(body(&out, (22, 11)).unwrap().len(), 10);
+        assert!(body(&out, (22, 9)).is_some() && body(&out, (22, 10)).is_some());
+
+        recall(&mut sim, &mut out);
+        assert_eq!(sim.animus[0].m_byLevel, 2);
+        out.clear();
+        assert!(sim.dev_set_animus_lv(0, 1, &mut out));
+        sim.dev_set_animus_exp(0, 5, &mut out);
+        assert!(sim.dev_full_animus_gauge(0, &mut out));
+        assert!(out.is_empty(), "the summoned charm is locked");
     }
 
     #[test]
