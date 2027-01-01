@@ -1,0 +1,23 @@
+[package]
+name = "synaptix-shield"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Defense-in-depth client security, Ed25519 integrity, server identity pinning, hybrid sealed logging, and user-mode watchdog for SynaptixClient"
+
+[dependencies]
+aes-gcm.workspace = true
+curve25519-dalek.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+hkdf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

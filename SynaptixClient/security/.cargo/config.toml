@@ -1,0 +1,13 @@
+# Hardened Windows MSVC build configuration for SynaptixClient security crates.
+# Note: rustc applies `--remap-path-prefix` with LAST-MATCH-WINS semantics, so put
+# generic parent paths BEFORE more specific child paths!
+# `-C link-arg=/DEBUG:NONE` removes the MSVC RSDS CodeView `.pdb` header from release PE binaries.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "link-arg=/DEBUG:NONE",
+    "--remap-path-prefix=C:\\Users\\ASUS=/user",
+    "--remap-path-prefix=C:\\Users\\ASUS\\.cargo=/cargo",
+    "--remap-path-prefix=C:\\Users\\ASUS\\.rustup=/rustup",
+    "--remap-path-prefix=D:\\Coding Zone\\Synaptix_Project=/src",
+]

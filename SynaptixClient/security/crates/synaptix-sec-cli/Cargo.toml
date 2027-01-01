@@ -1,0 +1,15 @@
+[package]
+name = "synaptix-sec-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Offline Synaptix security operator CLI: keygen, Ed25519 manifest signing/verification, .synlog decryption, and release PE leak scanning (NEVER shipped to players)"
+
+[dependencies]
+ed25519-dalek.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+synaptix-shield = { path = "../synaptix-shield" }
+zeroize.workspace = true
