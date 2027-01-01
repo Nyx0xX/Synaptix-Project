@@ -7,8 +7,8 @@ extends Node3D
 ## - Automatically binds `rf_map_lightmap_detail_clamp.gdshader` (`repeat_disable` + half-texel safe UV)
 ##   to mosaic terrain patches (`UV0 in [-0.02, 1.02]` or `bmd_f*` / `bella_floor*`) to eliminate
 ##   texture wrap seam lines across terrain macro-tiles, while preserving `repeat_enable` on tiled meshes.
-## - Supports both synchronous initial mount (`load_map_sync`) and asynchronous threaded map switching
-##   (`request_map_load_async` with `ResourceLoader.load_threaded_request` + Obsidian Glass overlay).
+## - Supports both synchronous initial mount (`load_map_sync`) and a map change built in small steps behind
+##   the transition picture (`request_map_load_async`).
 
 signal map_loaded(map_name: String, info: Dictionary)
 
@@ -81,16 +81,7 @@ var _active_map_aabb: AABB = AABB()
 var _pending_from_map: String = ""
 var _pending_arrival_dm: String = "" 
 
-# Async `ResourceLoader.load_threaded_request` state + Obsidian Glass loading overlay
 var _async_active: bool = false
-var _async_map_name: String = ""
-var _async_res_path: String = ""
-var _async_dir_res: String = ""
-var _async_dir_abs: String = ""
-var _loading_layer: CanvasLayer = null
-var _loading_panel: PanelContainer = null
-var _loading_title_lbl: Label = null
-var _loading_bar: ProgressBar = null
 
 static func resolve_asset_glb_paths(sub_folder: String, filename: String) -> Dictionary:
 	if sub_folder == "maps":
@@ -176,7 +167,6 @@ static func load_texture_with_fallback(res_path: String, abs_path: String) -> Te
 	return null
 
 func _ready() -> void:
-	_build_loading_overlay()
 	GraphicsSettings.settings_changed.connect(_on_graphics_changed)
 	_on_graphics_changed(GraphicsSettings.get_effective_config(), {}, GraphicsSettings.smart_war_override_active)
 
@@ -187,10 +177,6 @@ func _on_graphics_changed(effective: Dictionary, _saved: Dictionary, smart_activ
 	for wmat: ShaderMaterial in _water_shader_mats:
 		if is_instance_valid(wmat):
 			wmat.set_shader_parameter("bank_steps", _bank_steps)
-
-func _process(_delta: float) -> void:
-	if _async_active:
-		poll_async_load()
 
 ## One ray per tick, twelve directions in turn, low and high over the horizon.
 func _physics_process(delta: float) -> void:
@@ -220,7 +206,14 @@ func _physics_process(delta: float) -> void:
 			wmat.set_shader_parameter("daylight", value)
 
 func is_async_loading() -> bool:
-	return _async_active
+	return _async_active or not loading_map.is_empty()
+
+func mounted_pieces() -> Array[Node]:
+	var out: Array[Node] = []
+	if _mounted_map_node != null and is_instance_valid(_mounted_map_node):
+		out.append_array(_mounted_map_node.find_children("*", "MeshInstance3D", true, false))
+		out.append_array(_mounted_map_node.find_children("*", "MultiMeshInstance3D", true, false))
+	return out
 
 func get_prop_meshes() -> Array[MeshInstance3D]:
 	return _prop_meshes
@@ -276,10 +269,15 @@ func clear_map() -> void:
 	_mounted_map_node = null
 
 func load_map_sync(map_name: String, from_map: String = "", arrival_dm: String = "") -> Dictionary:
+	# Replacing a load that is still being built: give the 3D picture and the screen back
+	if not loading_map.is_empty() and transition != null:
+		get_viewport().disable_3d = false
+		transition.call("finish")
+	_load_seq += 1
 	_async_active = false
+	loading_map = ""
 	_pending_from_map = from_map
 	_pending_arrival_dm = arrival_dm
-	_set_loading_overlay_visible(false, "")
 	var paths: Dictionary = resolve_asset_glb_paths("maps", map_name + ".glb")
 	var res_p: String = str(paths.get("res", ""))
 	var abs_p: String = str(paths.get("abs", ""))
@@ -291,54 +289,275 @@ func load_map_sync(map_name: String, from_map: String = "", arrival_dm: String =
 		return {"ok": false, "map_name": map_name}
 	return _finalize_mounted_map(map_name, dir_res, dir_abs, map_node)
 
+## Set by the owner of the screen between two maps. With it, a map change is built in small steps.
+var transition: CanvasLayer = null
+## The map being built now. Empty when nothing loads.
+var loading_map: String = ""
+## True while the map that `map_loaded` announces was built in steps: the listener should go on in steps.
+var stepping: bool = false
+## Time for building per frame. Kept tight so script work + engine sync never crosses 100 ms.
+const STEP_BUDGET_USEC: int = 10000
+var _load_seq: int = 0
+var _step_began_usec: int = 0
+
 func request_map_load_async(map_name: String, from_map: String = "", arrival_dm: String = "") -> bool:
 	_pending_from_map = from_map
 	_pending_arrival_dm = arrival_dm
 	var paths: Dictionary = resolve_asset_glb_paths("maps", map_name + ".glb")
 	var res_p: String = str(paths.get("res", ""))
-	var abs_p: String = str(paths.get("abs", ""))
-	var dir_res: String = str(paths.get("dir_res", ""))
-	var dir_abs: String = str(paths.get("dir_abs", ""))
 
-	if not res_p.is_empty() and ResourceLoader.exists(res_p):
-		var err: Error = ResourceLoader.load_threaded_request(res_p, "PackedScene")
-		if err == OK:
-			_async_active = true
-			_async_map_name = map_name
-			_async_res_path = res_p
-			_async_dir_res = dir_res
-			_async_dir_abs = dir_abs
-			_set_loading_overlay_visible(true, "STREAMING SECTOR: " + map_name.to_upper())
-			return true
+	if transition != null and not res_p.is_empty() and ResourceLoader.exists(res_p):
+		_load_seq += 1
+		_async_active = true
+		loading_map = map_name
+		transition.call("begin", map_name, MapCatalog.get_display_name(map_name))
+		_load_in_steps(_load_seq, map_name, paths)
+		return true
 
 	# Fallback to immediate sync mount when resource isn't pre-imported into `.godot/imported/`
 	var res: Dictionary = load_map_sync(map_name, from_map, arrival_dm)
 	return bool(res.get("ok", false))
 
-func poll_async_load() -> void:
-	if not _async_active:
-		return
-	var prog: Array = []
-	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(_async_res_path, prog)
-	if _loading_bar != null and not prog.is_empty():
-		_loading_bar.value = clampf(float(prog[0]) * 100.0, 0.0, 100.0)
+## True when the load `seq` was replaced by a newer one.
+func superseded(seq: int) -> bool:
+	return seq != _load_seq or not is_inside_tree()
 
-	if status == ResourceLoader.THREAD_LOAD_LOADED:
-		var packed: Resource = ResourceLoader.load_threaded_get(_async_res_path)
+func current_load() -> int:
+	return _load_seq
+
+## Call between two pieces of work: waits for the next frame once this frame's time is used.
+func breathe() -> void:
+	if Time.get_ticks_usec() - _step_began_usec < STEP_BUDGET_USEC:
+		return
+	await get_tree().process_frame
+	_step_began_usec = Time.get_ticks_usec()
+
+func next_frame() -> void:
+	await get_tree().process_frame
+	_step_began_usec = Time.get_ticks_usec()
+
+## Loads `paths` in the background, a few at a time so that the picture keeps moving, and returns them. Whoever
+## holds the result keeps them in memory, so that the later `load()` of each costs nothing.
+func load_in_background(paths: PackedStringArray, from: float, to: float, seq: int, max_in_flight: int = 4) -> Array[Resource]:
+	var held: Array[Resource] = []
+	var waiting: Array[String] = []
+	var next: int = 0
+	var done: int = 0
+	var cap: int = maxi(1, max_in_flight)
+	while done < paths.size():
+		if superseded(seq):
+			return held
+		while next < paths.size() and waiting.size() < cap:
+			if ResourceLoader.load_threaded_request(paths[next]) == OK:
+				waiting.append(paths[next])
+			else:
+				done += 1
+			next += 1
+		await next_frame()
+		var harvest_start: int = Time.get_ticks_usec()
+		var harvested: int = 0
+		for path: String in waiting.duplicate():
+			var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				continue
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				held.append(ResourceLoader.load_threaded_get(path))
+				harvested += 1
+			waiting.erase(path)
+			done += 1
+			if harvested >= 2 and Time.get_ticks_usec() - harvest_start >= STEP_BUDGET_USEC:
+				break
+		if seq == _load_seq:
+			transition.call("set_progress", lerpf(from, to, float(done) / paths.size()))
+	return held
+
+func _load_in_steps(seq: int, map_name: String, paths: Dictionary) -> void:
+	var res_p: String = str(paths.get("res", ""))
+	var dir_res: String = str(paths.get("dir_res", ""))
+	var dir_abs: String = str(paths.get("dir_abs", ""))
+	var from_map: String = _pending_from_map
+	var arrival_dm: String = _pending_arrival_dm
+
+	while bool(transition.call("is_running")) and not bool(transition.call("is_covering")):
+		await next_frame()
+		if superseded(seq):
+			return
+	get_viewport().disable_3d = true
+	await next_frame()
+	if superseded(seq):
+		return
+
+	await _release_in_steps(seq)
+	if superseded(seq):
+		return
+	var held: Array[Resource] = await load_in_background(PackedStringArray([res_p]), 0.04, 0.25, seq, 1)
+	if superseded(seq):
+		return
+	await next_frame()
+	if superseded(seq):
+		return
+	var map_node: Node3D = null
+	if not held.is_empty() and held[0] is PackedScene:
+		map_node = (held[0] as PackedScene).instantiate() as Node3D
+	if map_node == null:
 		_async_active = false
-		_set_loading_overlay_visible(false, "")
-		if packed is PackedScene:
-			var inst: Node = (packed as PackedScene).instantiate()
-			if inst is Node3D:
-				_finalize_mounted_map(_async_map_name, _async_dir_res, _async_dir_abs, inst as Node3D)
-				return
-		load_map_sync(_async_map_name)
-	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		_async_active = false
-		_set_loading_overlay_visible(false, "")
-		load_map_sync(_async_map_name)
+		loading_map = ""
+		get_viewport().disable_3d = false
+		load_map_sync(map_name, from_map, arrival_dm)
+		transition.call("finish")
+		return
+	_pending_from_map = from_map
+	_pending_arrival_dm = arrival_dm
+	await next_frame()
+	if superseded(seq):
+		map_node.free()
+		return
+
+	# The pieces of the map are taken off and put back a few per frame, so no single frame has to take in all of them.
+	var parts: Array[Node] = []
+	var holder: Node = map_node
+	while holder.get_child_count() == 1 and holder.get_child(0).get_child_count() > 1:
+		holder = holder.get_child(0)
+	for child: Node in holder.get_children():
+		parts.append(child)
+		holder.remove_child(child)
+
+	_begin_mount(map_name, dir_res, dir_abs, map_node)
+	dir_res = active_dir_res
+	dir_abs = active_dir_abs
+	await next_frame()
+	var added_this_frame: int = 0
+	for i: int in range(parts.size()):
+		holder.add_child(parts[i])
+		added_this_frame += 1
+		if added_this_frame >= 48:
+			added_this_frame = 0
+			await next_frame()
+		else:
+			await breathe()
+		if superseded(seq):
+			for j: int in range(i + 1, parts.size()):
+				parts[j].free()
+			return
+	transition.call("set_progress", 0.32)
+	_active_map_aabb = _compute_map_world_aabb(map_node)
+	await next_frame()
+	if superseded(seq):
+		return
+
+	var todo: Array[Node] = [map_node]
+	var meshes: Array[MeshInstance3D] = []
+	while not todo.is_empty():
+		var node: Node = todo.pop_front()
+		if node is MeshInstance3D:
+			meshes.append(node as MeshInstance3D)
+		todo = node.get_children() + todo
+	for i: int in range(meshes.size()):
+		var mi: MeshInstance3D = meshes[i]
+		var heavy_col: bool = not mi.name.begins_with("BSPVisual_") and not mi.name.begins_with("BSPProps_")
+		if heavy_col:
+			await _collide_mesh_stepped(mi)
+			await breathe()
+		else:
+			_collide_mesh(mi)
+			if (i + 1) % 64 == 0:
+				await breathe()
+		if superseded(seq):
+			return
+		transition.call("set_progress", lerpf(0.32, 0.42, float(i + 1) / maxi(1, meshes.size())))
+	_draw_lava_map()
+	await next_frame()
+	if superseded(seq):
+		return
+	_build_wall_lines(map_node)
+	await next_frame()
+	if superseded(seq):
+		return
+	_play_object_tracks(map_node)
+	var surf_tex: Array[Resource] = await _preload_surface_textures(dir_res, dir_abs, seq)
+	if superseded(seq):
+		surf_tex.clear()
+		return
+	_bind_surfaces(map_node, dir_res, dir_abs)
+	surf_tex.clear()
+	await next_frame()
+	if superseded(seq):
+		return
+	await MapRemaster.prepare(map_name, self, seq)
+	if superseded(seq):
+		MapRemaster.forget_prepared()
+		return
+	transition.call("set_progress", 0.47)
+	await next_frame()
+
+	stepping = true
+	_async_active = false
+	_finish_mount(map_name, dir_res, dir_abs, map_node)
+	stepping = false
+	MapRemaster.forget_prepared()
+
+## Takes the old map away piece by piece, before the new one comes in: one map in memory, and no long frame.
+func _release_in_steps(seq: int) -> void:
+	if _mounted_map_node == null or not is_instance_valid(_mounted_map_node):
+		return
+	var old: Node3D = _mounted_map_node
+	_release_overrides(old)
+	_water_shader_mats.clear()
+	_prop_meshes.clear()
+	_occluder_nodes.clear()
+	await free_in_steps(old.find_children("*", "MeshInstance3D", true, false))
+	if not superseded(seq):
+		clear_map()
+		await next_frame()
+
+func free_in_steps(nodes: Array) -> void:
+	nodes.reverse()
+	var freed_this_frame: int = 0
+	for node_v: Variant in nodes:
+		if is_instance_valid(node_v):
+			(node_v as Node).free()
+			freed_this_frame += 1
+			if freed_this_frame >= 24:
+				freed_this_frame = 0
+				await next_frame()
+			else:
+				await breathe()
+
+func _preload_surface_textures(dir_res: String, dir_abs: String, seq: int) -> Array[Resource]:
+	if dir_res.is_empty():
+		return []
+	var files: PackedStringArray = PackedStringArray()
+	var lgt_rel_raw: String = str(active_env_data.get("lightmap_atlas_rel", "")) if active_env_data.get("lightmap_atlas_rel") != null else ""
+	var det_rel_raw: String = str(active_env_data.get("detail_grain_rel", "")) if active_env_data.get("detail_grain_rel") != null else ""
+	if not lgt_rel_raw.is_empty():
+		var lgt_p: String = dir_res.path_join(MapCatalog.resolve_exact_rel_path(dir_abs, lgt_rel_raw))
+		if ResourceLoader.exists(lgt_p):
+			files.append(lgt_p)
+	if not det_rel_raw.is_empty():
+		var det_p: String = dir_res.path_join(MapCatalog.resolve_exact_rel_path(dir_abs, det_rel_raw))
+		if ResourceLoader.exists(det_p) and not files.has(det_p):
+			files.append(det_p)
+	if files.is_empty():
+		return []
+	return await load_in_background(files, 0.42, 0.44, seq, 2)
+
+func finish_loading(seq: int) -> void:
+	if seq == _load_seq:
+		loading_map = ""
 
 func _finalize_mounted_map(map_name: String, dir_res: String, dir_abs: String, map_node: Node3D) -> Dictionary:
+	_begin_mount(map_name, dir_res, dir_abs, map_node)
+	dir_res = active_dir_res
+	dir_abs = active_dir_abs
+	_active_map_aabb = _compute_map_world_aabb(map_node)
+	_optimize_and_collide_map_recursive(map_node)
+	_draw_lava_map()
+	_build_wall_lines(map_node)
+	_play_object_tracks(map_node)
+	_bind_surfaces(map_node, dir_res, dir_abs)
+	return _finish_mount(map_name, dir_res, dir_abs, map_node)
+
+func _begin_mount(map_name: String, dir_res: String, dir_abs: String, map_node: Node3D) -> void:
 	clear_map()
 	active_map_name = map_name
 	active_dir_res = dir_res
@@ -348,7 +567,6 @@ func _finalize_mounted_map(map_name: String, dir_res: String, dir_abs: String, m
 	add_child(map_node)
 	_mounted_map_node = map_node
 	map_node.tree_exiting.connect(_release_overrides.bind(map_node), CONNECT_ONE_SHOT)
-	_active_map_aabb = _compute_map_world_aabb(map_node)
 
 	var env_fname: String = MapCatalog.resolve_exact_filename(dir_abs, map_name + "_environment.json")
 	var env_json_abs: String = dir_abs.path_join(env_fname)
@@ -365,11 +583,7 @@ func _finalize_mounted_map(map_name: String, dir_res: String, dir_abs: String, m
 		if typeof(parsed) == TYPE_DICTIONARY:
 			active_env_data = parsed as Dictionary
 
-	_optimize_and_collide_map_recursive(map_node)
-	_draw_lava_map()
-	_build_wall_lines(map_node)
-	_play_object_tracks(map_node)
-
+func _bind_surfaces(map_node: Node3D, dir_res: String, dir_abs: String) -> void:
 	# Bind single-atlas baked lightmap and optional detail grain
 	# and Episode 2.2+ multi-layer splat terrain shaders (`Exile_Land`, `Mountain_Beast`).
 	var lgt_rel_raw: String = str(active_env_data.get("lightmap_atlas_rel", "")) if active_env_data.get("lightmap_atlas_rel") != null else ""
@@ -393,6 +607,8 @@ func _finalize_mounted_map(map_name: String, dir_res: String, dir_abs: String, m
 		)
 		if lgt_tex != null and det_tex != null:
 			_bind_lightmap_and_detail_shader_recursive(map_node, lgt_tex, det_tex)
+
+func _finish_mount(map_name: String, dir_res: String, dir_abs: String, map_node: Node3D) -> Dictionary:
 	MapRemaster.apply(map_node, map_name)
 	for occ: OccluderInstance3D in MapRemaster.occluders(map_node):
 		_occluder_nodes.append(occ)
@@ -622,6 +838,51 @@ func _play_object_tracks(map_node: Node3D) -> void:
 
 func _optimize_and_collide_map_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
+		_collide_mesh(node as MeshInstance3D)
+	for child: Node in node.get_children():
+		_optimize_and_collide_map_recursive(child)
+
+func _collide_mesh_stepped(mi: MeshInstance3D) -> void:
+	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() <= 0:
+		return
+	var aabb: AABB = mi.mesh.get_aabb()
+	var diag_m: float = aabb.size.length()
+	var moving: bool = mi.name.begins_with("BSPObject_")
+	var visual_only: bool = mi.name.begins_with("BSPVisual_")
+	var is_prop_group: bool = mi.name.begins_with("BSPProps_") or moving
+	var is_sub_prop: bool = is_prop_group or diag_m < SMALL_PROP_DIAG_METERS
+
+	if is_sub_prop:
+		_prop_meshes.append(mi)
+		small_prop_count += 1
+	else:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	if not visual_only and not mi.name.begins_with("BSPProps_"):
+		var col_shape: ConcavePolygonShape3D = _build_solid_trimesh_and_fluid_volumes(mi)
+		if col_shape != null:
+			var sb: StaticBody3D = AnimatableBody3D.new() if moving else StaticBody3D.new()
+			sb.name = "SectorStaticCol"
+			sb.collision_layer = 3
+			sb.collision_mask = 1
+			var cs: CollisionShape3D = CollisionShape3D.new()
+			cs.shape = col_shape
+			sb.add_child(cs)
+			mi.add_child(sb)
+			collision_sector_count += 1
+
+	if not visual_only and not is_sub_prop and diag_m >= 45.0:
+		await breathe()
+		if not is_instance_valid(mi):
+			return
+		var occ: OccluderInstance3D = _try_build_sector_occluder(mi)
+		if occ != null:
+			mi.add_child(occ)
+			_occluder_nodes.append(occ)
+			occluder_count += 1
+
+func _collide_mesh(node: MeshInstance3D) -> void:
+	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
 			var aabb: AABB = mi.mesh.get_aabb()
@@ -656,9 +917,6 @@ func _optimize_and_collide_map_recursive(node: Node) -> void:
 					mi.add_child(occ)
 					_occluder_nodes.append(occ)
 					occluder_count += 1
-
-	for child: Node in node.get_children():
-		_optimize_and_collide_map_recursive(child)
 
 func _try_build_sector_occluder(mi: MeshInstance3D) -> OccluderInstance3D:
 	if mi.mesh == null:
@@ -1095,46 +1353,6 @@ func _bind_lightmap_and_detail_shader_recursive(node: Node, lgt_tex: Texture2D, 
 	for child: Node in node.get_children():
 		_bind_lightmap_and_detail_shader_recursive(child, lgt_tex, det_tex)
 
-func _build_loading_overlay() -> void:
-	_loading_layer = CanvasLayer.new()
-	_loading_layer.name = "MapLoadingOverlay"
-	_loading_layer.layer = 40
-	add_child(_loading_layer)
-
-	_loading_panel = PanelContainer.new()
-	_loading_panel.visible = false
-	_loading_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_loading_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_loading_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_loading_panel.custom_minimum_size = Vector2(360.0, 92.0)
-	_loading_panel.add_theme_stylebox_override("panel", ThemeManager.make_panel_stylebox("surface", true))
-	_loading_layer.add_child(_loading_panel)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	_loading_panel.add_child(vbox)
-
-	_loading_title_lbl = Label.new()
-	_loading_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_title_lbl.text = "STREAMING SECTOR..."
-	_loading_title_lbl.add_theme_color_override("font_color", ThemeManager.get_color("accent_gold_high"))
-	vbox.add_child(_loading_title_lbl)
-
-	_loading_bar = ProgressBar.new()
-	_loading_bar.min_value = 0.0
-	_loading_bar.max_value = 100.0
-	_loading_bar.value = 15.0
-	_loading_bar.custom_minimum_size = Vector2(320.0, 14.0)
-	vbox.add_child(_loading_bar)
-
-func _set_loading_overlay_visible(vis: bool, msg: String) -> void:
-	if _loading_panel == null:
-		return
-	_loading_panel.visible = vis
-	if vis and _loading_title_lbl != null:
-		_loading_title_lbl.text = msg
-		if _loading_bar != null:
-			_loading_bar.value = 12.0
 func _build_realistic_water_material(albedo_tex: Texture2D) -> ShaderMaterial:
 	var wmat: ShaderMaterial = ShaderMaterial.new()
 	wmat.shader = RealisticWaterShader

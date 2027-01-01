@@ -21,6 +21,7 @@ use synaptix_protocol::netlog::NetLog;
 use synaptix_protocol::AoP415Adapter;
 
 mod launcher_pipe;
+mod party;
 use launcher_pipe::{LauncherPipe, PipePoll};
 
 /// The launcher looks for this text in the library before it sends a session over the pipe.
@@ -878,6 +879,34 @@ impl SynaptixNetworkBridge {
             })
     }
 
+    /// `[13, 6]`: split `amount` off a resource stack.
+    #[func]
+    pub fn split_stack(&mut self, serial: i64, amount: i64) -> bool {
+        self.ensure_worker().send_command(ClientCommand::SplitStack {
+            start_serial: serial.clamp(0, i64::from(u16::MAX)) as u16,
+            amount: amount.clamp(0, i64::from(u8::MAX)) as u8,
+        })
+    }
+
+    /// `[13, 8]`: move `amount` from one resource stack onto another.
+    #[func]
+    pub fn merge_stacks(&mut self, from: i64, to: i64, amount: i64) -> bool {
+        self.ensure_worker().send_command(ClientCommand::MergeStack {
+            start_serial: from.clamp(0, i64::from(u16::MAX)) as u16,
+            tar_serial: to.clamp(0, i64::from(u16::MAX)) as u16,
+            amount: amount.clamp(0, i64::from(u8::MAX)) as u8,
+        })
+    }
+
+    /// `[3, 30]`: ask what another player looks like (`req_type` 0 everything, 1 gear).
+    #[func]
+    pub fn request_player_shape(&mut self, net_index: i64, req_type: i64) -> bool {
+        self.ensure_worker().send_command(ClientCommand::RequestPlayerShape {
+            net_index: net_index.clamp(0, i64::from(u16::MAX)) as u16,
+            req_type: req_type.clamp(0, 1) as u8,
+        })
+    }
+
     /// Queues `[16, 9]` party leave self request.
     #[func]
     pub fn send_party_leave(&mut self) -> bool {
@@ -1042,6 +1071,19 @@ impl SynaptixNetworkBridge {
                 asker_serial: asker_serial.clamp(0, i64::from(u32::MAX)) as u32,
                 accept,
             })
+    }
+
+    /// A request of one game system (`synaptix_protocol::systems`), as JSON.
+    #[func]
+    pub fn system_request(&mut self, name: GString, data_json: GString) -> bool {
+        let name = name.to_string();
+        let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json.to_string()) else {
+            return false;
+        };
+        if !synaptix_protocol::systems::parses(&name, &data) {
+            return false;
+        }
+        self.ensure_worker().send_command(ClientCommand::System { name, data })
     }
 
     #[func]

@@ -47,6 +47,24 @@ const SKILL_BAR_DEFS: Array[Dictionary] = [
 	{"slot": 8, "key": "8", "name": "Sovereign Overdrive", "kind": "buff_overdrive", "eff_id": 303, "cd": 20.0, "fp": 160, "sp": 60, "dur": 15, "allow_move_while_casting": false},
 ]
 
+## Sample actions that only change this computer.
+const SAMPLE_KINDS: Array[String] = ["buff_speed", "buff_shield", "heal", "buff_overdrive"]
+
+## A player's sample slots are empty until the player fills them; a game master and the offline stage keep them.
+func _fit_sample_slots() -> void:
+	var changed: bool = false
+	for i: int in range(mini(_skill_bar_defs.size(), SKILL_BAR_DEFS.size())):
+		var sample: Dictionary = SKILL_BAR_DEFS[i]
+		if not str(sample["kind"]) in SAMPLE_KINDS or bool(_skill_bar_defs[i].get("picked", false)):
+			continue
+		var want: Dictionary = sample.duplicate(true) if ClientSession.may_show_local() \
+			else {"slot": sample["slot"], "key": sample["key"], "name": "", "kind": "empty", "cd": 0.0, "fp": 0, "sp": 0}
+		if str(_skill_bar_defs[i]["kind"]) != str(want["kind"]):
+			_skill_bar_defs[i] = want
+			changed = true
+	if changed:
+		hotbar_defs_changed.emit(_skill_bar_defs)
+
 var player_path: NodePath = NodePath("../LocalPlayer")
 var crowd_manager_path: NodePath = NodePath("../ChipWarCrowdManager")
 var nameplates_visible: bool = true
@@ -70,6 +88,18 @@ var _auto_slot: int = 1
 const NPC_STOP_M: float = 3.0
 ## A monster counts as attacking this long after its last hit on anyone.
 const AGGRO_MS: int = 8000
+## A press of the attack key shorter than this is one attack; a longer one attacks for as long as it is held.
+const HOLD_MS: int = 300
+## An attack the server never answered is forgotten after this.
+const ANSWER_TIMEOUT_MS: int = 2000
+const BASIC_ATTACK: Dictionary = {"name": "Attack", "kind": "gen", "cd": 1.0, "fp": 0, "sp": 0, "range_m": 6.5}
+## Sent attacks waiting for the server's answer, oldest first. The server answers in order.
+var _pending: Array[Dictionary] = []
+## Added to the normal attack's pace each time the server says it came too soon.
+var _delay_extra: float = 0.0
+var _attack_key: Key = KEY_NONE
+var _attack_key_at: int = 0
+var _single_attack: bool = false
 var _aggro_until: Dictionary = {} # serial -> Time.get_ticks_msec()
 var _queued_serial: int = 0
 var _queued_slot: int = 1
@@ -83,7 +113,8 @@ var _cooldowns: Dictionary = {}
 var _selected_serial: int = 0
 var _target_ring: MeshInstance3D = null
 var _overdrive_active: bool = false
-var _aid_note_shown: bool = false
+## Buffs and heals waiting for the server: "source:index" -> the slot that asked.
+var _asked: Dictionary = {}
 var _own_force: Dictionary = {}      # the last remastered force of the player: {code, key, source, at}
 var _radar_emit_accum: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -136,6 +167,9 @@ func _ready() -> void:
 	add_child(_live)
 	_live.setup(self)
 	ClientSession.combat_resolved.connect(_on_wire_combat_resolved)
+	ClientSession.target_changed.connect(_on_target_changed)
+	ClientSession.player_changed.connect(_on_player_changed)
+	ClientSession.player_gone.connect(func(serial: int, _reason: int) -> void: remove_live_actor(serial))
 	ClientSession.entered_field.connect(_on_entered_field)
 	ClientSession.attack_failed.connect(_on_attack_refused)
 	ClientSession.actor_died.connect(_on_actor_died)
@@ -146,6 +180,11 @@ func _ready() -> void:
 			_publish_selected_target()
 	)
 	ClientSession.boss_spawn_requested.connect(func(slug: String) -> void: spawn_boss_by_slug(slug))
+	ClientSession.entered_field.connect(func(_s: int, _m: int, _p: Vector3) -> void: _fit_sample_slots())
+	ClientSession.gm_state_changed.connect(func(_gm: bool) -> void: _fit_sample_slots())
+	ClientSession.left_field.connect(_fit_sample_slots)
+	_fit_sample_slots()
+	ClientSession.cast_answered.connect(_on_cast_answered)
 	ClientSession.mau_command_requested.connect(func(arg: String) -> void: handle_mau_command(arg))
 	ClientSession.tower_command_requested.connect(func(arg: String) -> void: handle_tower_command(arg))
 	ClientSession.ai_sandbox_toggled.connect(func(en: bool) -> void: set_combat_ai_enabled(en))
@@ -172,10 +211,13 @@ func _bind_default_edf_indices() -> void:
 				break
 	if first_melee_idx >= 0 and _skill_bar_defs.size() >= 2:
 		_skill_bar_defs[1]["edf_index"] = first_melee_idx
+		_skill_bar_defs[1]["skill_id"] = first_melee_idx
 	if second_melee_idx >= 0 and _skill_bar_defs.size() >= 6:
 		_skill_bar_defs[5]["edf_index"] = second_melee_idx
 	elif first_melee_idx >= 0 and _skill_bar_defs.size() >= 6:
 		_skill_bar_defs[5]["edf_index"] = first_melee_idx
+	if first_melee_idx >= 0 and _skill_bar_defs.size() >= 6:
+		_skill_bar_defs[5]["skill_id"] = int(_skill_bar_defs[5]["edf_index"])
 
 	if not ClientSession.force_catalog.is_empty() and _skill_bar_defs.size() >= 4:
 		var first_force: Dictionary = ClientSession.force_catalog[0]
@@ -197,6 +239,8 @@ func assign_hotbar_slot(slot_num: int, name_str: String, kind: String, edf_index
 	sdef["name"] = name_str
 	sdef["kind"] = kind
 	sdef["edf_index"] = edf_index
+	if kind == "skill":
+		sdef["skill_id"] = edf_index # The number the server gets.
 	sdef["picked"] = true
 	sdef["range_m"] = 22.0 if kind == "force" else 8.5
 	sdef["mult"] = 2.15 if kind == "force" else 1.85
@@ -307,6 +351,8 @@ func spawn_plaza_training_sentinels(origin_pos: Vector3) -> void:
 		)
 
 func spawn_boss_by_slug(raw_slug: String) -> bool:
+	if not ClientSession.may_show_local():
+		return false
 	var key: String = raw_slug.strip_edges().to_lower()
 	if key == "princess":
 		key = "calliana_princess"
@@ -371,6 +417,9 @@ func spawn_boss_by_slug(raw_slug: String) -> bool:
 	return true
 
 func summon_animus(slug: String, stance: String = "FOLLOW") -> bool:
+	# No animus request goes to the server yet: a player must not see one that is not there.
+	if not ClientSession.may_show_local():
+		return false
 	recall_animus()
 	var clean_slug: String = slug.strip_edges().to_lower()
 	if clean_slug.is_empty():
@@ -546,6 +595,8 @@ func handle_mau_command(arg: String) -> bool:
 	return spawn_mau_unit(clean)
 
 func spawn_mau_unit(slug: String) -> bool:
+	if not ClientSession.may_show_local():
+		return false
 	dismiss_mau_unit()
 	var clean_slug: String = slug.strip_edges().to_lower()
 	var p_node: Node3D = get_node_or_null(player_path) as Node3D
@@ -685,6 +736,8 @@ func handle_tower_command(arg: String) -> bool:
 	return deploy_guard_tower(clean)
 
 func deploy_guard_tower(faction: String) -> bool:
+	if not ClientSession.may_show_local():
+		return false
 	var clean: String = faction.strip_edges().to_lower()
 	var slug: String = "%s_tower" % clean
 	var p_node: Node3D = get_node_or_null(player_path) as Node3D
@@ -1041,8 +1094,16 @@ func _on_remote_actor_moved(serial: int, net_index: int, pos: Vector3, has_targe
 			crowd_mgr.call("upsert_live_overflow_actor", serial, pos, target_xz, has_target, 2 if is_monster else -1)
 			return
 	var label: String = ("HOSTILE #%d" % serial) if is_monster else ("COLONIST #%d" % serial)
+	if not is_monster and ClientSession.players.has(serial) and str(ClientSession.players[serial]["name"]) != "":
+		label = str(ClientSession.players[serial]["name"])
 	var col: Color = ThemeManager.get_color("faction_accretia" if is_monster else "accent_secondary")
 	_create_or_update_actor(serial, net_index, label, 65, is_monster, false, 40000, pos, 4, col)
+	if not is_monster:
+		# The server sends neither for a stranger: the numbers above are placeholders.
+		_actors[serial]["has_level"] = false
+		_actors[serial]["has_hp"] = false
+	if not is_monster and ClientSession.players.has(serial):
+		_on_player_changed(ClientSession.players[serial])
 
 func add_live_actor(serial: int, net_index: int, actor_name: String, level: int, is_monster: bool, max_hp: int, pos: Vector3, tint: Color, glb_path: String, model_scale: float) -> void:
 	_create_or_update_actor(serial, net_index, actor_name, level, is_monster, false, max_hp, pos, 4, tint, glb_path)
@@ -1079,6 +1140,11 @@ func _nameplate(rec: Dictionary) -> Label3D:
 	return root.get_node_or_null("Nameplate3D") as Label3D if root != null else null
 
 ## What the name overlay reads. Keys that are not known are left out.
+## 0 Bellato, 1 Cora, 2 Accretia, as the server numbers the races.
+func _own_race() -> int:
+	var faction: String = ClientSession.local_faction
+	return 1 if faction.begins_with("HOLY") else (2 if faction.begins_with("ACCRETIA") else 0)
+
 func _describe_actor(serial: int, kind: String) -> void:
 	var rec: Dictionary = _actors[serial]
 	rec["kind"] = kind
@@ -1088,6 +1154,9 @@ func _describe_actor(serial: int, kind: String) -> void:
 	var meta: Dictionary = {"serial": serial, "kind": kind, "name": str(rec.get("own_name", rec.get("name", "")))}
 	if str(rec.get("role", "")) != "":
 		meta["role"] = str(rec["role"])
+	# The name plate marks a player of another race (bit 0 of the code is the sex).
+	if kind == "player" and int(rec.get("race_code", -1)) >= 0:
+		meta["enemy"] = int(rec["race_code"]) >> 1 != _own_race()
 	if kind == "monster":
 		meta["level"] = int(rec.get("level", 0))
 		if _aggro_until.has(serial):
@@ -1218,6 +1287,11 @@ func _publish_selected_target() -> void:
 		ClientSession.clear_active_target()
 		return
 	var rec: Dictionary = _actors[_selected_serial]
+	# Without a server nobody takes a dead monster away.
+	if not ClientSession.is_in_world() and bool(rec["is_monster"]) and int(rec["hp"]) <= 0:
+		_selected_serial = 0
+		_publish_selected_target()
+		return
 	var n: Node3D = rec.get("node", null) as Node3D
 	var dist_m: float = ClientSession.local_godot_pos.distance_to(n.global_position) if n != null else 0.0
 	if n != null and _target_ring != null:
@@ -1232,6 +1306,8 @@ func _publish_selected_target() -> void:
 		"role": str(rec.get("role", "")),
 		"own_name": str(rec.get("own_name", "")),
 		"level": int(rec["level"]),
+		"has_level": bool(rec.get("has_level", true)),
+		"has_hp": bool(rec.get("has_hp", true)),
 		"hp": int(rec["hp"]),
 		"max_hp": int(rec["max_hp"]),
 		"is_monster": bool(rec["is_monster"]),
@@ -1268,7 +1344,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Metres at which this slot reaches this actor.
 func attack_reach(slot_num: int, serial: int) -> float:
-	var sdef: Dictionary = _skill_bar_defs[slot_num - 1]
+	var sdef: Dictionary = _slot_def(slot_num)
 	var kind: String = str(sdef["kind"])
 	var row: int = -1
 	if _live != null and _actors.has(serial) and bool((_actors[serial] as Dictionary).get("is_monster", false)):
@@ -1294,6 +1370,7 @@ func request_attack(serial: int) -> void:
 func _reset_range() -> void:
 	_range_scale = 1.0
 	_range_refusals = 0
+	_single_attack = false
 
 func _queue_attack(serial: int, slot_num: int) -> void:
 	_queued_serial = serial
@@ -1355,7 +1432,7 @@ func _tick_auto_attack() -> void:
 		_auto_serial = 0
 		return
 	var node: Node3D = (_actors[_auto_serial] as Dictionary).get("node", null) as Node3D
-	var sdef: Dictionary = _skill_bar_defs[_auto_slot - 1]
+	var sdef: Dictionary = _slot_def(_auto_slot)
 	if node == null:
 		return
 	if ClientSession.local_godot_pos.distance_to(node.global_position) > attack_reach(_auto_slot, _auto_serial) * _range_scale:
@@ -1365,18 +1442,125 @@ func _tick_auto_attack() -> void:
 		trigger_hotbar_slot(_auto_slot)
 
 func _on_attack_refused(code: int) -> void:
+	var shot: Dictionary = _next_answered()
 	# -3 out of range: the server has the target elsewhere. Go a little closer, three times at most.
-	if code == -3 and _auto_serial != 0 and _range_refusals < 3:
+	if code == -3 and not shot.is_empty() and _actors.has(int(shot["serial"])) and _range_refusals < 3:
 		_range_refusals += 1
 		_range_scale = 0.75
-		_cooldowns[_auto_slot] = 1.0
-		_queue_attack(_auto_serial, _auto_slot)
+		_cooldowns[int(shot["slot"])] = 0.5
+		_queue_attack(int(shot["serial"]), int(shot["slot"]))
 		return
-	# -5 too fast: wait longer and go on. The other codes listed are about a skill or force, not the normal attack.
-	if code == -5 and _auto_serial != 0:
-		_cooldowns[_auto_slot] = 1.5
-	elif not code in [-14, -15, -16, -25, -30]:
+	# -5 too fast: wait a little longer from now on. The other codes listed are about a skill or force.
+	if code == -5 and not shot.is_empty() and str(shot["kind"]) == "gen":
+		_delay_extra = minf(_delay_extra + 0.1, 1.0)
+		_cooldowns[int(shot["slot"])] = AttackRange.delay_sec(ClientSession.equipment_items) + _delay_extra
+	elif not code in [-5, -14, -15, -16, -25, -30]:
 		_auto_serial = 0
+
+## The attack the next answer from the server belongs to; empty when none waits.
+func _next_answered() -> Dictionary:
+	while not _pending.is_empty() and Time.get_ticks_msec() - int(_pending[0]["at"]) > ANSWER_TIMEOUT_MS:
+		_pending.pop_front()
+	return {} if _pending.is_empty() else _pending.pop_front()
+
+## Swing, sound and effects of one of this character's attacks.
+func _show_attack(shot: Dictionary) -> void:
+	var player: Node3D = get_node_or_null(player_path) as Node3D
+	var t_pos: Vector3 = shot["target_pos"]
+	var serial: int = int(shot["serial"])
+	var t_node: Node3D = (_actors[serial] as Dictionary).get("node", null) as Node3D if _actors.has(serial) else null
+	var sdef: Dictionary = shot["sdef"]
+	if player != null and player.has_method("trigger_combat_action_swing"):
+		# Walking off in the meantime is not taken back by a late answer.
+		if bool(shot["allow_move"]) or not (player.has_method("is_walking_by_hand") and bool(player.call("is_walking_by_hand"))):
+			player.call("trigger_combat_action_swing", t_pos, bool(shot["allow_move"]))
+	var p_origin: Vector3 = player.global_position if player != null else ClientSession.local_godot_pos
+	var p_yaw: float = player.rotation.y if player != null else ClientSession.local_yaw_rad
+	var kind: String = str(shot["kind"])
+	if kind == "gen":
+		if _combat_vfx != null:
+			_combat_vfx.spawn_melee_slash(p_origin, p_yaw, 1.0, "basic")
+		if AudioDirector != null:
+			AudioDirector.play_combat_3d("melee_swing", p_origin)
+	elif kind == "skill":
+		if _combat_vfx != null:
+			_combat_vfx.spawn_melee_slash(p_origin, p_yaw, 1.28, "skill")
+			_combat_vfx.spawn_skill_aura(p_origin, ClientSession.active_talic_color, "skill")
+		if AudioDirector != null:
+			AudioDirector.play_combat_3d("melee_swing", p_origin)
+	elif kind == "force":
+		var shown: bool = t_node != null and _show_own_force(sdef, p_origin, t_node)
+		if _combat_vfx != null and not shown:
+			_combat_vfx.spawn_force_nova(t_pos)
+			_combat_vfx.spawn_skill_aura(p_origin, ThemeManager.get_color("accent_secondary"), "skill")
+		if AudioDirector != null:
+			AudioDirector.play_combat_3d("force_nova", t_pos)
+
+## Slot 0 is the plain normal attack, for when the first hotbar slot holds something else.
+func _slot_def(slot_num: int) -> Dictionary:
+	return BASIC_ATTACK if slot_num == 0 else _skill_bar_defs[slot_num - 1]
+
+## The attack key (ATTACK, Space) went down: attack the target, and keep at it while the key is held.
+func attack_key_pressed(keycode: Key) -> void:
+	_attack_key = keycode
+	_attack_key_at = Time.get_ticks_msec()
+	_single_attack = false
+	if _queued_serial == 0:
+		_reset_range()
+		trigger_hotbar_slot(_basic_slot())
+
+func _basic_slot() -> int:
+	return 1 if str((_skill_bar_defs[0] as Dictionary)["kind"]) == "gen" else 0
+
+func _attack_key_held() -> bool:
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit or not Input.is_key_pressed(_attack_key):
+		return false
+	return not KeybindManager.chatting_mode or Input.is_key_pressed(KEY_CTRL)
+
+func _tick_attack_key() -> void:
+	if _attack_key == KEY_NONE:
+		return
+	if not _attack_key_held():
+		_attack_key = KEY_NONE
+		if Time.get_ticks_msec() - _attack_key_at >= HOLD_MS:
+			_drop_queued() # held and let go: stop walking and attacking
+		else:
+			_single_attack = true # a tap: this one attack, no more
+			_auto_serial = 0
+		return
+	var player: Node = get_node_or_null(player_path)
+	var slot_num: int = _basic_slot()
+	if _queued_serial != 0 or _auto_serial != 0 or not _actors.has(_selected_serial) or float(_cooldowns.get(slot_num, 0.0)) > 0.01 \
+			or bool((_actors[_selected_serial] as Dictionary).get("fallen", false)) or not _pending.is_empty() \
+			or (player != null and player.has_method("is_walking_by_hand") and bool(player.call("is_walking_by_hand"))):
+		return
+	trigger_hotbar_slot(slot_num)
+
+## Puts the name the server gave on another player's figure.
+func _on_player_changed(player: Dictionary) -> void:
+	var serial: int = int(player.get("serial", 0))
+	var known: String = str(player.get("name", ""))
+	if known.is_empty() or not _actors.has(serial):
+		return
+	var rec: Dictionary = _actors[serial]
+	rec["name"] = known
+	rec["own_name"] = known
+	rec["race_code"] = int(player.get("race_code", rec.get("race_code", -1)))
+	var tag: Label3D = _nameplate(rec)
+	if tag != null:
+		tag.text = known
+	_describe_actor(serial, "player")
+	if serial == _selected_serial:
+		_publish_selected_target()
+
+## The x button of the frame and a map change empty the target: the selection goes with it.
+func _on_target_changed(info: Dictionary) -> void:
+	if info.is_empty() and _selected_serial != 0:
+		_selected_serial = 0
+		_auto_serial = 0
+		if _target_ring != null:
+			_target_ring.visible = false
 
 func _on_actor_died(serial: int) -> void:
 	if serial == _queued_serial:
@@ -1400,20 +1584,24 @@ func _set_actor_fallen(serial: int, fallen: bool) -> void:
 
 func _on_left_field() -> void:
 	_drop_queued()
+	_pending.clear()
+	_attack_key = KEY_NONE
 	_auto_serial = 0
 	for serial_var: Variant in _actors.keys():
 		remove_live_actor(int(serial_var))
 	_on_entered_field(0, 0, Vector3.ZERO)
 
 func trigger_hotbar_slot(slot_num: int) -> void:
-	if ClientSession.is_dead or slot_num < 1 or slot_num > _skill_bar_defs.size():
+	if ClientSession.is_dead or slot_num < 0 or slot_num > _skill_bar_defs.size():
 		return
 	var rem_cd: float = float(_cooldowns.get(slot_num, 0.0))
 	if rem_cd > 0.01:
 		return
 
-	var sdef: Dictionary = _skill_bar_defs[slot_num - 1]
+	var sdef: Dictionary = _slot_def(slot_num)
 	var kind: String = str(sdef["kind"])
+	if kind == "empty" or (kind in SAMPLE_KINDS and not ClientSession.may_show_local()):
+		return
 	var fp_cost: int = int(sdef.get("fp", 0))
 	var sp_cost: int = int(sdef.get("sp", 0))
 	var allow_move: bool = bool(sdef.get("allow_move_while_casting", false))
@@ -1443,7 +1631,10 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 		return
 
 	if not aid.is_empty():
-		_cast_aid(slot_num, sdef, aid)
+		if online:
+			_request_aid(slot_num, sdef, aid)
+		else:
+			_cast_aid(slot_num, sdef, aid)
 		return
 
 	var player: Node3D = get_node_or_null(player_path) as Node3D
@@ -1468,47 +1659,42 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 			_queue_attack(_selected_serial, slot_num)
 			return
 
+		var online_swing: bool = ClientSession.active_phase == "in_world_active" and not bool(target_rec.get("is_dummy", false))
+		var force_serial: int = _force_serial_of(sdef) if kind == "force" else -1
+		if kind == "force" and force_serial < 0 and ClientSession.active_phase == "in_world_active":
+			ClientSession.push_system_chat("You have not learned this force.", "COMBAT")
+			return
+
 		ClientSession.adjust_local_vitals(0, -fp_cost, -sp_cost, 0)
-		_cooldowns[slot_num] = float(sdef["cd"])
+		# A normal attack on a server keeps the server's own pace, which comes from the worn equipment.
+		_cooldowns[slot_num] = AttackRange.delay_sec(ClientSession.equipment_items) + _delay_extra if online and kind == "gen" else float(sdef["cd"])
 		cooldowns_updated.emit(_cooldowns)
 
-		if player != null and player.has_method("trigger_combat_action_swing"):
-			player.call("trigger_combat_action_swing", t_node.global_position, allow_move)
-
-		var p_origin: Vector3 = player.global_position if player != null else ClientSession.local_godot_pos
-		var p_yaw: float = player.rotation.y if player != null else ClientSession.local_yaw_rad
+		# The character stands and faces the target before the request goes out.
+		if player != null and player.has_method("halt_for_attack"):
+			player.call("halt_for_attack", t_node.global_position, allow_move)
 
 		var dst_id: int = 1 if bool(target_rec["is_monster"]) else 0
 		var dst_idx: int = int(target_rec["net_index"])
+		var sent: bool = false
 		if kind == "gen":
-			ClientSession.send_attack_gen(dst_id, dst_idx, 0, 65535)
-			if online:
+			sent = ClientSession.send_attack_gen(dst_id, dst_idx, 0, 65535)
+			if online and not _single_attack:
 				_auto_serial = _selected_serial
 				_auto_slot = slot_num
-			if _combat_vfx != null:
-				_combat_vfx.spawn_melee_slash(p_origin, p_yaw, 1.0, "basic")
-			if AudioDirector != null:
-				AudioDirector.play_combat_3d("melee_swing", p_origin)
 		elif kind == "skill":
-			ClientSession.send_attack_skill(dst_id, dst_idx, 0, int(sdef.get("skill_id", 1)), t_node.global_position)
-			if _combat_vfx != null:
-				_combat_vfx.spawn_melee_slash(p_origin, p_yaw, 1.28, "skill")
-				_combat_vfx.spawn_skill_aura(p_origin, ClientSession.active_talic_color, "skill")
-			if AudioDirector != null:
-				AudioDirector.play_combat_3d("melee_swing", p_origin)
-		elif kind == "force":
-			var force_serial: int = _force_serial_of(sdef)
-			if force_serial >= 0:
-				ClientSession.send_attack_force(dst_id, dst_idx, force_serial, t_node.global_position)
-			elif ClientSession.active_phase == "in_world_active":
-				ClientSession.push_system_chat("You have not learned this force.", "COMBAT")
-				return
-			var shown: bool = _show_own_force(sdef, p_origin, t_node)
-			if _combat_vfx != null and not shown:
-				_combat_vfx.spawn_force_nova(t_node.global_position)
-				_combat_vfx.spawn_skill_aura(p_origin, ThemeManager.get_color("accent_secondary"), "skill")
-			if AudioDirector != null:
-				AudioDirector.play_combat_3d("force_nova", t_node.global_position)
+			sent = ClientSession.send_attack_skill(dst_id, dst_idx, 0, int(sdef.get("skill_id", 1)), t_node.global_position)
+		elif force_serial >= 0:
+			sent = ClientSession.send_attack_force(dst_id, dst_idx, force_serial, t_node.global_position)
+
+		var shot: Dictionary = {"at": Time.get_ticks_msec(), "serial": _selected_serial, "slot": slot_num, "kind": kind,
+			"sdef": sdef, "allow_move": allow_move, "target_pos": t_node.global_position}
+		if online_swing:
+			# Swing, sound and effects wait for the server's answer: a refused attack shows nothing.
+			if sent:
+				_pending.append(shot)
+		else:
+			_show_attack(shot)
 
 		if ClientSession.active_phase != "in_world_active" or bool(target_rec.get("is_dummy", false)):
 			var is_pierce: bool = (slot_num == 6)
@@ -1609,6 +1795,35 @@ func _force_target(serial: int) -> Node3D:
 		return get_node_or_null(player_path) as Node3D
 	return (_actors.get(serial, {}) as Dictionary).get("node", null) as Node3D
 
+## Asks the server for a buff or heal. The cooldown, the bars and the buff follow only from its answer.
+func _request_aid(slot_num: int, sdef: Dictionary, aid: Dictionary) -> void:
+	var title: String = str(sdef["name"])
+	var ally: Dictionary = _selected_ally() if str(aid["mode"]) == "ally" else {}
+	var target: Dictionary = {}
+	if not ally.is_empty():
+		target = {"kind": 0, "serial": _selected_serial, "net_index": int(ally["net_index"])}
+	var is_force: bool = str(sdef["kind"]) == "force"
+	var index: int = ClientSession.force_serial_for(int(sdef["edf_index"])) if is_force else int(sdef["edf_index"])
+	if is_force and index < 0:
+		ClientSession.push_system_chat("%s is not in your force box." % title, "COMBAT")
+		return
+	var sent: bool = ClientSession.use_force(index, target) if is_force else ClientSession.use_skill(index, target)
+	if sent:
+		_asked["%s:%d" % ["force" if is_force else "skill", index]] = {"slot": slot_num, "title": title, "cd": float(aid["cd"])}
+
+func _on_cast_answered(info: Dictionary) -> void:
+	var key: String = "%s:%d" % [str(info["source"]), int(info["index"])]
+	if not _asked.has(key):
+		return
+	var asked: Dictionary = _asked[key]
+	_asked.erase(key)
+	if int(info["err"]) != 0:
+		ClientSession.push_system_chat("%s refused: %s." % [asked["title"], str(info["reason"]).replace("_", " ")], "COMBAT")
+		return
+	_cooldowns[int(asked["slot"])] = float(asked["cd"])
+	cooldowns_updated.emit(_cooldowns)
+	ClientSession.push_system_chat("%s used." % asked["title"], "COMBAT")
+
 ## Buffs, heals and other help. They go to the selected member of the own party, otherwise to the player.
 ## Another player's race is not known here, so only party members count as allies: they are always of the own race.
 func _cast_aid(slot_num: int, sdef: Dictionary, aid: Dictionary) -> void:
@@ -1637,9 +1852,6 @@ func _cast_aid(slot_num: int, sdef: Dictionary, aid: Dictionary) -> void:
 		ClientSession.push_system_chat("%s on %s." % [title, str(ally["name"])], "COMBAT")
 	else:
 		_aid_yourself(title, int(sdef["edf_index"]), str(sdef["kind"]) == "force", aid)
-	if ClientSession.active_phase == "in_world_active" and not _aid_note_shown:
-		_aid_note_shown = true
-		ClientSession.push_system_chat("Buffs and heals work on this computer only: the server does not get them yet.", "COMBAT")
 
 func _aid_yourself(title: String, idx: int, is_force: bool, aid: Dictionary) -> void:
 	var rate: float = float(aid.get("rate", 0.0))
@@ -1753,6 +1965,10 @@ func _refresh_aggro(serial: int) -> void:
 
 func _on_wire_combat_resolved(res_dict: Dictionary) -> void:
 	_note_aggro(res_dict)
+	if int(res_dict.get("attacker_id", -1)) == 0 and int(res_dict.get("attacker_serial", 0)) == ClientSession.local_world_serial:
+		var shot: Dictionary = _next_answered()
+		if not shot.is_empty():
+			_show_attack(shot)
 	var is_crit: bool = bool(res_dict.get("critical", false))
 	var targets_var: Variant = res_dict.get("targets", [])
 	if typeof(targets_var) != TYPE_ARRAY:
@@ -1917,6 +2133,7 @@ func _process(delta: float) -> void:
 		cooldowns_updated.emit(_cooldowns)
 
 	_expire_aggro()
+	_tick_attack_key()
 	_tick_queued_attack()
 	_tick_auto_attack()
 	_tick_monster_ai_and_auras(delta)
@@ -1993,6 +2210,8 @@ func _attach_authentic_entity_vfx(parent_node: Node3D, entity_key: String, slot_
 
 
 func spawn_corpus_entity(domain: String, query: String) -> bool:
+	if not ClientSession.may_show_local():
+		return false
 	var dkey: String = domain.strip_edges().to_lower()
 	var clean_q: String = query.strip_edges().to_lower()
 	if dkey == "animus":

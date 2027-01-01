@@ -1,0 +1,29 @@
+{
+  "id": "ether-of-heaven",
+  "order": 1,
+  "card": "Ether of Heaven",
+  "swatches": [
+    "#04070d",
+    "#0b1220",
+    "#8fc9ea",
+    "#7ee0dc"
+  ],
+  "title_font": "serif",
+  "motes": "snow",
+  "textures": {
+    "cap": "res://assets/ui_fx/snow_cap.res",
+    "low": "res://assets/ui_fx/icicles.res",
+    "corner": "res://assets/ui_fx/frost_corner.res",
+    "header": "res://assets/ui_fx/aurora.res"
+  },
+  "tokens": {
+    "label": "Episode I — Ether of Heaven",
+    "episode_fx": "ether",
+    "border_accent": [143.0, 201.0, 234.0, 0.42],
+    "accent_active": "#8fc9ea",
+    "accent_active_high": "#c4e6f7",
+    "accent_secondary": "#7ee0dc",
+    "accent_tertiary": "#a98fd4",
+    "gauge_dp": "#4f8fb0"
+  }
+}

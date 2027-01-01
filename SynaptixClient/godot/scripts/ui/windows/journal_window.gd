@@ -6,7 +6,7 @@ extends RefCounted
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 
 var panel: PanelContainer = null
-var show_on_hud: bool = true
+var show_on_hud: bool = false
 var _win: Dictionary = {}
 var _tabs: Dictionary = {}
 var _tab: String = "ACTIVE"
@@ -40,6 +40,7 @@ func build(parent_root: Control, changed: Callable) -> void:
 		_tab = id
 		refresh_ui()
 	)
+	Kit.label(body, (load("res://scripts/ui/text.gd") as GDScript).t("quest.samples"), &"RfMuted", true)
 	var line: HBoxContainer = Kit.row(body, 16)
 	line.custom_minimum_size.y = 218.0
 	_list = Kit.col(line, 0)
@@ -91,6 +92,9 @@ func get_open_quests() -> Array[Dictionary]:
 	return out
 
 func _advance_quest(quest_id: String, delta_amount: int) -> void:
+	# The quests are samples: a player gets no progress and no message from them.
+	if not (load("res://scripts/ui/window_register.gd") as GDScript).call("allowed", "JOURNAL_WINDOW"):
+		return
 	for q: Dictionary in _quests:
 		if str(q["id"]) != quest_id:
 			continue

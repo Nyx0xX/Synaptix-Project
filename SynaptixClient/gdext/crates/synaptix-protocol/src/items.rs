@@ -60,7 +60,15 @@ pub enum ItemRequest {
     Embellish(u16, Option<u16>),
     Unequip(u16),
     Drop(u16, u8),
+    /// The answer to an upgrade is only a code: the client spends the talic and the jewels itself and writes
+    /// the new talics. `talic` is the talic's code, taken when the request leaves (the last one of a stack is
+    /// deleted by the server before it answers).
+    Upgrade { target: u16, talic: Option<u8>, spent: [Option<u16>; 5] },
 }
+
+const RESOURCE_TABLE: u8 = 18;
+/// Talic `n` is resource item `FIRST_TALIC_ITEM + n`.
+const FIRST_TALIC_ITEM: u16 = 20;
 
 #[derive(Debug, Clone, Default)]
 pub struct ItemBook {
@@ -91,6 +99,86 @@ impl ItemBook {
         self.pending.push(request);
     }
 
+    pub fn expect_upgrade(&mut self, target: u16, talic_serial: u16, jewels: &[u16]) {
+        let talic = self
+            .bag
+            .iter()
+            .find(|i| i.serial == talic_serial && i.table_code == RESOURCE_TABLE)
+            .and_then(|i| i.item_index.checked_sub(FIRST_TALIC_ITEM))
+            .and_then(|code| u8::try_from(code).ok())
+            .filter(|code| *code < 15);
+        let mut spent = [None; 5];
+        for (place, serial) in spent.iter_mut().zip(std::iter::once(&talic_serial).chain(jewels)) {
+            *place = Some(*serial);
+        }
+        // Only the latest upgrade waits: the server drops some requests without an answer.
+        self.pending.retain(|r| !matches!(r, ItemRequest::Upgrade { .. }));
+        self.pending.push(ItemRequest::Upgrade { target, talic, spent });
+    }
+
+    /// `[7, 18]`: 0 success, 100 nothing happens, 101 the talics are lost, 102 the item is destroyed (its
+    /// deletion comes by itself). Every other code means that nothing was spent.
+    fn upgraded(&mut self, code: u8) -> bool {
+        let Some(at) = self.pending.iter().position(|r| matches!(r, ItemRequest::Upgrade { .. })) else {
+            return false;
+        };
+        let ItemRequest::Upgrade { target, talic, spent } = self.pending.remove(at) else {
+            return false;
+        };
+        if !matches!(code, 0 | 100..=102) {
+            return false;
+        }
+        let mut changed = false;
+        for serial in spent.into_iter().flatten() {
+            if let Some(left) = self.bag.iter().find(|i| i.serial == serial).map(|i| i.amount.saturating_sub(1)) {
+                changed |= self.set_amount(STORAGE_BAG, serial, left);
+            }
+        }
+        let new_talics = |upgrade: u32| match code {
+            0 => {
+                let level = (0..7).take_while(|n| (upgrade >> (4 * n)) & 0x0F != 0x0F).count();
+                match talic {
+                    Some(t) if upgrade != 0 && level < 7 => {
+                        (upgrade & !(0x0F << (4 * level))) | (u32::from(t) << (4 * level))
+                    }
+                    _ => upgrade,
+                }
+            }
+            101 => (upgrade & 0xF000_0000) | 0x0FFF_FFFF,
+            _ => upgrade,
+        };
+        let places = self
+            .bag
+            .iter_mut()
+            .filter(|i| i.serial == target)
+            .map(|i| &mut i.upgrade)
+            .chain(self.equipment.iter_mut().filter(|i| i.serial == target).map(|i| &mut i.upgrade));
+        for upgrade in places {
+            let now = new_talics(*upgrade);
+            changed |= now != *upgrade;
+            *upgrade = now;
+        }
+        changed
+    }
+
+    /// A trade: `amount` of an offered item leaves (`stack`: the rest of the stack stays).
+    pub fn give(&mut self, storage: u8, serial: u16, amount: u64, stack: bool) {
+        let left = self.bag.iter().find(|i| i.serial == serial).map(|i| i.amount.saturating_sub(amount));
+        match left {
+            Some(left) if stack && storage == STORAGE_BAG && left > 0 => {
+                self.set_amount(storage, serial, left);
+            }
+            _ => {
+                self.remove(storage, serial);
+            }
+        }
+    }
+
+    /// A new item in the bag with the serial the server gave it.
+    pub fn receive(&mut self, serial: u16, table_code: u8, item_index: u16, amount: u64, upgrade: u32) {
+        self.add_to_bag(serial, table_code, item_index, amount, upgrade);
+    }
+
     /// Applies a server message. True when one of the lists changed.
     pub fn apply(&mut self, msg: &WireMessage) -> bool {
         let p = msg.payload.as_slice();
@@ -110,9 +198,22 @@ impl ItemBook {
             (7, 10) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Equip(_))),
             (7, 12) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Embellish(..))),
             (7, 14) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Unequip(_))),
+            (7, 18) if !p.is_empty() => self.upgraded(p[0]),
             (7, 23) if p.len() >= 3 => self.remove(p[0], u16_at(p, 1)),
             (7, 25) if p.len() >= 11 => self.set_amount(p[0], u16_at(p, 1), u64_at(p, 3)),
             (20, 3) if p.len() >= 7 => self.set_amount(p[0], u16_at(p, 1), u64::from(u32_at(p, 3))),
+            // stacks split [13, 7] and moved together [13, 9]: both amounts afterwards
+            (13, 7 | 9) if p.len() >= 7 && p[0] == 0 => {
+                let (from, to) = (u16_at(p, 1), u16_at(p, 4));
+                let stack = self.bag.iter().find(|i| i.serial == from).copied();
+                let mut changed = self.set_amount(STORAGE_BAG, from, u64::from(p[3]));
+                if self.bag.iter().any(|i| i.serial == to) {
+                    changed |= self.set_amount(STORAGE_BAG, to, u64::from(p[6]));
+                } else if let Some(s) = stack.filter(|_| p[6] > 0) {
+                    changed |= self.add_to_bag(to, s.table_code, s.item_index, u64::from(p[6]), s.upgrade);
+                }
+                changed
+            }
             // reward
             (11, 9) if p.len() >= 17 => {
                 self.add_to_bag(u16_at(p, 15), p[0], u16_at(p, 1), u64_at(p, 3), u32_at(p, 11))
@@ -288,6 +389,7 @@ impl ItemBook {
             return false;
         }
         match request {
+            ItemRequest::Upgrade { .. } => false, // has its own codes: `upgraded`
             ItemRequest::Equip(serial) => self.wear(serial),
             ItemRequest::Embellish(serial, replaced) => self.wear_jewel(serial, replaced),
             ItemRequest::Unequip(serial) => self.take_off(serial),
@@ -370,5 +472,45 @@ impl ItemBook {
         };
         let worn = self.equipment.remove(at);
         self.add_to_bag(worn.serial, worn.table_code, worn.item_index, worn.amount, worn.upgrade)
+    }
+}
+
+#[cfg(test)]
+mod upgrade_tests {
+    use super::*;
+
+    fn book() -> ItemBook {
+        let mut b = ItemBook::default();
+        let item = |serial, table_code, item_index, amount, upgrade| BagItem {
+            serial, table_code, item_index, slot: 0, amount, upgrade,
+        };
+        b.bag = vec![item(1, 6, 117, 0, 0x7FFF_F000), item(2, 18, 21, 200, 0x0FFF_FFFF), item(3, 18, 30, 1, 0x0FFF_FFFF)];
+        b
+    }
+
+    fn answer(b: &mut ItemBook, code: u8) -> bool {
+        b.apply(&WireMessage::new(7, 18, vec![code]))
+    }
+
+    #[test]
+    fn a_successful_upgrade_spends_and_writes_the_talic() {
+        let mut b = book();
+        b.expect_upgrade(1, 2, &[3]);
+        assert!(answer(&mut b, 0));
+        assert_eq!(b.bag[0].upgrade, 0x7FFF_1000);
+        assert_eq!(b.bag[1].amount, 199);
+        assert_eq!(b.bag.len(), 2, "the only jewel is gone");
+    }
+
+    #[test]
+    fn failures_and_refusals() {
+        let mut b = book();
+        b.expect_upgrade(1, 2, &[]);
+        assert!(answer(&mut b, 101));
+        assert_eq!((b.bag[0].upgrade, b.bag[1].amount), (0x7FFF_FFFF, 199));
+        b.expect_upgrade(1, 2, &[]);
+        assert!(!answer(&mut b, 3));
+        assert_eq!(b.bag[1].amount, 199);
+        assert!(!answer(&mut b, 0), "an answer nobody waits for changes nothing");
     }
 }

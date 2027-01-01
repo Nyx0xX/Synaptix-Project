@@ -3,7 +3,7 @@
 Diperbarui 1 Januari 2027. Semua path relatif terhadap folder `SynaptixClient/`.
 
 ## Ringkasan
-Ada empat puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode nomor 1 sampai 25 ada di git sejak commit `7cec25c`; nomor 26 sampai 32 sejak `9bb76b7`; nomor 33 sampai 39 sejak `072da5d`, dan perubahan converter sejak `45a2761`. Nomor 40 sampai 42 **belum di-commit**. Aset tidak dilacak git. Nomor 10 juga mengubah `SynaptixZoneServer`.
+Ada tujuh puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode nomor 1 sampai 25 ada di git sejak commit `7cec25c`; nomor 26 sampai 32 sejak `9bb76b7`; nomor 33 sampai 39 sejak `072da5d`, dan perubahan converter sejak `45a2761`. Nomor 40 sampai 42 sejak `353e715`, dan `security/` sejak `2a7c321`. Nomor 43 sampai 72 **belum di-commit**. Aset tidak dilacak git. Nomor 10 juga mengubah `SynaptixZoneServer`.
 
 | # | Perubahan | Folder | Terpasang (WIB) | RunId untuk rollback |
 |---|---|---|---|---|
@@ -49,8 +49,40 @@ Ada empat puluh dua perubahan. Semuanya **sudah terpasang di klien live**. Kode 
 | 40 | Login lewat JSON dari launcher, mendekat sebelum menyerang, slot mount, kubus loot lebih kecil | `_claude_core_drop/wave4/package/` | 1 Jan, 09:28 | `20270101_022819` |
 | 41 | Jendela karakter 16 slot | `_claude_ui_lobby_drop/wave3/` | 1 Jan, 09:35 | `20270101_023517` |
 | 42 | Map besar, nama dan warna NPC, layar mati gelap, loot `X` | `_claude_ui_lobby_drop/wave4/` | 1 Jan, 09:35 | `20270101_023545` |
+| 43 | Pindah map lebih mulus | `_claude_release_drop/map_transition/review/` | 1 Jan, 12:27 | `20270101_122731` |
+| 44 | Serangan tanpa pukulan kosong, ambil loot dari dekat, tahan `X` dan `Space` | `_claude_core_drop/wave5/package/` | 1 Jan, 12:53 | `20270101_055328` |
+| 45 | Peta setengah ukuran dengan legenda, ikon radar, HP di bar target | `_claude_ui_lobby_drop/wave5/` | 1 Jan, 12:58 | `20270101_055843` |
+| 46 | Dasar UI: tema per folder, daftar jendela, layanan teks (English) | `_claude_ui_lobby_drop/wave6_base/` | 1 Jan, 13:46 | `20270101_064610` |
+| 47 | Nomor chat yang benar, `[2, 11]` dibaca, skill hotbar, frame target | `_claude_core_drop/wave6/p2a/package/` | 1 Jan, 13:59 | `20270101_065937` |
+| 48 | Font Fira Sans, hak jendela GM di satu tempat | `_claude_ui_lobby_drop/wave6_font/` | 1 Jan, 14:19 | `20270101_071907` |
+| 49 | Level dan HP yang tidak dikirim server disembunyikan, batas 253 byte di chat | `_claude_ui_lobby_drop/wave6_unknown/` | 1 Jan, 14:23 | `20270101_072318` |
+| 50 | Slot item dan tooltip dengan data asli, font judul Chakra Petch | `_claude_ui_lobby_drop/wave7/` | 1 Jan, 14:51 | `20270101_075104` |
+| 51 | Armor asli untuk karakter sendiri dan pemain lain | `_claude_release_drop/players/` | 1 Jan, 14:52 | `20270101_145213` |
+| 52 | Data pemain lain dari server: nama, bangsa, guild, perlengkapan (9 file, termasuk DLL) | `_claude_core_drop/wave6/p2b/package/` | 1 Jan, 14:46 (sebelum 50 dan 51, file tidak bertumpuk) | `20270101_074651` |
+| 53 | Jendela tas dan perlengkapan dengan item server, tooltip dengan nilai upgrade | `_claude_ui_lobby_drop/wave8/` | 1 Jan, 15:01 | `20270101_080106` |
+| 54 | Tooltip item muncul di game (di 50 dan 53 hanya kotak kosong), special effect, bonus set | `_claude_ui_lobby_drop/wave9/` | 1 Jan, 15:48 | `20270101_084812` |
+| 55 | Petunjuk chat Race dan Trade, teks efek item yang singkat | `_claude_ui_lobby_drop/wave10/` | 1 Jan, 16:05 | `20270101_090532` |
+| 56 | Pecah dan gabung item, buff, stat, vital, naik level, teks data asli (68 file, termasuk DLL) | `_claude_core_drop/wave6/p2c/package/` | 1 Jan, 16:06 | `20270101_090644` |
+| 57 | Jendela party untuk 12 orang | `_claude_ui_lobby_drop/wave11/` | 1 Jan | `20270101_092616` |
+| 58 | Data dan permintaan party, 21 dari 21 tes di server lokal (9 file, termasuk DLL) | `_claude_core_drop/wave6/p2d/package/` | 1 Jan, 16:28 | `20270101_092820` |
+| 59 | Kartu undangan party di samping, menu klik kanan pemain (7 file) | `_claude_ui_lobby_drop/wave12/` | 1 Jan, 16:35 | `20270101_093522` |
+| 60 | Perbaikan satu baris di `party_frame.gd` (pesan error saat start) | `_claude_ui_lobby_drop/wave12b/` | 1 Jan, 16:39 | `20270101_093901` |
+| 61 | Baris chat yang diawali `/` tidak lagi terkirim ke chat umum (whisper salah kirim) | `_claude_ui_lobby_drop/wave12c/` | 1 Jan, 17:26 | `20270101_102602` |
+| 62 | Blokir yang sama untuk langkah chat di macro, satu aturan di `chat_guard.gd` | `_claude_ui_lobby_drop/wave12d/` | 1 Jan, 17:33 | `20270101_103352` |
+| 63 | Bola bantu di badan karakter disembunyikan (2 file) | `_claude_release_drop/body_fix/` | 1 Jan, 16:31 | `20270101_163130` |
+| 64 | Rambut dan wajah di bawah helm terbuka (2 file) | `_claude_release_drop/heads_fix/` | 1 Jan, 18:06 | `20270101_180601` |
+| 65 | `worn()` dan `weapon_dressed`: data senjata yang dipegang (2 file) | `_claude_release_drop/worn_handover/` | 1 Jan, 18:06 | `20270101_180614` |
+| 66 | Level sendiri, talic setelah upgrade, tanda musuh, teks dimuat di belakang (7 file, termasuk DLL) | `_claude_core_drop/wave6/p2d1/package/` | 1 Jan, 18:15 | `20270101_111500` |
+| 67 | Whisper, jawaban party per undangan (5 file, termasuk DLL) | `_claude_core_drop/wave6/p2d2/package/` | 1 Jan, 18:27 | `20270101_112713` |
+| 68 | Tempat ramai lebih ringan: permukaan digabung, animasi berhenti di luar layar (2 file) | `_claude_release_drop/crowd_lighter/` | 1 Jan, 18:50 | `20270101_185041` |
+| 69 | Jendela bantuan, dialog seragam, nama party utuh (8 file, dipasang oleh Synaptix Master) | `_claude_ui_lobby_drop/wave13/` | 1 Jan, 20:11 | `20270101_131144` |
+| 70 | Data teman, tombol blokir, kode inti dibagi per sistem (13 file, termasuk DLL) | `_claude_core_drop/wave6/p2f/package/` | 1 Jan, 20:35 | `20270101_133533` |
+| 71 | Jendela teman, whisper, Ignore, tombol blokir; jendela berisi data contoh hanya untuk GM (14 file) | `_claude_ui_lobby_drop/wave14/` | 1 Jan, 21:02 | `20270101_140235` |
+| 72 | Data trade dua pemain, uang karakter dari server (sebelumnya angka contoh), animus lokal mati untuk pemain (13 file, termasuk DLL) | `_claude_core_drop/wave6/p2g/package/` | 1 Jan, 21:51 | `20270101_145109` |
+| 73 | Skill, force, dan buff lewat server (`systems/skills.rs`, `skills_store.gd`, `skills_layer.gd`), `may_show_local()` untuk aksi lokal GM/offline (11 file, termasuk DLL) | `_claude_core_drop/wave6/p2h/package/` | 1 Jan, 22:41 | `20270101_154101` |
+| 74 | Jendela trade dua pemain (`trade_window.gd`), ignore list cache, menu pemain (5 file) | `_claude_ui_lobby_drop/wave15/` | 1 Jan, 22:45 | `20270101_154511` |
 
-RunId memakai jam UTC, kecuali nomor 29 sampai 31 dan 36 (WIB). Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
+RunId memakai jam UTC, kecuali nomor 29 sampai 31, 36, dan 43 (WIB). Nomor 3 dan 5 sampai 17 dikerjakan di sesi Claude terpisah. Untuk nomor 6 sampai 16, yang diperiksa ulang adalah hash dan cadangannya; nomor 6, 7, dan 9 juga dilihat sekali di klien live.
 
 ## Urutan baca
 1. Dokumen ini.
@@ -338,6 +370,27 @@ Rincian, tes, dan batasannya ada di `REPORT.md` tiap folder. Rencana tim: `_clau
 - **Belum diuji:** server live, launcher asli, dan hasil export.
 - **Belum selesai:** isi tas masih data contoh, pemain lain tampil sebagai `COLONIST #nomor`, warna musuh dan GM belum aktif, dan skill yang dipilih ke hotbar masih mengirim `skill_id` lama.
 
+## 43. Pindah map lebih mulus (9 file)
+- Versi dev utama sebagai dasar, ditambah perbaikan [T7-1]. Karakter ditahan sampai map siap. Dua bug versi dev terbukti dan diperbaiki: karakter tertahan setelah koneksi putus, dan layar hitam dengan input terkunci.
+- **Crag Mine, masuk pertama (MEDIUM, median 3 kali):** macet terlama turun dari 5,1 ke sekitar 1 detik, tetapi waktu muat naik dari 7,9 ke 17,4 detik. Tabel lengkap di `REPORT.md` folder itu.
+- **Sudah diuji:** tabrakan di tiga map, screenshot MEDIUM dan ULTRA, putus koneksi, dan mati lalu hidup lagi. **Belum diuji:** server live, hasil export, map lain, dan map yang gagal dimuat.
+
+## 44 dan 45. Perbaikan dari tes live kelima (6 dan 6 file)
+- **44:** gerakan dan suara pukulan menunggu jawaban server. Loot diambil dari jarak 0,6 m (server mengizinkan 10 m). **45:** 24 ikon; yang datanya belum ada tidak tampil di legenda.
+- **Sudah diuji:** 45 cek inti; 19, 41, dan 10 cek UI; 22 cek gabungan di salinan; klien live tanpa error skrip. **Belum diuji:** server live dan hasil export.
+
+## 46. Dasar UI (12 file)
+- Tema ada di `scripts/ui/themes/<tema>/theme.json`, teks di `scripts/ui/lang/<bahasa>/lang.json`, jendela didaftarkan di `window_register.gd`. Tampilan pemain tidak berubah.
+- **Sudah diuji:** 12 cek teks, 8 cek tema, 22 cek jendela di empat tema, 19 tes repo, klien live tanpa error skrip. **Belum diuji:** server live dan hasil export.
+
+## 47. Chat, hotbar, dan frame target (7 file, termasuk DLL)
+- Party memakai 5, guild `[2, 99]`, trade `[2, 20]`. Nomor masuk mengikuti `CHAT_TYPE_*` dan `ANNOUNCE_TYPE_*` di `zs-sim`. `skill_id` mengikuti slot hotbar.
+- **Sudah diuji:** 56 tes protokol, 28 cek tanpa jendela, undo di salinan. **Belum diuji:** server mana pun.
+
+## 48. Font Fira Sans (7 file)
+- Mengganti Space Grotesk dan font angka dari Windows. Lisensi SIL OFL 1.1, teksnya di `assets/ui_kit/OFL-FiraSans.txt`. Pemasangan pertama (`20270101_071002`) gagal di satu tes repo, dikembalikan, lalu dipasang ulang.
+- **Sudah diuji:** teks 14, tema 8, jendela 23, 19 tes repo, klien live tanpa error. **Belum diuji:** hasil export dan server live.
+
 ## Hasil pengujian
 | Pemeriksaan | Hasil |
 |---|---|
@@ -383,7 +436,7 @@ Rincian, tes, dan batasannya ada di `REPORT.md` tiap folder. Rencana tim: `_clau
 ## Rollback
 Tutup Godot dulu. Jalankan dari folder `SynaptixClient`. Nomor 3 tidak bergantung pada nomor 1 dan 2.
 
-**Bila semuanya dibatalkan, urutan amannya: 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 32, 30, dan 27 harus dibatalkan sebelum 26, dan 26 sebelum 23. Nomor 28 tidak bergantung pada 26 dan 27. Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 hanya bisa dibatalkan sesudah 26 (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
+**Bila semuanya dibatalkan, urutan amannya: 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 21, 20, 19, 18, 17, 15, 14, 13, 12, 11, 9, 8, 7, 6, 16, 10, 5, 4, 2, 1.** Nomor 32, 30, dan 27 harus dibatalkan sebelum 26, dan 26 sebelum 23. Nomor 28 tidak bergantung pada 26 dan 27. Nomor 3 berdiri sendiri. Nomor 14 dan 16 harus dibatalkan sebelum remaster (5). Nomor 11 sampai 15 harus dibatalkan sebelum warna senjata (2). Nomor 16, 15, dan 14 sebelum langit (1). Nomor 18 harus dibatalkan sebelum 14, 11, 2, dan 1. Nomor 17 sebelum 16, 10, 5, dan 4. Nomor 19 sebelum 16, 5, 4, dan 1. Nomor 20 sebelum 18, 15, 14, 11, 2, dan 1. Nomor 21 harus dibatalkan paling dulu, karena berbagi file dengan paket-paket UI, efek, dan langit. Nomor 22 hanya bisa dibatalkan sesudah 26 (tutup Godot dulu): `_claude_real_world_drop\gdext_fix\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20261225_133312`.
 
 **Peta: tebing (16) dan tembok (10), remaster (5), permukaan dunia (4), warna senjata (2), lalu langit (1).** Nomor 10, 5, dan 4 mengubah `map_loader.gd` yang sama, dan rollback langit menimpa file yang diubah nomor 2, 4, 5, 7, dan 9.
 
@@ -393,7 +446,135 @@ Bila file sudah disunting orang lain, skrip nomor 5, 8, 10, 14, 16, 17, 18, 19, 
 
 Tutup game dan `synaptix-zoned` sebelum membatalkan nomor 10. Skripnya juga mengembalikan server versi 13:28, jadi baca `walls/README.md` dulu bila server sudah diubah lagi.
 
-Nomor 42 sampai 33, dari yang terbaru:
+Nomor 74 sampai 33, dari yang terbaru:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave15\VERIFY_AND_APPLY_ND.ps1 -Rollback -RunId 20270101_154511
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2h\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_154101
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2g\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_145109
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave14\VERIFY_AND_APPLY_ND.ps1 -Rollback -RunId 20270101_140235
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2f\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_133533
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave13\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_131144
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\crowd_lighter\INSTALL.ps1 -Rollback 20270101_185041
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2d2\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_112713
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2d1\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_111500
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\worn_handover\INSTALL.ps1 -Rollback 20270101_180614
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\heads_fix\INSTALL.ps1 -Rollback 20270101_180601
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\body_fix\INSTALL.ps1 -Rollback 20270101_163130
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave12d\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_103352
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave12c\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_102602
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave12b\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_093901
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave12\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_093522
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2d\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_092820
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave11\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_092616
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2c\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_090644
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave10\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_090532
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave9\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_084812
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave8\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_080106
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2b\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_074651
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\players\INSTALL.ps1 -Rollback 20270101_145213
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave7\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_075104
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave6_unknown\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_072318
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave6_font\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_071907
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave6\p2a\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_065937
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave6_base\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_064610
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave5\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_055843
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_core_drop\wave5\package\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_055328
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\_claude_release_drop\map_transition\review\INSTALL.ps1 -Rollback 20270101_122731
+```
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\_claude_ui_lobby_drop\wave4\VERIFY_AND_APPLY.ps1 -Rollback -RunId 20270101_023545

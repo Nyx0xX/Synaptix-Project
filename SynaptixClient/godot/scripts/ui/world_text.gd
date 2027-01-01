@@ -28,9 +28,12 @@ var _clock: float = 0.0
 ## Serial of the actor under the mouse, 0 for none.
 var _hovered: int = 0
 var _hover_at: float = 0.0
+## Rectangles of the open windows in this frame.
+var _covered: Array[Rect2] = []
 
 func _ready() -> void:
 	layer = -1 # Over the world, under the HUD and every window.
+	add_to_group(&"world_text")
 	process_priority = 1000 # After everything that moves a label or the camera.
 	_font = Kit._weight(Kit.SANS, 600)
 	_canvas = Control.new()
@@ -82,6 +85,17 @@ func _look_under_mouse() -> void:
 		_hovered = serial
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW if serial == 0 else Input.CURSOR_POINTING_HAND)
 
+## The other player the pointer is on, as `{serial, name}`, for the player menu; `{}` when it is something else.
+func player_under_mouse() -> Dictionary:
+	if _hovered == 0:
+		return {}
+	for label: Label3D in _labels:
+		if is_instance_valid(label) and label.name == &"Nameplate3D" and _serial_of(label) == _hovered:
+			var actor: Dictionary = label.get_meta("rf_actor", {})
+			if str(actor.get("kind", "")) == "player":
+				return {"serial": _hovered, "name": str(actor.get("name", ""))}
+	return {}
+
 ## The serial of the actor a label belongs to: the click area next to the label carries it.
 func _serial_of(label: Label3D) -> int:
 	var owner_node: Node = label.get_parent()
@@ -125,6 +139,11 @@ func _paint() -> void:
 		return
 	var alive: Array[Label3D] = []
 	var screen: Rect2 = _canvas.get_viewport_rect().grow(120.0)
+	_covered.clear()
+	for node: Node in get_tree().get_nodes_in_group(&"rf_window"):
+		var window: Control = node as Control
+		if window.is_visible_in_tree():
+			_covered.append(window.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, window.size))
 	for label: Label3D in _labels:
 		if not is_instance_valid(label):
 			continue
@@ -138,8 +157,17 @@ func _paint() -> void:
 		var point: Vector2 = cam.unproject_position(at).round()
 		if not screen.has_point(point) or label.modulate.a < 0.02 or (not label.no_depth_test and _behind_wall(cam, label, at)):
 			continue
+		# Windows are glass: a name behind one would shine through it.
+		if not _covered.is_empty() and _under_window(point, label):
+			continue
 		_write(point, label)
 	_labels = alive
+
+func _under_window(point: Vector2, label: Label3D) -> bool:
+	var px: float = clampf(label.font_size * SIZE_SHARE * label.scale.y, SIZE_MIN, SIZE_MAX)
+	var half: float = label.text.length() * px * 0.3
+	var text_box: Rect2 = Rect2(point.x - half, point.y - px, half * 2.0, px * 2.0)
+	return _covered.any(func(r: Rect2) -> bool: return r.intersects(text_box))
 
 func _write(point: Vector2, label: Label3D) -> void:
 	var px: int = clampi(roundi(label.font_size * SIZE_SHARE * label.scale.y), SIZE_MIN, SIZE_MAX)

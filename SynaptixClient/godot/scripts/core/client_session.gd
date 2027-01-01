@@ -1,4 +1,4 @@
-extends Node
+extends "res://scripts/core/layers/skills_layer.gd"
 ## Autoload session orchestrator bridging Godot 4.8 scenes to Rust `gdext` (`SynaptixNetworkBridge`
 ## & `SynaptixDataTableBridge`) across Milestones 1, 2 & 3.
 ##
@@ -6,6 +6,8 @@ extends Node
 ## - RF Online 4.15 wire space: DirectX9 Left-Handed Y-Up (`+X` Right, `+Y` Up, `+Z` Forward),
 ##   `10.0` RF units = `1.0` meter (`_EYE_POINT = 16` -> `1.6 m`, `belmale.bbx` `16.5` -> `1.65 m`).
 ## - Godot 4.8 world space: Right-Handed Y-Up (`+X` Right, `+Y` Up, `-Z` Forward) in physical meters.
+
+const DataText = preload("res://scripts/core/data_text.gd")
 
 signal phase_changed(phase: String, detail: String)
 signal world_list_received(account_serial: int, worlds: Array)
@@ -42,8 +44,29 @@ signal actor_appeared(info: Dictionary) # monster or NPC, positions already in G
 signal actor_gone(info: Dictionary)
 signal combat_resolved(result: Dictionary)
 signal buff_updated(buff: Dictionary)
+## Comes just before the matching `chat_received`. `outgoing`: the own line, `peer` is then the receiver.
+signal whisper_received(peer: String, text: String, outgoing: bool)
+## 0 nobody of that name is in the game, 1 they do not take whispers.
+signal whisper_refused(code: int)
 signal chat_received(channel: String, sender: String, text: String, is_system: bool)
 signal party_updated(members: Array)
+signal party_invited(info: Dictionary)
+signal party_applied(info: Dictionary)
+signal party_notice(code: String, info: Dictionary)
+## Other players (contract section 6). `players` is serial -> player.
+signal player_seen(player: Dictionary)
+signal player_changed(player: Dictionary)
+signal player_gone(serial: int, reason: int)
+## Buffs and character (contract sections 2, 3 and 4).
+signal buffs_changed(buffs: Array)
+signal buff_added(target_serial: int, buff: Dictionary)
+signal buff_removed(target_serial: int, code: int)
+signal leveled_up(serial: int, level: int)
+signal class_changed(serial: int, class_index: int)
+signal class_change_offered(current_class_index: int)
+signal stats_changed(stats: Dictionary)
+signal potion_delays_changed(delays: Dictionary)
+signal item_gained(item: Dictionary, reason: int)
 signal target_changed(target_info: Dictionary)
 signal talic_resonance_changed(talic_level: int, talic_name: String, talic_color: Color)
 signal weapon_changed(weapon_id: String, weapon_name: String, glb_file: String)
@@ -165,11 +188,17 @@ var collection_bonuses: Dictionary = {"atk": 0, "def": 0, "hp": 0, "fp": 0, "unl
 
 var active_target: Dictionary = {}
 var active_buffs: Array[Dictionary] = []
-var party_members: Array[Dictionary] = [
-	{"serial": 10001, "name": "Nyx (YOU)", "level": 65, "hp_ratio": 0.86, "fp_ratio": 0.86, "sp_ratio": 0.94, "is_leader": true},
-	{"serial": 10412, "name": "AETHERIA", "level": 65, "hp_ratio": 0.92, "fp_ratio": 0.78, "sp_ratio": 0.88, "is_leader": false},
-	{"serial": 10889, "name": "KRONOS_VII", "level": 64, "hp_ratio": 0.74, "fp_ratio": 0.64, "sp_ratio": 0.91, "is_leader": false},
-]
+var party_members: Array[Dictionary] = []
+const PartyStore: GDScript = preload("res://scripts/core/stores/party_store.gd")
+var _party: PartyStore = PartyStore.new(party_members,
+	func(serial: int) -> String: return str(players.get(serial, {}).get("name", "")),
+	func(x: float, y: float, z: float) -> Vector3: return rf_to_godot_pos(x, y, z))
+var party_loot_mode: int:
+	get: return _party.loot_mode
+var party_locked: bool:
+	get: return _party.locked
+var party_max: int:
+	get: return _party.max_members
 
 var telemetry_snapshot: Dictionary = {
 	"rx_packets": 0,
@@ -180,6 +209,47 @@ var telemetry_snapshot: Dictionary = {
 }
 
 var _net_bridge: Node = null
+const PlayersStore: GDScript = preload("res://scripts/core/stores/players_store.gd")
+var _players: PlayersStore = PlayersStore.new(
+	func(net_index: int, kind: int) -> void: _call_bridge("request_player_shape", [net_index, kind]),
+	func(x: float, y: float, z: float) -> Vector3: return rf_to_godot_pos(x, y, z))
+## The store's dictionary: serial -> player.
+var players: Dictionary = _players.players
+
+func _init() -> void:
+	_setup_layer()
+	returned_to_lobby.connect(func(_code: int) -> void: _left_world())
+	left_field.connect(_left_world)
+	_party.updated.connect(func() -> void: party_updated.emit(party_members))
+	_party.invited.connect(func(i: Dictionary) -> void: party_invited.emit(i))
+	_party.applied.connect(func(i: Dictionary) -> void: party_applied.emit(i))
+	_party.notice.connect(func(c: String, i: Dictionary) -> void: party_notice.emit(c, i))
+	_party.buff_added.connect(func(s: int, b: Dictionary) -> void: buff_added.emit(s, b))
+	_party.buff_removed.connect(func(s: int, c: int) -> void: buff_removed.emit(s, c))
+	vitals_changed.connect(func(hp: int, max_hp: int, fp: int, max_fp: int, sp: int, max_sp: int, _dp: int, _max_dp: int) -> void:
+		_party.set_own({"hp_ratio": float(hp) / float(maxi(1, max_hp)), "fp_ratio": float(fp) / float(maxi(1, max_fp)),
+			"sp_ratio": float(sp) / float(maxi(1, max_sp))}))
+	leveled_up.connect(func(serial: int, level: int) -> void:
+		if serial == local_world_serial:
+			_party.set_own({"level": level}))
+	returned_to_lobby.connect(func(_code: int) -> void: _party.reset())
+	left_field.connect(_party.reset)
+	entered_field.connect(func(serial: int, map: int, _pos: Vector3) -> void:
+		_party.set_own({"serial": serial, "name": local_char_name, "level": local_level, "map_index": map}))
+	_character.buffs_changed.connect(func(list: Array) -> void: buffs_changed.emit(list))
+	_character.buff_added.connect(func(b: Dictionary) -> void: buff_added.emit(local_world_serial, b))
+	_character.buff_removed.connect(func(code: int) -> void: buff_removed.emit(local_world_serial, code))
+	_character.stats_changed.connect(func(s: Dictionary) -> void: stats_changed.emit(s))
+	_character.potion_delays_changed.connect(func(d: Dictionary) -> void: potion_delays_changed.emit(d))
+	_players.player_seen.connect(func(p: Dictionary) -> void: player_seen.emit(p))
+	_players.player_changed.connect(func(p: Dictionary) -> void: player_changed.emit(p))
+	_players.player_gone.connect(func(s: int, r: int) -> void: player_gone.emit(s, r))
+const CharacterStore: GDScript = preload("res://scripts/core/stores/character_store.gd")
+var _character: CharacterStore = CharacterStore.new()
+## The store's containers: effects, stats, potion waits of the own character.
+var buffs: Array = _character.buffs
+var stats: Dictionary = _character.stats
+var potion_delays: Dictionary = _character.potion_delays
 var _data_bridge: Node = null
 var _buff_tick_accum: float = 0.0
 
@@ -399,7 +469,11 @@ var login_name: String = ""
 ## The only test for "is this a game master" the interface should use. It only shows or hides things:
 ## the server refuses a GM command from an account without the grade.
 func is_gm_account() -> bool:
-	return gm_grade > 0 or login_name.begins_with("!")
+	return gm_grade > 0
+
+## Things that only this computer shows: for a game master (the server's own sign) and offline.
+func may_show_local() -> bool:
+	return not is_in_world() or is_gm_account()
 
 func is_in_world() -> bool:
 	return active_phase == "in_world_active"
@@ -479,7 +553,10 @@ func delete_character(slot: int) -> bool:
 ## The map is loaded: the server may now show what is around the character.
 func map_ready() -> bool:
 	_net_note("map ready sent")
-	return _call_bridge("send_map_ready")
+	var sent: bool = _call_bridge("send_map_ready")
+	if sent:
+		_entered_world()
+	return sent
 
 ## Every way to wear a bag item comes through here. Armour and weapons use "equip part" [7,9];
 ## jewels and ammunition (tables 8, 9, 10) use [7,11]. A mount is [7,9] too: the server
@@ -574,6 +651,8 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 		var back_code: int = int(ev["ReturnedToLobby"].get("ret_code", 0))
 		if back_code == 0:
 			is_dead = false
+			clear_players()
+			_character.clear_buffs()
 			left_field.emit()
 		returned_to_lobby.emit(back_code)
 	elif ev.has("ExpUpdated"):
@@ -581,7 +660,10 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 	elif ev.has("PlayerLevelUp"):
 		var d: Dictionary = ev["PlayerLevelUp"].get("level_up", {})
 		if int(d.get("serial", -1)) == local_world_serial:
-			level_changed.emit(int(d.get("level", 0)))
+			local_level = int(d.get("level", local_level))
+			_party.set_own({"level": local_level})
+			level_changed.emit(local_level)
+		leveled_up.emit(int(d.get("serial", 0)), int(d.get("level", 0)))
 	elif ev.has("HpAltered"):
 		local_hp = int(ev["HpAltered"].get("hp", local_hp))
 		_emit_vitals()
@@ -593,10 +675,10 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 		_emit_vitals()
 	elif ev.has("MoneyUpdated"):
 		var d: Dictionary = ev["MoneyUpdated"].get("money", {})
-		currency_changed.emit(int(d.get("dalant", 0)), int(d.get("gold", 0)))
+		_set_money(int(d.get("dalant", 0)), int(d.get("gold", 0)))
 	elif ev.has("ItemOpCompleted"):
 		var d: Dictionary = ev["ItemOpCompleted"].get("result", {})
-		var op: String = {6: "drop", 8: "potion", 10: "equip", 12: "equip", 14: "unequip"}.get(int(d.get("sub_type", 0)), "")
+		var op: String = {6: "drop", 8: "potion", 10: "equip", 12: "equip", 14: "unequip", 18: "upgrade", 107: "split", 109: "merge"}.get(int(d.get("sub_type", 0)), "")
 		if not op.is_empty():
 			item_request_result.emit(op, int(d.get("err_code", 0)))
 	elif ev.has("ItemBoxAppeared"):
@@ -631,6 +713,10 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 		if died_serial == local_world_serial:
 			is_dead = true
 			local_hp = 0
+			# The server drops every effect at death and sends no removal for them.
+			_character.clear_buffs()
+			for b: Dictionary in active_buffs.duplicate():
+				upsert_buff(int(b["effect_index"]), str(b["title"]), 0)
 			_emit_vitals()
 			local_died.emit()
 			if not death_window_present:
@@ -655,6 +741,8 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 			var p: Array = d.get("pos", [0.0, 0.0, 0.0])
 			var where: Vector3 = rf_to_godot_pos(float(p[0]), float(p[1]), float(p[2]))
 			local_godot_pos = where
+			if int(d.get("zone_code", 0)) == 1:
+				clear_players()
 			local_revived.emit(where, int(d.get("level", 0)), int(d.get("zone_code", 0)) == 1)
 			revived_on_map.emit(int(d.get("map_index", 0)), where, int(d.get("zone_code", 0)) == 1)
 	else:
@@ -794,6 +882,8 @@ func set_player_preset(preset_code: String) -> void:
 	push_system_chat("Switched active rigged preset to %s (%s)." % [local_preset_code, local_faction])
 
 func cycle_talic_tier() -> void:
+	if not may_show_local():
+		return
 	set_talic_tier_index((active_talic_tier_idx + 1) % TALIC_TIERS.size())
 
 func set_talic_tier_index(tier_idx: int) -> void:
@@ -882,9 +972,6 @@ func adjust_local_vitals(dhp: int, dfp: int, dsp: int, ddp: int) -> void:
 	local_fp = clampi(local_fp + dfp, 0, local_max_fp)
 	local_sp = clampi(local_sp + dsp, 0, local_max_sp)
 	local_dp = clampi(local_dp + ddp, 0, local_max_dp)
-	party_members[0]["hp_ratio"] = float(local_hp) / float(maxi(1, local_max_hp))
-	party_members[0]["fp_ratio"] = float(local_fp) / float(maxi(1, local_max_fp))
-	party_members[0]["sp_ratio"] = float(local_sp) / float(maxi(1, local_max_sp))
 	vitals_changed.emit(local_hp, local_max_hp, local_fp, local_max_fp, local_sp, local_max_sp, local_dp, local_max_dp)
 	party_updated.emit(party_members)
 
@@ -934,9 +1021,14 @@ func select_world(world_index: int) -> bool:
 		return false
 	return bool(_net_bridge.call("select_world", world_index))
 
+func _exit_tree() -> void:
+	DataText.wait_for_preload()
+
 func select_character(slot_index: int) -> bool:
 	if not gdext_available or _net_bridge == null:
 		return false
+	# The loading screen comes next: read the item names now, off the main thread.
+	DataText.preload_tables()
 	for entry_var: Variant in cached_characters:
 		if typeof(entry_var) == TYPE_DICTIONARY:
 			var entry: Dictionary = entry_var
@@ -946,6 +1038,8 @@ func select_character(slot_index: int) -> bool:
 	return bool(_net_bridge.call("select_character", slot_index))
 
 func disconnect_session() -> void:
+	_party.reset()
+	_left_world()
 	if gdext_available and _net_bridge != null:
 		_net_bridge.call("shutdown_worker")
 	cached_worlds.clear()
@@ -988,9 +1082,22 @@ func send_attack_force(dst_id: int, dst_index: int, force_serial: int, target_go
 		return bool(_net_bridge.call("send_attack_force", dst_id, dst_index, force_serial, int(roundf(rf_tar.x)), int(roundf(rf_tar.z))))
 	return false
 
+## True when the whisper left the client. The limits are the server's, in bytes.
+func send_whisper(target_name: String, text: String) -> bool:
+	var who: String = target_name.strip_edges()
+	var line: String = text.strip_edges()
+	if who.is_empty() or line.is_empty() or who.to_utf8_buffer().size() > 16 or not is_in_world():
+		return false
+	return _call_bridge("send_whisper", [who, line])
+
 func send_chat_message(channel_name: String, text: String) -> void:
 	var trimmed: String = text.strip_edges()
 	if trimmed.is_empty():
+		return
+	# The last guard for every sender: no "/" line reaches a channel, as the server reads no such commands and
+	# others would read it, a whisper included. "/w" is parsed by the chat windows (`ui/chat_guard.gd`).
+	if trimmed.begins_with("/"):
+		push_system_chat("Unknown command: %s" % trimmed.get_slice(" ", 0))
 		return
 	# A game master's server command goes to the server, not to a local preview with the same name.
 	if trimmed.begins_with("%") and active_phase == "in_world_active" and is_gm_account():
@@ -1001,18 +1108,21 @@ func send_chat_message(channel_name: String, text: String) -> void:
 	var sub_type: int = 2
 	match channel_name.to_upper():
 		"PARTY":
-			sub_type = 3
+			sub_type = 5
 		"GUILD":
-			sub_type = 4
+			sub_type = 99
 		"RACE":
 			sub_type = 8
 		"MAP":
 			sub_type = 11
 		"TRADE":
-			sub_type = 13
+			sub_type = 20
 		_:
 			sub_type = 2
-	if trimmed.begins_with("%"):
+	# A player's "%" line goes to the server, which checks the grade; nothing happens here.
+	if trimmed.begins_with("%") and not may_show_local():
+		sub_type = 7
+	elif trimmed.begins_with("%"):
 		sub_type = 7
 		var low: String = trimmed.to_lower()
 		if low == "%boss" or low.begins_with("%boss "):
@@ -1094,21 +1204,61 @@ func send_chat_message(channel_name: String, text: String) -> void:
 			return
 
 	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
-		_net_bridge.call("send_chat", sub_type, trimmed)
+		if sub_type == 99:
+			_net_bridge.call("send_guild_chat", 0, trimmed)
+		else:
+			_net_bridge.call("send_chat", sub_type, trimmed)
+		if sub_type != 7:
+			return # The server sends the line back to the sender.
 	chat_received.emit(channel_name.to_upper(), local_char_name, trimmed, false)
 
+## Party requests. The server answers with its own message; nothing is changed here in advance.
+func _party_call(method: String, args: Array = []) -> bool:
+	return is_in_world() and _call_bridge(method, args)
+
 func send_party_invite(dst_index: int) -> void:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
-		_net_bridge.call("send_party_invite", dst_index)
-	push_system_chat("Transmitted [16, 1] PartyInviteRequest (net_index=%d)." % dst_index)
+	_party_call("send_party_invite", [dst_index])
+
+func invite_by_name(char_name: String) -> void:
+	_party_call("send_away_party_invite", [char_name])
+
+## Answers an invitation (0: the newest). Refusing is only sent for an invitation by name.
+## The server holds one invitation per player, the newest: an older one is dropped by it without an answer.
+func answer_party_invite(accept: bool, leader_serial: int = 0) -> void:
+	var i: Dictionary = _party.take(_party.invites, leader_serial)
+	if i.is_empty():
+		return
+	if bool(i["by_name"]):
+		_party_call("party_away_answer", [accept, i["leader_index"], i["leader_serial"]])
+	elif accept:
+		_party_call("send_party_invite_answer", [i["leader_index"], i["leader_serial"]])
+
+func apply_to_party(leader_net_index: int) -> void:
+	_party_call("party_apply", [leader_net_index])
+
+## Answers an application (0: the newest).
+func answer_application(accept: bool, applicant_serial: int = 0) -> void:
+	var a: Dictionary = _party.take(_party.applications, applicant_serial)
+	if accept and not a.is_empty():
+		_party_call("party_accept_applicant", [a["applicant_index"], a["applicant_serial"]])
 
 func send_party_leave() -> void:
-	if gdext_available and _net_bridge != null and active_phase == "in_world_active":
-		_net_bridge.call("send_party_leave")
-	if party_members.size() > 1:
-		party_members = [party_members[0]]
-		party_updated.emit(party_members)
-	push_system_chat("Left squad ([16, 9] PartyLeaveRequest).")
+	_party_call("send_party_leave")
+
+func kick_member(serial: int) -> void:
+	_party_call("send_party_kick", [serial])
+
+func disband_party() -> void:
+	_party_call("send_party_disjoint")
+
+func hand_over_party(serial: int) -> void:
+	_party_call("send_party_succession", [serial])
+
+func lock_party(locked: bool) -> void:
+	_party_call("send_party_lock", [locked])
+
+func set_loot_mode(mode: int) -> void:
+	_party_call("send_party_loot_share", [mode])
 
 func _apply_selected_character_meta(slot_dict: Dictionary) -> void:
 	local_char_name = str(slot_dict.get("name", local_char_name))
@@ -1116,8 +1266,7 @@ func _apply_selected_character_meta(slot_dict: Dictionary) -> void:
 	var fp_info: Dictionary = race_sex_to_faction_and_preset(int(slot_dict.get("race_sex_code", 0)))
 	local_faction = str(fp_info["faction"])
 	local_preset_code = str(fp_info["preset"])
-	party_members[0]["name"] = local_char_name + " (YOU)"
-	party_members[0]["level"] = local_level
+	_party.set_own({"name": local_char_name, "level": local_level})
 	identity_changed.emit(local_char_name, local_level, local_faction, local_preset_code)
 	party_updated.emit(party_members)
 
@@ -1166,7 +1315,101 @@ func _tick_local_buff_timers(delta: float) -> void:
 		_recompute_buff_modifiers()
 		buff_updated.emit({"active": true})
 
+func split_item(serial: int, amount: int) -> bool:
+	return amount > 0 and _call_bridge("split_stack", [serial, amount])
+
+func merge_items(from_serial: int, to_serial: int, amount: int) -> bool:
+	return amount > 0 and from_serial != to_serial and _call_bridge("merge_stacks", [from_serial, to_serial, amount])
+
+## Filled sockets of an item's upgrade value, counted from the first: the "+n".
+func upgrade_level(upgrade: int) -> int:
+	return talics(upgrade).size()
+
+func talics(upgrade: int) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	if upgrade == 0:
+		return out
+	for socket: int in range(7):
+		var talic: int = (upgrade >> (4 * socket)) & 0x0F
+		if talic == 0x0F:
+			break
+		out.append(talic)
+	return out
+
+func _on_character_change(change: Variant) -> void:
+	if not change is Dictionary:
+		return
+	var kind: String = str((change as Dictionary).keys()[0])
+	var d: Dictionary = change[kind]
+	match kind:
+		"Stats":
+			_character.set_stats(d.get("values", []))
+		"Stat":
+			_character.set_stat(int(d.get("index", -1)), int(d.get("value", 0)))
+		"PotionDelays":
+			_character.set_potion_delays(d.get("delays", []))
+		"Class":
+			class_changed.emit(int(d.get("serial", 0)), int(d.get("class_index", 0)))
+		"ClassOffered":
+			class_change_offered.emit(int(d.get("current", 0)))
+		"Vital":
+			var value: int = int(d.get("value", 0))
+			match int(d.get("kind", -1)):
+				0:
+					local_hp = value
+				1:
+					local_fp = value
+				2:
+					local_sp = value
+				3:
+					local_dp = value
+			_emit_vitals()
+		"ItemGained":
+			for item: Dictionary in bag_items:
+				if int(item.get("serial", -1)) == int(d.get("serial", -2)):
+					item_gained.emit(item, int(d.get("reason", -1)))
+					return
+
+func clear_players() -> void:
+	_players.clear()
+
+func _own_serial() -> int:
+	return local_world_serial
+
+func _own_name() -> String:
+	return local_char_name
+
+func _own_net_index() -> int:
+	return local_slot_index
+
+func _player_name(serial: int) -> String:
+	return str(players.get(serial, {}).get("name", ""))
+
+func _set_money(dalant: int, gold: int) -> void:
+	local_dalant = dalant
+	local_gold = gold
+	currency_changed.emit(local_dalant, local_gold)
+
 func _dispatch_event(ev: Dictionary) -> void:
+	if _apply_event(ev):
+		return
+	if ev.has("ClassSelected"):
+		var picked: Dictionary = ev["ClassSelected"].get("outcome", {})
+		if int(picked.get("ret_code", 1)) == 0:
+			class_changed.emit(local_world_serial, int(picked.get("class_index", -1)))
+		return
+	if ev.has("Character"):
+		_on_character_change(ev["Character"].get("change", null))
+		return
+	if ev.has("PlayerSighted"):
+		_players.sighted(ev["PlayerSighted"].get("player", {}))
+		return
+	if ev.has("PlayerShape"):
+		_players.shape(ev["PlayerShape"].get("shape", {}))
+		return
+	if ev.has("PlayerGone"):
+		_players.gone(ev["PlayerGone"].get("player", {}))
+		return
 	if _dispatch_wave1_event(ev):
 		return
 	if ev.has("PhaseChanged"):
@@ -1237,6 +1480,7 @@ func _dispatch_event(ev: Dictionary) -> void:
 		combat_resolved.emit(res_dict)
 	elif ev.has("BuffUpdated"):
 		var b_dict: Dictionary = ev["BuffUpdated"].get("buff", {})
+		_character.track_buff(b_dict)
 		var eff_idx: int = int(b_dict.get("effect_index", 0))
 		var is_act: bool = bool(b_dict.get("active", false))
 		var left_s: int = int(b_dict.get("left_time_sec", 0)) if is_act else 0
@@ -1245,44 +1489,49 @@ func _dispatch_event(ev: Dictionary) -> void:
 		var c_dict: Dictionary = ev["ChatReceived"].get("chat", {})
 		var mtype: int = int(c_dict.get("message_type", 0))
 		var ch_label := "NORMAL"
+		# The server's numbers: [2, 10] CHAT_TYPE_*, [2, 11] ANNOUNCE_TYPE_*, 255 is a notice.
 		match mtype:
-			1:
-				ch_label = "PARTY"
-			2:
-				ch_label = "GUILD"
-			4:
-				ch_label = "RACE"
-			7:
+			0, 255:
 				ch_label = "SYSTEM"
+			2:
+				ch_label = "WHISPER"
+			3:
+				ch_label = "PARTY"
+			4, 10, 13, 14, 18:
+				ch_label = "RACE"
+			5, 12:
+				ch_label = "GM"
+			7, 8, 11:
+				ch_label = "GUILD"
+			9:
+				ch_label = "MAP"
+			19:
+				ch_label = "TRADE"
+		var who: String = str(c_dict.get("sender_name", "PLAYER"))
+		if mtype == 2 or mtype == 12:
+			# The server answers the sender with the same message, under the receiver's name.
+			var outgoing: bool = int(c_dict.get("sender_serial", 0)) == local_world_serial
+			whisper_received.emit(who, str(c_dict.get("text", "")), outgoing)
+			if outgoing:
+				who = "→ " + who
 		chat_received.emit(
 			ch_label,
-			str(c_dict.get("sender_name", "PLAYER")),
+			who,
 			str(c_dict.get("text", "")),
-			mtype == 7
+			ch_label == "SYSTEM"
 		)
-	elif ev.has("PartyMemberUpdated"):
-		var m_dict: Dictionary = ev["PartyMemberUpdated"].get("member", {})
-		var ser: int = int(m_dict.get("serial", 0))
-		var updated := false
-		for pm: Dictionary in party_members:
-			if int(pm.get("serial", -1)) == ser:
-				pm["hp_ratio"] = float(m_dict.get("hp_ratio", 1.0))
-				pm["fp_ratio"] = float(m_dict.get("fp_ratio", 1.0))
-				pm["sp_ratio"] = float(m_dict.get("sp_ratio", 1.0))
-				pm["level"] = int(m_dict.get("level", 1))
-				updated = true
-				break
-		if not updated and ser != 0:
-			party_members.append({
-				"serial": ser,
-				"name": "MEMBER #%d" % ser,
-				"level": int(m_dict.get("level", 1)),
-				"hp_ratio": float(m_dict.get("hp_ratio", 1.0)),
-				"fp_ratio": float(m_dict.get("fp_ratio", 1.0)),
-				"sp_ratio": float(m_dict.get("sp_ratio", 1.0)),
-				"is_leader": false,
-			})
-		party_updated.emit(party_members)
+	elif ev.has("WhisperRefused"):
+		var blocked: bool = bool(ev["WhisperRefused"].get("blocked", false))
+		# A window that listens writes its own words.
+		if whisper_refused.get_connections().is_empty():
+			push_system_chat("That player does not take your whispers." if blocked else "The whisper did not arrive.")
+		whisper_refused.emit(1 if blocked else 0)
+	elif ev.has("Party"):
+		_party.apply(ev["Party"].get("event", null))
+	elif ev.has("ServerCapabilitiesReceived"):
+		var caps: Dictionary = ev["ServerCapabilitiesReceived"].get("capabilities", {})
+		if int(caps.get("max_party_size", 0)) > 0:
+			_party.max_members = int(caps["max_party_size"])
 	elif ev.has("LocalRubberband"):
 		var d: Dictionary = ev["LocalRubberband"]
 		var p: Array = d.get("server_pos", [0.0, 0.0, 0.0])
@@ -1320,6 +1569,8 @@ func _dispatch_event(ev: Dictionary) -> void:
 		actor_gone.emit(ev["ActorGone"].get("actor", {}))
 	elif ev.has("MapPortalMoved"):
 		var pm_dict: Dictionary = ev["MapPortalMoved"].get("portal", {})
+		if int(pm_dict.get("err_code", 1)) == 0:
+			clear_players()
 		map_portal_moved.emit(pm_dict)
 	elif ev.has("TelemetrySnapshot"):
 		telemetry_snapshot = ev["TelemetrySnapshot"]

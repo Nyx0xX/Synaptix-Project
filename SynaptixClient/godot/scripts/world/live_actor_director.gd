@@ -3,6 +3,8 @@ extends Node
 ## Child of CombatDirector: shown actors live in its actor table, so targeting, hits and radar work on them.
 ## Only the nearest MAX_SHOWN get a model; the rest are kept as data until they come closer.
 
+const CharacterRoster: GDScript = preload("res://scripts/player/equipment/character_roster.gd")
+
 const INDEX_PATH: String = "res://assets/generated/actor_index.json"
 const MODEL_ROOT: String = "res://assets/generated/"
 const MAX_SHOWN: int = 48
@@ -21,6 +23,11 @@ var _sort_left: float = 0.0
 
 func setup(combat: Node) -> void:
 	_combat = combat
+	# Other players and the own worn gear: their own part, fed by ClientSession.
+	var roster: Node = CharacterRoster.new()
+	roster.name = "CharacterRoster"
+	add_child(roster)
+	roster.call("setup", combat)
 	ClientSession.actor_appeared.connect(_on_appeared)
 	ClientSession.actor_gone.connect(_on_gone)
 	ClientSession.entered_field.connect(func(_w: int, _m: int, _p: Vector3) -> void: clear())

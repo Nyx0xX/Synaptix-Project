@@ -22,6 +22,7 @@ var last_entities_meta: Dictionary = {}
 
 var _entity_multimesh_root: Node3D = null
 var _entity_colliders_root: Node3D = null
+var _chunk_bodies: Dictionary = {}
 var _entity_shape_cache: Dictionary = {}
 var _animated_entities_root: Node3D = null
 var _animated_entity_meshes: Array[MeshInstance3D] = []
@@ -40,6 +41,11 @@ func clear_entities() -> void:
 	entity_collider_count = 0
 	last_entities_meta = {}
 	_entity_shape_cache.clear()
+	for body_v: Variant in _chunk_bodies.values():
+		var body: Node = body_v as Node
+		if is_instance_valid(body) and not body.is_inside_tree():
+			body.free()
+	_chunk_bodies.clear()
 	_entity_tree_mmis.clear()
 	_animated_entity_meshes.clear()
 	_entity_base_cull.clear()
@@ -61,20 +67,140 @@ func _placement(row: Array) -> Transform3D:
 	return Transform3D(placement_basis.scaled(Vector3.ONE * float(row[5])), Vector3(float(row[0]), float(row[1]), float(row[2])))
 
 func load_entities(dir_res: String, dir_abs: String, map_name: String) -> void:
+	var entities_arr: Array = _begin_entities(dir_res, dir_abs, map_name)
+	var anim_rng: RandomNumberGenerator = _animation_rng()
+	for ent_var: Variant in entities_arr:
+		_spawn_entity(ent_var, dir_res, dir_abs, anim_rng)
+	_attach_chunk_bodies_sync()
+
+## The same, a few models per frame, after their files were read in the background.
+func load_entities_stepped(dir_res: String, dir_abs: String, map_name: String, loader: MapLoader, transition: CanvasLayer, seq: int) -> void:
+	await _free_entities_in_steps(loader)
+	if loader.superseded(seq):
+		return
+	var entities_arr: Array = _begin_entities(dir_res, dir_abs, map_name)
+	await loader.next_frame()
+	if loader.superseded(seq):
+		return
+	var files: PackedStringArray = PackedStringArray()
+	for ent_var: Variant in entities_arr:
+		if typeof(ent_var) != TYPE_DICTIONARY:
+			continue
+		var rel: String = str((ent_var as Dictionary).get("glb_rel", ""))
+		if rel.is_empty() or dir_res.is_empty():
+			continue
+		var path: String = dir_res.path_join(MapCatalog.resolve_exact_rel_path(dir_abs, rel))
+		if ResourceLoader.exists(path) and not files.has(path):
+			files.append(path)
+	var held: Array[Resource] = await loader.load_in_background(files, 0.55, 0.78, seq, 4)
+	if loader.superseded(seq):
+		held.clear()
+		return
+	var anim_rng: RandomNumberGenerator = _animation_rng()
+	for i: int in range(entities_arr.size()):
+		if loader.superseded(seq):
+			_discard_detached_chunk_bodies()
+			held.clear()
+			return
+		await _spawn_entity_stepped(entities_arr[i], dir_res, dir_abs, anim_rng, loader, seq)
+		if loader.superseded(seq):
+			_discard_detached_chunk_bodies()
+			held.clear()
+			return
+		transition.call("set_progress", lerpf(0.78, 0.90, float(i + 1) / maxi(1, entities_arr.size())))
+		await loader.breathe()
+	held.clear()
+	await _attach_chunk_bodies_stepped(loader, transition, seq)
+
+func _discard_detached_chunk_bodies() -> void:
+	for body_v: Variant in _chunk_bodies.values():
+		var body: Node = body_v as Node
+		if is_instance_valid(body) and not body.is_inside_tree():
+			body.free()
+	_chunk_bodies.clear()
+
+func _get_or_create_chunk_body(ckey: Vector2i) -> StaticBody3D:
+	var body: StaticBody3D = _chunk_bodies.get(ckey, null) as StaticBody3D
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = "EntityChunkCol_%d_%d" % [ckey.x, ckey.y]
+		body.position = Vector3(float(ckey.x) * SPATIAL_CHUNK_METERS, 0.0, float(ckey.y) * SPATIAL_CHUNK_METERS)
+		body.collision_layer = 3
+		body.collision_mask = 1
+		_chunk_bodies[ckey] = body
+	return body
+
+func _attach_chunk_bodies_sync() -> void:
+	if _entity_colliders_root == null:
+		_discard_detached_chunk_bodies()
+		return
+	for body_v: Variant in _chunk_bodies.values():
+		var body: StaticBody3D = body_v as StaticBody3D
+		if is_instance_valid(body):
+			if body.get_child_count() > 0:
+				_entity_colliders_root.add_child(body)
+			else:
+				body.free()
+	_chunk_bodies.clear()
+
+func _attach_chunk_bodies_stepped(loader: MapLoader, transition: CanvasLayer, seq: int) -> void:
+	if _entity_colliders_root == null:
+		_discard_detached_chunk_bodies()
+		return
+	var bodies: Array = _chunk_bodies.values()
+	_chunk_bodies.clear()
+	for i: int in range(bodies.size()):
+		if loader.superseded(seq):
+			for j: int in range(i, bodies.size()):
+				var rem: Node = bodies[j] as Node
+				if is_instance_valid(rem) and not rem.is_inside_tree():
+					rem.free()
+			return
+		var body: StaticBody3D = bodies[i] as StaticBody3D
+		if is_instance_valid(body):
+			if body.get_child_count() > 0:
+				_entity_colliders_root.add_child(body)
+			else:
+				body.free()
+		transition.call("set_progress", lerpf(0.90, 0.93, float(i + 1) / maxi(1, bodies.size())))
+		await loader.breathe()
+
+func _free_entities_in_steps(loader: MapLoader) -> void:
+	_entity_tree_mmis.clear()
+	_animated_entity_meshes.clear()
+	_rain_batches.clear()
+	for root: Node3D in [_entity_multimesh_root, _animated_entities_root, _entity_colliders_root]:
+		if root != null and is_instance_valid(root):
+			await loader.free_in_steps(root.get_children())
+
+## The nodes that draw, for showing them again a few at a time.
+func drawn_nodes() -> Array[Node]:
+	var out: Array[Node] = []
+	for root: Node3D in [_entity_multimesh_root, _animated_entities_root]:
+		if root != null and is_instance_valid(root):
+			out.append_array(root.get_children())
+	return out
+
+func _animation_rng() -> RandomNumberGenerator:
+	var anim_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	anim_rng.seed = 0xB14D415
+	return anim_rng
+
+func _begin_entities(dir_res: String, dir_abs: String, map_name: String) -> Array:
 	clear_entities()
 	var ent_json_name: String = MapCatalog.resolve_exact_filename(dir_abs, map_name + "_entities.json")
 	var ent_json_abs: String = dir_abs.path_join(ent_json_name)
 	if not FileAccess.file_exists(ent_json_abs):
-		return
+		return []
 	var txt: String = FileAccess.get_file_as_string(ent_json_abs)
 	var parsed: Variant = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return
+		return []
 	var root_dict: Dictionary = parsed as Dictionary
 	last_entities_meta = root_dict
 	var entities_var: Variant = root_dict.get("entities", [])
 	if typeof(entities_var) != TYPE_ARRAY:
-		return
+		return []
 
 	_entity_multimesh_root = Node3D.new()
 	_entity_multimesh_root.name = "MapEntitiesMultiMeshRoot"
@@ -90,160 +216,258 @@ func load_entities(dir_res: String, dir_abs: String, map_name: String) -> void:
 
 	_spawn_map_rain_emitter(root_dict, dir_res, dir_abs)
 
-	var anim_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	anim_rng.seed = 0xB14D415
-
 	var entities_arr: Array = entities_var as Array
-	for ent_var: Variant in entities_arr:
-		if typeof(ent_var) != TYPE_DICTIONARY:
-			continue
-		var ent: Dictionary = ent_var as Dictionary
-		var glb_rel: String = str(ent.get("glb_rel", ""))
-		var insts_var: Variant = ent.get("instances", [])
-		if glb_rel.is_empty() or typeof(insts_var) != TYPE_ARRAY:
-			continue
-		var insts: Array[Transform3D] = []
-		for row_var: Variant in (insts_var as Array):
-			if typeof(row_var) == TYPE_ARRAY and (row_var as Array).size() >= 6:
-				insts.append(_placement(row_var as Array))
-		if insts.is_empty():
-			continue
+	return entities_arr
 
-		var glb_rel_exact: String = MapCatalog.resolve_exact_rel_path(dir_abs, glb_rel)
-		var e_res: String = dir_res.path_join(glb_rel_exact) if not dir_res.is_empty() else ""
-		var e_abs: String = dir_abs.path_join(glb_rel_exact)
-		var proto: Node3D = MapLoader.load_glb_scene_static(e_res, e_abs)
-		if proto == null:
-			continue
+func _spawn_entity(ent_var: Variant, dir_res: String, dir_abs: String, anim_rng: RandomNumberGenerator) -> void:
+	if typeof(ent_var) != TYPE_DICTIONARY:
+		return
+	var ent: Dictionary = ent_var as Dictionary
+	var glb_rel: String = str(ent.get("glb_rel", ""))
+	var insts_var: Variant = ent.get("instances", [])
+	if glb_rel.is_empty() or typeof(insts_var) != TYPE_ARRAY:
+		return
+	var insts: Array[Transform3D] = []
+	for row_var: Variant in (insts_var as Array):
+		if typeof(row_var) == TYPE_ARRAY and (row_var as Array).size() >= 6:
+			insts.append(_placement(row_var as Array))
+	if insts.is_empty():
+		return
 
-		var ent_name: String = str(ent.get("name", "entity"))
-		var fade_end_m: float = float(ent.get("fade_end_m", 180.0))
-		var fade_start_m: float = clampf(float(ent.get("fade_start_m", fade_end_m)), 0.0, fade_end_m)
-		var proto_ap: AnimationPlayer = _find_animation_player_recursive(proto)
-		var is_animated_ent: bool = bool(ent.get("has_animation", false)) or (proto_ap != null)
+	var glb_rel_exact: String = MapCatalog.resolve_exact_rel_path(dir_abs, glb_rel)
+	var e_res: String = dir_res.path_join(glb_rel_exact) if not dir_res.is_empty() else ""
+	var e_abs: String = dir_abs.path_join(glb_rel_exact)
+	var proto: Node3D = MapLoader.load_glb_scene_static(e_res, e_abs)
+	if proto == null:
+		return
 
-		if is_animated_ent:
-			animated_model_count += 1
-			for i: int in range(insts.size()):
-				# Duplicate a pristine scene, not an already sought animation.
-				# Keep the imported Z-up correction below the EBP placement.
-				var inst_node: Node3D = proto if i == insts.size() - 1 else (proto.duplicate() as Node3D)
-				var anchor: Node3D = Node3D.new()
-				anchor.name = "AnimEnt_%s_%03d" % [ent_name, i]
-				anchor.transform = insts[i]
-				anchor.add_child(inst_node)
-				_configure_animated_entity_meshes_recursive(inst_node, fade_end_m)
-				_animated_entities_root.add_child(anchor)
+	var ent_name: String = str(ent.get("name", "entity"))
+	var fade_end_m: float = float(ent.get("fade_end_m", 180.0))
+	var fade_start_m: float = clampf(float(ent.get("fade_start_m", fade_end_m)), 0.0, fade_end_m)
+	var proto_ap: AnimationPlayer = _find_animation_player_recursive(proto)
+	var is_animated_ent: bool = bool(ent.get("has_animation", false)) or (proto_ap != null)
 
-				var ap: AnimationPlayer = _find_animation_player_recursive(inst_node)
-				if ap != null:
-					var target_clip: StringName = &"DefaultLoop"
-					if not ap.has_animation(target_clip):
-						var alist: PackedStringArray = ap.get_animation_list()
-						if not alist.is_empty():
-							target_clip = StringName(alist[0])
-					if ap.has_animation(target_clip):
-						var anim: Animation = ap.get_animation(target_clip)
-						anim.loop_mode = Animation.LOOP_LINEAR
-						for t_idx: int in range(anim.get_track_count()):
-							if anim.track_get_type(t_idx) == Animation.TYPE_ROTATION_3D:
-								anim.track_set_interpolation_type(t_idx, Animation.INTERPOLATION_LINEAR)
-						ap.speed_scale = 1.0
-						ap.play(target_clip)
-						if anim.length > 0.01:
-							ap.seek(anim_rng.randf() * anim.length, true)
+	if is_animated_ent:
+		animated_model_count += 1
+		for i: int in range(insts.size()):
+			# Duplicate a pristine scene, not an already sought animation.
+			# Keep the imported Z-up correction below the EBP placement.
+			var inst_node: Node3D = proto if i == insts.size() - 1 else (proto.duplicate() as Node3D)
+			var anchor: Node3D = Node3D.new()
+			anchor.name = "AnimEnt_%s_%03d" % [ent_name, i]
+			anchor.transform = insts[i]
+			anchor.add_child(inst_node)
+			_configure_animated_entity_meshes_recursive(inst_node, fade_end_m)
+			_animated_entities_root.add_child(anchor)
 
-				animated_entity_count += 1
-				entity_instance_count += 1
-			continue
+			var ap: AnimationPlayer = _find_animation_player_recursive(inst_node)
+			if ap != null:
+				var target_clip: StringName = &"DefaultLoop"
+				if not ap.has_animation(target_clip):
+					var alist: PackedStringArray = ap.get_animation_list()
+					if not alist.is_empty():
+						target_clip = StringName(alist[0])
+				if ap.has_animation(target_clip):
+					var anim: Animation = ap.get_animation(target_clip)
+					anim.loop_mode = Animation.LOOP_LINEAR
+					for t_idx: int in range(anim.get_track_count()):
+						if anim.track_get_type(t_idx) == Animation.TYPE_ROTATION_3D:
+							anim.track_set_interpolation_type(t_idx, Animation.INTERPOLATION_LINEAR)
+					ap.speed_scale = 1.0
+					ap.play(target_clip)
+					if anim.length > 0.01:
+						ap.seek(anim_rng.randf() * anim.length, true)
 
-		var enable_wind: bool = int(ent.get("shader_id", 0)) in [1, 2]
-		var surfaces: Array[Dictionary] = []
-		_extract_entity_surfaces_recursive(proto, Transform3D.IDENTITY, enable_wind, surfaces, fade_start_m, fade_end_m)
-		proto.free()
-		if surfaces.is_empty():
-			continue
+			animated_entity_count += 1
+			entity_instance_count += 1
+		return
 
-		var is_small_foliage: bool = (fade_end_m <= 160.0) or (insts.size() >= 180 and ent_name.to_lower().contains("grass"))
-		var col_shape: ConcavePolygonShape3D = null
-		if not _is_non_solid_entity(ent_name, glb_rel_exact, surfaces):
-			col_shape = _get_or_build_entity_collider_shape(glb_rel_exact, surfaces)
-		# Partition by signed XZ cells. Bound each batch independently so
-		# center-distance culling cannot hide a placement at its near edge.
-		var chunk_buckets: Dictionary = {}
-		for xf: Transform3D in insts:
-			var cx: int = floori(xf.origin.x / SPATIAL_CHUNK_METERS)
-			var cz: int = floori(xf.origin.z / SPATIAL_CHUNK_METERS)
-			var ckey: Vector2i = Vector2i(cx, cz)
-			if not chunk_buckets.has(ckey):
-				chunk_buckets[ckey] = []
-			var bucket: Array = chunk_buckets[ckey] as Array
-			bucket.append(xf)
+	var enable_wind: bool = int(ent.get("shader_id", 0)) in [1, 2]
+	var surfaces: Array[Dictionary] = []
+	_extract_entity_surfaces_recursive(proto, Transform3D.IDENTITY, enable_wind, surfaces, fade_start_m, fade_end_m)
+	proto.free()
+	if surfaces.is_empty():
+		return
 
-		for ckey: Vector2i in chunk_buckets:
-			var c_rows: Array = chunk_buckets[ckey] as Array
-			var bounds: AABB = AABB((c_rows[0] as Transform3D).origin, Vector3.ZERO)
-			for xf: Transform3D in c_rows:
-				bounds = bounds.expand(xf.origin)
-			var chunk_origin: Vector3 = bounds.get_center()
+	var is_small_foliage: bool = (fade_end_m <= 160.0) or (insts.size() >= 180 and ent_name.to_lower().contains("grass"))
+	var col_shape: ConcavePolygonShape3D = null
+	if not _is_non_solid_entity(ent_name, glb_rel_exact, surfaces):
+		col_shape = _get_or_build_entity_collider_shape(glb_rel_exact, surfaces)
+	var chunk_buckets: Dictionary = _partition_into_chunks(insts)
+	for ckey: Vector2i in chunk_buckets:
+		_emit_entity_chunk(ent_name, ckey, chunk_buckets[ckey] as Array, surfaces, fade_end_m, is_small_foliage, col_shape)
 
-			for surf_idx: int in range(surfaces.size()):
-				var surf_rec: Dictionary = surfaces[surf_idx]
-				var surf_mesh: Mesh = surf_rec["mesh"] as Mesh
-				var local_xf: Transform3D = surf_rec["local_xform"] as Transform3D
+	entity_instance_count += insts.size()
 
-				var mm: MultiMesh = MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.mesh = surf_mesh
-				mm.instance_count = c_rows.size()
+func _spawn_entity_stepped(ent_var: Variant, dir_res: String, dir_abs: String, anim_rng: RandomNumberGenerator, loader: MapLoader, seq: int) -> void:
+	if typeof(ent_var) != TYPE_DICTIONARY:
+		return
+	var ent: Dictionary = ent_var as Dictionary
+	var glb_rel: String = str(ent.get("glb_rel", ""))
+	var insts_var: Variant = ent.get("instances", [])
+	if glb_rel.is_empty() or typeof(insts_var) != TYPE_ARRAY:
+		return
+	var insts: Array[Transform3D] = []
+	for row_var: Variant in (insts_var as Array):
+		if typeof(row_var) == TYPE_ARRAY and (row_var as Array).size() >= 6:
+			insts.append(_placement(row_var as Array))
+	if insts.is_empty():
+		return
 
-				var mesh_bounds: AABB = surf_mesh.get_aabb()
-				if bool(surf_rec["wind"]):
-					mesh_bounds = mesh_bounds.grow(WIND_AMPLITUDE * 1.35)
-				var batch_bounds: AABB = AABB(bounds.position - chunk_origin, bounds.size)
-				for i: int in range(c_rows.size()):
-					var relative: Transform3D = c_rows[i] as Transform3D
-					relative.origin -= chunk_origin
-					var model: Transform3D = relative * local_xf
-					mm.set_instance_transform(i, model)
-					batch_bounds = batch_bounds.merge(model * mesh_bounds)
-				mm.custom_aabb = batch_bounds
-				var padding: float = batch_bounds.size.length() * 0.5
-				var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-				mmi.name = "EntityMM_%s_%d_%d_s%d" % [ent_name, ckey.x, ckey.y, surf_idx]
-				mmi.position = chunk_origin
-				mmi.multimesh = mm
-				mmi.visibility_range_end = fade_end_m + padding if fade_end_m > 0.0 else 0.0
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_small_foliage else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				_entity_multimesh_root.add_child(mmi)
-				entity_multimesh_count += 1
-				if not is_small_foliage:
-					_entity_tree_mmis.append(mmi)
-					_entity_base_cull[mmi.get_instance_id()] = fade_end_m
-					_chunk_padding[mmi.get_instance_id()] = padding
+	var glb_rel_exact: String = MapCatalog.resolve_exact_rel_path(dir_abs, glb_rel)
+	var e_res: String = dir_res.path_join(glb_rel_exact) if not dir_res.is_empty() else ""
+	var e_abs: String = dir_abs.path_join(glb_rel_exact)
+	var proto: Node3D = MapLoader.load_glb_scene_static(e_res, e_abs)
+	if proto == null:
+		return
 
-			if col_shape != null and _entity_colliders_root != null:
-				var sb: StaticBody3D = StaticBody3D.new()
-				sb.name = "EntityStaticCol_%s_%d_%d" % [ent_name, ckey.x, ckey.y]
-				sb.position = chunk_origin
-				sb.collision_layer = 3
-				sb.collision_mask = 1
-				for i: int in range(c_rows.size()):
-					var rel_xf: Transform3D = c_rows[i] as Transform3D
-					if absf(rel_xf.basis.determinant()) < 0.0001:
-						continue
-					rel_xf.origin -= chunk_origin
-					var cs: CollisionShape3D = CollisionShape3D.new()
-					cs.shape = col_shape
-					cs.transform = rel_xf
-					sb.add_child(cs)
-					entity_collider_count += 1
-				if sb.get_child_count() > 0:
-					_entity_colliders_root.add_child(sb)
-				else:
-					sb.queue_free()
+	var ent_name: String = str(ent.get("name", "entity"))
+	var fade_end_m: float = float(ent.get("fade_end_m", 180.0))
+	var fade_start_m: float = clampf(float(ent.get("fade_start_m", fade_end_m)), 0.0, fade_end_m)
+	var proto_ap: AnimationPlayer = _find_animation_player_recursive(proto)
+	var is_animated_ent: bool = bool(ent.get("has_animation", false)) or (proto_ap != null)
 
-		entity_instance_count += insts.size()
+	if is_animated_ent:
+		animated_model_count += 1
+		for i: int in range(insts.size()):
+			if loader.superseded(seq):
+				if i < insts.size() - 1 and is_instance_valid(proto) and not proto.is_inside_tree():
+					proto.free()
+				return
+			var inst_node: Node3D = proto if i == insts.size() - 1 else (proto.duplicate() as Node3D)
+			var anchor: Node3D = Node3D.new()
+			anchor.name = "AnimEnt_%s_%03d" % [ent_name, i]
+			anchor.transform = insts[i]
+			anchor.add_child(inst_node)
+			_configure_animated_entity_meshes_recursive(inst_node, fade_end_m)
+			_animated_entities_root.add_child(anchor)
+
+			var ap: AnimationPlayer = _find_animation_player_recursive(inst_node)
+			if ap != null:
+				var target_clip: StringName = &"DefaultLoop"
+				if not ap.has_animation(target_clip):
+					var alist: PackedStringArray = ap.get_animation_list()
+					if not alist.is_empty():
+						target_clip = StringName(alist[0])
+				if ap.has_animation(target_clip):
+					var anim: Animation = ap.get_animation(target_clip)
+					anim.loop_mode = Animation.LOOP_LINEAR
+					for t_idx: int in range(anim.get_track_count()):
+						if anim.track_get_type(t_idx) == Animation.TYPE_ROTATION_3D:
+							anim.track_set_interpolation_type(t_idx, Animation.INTERPOLATION_LINEAR)
+					ap.speed_scale = 1.0
+					ap.play(target_clip)
+					if anim.length > 0.01:
+						ap.seek(anim_rng.randf() * anim.length, true)
+
+			animated_entity_count += 1
+			entity_instance_count += 1
+			if (i + 1) % 6 == 0:
+				await loader.breathe()
+		return
+
+	var enable_wind: bool = int(ent.get("shader_id", 0)) in [1, 2]
+	var surfaces: Array[Dictionary] = []
+	_extract_entity_surfaces_recursive(proto, Transform3D.IDENTITY, enable_wind, surfaces, fade_start_m, fade_end_m)
+	proto.free()
+	if surfaces.is_empty():
+		return
+
+	var is_small_foliage: bool = (fade_end_m <= 160.0) or (insts.size() >= 180 and ent_name.to_lower().contains("grass"))
+	var col_shape: ConcavePolygonShape3D = null
+	if not _is_non_solid_entity(ent_name, glb_rel_exact, surfaces):
+		col_shape = _get_or_build_entity_collider_shape(glb_rel_exact, surfaces)
+		await loader.breathe()
+		if loader.superseded(seq):
+			return
+	var chunk_buckets: Dictionary = _partition_into_chunks(insts)
+	var chunk_done: int = 0
+	for ckey: Vector2i in chunk_buckets:
+		if loader.superseded(seq):
+			return
+		_emit_entity_chunk(ent_name, ckey, chunk_buckets[ckey] as Array, surfaces, fade_end_m, is_small_foliage, col_shape)
+		chunk_done += 1
+		if chunk_done % 4 == 0:
+			await loader.breathe()
+
+	entity_instance_count += insts.size()
+
+func _partition_into_chunks(insts: Array[Transform3D]) -> Dictionary:
+	# Partition by signed XZ cells. Bound each batch independently so
+	# center-distance culling cannot hide a placement at its near edge.
+	var chunk_buckets: Dictionary = {}
+	for xf: Transform3D in insts:
+		var cx: int = floori(xf.origin.x / SPATIAL_CHUNK_METERS)
+		var cz: int = floori(xf.origin.z / SPATIAL_CHUNK_METERS)
+		var ckey: Vector2i = Vector2i(cx, cz)
+		if not chunk_buckets.has(ckey):
+			chunk_buckets[ckey] = []
+		var bucket: Array = chunk_buckets[ckey] as Array
+		bucket.append(xf)
+	return chunk_buckets
+
+func _emit_entity_chunk(
+	ent_name: String,
+	ckey: Vector2i,
+	c_rows: Array,
+	surfaces: Array[Dictionary],
+	fade_end_m: float,
+	is_small_foliage: bool,
+	col_shape: ConcavePolygonShape3D
+) -> void:
+	var bounds: AABB = AABB((c_rows[0] as Transform3D).origin, Vector3.ZERO)
+	for xf: Transform3D in c_rows:
+		bounds = bounds.expand(xf.origin)
+	var chunk_origin: Vector3 = bounds.get_center()
+
+	for surf_idx: int in range(surfaces.size()):
+		var surf_rec: Dictionary = surfaces[surf_idx]
+		var surf_mesh: Mesh = surf_rec["mesh"] as Mesh
+		var local_xf: Transform3D = surf_rec["local_xform"] as Transform3D
+
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = surf_mesh
+		mm.instance_count = c_rows.size()
+
+		var mesh_bounds: AABB = surf_mesh.get_aabb()
+		if bool(surf_rec["wind"]):
+			mesh_bounds = mesh_bounds.grow(WIND_AMPLITUDE * 1.35)
+		var batch_bounds: AABB = AABB(bounds.position - chunk_origin, bounds.size)
+		for i: int in range(c_rows.size()):
+			var relative: Transform3D = c_rows[i] as Transform3D
+			relative.origin -= chunk_origin
+			var model: Transform3D = relative * local_xf
+			mm.set_instance_transform(i, model)
+			batch_bounds = batch_bounds.merge(model * mesh_bounds)
+		mm.custom_aabb = batch_bounds
+		var padding: float = batch_bounds.size.length() * 0.5
+		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		mmi.name = "EntityMM_%s_%d_%d_s%d" % [ent_name, ckey.x, ckey.y, surf_idx]
+		mmi.position = chunk_origin
+		mmi.multimesh = mm
+		mmi.visibility_range_end = fade_end_m + padding if fade_end_m > 0.0 else 0.0
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_small_foliage else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_entity_multimesh_root.add_child(mmi)
+		entity_multimesh_count += 1
+		if not is_small_foliage:
+			_entity_tree_mmis.append(mmi)
+			_entity_base_cull[mmi.get_instance_id()] = fade_end_m
+			_chunk_padding[mmi.get_instance_id()] = padding
+
+	if col_shape != null and _entity_colliders_root != null:
+		var sb: StaticBody3D = _get_or_create_chunk_body(ckey)
+		var body_origin: Vector3 = sb.position
+		for i: int in range(c_rows.size()):
+			var rel_xf: Transform3D = c_rows[i] as Transform3D
+			if absf(rel_xf.basis.determinant()) < 0.0001:
+				continue
+			rel_xf.origin -= body_origin
+			var cs: CollisionShape3D = CollisionShape3D.new()
+			cs.shape = col_shape
+			cs.transform = rel_xf
+			sb.add_child(cs)
+			entity_collider_count += 1
 
 func apply_graphics_cull(prop_cull: float, prop_shadow_mode: GeometryInstance3D.ShadowCastingSetting) -> void:
 	for tree_mmi: MultiMeshInstance3D in _entity_tree_mmis:
@@ -276,33 +500,43 @@ func _extract_entity_surfaces_recursive(
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
-			# Share one set of transforms across every surface. A shallow
-			# copy lets us replace materials without mutating imported assets.
-			var batch_mesh: Mesh = mi.mesh.duplicate() as Mesh
+			var sc: int = mi.mesh.get_surface_count()
+			var needs_copy: bool = mi.material_override != null
+			for s_idx: int in range(sc):
+				var check_mat: Material = mi.get_active_material(s_idx)
+				if mi.get_surface_override_material(s_idx) != null:
+					needs_copy = true
+					break
+				if enable_foliage_wind and check_mat is BaseMaterial3D:
+					var cbm: BaseMaterial3D = check_mat as BaseMaterial3D
+					if cbm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and cbm.albedo_texture != null:
+						needs_copy = true
+						break
+			var batch_mesh: Mesh = (mi.mesh.duplicate() as Mesh) if needs_copy else mi.mesh
 			var mesh_bounds: AABB = batch_mesh.get_aabb()
 			var has_wind: bool = false
-			var sc: int = mi.mesh.get_surface_count()
-			for s_idx: int in range(sc):
-				var src_mat: Material = mi.get_active_material(s_idx)
-				var final_mat: Material = src_mat
-				if src_mat is BaseMaterial3D:
-					var bm: BaseMaterial3D = src_mat as BaseMaterial3D
-					if enable_foliage_wind and bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and bm.albedo_texture != null:
-						var wsmat: ShaderMaterial = ShaderMaterial.new()
-						wsmat.shader = FoliageWindShader
-						wsmat.set_shader_parameter("albedo_tex", bm.albedo_texture)
-						wsmat.set_shader_parameter("albedo_tint", bm.albedo_color)
-						wsmat.set_shader_parameter("alpha_scissor", bm.alpha_scissor_threshold)
-						wsmat.set_shader_parameter("sway_amplitude", WIND_AMPLITUDE)
-						wsmat.set_shader_parameter("sway_base_y", mesh_bounds.position.y)
-						wsmat.set_shader_parameter("sway_height_ref", mesh_bounds.size.y)
-						wsmat.set_shader_parameter("roughness_val", bm.roughness)
-						wsmat.set_shader_parameter("fade_range", Vector2(fade_start, fade_end))
-						final_mat = wsmat
-						has_wind = true
-						foliage_wind_surface_count += 1
-				if final_mat != null:
-					batch_mesh.surface_set_material(s_idx, final_mat)
+			if needs_copy:
+				for s_idx: int in range(sc):
+					var src_mat: Material = mi.get_active_material(s_idx)
+					var final_mat: Material = src_mat
+					if src_mat is BaseMaterial3D:
+						var bm: BaseMaterial3D = src_mat as BaseMaterial3D
+						if enable_foliage_wind and bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and bm.albedo_texture != null:
+							var wsmat: ShaderMaterial = ShaderMaterial.new()
+							wsmat.shader = FoliageWindShader
+							wsmat.set_shader_parameter("albedo_tex", bm.albedo_texture)
+							wsmat.set_shader_parameter("albedo_tint", bm.albedo_color)
+							wsmat.set_shader_parameter("alpha_scissor", bm.alpha_scissor_threshold)
+							wsmat.set_shader_parameter("sway_amplitude", WIND_AMPLITUDE)
+							wsmat.set_shader_parameter("sway_base_y", mesh_bounds.position.y)
+							wsmat.set_shader_parameter("sway_height_ref", mesh_bounds.size.y)
+							wsmat.set_shader_parameter("roughness_val", bm.roughness)
+							wsmat.set_shader_parameter("fade_range", Vector2(fade_start, fade_end))
+							final_mat = wsmat
+							has_wind = true
+							foliage_wind_surface_count += 1
+					if final_mat != null:
+						batch_mesh.surface_set_material(s_idx, final_mat)
 			out_surfaces.append({"mesh": batch_mesh, "local_xform": cur_xform, "wind": has_wind})
 	for child: Node in node.get_children():
 		_extract_entity_surfaces_recursive(child, cur_xform, enable_foliage_wind, out_surfaces, fade_start, fade_end)
@@ -548,6 +782,17 @@ func _get_or_build_entity_collider_shape(cache_key: String, surfaces: Array[Dict
 		if m == null:
 			continue
 		var lxf: Transform3D = surf_rec.get("local_xform", Transform3D.IDENTITY) as Transform3D
+		var all_opaque: bool = true
+		for s_i: int in range(m.get_surface_count()):
+			var mat_c: Material = m.surface_get_material(s_i)
+			if mat_c is BaseMaterial3D and (mat_c as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				all_opaque = false
+				break
+		if all_opaque and lxf.is_equal_approx(Transform3D.IDENTITY):
+			var raw_faces: PackedVector3Array = m.get_faces()
+			if not raw_faces.is_empty():
+				faces.append_array(raw_faces)
+			continue
 		for s_i: int in range(m.get_surface_count()):
 			var mat: Material = m.surface_get_material(s_i)
 			if mat is BaseMaterial3D and (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:

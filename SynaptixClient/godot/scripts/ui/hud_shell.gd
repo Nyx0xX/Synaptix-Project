@@ -4,19 +4,20 @@ extends CanvasLayer
 ## Target, party, chat, quickbar, radar and all windows live in `gameplay_windows.gd`.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const Register: GDScript = preload("res://scripts/ui/window_register.gd")
 const DEV_KEY: String = "developer_panel"
 const ExitWindow: GDScript = preload("res://scripts/ui/windows/exit_window.gd")
 const TravelWindow: GDScript = preload("res://scripts/ui/windows/travel_window.gd")
 const DeathWindow: GDScript = preload("res://scripts/ui/windows/death_window.gd")
 const GmPanel: GDScript = preload("res://scripts/ui/windows/gm_panel_window.gd")
-## Two rows of seven: icon, action, name, key when the action has none in the keymap. Related entries stand
+## Two rows: icon, action, name, key when the action has none in the keymap. Related entries stand
 ## side by side or above each other. The last three of the lower row are Settings, Support, Exit.
 const MENU: Array[Array] = [
 	["char", "AVATAR_INFO_WINDOW", "Character", "C"],
 	["inv", "INVENTORY", "Inventory", "I"],
 	["skill", "SKILL_WINDOW", "Skills and forces", "L"],
 	["animus", "ANIMUS_WINDOW", "Animus deck", "U"],
-	["social", "GUILD_WINDOW", "Party, guild and buddies", "G"],
+	["social", "BUDDY_WINDOW", "Friends", "B"],
 	["chat", "CHAT", "Chat", "Ctrl+Shift+H"],
 	["post", "POST_WINDOW", "Post", "N"],
 	["quest", "JOURNAL_WINDOW", "Quest journal", "J"],
@@ -25,6 +26,7 @@ const MENU: Array[Array] = [
 	["radar", "RADAR_WINDOW", "Radar and quest list", ""],
 	["settings", "OPTION_WINDOW", "Settings", "O"],
 	["npc", "GMREQUEST_WINDOW", "Support", ""],
+	["?", "HELP_WINDOW", "Help", ""],
 	["gate", "EXIT", "Exit", ""],
 ]
 
@@ -183,26 +185,32 @@ func _build_menu() -> void:
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	panel.offset_right = -Kit.GUTTER
 	panel.offset_bottom = -30.0
-	var cells: GridContainer = Kit.grid(Kit.pad(panel, 5, 5, 5, 5), 7, 0)
+	var cells: GridContainer = Kit.grid(Kit.pad(panel, 5, 5, 5, 5), 8, 0)
 	for def: Array in MENU:
 		var action: String = str(def[1])
 		var b: Button = Kit.icon_button(cells, str(def[0]), "", func() -> void: _open(action), Vector2(33.0, 36.0), 20)
+		if str(def[0]) == "?": # No sign for it in the sheet.
+			b.icon = null
+			b.text = "?"
 		b.toggle_mode = true
 		b.toggled.connect(func(_on: bool) -> void: _refresh_menu.call_deferred())
 		var badge: Label = Kit.label(b, "", &"RfNum")
 		var red: StyleBoxFlat = StyleBoxFlat.new()
-		red.bg_color = Color("#b3262e")
+		red.bg_color = Kit.c("badge")
 		red.set_corner_radius_all(2)
 		red.content_margin_left = 3.0
 		red.content_margin_right = 3.0
 		badge.add_theme_stylebox_override("normal", red)
-		badge.add_theme_color_override("font_color", Color.WHITE)
+		badge.add_theme_color_override("font_color", Kit.c("on_badge"))
 		badge.add_theme_font_size_override("font_size", 11)
 		badge.position = Vector2(21.0, 0.0)
 		badge.visible = false
 		_menu[action] = b
 		_badges[action] = badge
 	_refresh_hints()
+	_refresh_menu.call_deferred()
+	if ClientSession.has_signal(&"gm_state_changed"):
+		ClientSession.connect(&"gm_state_changed", func(_on: bool) -> void: _refresh_menu.call_deferred())
 
 func _refresh_hints() -> void:
 	for def: Array in MENU:
@@ -233,6 +241,7 @@ func _is_open(action: String) -> bool:
 func _refresh_menu() -> void:
 	var gw: Node = get_node_or_null("../GameplayWindows")
 	for action: String in _menu:
+		(_menu[action] as Button).visible = Register.allowed(action)
 		(_menu[action] as Button).set_pressed_no_signal(_is_open(action))
 		var count: int = int(gw.call("get_window_badge", action)) if gw != null else 0
 		var badge: Label = _badges[action]

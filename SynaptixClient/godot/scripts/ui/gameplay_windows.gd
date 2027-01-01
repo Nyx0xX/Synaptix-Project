@@ -12,11 +12,14 @@ const LinkBoard: GDScript = preload("res://scripts/ui/windows/link_board_window.
 const AnimusFrame: GDScript = preload("res://scripts/ui/windows/animus_frame.gd")
 const CharacterWindow: GDScript = preload("res://scripts/ui/windows/character_window.gd")
 const Tip: GDScript = preload("res://scripts/ui/rf_tip.gd")
+const Register: GDScript = preload("res://scripts/ui/window_register.gd")
 const TOAST_SEC: float = 2.85
 
 var combat_director_path: NodePath = NodePath("../CombatDirector")
 
 var _root: Control = null
+## Windows built from their line in the register, by id.
+var _extra: Dictionary = {}
 
 var _target_win: TargetFrameWindow = TargetFrameWindow.new()
 var _party_win: PartyFrameWindow = PartyFrameWindow.new()
@@ -56,6 +59,7 @@ var _missed_whispers: int = 0
 func _ready() -> void:
 	layer = 9
 	_build_windows_tree()
+	_build_registered()
 	_target_win.refresh_buffs()
 	_party_win.refresh_list(ClientSession.party_members)
 
@@ -117,7 +121,7 @@ func _ready() -> void:
 		if director.has_signal("hotbar_defs_changed"):
 			director.connect("hotbar_defs_changed", func(_defs: Array) -> void: _refresh_quickbar())
 		if director.has_signal("actors_snapshot_updated"):
-			director.connect("actors_snapshot_updated", func(snap: Array) -> void: (_radar_win.get("canvas") as Control).call("set_actors_snapshot", snap))
+			director.connect("actors_snapshot_updated", func(snap: Array) -> void: _on_actors(director, snap))
 		if director.has_signal("monster_defeated"):
 			director.connect("monster_defeated", func(mname: String, _ser: int) -> void:
 				_journal_win.record_monster_defeated(mname)
@@ -251,11 +255,13 @@ func is_window_open(action: String) -> bool:
 		"AVATAR_INFO_WINDOW": _character_win, "INVENTORY": _arsenal_win, "MACRO_WINDOW": _macro_win, "JOURNAL_WINDOW": _journal_win,
 		"GUILD_WINDOW": _guild_win, "ANIMUS_WINDOW": _animus_win, "COLLECTION_WINDOW": _collection_win, "POST_WINDOW": _post_win,
 		"GMREQUEST_WINDOW": _gm_win, "CORPUS_BROWSER": _corpus_win, "LINK_BOARD": _board_win,
-	}.get(action) as Object
+	}.get(action, _extra.get(action)) as Object
 	return win != null and (win.get("panel") as Control).visible
 
 ## Red number on the menu button.
 func get_window_badge(action: String) -> int:
+	if not Register.allowed(action):
+		return 0
 	match action:
 		"POST_WINDOW":
 			return _post_win.get_unread_count()
@@ -310,9 +316,23 @@ func set_radar_size(id: String) -> void:
 func open_asset_browser() -> void:
 	dispatch_keymap_window_action("CORPUS_BROWSER")
 
+## The radar and the large map share one snapshot; each entry gets what the nameplate knows about the actor.
+func _on_actors(director: Node, snap: Array) -> void:
+	for entry: Dictionary in snap:
+		var node: Node = director.call("get_actor_node", int(entry["serial"])) as Node
+		var tag: Node = node.get_node_or_null("Nameplate3D") if node != null else null
+		entry["actor"] = tag.get_meta("rf_actor", {}) if tag != null else {}
+	(_radar_win.get("canvas") as Control).call("set_actors_snapshot", snap)
+	_map_win.set("actors", snap)
+
 func dispatch_keymap_window_action(action_name: String) -> bool:
 	var act_up: String = action_name.to_upper()
 	last_dispatched_window_action = act_up
+	if not Register.allowed(act_up):
+		return false
+	if _extra.has(act_up):
+		_toggle(_extra[act_up])
+		return true
 	match act_up:
 		"INVENTORY":
 			_toggle(_arsenal_win)
@@ -353,7 +373,7 @@ func dispatch_keymap_window_action(action_name: String) -> bool:
 		"OPTION_WINDOW":
 			GraphicsSettings.request_toggle_panel()
 		"CORPUS_BROWSER":
-			if (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm"):
+			if Register.allowed(act_up) and (load("res://scripts/ui/gm_gate.gd") as GDScript).call("is_gm"): # Checked twice on purpose.
 				_corpus_win.toggle()
 		"LINK_BOARD":
 			_toggle(_board_win)
@@ -362,7 +382,7 @@ func dispatch_keymap_window_action(action_name: String) -> bool:
 				modal.visible = _is_pinned(modal) and modal.visible
 			show_hotkey_toast("All windows closed", "Press %s any time to clear the screen." % Kit.hint("ALL_WINDOW_CLOSE", "F12"), false)
 		"ITEM_LOOTING":
-			show_hotkey_toast("Loot", "Nothing on the ground within 4.5 m.", true)
+			show_hotkey_toast("Loot", "Nothing on the ground within 10 m.", true)
 		"CHATING_MODE":
 			var cm_on: bool = KeybindManager.toggle_chatting_mode()
 			show_hotkey_toast("Direct chat %s" % ("on" if cm_on else "off"), "While it is on, shortcuts need Ctrl (%s)." % Kit.hint("CHATING_MODE", "Ctrl+T"), true)
@@ -395,18 +415,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			vp.set_input_as_handled()
 			return
 
-	for act_id: String in [
-		"INVENTORY", "AVATAR_INFO_WINDOW", "PARTY_WINDOW", "MINIMAP", "RADAR_WINDOW",
-		"OPTION_WINDOW", "ALL_WINDOW_CLOSE", "CHATING_MODE", "ITEM_LOOTING",
-		"SKILL_WINDOW", "FORCE_WINDOW", "GUILD_WINDOW", "BUDDY_WINDOW",
-		"JOURNAL_WINDOW", "ANIMUS_WINDOW", "COLLECTION_WINDOW", "POST_WINDOW",
-		"MACRO_WINDOW", "GMREQUEST_WINDOW",
-	]:
+	for act_id: String in Register.key_actions():
 		if KeybindManager.matches_action(ke, act_id, typing) and dispatch_keymap_window_action(act_id):
 			vp.set_input_as_handled()
 			return
 
 # --- Building ----------------------------------------------------------------
+
+## Windows with a `script` in the register.
+func _build_registered() -> void:
+	for e: Dictionary in Register.WINDOWS:
+		if not e.has("script"):
+			continue
+		var win: RefCounted = (load(str(e["script"])) as GDScript).new()
+		win.call("build", _root)
+		var panel: PanelContainer = win.get("panel")
+		panel.visible = false
+		_register_draggable_modal(panel)
+		if win.has_method("bind"):
+			win.call("bind", ClientSession)
+		_extra[str(e["id"])] = win
 
 func _build_windows_tree() -> void:
 	_root = Kit.root(self, "GameplayWindowsRoot")
@@ -414,7 +442,10 @@ func _build_windows_tree() -> void:
 	var open: Callable = dispatch_keymap_window_action
 
 	_target_win.build(_root)
-	_party_win.build(_root)
+	_party_win.build(_root, show_hotkey_toast)
+	var menu: Control = preload("res://scripts/ui/player_menu.gd").new()
+	_root.add_child(menu)
+	menu.setup(_chat_win.prefill_whisper)
 	_radar_win.call("build", _root, func() -> void:
 		var client: Node = get_parent()
 		if client != null and client.has_method("get_portal_manager"):
@@ -450,7 +481,7 @@ func _build_windows_tree() -> void:
 	_macro_win.build(_root, _quickbar_win.refresh_potions, _links)
 	_macro_win.get_store().connect("said", show_hotkey_toast.bind(false))
 	_journal_win.build(_root, func() -> void:
-		_radar_win.call("refresh_tracker", _journal_win.get_open_quests(), _journal_win.show_on_hud, open.bind("JOURNAL_WINDOW"))
+		_radar_win.call("refresh_tracker", _journal_win.get_open_quests(), _journal_win.show_on_hud and Register.allowed("JOURNAL_WINDOW"), open.bind("JOURNAL_WINDOW"))
 	)
 	_guild_win.build(_root, func(target_name: String) -> void: _chat_win.prefill_whisper(target_name))
 	_animus_win.build(_root, func(slug: String, stance: String) -> void: _director_call("summon_animus", [slug, stance])
@@ -474,6 +505,7 @@ func _build_hotkey_toast_banner() -> void:
 	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast_panel.offset_top = 112.0
+	_toast_panel.z_index = 200 # A message stays in front of the windows.
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.visible = false
 	var box: VBoxContainer = Kit.col(Kit.pad(_toast_panel, 18, 8, 18, 9), 1)

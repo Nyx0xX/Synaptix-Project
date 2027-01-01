@@ -50,8 +50,6 @@ static func find_kit(filename: String) -> Dictionary:
 		if not ResourceLoader.exists(path):
 			push_warning("MapRemaster: %s is missing, using the converted map" % path)
 			return {}
-	for path: String in paths:
-		ResourceLoader.load_threaded_request(path)
 	return {"res": scene_res, "abs": ProjectSettings.globalize_path(scene_res), "dir_res": BASE_ROOT, "dir_abs": ProjectSettings.globalize_path(BASE_ROOT)}
 
 static func read_manifest(map_name: String) -> Dictionary:
@@ -164,8 +162,78 @@ static func _array_paths(map_name: String, manifest: Dictionary, tier: String) -
 		out[key] = KIT_ROOT + map_name + "/" + str(files[key])
 	return out
 
+static var _prepared: Dictionary = {}
+static var _prepared_singles: Dictionary = {}
+static var _prepared_blends: Array[Resource] = []
+
+## Loads and builds the picture arrays of a map one at a time in the background, before `apply` needs them.
+static func prepare(map_name: String, loader: MapLoader, seq: int) -> void:
+	forget_prepared()
+	var manifest: Dictionary = read_manifest(map_name)
+	if manifest.is_empty():
+		return
+	var paths: Array = _array_paths(map_name, manifest, pick_tier(manifest, _preset())).values()
+	paths.append(str(manifest.get("lightmap", "")))
+	for path_v: Variant in paths:
+		if loader.superseded(seq):
+			forget_prepared()
+			return
+		var path: String = str(path_v)
+		if path.is_empty() or not ResourceLoader.exists(path):
+			continue
+		var res: Resource = await _load_threaded_one(path, loader, seq)
+		if loader.superseded(seq):
+			forget_prepared()
+			return
+		await loader.next_frame()
+		if res != null and res.has_meta("layers"):
+			var layers: Array[Image] = []
+			for im_v: Variant in res.get_meta("layers") as Array:
+				layers.append(im_v as Image)
+			var arr: Texture2DArray = Texture2DArray.new()
+			if arr.create_from_images(layers) == OK:
+				_prepared[path] = arr
+		await loader.next_frame()
+	var cliff_path: String = KIT_ROOT + map_name + "/cliff_relief.res"
+	if ResourceLoader.exists(cliff_path) and not loader.superseded(seq):
+		var cres: Resource = await _load_threaded_one(cliff_path, loader, seq)
+		if not loader.superseded(seq) and cres != null and cres.has_meta("layers"):
+			await loader.next_frame()
+			_prepared_singles[cliff_path] = ImageTexture.create_from_image((cres.get_meta("layers") as Array)[0] as Image)
+			await loader.next_frame()
+	var blend_paths: PackedStringArray = PackedStringArray()
+	for b_v: Variant in manifest.get("blend", []) as Array:
+		var b: Dictionary = b_v as Dictionary
+		var bp: String = BASE_ROOT.path_join(str(b["tex"]))
+		if ResourceLoader.exists(bp) and not blend_paths.has(bp):
+			blend_paths.append(bp)
+	if not blend_paths.is_empty() and not loader.superseded(seq):
+		_prepared_blends = await loader.load_in_background(blend_paths, 0.45, 0.47, seq)
+
+static func _load_threaded_one(path: String, loader: MapLoader, seq: int) -> Resource:
+	if ResourceLoader.load_threaded_request(path) != OK:
+		return ResourceLoader.load(path)
+	while true:
+		await loader.next_frame()
+		if loader.superseded(seq):
+			return null
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			return ResourceLoader.load_threaded_get(path)
+		return null
+	return null
+
+static func forget_prepared() -> void:
+	_prepared.clear()
+	_prepared_singles.clear()
+	_prepared_blends.clear()
+
 ## A file holds the compressed layers as images. The array is made here, because it needs a graphics device.
 static func _load_array(path: String) -> Texture2DArray:
+	if _prepared.has(path):
+		return _prepared[path] as Texture2DArray
 	if not ResourceLoader.exists(path):
 		return null
 	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
@@ -184,6 +252,8 @@ static func _load_array(path: String) -> Texture2DArray:
 
 ## One picture, kept the same way as the arrays.
 static func _load_single(path: String) -> ImageTexture:
+	if _prepared_singles.has(path):
+		return _prepared_singles[path] as ImageTexture
 	var res: Resource = ResourceLoader.load(path) if ResourceLoader.exists(path) else null
 	if res == null or not res.has_meta("layers"):
 		return null

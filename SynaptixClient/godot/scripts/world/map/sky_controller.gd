@@ -47,6 +47,18 @@ func clear_sky() -> void:
 		_sky_dome_root.queue_free()
 	_sky_dome_root = null
 
+## The dome files of a map, for reading them before `load_sky_domes` asks for them.
+func files_of(dir_res: String, dir_abs: String, env_data: Dictionary) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for rec_v: Variant in env_data.get("sky_domes", []) as Array:
+		var rel: String = str((rec_v as Dictionary).get("glb_rel", "")) if rec_v is Dictionary else ""
+		if rel.is_empty() or dir_res.is_empty():
+			continue
+		var path: String = dir_res.path_join(MapCatalog.resolve_exact_rel_path(dir_abs, rel))
+		if ResourceLoader.exists(path) and not out.has(path):
+			out.append(path)
+	return out
+
 func load_sky_domes(dir_res: String, dir_abs: String, env_data: Dictionary, camera_ref: Camera3D) -> void:
 	clear_sky()
 	var sky_domes_var: Variant = env_data.get("sky_domes", [])

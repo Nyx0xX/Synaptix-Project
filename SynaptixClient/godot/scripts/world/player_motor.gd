@@ -132,6 +132,9 @@ const OWN_BODY_HEIGHT_M: float = 1.9
 const OWN_BODY_RADIUS_M: float = 0.32
 var _lmb_steer_accum: float = 0.0
 var _pursue_target_serial: int = 0
+## Stands in `_pursue_target_serial` while walking to a place instead of an actor.
+const POINT_APPROACH: int = -1
+var _approach_point: Variant = null
 # Walking up to a target until an attack reaches it.
 const APPROACH_BLOCKED_SEC: float = 1.2
 const APPROACH_NO_GAIN_SEC: float = 5.0
@@ -264,6 +267,22 @@ func trigger_combat_action_swing(face_target_pos: Variant = null, allow_move_whi
 	_attack_anim_lock_sec = DEFAULT_ATTACK_LOCK_SEC
 	_set_locomotion_state(&"Attack")
 
+	if not allow_move_while_casting:
+		has_waypoint = false
+		_pursue_target_serial = 0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if _was_moving:
+			_was_moving = false
+			_since_last_real_pkt = 0.0
+			ClientSession.send_stop(global_position)
+
+## Before an attack is sent: face the target and, unless the skill may be used on the move, stand still.
+func halt_for_attack(target_pos: Vector3, allow_move_while_casting: bool) -> void:
+	var delta_xz: Vector3 = Vector3(target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z)
+	if delta_xz.length_squared() > 0.01:
+		rotation.y = atan2(-delta_xz.x, -delta_xz.z)
+		ClientSession.local_yaw_rad = rotation.y
 	if not allow_move_while_casting:
 		has_waypoint = false
 		_pursue_target_serial = 0
@@ -610,63 +629,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_emit_traversal_vfx("vault", _ledge_ctrl.ledge_top_pos, 0.85, -_ledge_ctrl.ledge_wall_out)
 			get_viewport().set_input_as_handled()
 			return
-		if _attack_anim_lock_sec > 0.05 or _ledge_ctrl.arc_active:
+		var director: Node = get_node_or_null("../CombatDirector")
+		if _ledge_ctrl.arc_active or director == null or not director.has_method("attack_key_pressed"):
 			get_viewport().set_input_as_handled()
 			return
-		var engaged: bool = false
-		var director: Node = get_node_or_null("../CombatDirector")
-		if director != null and director.has_method("trigger_hotbar_slot"):
-			var prev_lock: float = _attack_anim_lock_sec
-			director.call("trigger_hotbar_slot", 1)
-			engaged = _attack_anim_lock_sec > prev_lock
-		if not engaged:
+		# The director walks into range first; nothing swings here. Only the offline stage swings at the air.
+		var prev_lock: float = _attack_anim_lock_sec
+		director.call("attack_key_pressed", ke.keycode if ke.keycode != KEY_NONE else ke.physical_keycode)
+		if not ClientSession.is_in_world() and _attack_anim_lock_sec <= prev_lock:
 			trigger_combat_action_swing(null, false)
-			if director != null and director.has_method("spawn_melee_slash_vfx"):
+			if director.has_method("spawn_melee_slash_vfx"):
 				director.call("spawn_melee_slash_vfx", global_position, rotation.y, 1.0)
 		get_viewport().set_input_as_handled()
 		return
-
-	if typing_in_ui:
-		return
-
-	if (ke.keycode == KEY_SHIFT or ke.physical_keycode == KEY_SHIFT) and not ke.ctrl_pressed and not ke.alt_pressed:
-		var rig: Node = get_node_or_null(camera_rig_path)
-		var move_in: Vector2 = KeybindManager.get_planar_move_input(false)
-		var d_dir: Vector3 = Vector3.ZERO
-		if rig != null and rig.has_method("get_planar_forward") and move_in.length_squared() > 0.01:
-			var fwd: Vector3 = rig.call("get_planar_forward") as Vector3
-			var right: Vector3 = rig.call("get_planar_right") as Vector3
-			d_dir = (fwd * move_in.y + right * move_in.x).normalized()
-		request_dodge_roll(d_dir)
-		get_viewport().set_input_as_handled()
-		return
-
-	if KeybindManager.is_keyboard_mode() and not ke.ctrl_pressed and not ke.alt_pressed:
-		var pk: int = int(ke.physical_keycode) if int(ke.physical_keycode) != KEY_NONE else int(ke.keycode)
-		if pk in [KEY_W, KEY_A, KEY_S, KEY_D]:
-			if _dodge_land.auto_run_active:
-				_dodge_land.auto_run_active = false
-			var now_s: float = float(Time.get_ticks_msec()) * 0.001
-			if pk == _dodge_land.last_tap_keycode and (now_s - _dodge_land.last_tap_time_sec) <= 0.24 and not _ledge_ctrl.ledge_hanging:
-				_dodge_land.last_tap_keycode = 0
-				var rig: Node = get_node_or_null(camera_rig_path)
-				if rig != null and rig.has_method("get_planar_forward"):
-					var fwd: Vector3 = rig.call("get_planar_forward") as Vector3
-					var right: Vector3 = rig.call("get_planar_right") as Vector3
-					var tap_dir: Vector3 = Vector3.ZERO
-					if pk == KEY_W:
-						tap_dir = fwd
-					elif pk == KEY_S:
-						tap_dir = -fwd
-					elif pk == KEY_D:
-						tap_dir = right
-					elif pk == KEY_A:
-						tap_dir = -right
-					request_dodge_roll(tap_dir)
-					get_viewport().set_input_as_handled()
-					return
-			_dodge_land.last_tap_keycode = pk
-			_dodge_land.last_tap_time_sec = now_s
 
 	if ke.keycode == KEY_NUMLOCK or (ke.keycode == KEY_QUOTELEFT and not ke.shift_pressed and not ke.ctrl_pressed):
 		toggle_auto_run()
@@ -747,6 +722,7 @@ func start_approach(serial: int, stop_m: float) -> bool:
 	_dodge_land.is_sitting = false
 	_dodge_land.auto_run_active = false
 	has_waypoint = false
+	_approach_point = null
 	_pursue_target_serial = serial
 	_approach_stop_m = stop_m
 	_approach_arrived = false
@@ -755,6 +731,16 @@ func start_approach(serial: int, stop_m: float) -> bool:
 	_approach_best_m = INF
 	_approach_no_gain_sec = 0.0
 	return true
+
+## Walk to a fixed place (a thing on the ground) until the body is within `stop_m` of it, seen from above.
+func start_point_approach(point: Vector3, stop_m: float) -> bool:
+	if not start_approach(POINT_APPROACH, stop_m):
+		return false
+	_approach_point = point
+	return true
+
+func is_approaching_point() -> bool:
+	return _pursue_target_serial == POINT_APPROACH
 
 func cancel_approach() -> void:
 	_pursue_target_serial = 0
@@ -774,20 +760,22 @@ func is_walking_by_hand() -> bool:
 	return has_waypoint or _dodge_land.auto_run_active or KeybindManager.get_planar_move_input(typing).length_squared() > 0.01
 
 func _step_mouse_target_pursuit() -> Vector3:
-	if int(ClientSession.active_target.get("serial", 0)) != _pursue_target_serial:
-		_pursue_target_serial = 0
-		return Vector3.ZERO
-	var director: Node = get_node_or_null("../CombatDirector")
-	if director == null or not director.has_method("get_actor_world_position"):
-		_pursue_target_serial = 0
-		return Vector3.ZERO
-	var tar_pos_var: Variant = director.call("get_actor_world_position", _pursue_target_serial)
+	var tar_pos_var: Variant = _approach_point
+	if _pursue_target_serial != POINT_APPROACH:
+		var director: Node = get_node_or_null("../CombatDirector")
+		if int(ClientSession.active_target.get("serial", 0)) != _pursue_target_serial \
+				or director == null or not director.has_method("get_actor_world_position"):
+			_pursue_target_serial = 0
+			return Vector3.ZERO
+		tar_pos_var = director.call("get_actor_world_position", _pursue_target_serial)
 	if not (tar_pos_var is Vector3):
 		_pursue_target_serial = 0
 		return Vector3.ZERO
 	var tar_pos: Vector3 = tar_pos_var
 	var to_tar: Vector3 = Vector3(tar_pos.x - global_position.x, 0.0, tar_pos.z - global_position.z)
 	var gap: float = global_position.distance_to(tar_pos)
+	if _pursue_target_serial == POINT_APPROACH:
+		gap = to_tar.length()
 	if gap <= _approach_stop_m:
 		_pursue_target_serial = 0
 		_approach_arrived = true

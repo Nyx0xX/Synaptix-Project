@@ -47,6 +47,9 @@ func set_key(key: String) -> void:
 	Kit.set_key(_win, key)
 
 func record_monster_defeated(monster_name: String) -> void:
+	# The relics are samples: a player gets no "new relic" message from them.
+	if not (load("res://scripts/ui/window_register.gd") as GDScript).call("allowed", "COLLECTION_WINDOW"):
+		return
 	var up_name: String = monster_name.to_upper()
 	for rec: Dictionary in RELIC_ENTRIES:
 		if not _unlocked_ids.has(str(rec["id"])) and up_name.contains(str(rec["match_token"])):

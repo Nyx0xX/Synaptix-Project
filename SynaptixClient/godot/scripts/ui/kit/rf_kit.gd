@@ -13,8 +13,12 @@ const SIGNS: Texture2D = preload("res://assets/ui_kit/signs.res")
 const SIGN_COLS: int = 8
 const SIGN_IDS: Array[String] = ["sealed_paimon", "sealed_hecate", "sealed_inanna", "sealed_isis", "skill", "animus", "macro", "npc", "eye", "relic", "wait", "gate", "chat", "radar", "foe", "leader", "coin", "melee", "range", "support", "ether", "storm", "snow", "fog", "dust"]
 const INDEX: JSON = preload("res://assets/ui_kit/index.res")
-const SANS: FontFile = preload("res://assets/ui_kit/spacegrotesk.res")
+## The body font of every theme: I, l, 1 and O, 0 are told apart, Latin and Cyrillic.
+const SANS: FontFile = preload("res://assets/ui_kit/firasans.res")
+const SANS_BOLD: FontFile = preload("res://assets/ui_kit/firasans_semibold.res")
 const SERIF: FontFile = preload("res://assets/ui_kit/cinzel.res")
+## Title face with more game character. Short titles only: its I and l look alike.
+const GAME: FontFile = preload("res://assets/ui_kit/chakrapetch_semibold.res")
 const CELL: float = 64.0
 const HEAD: float = 42.0
 const GUTTER: float = 14.0
@@ -90,6 +94,10 @@ static func race_picture(faction: String) -> Texture2D:
 static func race_name(faction: String) -> String:
 	return race_id(faction).capitalize()
 
+## Colour of an item grade in the active theme. A grade the theme does not know looks like grade 0.
+static func grade(g: int) -> Color:
+	return ThemeManager.get_color("grade_%d" % g, ThemeManager.get_color("grade_0", GRADES[0]))
+
 # --- Theme -------------------------------------------------------------------
 
 static func c(role: String, alpha: float = -1.0) -> Color:
@@ -112,20 +120,26 @@ static func hint(action: String, fallback: String = "") -> String:
 	return fallback if h.is_empty() or h == "-" else h
 
 ## Fonts are kept for good: text on screen still points at them while a new theme is handed out.
+## The body font comes in two files; the title font is variable.
 static func _weight(base: FontFile, w: int) -> FontVariation:
 	var id: String = "%d %d" % [base.get_instance_id(), w]
 	if not _fonts.has(id):
 		var f: FontVariation = FontVariation.new()
-		f.base_font = base
-		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
+		if base == SANS:
+			f.base_font = SANS_BOLD if w >= 550 else SANS
+		else:
+			f.base_font = base
+			f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
+			f.fallbacks = [SANS_BOLD]
 		_fonts[id] = f
 	return _fonts[id]
 
-static func _mono(w: int) -> SystemFont:
+## Numbers, keys and codes: the body font with digits of equal width, the same on every PC.
+static func _mono(w: int) -> FontVariation:
 	if not _fonts.has(w):
-		var f: SystemFont = SystemFont.new()
-		f.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "Courier New"])
-		f.font_weight = w
+		var f: FontVariation = FontVariation.new()
+		f.base_font = SANS_BOLD if w >= 550 else SANS
+		f.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
 		_fonts[w] = f
 	return _fonts[w]
 
@@ -194,8 +208,8 @@ static func theme() -> Theme:
 	var body: FontVariation = _weight(SANS, 420)
 	var mid: FontVariation = _weight(SANS, 500)
 	var bold: FontVariation = _weight(SANS, 600)
-	var num: SystemFont = _mono(400)
-	var num_bold: SystemFont = _mono(600)
+	var num: FontVariation = _mono(400)
+	var num_bold: FontVariation = _mono(600)
 	t.default_font = body
 	t.default_font_size = 13
 	var primary: Color = c("text_primary")
@@ -211,7 +225,9 @@ static func theme() -> Theme:
 	t.set_color(&"font_color", &"Label", second)
 	t.set_constant(&"line_spacing", &"Label", 2)
 	# Upgraded Classic keeps plain titles, the two episodes use the carved letters.
-	_label(t, &"RfTitle", bold if ThemeManager.active_theme_id == ThemeManager.THEME_V0_DEFAULT else _weight(SERIF, 640), 16, primary)
+	var title_face: String = str(ThemeManager.theme_info().get("title_font", "sans"))
+	var titles: Font = _weight(SERIF, 640) if title_face == "serif" else (_weight(GAME, 600) if title_face == "game" else bold)
+	_label(t, &"RfTitle", titles, 16, primary)
 	_label(t, &"RfName", bold, 15, primary)
 	_label(t, &"RfBig", bold, 20, primary)
 	_label(t, &"RfStrong", bold, 13, primary)
@@ -631,6 +647,8 @@ static func window(parent: Node, node_name: String, line: String, title: String,
 	if footer:
 		rule(stack)
 		out["foot"] = row(pad(stack, 14, 9, 14, 9), 10)
+	# World names are not drawn behind a window (world_text.gd).
+	panel.add_to_group(&"rf_window")
 	return out
 
 static func set_key(win: Dictionary, text: String) -> void:

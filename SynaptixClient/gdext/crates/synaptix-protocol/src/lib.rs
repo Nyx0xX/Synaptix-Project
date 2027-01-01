@@ -4,6 +4,7 @@
 
 pub mod actors;
 pub mod adapter;
+pub mod character;
 pub mod default_set;
 pub mod edf;
 pub mod frame;
@@ -12,6 +13,9 @@ pub mod launch_handoff;
 pub mod license_gate;
 pub mod netlog;
 pub mod packets;
+pub mod party;
+pub mod systems;
+pub mod players;
 pub mod vc_aes;
 
 pub use adapter::{
@@ -37,7 +41,7 @@ pub use license_gate::{
 };
 pub use packets::{
     AssistBuffEvent, AtmosphereSnapshot, AttackDamageTarget, AuctionEntry, AuctionResult,
-    AuctionSearchResult, BaseDownloadInfo, BuddyEntry, BuddyEvent, CharacterLobbySlot,
+    AuctionSearchResult, BaseDownloadInfo, CharacterLobbySlot,
     ChatReceiptInfo, ChipWarPhaseSync, ClassSelectedInfo, CombatAttackResult, CombatResultKind,
     CombineItemResult, CreateCharOutcome, DTradeEvent, DeleteCharOutcome, GestureEvent,
     GuildBattleScoreEvent, GuildEvent, InventoryDownloadResult, InventoryItemSlot,

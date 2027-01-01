@@ -20,11 +20,6 @@ const FEATURES: Array[Array] = [
 	["occlusion_culling", "Skip hidden objects", true], ["vsync_enabled", "VSync", true],
 ]
 ## Name and four colours per look, in the order of F10.
-const THEME_CARDS: Array[Array] = [
-	["Upgraded Classic", ["#04070d", "#0b1220", "#c9d6e3", "#eef5fd"]],
-	["Ether of Heaven", ["#04070d", "#0b1220", "#8fc9ea", "#7ee0dc"]],
-	["Cauldron of Ash", ["#0a0605", "#1c110e", "#e09f4c", "#e86a48"]],
-]
 const KEY_ROWS: Array[Array] = [
 	["AVATAR_INFO_WINDOW", "Character"], ["INVENTORY", "Inventory"], ["SKILL_WINDOW", "Skills"], ["FORCE_WINDOW", "Forces"],
 	["MACRO_WINDOW", "Macro and auto-potion"], ["JOURNAL_WINDOW", "Quest journal"], ["PARTY_WINDOW", "Party list"], ["GUILD_WINDOW", "Guild"],
@@ -141,7 +136,7 @@ func _choice(page: Node, id: String, title: String, defs: Array, chosen: Callabl
 func _build_interface(page: VBoxContainer) -> void:
 	Kit.label(page, "Theme", &"RfHead")
 	var line: HBoxContainer = Kit.row(page, 8)
-	for i: int in range(THEME_CARDS.size()):
+	for i: int in range(ThemeManager.THEME_ORDER.size()):
 		var card: PanelContainer = PanelContainer.new()
 		Kit.wide(card)
 		card.gui_input.connect(func(ev: InputEvent) -> void:
@@ -153,13 +148,14 @@ func _build_interface(page: VBoxContainer) -> void:
 		_cards.append(card)
 		var box: VBoxContainer = Kit.col(card, 9)
 		var strip: HBoxContainer = Kit.row(box, 0)
-		for hex: String in THEME_CARDS[i][1]:
+		var info: Dictionary = ThemeManager.theme_info(ThemeManager.THEME_ORDER[i])
+		for hex: String in info.get("swatches", []):
 			var part: ColorRect = ColorRect.new()
 			part.color = Color(hex)
 			part.custom_minimum_size.y = 28.0
 			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			strip.add_child(Kit.wide(part))
-		Kit.label(box, str(THEME_CARDS[i][0]), &"RfStrong")
+		Kit.label(box, str(info.get("card", ThemeManager.THEME_ORDER[i])), &"RfStrong")
 	Kit.label(page, "Look", &"RfHead")
 	var glass: Array = [["auto", "Like preset"]]
 	for level: String in LEVELS:
@@ -178,6 +174,25 @@ func _build_interface(page: VBoxContainer) -> void:
 	_dev = Kit.toggle(Kit.option(page, "Developer panel", "FPS, position and network numbers next to the radar"), false, func(on: bool) -> void:
 		get_tree().call_group(&"hud_shell", &"set_developer_panel", on)
 	)
+	_build_blocks(page)
+
+## The server's four switches (contract Addition 7): a whole kind, never one player.
+func _build_blocks(page: VBoxContainer) -> void:
+	if not ClientSession.has_method("set_block"):
+		return
+	var text: GDScript = load("res://scripts/ui/text.gd")
+	Kit.label(page, text.t("block.head"), &"RfHead")
+	var switches: Dictionary = {}
+	# Trade: the server does not check that switch yet, so it is not offered.
+	for kind: String in ["whisper", "party", "guild_battle"]:
+		switches[kind] = Kit.toggle(Kit.option(page, text.t("block." + kind)), false, func(on: bool) -> void: ClientSession.call("set_block", kind, on))
+	var show: Callable = func() -> void:
+		var now: Variant = ClientSession.get("blocks")
+		for kind: String in switches:
+			(switches[kind] as Button).set_pressed_no_signal(now is Dictionary and bool((now as Dictionary).get(kind, false)))
+	if ClientSession.has_signal("blocks_updated"):
+		ClientSession.connect("blocks_updated", show)
+	show.call()
 
 func _build_graphics(page: VBoxContainer) -> void:
 	var presets: Array = []
@@ -264,7 +279,8 @@ func _fill_keys() -> void:
 	Kit.clear(_keys)
 	var rows: Array = []
 	for def: Array in KEY_ROWS:
-		rows.append([Kit.hint(str(def[0]), "—"), def[1]])
+		if (load("res://scripts/ui/window_register.gd") as GDScript).call("allowed", str(def[0])):
+			rows.append([Kit.hint(str(def[0]), "—"), def[1]])
 	rows.append_array(FIXED_KEYS)
 	for r: Array in rows:
 		var box: VBoxContainer = Kit.col(_keys, 0)

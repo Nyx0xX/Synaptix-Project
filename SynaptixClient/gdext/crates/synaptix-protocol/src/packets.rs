@@ -1210,21 +1210,30 @@ pub fn decode_assist_delete(msg: &WireMessage) -> Result<AssistBuffEvent, Packet
 
 /// `[2, sub_type]` Fixed 257B chat request (`sub_type`: `2`=Normal, `3`=Party, `4`=Guild, `7`=Cheat, `8`=Race, `11`=Map, `13`=Trade).
 pub fn build_chat_text_request(sub_type: u8, text: &str) -> WireMessage {
-    let bytes = text.as_bytes();
-    let copy_len = bytes.len().min(255);
-    let mut p = vec![0u8; 257];
-    p[0] = (copy_len + 1) as u8;
-    p[1..1 + copy_len].copy_from_slice(&bytes[..copy_len]);
-    p[1 + copy_len] = 0;
+    let bytes = chat_bytes(text);
+    // [2, 20] trade chat has one byte (`bySubType`) in front of the size.
+    let head = usize::from(sub_type == 20);
+    let mut p = vec![0u8; head + 257];
+    p[head] = (bytes.len() + 1) as u8;
+    p[head + 1..head + 1 + bytes.len()].copy_from_slice(bytes);
     WireMessage::new(msg_type::CHAT, sub_type, p)
+}
+
+/// The server refuses a size of 255 and more: at most 253 bytes of text, cut between characters.
+fn chat_bytes(text: &str) -> &[u8] {
+    let mut end = text.len().min(253);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text.as_bytes()[..end]
 }
 
 /// `[2, 3]` Stock native `ChatFarRequest` whisper (`char dstName[17]` + `u8 size` + NUL-terminated text).
 pub fn build_chat_whisper_request(dst_name: &str, text: &str) -> WireMessage {
     let dst_bytes = dst_name.as_bytes();
     let dst_len = dst_bytes.len().min(16);
-    let txt_bytes = text.as_bytes();
-    let txt_len = txt_bytes.len().min(254);
+    let txt_bytes = chat_bytes(text);
+    let txt_len = txt_bytes.len();
     let mut p = vec![0u8; 18 + txt_len + 1];
     p[..dst_len].copy_from_slice(&dst_bytes[..dst_len]);
     p[17] = (txt_len + 1) as u8;
@@ -1234,8 +1243,8 @@ pub fn build_chat_whisper_request(dst_name: &str, text: &str) -> WireMessage {
 
 /// `[2, 99]` Stock native `ChatGuildRequest` (`u32 dwDstSerial` + `u8 bySize` + NUL-terminated text).
 pub fn build_chat_guild_request(dst_serial: u32, text: &str) -> WireMessage {
-    let txt_bytes = text.as_bytes();
-    let txt_len = txt_bytes.len().min(254);
+    let txt_bytes = chat_bytes(text);
+    let txt_len = txt_bytes.len();
     let mut p = vec![0u8; 5 + txt_len + 1];
     p[0..4].copy_from_slice(&dst_serial.to_le_bytes());
     p[4] = (txt_len + 1) as u8;
@@ -1270,7 +1279,45 @@ pub fn decode_chat_receipt(msg: &WireMessage) -> Result<ChatReceiptInfo, PacketE
                 sender_serial: read_u32(p, 1),
                 sender_name: read_cstr(&p[5..22]),
                 race_code: p[22],
-                text: read_cstr(&p[26..26 + txt_size]),
+                // `bFiltering`: a line of another race, which is not to be read.
+                text: if p[23] != 0 { String::new() } else { read_cstr(&p[26..26 + txt_size]) },
+            })
+        }
+        // Guild, race, trade and leader lines: race before serial, then sub type and size.
+        (msg_type::CHAT, 11) => {
+            let size = p.get(25).copied().map(usize::from);
+            let Some(size) = size.filter(|n| p.len() >= 26 + n) else {
+                return Err(PacketError::TruncatedPayload {
+                    msg_type: 2,
+                    sub_type: 11,
+                    expected: 26 + size.unwrap_or(0),
+                    actual: p.len(),
+                });
+            };
+            Ok(ChatReceiptInfo {
+                message_type: p[0],
+                sender_serial: read_u32(p, 2),
+                sender_name: read_cstr(&p[6..23]),
+                race_code: p[1],
+                text: read_cstr(&p[26..26 + size]),
+            })
+        }
+        // One byte refusals: whisper not delivered, chat locked, guild chat refused.
+        (msg_type::CHAT, sub @ (4 | 12 | 100)) => {
+            let code = p.first().copied().unwrap_or(0);
+            let text = match (sub, code) {
+                (4, 0) => "The whisper did not arrive.".to_owned(),
+                (4, _) => "That player does not take your whispers.".to_owned(),
+                (12, 0) => "You may chat again.".to_owned(),
+                (12, _) => "You may not chat for now.".to_owned(),
+                _ => format!("Guild chat refused (code {code})."),
+            };
+            Ok(ChatReceiptInfo {
+                message_type: 255,
+                sender_serial: 0,
+                sender_name: "SYSTEM".to_owned(),
+                race_code: 0,
+                text,
             })
         }
         (msg_type::CHAT, 14) => {
@@ -1283,7 +1330,7 @@ pub fn decode_chat_receipt(msg: &WireMessage) -> Result<ChatReceiptInfo, PacketE
                 });
             }
             Ok(ChatReceiptInfo {
-                message_type: 7,
+                message_type: 0,
                 sender_serial: 0,
                 sender_name: "GM".to_string(),
                 race_code: 0xFF,
@@ -3376,20 +3423,6 @@ pub struct GuildBattleScoreEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BuddyEntry {
-    pub serial: u32,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BuddyEvent {
-    pub sub_type: u8,
-    pub ret_code: u8,
-    pub peer_serial: u32,
-    pub peer_name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestEvent {
     pub sub_type: u8,
     pub quest_slot: u8,
@@ -3621,36 +3654,6 @@ pub fn decode_guild_battle_score(msg: &WireMessage) -> Result<GuildBattleScoreEv
         blue_score: read_u32(p, 16),
         state: p[20],
     })
-}
-
-/// Decodes `[31, 4]` `_buddy_download_result_zocl`.
-pub fn decode_buddy_download(msg: &WireMessage) -> Result<Vec<BuddyEntry>, PacketError> {
-    let p = &msg.payload;
-    if p.len() < 3 {
-        return Err(PacketError::TruncatedPayload {
-            msg_type: msg.msg_type,
-            sub_type: msg.sub_type,
-            expected: 3,
-            actual: p.len(),
-        });
-    }
-    let data_len = usize::from(read_u16(p, 0)).min(p.len() - 2);
-    let data = &p[2..2 + data_len];
-    if data.is_empty() {
-        return Ok(Vec::new());
-    }
-    let count = usize::from(data[0]).min(50);
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let o = 1 + i * 21;
-        if o + 21 <= data.len() {
-            out.push(BuddyEntry {
-                serial: read_u32(data, o),
-                name: read_cstr(&data[o + 4..o + 21]),
-            });
-        }
-    }
-    Ok(out)
 }
 
 /// Decodes `[13, 23]` gesture broadcast (6B).
@@ -4409,5 +4412,46 @@ mod tests {
         let atmo_req = build_atmosphere_sync_request("resources");
         assert_eq!((atmo_req.msg_type, atmo_req.sub_type), (251, 10));
         assert_eq!(atmo_req.payload.as_slice(), b"\x01\x09resources");
+    }
+}
+
+#[cfg(test)]
+mod chat_2a_tests {
+    use super::*;
+
+    #[test]
+    fn requests_have_the_server_layout() {
+        let line = build_chat_text_request(5, "hi");
+        assert_eq!((line.sub_type, line.payload.len(), line.payload[0]), (5, 257, 3));
+        let trade = build_chat_text_request(20, "hi");
+        assert_eq!((trade.sub_type, trade.payload.len()), (20, 258));
+        assert_eq!(&trade.payload[..4], &[0, 3, b'h', b'i']);
+        // 127 two-byte characters are 254 bytes: the last one does not fit.
+        let long = build_chat_text_request(2, &"\u{e9}".repeat(127));
+        assert_eq!((long.payload[0], long.payload.len()), (253, 257));
+        assert_eq!(build_chat_guild_request(0, &"a".repeat(400)).payload[4], 254);
+    }
+
+    #[test]
+    fn announcements_and_notices_are_read() {
+        let mut p = vec![0u8; 26];
+        p[0] = 7;
+        p[1] = 1;
+        p[2..6].copy_from_slice(&42u32.to_le_bytes());
+        p[6..9].copy_from_slice(b"Ann");
+        p[25] = 3;
+        p.extend_from_slice(b"yo\0");
+        let chat = decode_chat_receipt(&WireMessage::new(2, 11, p.clone())).unwrap();
+        assert_eq!((chat.message_type, chat.sender_serial, chat.race_code), (7, 42, 1));
+        assert_eq!((chat.sender_name.as_str(), chat.text.as_str()), ("Ann", "yo"));
+        p.truncate(27);
+        assert!(decode_chat_receipt(&WireMessage::new(2, 11, p)).is_err());
+        let refused = decode_chat_receipt(&WireMessage::new(2, 100, vec![1])).unwrap();
+        assert_eq!(refused.message_type, 255);
+        let mut other_race = vec![0u8; 27];
+        other_race[23] = 1;
+        other_race[25] = 1;
+        let hidden = decode_chat_receipt(&WireMessage::new(2, 10, other_race)).unwrap();
+        assert!(hidden.text.is_empty());
     }
 }

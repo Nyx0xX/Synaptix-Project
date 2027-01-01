@@ -8,6 +8,8 @@ extends RefCounted
 signal changed
 signal said(title: String, text: String)
 
+const ChatGuard: GDScript = preload("res://scripts/ui/chat_guard.gd")
+const Text: GDScript = preload("res://scripts/ui/text.gd")
 const SAVE_PATH: String = "user://macros.cfg"
 const MAX_MACROS: int = 40
 const MAX_STEPS: int = 12
@@ -211,7 +213,7 @@ func run(id: int) -> void:
 	if steps.is_empty():
 		said.emit(str(macros[n]["name"]), "This macro has no steps yet.")
 		return
-	var started: Dictionary = {"id": id, "steps": steps.duplicate(true), "next": 0, "wait": 0.0}
+	var started: Dictionary = {"id": id, "steps": steps.duplicate(true), "next": 0, "wait": 0.0, "name": str(macros[n]["name"])}
 	_runs.append(started)
 	_advance(started)
 
@@ -232,10 +234,10 @@ func _advance(started: Dictionary) -> void:
 		if str(step["do"]) == "wait":
 			started["wait"] = float(step["sec"])
 			return
-		_do(step)
+		_do(step, started)
 	_runs.erase(started)
 
-func _do(step: Dictionary) -> void:
+func _do(step: Dictionary, started: Dictionary) -> void:
 	match str(step["do"]):
 		"use":
 			_links.call("use_link", step["link"])
@@ -248,8 +250,13 @@ func _do(step: Dictionary) -> void:
 		"potion":
 			drink(int(step["cell"]))
 		"chat":
-			if not str(step["text"]).strip_edges().is_empty():
-				ClientSession.send_chat_message(str(step["to"]), str(step["text"]))
+			var line: String = str(step["text"])
+			if ChatGuard.is_slash(line):
+				var why: String = ChatGuard.handle(line)
+				if not why.is_empty():
+					ClientSession.push_system_chat(Text.t("macro.held", {"name": started["name"], "step": started["next"], "why": Text.t(why)}))
+			elif not line.strip_edges().is_empty():
+				ClientSession.send_chat_message(str(step["to"]), line)
 
 ## Raises the bar on this computer only. The server does not send the real bag yet.
 func drink(cell: int) -> void:

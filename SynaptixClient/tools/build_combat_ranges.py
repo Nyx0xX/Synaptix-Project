@@ -12,6 +12,8 @@ import pathlib
 CLIENT = pathlib.Path(__file__).resolve().parents[1]
 # A weapon of this `Type` counts as bare hands (server: `weapon_param`).
 NOT_A_WEAPON = 10
+# Worn places 0 to 6 in order: the table each one's items come from.
+WORN_TABLES = ("UpperItem", "LowerItem", "GauntletItem", "ShoeItem", "HelmetItem", "ShieldItem", "WeaponItem")
 
 
 def column(path, field, keep=lambda fields: True):
@@ -27,6 +29,16 @@ def column(path, field, keep=lambda fields: True):
     return dict(sorted(out.items(), key=lambda item: int(item[0])))
 
 
+def equip_delay(tables):
+    """"part:row" -> attack speed number, only where it is not zero."""
+    out = {}
+    for part, name in enumerate(WORN_TABLES):
+        for row, value in column(tables / ("items/%s.jsonl" % name), "GASpd").items():
+            if value:
+                out["%d:%s" % (part, row)] = value
+    return out
+
+
 def build(data_dir):
     tables = data_dir / "tables"
     return {
@@ -35,6 +47,7 @@ def build(data_dir):
         "player_width": column(tables / "characters/PlayerCharacter.jsonl", "Width"),
         "skill_bonus": column(tables / "combat/Skill.jsonl", "BonusDistance"),
         "force_distance": column(tables / "combat/Force.jsonl", "ActDistance"),
+        "equip_delay": equip_delay(tables),
     }
 
 

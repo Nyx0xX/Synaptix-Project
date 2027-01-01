@@ -3,6 +3,8 @@ extends RefCounted
 ## Target block at the top centre, and the buff row below the player block (`ui/windows/target_frame.gd`).
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const Text: GDScript = preload("res://scripts/ui/text.gd")
+const Facts: GDScript = preload("res://scripts/ui/lobby/lobby_facts.gd")
 const Style: GDScript = preload("res://scripts/ui/name_style.gd")
 ## Pictures for the client's own buffs, by effect id. Server buffs arrive as "FORCE #<n>".
 const BUFF_ICONS: Dictionary = {301: 237, 302: 229, 303: 228}
@@ -13,7 +15,6 @@ var _face: TextureRect = null
 var _name: Label = null
 var _level: Label = null
 var _sub: Label = null
-var _hp_text: Label = null
 var _dist: Label = null
 var _hp: Control = null
 var _buffs: HBoxContainer = null
@@ -36,13 +37,10 @@ func build(parent_root: Control) -> void:
 	_sub = Kit.label(names, "", &"RfMuted")
 	var right: VBoxContainer = Kit.col(head, 0)
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	_hp_text = Kit.label(right, "", &"RfNum")
-	_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_dist = Kit.label(right, "", &"RfNumMuted")
 	_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	Kit.icon_button(head, "x", "Clear target", func() -> void: ClientSession.clear_active_target(), Vector2(24.0, 24.0), 15)
 	_hp = Kit.bar(box, "gauge_hp", 20.0)
-	_hp.set("ticks", true)
 
 	_buffs = Kit.row(parent_root, 6)
 	_buffs.name = "BuffRow"
@@ -61,14 +59,19 @@ func refresh_target(tinfo: Dictionary) -> void:
 	var monster: bool = bool(tinfo.get("is_monster", true))
 	var kind: String = Style.kind_of(tinfo)
 	var npc: bool = kind == "npc"
+	var own: bool = bool(tinfo.get("is_self", false))
+	# Never a level or HP the server did not send. Own values and monsters are known; for anybody else the
+	# core says so with `has_level` / `has_hp`.
+	var knows_level: bool = own or monster or bool(tinfo.get("has_level", false))
+	var knows_hp: bool = own or (monster and not npc) or bool(tinfo.get("has_hp", false))
 	Kit.show_pic(_face, "foe" if monster else "char", "status_danger" if monster else "accent_active")
-	_name.text = str(tinfo.get("name", "Target"))
-	_level.visible = not npc
-	_level.text = "Lv %d" % lv
+	_name.text = str(tinfo.get("name", Text.t("target.unnamed")))
+	_level.visible = not npc and knows_level and lv > 0
+	_level.text = Text.t("target.level", {"level": lv})
 	_level.remove_theme_color_override("font_color")
 	if monster:
 		_level.add_theme_color_override("font_color", Style.level_colour(lv, ClientSession.local_level))
-	_sub.text = "Monster" if monster else ("Yourself" if bool(tinfo.get("is_self", false)) else "Player")
+	_sub.text = Text.t("target.monster") if monster else (Text.t("target.self") if own else _player_line(int(tinfo.get("serial", 0))))
 	_name.remove_theme_color_override("font_color")
 	_sub.remove_theme_font_size_override("font_size")
 	_sub.remove_theme_color_override("font_color")
@@ -81,9 +84,23 @@ func refresh_target(tinfo: Dictionary) -> void:
 		_sub.text = str(tinfo.get("own_name", ""))
 		_sub.add_theme_font_size_override("font_size", maxi(12, _name.get_theme_font_size("font_size") - 3))
 		_sub.add_theme_color_override("font_color", Color("#e8edf7"))
-	_hp_text.text = Kit.money(hp)
 	_dist.text = "%.0f m" % float(tinfo.get("distance_m", 0.0))
-	_hp.call("put", hp, full, "%.0f%%" % (100.0 * hp / full))
+	_hp.visible = knows_hp
+	if knows_hp:
+		_hp.call("put", hp, full, Text.t("target.hp", {"hp": Kit.money(hp), "max": Kit.money(full), "percent": roundi(100.0 * hp / full)}))
+
+## Race and guild of another player, as far as `ClientSession.players` has them (core package 2b).
+func _player_line(serial: int) -> String:
+	var players: Variant = ClientSession.get("players")
+	var who: Dictionary = (players as Dictionary).get(serial, {}) if players is Dictionary else {}
+	var parts: PackedStringArray = [Text.t("target.player")]
+	if who.has("race_code"):
+		var race: int = Facts.race_of(int(who["race_code"]))
+		if race >= 0 and race < 3:
+			parts.append(Text.t("race." + ["bellato", "cora", "accretia"][race]))
+	if int(who.get("guild_serial", 0)) > 0:
+		parts.append(Text.t("target.in_guild"))
+	return ", ".join(parts)
 
 ## Only new or ended buffs change the row. The seconds are written into the existing cells.
 func refresh_buffs() -> void:

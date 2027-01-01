@@ -28,6 +28,14 @@ static func _weapon_reach(equipment: Array) -> int:
 				return int(float(_table("weapon_dst")[key]) + 40.0)
 	return 40
 
+## Seconds between two normal attacks, by the server's rule: 1000 ms plus the attack speed number of every worn
+## armour piece, the weapon and the shield. Effects that change it are not known here.
+static func delay_sec(equipment: Array) -> float:
+	var total: int = 1000
+	for item: Dictionary in equipment:
+		total += int(_table("equip_delay").get("%d:%d" % [int(item.get("part", -1)), int(item.get("item_index", -1))], 0))
+	return maxf(0.5, float(total) / 1000.0)
+
 ## `monster_row` is the monster's table row, or -1 for a player or an unknown body.
 static func target_width(monster_row: int) -> float:
 	var key: String = str(monster_row)

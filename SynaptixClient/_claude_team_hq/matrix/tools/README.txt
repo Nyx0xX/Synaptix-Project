@@ -1,0 +1,1 @@
+Order: extract.py, build.py, index.py. Paths for the intermediate data.json/sum.json point at a session scratch folder: change S before reuse. index.py rewrites SYSTEM_MATRIX.md and TEST_WORLD.md (its contract text predates two later corrections in SYSTEM_MATRIX.md).

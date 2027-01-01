@@ -7,8 +7,12 @@ extends Node3D
 const NAMES_PATH: String = "res://assets/generated/item_names_server.json"
 ## Tables whose items lie in stacks, so the amount means a count.
 const STACK_TABLES: PackedInt32Array = [13, 17, 18, 20, 22, 23, 26, 30, 31, 32, 34, 35]
-## Server's limit of 100 units.
+## Server's limit of 100 units, the original server's too: how far a box is looked for.
 const PICK_RANGE_M: float = 100.0 * 0.1
+## The character walks to the box and asks for it from here, seen from above.
+const PICK_STOP_M: float = 0.6
+## The server refuses a second take within 8 ticks of 50 ms; a little more while the key is held.
+const REPEAT_MS: int = 500
 const CLICK_RADIUS_PX: float = 34.0
 ## The original drop model (COM_ETC_BALL_255.BBX) is 2.4 x 2.4 x 2.0 units, 0.24 m here. A tilted cube of this
 ## edge covers about that much. The click area stays CLICK_RADIUS_PX, which is larger.
@@ -25,6 +29,12 @@ var _boxes: Dictionary = {}
 var _asked: Array[Dictionary] = []
 var _names: Dictionary = {}
 var _mesh: BoxMesh = null
+## The box the character is going to, -1 for none.
+var _want: int = -1
+var _hold_key: Key = KEY_NONE
+var _last_ask_ms: int = -REPEAT_MS
+## Boxes the server refused while the key is held: not asked again until it is let go.
+var _refused: Dictionary = {}
 
 func _ready() -> void:
 	_load_names()
@@ -144,6 +154,8 @@ func nearest_box() -> int:
 	if player == null:
 		return best
 	for index: int in _boxes:
+		if _hold_key != KEY_NONE and _refused.has(index):
+			continue
 		var dist: float = player.global_position.distance_to((_boxes[index]["node"] as Node3D).global_position)
 		if dist <= best_dist:
 			best = index
@@ -178,7 +190,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			var box: int = box_at(mb.position)
 			if box >= 0:
-				pickup(box)
+				go_pick(box)
 				get_viewport().set_input_as_handled()
 		return
 	var key: InputEventKey = event as InputEventKey
@@ -186,17 +198,74 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if KeybindManager.matches_action(key, "ITEM_LOOTING", focus_owner is LineEdit or focus_owner is TextEdit):
+		_hold_key = key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+		_refused.clear()
 		var near: int = nearest_box()
 		if near >= 0:
-			pickup(near)
+			go_pick(near)
 		else:
 			ClientSession.push_system_chat("Nothing to pick up nearby.", "SYSTEM")
 		get_viewport().set_input_as_handled()
+
+## Walk up to a box and take it there.
+func go_pick(box_index: int) -> void:
+	if not _boxes.has(box_index) or ClientSession.is_dead:
+		return
+	_want = box_index
+	var player: Node = get_parent().get_node_or_null("LocalPlayer")
+	if player == null or not player.has_method("start_point_approach") or _gap(player, box_index) <= PICK_STOP_M:
+		_reach(box_index)
+	elif not bool(player.call("start_point_approach", (_boxes[box_index]["node"] as Node3D).global_position, PICK_STOP_M)):
+		_want = -1
+
+func _reach(box_index: int) -> void:
+	_want = -1
+	_last_ask_ms = Time.get_ticks_msec()
+	pickup(box_index)
+
+func _gap(player: Node, box_index: int) -> float:
+	var away: Vector3 = (_boxes[box_index]["node"] as Node3D).global_position - (player as Node3D).global_position
+	return Vector2(away.x, away.z).length()
+
+func _hold_is_on() -> bool:
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit or not Input.is_key_pressed(_hold_key):
+		return false
+	return not KeybindManager.chatting_mode or Input.is_key_pressed(KEY_CTRL)
+
+func _physics_process(_delta: float) -> void:
+	if _hold_key != KEY_NONE and not _hold_is_on():
+		_hold_key = KEY_NONE
+		_refused.clear()
+	var player: Node = get_parent().get_node_or_null("LocalPlayer")
+	if _want >= 0:
+		if ClientSession.is_dead or not _boxes.has(_want) or player == null:
+			_want = -1
+		elif _gap(player, _want) <= PICK_STOP_M:
+			if player.has_method("cancel_approach") and bool(player.call("is_approaching_point")):
+				return # the walk stops itself and tells the server where
+			_reach(_want)
+		elif not bool(player.call("is_approaching_point")):
+			_want = -1 # walked elsewhere, or the way is blocked
+		return
+	# Held key: the next box, one at a time, once the server has answered.
+	if _hold_key == KEY_NONE or ClientSession.is_dead or Time.get_ticks_msec() - _last_ask_ms < REPEAT_MS:
+		return
+	_drop_old_requests()
+	if not _asked.is_empty():
+		return
+	var near: int = nearest_box()
+	if near >= 0:
+		go_pick(near)
 
 func _on_result(code: int, item: Dictionary) -> void:
 	_drop_old_requests()
 	var asked: Dictionary = {} if _asked.is_empty() else _asked.pop_front()
 	if code != 0:
+		if asked.has("box") and code != 9:
+			_refused[int(asked["box"])] = true
+		if code == 11:
+			_hold_key = KEY_NONE # the bag is full: the next box would be refused too
 		ClientSession.push_system_chat("Cannot pick up: %s." % str(REFUSALS.get(code, "refused (code %d)" % code)), "SYSTEM")
 		return
 	# An answer for a stack names no item; then it is the box that was asked for.

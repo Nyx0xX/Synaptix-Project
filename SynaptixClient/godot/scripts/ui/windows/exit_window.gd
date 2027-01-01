@@ -3,6 +3,8 @@ extends CanvasLayer
 ## The work is done by the core: `ClientSession.return_to_character_select()` and `ClientSession.quit_game()` [T7-4].
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const Text: GDScript = preload("res://scripts/ui/text.gd")
+const Dialogs: GDScript = preload("res://scripts/ui/items/item_dialogs.gd")
 const WIDTH: float = 380.0
 ## A request can stay without an answer.
 const ANSWER_WAIT: float = 3.0
@@ -10,6 +12,8 @@ const ANSWER_WAIT: float = 3.0
 var _panel: PanelContainer = null
 var _box: VBoxContainer = null
 var _title: Label = null
+## The question before leaving: the same dialog as everywhere else.
+var _dialogs: Control = null
 var _ask: String = ""
 var _waiting: bool = false
 var _note: String = ""
@@ -18,14 +22,17 @@ func _ready() -> void:
 	layer = 11
 	add_to_group(&"exit_window")
 	var root_box: Control = Kit.root(self, "ExitRoot")
-	var win: Dictionary = Kit.window(root_box, "ExitPanel", "gate", "Exit", WIDTH, Vector2.ZERO, false)
+	var win: Dictionary = Kit.window(root_box, "ExitPanel", "gate", Text.t("exit.title"), WIDTH, Vector2.ZERO, false)
 	_panel = win["panel"]
 	_title = win["title"]
 	_box = win["body"]
 	Kit.draggable(_panel)
+	_dialogs = Dialogs.new()
+	root_box.add_child(_dialogs)
 	_panel.visibility_changed.connect(func() -> void:
 		if not _panel.visible:
 			_ask = ""
+			_dialogs.call("close")
 	)
 	if ClientSession.has_signal(&"returned_to_lobby"):
 		ClientSession.returned_to_lobby.connect(_on_returned)
@@ -40,18 +47,17 @@ func set_open(on: bool) -> void:
 	_ask = ""
 	_note = ""
 	_waiting = false
+	_dialogs.call("close")
 	_panel.visible = on
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fill()
 
+## Esc with a question open is answered by the dialog itself, which comes first.
 func _input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE and _panel.visible:
-		if _ask.is_empty():
-			set_open(false)
-		else:
-			_choose("")
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE and _panel.visible and not _dialogs.visible:
+		set_open(false)
 		get_viewport().set_input_as_handled()
 
 func can_return() -> bool:
@@ -59,21 +65,15 @@ func can_return() -> bool:
 
 func _fill() -> void:
 	Kit.clear(_box)
-	if _ask.is_empty():
-		var back: Button = Kit.button(_box, "Character selection", func() -> void: _choose("back"))
-		back.disabled = not can_return()
-		if back.disabled:
-			Kit.label(_box, "Possible while your character is in the world on a server.", &"RfMuted", true)
-		Kit.button(_box, "Quit game", func() -> void: _choose("quit"))
-	else:
-		Kit.label(_box, "Go back to character selection?" if _ask == "back" else "Close the game now?", &"RfStrong", true)
-		if not _note.is_empty():
-			Kit.label(_box, _note, &"RfBad", true)
-		var line: HBoxContainer = Kit.row(_box, 8)
-		var yes: Button = Kit.button(line, "Please wait..." if _waiting else ("Yes, go back" if _ask == "back" else "Yes, quit"), _confirm, &"RfPrimary")
-		yes.disabled = _waiting
-		Kit.wide(yes)
-		Kit.button(line, "Cancel", func() -> void: _choose(""))
+	var back: Button = Kit.button(_box, Text.t("exit.back"), func() -> void: _choose("back"))
+	back.disabled = _waiting or not can_return()
+	if not can_return():
+		Kit.label(_box, Text.t("exit.back_unable"), &"RfMuted", true)
+	Kit.button(_box, Text.t("exit.quit"), func() -> void: _choose("quit")).disabled = _waiting
+	if _waiting:
+		Kit.label(_box, Text.t("exit.wait"), &"RfMuted", true)
+	if not _note.is_empty():
+		Kit.label(_box, _note, &"RfBad", true)
 	Kit.fit(_panel)
 	_center.call_deferred()
 
@@ -87,6 +87,7 @@ func _choose(what: String) -> void:
 	_note = ""
 	_waiting = false
 	_fill()
+	_dialogs.call("ask", Text.t("exit.title"), Text.t("exit.ask_" + what), _confirm, Text.t("exit.yes_" + what), Text.t("dialog.cancel"))
 
 func _confirm() -> void:
 	if _ask == "quit":
@@ -102,12 +103,12 @@ func _confirm() -> void:
 	_note = ""
 	if not bool(ClientSession.call("return_to_character_select")):
 		_waiting = false
-		_note = "The request could not be sent."
+		_note = Text.t("exit.unsent")
 	_fill()
 	get_tree().create_timer(ANSWER_WAIT).timeout.connect(func() -> void:
 		if _waiting:
 			_waiting = false
-			_note = "The server does not answer. Try again."
+			_note = Text.t("exit.silent")
 			_fill()
 	)
 
@@ -118,5 +119,5 @@ func _on_returned(ret_code: int) -> void:
 	if ret_code == 0:
 		set_open(false)
 	else:
-		_note = "Not possible now (code %d)." % ret_code
+		_note = Text.t("exit.refused", {"code": ret_code})
 		_fill()

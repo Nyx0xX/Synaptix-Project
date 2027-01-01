@@ -188,9 +188,11 @@ func _release_player(full: bool) -> void:
 	var player: CharacterBody3D = _player()
 	if player == null:
 		return
-	player.set_process_unhandled_input(true)
-	if full:
-		player.set_physics_process(true)
+	var transition: Node = get_tree().get_first_node_in_group(&"rf_map_transition")
+	if transition == null or not bool(transition.call("is_running")):
+		player.set_process_unhandled_input(true)
+		if full:
+			player.set_physics_process(true)
 
 func _on_portal_answer(res: Dictionary) -> void:
 	if int(res.get("err_code", 0)) == 0:
@@ -353,6 +355,19 @@ func trigger_portal_travel(target_map: String, portal_index: int = 0, from_map: 
 		return
 	portal_travel_requested.emit(canon_target, portal_index, src_map, arrival_dm)
 
+## The arrival light starts in the gate's own frames. Held until the transition is gone, so nobody misses it.
+func _wait_for_the_picture_to_go(fx: Node) -> void:
+	var transition: Node = get_tree().get_first_node_in_group(&"rf_map_transition")
+	if transition == null or not bool(transition.call("is_running")):
+		return
+	fx.process_mode = Node.PROCESS_MODE_DISABLED
+	transition.connect("finished", func() -> void:
+		if is_instance_valid(fx):
+			if fx.has_method("refresh_arrival_window"):
+				fx.call("refresh_arrival_window")
+			fx.process_mode = Node.PROCESS_MODE_INHERIT
+	, CONNECT_ONE_SHOT)
+
 func _spawn_gate(world_pos: Vector3, destinations: Array) -> void:
 	var first: String = str((destinations[0] as Dictionary)["map"])
 	var glow_col: Color = _map_name_to_color(first)
@@ -384,6 +399,7 @@ func _spawn_gate(world_pos: Vector3, destinations: Array) -> void:
 	var gate: Dictionary = {"node": pad, "destinations": destinations, "tag": tag, "inside": false, "armed": false, "state": &"", "fx": null}
 	if ResourceLoader.exists(GATE_FX_PATH):
 		var fx: Node3D = (load(GATE_FX_PATH) as GDScript).new() as Node3D
+		_wait_for_the_picture_to_go(fx)
 		pad.add_child(fx)
 		fx.call("setup", glow_col, GATE_RADIUS)
 		gate["fx"] = fx

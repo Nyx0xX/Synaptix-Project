@@ -74,23 +74,23 @@ use crate::packets::{
     build_world_list_request, decode_alter_exp, decode_alter_hp, decode_alter_money,
     decode_assist_delete, decode_assist_insert, decode_atmosphere_snapshot, decode_attack_error,
     decode_auction_result, decode_auction_search_list, decode_base_download_result,
-    decode_buddy_download, decode_buy_store_failure, decode_buy_store_success, decode_chat_receipt,
+    decode_buy_store_failure, decode_buy_store_success, decode_chat_receipt,
     decode_chip_war_phase_sync, decode_combat_attack_result, decode_create_char_result,
     decode_delete_char_result, decode_enter_world_result, decode_gesture_event,
     decode_guild_battle_score, decode_inven_download_result, decode_itembox_create,
     decode_itembox_destroy, decode_itembox_take_add_result, decode_itembox_take_new_result,
     decode_level_up, decode_login_account_result, decode_login_crypt_key_inform,
     decode_max_hfsp, decode_move_error_result, decode_move_lobby_result,
-    decode_move_portal_result, decode_party_member_update, decode_player_destroy,
+    decode_move_portal_result, decode_player_destroy,
     decode_player_die, decode_player_revival, decode_post_content, decode_post_list,
     decode_post_result, decode_reged_char_result, decode_remote_actor_motion,
     decode_select_char_result, decode_select_class_result, decode_select_world_result,
     decode_sell_store_result, decode_server_capabilities, decode_speed_challenge,
     decode_trunk_download, decode_vitals_recover, decode_weather_state_sync,
     decode_world_list_result, decode_world_time_sync, msg_type, AssistBuffEvent,
-    AtmosphereSnapshot, AuctionQuery, AuctionResult, AuctionSearchResult, BaseDownloadInfo, BuddyEntry,
-    BuddyEvent, CharacterLobbySlot, ChatReceiptInfo, ChipWarPhaseSync, ClassSelectedInfo,
-    CombatAttackResult, CombineItemResult, DTradeEvent, GestureEvent, GuildBattleScoreEvent,
+    AtmosphereSnapshot, AuctionQuery, AuctionResult, AuctionSearchResult, BaseDownloadInfo,
+    CharacterLobbySlot, ChatReceiptInfo, ChipWarPhaseSync, ClassSelectedInfo,
+    CombatAttackResult, CombineItemResult, GestureEvent, GuildBattleScoreEvent,
     GuildEvent, InventoryDownloadResult, ItemBoxAppeared, ItemBoxPickupResult, ItemOpResult,
     MapPortalMoveResult, MaxVitalsInfo, MoneyUpdatedInfo, PartyMemberState, PlayerDied,
     PlayerGone, PlayerLevelUp, PlayerRevived, PostContentResult, PostListEntry, PostResult,
@@ -144,6 +144,7 @@ impl SessionPhase {
 /// High-level client commands sent from Godot main thread -> off-thread `ProtocolAdapter`.
 #[derive(Debug, Clone)]
 pub enum ClientCommand {
+    RequestPlayerShape { net_index: u16, req_type: u8 },
     ConnectLogin {
         host: Ipv4Addr,
         port: u16,
@@ -421,6 +422,11 @@ pub enum ClientCommand {
     SendPartyLootShare {
         mode: u8,
     },
+    /// A party request built by `crate::party`.
+    PartyRequest {
+        sub_type: u8,
+        payload: Vec<u8>,
+    },
     SendAwayPartyInvite {
         char_name: String,
     },
@@ -458,6 +464,11 @@ pub enum ClientCommand {
     },
     GuildList {
         page: u8,
+    },
+    /// A request of one file in `systems/`.
+    System {
+        name: String,
+        data: serde_json::Value,
     },
     BuddyDownload,
     BuddyAdd {
@@ -690,6 +701,15 @@ pub enum NetworkEvent {
     ActorGone {
         actor: ActorGone,
     },
+    Character {
+        change: crate::character::CharacterChange,
+    },
+    PlayerSighted {
+        player: crate::players::PlayerSighting,
+    },
+    PlayerShape {
+        shape: crate::players::PlayerShape,
+    },
     PlayerGone {
         player: PlayerGone,
     },
@@ -761,6 +781,9 @@ pub enum NetworkEvent {
         equipment: Vec<crate::items::WornItem>,
         forces: Vec<crate::items::ForceEntry>,
     },
+    WhisperRefused {
+        blocked: bool,
+    },
     ItemOpCompleted {
         result: ItemOpResult,
     },
@@ -784,9 +807,6 @@ pub enum NetworkEvent {
     },
     TrunkMoneyCompleted {
         result: TrunkMoneyResult,
-    },
-    DTradeUpdated {
-        event: DTradeEvent,
     },
     AuctionCompleted {
         result: AuctionResult,
@@ -816,17 +836,20 @@ pub enum NetworkEvent {
     PartyMemberUpdated {
         member: PartyMemberState,
     },
+    /// Every party message `[16, *]` from the server.
+    Party {
+        event: crate::party::PartyEvent,
+    },
     GuildUpdated {
         event: GuildEvent,
     },
     GuildBattleScoreUpdated {
         score: GuildBattleScoreEvent,
     },
-    BuddyListReceived {
-        entries: Vec<BuddyEntry>,
-    },
-    BuddyUpdated {
-        event: BuddyEvent,
+    /// An event of one file in `systems/`.
+    System {
+        name: String,
+        data: serde_json::Value,
     },
     QuestUpdated {
         event: QuestEvent,
@@ -901,6 +924,7 @@ pub struct AoP415Adapter {
     auction_query: AuctionQuery,
     auction_version: u32,
     items: crate::items::ItemBook,
+    systems: crate::systems::Systems,
     tracing: bool,
     trace: Vec<PacketTrace>,
     pending_connect: Option<(SocketAddr, bool)>,
@@ -941,6 +965,7 @@ impl AoP415Adapter {
             auction_query: AuctionQuery::default(),
             auction_version: 0,
             items: crate::items::ItemBook::default(),
+            systems: crate::systems::Systems::default(),
             tracing: false,
             trace: Vec::new(),
             pending_connect: None,
@@ -1016,6 +1041,23 @@ impl AoP415Adapter {
                 equipment: self.items.equipment.clone(),
                 forces: self.items.forces.clone(),
             });
+        }
+        if let Some(change) = crate::character::decode_item_gained(&msg) {
+            events.push(NetworkEvent::Character { change });
+        }
+        if let Some(change) = crate::character::decode_character_change(&msg) {
+            events.push(NetworkEvent::Character { change });
+            // These have no other reader below.
+            if matches!((msg.msg_type, msg.sub_type), (3, 43 | 60) | (11, 5 | 12) | (17, 8 | 12 | 13 | 14 | 114)) {
+                return;
+            }
+        }
+        // [13, 7] and [13, 9]: the answer to a split or merge.
+        if let (13, 7 | 9, Some(&err_code)) = (msg.msg_type, msg.sub_type, msg.payload.first()) {
+            events.push(NetworkEvent::ItemOpCompleted {
+                result: crate::packets::ItemOpResult { sub_type: 100 + msg.sub_type, err_code },
+            });
+            return;
         }
         match (msg.msg_type, msg.sub_type) {
             // LoginServer [21, 13] CryptKey
@@ -1162,6 +1204,9 @@ impl AoP415Adapter {
             (msg_type::SYSTEM, 15) => match decode_select_char_result(&msg) {
                 Ok(sel) if sel.ret_code == 0 => {
                     self.world_serial = sel.world_serial;
+                    events.push(NetworkEvent::MoneyUpdated {
+                        money: MoneyUpdatedInfo { reason: 0, gold: sel.gold, dalant: sel.dalant },
+                    });
                     self.set_phase(
                         SessionPhase::ZoneFieldDownloading,
                         format!("Selected slot {}, requesting field burst", sel.slot_index),
@@ -1213,6 +1258,39 @@ impl AoP415Adapter {
                 Ok(player) => events.push(NetworkEvent::PlayerGone { player }),
                 Err(e) => events.push(NetworkEvent::ProtocolWarning { message: e.to_string() }),
             },
+            // [3, 36] another player came into view.
+            (msg_type::INIT, 36) => {
+                if let Some(player) = crate::players::decode_player_sighting(&msg) {
+                    if player.serial != self.world_serial {
+                        let motion = RemoteActorMotion {
+                            serial: player.serial,
+                            net_index: Some(player.net_index),
+                            race_or_rec: u16::from(player.race_code),
+                            cur: player.pos,
+                            target_xz: None,
+                            is_monster: false,
+                        };
+                        events.push(NetworkEvent::PlayerSighted { player });
+                        events.push(NetworkEvent::RemoteActorMoved { motion });
+                    }
+                }
+            }
+            (msg_type::INIT, 31 | 32 | 34 | 61) => {
+                if let Some(shape) = crate::players::decode_player_shape(&msg) {
+                    events.push(NetworkEvent::PlayerShape { shape });
+                }
+            }
+            // [3, 33] the appearance was refused: asked again at a later sighting.
+            (msg_type::INIT, 33) => {}
+            // [3, 39] another player left for another map.
+            (msg_type::INIT, 39) => {
+                if let Some(b) = msg.payload.get(1..5) {
+                    let serial = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                    events.push(NetworkEvent::PlayerGone {
+                        player: crate::packets::PlayerGone { net_index: 0, serial, state: 255 },
+                    });
+                }
+            }
             // ZoneServer [3, 28] ItemBoxDestroy
             (msg_type::INIT, 28) => match decode_itembox_destroy(&msg) {
                 Ok(box_index) => events.push(NetworkEvent::ItemBoxGone { box_index }),
@@ -1231,6 +1309,11 @@ impl AoP415Adapter {
             }
             // ZoneServer [4, 4 | 5 | 9 | 20 | 21] Remote actor motion
             (msg_type::MOVE, 4 | 5 | 9 | 20 | 21) => {
+                if let Some(player) = crate::players::decode_player_sighting(&msg) {
+                    if player.serial != self.world_serial {
+                        events.push(NetworkEvent::PlayerSighted { player });
+                    }
+                }
                 if let Ok(motion) = decode_remote_actor_motion(&msg) {
                     // The server sends our own movement back; it must not become a second figure.
                     let own = !motion.is_monster && motion.serial == self.world_serial;
@@ -1267,7 +1350,7 @@ impl AoP415Adapter {
                     events.push(NetworkEvent::ItemBoxPickedUp { pickup });
                 }
             }
-            (msg_type::ITEM, sub @ (6 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 33 | 36)) if !msg.payload.is_empty() => {
+            (msg_type::ITEM, sub @ (6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 33 | 36)) if !msg.payload.is_empty() => {
                 events.push(NetworkEvent::ItemOpCompleted {
                     result: ItemOpResult {
                         sub_type: sub,
@@ -1364,38 +1447,6 @@ impl AoP415Adapter {
                         char_gold: u32::from_le_bytes([
                             msg.payload[21], msg.payload[22], msg.payload[23], msg.payload[24],
                         ]),
-                    },
-                });
-            }
-            // S3 Direct Trade ([18, *])
-            (msg_type::DTRADE, sub) => {
-                if sub == 6 && msg.payload.len() >= 30 {
-                    for (i, key) in self.dtrade_key.iter_mut().enumerate() {
-                        let o = 14 + i * 4;
-                        *key = u32::from_le_bytes([
-                            msg.payload[o], msg.payload[o + 1], msg.payload[o + 2], msg.payload[o + 3],
-                        ]);
-                    }
-                }
-                let code = msg.payload.first().copied().unwrap_or(0);
-                let (peer_index, peer_serial, peer_name) = if sub == 3 && msg.payload.len() >= 23 {
-                    let idx = u16::from_le_bytes([msg.payload[0], msg.payload[1]]);
-                    let ser = u32::from_le_bytes([
-                        msg.payload[2], msg.payload[3], msg.payload[4], msg.payload[5],
-                    ]);
-                    let name_bytes = &msg.payload[6..23];
-                    let nul = name_bytes.iter().position(|&b| b == 0).unwrap_or(name_bytes.len());
-                    (idx, ser, String::from_utf8_lossy(&name_bytes[..nul]).to_string())
-                } else {
-                    (0, 0, String::new())
-                };
-                events.push(NetworkEvent::DTradeUpdated {
-                    event: DTradeEvent {
-                        sub_type: sub,
-                        code,
-                        peer_index,
-                        peer_serial,
-                        peer_name,
                     },
                 });
             }
@@ -1513,20 +1564,56 @@ impl AoP415Adapter {
                     events.push(NetworkEvent::BuffUpdated { buff });
                 }
             }
-            (msg_type::ASSIST, 25) => {}
+            // [17, 25] an effect starts on the own character: level, code, seconds.
+            (msg_type::ASSIST, 25) if msg.payload.len() >= 5 => {
+                let p = &msg.payload;
+                let (code, left) = (u16::from_le_bytes([p[1], p[2]]), u16::from_le_bytes([p[3], p[4]]));
+                events.push(NetworkEvent::BuffUpdated {
+                    buff: crate::packets::AssistBuffEvent {
+                        active: true,
+                        effect_code: p[0],
+                        effect_index: code,
+                        left_time_sec: left,
+                        actor_serial: self.world_serial,
+                        caster_name: String::new(),
+                    },
+                });
+            }
+            // [17, 24] how long the running effects still last; level 0 keeps the known one.
+            (msg_type::ASSIST, 24) => {
+                let p = &msg.payload;
+                let count = usize::from(p.first().copied().unwrap_or(0));
+                for c in p.get(1..).unwrap_or_default().chunks_exact(4).take(count) {
+                    let left = i16::from_le_bytes([c[2], c[3]]).max(0) as u16;
+                    events.push(NetworkEvent::BuffUpdated {
+                        buff: crate::packets::AssistBuffEvent {
+                            active: left > 0,
+                            effect_code: 0,
+                            effect_index: u16::from_le_bytes([c[0], c[1]]),
+                            left_time_sec: left,
+                            actor_serial: self.world_serial,
+                            caster_name: String::new(),
+                        },
+                    });
+                }
+            }
             // ZoneServer [2, 10 | 14] Multi-channel chat receipt & GM notice
-            (msg_type::CHAT, 10 | 14) => {
-                if let Ok(chat) = decode_chat_receipt(&msg) {
+            // A whisper that did not arrive: a code, the words are the window's.
+            (msg_type::CHAT, 4) => {
+                let blocked = msg.payload.first().copied().unwrap_or(0) != 0;
+                events.push(NetworkEvent::WhisperRefused { blocked });
+            }
+            (msg_type::CHAT, 10 | 11 | 12 | 14 | 100) => {
+                if let Some(chat) = decode_chat_receipt(&msg).ok().filter(|c| !c.text.is_empty()) {
                     events.push(NetworkEvent::ChatReceived { chat });
                 }
             }
             // ZoneServer [16, 19] Party member vitals & position update
-            (msg_type::PARTY, 19) => {
-                if let Ok(member) = decode_party_member_update(&msg) {
-                    events.push(NetworkEvent::PartyMemberUpdated { member });
+            (msg_type::PARTY, sub) => {
+                if let Some(event) = crate::party::decode_party(sub, &msg.payload) {
+                    events.push(NetworkEvent::Party { event });
                 }
             }
-            (msg_type::PARTY, _) => {}
             // S4 Guild & GuildBattle ([27, *])
             (msg_type::GUILD, 63) => {
                 if let Ok(score) = decode_guild_battle_score(&msg) {
@@ -1556,32 +1643,19 @@ impl AoP415Adapter {
                     },
                 });
             }
-            // S4 Buddy ([31, *])
-            (msg_type::BUDDY, 4) => {
-                if let Ok(entries) = decode_buddy_download(&msg) {
-                    events.push(NetworkEvent::BuddyListReceived { entries });
+            (kind, sub) if crate::systems::owns(kind, sub) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
                 }
-            }
-            (msg_type::BUDDY, sub) => {
-                let ret_code = msg.payload.first().copied().unwrap_or(0);
-                let peer_serial = if msg.payload.len() >= 5 {
-                    u32::from_le_bytes([
-                        msg.payload[1],
-                        msg.payload[2],
-                        msg.payload[3],
-                        msg.payload[4],
-                    ])
-                } else {
-                    0
-                };
-                events.push(NetworkEvent::BuddyUpdated {
-                    event: BuddyEvent {
-                        sub_type: sub,
-                        ret_code,
-                        peer_serial,
-                        peer_name: String::new(),
-                    },
-                });
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
+                }
             }
             // S4 Quest ([24, *])
             (msg_type::QUEST, sub) => {
@@ -1836,6 +1910,7 @@ impl ProtocolAdapter for AoP415Adapter {
                     events,
                 );
                 self.items.clear();
+                self.systems = crate::systems::Systems::default();
                 let req = build_select_char_request(slot_index);
                 self.queue_msg(&req, now_ms, out_frames, events);
             }
@@ -2054,6 +2129,7 @@ impl ProtocolAdapter for AoP415Adapter {
             }
             ClientCommand::UpgradeItem { upg_storage, upg_serial, talik_serial, tool_serial, jewel_serials } => {
                 if self.phase == SessionPhase::InWorldActive {
+                    self.items.expect_upgrade(upg_serial, talik_serial, &jewel_serials);
                     let pkt = build_upgrade_item_request(upg_storage, upg_serial, talik_serial, tool_serial, &jewel_serials);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
@@ -2280,6 +2356,12 @@ impl ProtocolAdapter for AoP415Adapter {
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
+            ClientCommand::PartyRequest { sub_type, payload } => {
+                if self.phase == SessionPhase::InWorldActive {
+                    let pkt = WireMessage::new(msg_type::PARTY, sub_type, payload);
+                    self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
+            }
             ClientCommand::SendPartyInvite { dst_index } => {
                 if self.phase == SessionPhase::InWorldActive {
                     let pkt = build_party_invite_request(dst_index);
@@ -2289,6 +2371,12 @@ impl ProtocolAdapter for AoP415Adapter {
             ClientCommand::SendPartyInviteAnswer { boss_index, boss_serial } => {
                 if self.phase == SessionPhase::InWorldActive {
                     let pkt = build_party_invite_answer_request(boss_index, boss_serial);
+                    self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
+            }
+            ClientCommand::RequestPlayerShape { net_index, req_type } => {
+                if self.phase == SessionPhase::InWorldActive {
+                    let pkt = crate::players::build_player_shape_request(net_index, req_type);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }
@@ -2404,6 +2492,13 @@ impl ProtocolAdapter for AoP415Adapter {
                 if self.phase == SessionPhase::InWorldActive {
                     let pkt = build_guild_list_request(page);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
+            }
+            ClientCommand::System { name, data } => {
+                if self.phase == SessionPhase::InWorldActive {
+                    if let Some(pkt) = self.systems.request(&name, &data, &self.items) {
+                        self.queue_msg(&pkt, now_ms, out_frames, events);
+                    }
                 }
             }
             ClientCommand::BuddyDownload => {
@@ -3053,7 +3148,8 @@ mod tests {
                 payload[at..at + 4].copy_from_slice(&serial.to_le_bytes());
                 evs.clear();
                 adapter.on_inbound_bytes(&encode_plain_frame(4, sub, &payload).unwrap(), 2, &mut out, &mut evs);
-                assert_eq!(evs.len(), actors, "[4, {sub}] of {serial}");
+                let moved = evs.iter().filter(|e| matches!(e, super::NetworkEvent::RemoteActorMoved { .. })).count();
+                assert_eq!(moved, actors, "[4, {sub}] of {serial}");
             }
         }
         // A monster may carry the same number as our character.

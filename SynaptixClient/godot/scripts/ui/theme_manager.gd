@@ -34,16 +34,11 @@ const FX_AUTO: String = "auto"
 const SNAP_LOW: float = 0.88
 const SNAP_HIGH: float = 1.08
 const FX_CONFIG_PATH: String = "user://ui_theme.cfg"
-const FX_TEXTURES: Dictionary = {
-	"none": {},
-	"ether": {"cap": "snow_cap", "low": "icicles", "corner": "frost_corner", "header": "aurora"},
-	"ash": {"cap": "ash_cap", "low": "lava_seam", "corner": "lava_corner", "header": "lava_head"},
-}
-
 const THEME_V0_DEFAULT: String = "default-upgraded"
 const THEME_V1_ETHER: String = "ether-of-heaven"
 const THEME_V2_CAULDRON: String = "cauldron-of-ash"
-const THEME_ORDER: Array[String] = [THEME_V0_DEFAULT, THEME_V1_ETHER, THEME_V2_CAULDRON]
+## A theme is one folder with a `theme.json`. Folders are found at start; a missing value comes from v0.
+const THEME_DIR: String = "res://scripts/ui/themes"
 
 ## Older role names still used by the windows. They follow the interface accent, so no window stays gold.
 ## Money, VIP and tier badges must ask for `value_gold`.
@@ -54,91 +49,11 @@ const ROLE_ALIASES: Dictionary = {
 	"border_subtle": "border_hairline",
 }
 
-var _base_v0: Dictionary = {
-	"label": "Default Upgraded",
-	"episode_fx": "none",
-	"abyss": Color("#04070d"),
-	"surface": Color("#070c15"),
-	"elevated": Color("#0b1220"),
-	"inset": Color("#101a2b"),
-	"glass_alpha": 0.82,
-	"border_hairline": Color(207.0 / 255.0, 222.0 / 255.0, 239.0 / 255.0, 0.14),
-	"border_strong": Color(238.0 / 255.0, 245.0 / 255.0, 253.0 / 255.0, 0.26),
-	"border_accent": Color(201.0 / 255.0, 214.0 / 255.0, 227.0 / 255.0, 0.36),
-	"top_highlight": Color(238.0 / 255.0, 245.0 / 255.0, 253.0 / 255.0, 0.12),
-	"text_primary": Color("#eef5fd"),
-	"text_secondary": Color("#d4e2f2"),
-	"text_muted": Color("#93a9c4"),
-	"text_dim": Color("#5a7390"),
-	"accent": Color("#c9d6e3"),
-	"accent_high": Color("#e8f0f7"),
-	"on_accent": Color("#070c15"),
-	"accent_active": Color("#c9d6e3"),
-	"accent_active_high": Color("#e8f0f7"),
-	"accent_secondary": Color("#d4e2f2"),
-	"accent_tertiary": Color("#93a9c4"),
-	"value_gold": Color("#d8b065"),
-	"value_gold_high": Color("#f0d7a0"),
-	"status_ok": Color("#7fd6a4"),
-	"status_warn": Color("#e0b25a"),
-	"status_danger": Color("#e07a86"),
-	"gauge_hp": Color("#c23b40"),
-	"gauge_fp": Color("#2c6fc4"),
-	"gauge_sp": Color("#8c8166"),
-	"gauge_dp": Color("#7d90a4"),
-	"faction_bellato": Color("#e3c27a"),
-	"faction_cora": Color("#a98fd4"),
-	"faction_accretia": Color("#d9606c"),
-	"env_ambient": Color("#1b2a42"),
-	"env_fog": Color("#0b1322"),
-	"sun_tint": Color("#eaf3ff"),
-}
-
-## Only the differences from `_base_v0`. A key that the base does not have is reported at start-up.
-var _layers: Dictionary = {
-	THEME_V0_DEFAULT: {},
-	THEME_V1_ETHER: {
-		"label": "Episode I — Ether of Heaven",
-		"episode_fx": "ether",
-		"border_accent": Color(143.0 / 255.0, 201.0 / 255.0, 234.0 / 255.0, 0.42),
-		"accent_active": Color("#8fc9ea"),
-		"accent_active_high": Color("#c4e6f7"),
-		"accent_secondary": Color("#7ee0dc"),
-		"accent_tertiary": Color("#a98fd4"),
-		"gauge_dp": Color("#4f8fb0"),
-	},
-	THEME_V2_CAULDRON: {
-		"label": "Episode II — Cauldron of Ash",
-		"episode_fx": "ash",
-		"abyss": Color("#0a0605"),
-		"surface": Color("#130b09"),
-		"elevated": Color("#1c110e"),
-		"inset": Color("#241612"),
-		"border_hairline": Color(227.0 / 255.0, 203.0 / 255.0, 192.0 / 255.0, 0.16),
-		"border_strong": Color(224.0 / 255.0, 159.0 / 255.0, 76.0 / 255.0, 0.46),
-		"border_accent": Color(224.0 / 255.0, 159.0 / 255.0, 76.0 / 255.0, 0.46),
-		"top_highlight": Color(253.0 / 255.0, 242.0 / 255.0, 236.0 / 255.0, 0.10),
-		"text_primary": Color("#fdf2ec"),
-		"text_secondary": Color("#e8d2c7"),
-		"text_muted": Color("#b5998f"),
-		"text_dim": Color("#7d655d"),
-		"accent": Color("#e09f4c"),
-		"accent_high": Color("#f5c784"),
-		"on_accent": Color("#130b09"),
-		"accent_active": Color("#e09f4c"),
-		"accent_active_high": Color("#f5c784"),
-		"accent_secondary": Color("#e86a48"),
-		"accent_tertiary": Color("#c87d55"),
-		"status_ok": Color("#76be8f"),
-		"status_warn": Color("#e09f4c"),
-		"status_danger": Color("#ee7a72"),
-		"gauge_sp": Color("#b98529"),
-		"gauge_dp": Color("#9a5f40"),
-		"env_ambient": Color("#331b14"),
-		"env_fog": Color("#170c09"),
-		"sun_tint": Color("#ffe4cc"),
-	},
-}
+## Theme ids in the order of their files' `order`.
+var THEME_ORDER: Array[String] = []
+var _base_v0: Dictionary = {}
+var _layers: Dictionary = {}
+var _info: Dictionary = {}
 
 var active_theme_id: String = THEME_V0_DEFAULT
 var active_race_id: String = ""
@@ -156,12 +71,62 @@ var _blur_camera: Camera3D = null
 var _blur_ticks: int = 0
 var _motes: Node2D = null
 
+func _init() -> void:
+	load_themes([THEME_DIR])
+
+## Reads every theme folder below `dirs`. Tests add a folder of their own.
+func load_themes(dirs: Array[String]) -> void:
+	var found: Dictionary = {}
+	for dir: String in dirs:
+		for folder: String in DirAccess.get_directories_at(dir):
+			var path: String = "%s/%s/theme.json" % [dir, folder]
+			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if data is Dictionary and data.get("tokens") is Dictionary and not str(data.get("id", "")).is_empty():
+				data["dir"] = "%s/%s" % [dir, folder]
+				found[str(data["id"])] = data
+			else:
+				push_error("ThemeManager: %s is not a theme" % path)
+	if not found.has(THEME_V0_DEFAULT):
+		push_error("ThemeManager: the base theme is missing")
+		return
+	_info = found
+	_base_v0 = _read_tokens(found[THEME_V0_DEFAULT])
+	_base_v0["label"] = str(_base_v0.get("label", "Default Upgraded"))
+	_layers = {}
+	THEME_ORDER.clear()
+	for theme_id: String in found:
+		THEME_ORDER.append(theme_id)
+		_layers[theme_id] = {} if theme_id == THEME_V0_DEFAULT else _read_tokens(found[theme_id])
+	THEME_ORDER.sort_custom(func(a: String, b: String) -> bool:
+		var left: float = float(_info[a].get("order", 99))
+		var right: float = float(_info[b].get("order", 99))
+		return a < b if left == right else left < right)
+
+## Colours are "#rrggbb" or [r, g, b, alpha] with r, g, b from 0 to 255.
+func _read_tokens(data: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var tokens: Dictionary = data["tokens"]
+	for role: String in tokens:
+		var v: Variant = tokens[role]
+		if v is String and (v as String).begins_with("#"):
+			out[role] = Color(v as String)
+		elif v is Array and (v as Array).size() == 4:
+			out[role] = Color(float(v[0]) / 255.0, float(v[1]) / 255.0, float(v[2]) / 255.0, float(v[3]))
+		else:
+			out[role] = v
+	return out
+
+## `card` (name on the settings card), `swatches`, `title_font` ("sans" or "serif"), `motes` ("none", "snow",
+## "embers"), `textures` (ornaments by part), `dir`.
+func theme_info(theme_id: String = "") -> Dictionary:
+	return _info.get(active_theme_id if theme_id.is_empty() else theme_id, {})
+
 func _ready() -> void:
 	for theme_id: String in _layers:
 		var layer: Dictionary = _layers[theme_id]
 		for role: String in layer:
 			if not _base_v0.has(role):
-				push_error("ThemeManager: layer '%s' has unknown role '%s'" % [theme_id, role])
+				push_warning("ThemeManager: theme '%s' has unknown role '%s'" % [theme_id, role])
 	_panel_mat = ShaderMaterial.new()
 	_panel_mat.shader = PanelGlassShader
 	var cfg: ConfigFile = ConfigFile.new()
@@ -247,11 +212,11 @@ func _apply_fx() -> void:
 	var changed: bool = level != _fx_level
 	_fx_level = level
 	var fx: Dictionary = FX_LEVELS[level]
-	var episode: String = str(get_tokens()["episode_fx"])
 	var moving: bool = bool(fx["motion"]) and not reduced_motion
 	_panel_mat.set_shader_parameter("motion", 1.0 if moving else 0.0)
 	if _motes != null:
-		_motes.call("setup", int(fx["motes"]) if moving and episode != "none" else 0, episode == "ash")
+		var motes: String = str(theme_info().get("motes", "none"))
+		_motes.call("setup", int(fx["motes"]) if moving and motes != "none" else 0, motes == "embers")
 	if float(fx["blur"]) > 0.0 and _blur_effect == null and _motes != null and RenderingServer.get_rendering_device() != null:
 		_blur_effect = BlurEffect.new()
 		_compositor = Compositor.new()
@@ -315,8 +280,13 @@ func _fill_panel_box(box: StyleBox, accent_border: bool) -> void:
 	box.set("material", _panel_mat.get_rid())
 	(box.get("line") as StyleBoxFlat).border_color = get_color("border_accent" if accent_border else "border_hairline")
 	var tex: Dictionary = {}
-	for part: String in FX_TEXTURES[episode]:
-		tex[part] = load("res://assets/ui_fx/%s.res" % FX_TEXTURES[episode][part])
+	var parts: Dictionary = theme_info().get("textures", {})
+	for part: String in parts:
+		var path: String = str(parts[part])
+		if not path.begins_with("res://"):
+			path = "%s/%s" % [theme_info()["dir"], path]
+		if ResourceLoader.exists(path):
+			tex[part] = load(path)
 	box.set("tex", tex)
 	box.emit_changed()
 
@@ -325,10 +295,14 @@ func get_tokens() -> Dictionary:
 		_rebuild_active()
 	return _active
 
+## Roles asked for that no theme has. The theme test reads this.
+var missing_roles: Dictionary = {}
+
 func get_color(role: String, fallback: Color = Color.WHITE) -> Color:
 	var tokens: Dictionary = get_tokens()
 	if tokens.has(role):
 		return tokens[role]
+	missing_roles[role] = true
 	return fallback
 
 ## Theme accent by default. The race colour only when the caller asks for it and a race is known.

@@ -1,0 +1,50 @@
+{
+  "id": "cauldron-of-ash",
+  "order": 2,
+  "card": "Cauldron of Ash",
+  "swatches": [
+    "#0a0605",
+    "#1c110e",
+    "#e09f4c",
+    "#e86a48"
+  ],
+  "title_font": "serif",
+  "motes": "embers",
+  "textures": {
+    "cap": "res://assets/ui_fx/ash_cap.res",
+    "low": "res://assets/ui_fx/lava_seam.res",
+    "corner": "res://assets/ui_fx/lava_corner.res",
+    "header": "res://assets/ui_fx/lava_head.res"
+  },
+  "tokens": {
+    "label": "Episode II — Cauldron of Ash",
+    "episode_fx": "ash",
+    "abyss": "#0a0605",
+    "surface": "#130b09",
+    "elevated": "#1c110e",
+    "inset": "#241612",
+    "border_hairline": [227.0, 203.0, 192.0, 0.16],
+    "border_strong": [224.0, 159.0, 76.0, 0.46],
+    "border_accent": [224.0, 159.0, 76.0, 0.46],
+    "top_highlight": [253.0, 242.0, 236.0, 0.1],
+    "text_primary": "#fdf2ec",
+    "text_secondary": "#e8d2c7",
+    "text_muted": "#b5998f",
+    "text_dim": "#7d655d",
+    "accent": "#e09f4c",
+    "accent_high": "#f5c784",
+    "on_accent": "#130b09",
+    "accent_active": "#e09f4c",
+    "accent_active_high": "#f5c784",
+    "accent_secondary": "#e86a48",
+    "accent_tertiary": "#c87d55",
+    "status_ok": "#76be8f",
+    "status_warn": "#e09f4c",
+    "status_danger": "#ee7a72",
+    "gauge_sp": "#b98529",
+    "gauge_dp": "#9a5f40",
+    "env_ambient": "#331b14",
+    "env_fog": "#170c09",
+    "sun_tint": "#ffe4cc"
+  }
+}

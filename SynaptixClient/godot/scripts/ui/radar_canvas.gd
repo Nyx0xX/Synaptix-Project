@@ -1,6 +1,7 @@
 extends Control
 ## Square radar, north up, own arrow in the middle. Shows what the client really knows: players and monsters near you.
 
+const Marks: GDScript = preload("res://scripts/ui/map_marks.gd")
 const NEAR: float = 24.0
 const FAR: float = 192.0
 
@@ -8,6 +9,14 @@ var radar_range_m: float = 48.0
 var show_monsters: bool = true
 var show_players: bool = true
 var actors_snapshot: Array = []
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# The buttons on the radar keep their own filter: their small icons have no mipmaps.
+	child_entered_tree.connect(func(child: Node) -> void:
+		if child is CanvasItem:
+			(child as CanvasItem).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	)
 
 func set_actors_snapshot(snap: Array) -> void:
 	actors_snapshot = snap
@@ -54,15 +63,12 @@ func _draw() -> void:
 			continue
 		var at: Vector3 = entry.get("pos", Vector3.ZERO)
 		var off: Vector2 = Vector2(at.x - me.x, at.z - me.z) * scale_px
-		if off.length() > half - 6.0:
-			off = off.normalized() * (half - 6.0)
+		if off.length() > half - 9.0:
+			off = off.normalized() * (half - 9.0)
 		var p: Vector2 = center + off
-		if monster:
-			_triangle(p, 4.5, ThemeManager.get_color("status_danger"))
-		else:
-			draw_circle(p, 3.0, ThemeManager.get_color("status_ok"), true, -1.0, true)
+		Marks.draw(self, Marks.id_of(entry, ClientSession.party_members), p, 17.0 if monster else 16.0)
 		if bool(entry.get("is_selected", false)):
-			draw_arc(p, 7.5, 0.0, TAU, 24, ThemeManager.get_color("accent_active_high"), 1.5, true)
+			draw_arc(p, 10.5, 0.0, TAU, 24, ThemeManager.get_color("accent_active_high"), 1.5, true)
 
 	# 0 faces -Z, which is up on the radar.
 	var yaw: float = ClientSession.local_yaw_rad
@@ -72,6 +78,3 @@ func _draw() -> void:
 	draw_colored_polygon(arrow, ThemeManager.get_active_accent(ThemeManager.Scope.RACE))
 	arrow.append(arrow[0])
 	draw_polyline(arrow, Color(0.0, 0.0, 0.0, 0.7), 1.0, true)
-
-func _triangle(p: Vector2, r: float, tone: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0.0, -r), p + Vector2(r, r * 0.8), p + Vector2(-r, r * 0.8)]), tone)

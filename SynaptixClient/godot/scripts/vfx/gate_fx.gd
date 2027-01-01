@@ -39,6 +39,10 @@ func setup(color: Color, radius_m: float) -> void:
 		add_child(mi)
 	_apply()
 
+func refresh_arrival_window() -> void:
+	if _departed_msec != 0:
+		_departed_msec = Time.get_ticks_msec()
+
 func set_state(state: StringName) -> void:
 	var was_travelling: bool = _travelling
 	_travelling = state == &"travelling"

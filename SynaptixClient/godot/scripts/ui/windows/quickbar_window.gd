@@ -53,6 +53,7 @@ func build(parent_root: Control, store: Node, open_macro: Callable, open_board: 
 	_board_btn = Kit.icon_button(side_box, "link", "Link Board   [K]", open_board, Vector2(28.0, 28.0), 18)
 	_store.connect("changed", refresh)
 	_store.connect("cooled", _show_cooldowns)
+	ClientSession.phase_changed.connect(func(_phase: String, _detail: String) -> void: refresh())
 	refresh()
 
 func refresh() -> void:
@@ -61,6 +62,11 @@ func refresh() -> void:
 		_rows[r].visible = r < count
 	for n: int in range(_slots.size()):
 		_store.call("dress", _slots[n], n, true)
+		# Without a server the links are only the client's own defaults: show the places empty.
+		if not ClientSession.is_in_world():
+			_slots[n].set("art", null)
+			_slots[n].set("word", "")
+			_slots[n].tooltip_text = ""
 	panel.reset_size.call_deferred()
 	_bar.reset_size.call_deferred()
 

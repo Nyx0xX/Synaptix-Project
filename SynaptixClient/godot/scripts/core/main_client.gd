@@ -91,6 +91,9 @@ var _map_env_data: Dictionary = {}
 var _server_spawn_pos: Vector3 = Vector3.ZERO
 var _server_spawn_pending: bool = false
 var _server_wants_ready: bool = false
+var _server_target_map: String = ""
+const MapTransitionScript: GDScript = preload("res://scripts/ui/map_transition.gd")
+var _transition: CanvasLayer = null
 var _server_spawn_seq: int = 0
 
 func _ready() -> void:
@@ -109,6 +112,10 @@ func _ready() -> void:
 	_map_loader.name = "MapLoader"
 	$WorldStage.add_child(_map_loader)
 	_map_loader.map_loaded.connect(_on_map_loaded)
+	_transition = MapTransitionScript.new() as CanvasLayer
+	add_child(_transition)
+	_transition.connect("finished", _on_transition_finished)
+	_map_loader.transition = _transition
 
 	_sky_controller = SkyController.new()
 	_sky_controller.name = "SkyController"
@@ -226,7 +233,24 @@ func switch_to_map(map_name: String, sync_immediate: bool = false, from_map: Str
 	if sync_immediate:
 		var res: Dictionary = _map_loader.load_map_sync(map_name, from_map, arrival_dm)
 		return bool(res.get("ok", false))
-	return _map_loader.request_map_load_async(map_name, from_map, arrival_dm)
+	var accepted: bool = _map_loader.request_map_load_async(map_name, from_map, arrival_dm)
+	if accepted and not _map_loader.loading_map.is_empty():
+		_hold_player(true)
+		_set_player_input(false)
+		if _portal_manager != null:
+			_portal_manager.clear_portals()
+	return accepted
+
+func _set_player_input(on: bool) -> void:
+	var player: Node = get_node_or_null("LocalPlayer")
+	if player != null:
+		player.set_process_unhandled_input(on)
+
+func _on_transition_finished() -> void:
+	# Still unplaced means there is no floor for it yet: it stays held
+	if not _server_spawn_pending:
+		_hold_player(false)
+	_set_player_input(true)
 
 func _on_portal_travel_requested(target_map: String, _portal_index: int, from_map: String = "", arrival_dm: String = "") -> void:
 	ClientSession.push_system_chat("Warping to sector -> %s..." % target_map, "SYSTEM")
@@ -255,10 +279,16 @@ func _on_server_portal_moved(res: Dictionary) -> void:
 	_go_to_server_map(int(res.get("map_index", -1)), ClientSession.rf_to_godot_pos(float(p[0]), float(p[1]), float(p[2])))
 
 func _on_session_phase_changed(phase: String, _detail: String) -> void:
-	if _server_spawn_pending and (phase == "disconnected" or phase == "error"):
-		_server_spawn_seq += 1
-		_server_spawn_pending = false
+	if phase == "disconnected" or phase == "error":
+		if _server_spawn_pending:
+			_server_spawn_seq += 1
+			_server_spawn_pending = false
+		if _transition != null and bool(_transition.call("is_running")):
+			_transition.call("cancel")
+		if get_viewport() != null:
+			get_viewport().disable_3d = false
 		_hold_player(false)
+		_set_player_input(true)
 
 ## Loads the map the server named and puts the character where the server has it.
 func _go_to_server_map(map_index: int, spawn_pos: Vector3) -> void:
@@ -274,7 +304,11 @@ func _go_to_server_map(map_index: int, spawn_pos: Vector3) -> void:
 	var canon: String = MapCatalog.get_canonical_id(target)
 	if not canon.is_empty():
 		target = canon
-	if _map_loader.active_map_name.to_lower() == target.to_lower():
+	_server_target_map = target
+	if _map_loader.loading_map.to_lower() == target.to_lower():
+		# Already on the way: the placement follows the load, with the newest position.
+		return
+	if _map_loader.loading_map.is_empty() and _map_loader.active_map_name.to_lower() == target.to_lower():
 		_place_at_server_position.call_deferred(_server_spawn_seq)
 	elif not switch_to_map(target):
 		ClientSession.push_system_chat("Map '%s' is not exported yet; the character stays held." % target, "SYSTEM")
@@ -324,7 +358,8 @@ func _place_at_server_position(seq: int) -> void:
 	player.reset_physics_interpolation()
 	ClientSession.local_godot_pos = target_pos
 	_server_spawn_pending = false
-	_hold_player(false)
+	if _transition == null or not bool(_transition.call("is_running")):
+		_hold_player(false)
 	# The server shows the surroundings only now
 	if _server_wants_ready:
 		_server_wants_ready = false
@@ -338,6 +373,7 @@ func _place_at_server_position(seq: int) -> void:
 
 func _on_map_loaded(map_name: String, info: Dictionary) -> void:
 	ClientSession.active_map_name = map_name
+	ClientSession.clear_active_target() # Nothing of the map left behind stays selected.
 	if _rf_effects != null:
 		_rf_effects.call("stop_forces")
 	_map_env_data = info.get("env_data", {}) as Dictionary
@@ -347,12 +383,32 @@ func _on_map_loaded(map_name: String, info: Dictionary) -> void:
 	var spawn_yaw_deg: float = float(info.get("spawn_yaw_deg", 0.0))
 	var map_aabb: AABB = info.get("map_aabb", AABB()) as AABB
 
+	var stepped: bool = _map_loader.stepping
+	var seq: int = _map_loader.current_load()
 	_sync_environment_with_theme()
+	if stepped:
+		# Sky first read in the background, so that building the domes costs no loading time.
+		var sky_files: PackedStringArray = _sky_controller.files_of(dir_res, dir_abs, _map_env_data)
+		var held: Array[Resource] = await _map_loader.load_in_background(sky_files, 0.47, 0.55, seq, 2)
+		if _map_loader.superseded(seq):
+			return
 	_sky_controller.load_sky_domes(dir_res, dir_abs, _map_env_data, _camera)
+	if stepped:
+		await _map_loader.next_frame()
+		if _map_loader.superseded(seq):
+			return
 	if _atmosphere != null:
 		_atmosphere.call("on_map_loaded", map_name, _map_env_data)
 		_atmosphere.call("set_water_zones", _map_loader.fluid_zones)
-	_entity_spawner.load_entities(dir_res, dir_abs, map_name)
+	if stepped:
+		await _map_loader.next_frame()
+		if _map_loader.superseded(seq):
+			return
+		await _entity_spawner.load_entities_stepped(dir_res, dir_abs, map_name, _map_loader, _transition, seq)
+		if _map_loader.superseded(seq):
+			return
+	else:
+		_entity_spawner.load_entities(dir_res, dir_abs, map_name)
 	if _weather_controller != null:
 		_weather_controller.apply_map_weather(map_name, _map_env_data, _entity_spawner.last_entities_meta, dir_res, dir_abs)
 
@@ -375,11 +431,174 @@ func _on_map_loaded(map_name: String, info: Dictionary) -> void:
 	if AudioDirector != null:
 		AudioDirector.crossfade_zone_bgm(map_name)
 
-	if _server_spawn_pending:
-		_place_at_server_position.call_deferred(_server_spawn_seq)
+	if stepped:
+		await _reveal_in_steps(seq)
+		if _map_loader.superseded(seq):
+			return
+	if not stepped:
+		if _server_spawn_pending:
+			_place_at_server_position.call_deferred(_server_spawn_seq)
+		else:
+			# Always ground-snap player onto the newly loaded sector after physics colliders register
+			_place_player_on_plaza.call_deferred(spawn_hint, map_name, map_aabb, spawn_yaw_deg)
 		return
-	# Always ground-snap player onto the newly loaded sector after physics colliders register
-	_place_player_on_plaza.call_deferred(spawn_hint, map_name, map_aabb, spawn_yaw_deg)
+	if _server_spawn_pending:
+		await _place_at_server_position(_server_spawn_seq)
+	else:
+		await _place_player_on_plaza(spawn_hint, map_name, map_aabb, spawn_yaw_deg)
+	# A newer server position for this map can arrive while the one above is being placed
+	while _server_spawn_pending and _server_target_map.to_lower() == map_name.to_lower() and not _map_loader.superseded(seq) and get_node_or_null("LocalPlayer") != null:
+		await _place_at_server_position(_server_spawn_seq)
+	if not _map_loader.superseded(seq):
+		_map_loader.finish_loading(seq)
+		_transition.call("set_progress", 1.0)
+		# A few frames of the new place behind the picture, then it goes.
+		for _i: int in range(4):
+			await get_tree().process_frame
+		if not _map_loader.superseded(seq):
+			_transition.call("finish")
+
+func _pipeline_key(mat: Material) -> String:
+	if mat is ShaderMaterial:
+		var sh: Shader = (mat as ShaderMaterial).shader
+		return "S:" + str(sh.get_instance_id()) if sh != null else "S:null"
+	if mat is BaseMaterial3D:
+		var bm: BaseMaterial3D = mat as BaseMaterial3D
+		return "B:%d:%d:%d" % [bm.transparency, bm.cull_mode, bm.shading_mode]
+	return "C:" + mat.get_class()
+
+## Turns the 3D picture on again behind the transition and lets the map appear in stages:
+## 1) Re-enable 3D on an empty frame so Forward+ targets/sky/shadows warm up alone.
+## 2) Reveal 1 representative per unique shader/pipeline key (~5-12 nodes, 1-2/frame) so pipelines compile smoothly.
+## 3) Reveal remaining map pieces in fast adaptive batches (64..256/frame) and entities (64..256/frame).
+func _reveal_in_steps(seq: int) -> void:
+	var seen_pipes: Dictionary = {}
+	var map_first: Array[Node3D] = []
+	var map_rest: Array[Node3D] = []
+	for node: Node in _map_loader.mounted_pieces():
+		var part: Node3D = node as Node3D
+		if part == null or not part.visible:
+			continue
+		part.visible = false
+		var is_new_pipe: bool = false
+		if part is MeshInstance3D:
+			var mi: MeshInstance3D = part as MeshInstance3D
+			if mi.material_override != null:
+				var pk: String = _pipeline_key(mi.material_override)
+				if not seen_pipes.has(pk):
+					seen_pipes[pk] = true
+					is_new_pipe = true
+			elif mi.mesh != null:
+				for s_i: int in range(mi.mesh.get_surface_count()):
+					var mat: Material = mi.get_active_material(s_i)
+					if mat != null:
+						var pk2: String = _pipeline_key(mat)
+						if not seen_pipes.has(pk2):
+							seen_pipes[pk2] = true
+							is_new_pipe = true
+		elif part is MultiMeshInstance3D:
+			var mmi: MultiMeshInstance3D = part as MultiMeshInstance3D
+			if mmi.material_override != null:
+				var pk3: String = _pipeline_key(mmi.material_override)
+				if not seen_pipes.has(pk3):
+					seen_pipes[pk3] = true
+					is_new_pipe = true
+		if is_new_pipe:
+			map_first.append(part)
+		else:
+			map_rest.append(part)
+
+	var ent_hidden: Array[Node3D] = []
+	for node: Node in _entity_spawner.drawn_nodes():
+		var part: Node3D = node as Node3D
+		if part != null and part.visible:
+			part.visible = false
+			ent_hidden.append(part)
+
+	var sky_hidden: Array[Node3D] = []
+	if _sky_controller != null:
+		for node: Node in _sky_controller.find_children("SkyDome_*", "Node3D", true, false):
+			var sd: Node3D = node as Node3D
+			if sd != null and sd.visible:
+				sd.visible = false
+				sky_hidden.append(sd)
+
+	# A change of visibility makes the occlusion culling build its whole scene again, every frame. Off until all is shown.
+	var occlusion: bool = get_viewport().use_occlusion_culling
+	get_viewport().use_occlusion_culling = false
+	get_viewport().disable_3d = false
+	# Let Forward+ framebuffers, shadow maps and environment warm up alone on frame 0.
+	await get_tree().process_frame
+	if _map_loader.superseded(seq):
+		get_viewport().use_occlusion_culling = occlusion
+		return
+
+	# Reveal sky domes on their own frame.
+	if not sky_hidden.is_empty():
+		for sd: Node3D in sky_hidden:
+			if is_instance_valid(sd):
+				sd.visible = true
+		await get_tree().process_frame
+		if _map_loader.superseded(seq):
+			get_viewport().use_occlusion_culling = occlusion
+			return
+
+	# Stage 1: One representative per unique shader/pipeline key (~5-12 nodes, 1-2/frame).
+	var last: int = Time.get_ticks_usec()
+	var first_at: int = 0
+	var first_per_frame: int = 1
+	while first_at < map_first.size():
+		if _map_loader.superseded(seq):
+			get_viewport().use_occlusion_culling = occlusion
+			return
+		for _i: int in range(first_per_frame):
+			if first_at < map_first.size() and is_instance_valid(map_first[first_at]):
+				map_first[first_at].visible = true
+			first_at += 1
+		await get_tree().process_frame
+		var took_f: int = Time.get_ticks_usec() - last
+		last = Time.get_ticks_usec()
+		first_per_frame = 2 if took_f < 22000 else 1
+		if not _map_loader.superseded(seq):
+			_transition.call("set_progress", lerpf(0.93, 0.955, minf(1.0, float(first_at) / maxi(1, map_first.size()))))
+
+	# Stage 2 & 3: Pipelines are compiled — flip remaining map pieces & entities visible with 3D off so we don't
+	# burn 70+ full 3D frames behind the opaque transition just toggling visibility.
+	get_viewport().disable_3d = true
+	var rest_at: int = 0
+	while rest_at < map_rest.size():
+		if _map_loader.superseded(seq):
+			get_viewport().use_occlusion_culling = occlusion
+			get_viewport().disable_3d = false
+			return
+		var rest_end: int = mini(rest_at + 1024, map_rest.size())
+		for i: int in range(rest_at, rest_end):
+			if is_instance_valid(map_rest[i]):
+				map_rest[i].visible = true
+		rest_at = rest_end
+		if not _map_loader.superseded(seq):
+			_transition.call("set_progress", lerpf(0.955, 0.975, minf(1.0, float(rest_at) / maxi(1, map_rest.size()))))
+		await get_tree().process_frame
+
+	var ent_at: int = 0
+	while ent_at < ent_hidden.size():
+		if _map_loader.superseded(seq):
+			get_viewport().use_occlusion_culling = occlusion
+			get_viewport().disable_3d = false
+			return
+		var ent_end: int = mini(ent_at + 1024, ent_hidden.size())
+		for i: int in range(ent_at, ent_end):
+			if is_instance_valid(ent_hidden[i]):
+				ent_hidden[i].visible = true
+		ent_at = ent_end
+		if not _map_loader.superseded(seq):
+			_transition.call("set_progress", lerpf(0.975, 0.99, minf(1.0, float(ent_at) / maxi(1, ent_hidden.size()))))
+		await get_tree().process_frame
+
+	get_viewport().use_occlusion_culling = occlusion
+	get_viewport().disable_3d = false
+	await get_tree().process_frame
+
 
 func _sync_map_telemetry_counters() -> void:
 	if _map_loader != null:

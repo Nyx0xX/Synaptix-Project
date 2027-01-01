@@ -79,6 +79,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func toggle_500_chip_war_simulation(center_pos: Vector3) -> void:
+	if not ClientSession.may_show_local():
+		return
 	if simulation_active:
 		stop_500_chip_war_simulation()
 	else:

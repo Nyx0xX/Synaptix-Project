@@ -6,6 +6,10 @@ extends RefCounted
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 const GmGate: GDScript = preload("res://scripts/ui/gm_gate.gd")
 const Gear: GDScript = preload("res://scripts/ui/windows/gear_slots.gd")
+const Items: GDScript = preload("res://scripts/ui/items/item_library.gd")
+const Slot: GDScript = preload("res://scripts/ui/items/item_slot.gd")
+const Tooltip: GDScript = preload("res://scripts/ui/items/item_tooltip.gd")
+const Text: GDScript = preload("res://scripts/ui/text.gd")
 const SIDE: float = 44.0
 const STEP: float = 48.0
 ## Space between the accessory columns and the armour and weapon columns.
@@ -67,7 +71,13 @@ func build(parent_root: Control) -> void:
 	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for def: Dictionary in Gear.SLOTS:
 		var id: String = def["id"]
-		var s: Button = Kit.slot(_doll, SIDE)
+		var s: Button = Slot.new()
+		s.custom_minimum_size = Vector2(SIDE, SIDE)
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_doll.add_child(s)
+		s.accepts = _accepts.bind(id)
+		s.item_dropped.connect(func(data: Dictionary) -> void: ClientSession.equip_item(int(data["item"]["serial"])))
+		s.tip = _tooltip.bind(id)
 		s.set("line_art", true)
 		s.set("art", Gear.art(id))
 		s.size = Vector2(SIDE, SIDE)
@@ -116,6 +126,21 @@ func _preview(id: String) -> void:
 	elif id == "weapon":
 		ClientSession.cycle_weapon_preset()
 
+## A bag item of the right kind may be dragged onto its place. A mount goes only into the mount place.
+func _accepts(data: Dictionary, id: String) -> bool:
+	var item: Dictionary = data.get("item", {})
+	if item.is_empty() or item.has("part") or not ClientSession.is_in_world():
+		return false
+	var table: int = int(item["table_code"])
+	if Gear.is_mount(table, int(item["item_index"])):
+		return id == "mount"
+	return Gear.SLOTS.any(func(def: Dictionary) -> bool: return def["id"] == id and int(def["table"]) == table)
+
+func _tooltip(id: String) -> Control:
+	var tip: HBoxContainer = Tooltip.new()
+	tip.show_item((_gear[id] as Button).get("item"), [], {"level": ClientSession.local_level, "worn": ClientSession.equipment_items})
+	return tip
+
 ## Right click or double click takes a worn item off, as in the original.
 func _slot_input(event: InputEvent, id: String) -> void:
 	var click: InputEventMouseButton = event as InputEventMouseButton
@@ -144,8 +169,8 @@ func _fill_gear() -> void:
 		var hint: String = ""
 		if live:
 			if not item.is_empty():
-				shown = _item_name(int(item["table_code"]), int(item["item_index"]))
-				hint = "\nRight-click to take off"
+				shown = Items.name_of(int(item["table_code"]), int(item["item_index"]))
+				hint = "\n" + Text.t("gear.take_off")
 		elif gm and ARMOR_IDS.has(id) and ModularArmorRig.has_any_race_armor(ClientSession.local_preset_code):
 			var tier: String = str(ClientSession.armor_slot_tiers.get(id, "t0_recruit"))
 			shown = "%s (preview)" % TIER_NAMES.get(tier, tier)
@@ -154,8 +179,12 @@ func _fill_gear() -> void:
 			shown = "%s (preview)" % ClientSession.active_weapon_name
 			hint = "\nClick for the next weapon [Ctrl+Shift+F7]"
 		var full: bool = shown != "empty"
+		s.set_item(item)
+		if item.is_empty():
+			s.set("line_art", true)
+			s.set("art", Gear.art(id))
+			s.set("grade", Kit.c("accent_active") if full else Color.TRANSPARENT)
 		s.set("dim", not full)
-		s.set("grade", Kit.c("accent_active") if full else Color.TRANSPARENT)
 		s.set("count_text", str(int(item["amount"])) if not item.is_empty() and int(def["table"]) == 10 else "")
 		# A third normal bullet sits in the special place and is still called a bullet.
 		var label: String = str(def["name"])
@@ -203,9 +232,6 @@ func _fill_pane() -> void:
 				_pair(str(v[0]), "%s / %s" % [Kit.money(int(v[1])), Kit.money(int(v[2]))])
 			_pair("Attack", "—", &"RfNumMuted", "The server works this out. It is not sent to the client yet.")
 			_pair("Defense", "—", &"RfNumMuted", "The server works this out. It is not sent to the client yet.")
-			var bon: Dictionary = ClientSession.collection_bonuses
-			_pair("Relic bonus", "%d / %d" % [int(bon.get("unlocked", 0)), int(bon.get("total", 0))])
-			Kit.label(_pane, "Attack +%d, defense +%d, HP +%d, FP +%d" % [int(bon.get("atk", 0)), int(bon.get("def", 0)), int(bon.get("hp", 0)), int(bon.get("fp", 0))], &"RfOk", true)
 		"MASTERY":
 			for def: Array in PT:
 				var now: int = int(ClientSession.pt_masteries.get(def[0], 1))
