@@ -1,8 +1,8 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: ed8b77c
-last_verified_date: 2027-01-01
+last_verified_commit: 6cab205
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixClient/godot/synaptix_client.gdextension
   - SynaptixClient/gdext/.cargo/config.toml
@@ -18,7 +18,7 @@ source_paths:
 | `ReforgedFaithOnline.bin` + `.pck` | Exported Godot program; a `.bin` works like an `.exe` |
 | `SynaptixCore.dll` | The release `synaptix_gdext.dll` under a neutral name |
 | `SynaptixLauncher.exe` | The launcher stays (owner) |
-| `Licenses\THIRD_PARTY_NOTICES.txt` | Engine licence notice; must stay |
+| `Synaptix\Licenses\THIRD_PARTY_NOTICES.txt` | Engine & 4 OFL font licence notices (65 libs); must stay |
 
 - **Players must not notice the engine:** own icon, start picture, title, file details, user folder, and log names. Extra protection against reverse engineering is put off (owner).
 - No `DataTable\` folder: `SkillForce.edf` and both `KeyMap*.dat` are built in since 2027-01-01.
@@ -33,7 +33,8 @@ source_paths:
 
 - Needs about 5.5 GB for the result. Stop below 8 GB free on `D:`.
 - Any script, shader, asset, or DLL change needs a new export; the player build does not read the project.
-- `load()` with exact letter case works in an export; `FileAccess` on imported files does not. Data files need an export filter or `all_resources`.
+- `load()` with exact letter case works in an export; `FileAccess` on imported files does not. Data files need an export filter or `all_resources` — **`export_presets.cfg` `include_filter` MUST include `*.msgpack.zst`** (`test_build/project/godot/export_presets.cfg:10`, 56 `en-ph` game-text files from drop `#56 p2c`).
+- **Latest exported test build (`2027-01-02`, from `1c6f326` drops #1–#74):** `ReforgedFaithOnline.bin` (`104,544,768 B`), `.pck` (`5.40 GB`), `SynaptixCore.dll` (`5,626,368 B`), `check_release.py --payload --pck` **`RESULT: OK`** (`0` unexplained, `0` missing), offline smoke boot **`0` script/shader/parse errors**, `0` Godot headers *(does not yet include uncommitted waterfall depth fix)*.
 
 ## Live tests
 

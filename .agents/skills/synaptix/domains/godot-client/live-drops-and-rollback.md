@@ -1,8 +1,8 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: e195070
-last_verified_date: 2027-01-01
+last_verified_commit: 6cab205
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixClient/_claude_LAPORAN_UNTUK_DEV.md
   - SynaptixClient/_claude_core_drop/INSTALL_REPORT_20270101.md
@@ -10,9 +10,9 @@ source_paths:
 
 # Godot Client — Live Packages & Rollback (`SynaptixClient/`)
 
-Client code is in Git since `7cec25c` (1–25), `9bb76b7` (26–32), and `072da5d` (33–39). Packages **40–42** are installed on the owner's PC (`2027-01-01`) and **not committed yet** (tested in client, not yet on live server). `godot/assets/` and `_claude_*_drop/` are **not** in Git, so `_backups/<RunId>/` stays the only rollback for assets. Full commands: `_claude_LAPORAN_UNTUK_DEV.md`.
+Client code is in Git since `7cec25c` (1–25), `9bb76b7` (26–32), `072da5d` (33–39), `353e715` (40–42 + `2a7c321` `security/`), and **`1c6f326`** (**43–74**, `57/298` proven actions per `SYSTEM_MATRIX.md`). `godot/assets/` and `_claude_*_drop/` are **not** in Git, so `_backups/<RunId>/` stays the only rollback for assets. Full table & commands for all 74 packages: `_claude_LAPORAN_UNTUK_DEV.md`.
 
-## 42 Live Packages (under `SynaptixClient/`)
+## 74 Live Packages (under `SynaptixClient/`)
 
 RunIds are UTC, except 29, 30, 31, and 36 (WIB).
 
@@ -57,13 +57,16 @@ RunIds are UTC, except 29, 30, 31, and 36 (WIB).
 | 37 | Loot | `_claude_core_drop/wave1e` | `20261231_175241` |
 | 38 | Gate, death, sky effects | `_claude_vfx_wave2_drop` | `20261231_175916` |
 | 39 | `%matchless` button, death tilt fix (`072da5d`) | `_claude_core_drop/wave1f` | `20261231_184526` |
-| 40 | JSON login handoff, approach-attack, mount slot, loot cube *(uncommitted)* | `_claude_core_drop/wave4/package` | `20270101_022819` |
-| 41 | 16-slot character window Layout A *(uncommitted)* | `_claude_ui_lobby_drop/wave3` | `20270101_023517` |
-| 42 | Large map (`M`), NPC names/colours, dark death, loot `X` *(uncommitted)* | `_claude_ui_lobby_drop/wave4` | `20270101_023545` |
+| 40 | JSON login handoff, approach-attack, mount slot, loot cube (`353e715`) | `_claude_core_drop/wave4/package` | `20270101_022819` |
+| 41 | 16-slot character window Layout A (`353e715`) | `_claude_ui_lobby_drop/wave3` | `20270101_023517` |
+| 42 | Large map (`M`), NPC names/colours, dark death, loot `X` (`353e715`) | `_claude_ui_lobby_drop/wave4` | `20270101_023545` |
+| 43–72 | Map transitions, body/roster, `en-ph` `SYXD` text (`#56 p2c`), Party 12, Whisper, Friends/Block, Trade core + real money (`#72 p2g`, `1c6f326`) | see `_claude_LAPORAN_UNTUK_DEV.md` (`#69 wave13`: `20270101_131144`, `#72 p2g`: `20270101_145109`) | latest `20270101_145109` |
+| 73 | Skills, forces, buffs over server + `may_show_local()` (`1c6f326`) | `_claude_core_drop/wave6/p2h/package` | `20270101_154101` |
+| 74 | Two-player trade window, ignore cache, player menu (`1c6f326`) | `_claude_ui_lobby_drop/wave15` | `20270101_154511` |
 
 ## Undo Order
 
-- **Everything:** `42 → 41 → 40 → 39 → 38 → 37 → 36 → 35 → 34 → 33 → 32 → 31 → 30 → 29 → 28 → 27 → 26 → 25 → 24 → 23 → 21 → 20 → 19 → 18 → 17 → 15 → 14 → 13 → 12 → 11 → 9 → 8 → 7 → 6 → 16 → 10 → 5 → 4 → 2 → 1`. Package 3 is independent. Package 22 can only be undone after 26.
+- **Newest first:** `74 → 73 → 72 → ... → 43 → 42 → 41 → 40 → 39 → 38 → ... → 1` (exact rollback commands for #74 down to #1 live in `_claude_LAPORAN_UNTUK_DEV.md`). Package 3 is independent; package 22 only after 26.
 - **Package 40 note:** Replaces `_claude_core_drop/wave2_handover` and `wave3_gear` (do **not** install those). `gdext` now uses `SynaptixClient/security/` (must be tracked in Git without `target/` or secrets before/with committing #40). Mount slot requires ZoneServer `>= 94b1308`.
 - For one package, undo every later package that shares a file with it first (compare the two `APPLY_MANIFEST.json`).
 - Command: `<folder>\VERIFY_AND_APPLY.ps1 -Rollback -RunId <id>`. Packages 29, 30, 31, and 36: `<folder>\INSTALL.ps1 -Rollback <id>`. Close the game and Godot first.
@@ -78,8 +81,8 @@ RunIds are UTC, except 29, 30, 31, and 36 (WIB).
 - **No `git checkout`, `restore`, `stash`, or `clean` on `SynaptixClient/`:** changed line endings break the installers' hash checks.
 - **Never re-apply:** `_gemini_converter_perfection_drop/PATCH_NOTES_MAIN_CLIENT.md`; `map_loader.gd` or water/lightmap shaders from `_gemini_3fix_drop` and `_gemini_5fix_drop`; `_astra_perfect_pipeline_drop` (its `gltf_writer.py` reverts the normals fix).
 
-## Prepared, Not Live
+## Prepared, Not Live / Uncommitted
 
-- Converter patches 1.1 to 1.4: main client dev ([converter-and-protected-assets.md](./converter-and-protected-assets.md)).
-- `_claude_release_drop/wave1/export_presets.cfg`: needs the `brand` files first.
+- **Waterfall depth fix (4 uncommitted files in `SynaptixClient/godot/`):** `shaders/{rf_realistic_water_body.gdshaderinc,rf_realistic_water.gdshader,rf_water_receiver.gdshader}` + `scripts/world/map/map_loader.gd` — validated (`test_depth.py` PASS, `test_pipeline.py` `37/37 OK`), pending Astra sign-off + owner commit yes.
+- **Held packages (`DO NOT INSTALL`):** `wave16` (`[T7-3]`), `arrival_fix` (`[T7-5]`), `weapon_fx_w2` & VFX round 4 (`D-010`, Astra review).
 - Remaster of `neutralB`: audit and plan only, no start without the owner's yes.

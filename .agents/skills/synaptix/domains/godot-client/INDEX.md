@@ -10,4 +10,4 @@
 | [converter-and-protected-assets.md](./converter-and-protected-assets.md) | Touching `tools/`, converting anything, or copying files into `godot/assets/` | ~53 lines |
 | [release-build.md](./release-build.md) | Exporting, packaging, hiding the engine name, or preparing a live test | ~51 lines |
 | [build-and-guardrails.md](./build-and-guardrails.md) | Building/testing `gdext` or Godot 4.8, Godot pitfalls, AMD iGPU timings, open gaps, or NO-GOs | ~74 lines |
-| [live-drops-and-rollback.md](./live-drops-and-rollback.md) | Before editing, undoing, or re-applying anything: 38 live packages, RunIds, undo order | ~80 lines |
+| [live-drops-and-rollback.md](./live-drops-and-rollback.md) | Before editing, undoing, or re-applying anything: 74 live packages (`1c6f326`), RunIds, undo order | ~88 lines |

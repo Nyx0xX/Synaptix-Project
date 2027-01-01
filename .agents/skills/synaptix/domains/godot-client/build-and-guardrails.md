@@ -1,8 +1,8 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: ed8b77c
-last_verified_date: 2027-01-01
+last_verified_commit: 6cab205
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixClient/README.md
   - SynaptixClient/.gitignore
@@ -12,7 +12,7 @@ source_paths:
 
 # Godot Client — Build, Performance & Guardrails
 
-> **Live drops & rollback order:** Open [live-drops-and-rollback.md](./live-drops-and-rollback.md) before editing, rolling back, or re-applying anything in `SynaptixClient/` (38 live packages; `godot/assets/` has no Git history). Converter work: [converter-and-protected-assets.md](./converter-and-protected-assets.md).
+> **Live drops & rollback order:** Open [live-drops-and-rollback.md](./live-drops-and-rollback.md) before editing, rolling back, or re-applying anything in `SynaptixClient/` (74 live packages committed through `1c6f326`; `godot/assets/` has no Git history). Converter work: [converter-and-protected-assets.md](./converter-and-protected-assets.md).
 
 ## Toolchain & Build Commands (Windows PowerShell 5.1)
 
@@ -30,7 +30,7 @@ Set-Location "D:\Coding Zone\Synaptix_Project\SynaptixClient\godot"
 ```
 
 - **One Godot at a time:** `mkdir SynaptixClient/_claude_team_hq/godot.lock` with your name in `owner.txt` before starting it, remove it afterwards. Never close a Godot that you did not start.
-- **Current test counts:** `cargo test` in `gdext/` 50 pass; `tools/test_pipeline.py` 36 of 37 until patch 1.4 is applied.
+- **Current test counts:** `cargo test` in `gdext/` `54` pass (`zs-bot` `5/5`); `tools/test_pipeline.py` **`37/37 OK`**, `tools/test_*.py` `19/19`.
 
 ## Verified Asset, Orientation, VFX & Normals Rules (M6–M7 + Drops #2/#3)
 
@@ -51,6 +51,7 @@ Set-Location "D:\Coding Zone\Synaptix_Project\SynaptixClient\godot"
 - **Shader & sky traps:** `const vec3 A` indexed by `A[i]` floods `OpVectorExtractDynamic` (use `const float A[3]`); shader `TIME` drifts & resets at 1h (pass own uniform); sky `TIME`/`LIGHTn_*`/moving `POSITION`/uniform or fog changes re-render the ambient cubemap (animate via shader globals).
 - **NaN in shaders:** clamp varyings before `pow()`, `sqrt()`, `log()`, or a division (MSAA extrapolates them; this caused white light balls).
 - **Sky jitter (LOW–HIGH):** cloud edges finer than the quarter-size cloud buffer plus a screen-fixed dither. Reduced by about a third on 2027-01-01, not gone.
+- **Waterfall receiver shader split (`map_loader.gd:1145`):** Shared body in `shaders/rf_realistic_water_body.gdshaderinc`; `rf_realistic_water.gdshader` (`depth_draw_never`) for `BLEND` water pools vs. `rf_water_receiver.gdshader` (`depth_draw_always`) for opaque `TRANSPARENCY_DISABLED` materials explicitly classified `surface_policy.fluid == "WATER"` (9 materials across 7 maps; `test_depth.py` PASS, `tools/test_pipeline.py` `37/37 OK`; `-0.43..-0.72 ms`, `0` extra VRAM).
 - **Rendering quirks:** thin rain vanishes under TAA (check `HIGH`/`ULTRA`); writing `NORMAL` in lava shader double-runs it; mirrored negative-scale two-sided meshes light inverted (bake mirror into mesh); `Texture2DArray` requires a GPU (unavailable in `--headless`); headless skips shader compilation; during map swaps the new map mounts before the old leaves (only the last owner reverts globals).
 
 ## Performance Reality (AMD iGPU, 1080p) & Targets
