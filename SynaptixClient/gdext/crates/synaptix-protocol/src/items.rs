@@ -14,6 +14,16 @@ pub const STORAGE_EMBELLISH: u8 = 2;
 pub const STORAGE_FORCE: u8 = 3;
 /// First `part` number of jewels and ammunition.
 pub const JEWEL_PART: u8 = 8;
+/// `part` of the mount slot, beside the cloak (ZoneServer `zs-sim/src/mount.rs`).
+pub const MOUNT_PART: u8 = 15;
+/// Size of `[250, 16]`, the mount slot's state.
+const MOUNT_STATE_LEN: usize = 29;
+
+/// A mount is table 7 but never goes to the cloak slot. The rows the server's `is_mount_item` accepts in its
+/// tables: cloak rows 2040 to 2070, and `MountItem.dat`, rows 2509 to 2615.
+pub fn is_mount_item(table_code: u8, item_index: u16) -> bool {
+    table_code == 7 && matches!(item_index, 2040..=2070 | 2509..=2615)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BagItem {
@@ -46,6 +56,8 @@ pub struct ForceEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemRequest {
     Equip(u16),
+    /// A jewel or ammunition goes on; the second number is the worn one it replaces.
+    Embellish(u16, Option<u16>),
     Unequip(u16),
     Drop(u16, u8),
 }
@@ -86,6 +98,8 @@ impl ItemBook {
             (3, 4) => self.base_lists(p),
             (3, 6) => self.bag_list(p),
             (3, 10) => self.force_list(p),
+            // the mount slot, sent after the download at login and when a timed mount ends
+            (250, 16) if p.len() >= MOUNT_STATE_LEN => self.mount_state(p),
             // picked up: new item / on a stack
             (7, 3) if p.len() >= 18 && p[0] == 0 => {
                 self.add_to_bag(u16_at(p, 16), p[1], u16_at(p, 2), u64_at(p, 4), u32_at(p, 12))
@@ -94,6 +108,7 @@ impl ItemBook {
             (7, 6) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Drop(..))),
             (7, 8) if p.len() >= 10 && p[0] == 0 => self.set_amount(STORAGE_BAG, u16_at(p, 1), u64::from(p[9])),
             (7, 10) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Equip(_))),
+            (7, 12) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Embellish(..))),
             (7, 14) if !p.is_empty() => self.finish(p[0], |r| matches!(r, ItemRequest::Unequip(_))),
             (7, 23) if p.len() >= 3 => self.remove(p[0], u16_at(p, 1)),
             (7, 25) if p.len() >= 11 => self.set_amount(p[0], u16_at(p, 1), u64_at(p, 3)),
@@ -154,6 +169,25 @@ impl ItemBook {
                 });
             }
         }
+        true
+    }
+
+    /// `[250, 16]`: what the mount slot holds. Its serial comes with it: the server gives it after all the
+    /// lists, so it takes no place in the client's own counting.
+    fn mount_state(&mut self, p: &[u8]) -> bool {
+        let before = self.equipment.len();
+        self.equipment.retain(|w| w.part != MOUNT_PART);
+        if p[6] == 0 {
+            return before != self.equipment.len();
+        }
+        self.equipment.push(WornItem {
+            serial: u16_at(p, 10),
+            part: MOUNT_PART,
+            table_code: p[7],
+            item_index: u16_at(p, 8),
+            upgrade: u32_at(p, 20),
+            amount: 0,
+        });
         true
     }
 
@@ -255,6 +289,7 @@ impl ItemBook {
         }
         match request {
             ItemRequest::Equip(serial) => self.wear(serial),
+            ItemRequest::Embellish(serial, replaced) => self.wear_jewel(serial, replaced),
             ItemRequest::Unequip(serial) => self.take_off(serial),
             ItemRequest::Drop(serial, amount) => match self.bag.iter().find(|i| i.serial == serial) {
                 Some(item) => {
@@ -276,7 +311,8 @@ impl ItemBook {
             return false;
         };
         let new = self.bag.remove(at);
-        if let Some(old_at) = self.equipment.iter().position(|w| w.part == new.table_code) {
+        let part = if is_mount_item(new.table_code, new.item_index) { MOUNT_PART } else { new.table_code };
+        if let Some(old_at) = self.equipment.iter().position(|w| w.part == part) {
             let old = self.equipment.remove(old_at);
             self.bag.push(BagItem {
                 serial: old.serial,
@@ -289,7 +325,37 @@ impl ItemBook {
         }
         self.equipment.push(WornItem {
             serial,
-            part: new.table_code,
+            part,
+            table_code: new.table_code,
+            item_index: new.item_index,
+            upgrade: new.upgrade,
+            amount: new.amount,
+        });
+        true
+    }
+
+    /// Jewels and ammunition (tables 8..10): the new one takes the replaced one's part, else the
+    /// first free of the seven; the replaced one goes back to the bag.
+    fn wear_jewel(&mut self, serial: u16, replaced: Option<u16>) -> bool {
+        let Some(at) = self.bag.iter().position(|i| i.serial == serial && (8..=10).contains(&i.table_code)) else {
+            return false;
+        };
+        let new = self.bag.remove(at);
+        let old = replaced
+            .and_then(|s| self.equipment.iter().position(|w| w.serial == s && w.part >= JEWEL_PART))
+            .map(|i| self.equipment.remove(i));
+        let part = match &old {
+            Some(old) => old.part,
+            None => (JEWEL_PART..JEWEL_PART + 7)
+                .find(|p| self.equipment.iter().all(|w| w.part != *p))
+                .unwrap_or(JEWEL_PART + 6),
+        };
+        if let Some(old) = old {
+            self.add_to_bag(old.serial, old.table_code, old.item_index, old.amount, old.upgrade);
+        }
+        self.equipment.push(WornItem {
+            serial,
+            part,
             table_code: new.table_code,
             item_index: new.item_index,
             upgrade: new.upgrade,

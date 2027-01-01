@@ -13,3 +13,4 @@ crate-type = ["cdylib"]
 godot.workspace = true
 serde_json.workspace = true
 synaptix-protocol = { path = "../synaptix-protocol" }
+synaptix-shield.workspace = true

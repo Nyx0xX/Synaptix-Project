@@ -46,7 +46,7 @@ ANIMUS_TARGET		= ,
 ANIMUS_ATTACK		= .
 ANIMUS_MOVE		= /
 [BEHAVIOR]
-ITEM_LOOTING		= Ctrl+X
+ITEM_LOOTING		= X
 CHANGE_TARGET_TO_LASTEST= Ctrl+?
 CANCEL_TARGET		= ESC
 KEYBOARD_MOVE_METHOD	= Ctrl+H
@@ -135,7 +135,7 @@ ANIMUS_ATTACK		= .
 ANIMUS_MOVE		= /
 AUTO_TARGET		= TAB
 [BEHAVIOR]
-ITEM_LOOTING		= Ctrl+X
+ITEM_LOOTING		= X
 CHANGE_TARGET_TO_LASTEST= Ctrl+?
 CANCEL_TARGET		= ESC
 KEYBOARD_MOVE_METHOD	= Ctrl+H
@@ -434,6 +434,10 @@ func matches_action(ke: InputEventKey, action_name: String, text_input_focused: 
 		return false
 	var act_up: String = action_name.to_upper()
 	var info: Dictionary = get_binding_info(act_up)
+	# While chat mode is on, typing needs the bare letter: picking up then takes Ctrl.
+	if chatting_mode and act_up == "ITEM_LOOTING" and not info.is_empty():
+		info = info.duplicate()
+		info["ctrl"] = true
 	if not info.is_empty() and not bool(info.get("unbound", true)):
 		if _event_matches_binding_dict(ke, info, text_input_focused):
 			return true

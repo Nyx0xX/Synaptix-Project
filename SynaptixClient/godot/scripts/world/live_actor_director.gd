@@ -56,6 +56,12 @@ func is_npc(serial: int) -> bool:
 	return _known.has(serial) and bool((_known[serial] as Dictionary)["npc"])
 
 
+## The monster's row in the server table, or -1 (NPC or unknown).
+func table_row(serial: int) -> int:
+	if not _known.has(serial) or bool((_known[serial] as Dictionary)["npc"]):
+		return -1
+	return int((_known[serial] as Dictionary)["rec_index"])
+
 func clear() -> void:
 	for serial: int in _known.keys():
 		_hide(serial)
@@ -96,6 +102,9 @@ func _on_appeared(info: Dictionary) -> void:
 	}
 	if npc and rec >= 0 and rec < _npcs.size():
 		var row: Array = _npcs[rec]
+		# Two fields of the original table (NDStore.edf): what the NPC does and what it is called.
+		entry["own_name"] = str(row[0])
+		entry["role"] = str(row[1])
 		entry["name"] = ("%s %s" % [row[1], row[0]]).strip_edges()
 		entry["glb"] = str(row[2])
 	elif not npc and rec >= 0 and rec < _monsters.size():
@@ -184,6 +193,8 @@ func _show(serial: int, e: Dictionary) -> void:
 	_combat.add_live_actor(serial, int(e["net_index"]), str(e["name"]), int(e["level"]), not bool(e["npc"]),
 		int(e["hp"]), e["pos"] as Vector3, tint, "" if glb == "" else MODEL_ROOT + glb, float(e["scale"]))
 	e["shown"] = true
+	if bool(e["npc"]) and str(e.get("role", "")) != "":
+		_combat.set_npc_names(serial, str(e["role"]), str(e.get("own_name", "")))
 	var node: Node3D = _combat.get_actor_node(serial)
 	if node == null:
 		return

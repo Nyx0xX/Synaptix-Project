@@ -132,6 +132,15 @@ const OWN_BODY_HEIGHT_M: float = 1.9
 const OWN_BODY_RADIUS_M: float = 0.32
 var _lmb_steer_accum: float = 0.0
 var _pursue_target_serial: int = 0
+# Walking up to a target until an attack reaches it.
+const APPROACH_BLOCKED_SEC: float = 1.2
+const APPROACH_NO_GAIN_SEC: float = 5.0
+var _approach_stop_m: float = 0.0
+var _approach_arrived: bool = false
+var _approach_from: Vector3 = Vector3.ZERO
+var _approach_still_sec: float = 0.0
+var _approach_best_m: float = 0.0
+var _approach_no_gain_sec: float = 0.0
 var lava_hazard_enabled: bool = true
 var _lava_burn_accum: float = 0.0
 var _world_bounds: AABB = AABB()
@@ -699,8 +708,9 @@ func _try_pick_ground_or_target(screen_pos: Vector2, allow_target_click: bool) -
 				if director != null and director.has_method("select_target_by_serial"):
 					var was_selected: bool = int(ClientSession.active_target.get("serial", 0)) == ser
 					director.call("select_target_by_serial", ser)
-					if KeybindManager.is_mouse_mode() or was_selected:
-						_pursue_target_serial = ser
+					if (KeybindManager.is_mouse_mode() or was_selected) and director.has_method("request_attack"):
+						_lmb_held = false # Otherwise the held button would walk to the ground behind the target.
+						director.call("request_attack", ser)
 					return
 			_pursue_target_serial = 0
 			var hit_pos: Vector3 = hit["position"]
@@ -723,11 +733,45 @@ func _set_move_target(target_world: Vector3) -> void:
 		return
 	_dodge_land.is_sitting = false
 	_dodge_land.auto_run_active = false
+	_pursue_target_serial = 0 # walking somewhere else ends an approach
 	waypoint = target_world
 	has_waypoint = true
 	if _since_last_move_pkt >= MOVE_SEND_THROTTLE_SEC:
 		_since_last_move_pkt = 0.0
 		ClientSession.send_move(1 if is_running else 0, global_position, waypoint, 1, 0.0)
+
+## Walk toward an actor until it is `stop_m` away. False when the body cannot walk right now.
+func start_approach(serial: int, stop_m: float) -> bool:
+	if ClientSession.is_dead or is_parkour_locked():
+		return false
+	_dodge_land.is_sitting = false
+	_dodge_land.auto_run_active = false
+	has_waypoint = false
+	_pursue_target_serial = serial
+	_approach_stop_m = stop_m
+	_approach_arrived = false
+	_approach_from = global_position
+	_approach_still_sec = 0.0
+	_approach_best_m = INF
+	_approach_no_gain_sec = 0.0
+	return true
+
+func cancel_approach() -> void:
+	_pursue_target_serial = 0
+
+## 1 walking there, 2 arrived, 0 none or given up (moved by hand, target gone, way blocked).
+func approach_state() -> int:
+	if _pursue_target_serial != 0:
+		return 1
+	return 2 if _approach_arrived else 0
+
+func halt_walk() -> void:
+	has_waypoint = false
+
+func is_walking_by_hand() -> bool:
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	var typing: bool = (focus_owner is LineEdit) or (focus_owner is TextEdit)
+	return has_waypoint or _dodge_land.auto_run_active or KeybindManager.get_planar_move_input(typing).length_squared() > 0.01
 
 func _step_mouse_target_pursuit() -> Vector3:
 	if int(ClientSession.active_target.get("serial", 0)) != _pursue_target_serial:
@@ -743,10 +787,26 @@ func _step_mouse_target_pursuit() -> Vector3:
 		return Vector3.ZERO
 	var tar_pos: Vector3 = tar_pos_var
 	var to_tar: Vector3 = Vector3(tar_pos.x - global_position.x, 0.0, tar_pos.z - global_position.z)
-	if to_tar.length() <= 5.4:
+	var gap: float = global_position.distance_to(tar_pos)
+	if gap <= _approach_stop_m:
 		_pursue_target_serial = 0
-		if director.has_method("trigger_hotbar_slot"):
-			director.call("trigger_hotbar_slot", 1)
+		_approach_arrived = true
+		_was_moving = false
+		# Before the attack goes out, so the server judges the range from here.
+		ClientSession.send_stop(global_position)
+		return Vector3.ZERO
+	var step_sec: float = get_physics_process_delta_time()
+	_approach_still_sec += step_sec
+	if global_position.distance_to(_approach_from) >= 0.3:
+		_approach_from = global_position
+		_approach_still_sec = 0.0
+	_approach_no_gain_sec += step_sec
+	if gap < _approach_best_m - 0.25:
+		_approach_best_m = gap
+		_approach_no_gain_sec = 0.0
+	if _approach_still_sec > APPROACH_BLOCKED_SEC or _approach_no_gain_sec > APPROACH_NO_GAIN_SEC:
+		_pursue_target_serial = 0
+		ClientSession.push_system_chat("Cannot reach the target.", "COMBAT")
 		return Vector3.ZERO
 	if _since_last_move_pkt >= MOVE_SEND_THROTTLE_SEC:
 		_since_last_move_pkt = 0.0

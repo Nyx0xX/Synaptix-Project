@@ -6,11 +6,19 @@ extends CanvasLayer
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 const WIDTH: float = 400.0
 const ANSWER_WAIT: float = 3.0
+## The world behind the window while dead: seconds of the fade, then brightness and colour.
+const FADE: float = 1.2
+const DEAD_BRIGHT: float = 0.45
+const DEAD_COLOUR: float = 0.12
 
 var _panel: PanelContainer = null
 var _box: VBoxContainer = null
 var _waiting: bool = false
 var _note: String = ""
+## The environment that is darkened and how it was: `[enabled, brightness, saturation]`.
+var _env: Environment = null
+var _env_was: Array = []
+var _fade: Tween = null
 
 func _ready() -> void:
 	layer = 11
@@ -43,12 +51,53 @@ func open_death() -> void:
 	_waiting = false
 	_note = ""
 	_panel.visible = true
+	_darken()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_fill()
 
 func close_death() -> void:
 	_waiting = false
 	_panel.visible = false
+	_lighten()
+
+func _exit_tree() -> void:
+	_restore()
+
+## Fades the 3D picture only; the HUD, chat and this window stay as they are. No copy of the screen.
+func _darken() -> void:
+	if _env == null:
+		var world: World3D = get_viewport().find_world_3d()
+		_env = world.environment if world != null else null
+		if _env == null:
+			return
+		_env_was = [_env.adjustment_enabled, _env.adjustment_brightness, _env.adjustment_saturation]
+		if not _env.adjustment_enabled:
+			_env.adjustment_brightness = 1.0
+			_env.adjustment_saturation = 1.0
+			_env.adjustment_enabled = true
+	_fade_to(DEAD_BRIGHT, DEAD_COLOUR)
+
+func _lighten() -> void:
+	if _env == null:
+		return
+	var was_on: bool = _env_was[0]
+	_fade_to(float(_env_was[1]) if was_on else 1.0, float(_env_was[2]) if was_on else 1.0)
+	_fade.chain().tween_callback(_restore)
+
+func _fade_to(bright: float, colour: float) -> void:
+	if _fade != null:
+		_fade.kill()
+	_fade = create_tween().set_parallel(true)
+	_fade.tween_property(_env, "adjustment_brightness", bright, FADE)
+	_fade.tween_property(_env, "adjustment_saturation", colour, FADE)
+
+func _restore() -> void:
+	if _env == null:
+		return
+	_env.adjustment_brightness = _env_was[1]
+	_env.adjustment_saturation = _env_was[2]
+	_env.adjustment_enabled = _env_was[0]
+	_env = null
 
 func _fill() -> void:
 	Kit.clear(_box)

@@ -1,16 +1,24 @@
 extends RefCounted
-## Character window: worn gear around the race picture on the left, stats, mastery and preview tools on the right.
+## Character window: the sixteen equipment places around the race picture, stats, mastery and preview tools on the right.
+## In the world the places show only what the server sent; before that they are empty or the GM's own preview.
 ## Combat values come from the server later, so they show "—" instead of made-up numbers.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 const GmGate: GDScript = preload("res://scripts/ui/gm_gate.gd")
-const ARMOR: Array[Array] = [["helmet", "Helmet"], ["upper", "Upper armour"], ["lower", "Lower armour"], ["gauntlet", "Gloves"], ["shoe", "Shoes"]]
-const ARMOR_ROW: Dictionary = {"bellato": 0, "cora": 5, "accretia": 10}
-const WEAPON_CELLS: Array[int] = [15, 16, 15, -1]
+const Gear: GDScript = preload("res://scripts/ui/windows/gear_slots.gd")
+const SIDE: float = 44.0
+const STEP: float = 48.0
+## Space between the accessory columns and the armour and weapon columns.
+const APART: float = 10.0
+const ART_W: float = 176.0
+const ARMOR_IDS: Array[String] = ["helmet", "upper", "lower", "gauntlet", "shoe"]
 const TIER_NAMES: Dictionary = {"t0_recruit": "Recruit", "t1_warrior": "Warrior", "t2_ranger": "Ranger", "t3_mystic": "Mystic"}
 const PT: Array[Array] = [["melee", "Melee"], ["range", "Range"], ["force", "Force"], ["defense", "Defense"]]
 
 var panel: PanelContainer = null
+var _doll: Control = null
+var _frame: Control = null
+var _note: Label = null
 var active_tab: String = "STATS"
 var _win: Dictionary = {}
 var _tabs: Dictionary = {}
@@ -21,21 +29,18 @@ var _gear: Dictionary = {}
 var _pane: VBoxContainer = null
 
 func build(parent_root: Control) -> void:
-	_win = Kit.window(parent_root, "CharacterWindowPanel", "char", "Character", 566.0, Vector2(400.0, 130.0), false)
+	_win = Kit.window(parent_root, "CharacterWindowPanel", "char", "Character", 640.0, Vector2(400.0, 130.0), false)
 	panel = _win["panel"]
 	var line: HBoxContainer = Kit.row(_win["body"], 16)
-	var left: VBoxContainer = Kit.col(line, 8)
-	var doll: HBoxContainer = Kit.row(left, 6)
-	var col_a: VBoxContainer = Kit.col(doll, 4)
-	for def: Array in ARMOR:
-		_gear[def[0]] = _gear_slot(col_a, func() -> void:
-			if GmGate.is_gm():
-				ClientSession.cycle_armor_slot_tier(str(def[0]))
-		)
+	var left: VBoxContainer = Kit.col(line, 6)
+	_doll = Control.new()
+	left.add_child(_doll)
+	_note = Kit.label(left, "", &"RfMuted", true)
+	_note.visible = false
 	var frame: Control = Control.new()
-	frame.custom_minimum_size = Vector2(176.0, 266.0)
+	_frame = frame
 	frame.clip_contents = true
-	doll.add_child(frame)
+	_doll.add_child(frame)
 	_art = Kit.picture(frame, null, 10.0)
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -60,15 +65,26 @@ func build(parent_root: Control) -> void:
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_sub = Kit.label(names, "")
 	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var col_b: VBoxContainer = Kit.col(doll, 4)
-	_gear["weapon"] = _gear_slot(col_b, func() -> void:
-		if GmGate.is_gm():
-			ClientSession.cycle_weapon_preset()
+	for def: Dictionary in Gear.SLOTS:
+		var id: String = def["id"]
+		var s: Button = Kit.slot(_doll, SIDE)
+		s.set("line_art", true)
+		s.set("art", Gear.art(id))
+		s.size = Vector2(SIDE, SIDE)
+		s.pressed.connect(_preview.bind(id))
+		s.gui_input.connect(_slot_input.bind(id))
+		_gear[id] = s
+	_place()
+	ClientSession.equipment_changed.connect(func(_items: Array) -> void:
+		_note.visible = false
+		refresh_ui()
 	)
-	for id: String in ["Shield", "Booster", "Ring", "Amulet"]:
-		var empty: Button = _gear_slot(col_b, Callable())
-		empty.set("word", "—")
-		empty.tooltip_text = "%s: nothing worn" % id
+	ClientSession.phase_changed.connect(func(_phase: String, _detail: String) -> void: refresh_ui())
+	ClientSession.item_request_result.connect(func(op: String, code: int) -> void:
+		if op == "unequip" and code != 0:
+			_note.text = "The server did not take it off (code %d)." % code
+			_note.visible = true
+	)
 
 	var right: VBoxContainer = Kit.col(line, 8)
 	Kit.wide(right)
@@ -79,11 +95,74 @@ func build(parent_root: Control) -> void:
 	_pane = Kit.col(right, 7)
 	refresh_ui()
 
-func _gear_slot(parent: Node, pressed: Callable) -> Button:
-	var s: Button = Kit.slot(parent, 50.0)
-	if pressed.is_valid():
-		s.pressed.connect(pressed)
-	return s
+func _place() -> void:
+	var end: Vector2 = Vector2.ZERO
+	for def: Dictionary in Gear.SLOTS:
+		var spot: Vector2 = def["at"]
+		var x: float = [0.0, STEP + APART, 2.0 * STEP + APART + ART_W + 4.0, 3.0 * STEP + 2.0 * APART + ART_W + 4.0][int(spot.x)]
+		var at: Vector2 = Vector2(x, spot.y * STEP)
+		(_gear[def["id"]] as Button).position = at
+		end = end.max(at + Vector2(SIDE, SIDE))
+	_frame.position = Vector2(2.0 * STEP + APART, 0.0)
+	_frame.size = Vector2(ART_W, maxf(266.0, end.y))
+	_doll.custom_minimum_size = Vector2(end.x, _frame.size.y)
+
+## A GM tries looks on this computer by clicking a place; nothing is sent to the server.
+func _preview(id: String) -> void:
+	if not GmGate.is_gm() or ClientSession.is_in_world():
+		return
+	if ARMOR_IDS.has(id):
+		ClientSession.cycle_armor_slot_tier(id)
+	elif id == "weapon":
+		ClientSession.cycle_weapon_preset()
+
+## Right click or double click takes a worn item off, as in the original.
+func _slot_input(event: InputEvent, id: String) -> void:
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	if click == null or not click.pressed or not ClientSession.is_in_world():
+		return
+	if click.button_index != MOUSE_BUTTON_RIGHT and not (click.button_index == MOUSE_BUTTON_LEFT and click.double_click):
+		return
+	var item: Dictionary = Gear.worn(ClientSession.equipment_items).get(id, {})
+	if not item.is_empty():
+		ClientSession.unequip_item(int(item["serial"]))
+
+## Server name of an item. The loot code has the name table loaded already.
+func _item_name(table: int, row: int) -> String:
+	var names: Node = panel.get_tree().root.find_child("LootDirector", true, false) if panel.is_inside_tree() else null
+	return str(names.call("item_name", table, row)) if names != null else "Item %d-%d" % [table, row]
+
+func _fill_gear() -> void:
+	var live: bool = ClientSession.is_in_world()
+	var gm: bool = GmGate.is_gm()
+	var worn: Dictionary = Gear.worn(ClientSession.equipment_items) if live else {}
+	for def: Dictionary in Gear.SLOTS:
+		var id: String = def["id"]
+		var s: Button = _gear[id]
+		var item: Dictionary = worn.get(id, {})
+		var shown: String = "empty"
+		var hint: String = ""
+		if live:
+			if not item.is_empty():
+				shown = _item_name(int(item["table_code"]), int(item["item_index"]))
+				hint = "\nRight-click to take off"
+		elif gm and ARMOR_IDS.has(id) and ModularArmorRig.has_any_race_armor(ClientSession.local_preset_code):
+			var tier: String = str(ClientSession.armor_slot_tiers.get(id, "t0_recruit"))
+			shown = "%s (preview)" % TIER_NAMES.get(tier, tier)
+			hint = "\nClick for the next look"
+		elif gm and id == "weapon":
+			shown = "%s (preview)" % ClientSession.active_weapon_name
+			hint = "\nClick for the next weapon [Ctrl+Shift+F7]"
+		var full: bool = shown != "empty"
+		s.set("dim", not full)
+		s.set("grade", Kit.c("accent_active") if full else Color.TRANSPARENT)
+		s.set("count_text", str(int(item["amount"])) if not item.is_empty() and int(def["table"]) == 10 else "")
+		# A third normal bullet sits in the special place and is still called a bullet.
+		var label: String = str(def["name"])
+		if id == "bullet3" and not item.is_empty() and not Gear.EFFECT_BULLETS.has(int(item["item_index"])):
+			label = "Bullet"
+		s.tooltip_text = "%s: %s%s" % [label, shown, hint]
+		s.queue_redraw()
 
 func set_key(key: String) -> void:
 	Kit.set_key(_win, key)
@@ -112,24 +191,7 @@ func refresh_ui() -> void:
 	_art.texture = Kit.race_picture(ClientSession.local_faction)
 	_name.text = ClientSession.local_char_name
 	_sub.text = "Level %d, %s" % [ClientSession.local_level, Kit.race_name(ClientSession.local_faction)]
-	var first: int = int(ARMOR_ROW[Kit.race_id(ClientSession.local_faction)])
-	var has_pack: bool = ModularArmorRig.has_any_race_armor(ClientSession.local_preset_code)
-	for i: int in range(ARMOR.size()):
-		var id: String = ARMOR[i][0]
-		var tier: String = str(ClientSession.armor_slot_tiers.get(id, "t0_recruit"))
-		var s: Button = _gear[id]
-		s.set("art", Kit.icon(first + i))
-		s.disabled = not has_pack
-		s.set("count_text", tier.left(2).to_upper() if has_pack else "")
-		s.set("grade", Color.TRANSPARENT if tier == "t0_recruit" or not has_pack else Kit.GRADES[[0, 4, 7, 2][maxi(0, ClientSession.ARMOR_TIER_ORDER.find(tier))]])
-		s.tooltip_text = "%s: %s%s" % [ARMOR[i][1], TIER_NAMES.get(tier, tier), "\nClick for the next look" if gm else ""] if has_pack else "%s: no armour models for this character yet" % ARMOR[i][1]
-	var w: Button = _gear["weapon"]
-	var at: int = clampi(ClientSession.active_weapon_idx, 0, WEAPON_CELLS.size() - 1)
-	w.set("art", Kit.icon(WEAPON_CELLS[at]))
-	w.set("word", "—")
-	w.set("plus_text", "+%d" % ClientSession.active_talic_level if ClientSession.active_talic_level > 0 else "")
-	w.set("grade", ClientSession.active_talic_color if ClientSession.active_talic_level > 0 else Color.TRANSPARENT)
-	w.tooltip_text = "%s\n%s%s" % [ClientSession.active_weapon_name, ClientSession.active_talic_name, "\nClick for the next weapon [Ctrl+Shift+F7]" if gm else ""]
+	_fill_gear()
 	_fill_pane()
 	Kit.fit(panel)
 

@@ -74,3 +74,29 @@ fn amounts_and_removal() {
     assert!(b.apply(&WireMessage::new(7, 23, vec![0, 3, 0])));
     assert_eq!(b.bag.len(), 1);
 }
+
+#[test]
+fn a_jewel_goes_on_only_after_a_good_answer_and_can_replace_one() {
+    let mut b = book();
+    // Bag serial 3 is from table 13; make it a jewel like the worn one.
+    let table = b.equipment.iter().find(|w| w.serial == 1).unwrap().table_code;
+    assert!((8..=10).contains(&table));
+    b.bag[1].table_code = table;
+    b.expect(ItemRequest::Embellish(3, None));
+    assert!(!b.apply(&WireMessage::new(7, 12, vec![5])));
+    assert_eq!(b.equipment.len(), 2);
+    b.expect(ItemRequest::Embellish(3, Some(1)));
+    assert!(b.apply(&WireMessage::new(7, 12, vec![0])));
+    assert!(b.equipment.iter().any(|w| w.serial == 3 && w.part == 8));
+    assert!(!b.equipment.iter().any(|w| w.serial == 1));
+    assert!(b.bag.iter().any(|i| i.serial == 1));
+    b.expect(ItemRequest::Embellish(1, None));
+    assert!(b.apply(&WireMessage::new(7, 12, vec![0])));
+    assert!(b.equipment.iter().any(|w| w.serial == 1 && w.part == 9));
+}
+
+#[test]
+fn embellish_request_is_six_bytes() {
+    let m = synaptix_protocol::packets::build_embellish_request(0, 0x0102, 0xFFFF);
+    assert_eq!((m.msg_type, m.sub_type, m.payload.as_slice()), (7, 11, &[0u8, 2, 1, 0, 0xFF, 0xFF][..]));
+}

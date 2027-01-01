@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use godot::prelude::*;
+use synaptix_protocol::launch_handoff::decode_launch_handoff;
 use synaptix_protocol::{
     decrypt_edf_candidates, load_nd_language_file, load_skill_force_edf_file,
     parse_item_coded_sections, parse_record_arrays, verify_launcher_signed_cache,
@@ -18,6 +19,12 @@ use synaptix_protocol::{
 use synaptix_protocol::packets::AuctionQuery;
 use synaptix_protocol::netlog::NetLog;
 use synaptix_protocol::AoP415Adapter;
+
+mod launcher_pipe;
+use launcher_pipe::{LauncherPipe, PipePoll};
+
+/// The launcher looks for this text in the library before it sends a session over the pipe.
+const LAUNCHER_PIPE_MARKER: &str = "SYNAPTIX_STDIN_HANDOFF_V1";
 
 struct SynaptixClientExtension;
 
@@ -36,6 +43,7 @@ pub struct SynaptixNetworkBridge {
     net_log: Option<Arc<Mutex<NetLog>>>,
     active_phase: String,
     last_atmosphere_snapshot_json: String,
+    launcher_pipe: Option<LauncherPipe>,
 }
 
 #[godot_api]
@@ -47,6 +55,7 @@ impl INode for SynaptixNetworkBridge {
             net_log: None,
             active_phase: "disconnected".to_string(),
             last_atmosphere_snapshot_json: "{}".to_string(),
+            launcher_pipe: None,
         }
     }
 
@@ -183,6 +192,53 @@ impl SynaptixNetworkBridge {
             "endpoint" => &GString::from(&gate_endpoint),
             "account_id" => &GString::from(&account_id),
             "protocol_ver" => i64::from(protocol_ver),
+        }
+    }
+
+    /// Overwrites the launcher's used hand-off file with zeros and removes it.
+    #[func]
+    pub fn wipe_handoff_file(&self, path_str: GString) -> bool {
+        synaptix_shield::secure_wipe_and_delete(Path::new(&path_str.to_string())).is_ok()
+    }
+
+    /// Takes the launcher's session from standard input; call once per frame while the answer is
+    /// `state = "pending"`. `"none"`: no pipe or nothing in it. `"error"`: a broken message, `reason`
+    /// says what is wrong. `"ok"`: connecting; only `endpoint` and `account_id` come back.
+    #[func]
+    pub fn poll_launcher_pipe(&mut self) -> VarDictionary {
+        let state = |name: &str| vdict! { "state" => &GString::from(name) };
+        if self.launcher_pipe.is_none() {
+            self.launcher_pipe = LauncherPipe::open();
+        }
+        let Some(pipe) = self.launcher_pipe.as_mut() else {
+            return state("none");
+        };
+        let outcome = match pipe.poll() {
+            PipePoll::Pending => return state("pending"),
+            PipePoll::NoMessage => Ok(None),
+            PipePoll::Broken(reason) => Err(reason),
+            PipePoll::Complete => {
+                decode_launch_handoff(pipe.message(), pipe.arrived_unix()).map(Some)
+            }
+        };
+        // Wipes the received bytes and closes standard input.
+        self.launcher_pipe = None;
+        match outcome {
+            Ok(None) => state("none"),
+            Err(reason) => vdict! { "state" => &GString::from("error"), "reason" => &GString::from(reason) },
+            Ok(Some(handoff)) => {
+                self.net_note(GString::from(&format!("handoff: pipe ({LAUNCHER_PIPE_MARKER})")));
+                let endpoint = format!("{}:{}", handoff.gate_ip, handoff.gate_port);
+                let account_id = handoff.account_id.clone();
+                if !self.ensure_worker().send_command(ClientCommand::ConnectZoneHandoff { handoff, protocol_ver: ZONE_PROTOCOL_VER_DEFAULT }) {
+                    return vdict! { "state" => &GString::from("error"), "reason" => &GString::from("the network could not start") };
+                }
+                vdict! {
+                    "state" => &GString::from("ok"),
+                    "endpoint" => &GString::from(&endpoint),
+                    "account_id" => &GString::from(&account_id),
+                }
+            }
         }
     }
 
@@ -515,6 +571,15 @@ impl SynaptixNetworkBridge {
         self.ensure_worker().send_command(ClientCommand::EquipItem {
             storage_code: storage_code.clamp(0, 255) as u8,
             item_serial: item_serial.clamp(0, 65535) as u16,
+        })
+    }
+
+    /// Wears a jewel or ammunition from the bag; `change_serial` below 0 replaces nothing.
+    #[func]
+    pub fn embellish_item(&mut self, item_serial: i32, change_serial: i32) -> bool {
+        self.ensure_worker().send_command(ClientCommand::EmbellishItem {
+            item_serial: item_serial.clamp(0, 65535) as u16,
+            change_serial: u16::try_from(change_serial).unwrap_or(0xFFFF),
         })
     }
 

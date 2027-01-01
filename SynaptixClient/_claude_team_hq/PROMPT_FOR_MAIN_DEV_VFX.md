@@ -1,3 +1,7 @@
+> **WITHDRAWN, 1 January 2027. Do not apply these patches.** A review found that loose materials were not
+> read, so different effects shared one untextured model. A revision is in
+> `_claude_vfx_convert_drop\round2\` and waits for a second review.
+
 # Converter changes for review: effect slots and missing effect models
 
 From the Godot client team ([T7-0] / [T7-2]), 1 January 2027. **This is a proposal.** No file in `tools\` or

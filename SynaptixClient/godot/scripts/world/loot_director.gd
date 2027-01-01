@@ -1,5 +1,5 @@
 extends Node3D
-## Loot on the ground: a marker with the item's name. A click or the native pick-up key (ITEM_LOOTING, Ctrl+X)
+## Loot on the ground: a marker with the item's name. A click or the pick-up key (ITEM_LOOTING, X)
 ## asks the server for it; the server decides and says when the box is gone. The bag is updated by the core.
 ## Names come from the server table file (`item_names_server.json`, keyed by table and row). Without it, or for
 ## a row it does not hold, the name stays neutral: table and row, never a guess.
@@ -10,6 +10,11 @@ const STACK_TABLES: PackedInt32Array = [13, 17, 18, 20, 22, 23, 26, 30, 31, 32, 
 ## Server's limit of 100 units.
 const PICK_RANGE_M: float = 100.0 * 0.1
 const CLICK_RADIUS_PX: float = 34.0
+## The original drop model (COM_ETC_BALL_255.BBX) is 2.4 x 2.4 x 2.0 units, 0.24 m here. A tilted cube of this
+## edge covers about that much. The click area stays CLICK_RADIUS_PX, which is larger.
+const CUBE_M: float = 0.12
+const CUBE_HEIGHT_M: float = 0.1
+const NAME_HEIGHT_M: float = 0.45
 const REFUSALS: Dictionary = {4: "it is already gone", 5: "it belongs to another player", 6: "too far away", 8: "it cannot be picked up", 9: "too fast, try again", 11: "your bag is full", 16: "you have played too long"}
 ## A request without an answer is forgotten after this.
 const ASK_TIMEOUT_MS: int = 4000
@@ -24,7 +29,7 @@ var _mesh: BoxMesh = null
 func _ready() -> void:
 	_load_names()
 	_mesh = BoxMesh.new()
-	_mesh.size = Vector3(0.28, 0.28, 0.28)
+	_mesh.size = Vector3(CUBE_M, CUBE_M, CUBE_M)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.82, 0.3)
@@ -82,7 +87,7 @@ func _on_appeared(info: Dictionary) -> void:
 	node.global_position = _on_floor(info["pos"])
 	var cube: MeshInstance3D = MeshInstance3D.new()
 	cube.mesh = _mesh
-	cube.position.y = 0.2
+	cube.position.y = CUBE_HEIGHT_M
 	cube.rotation = Vector3(0.6, 0.8, 0.0)
 	cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(cube)
@@ -95,7 +100,7 @@ func _on_appeared(info: Dictionary) -> void:
 	label.pixel_size = 0.004
 	label.modulate = Color(1.0, 0.9, 0.55)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 0.65
+	label.position.y = NAME_HEIGHT_M
 	label.visibility_range_end = 40.0
 	node.add_child(label)
 	_boxes[index] = {"node": node, "name": text, "info": info}
@@ -155,7 +160,7 @@ func box_at(point: Vector2) -> int:
 	for index: int in _boxes:
 		var base: Vector3 = (_boxes[index]["node"] as Node3D).global_position
 		# The cube and its name both take the click.
-		for height: float in [0.2, 0.65]:
+		for height: float in [CUBE_HEIGHT_M, NAME_HEIGHT_M]:
 			var at: Vector3 = base + Vector3(0.0, height, 0.0)
 			if camera.is_position_behind(at):
 				continue

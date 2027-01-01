@@ -105,6 +105,8 @@ var auto_select_first_character: bool = false
 ## True from a `start` handoff of the launcher until the character list arrives.
 var _awaiting_launcher: bool = false
 var _launcher_waited: float = 0.0
+## True while the launcher's message on standard input is still arriving.
+var _pipe_waiting: bool = false
 const LAUNCHER_WAIT: float = 15.0
 var cached_account_serial: int = 0
 var cached_worlds: Array = []
@@ -479,9 +481,33 @@ func map_ready() -> bool:
 	_net_note("map ready sent")
 	return _call_bridge("send_map_ready")
 
-func equip_item(serial: int) -> bool:
+## Every way to wear a bag item comes through here. Armour and weapons use "equip part" [7,9];
+## jewels and ammunition (tables 8, 9, 10) use [7,11]. A mount is [7,9] too: the server
+## puts it in the mount slot (part 15), not on the cloak. `replace_serial` is the worn one that a
+## jewel takes the place of; without it, a full kind is refused with a chat message.
+func equip_item(serial: int, replace_serial: int = -1) -> bool:
+	for item: Dictionary in bag_items:
+		if int(item["serial"]) != serial:
+			continue
+		var table: int = int(item["table_code"])
+		if table >= 8 and table <= 10:
+			return _wear_jewel(serial, table, replace_serial)
+		break
 	return _call_bridge("equip_item", [0, serial])
 
+func _wear_jewel(serial: int, table: int, replace_serial: int) -> bool:
+	if replace_serial < 0:
+		var worn: int = 0
+		for item: Dictionary in equipment_items:
+			if int(item["part"]) >= 8 and int(item["table_code"]) == table:
+				worn += 1
+		# The server wears at most two rings, two amulets and three kinds of ammunition.
+		if worn >= (3 if table == 10 else 2):
+			push_system_chat("Every %s place is taken. Take one off first." % str({8: "ring", 9: "amulet", 10: "ammunition"}[table]))
+			return false
+	return _call_bridge("embellish_item", [serial, replace_serial])
+
+## A mount sent as "equip part" would push the cloak out.
 func unequip_item(serial: int) -> bool:
 	for item: Dictionary in equipment_items:
 		if int(item["serial"]) == serial:
@@ -570,7 +596,7 @@ func _dispatch_wave1_event(ev: Dictionary) -> bool:
 		currency_changed.emit(int(d.get("dalant", 0)), int(d.get("gold", 0)))
 	elif ev.has("ItemOpCompleted"):
 		var d: Dictionary = ev["ItemOpCompleted"].get("result", {})
-		var op: String = {6: "drop", 8: "potion", 10: "equip", 14: "unequip"}.get(int(d.get("sub_type", 0)), "")
+		var op: String = {6: "drop", 8: "potion", 10: "equip", 12: "equip", 14: "unequip"}.get(int(d.get("sub_type", 0)), "")
 		if not op.is_empty():
 			item_request_result.emit(op, int(d.get("err_code", 0)))
 	elif ev.has("ItemBoxAppeared"):
@@ -648,7 +674,8 @@ func request_map_switch(map_name: String) -> void:
 		return
 	map_switch_requested.emit(map_name)
 
-## `SynaptixLauncher` starts the game as `"<exe>" start` after writing `System/DefaultSet.tmp`.
+## `SynaptixLauncher` starts the game as `"<exe>" --stdin-handoff start` and sends the session
+## through standard input (a pipe). Without that argument it wrote `System/DefaultSet.tmp`.
 ## The game then stops at the character screen; only `--auto-enter` enters by itself.
 func _check_launcher_handoff_args() -> void:
 	var args := OS.get_cmdline_args()
@@ -668,6 +695,33 @@ func _check_launcher_handoff_args() -> void:
 		_launcher_failed(str(license_info.get("message", "SynaptixLicense v1 verification failed")))
 		return
 
+	if "--stdin-handoff" in args or "--stdin-handoff" in user_args:
+		if not _net_bridge.has_method("poll_launcher_pipe"):
+			_launcher_failed("synaptix_gdext.dll is older than the launcher. Run the launcher's file check.")
+			return
+		_pipe_waiting = true
+		_poll_launcher_pipe()
+		return
+	_start_from_default_set_file()
+
+## One look at the pipe; never waits. The bridge gives up on a half message after 3 seconds.
+## The file is never used after `--stdin-handoff`: it could be left from an earlier session.
+func _poll_launcher_pipe() -> void:
+	var res: Dictionary = _net_bridge.call("poll_launcher_pipe")
+	var state: String = str(res.get("state", "none"))
+	if state == "pending":
+		return
+	_pipe_waiting = false
+	if state == "ok":
+		cached_characters.clear()
+		gm_grade = 0
+		login_name = str(res.get("account_id", ""))
+		_awaiting_launcher = true
+		_launcher_waited = 0.0
+	else:
+		_launcher_failed("The sign-in from the launcher could not be used (%s). Close the game and start it again from the launcher." % str(res.get("reason", "nothing was sent")))
+
+func _start_from_default_set_file() -> void:
 	for candidate: String in get_default_set_candidates():
 		if not FileAccess.file_exists(candidate):
 			continue
@@ -675,6 +729,8 @@ func _check_launcher_handoff_args() -> void:
 		if not bool(res.get("ok", false)):
 			_launcher_failed("The launcher's file System/DefaultSet.tmp could not be used (%s). Close the game and start it again from the launcher." % str(res.get("error", "unknown error")))
 			return
+		_net_note("handoff: file")
+		_wipe_used_handoff_file(candidate)
 		_awaiting_launcher = true
 		_launcher_waited = 0.0
 		return
@@ -691,6 +747,13 @@ func _show_launcher_problem(message: String) -> void:
 	var overlay: Node = get_tree().root.find_child("LoginLobbyOverlay", true, false)
 	if overlay != null and overlay.has_method("is_open") and not bool(overlay.call("is_open")):
 		lobby_overlay_requested.emit()
+
+## The file beside an exported game has served its purpose. Files of a development setup stay.
+func _wipe_used_handoff_file(path: String) -> void:
+	if OS.has_feature("editor") or path != OS.get_executable_path().get_base_dir().path_join("System/DefaultSet.tmp"):
+		return
+	if _net_bridge.has_method("wipe_handoff_file") and not bool(_net_bridge.call("wipe_handoff_file", path)):
+		_net_note("the hand-off file could not be removed")
 
 func get_default_set_candidates() -> PackedStringArray:
 	var exe_dir := OS.get_executable_path().get_base_dir()
@@ -1060,6 +1123,8 @@ func _apply_selected_character_meta(slot_dict: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_tick_local_buff_timers(delta)
+	if _pipe_waiting:
+		_poll_launcher_pipe()
 	if _awaiting_launcher:
 		# Capped, so the frames spent loading the first map do not count as waiting.
 		_launcher_waited += minf(delta, 0.1)

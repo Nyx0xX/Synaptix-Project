@@ -41,7 +41,7 @@ use crate::packets::{
     build_dtrade_add_request, build_dtrade_answer_request, build_dtrade_ask_request,
     build_dtrade_bet_request, build_dtrade_cancel_request, build_dtrade_del_request,
     build_dtrade_lock_request, build_dtrade_ok_request, build_effect_cancel_request,
-    build_enter_return_gate_request, build_enter_world_request, build_equip_part_request,
+    build_enter_return_gate_request, build_enter_world_request, build_embellish_request, build_equip_part_request,
     build_exchange_dalant_for_gold_request, build_exchange_gold_for_dalant_request,
     build_exit_world_request, build_field_download_burst, build_force_buff_request,
     build_gesture_request, build_guild_battle_goal_request,
@@ -242,6 +242,11 @@ pub enum ClientCommand {
     EquipItem {
         storage_code: u8,
         item_serial: u16,
+    },
+    /// `[7, 11]`; `change_serial` `0xFFFF` replaces nothing.
+    EmbellishItem {
+        item_serial: u16,
+        change_serial: u16,
     },
     UnequipItem {
         storage_code: u8,
@@ -1698,6 +1703,8 @@ impl AoP415Adapter {
                 self.queue_msg(&pong, now_ms, out_frames, events);
             }
             (msg_type::KEEPALIVE, _) => {}
+            // The mount slot's state: the item lists above took it.
+            (250, 16) => {}
             _ => {
                 if let Some(actor) = decode_actor_appeared(&msg) {
                     events.push(NetworkEvent::ActorAppeared { actor });
@@ -2014,6 +2021,14 @@ impl ProtocolAdapter for AoP415Adapter {
                 if self.phase == SessionPhase::InWorldActive {
                     self.items.expect(crate::items::ItemRequest::Equip(item_serial));
                     let pkt = build_equip_part_request(storage_code, item_serial);
+                    self.queue_msg(&pkt, now_ms, out_frames, events);
+                }
+            }
+            ClientCommand::EmbellishItem { item_serial, change_serial } => {
+                if self.phase == SessionPhase::InWorldActive {
+                    let replaced = (change_serial != 0xFFFF).then_some(change_serial);
+                    self.items.expect(crate::items::ItemRequest::Embellish(item_serial, replaced));
+                    let pkt = build_embellish_request(crate::items::STORAGE_BAG, item_serial, change_serial);
                     self.queue_msg(&pkt, now_ms, out_frames, events);
                 }
             }

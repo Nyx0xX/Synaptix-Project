@@ -3,9 +3,15 @@ extends CanvasLayer
 ## on one screen pixel. In 3D the same text shrinks to a few pixels and is smeared by the anti-aliasing and the
 ## render scale. The 3D label stays the source: its text, colour, place, visibility and view range are followed.
 ## This file is the one shared look of world text; nothing has to change where the labels are made.
+##
+## Name plates of actors are composed here: T7-4 puts `rf_actor` (kind, role, name, level, aggro, party, enemy, gm)
+## on the label; colour and mark come from `name_style.gd`. Without it a "[LV n] name" text is read as a monster.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const Style: GDScript = preload("res://scripts/ui/name_style.gd")
 const OUTLINE: int = 5
+const HOVER_EVERY: float = 0.05
+const HOVER_RAY: float = 200.0
 ## Screen size from the 3D `font_size`: 22 gives 15 px, a damage number of 34 gives 21 px.
 const SIZE_SHARE: float = 0.62
 const SIZE_MIN: int = 14
@@ -19,6 +25,9 @@ var _labels: Array[Label3D] = []
 var _layers: Dictionary = {}
 var _walled: Dictionary = {}
 var _clock: float = 0.0
+## Serial of the actor under the mouse, 0 for none.
+var _hovered: int = 0
+var _hover_at: float = 0.0
 
 func _ready() -> void:
 	layer = -1 # Over the world, under the HUD and every window.
@@ -50,7 +59,65 @@ func _take(node: Node) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _clock - _hover_at >= HOVER_EVERY:
+		_hover_at = _clock
+		_look_under_mouse()
 	_canvas.queue_redraw()
+
+## The actor under the mouse gets a brighter name and the pointing hand. Windows in front take the mouse.
+func _look_under_mouse() -> void:
+	var serial: int = 0
+	var view: Viewport = get_viewport()
+	var cam: Camera3D = view.get_camera_3d()
+	if cam != null and view.gui_get_hovered_control() == null and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		var mouse: Vector2 = view.get_mouse_position()
+		var from: Vector3 = cam.project_ray_origin(mouse)
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(mouse) * HOVER_RAY, 4)
+		query.collide_with_areas = true
+		query.collide_with_bodies = false
+		var hit: Dictionary = cam.get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			serial = int((hit["collider"] as Node).get_meta("target_serial", 0))
+	if serial != _hovered:
+		_hovered = serial
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW if serial == 0 else Input.CURSOR_POINTING_HAND)
+
+## The serial of the actor a label belongs to: the click area next to the label carries it.
+func _serial_of(label: Label3D) -> int:
+	var owner_node: Node = label.get_parent()
+	if owner_node == null:
+		return 0
+	for child: Node in owner_node.get_children():
+		if child is Area3D and child.has_meta("target_serial"):
+			return int(child.get_meta("target_serial"))
+	return 0
+
+## Pieces of one name plate as `[text, colour]`, and the mark. Empty when the label is no actor's name.
+func _actor_line(label: Label3D) -> Dictionary:
+	if label.name != &"Nameplate3D":
+		return {}
+	var actor: Dictionary = label.get_meta("rf_actor", {})
+	if actor.is_empty():
+		var text: String = label.text
+		if not text.begins_with("[LV "):
+			return {}
+		actor = {"kind": "monster", "level": text.substr(4).to_int(), "name": text.substr(text.find("] ") + 2)}
+	if str(actor.get("kind", "")) == "player" and not actor.has("party"):
+		var serial: int = _serial_of(label)
+		actor = actor.merged({"party": ClientSession.party_members.any(func(m: Dictionary) -> bool: return int(m.get("serial", 0)) == serial)})
+	var kind: String = Style.kind_of(actor)
+	if kind.is_empty():
+		return {}
+	var parts: Array = []
+	var shown: String = str(actor.get("name", ""))
+	if kind == "npc":
+		# Over the head only what the NPC does; the own name is in the target block.
+		shown = str(actor.get("role", "")) if not str(actor.get("role", "")).is_empty() else shown
+	var level: int = int(actor.get("level", 0))
+	if (kind == "neutral" or kind == "aggro") and level > 0:
+		parts.append(["Lv %d  " % level, Style.level_colour(level, ClientSession.local_level)])
+	parts.append([shown, Style.colour(kind)])
+	return {"parts": parts, "mark": str(Style.MARKS.get(kind, ""))}
 
 func _paint() -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -78,6 +145,10 @@ func _write(point: Vector2, label: Label3D) -> void:
 	var px: int = clampi(roundi(label.font_size * SIZE_SHARE * label.scale.y), SIZE_MIN, SIZE_MAX)
 	var edge: Color = label.outline_modulate
 	edge.a *= label.modulate.a
+	var actor: Dictionary = _actor_line(label)
+	if not actor.is_empty():
+		_write_actor(point, label, actor, px, edge)
+		return
 	var lines: PackedStringArray = label.text.split("\n")
 	var step: float = px + 3.0
 	var y: float = point.y - step * (lines.size() - 1) * 0.5 + floorf(px * 0.35)
@@ -87,6 +158,34 @@ func _write(point: Vector2, label: Label3D) -> void:
 		_canvas.draw_string_outline(_font, from, line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, OUTLINE, edge)
 		_canvas.draw_string(_font, from, line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, label.modulate)
 		y += step
+
+func _write_actor(point: Vector2, label: Label3D, actor: Dictionary, px: int, edge: Color) -> void:
+	var serial: int = _serial_of(label)
+	var over: bool = serial != 0 and serial == _hovered
+	var parts: Array = actor["parts"]
+	var mark: String = actor["mark"]
+	var room: float = px * 1.1 if not mark.is_empty() else 0.0
+	var wide: float = room
+	for part: Array in parts:
+		wide += _font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x
+	var x: float = roundf(point.x - wide * 0.5)
+	var y: float = roundf(point.y + floorf(px * 0.35))
+	var name_colour: Color = parts[-1][1]
+	if not mark.is_empty():
+		Style.draw_mark(_canvas, mark, Vector2(x + px * 0.4, y - px * 0.35), px * 0.8, Color(name_colour, label.modulate.a))
+		x += room
+	for part: Array in parts:
+		var tint: Color = part[1]
+		if over:
+			# Same colour, brighter, with a thin light rim around the dark outline.
+			tint = tint.lightened(0.35)
+			_canvas.draw_string_outline(_font, Vector2(x, y), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, OUTLINE + 3, Color(1.0, 1.0, 1.0, 0.85 * label.modulate.a))
+		tint.a = label.modulate.a
+		_canvas.draw_string_outline(_font, Vector2(x, y), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, OUTLINE, edge)
+		_canvas.draw_string(_font, Vector2(x, y), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, tint)
+		x += _font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x
+	if serial != 0 and serial == int(ClientSession.active_target.get("serial", 0)):
+		Style.draw_mark(_canvas, "chevron", Vector2(point.x, y - px - 7.0), px * 0.9, Color(1.0, 0.86, 0.35, label.modulate.a))
 
 ## The 3D label was hidden by walls through the depth test. A ray a few times a second keeps that.
 func _behind_wall(cam: Camera3D, label: Label3D, at: Vector3) -> bool:

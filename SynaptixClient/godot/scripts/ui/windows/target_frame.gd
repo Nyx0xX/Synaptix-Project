@@ -3,6 +3,7 @@ extends RefCounted
 ## Target block at the top centre, and the buff row below the player block (`ui/windows/target_frame.gd`).
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
+const Style: GDScript = preload("res://scripts/ui/name_style.gd")
 ## Pictures for the client's own buffs, by effect id. Server buffs arrive as "FORCE #<n>".
 const BUFF_ICONS: Dictionary = {301: 237, 302: 229, 303: 228}
 const LOW_SEC: int = 10
@@ -55,14 +56,31 @@ func refresh_target(tinfo: Dictionary) -> void:
 	if tinfo.is_empty():
 		return
 	var lv: int = int(tinfo.get("level", 1))
-	var diff: int = lv - ClientSession.local_level
 	var hp: int = int(tinfo.get("hp", 0))
 	var full: int = maxi(1, int(tinfo.get("max_hp", 1)))
 	var monster: bool = bool(tinfo.get("is_monster", true))
+	var kind: String = Style.kind_of(tinfo)
+	var npc: bool = kind == "npc"
 	Kit.show_pic(_face, "foe" if monster else "char", "status_danger" if monster else "accent_active")
 	_name.text = str(tinfo.get("name", "Target"))
-	_level.text = "Lv %d%s" % [lv, "" if diff == 0 else " (%+d)" % diff]
+	_level.visible = not npc
+	_level.text = "Lv %d" % lv
+	_level.remove_theme_color_override("font_color")
+	if monster:
+		_level.add_theme_color_override("font_color", Style.level_colour(lv, ClientSession.local_level))
 	_sub.text = "Monster" if monster else ("Yourself" if bool(tinfo.get("is_self", false)) else "Player")
+	_name.remove_theme_color_override("font_color")
+	_sub.remove_theme_font_size_override("font_size")
+	_sub.remove_theme_color_override("font_color")
+	if not kind.is_empty():
+		_name.add_theme_color_override("font_color", Style.colour(kind))
+	if npc:
+		# What the NPC does, large; who it is, small and quiet below.
+		var role: String = str(tinfo.get("role", ""))
+		_name.text = role if not role.is_empty() else _name.text
+		_sub.text = str(tinfo.get("own_name", ""))
+		_sub.add_theme_font_size_override("font_size", maxi(12, _name.get_theme_font_size("font_size") - 3))
+		_sub.add_theme_color_override("font_color", Color("#e8edf7"))
 	_hp_text.text = Kit.money(hp)
 	_dist.text = "%.0f m" % float(tinfo.get("distance_m", 0.0))
 	_hp.call("put", hp, full, "%.0f%%" % (100.0 * hp / full))

@@ -8,6 +8,7 @@ pub mod default_set;
 pub mod edf;
 pub mod frame;
 pub mod items;
+pub mod launch_handoff;
 pub mod license_gate;
 pub mod netlog;
 pub mod packets;

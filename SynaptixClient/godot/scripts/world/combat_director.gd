@@ -22,6 +22,7 @@ const SkillTargets: GDScript = preload("res://scripts/world/skill_targets.gd")
 const RfForces: GDScript = preload("res://scripts/vfx/forces/force_stage.gd")
 const VfxBudget: GDScript = preload("res://scripts/vfx/vfx_budget.gd")
 const LiveActorDirector: GDScript = preload("res://scripts/world/live_actor_director.gd")
+const AttackRange: GDScript = preload("res://scripts/world/attack_range.gd")
 
 const MAX_FULL_NODE_ACTORS: int = 32
 ## "Selected serial" of the player's own character.
@@ -65,6 +66,16 @@ var _skill_bar_defs: Array[Dictionary] = []
 var _combat_vfx: CombatVfxPool = null
 var _auto_serial: int = 0
 var _auto_slot: int = 1
+# An attack that waits until the character has walked into range.
+const NPC_STOP_M: float = 3.0
+## A monster counts as attacking this long after its last hit on anyone.
+const AGGRO_MS: int = 8000
+var _aggro_until: Dictionary = {} # serial -> Time.get_ticks_msec()
+var _queued_serial: int = 0
+var _queued_slot: int = 1
+var _queued_walking: bool = false
+var _range_scale: float = 1.0
+var _range_refusals: int = 0
 var _traversal_vfx: TraversalVfxPool = null
 var _actors: Dictionary = {}
 var _live: Node = null # monsters and NPCs reported by the server
@@ -1040,6 +1051,7 @@ func add_live_actor(serial: int, net_index: int, actor_name: String, level: int,
 	var tag: Label3D = root.get_node_or_null("Nameplate3D") as Label3D
 	if tag != null and not is_monster:
 		tag.text = actor_name
+	_describe_actor(serial, "monster" if is_monster else "npc")
 	var model: Node3D = root.get_node_or_null("RiggedMonster") as Node3D
 	if model != null and not is_equal_approx(model_scale, 1.0):
 		model.scale *= model_scale
@@ -1048,6 +1060,39 @@ func add_live_actor(serial: int, net_index: int, actor_name: String, level: int,
 		for child: Node in root.get_children():
 			if child is Area3D:
 				(child as Area3D).scale = Vector3.ONE * model_scale
+
+## An NPC has a role ("FORCE") and an own name ("Methud"), two fields of the original table. Overhead only
+## the role is shown. Both are in the actor record, the nameplate's "rf_actor" meta and the active target.
+func set_npc_names(serial: int, role: String, own_name: String) -> void:
+	if not _actors.has(serial):
+		return
+	var rec: Dictionary = _actors[serial]
+	rec["role"] = role
+	rec["own_name"] = own_name
+	var tag: Label3D = _nameplate(rec)
+	if tag != null:
+		tag.text = role
+	_describe_actor(serial, "npc")
+
+func _nameplate(rec: Dictionary) -> Label3D:
+	var root: Node3D = rec.get("node", null) as Node3D
+	return root.get_node_or_null("Nameplate3D") as Label3D if root != null else null
+
+## What the name overlay reads. Keys that are not known are left out.
+func _describe_actor(serial: int, kind: String) -> void:
+	var rec: Dictionary = _actors[serial]
+	rec["kind"] = kind
+	var tag: Label3D = _nameplate(rec)
+	if tag == null:
+		return
+	var meta: Dictionary = {"serial": serial, "kind": kind, "name": str(rec.get("own_name", rec.get("name", "")))}
+	if str(rec.get("role", "")) != "":
+		meta["role"] = str(rec["role"])
+	if kind == "monster":
+		meta["level"] = int(rec.get("level", 0))
+		if _aggro_until.has(serial):
+			meta["aggro"] = true
+	tag.set_meta("rf_actor", meta)
 
 func get_actor_node(serial: int) -> Node3D:
 	if not _actors.has(serial):
@@ -1182,6 +1227,10 @@ func _publish_selected_target() -> void:
 		"serial": int(rec["serial"]),
 		"net_index": int(rec["net_index"]),
 		"name": str(rec["name"]),
+		"kind": str(rec.get("kind", "")),
+		"aggro": _aggro_until.has(int(rec["serial"])),
+		"role": str(rec.get("role", "")),
+		"own_name": str(rec.get("own_name", "")),
 		"level": int(rec["level"]),
 		"hp": int(rec["hp"]),
 		"max_hp": int(rec["max_hp"]),
@@ -1208,16 +1257,96 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif not typing and ke.keycode >= KEY_1 and ke.keycode <= KEY_8 and not ke.ctrl_pressed and not ke.alt_pressed and not ke.shift_pressed:
 			var slot_num: int = int(ke.keycode - KEY_1) + 1
+			_reset_range()
 			trigger_hotbar_slot(slot_num)
 			get_viewport().set_input_as_handled()
 		elif ke.keycode >= KEY_F1 and ke.keycode <= KEY_F8 and ke.ctrl_pressed and not ke.alt_pressed:
 			var belt_slot: int = int(ke.keycode - KEY_F1) + 1
+			_reset_range()
 			trigger_hotbar_slot(belt_slot)
 			get_viewport().set_input_as_handled()
 
+## Metres at which this slot reaches this actor.
+func attack_reach(slot_num: int, serial: int) -> float:
+	var sdef: Dictionary = _skill_bar_defs[slot_num - 1]
+	var kind: String = str(sdef["kind"])
+	var row: int = -1
+	if _live != null and _actors.has(serial) and bool((_actors[serial] as Dictionary).get("is_monster", false)):
+		row = int(_live.call("table_row", serial))
+	# The same index that is sent to the server for this slot.
+	var index: int = int(sdef.get("skill_id", 1)) if kind == "skill" else int(sdef.get("edf_index", -1))
+	return AttackRange.metres(kind, index, ClientSession.equipment_items, AttackRange.target_width(row),
+		float(sdef.get("range_m", 8.0)), ClientSession.RF_TO_GODOT_SCALE)
+
+## Left click on a monster: walk up and attack. On an NPC: walk up only.
+func request_attack(serial: int) -> void:
+	var player: Node = get_node_or_null(player_path)
+	if not _actors.has(serial) or player == null or not player.has_method("start_approach"):
+		return
+	_drop_queued()
+	_reset_range()
+	player.call("halt_walk")
+	if not bool((_actors[serial] as Dictionary).get("is_monster", false)):
+		player.call("start_approach", serial, NPC_STOP_M)
+		return
+	_queue_attack(serial, 1)
+
+func _reset_range() -> void:
+	_range_scale = 1.0
+	_range_refusals = 0
+
+func _queue_attack(serial: int, slot_num: int) -> void:
+	_queued_serial = serial
+	_queued_slot = slot_num
+	_queued_walking = false
+
+func _drop_queued(stop_auto: bool = true) -> void:
+	var player: Node = get_node_or_null(player_path)
+	if _queued_walking and player != null and player.has_method("cancel_approach"):
+		player.call("cancel_approach")
+	_queued_serial = 0
+	_queued_walking = false
+	if stop_auto:
+		_auto_serial = 0
+
+func _tick_queued_attack() -> void:
+	if _queued_serial == 0:
+		return
+	var player: Node = get_node_or_null(player_path)
+	if ClientSession.is_dead or player == null or not player.has_method("start_approach") \
+			or _selected_serial != _queued_serial or not _actors.has(_queued_serial):
+		_drop_queued()
+		return
+	var rec: Dictionary = _actors[_queued_serial]
+	var node: Node3D = rec.get("node", null) as Node3D
+	if node == null or int(rec.get("hp", 1)) <= 0 or bool(rec.get("fallen", false)):
+		_drop_queued()
+		return
+	var state: int = int(player.call("approach_state"))
+	if state == 1 and _queued_walking:
+		return
+	if _queued_walking:
+		if state != 2:
+			_drop_queued() # moved by hand, or the way is blocked
+			return
+		_queued_walking = false
+	var reach: float = attack_reach(_queued_slot, _queued_serial) * _range_scale
+	if ClientSession.local_godot_pos.distance_to(node.global_position) <= reach:
+		if bool(player.call("is_walking_by_hand")):
+			_drop_queued()
+		elif float(_cooldowns.get(_queued_slot, 0.0)) <= 0.01:
+			var slot_num: int = _queued_slot
+			_drop_queued(false)
+			trigger_hotbar_slot(slot_num)
+		return
+	if not bool(player.call("start_approach", _queued_serial, reach - clampf(reach * 0.08, 0.4, 1.0))):
+		_drop_queued()
+		return
+	_queued_walking = true
+
 ## A normal attack goes on until the target is gone, another is picked, or the character walks away.
 func _tick_auto_attack() -> void:
-	if _auto_serial == 0:
+	if _auto_serial == 0 or _queued_serial != 0:
 		return
 	var player: CharacterBody3D = get_node_or_null(player_path) as CharacterBody3D
 	if not ClientSession.is_in_world() or ClientSession.is_dead or player == null \
@@ -1227,12 +1356,22 @@ func _tick_auto_attack() -> void:
 		return
 	var node: Node3D = (_actors[_auto_serial] as Dictionary).get("node", null) as Node3D
 	var sdef: Dictionary = _skill_bar_defs[_auto_slot - 1]
-	if node == null or ClientSession.local_godot_pos.distance_to(node.global_position) > float(sdef.get("range_m", 8.0)):
+	if node == null:
+		return
+	if ClientSession.local_godot_pos.distance_to(node.global_position) > attack_reach(_auto_slot, _auto_serial) * _range_scale:
+		_queue_attack(_auto_serial, _auto_slot) # the target walked off: follow it
 		return
 	if float(_cooldowns.get(_auto_slot, 0.0)) <= 0.01:
 		trigger_hotbar_slot(_auto_slot)
 
 func _on_attack_refused(code: int) -> void:
+	# -3 out of range: the server has the target elsewhere. Go a little closer, three times at most.
+	if code == -3 and _auto_serial != 0 and _range_refusals < 3:
+		_range_refusals += 1
+		_range_scale = 0.75
+		_cooldowns[_auto_slot] = 1.0
+		_queue_attack(_auto_serial, _auto_slot)
+		return
 	# -5 too fast: wait longer and go on. The other codes listed are about a skill or force, not the normal attack.
 	if code == -5 and _auto_serial != 0:
 		_cooldowns[_auto_slot] = 1.5
@@ -1240,6 +1379,8 @@ func _on_attack_refused(code: int) -> void:
 		_auto_serial = 0
 
 func _on_actor_died(serial: int) -> void:
+	if serial == _queued_serial:
+		_drop_queued()
 	_auto_serial = 0 if _auto_serial == serial else _auto_serial
 	_set_actor_fallen(serial, true)
 
@@ -1247,6 +1388,7 @@ func _set_actor_fallen(serial: int, fallen: bool) -> void:
 	if not _actors.has(serial):
 		return
 	var rec: Dictionary = _actors[serial]
+	rec["fallen"] = fallen
 	var root: Node3D = rec.get("node", null) as Node3D
 	var ap: AnimationPlayer = rec.get("anim_player", null) as AnimationPlayer
 	if root == null:
@@ -1257,6 +1399,7 @@ func _set_actor_fallen(serial: int, fallen: bool) -> void:
 		root.rotation.x = PI * 0.5 if fallen else 0.0
 
 func _on_left_field() -> void:
+	_drop_queued()
 	_auto_serial = 0
 	for serial_var: Variant in _actors.keys():
 		remove_live_actor(int(serial_var))
@@ -1316,10 +1459,13 @@ func trigger_hotbar_slot(slot_num: int) -> void:
 		var t_node: Node3D = target_rec.get("node", null) as Node3D
 		if t_node == null:
 			return
-		var max_range: float = float(sdef.get("range_m", 8.0))
+		_drop_queued(false) # a new attack replaces one that still waits
+		if kind == "force" and ClientSession.active_phase == "in_world_active" and _force_serial_of(sdef) < 0:
+			ClientSession.push_system_chat("You have not learned this force.", "COMBAT")
+			return
 		var dist: float = ClientSession.local_godot_pos.distance_to(t_node.global_position)
-		if dist > max_range:
-			ClientSession.push_system_chat("Target out of range (%.1f m > %.1f m)." % [dist, max_range], "COMBAT")
+		if dist > attack_reach(slot_num, _selected_serial) * _range_scale:
+			_queue_attack(_selected_serial, slot_num)
 			return
 
 		ClientSession.adjust_local_vitals(0, -fp_cost, -sp_cost, 0)
@@ -1583,7 +1729,30 @@ func _simulate_local_hit(target_rec: Dictionary, ability_name: String, mult: flo
 			ClientSession.push_system_chat("%s integrity reset to 100%%." % str(target_rec["name"]), "COMBAT")
 	_publish_selected_target()
 
+## `attacker_id` 0 is a player.
+func _note_aggro(res_dict: Dictionary) -> void:
+	var serial: int = int(res_dict.get("attacker_serial", 0))
+	if int(res_dict.get("attacker_id", 0)) == 0 or not _actors.has(serial) or str((_actors[serial] as Dictionary).get("kind", "")) != "monster":
+		return
+	var fresh: bool = not _aggro_until.has(serial)
+	_aggro_until[serial] = Time.get_ticks_msec() + AGGRO_MS
+	if fresh:
+		_refresh_aggro(serial)
+
+func _expire_aggro() -> void:
+	for serial: int in _aggro_until.keys():
+		if Time.get_ticks_msec() >= int(_aggro_until[serial]) or not _actors.has(serial):
+			_aggro_until.erase(serial)
+			if _actors.has(serial):
+				_refresh_aggro(serial)
+
+func _refresh_aggro(serial: int) -> void:
+	_describe_actor(serial, "monster")
+	if serial == _selected_serial:
+		_publish_selected_target()
+
 func _on_wire_combat_resolved(res_dict: Dictionary) -> void:
+	_note_aggro(res_dict)
 	var is_crit: bool = bool(res_dict.get("critical", false))
 	var targets_var: Variant = res_dict.get("targets", [])
 	if typeof(targets_var) != TYPE_ARRAY:
@@ -1747,6 +1916,8 @@ func _process(delta: float) -> void:
 	if cd_changed:
 		cooldowns_updated.emit(_cooldowns)
 
+	_expire_aggro()
+	_tick_queued_attack()
 	_tick_auto_attack()
 	_tick_monster_ai_and_auras(delta)
 	_tick_animus_companion(delta)

@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
 const RadarFrame: GDScript = preload("res://scripts/ui/windows/radar_frame.gd")
+const MapView: GDScript = preload("res://scripts/ui/windows/map_window.gd")
 const LinkStore: GDScript = preload("res://scripts/ui/link_store.gd")
 const LinkBoard: GDScript = preload("res://scripts/ui/windows/link_board_window.gd")
 const AnimusFrame: GDScript = preload("res://scripts/ui/windows/animus_frame.gd")
@@ -22,6 +23,7 @@ var _party_win: PartyFrameWindow = PartyFrameWindow.new()
 var _chat_win: ChatConsoleWindow = ChatConsoleWindow.new()
 var _quickbar_win: QuickbarWindow = QuickbarWindow.new()
 var _radar_win: RefCounted = RadarFrame.new()
+var _map_win: RefCounted = MapView.new()
 var _animus_frame: RefCounted = AnimusFrame.new()
 var _links: Node = LinkStore.new()
 var _board_win: RefCounted = LinkBoard.new()
@@ -271,6 +273,7 @@ func _process(delta: float) -> void:
 		_toast_panel.visible = _toast_timer > 0.0
 		_toast_panel.modulate.a = clampf(_toast_timer / 0.45, 0.0, 1.0)
 	_radar_win.call("tick", delta, get_node_or_null("../AtmosphereDirector"))
+	_map_win.call("tick", delta)
 	_slow_wait -= delta
 	if _slow_wait <= 0.0:
 		_slow_wait = 0.25
@@ -341,14 +344,7 @@ func dispatch_keymap_window_action(action_name: String) -> bool:
 		"PARTY_WINDOW":
 			_party_win.panel.visible = not _party_win.panel.visible
 		"MINIMAP":
-			# The map key: a large view of the surroundings and back.
-			var now: String = str(Kit.pref("radar_size", "small"))
-			if now == "map":
-				set_radar_size(str(Kit.pref("radar_size_before", "small")))
-			else:
-				Kit.set_pref("radar_size_before", now)
-				set_radar_size("map")
-			(_radar_win.get("panel") as Control).get_parent_control().visible = true
+			_toggle(_map_win)
 		"RADAR_WINDOW":
 			var radar: Control = (_radar_win.get("panel") as Control).get_parent_control() # With the quest list.
 			radar.visible = not radar.visible
@@ -463,13 +459,14 @@ func _build_windows_tree() -> void:
 	_post_win.build(_root, show_hotkey_toast)
 	_gm_win.build(_root, show_hotkey_toast)
 	_corpus_win.build(_root)
+	_map_win.call("build", _root)
 	_refresh_window_keys()
 	add_to_group(&"gameplay_windows_gm")
 	# Back to character selection: no window of the old character stays open.
 	if ClientSession.has_signal(&"left_field"):
 		ClientSession.connect(&"left_field", func() -> void: dispatch_keymap_window_action("ALL_WINDOW_CLOSE"))
 
-	for win: Object in [_character_win, _arsenal_win, _sf_win, _macro_win, _journal_win, _guild_win, _animus_win, _collection_win, _post_win, _gm_win, _corpus_win, _board_win]:
+	for win: Object in [_character_win, _arsenal_win, _sf_win, _macro_win, _journal_win, _guild_win, _animus_win, _collection_win, _post_win, _gm_win, _corpus_win, _board_win, _map_win]:
 		_register_draggable_modal(win.get("panel") as PanelContainer)
 
 func _build_hotkey_toast_banner() -> void:

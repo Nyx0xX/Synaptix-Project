@@ -2773,6 +2773,15 @@ pub fn build_equip_part_request(storage_code: u8, item_serial: u16) -> WireMessa
     WireMessage::new(msg_type::ITEM, 9, p)
 }
 
+/// `[7, 11]` `_embellish_request_clzo` (6B): wear a jewel or ammunition (tables 8..10).
+/// `change_serial` is the worn one to replace, `0xFFFF` for none.
+pub fn build_embellish_request(storage_code: u8, item_serial: u16, change_serial: u16) -> WireMessage {
+    let mut p = Vec::with_capacity(6);
+    put_storage_pos(&mut p, storage_code, item_serial, 0);
+    p.extend_from_slice(&change_serial.to_le_bytes());
+    WireMessage::new(msg_type::ITEM, 11, p)
+}
+
 /// `[7, 13]` `_off_part_request_clzo` (4B).
 pub fn build_off_part_request(storage_code: u8, item_serial: u16) -> WireMessage {
     let mut p = Vec::with_capacity(4);
