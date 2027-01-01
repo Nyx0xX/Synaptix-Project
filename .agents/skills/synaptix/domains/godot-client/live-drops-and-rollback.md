@@ -1,7 +1,7 @@
 ---
 owner: godot-client
 status: verified
-last_verified_commit: ed8b77c
+last_verified_commit: e195070
 last_verified_date: 2027-01-01
 source_paths:
   - SynaptixClient/_claude_LAPORAN_UNTUK_DEV.md
@@ -10,9 +10,9 @@ source_paths:
 
 # Godot Client — Live Packages & Rollback (`SynaptixClient/`)
 
-Client code is in Git since `7cec25c` (packages 1 to 25) and `9bb76b7` (26 to 32). Packages 33 to 38 wait for the third commit. `godot/assets/` and all `_claude_*_drop/` folders are **not** in Git, so `_backups/<RunId>/` stays the only way back for assets. The full report with commands is `_claude_LAPORAN_UNTUK_DEV.md`.
+Client code is in Git since `7cec25c` (1–25), `9bb76b7` (26–32), and `072da5d` (33–39). Packages **40–42** are installed on the owner's PC (`2027-01-01`) and **not committed yet** (tested in client, not yet on live server). `godot/assets/` and `_claude_*_drop/` are **not** in Git, so `_backups/<RunId>/` stays the only rollback for assets. Full commands: `_claude_LAPORAN_UNTUK_DEV.md`.
 
-## 38 Live Packages (under `SynaptixClient/`)
+## 42 Live Packages (under `SynaptixClient/`)
 
 RunIds are UTC, except 29, 30, 31, and 36 (WIB).
 
@@ -56,10 +56,15 @@ RunIds are UTC, except 29, 30, 31, and 36 (WIB).
 | 36 | Gates wave 2 | `_claude_map_fixes_drop/wave2` | `20270101_002535` |
 | 37 | Loot | `_claude_core_drop/wave1e` | `20261231_175241` |
 | 38 | Gate, death, sky effects | `_claude_vfx_wave2_drop` | `20261231_175916` |
+| 39 | `%matchless` button, death tilt fix (`072da5d`) | `_claude_core_drop/wave1f` | `20261231_184526` |
+| 40 | JSON login handoff, approach-attack, mount slot, loot cube *(uncommitted)* | `_claude_core_drop/wave4/package` | `20270101_022819` |
+| 41 | 16-slot character window Layout A *(uncommitted)* | `_claude_ui_lobby_drop/wave3` | `20270101_023517` |
+| 42 | Large map (`M`), NPC names/colours, dark death, loot `X` *(uncommitted)* | `_claude_ui_lobby_drop/wave4` | `20270101_023545` |
 
 ## Undo Order
 
-- **Everything:** `38 → 37 → 36 → 35 → 34 → 33 → 32 → 31 → 30 → 29 → 28 → 27 → 26 → 25 → 24 → 23 → 21 → 20 → 19 → 18 → 17 → 15 → 14 → 13 → 12 → 11 → 9 → 8 → 7 → 6 → 16 → 10 → 5 → 4 → 2 → 1`. Package 3 is independent. Package 22 can only be undone after 26.
+- **Everything:** `42 → 41 → 40 → 39 → 38 → 37 → 36 → 35 → 34 → 33 → 32 → 31 → 30 → 29 → 28 → 27 → 26 → 25 → 24 → 23 → 21 → 20 → 19 → 18 → 17 → 15 → 14 → 13 → 12 → 11 → 9 → 8 → 7 → 6 → 16 → 10 → 5 → 4 → 2 → 1`. Package 3 is independent. Package 22 can only be undone after 26.
+- **Package 40 note:** Replaces `_claude_core_drop/wave2_handover` and `wave3_gear` (do **not** install those). `gdext` now uses `SynaptixClient/security/` (must be tracked in Git without `target/` or secrets before/with committing #40). Mount slot requires ZoneServer `>= 94b1308`.
 - For one package, undo every later package that shares a file with it first (compare the two `APPLY_MANIFEST.json`).
 - Command: `<folder>\VERIFY_AND_APPLY.ps1 -Rollback -RunId <id>`. Packages 29, 30, 31, and 36: `<folder>\INSTALL.ps1 -Rollback <id>`. Close the game and Godot first.
 

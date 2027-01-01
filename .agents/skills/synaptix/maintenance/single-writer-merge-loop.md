@@ -1,8 +1,8 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_commit: e195070
+last_verified_date: 2027-01-01
 source_paths: []
 ---
 
@@ -24,4 +24,5 @@ source_paths: []
    - Cross-team contract leaf: promote to `verified` only after **every** participating track has confirmed its side (otherwise keep `draft-needs-dev-review` while updating verified sections).
    - Always bump `last_verified_commit` (current `HEAD`), `last_verified_date`, and `source_paths`.
 5. Update [../state/pending-skill-deltas.md](../state/pending-skill-deltas.md), [../state/open-contracts.md](../state/open-contracts.md), and append one concise entry to [../state/changelog.md](../state/changelog.md).
-6. Run `python -B .agents\skills\synaptix\scripts\verify_skill.py --check-staleness --strict` and confirm 0 errors / 0 warnings.
+6. **Brain learning rule (corrections & live failures):** Merge `CORRECTION` deltas into [../governance/decision-model.md](../governance/decision-model.md), [../governance/decision-authority.md](../governance/decision-authority.md), or [../state/decisions.md](../state/decisions.md) — **never** only into `state/changelog.md`. First sharpen an existing rule; add a new rule only with a real case behind it (mark `[1-case]` until a second case confirms it); remove any rule that no longer changes decisions.
+7. Run `python -B .agents\skills\synaptix\scripts\verify_skill.py --check-staleness --strict` (and re-run [./decision-cases.md](./decision-cases.md) after large governance changes).

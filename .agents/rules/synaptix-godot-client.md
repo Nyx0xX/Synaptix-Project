@@ -6,7 +6,7 @@ globs: "SynaptixClient/**"
 
 # Track 7 — Synaptix Godot Client (`ReforgedFaithOnline.exe`) Rules
 
-- **Decide first:** Read `.agents/skills/synaptix/domains/godot-client/decision-model.md` before any task in this folder.
+- **Decide first:** Read `.agents/skills/synaptix/governance/decision-model.md` (and client specifics in `domains/godot-client/decision-model.md`) before any task in this folder.
 - **Skill (load only needed leaves):** `.agents/skills/synaptix/domains/godot-client/INDEX.md` and `.agents/skills/synaptix/contracts/guard-launcher/launch-and-injection.md`.
 - **Legacy 4.15 reference (read-only):** Use `.agents/skills/synaptix-client-rebuild/` only as a read-only lookup for RF 4.15 binary asset formats (`.bsp/.r3m/.msh/.bn/.ani/.spr/.eff`, `.edf`), wire opcodes, and `RF_Online_415.bin.c` IDA references; never edit it without owner approval.
 - **UI/UX tasks:** Read `.agents/skills/synaptix/governance/ui-craft/INDEX.md` (`core-craft-and-anti-slop.md`, `brand-emblems.md`, `themes/v1-ether-of-heaven.md`, and `themes/v2-cauldron-of-ash.md`).

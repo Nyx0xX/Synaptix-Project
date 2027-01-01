@@ -18,7 +18,7 @@ Each line says how far it is proven: **live** = seen on the live server, **fake*
 ## Start and login
 
 - **Player path:** launcher → client program with the one argument `start` → `System\DefaultSet.tmp` beside the program → character screen. The client stops there; only `--auto-enter` enters by itself (**live**).
-- `DefaultSet.tmp` holds session keys. Never open, print, copy, or start a test with it. A safer handover is wanted later; the owner decided to keep the launcher.
+- `DefaultSet.tmp` holds session keys. Never open, print, copy, or start a test with it. Canonical replacement is Track 2's stdin JSON handoff (`synaptix.launch_handoff` v1, `cabb83d`; see [../../state/decisions.md](../../state/decisions.md) **T-001** & **D-001**, [../../contracts/guard-launcher/launch-and-injection.md](../../contracts/guard-launcher/launch-and-injection.md)).
 - A problem on this path opens the login window with a message to start again from the launcher (missing/unusable file, old session, no answer in 15 s, licence).
 - **One race per account** is a server rule. A second race needs an empty account; it is not a client fault.
 - Only the owner types passwords. No session connects to the live server by itself. `--dev-mock-license` needs the owner's yes each time.
@@ -36,7 +36,7 @@ Each line says how far it is proven: **live** = seen on the live server, **fake*
 - On a server the client never changes HP/FP/SP by itself. Vitals come only from the server; maximum vitals in `[11, 3]` are 32 bit. EXP bar is `[11, 4]`.
 - The normal attack repeats; refusals `[5, 6]` go to the chat (**fake**).
 - Death: `[11, 14]` to 0, then `[3, 23]`. Movement and attacks stop, the body lies down, the Death window revives (**fake**). The `Death` animation waits for the converter change.
-- Loot (`world/loot_director.gd`): name on the ground, click or `Ctrl+X`. Stackables take a new bag slot (**fake**).
+- Loot (`world/loot_director.gd`): name on the ground, click or `X` (`Ctrl+X` in chat mode, **D-006** / package #42). Stackables take a new bag slot (**fake**).
 - Item names: `godot/assets/generated/item_names_server.json` by **server table + row**. Until it exists the client shows `Item 13-0`. Never look a name up by item code or in the old model index.
 
 ## Data widths shared with Track 8
@@ -47,7 +47,7 @@ Each line says how far it is proven: **live** = seen on the live server, **fake*
 ## Game masters
 
 - `ClientSession.is_gm_account()` uses the grade in `[1, 2]`, else a login name beginning with `!`. **This only shows or hides tools; the server decides.** `%` commands are refused for grade 0.
-- Known commands: `core/gm_commands.gd` (`GmCommands.LIST`, field `risky` asks first). `%matchless` exists in the native server, not yet in ours: `_claude_core_drop/wave1c/REQUEST_TRACK8_matchless.md`.
+- Known commands: `core/gm_commands.gd` (`GmCommands.LIST`, field `risky` asks first). `%matchless` / `%nomatchless` are now implemented in ZoneServer (`fb9aafa`, deployed with `94b1308`).
 
 ## Logs and tests
 

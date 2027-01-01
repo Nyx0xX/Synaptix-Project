@@ -1,15 +1,15 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: a7ee9fa
-last_verified_date: 2026-12-17
+last_verified_commit: e195070
+last_verified_date: 2027-01-01
 source_paths:
   - .aether/README.md
 ---
 
 # Source-of-Truth Hierarchy
 
-When two sources disagree, follow this strict order and report the conflict — never guess silently.
+When two sources disagree, follow this strict tier order and report the conflict — never guess silently. For per-question operational precedence (wire vs. shipped asset vs. owner taste vs. conflicting rules), see [./decision-model.md](./decision-model.md).
 
 | Tier | Source | Authority |
 |---|---|---|

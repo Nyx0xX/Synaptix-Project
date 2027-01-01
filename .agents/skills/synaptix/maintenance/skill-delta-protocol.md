@@ -1,8 +1,8 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_commit: e195070
+last_verified_date: 2027-01-01
 source_paths: []
 ---
 
@@ -23,6 +23,7 @@ command, invariant, pitfall, or resolved `[TBD]` (with `file:line`, symbol, or c
 - `ADD <proposed-leaf-path>` — (code-changing tasks) new subsystem, contract, or NO-GO discovered during work.
 - `REMOVE <leaf-path>` — (code-changing tasks) retired feature, file, or workaround.
 - `SKILL DRIFT <leaf-path>` — (read-only audits or pre-existing mismatch) existing leaf contradicted live code prior to this task.
+- `CORRECTION <target-leaf>` — (owner correction or failed live test) report **what happened**, **which rule was missing or wrong**, and **the new rule in one sentence**. Single-case rules carry `[1-case]` until a second independent case confirms them.
 - **Evidence hygiene:** Never include secrets, license tokens, plaintext unlock strings, or machine HWIDs in `SKILL DELTA` evidence.
 
 ## Boundary With Repo-Local Docs

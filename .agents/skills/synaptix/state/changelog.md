@@ -8,9 +8,10 @@ source_paths: []
 
 # Skill Changelog
 
-## `2027-01-01` — Track 7 Godot Overhaul, Track 3 Owner Gate/News Sync & Track 2 Phase S5 (`cabb83d`)
+## `2027-01-01` — Project Decision Brain Upgrade, Track 7/8/3/2 Syncs
 
-- Replaced & expanded `domains/godot-client/` (8 files incl. `decision-model.md`), `playbooks/godot-client-owner-playbook.md`, `.agents/rules/synaptix-godot-client.md`, and `ownership-matrix.md` row 7 (`[T7-0]..[T7-5]` + `Antigravity Track 7`); retired `.agents/rules/synaptix-client-rebuild.md` & added cache-hygiene rules (`7c01add`).
+- Promoted unified cross-track decision brain: `governance/{decision-model,decision-authority}.md`, `state/decisions.md` (`D-001`..`D-018`, `T-001`..`T-003`), `templates/decision-card.md`, `maintenance/decision-cases.md` (12 fresh-agent tests), `CORRECTION` learning loop, 8-line always-on check in `rules/synaptix-guardrails.md`, and client packages 39–42 in `live-drops-and-rollback.md`.
+- Replaced & expanded `domains/godot-client/` (8 files, slimmed client-only `decision-model.md`), `playbooks/godot-client-owner-playbook.md`, `.agents/rules/synaptix-godot-client.md`, and `ownership-matrix.md` row 7 (`[T7-0]..[T7-5]` + `Antigravity Track 7`); retired `.agents/rules/synaptix-client-rebuild.md` & added cache-hygiene rules (`7c01add`).
 - Merged Track 3 `COOKIE_DOMAIN` (`__Secure-rfo_session`), loopback `GET /api/v1/internal/auth/verify-owner` (`grade >= 4`), News → Launcher Hub auto-sync (`PATCH /api/v1/launcher-hub/news`), **`113/113`** tests; Track 2 Phase S5 (`cabb83d`) zero-disk `NextGenX64` `--stdin-handoff` + Ed25519 `client_manifest` preflight; Track 7 commits **`45a2761`** + **`072da5d`** (CI `#33` green); and Track 8 **`94b1308`** mount slot (`343/343` PASS, CI `#34` green).
 
 ## `2026-12-31` — Track 8 `stat_uncap32` Width Audit Live (`597461b`) & Godot Client Tracked (`7cec25c`, `9bb76b7`)

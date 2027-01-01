@@ -4,7 +4,7 @@
 
 | File | Open when... | Approx. |
 |---|---|---|
-| **[decision-model.md](./decision-model.md)** | **Always, and first:** what we build, which source wins, the decision path, when to ask, what to do in a case nobody described | ~99 lines |
+| **[decision-model.md](./decision-model.md)** | Client-only identity, cause chains, and `godot/assets/` irreversible boundary (links up to `governance/decision-model.md`) | ~33 lines |
 | [architecture-and-workflow.md](./architecture-and-workflow.md) | Checking who owns what, stack, atmosphere/world contracts, remastered map kits, UI kit, keys, or GM-only tools | ~76 lines |
 | [server-connection.md](./server-connection.md) | Touching login, launcher start, packets, movement, gates, combat, death, loot, or testing against a server | ~59 lines |
 | [converter-and-protected-assets.md](./converter-and-protected-assets.md) | Touching `tools/`, converting anything, or copying files into `godot/assets/` | ~53 lines |

@@ -4,6 +4,7 @@
 
 | File | Open when... | Approx. |
 |---|---|---|
+| **[decisions.md](./decisions.md)** | **Search before asking the owner:** active & `on hold` owner decisions (`D-001`..`D-018`) and cross-track technical decisions (`T-001`..`T-003`) | ~108 lines |
 | [current-snapshot.md](./current-snapshot.md) | Checking latest `HEAD`, deployed test DLL/EXE hashes, and active priority track | ~34 lines |
 | [open-contracts.md](./open-contracts.md) | Checking unresolved cross-team contract drifts (e.g. Guard ↔ Rebuild vendor sync) | ~30 lines |
 | [pending-skill-deltas.md](./pending-skill-deltas.md) | Checking queued `SKILL DELTA` / dev-review items awaiting Master merge | ~26 lines |

@@ -4,6 +4,8 @@
 
 | File | Open when... | Approx. |
 |---|---|---|
+| **[decision-model.md](./decision-model.md)** | **First for any non-trivial decision:** source order, decision path, risk classes, rule priority, certainty words, unknown cases | ~86 lines |
+| **[decision-authority.md](./decision-authority.md)** | Checking who decides alone, needs another track, needs the owner, or is forbidden across 13 decision types | ~30 lines |
 | [language-and-style.md](./language-and-style.md) | Checking owner-facing vs. engineering artifact language and tone rules | ~30 lines |
 | [git-and-identity.md](./git-and-identity.md) | Committing, pushing, checking submodules, Git LFS, or `.gitattributes` | ~38 lines |
 | [ownership-matrix.md](./ownership-matrix.md) | Checking write-ownership boundaries across Tracks 1–8, the 4 Aether Specialist chats, and Master | ~47 lines |
