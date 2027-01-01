@@ -1,32 +1,45 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: af4ae26
-last_verified_date: 2026-12-16
-source_paths: []
+last_verified_commit: dd22184
+last_verified_date: 2027-01-01
+source_paths:
+  - Docs/PROJECT_ROADMAP_100_PLAYABLE.md
 ---
 
 # Current Workspace Snapshot
 
-> **Volatile.** Re-verify with `python -B .agents\skills\synaptix\scripts\probe_workspace_state.py`.
+> **Volatile.** Re-verify with `python -B .agents\skills\synaptix\scripts\probe_workspace_state.py`.  
+> **Canonical Roadmap & 100% Playable Checklists:** [../../../../Docs/PROJECT_ROADMAP_100_PLAYABLE.md](../../../../Docs/PROJECT_ROADMAP_100_PLAYABLE.md)
 
-- **Captured:** `2026-12-16`
-- **Git `HEAD` (`main...origin/main`):** Website 4K upgrade + Full `SynaptixLicense v1` rollout (Phase 1 `SynaptixLicense`/`Studio`/`Launcher` + Phase 2 `AuthServer`/`Guard Server`/`Website`) + master skill deltas committed cleanly on `main` (re-verify exact SHA with `probe_workspace_state.py`)
+- **Captured:** `2027-01-01` (`main @ dd22184`, dirty working tree across Tracks 1/4/7/8 — never bulk-stage)
+- **Overall Progress (Honest Weighted / Critical Path):**
+  - **Milestone A (Closed Beta — Godot Core Playable Loop):** **`~83%` weighted** / **`62%` critical path** (bottleneck: Track 7 `SynaptixClient`)
+  - **Milestone B (100% Full Public Launch):** **`~68%` weighted** / **`34%` critical path** (bottleneck: Track 7 full MMORPG + crowd + remasters + security)
+  - **Classic 32-bit Testbed (`RF_Online.bin + Synaptix.dll` + live server):** **`~93%` live playable**
 - **Submodules:** `argon2` (`f57e61e1`), `asio` (`55684d42`)
-- **Track 6 Licensing Pubkey (`SynaptixLicense/license_pubkey.hex`):** `fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501` (SHA-256 `58aa000a9e0e64b1`)
+- **Track 6 Licensing Pubkey (`SynaptixLicense/license_pubkey.hex`):** `fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501`
 
-## Deployed Test Runtime (`RFO_AoP_415/`)
+## Production Live Services (`reforged-faith-id-01`, Ubuntu `26.04.1` / PG `17.12`)
 
-| File | State | Bytes | Timestamp | SHA-256 |
+| Service | Live Commit / Version | Status | Notes |
+|---|---|---|---|
+| `rfo-authd` (`api.reforgedfaith.id`) | `e23d8b6` | `LIVE` | IPv6 HTTP auth, `max_windows_per_hwid`, `PATCH /launcher-hub/news`, signed `remote.json` + `manifest.json` |
+| `panel.reforgedfaith.id` | `e23d8b6` + `53b4660` | `LIVE` | Owner Grade-4 `forward_auth` (`D-016`), zero browser bearer token |
+| `rfo-web` (`reforgedfaith.id`) | `53b4660` / `ea706d6` | `LIVE` | `RF_GAME_DRIVER=synaptix`, Midtrans Snap prod, News auto-sync, `113/113` tests, Git LFS `.glb` |
+| `rfo-zoned` (`play.reforgedfaith.id:27780`) | `94b1308` (CI `#34` green) | `LIVE` / CI green | `343/343` tests, `103/112` bot checklist, Stage 7 + `%matchless` + `world_character_mounts` (`597461b` VM-verified; `94b1308` SSH check pending) |
+| `SynaptixLauncher.exe` (players) | `v0.5.4` (`1de7951`) | `LIVE` | `cabb83d` Phase S5 stdin handoff (`T-001`) merged on `main`, queued for `v0.5.5` |
+
+## Deployed Local Test Runtime (`RFO_AoP_415/`, Probed `2027-01-01`)
+
+| File | State | Bytes | Timestamp | SHA-256 (prefix) |
 |---|---|---|---|---|
-| `Client\Synaptix\Synaptix.dll` | Exists | `4,257,792` | `2026-12-16 00:53:11` | `4CCA0920D5ED5399D11D909C57740CA7500DDA58E75A88DB3D5015D33AFB1627` |
-| `Client\SynaptixLauncher.exe` | Exists | `4,805,632` | `2026-12-14 05:26:36` | `FEAF9C4275C2E2C7C0A1D517E71E16ACF5563F36B81E9BBB8F708128C2EFB26E` |
-| `Client\Synaptix\EngineReference.d3d11` | Exists | `0` | `2026-12-14 05:09:07` | `E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855` |
-| `Client\Synaptix\PostProcess.on` | Missing | — | — | — |
-| `Server\Zoneserver\RF_Bin\Synaptix-core.dll` | Exists | `389,120` | `2026-10-31 16:04:45` | `8C2408A5A6B71C88F604F0B92B231E8856998D3C38A9367F72BACEC7A872DCF1` |
-| `Server\Zoneserver\RF_Bin\SynaptixBoot.dll` | Exists | `12,800` | `2026-12-13 23:51:20` | `3D7C914251FD44042EA184D3E439655DDBBAD5FB42AA5EE525BC22C2783D78BF` |
+| `Client\Synaptix\Synaptix.dll` | Exists | `4,635,648` | `2026-12-26 23:41:33` | `1A678FB2833F82F5...` |
+| `Client\SynaptixLauncher.exe` | Exists | `4,860,928` | `2026-12-31 19:38:15` | `B9C16BA72786960C...` |
+| `Client\Reforged Faith Online.bin` | Exists | `2,825,216` | `2026-11-30 02:44:12` | `D7A360752E25772A...` |
+| `Server\Zoneserver\RF_Bin\SynaptixBoot.dll` | Exists | `12,800` | `2026-12-17 23:07:52` | `37FF865A5C6326A1...` |
 
-## Active High-Priority Track
+## Active Priority & Uncommitted Work
 
-- **Track 1 (`SynaptixGuard`) 500-bot 60 FPS push:** Pending Stage H investigation (`presentMs` spiked `0.24 ms` → `11.37 ms` in Stage G Rev4; total `38.98 ms` / `25.7 FPS` vs. Stage F Rev3 `26.46 ms` / `37.8 FPS`). See [../domains/synaptix-guard/client/war-optimizer/500-bot-track.md](../domains/synaptix-guard/client/war-optimizer/500-bot-track.md).
-- **Track 5 (`Client Rebuild`) visual-parity probe:** `OK=11, OPEN=25` (`verify_skill_refs.py`: `0` errors, `0` warnings).
+- **Priority #1 (Milestone A):** Track 7 `SynaptixClient` — live-test & commit drops #40–#42 (+ `security/`), visible player armor, zero-sample-data core UI, clean-PC sound/data bundle (`B7`), Launcher `v0.5.5` stdin handoff (`T-001`), and 1h 3-account soak.
+- **Frozen Reference (`D-013`):** Track 5 (`03. Rebuild/`) C++20/D3D11 stays read-only (`vendor_sync: 7/14 OUT_OF_SYNC`, `CTR-001` deferred).
