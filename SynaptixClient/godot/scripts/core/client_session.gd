@@ -1,4 +1,4 @@
-extends "res://scripts/core/layers/skills_layer.gd"
+extends "res://scripts/core/layers/tower_trap_layer.gd"
 ## Autoload session orchestrator bridging Godot 4.8 scenes to Rust `gdext` (`SynaptixNetworkBridge`
 ## & `SynaptixDataTableBridge`) across Milestones 1, 2 & 3.
 ##

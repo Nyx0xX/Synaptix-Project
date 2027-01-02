@@ -1,165 +1,199 @@
-class_name PostWindow
 extends RefCounted
-## Post (`ui/windows/post_window.gd`): inbox and a parcel form. Mail is a local sample until the server sends the real post.
+## Post / Mail window (`MSG_TYPE = 58`). Strictly server-authoritative; zero sample data.
 
 const Kit: GDScript = preload("res://scripts/ui/kit/rf_kit.gd")
-const HINT_ICONS: Dictionary = {"talic": 50, "potion": 46, "box": 79}
+const Text: GDScript = preload("res://scripts/ui/text.gd")
+const Items: GDScript = preload("res://scripts/ui/items/item_library.gd")
+const WIDTH: float = 520.0
 
 var panel: PanelContainer = null
-var active_tab: String = "INBOX"
-var _win: Dictionary = {}
+var _session: Node = null
+var _tab: String = "inbox"
 var _tabs: Dictionary = {}
-var _inbox: VBoxContainer = null
-var _compose: VBoxContainer = null
-var _list: VBoxContainer = null
-var _preview: VBoxContainer = null
+var _inbox_box: VBoxContainer = null
+var _compose_box: VBoxContainer = null
+var _list_box: VBoxContainer = null
+var _detail_lbl: Label = null
 var _claim_btn: Button = null
-var _send_btn: Button = null
-var _wallet: Label = null
-var _to_edit: LineEdit = null
-var _subj_edit: LineEdit = null
-var _dalant_edit: LineEdit = null
-var _body_edit: TextEdit = null
+var _delete_btn: Button = null
+var _recv_input: LineEdit = null
+var _title_input: LineEdit = null
+var _body_input: TextEdit = null
+var _gold_input: LineEdit = null
+var _attach_serial: int = 65535
+var _attach_lbl: Label = null
+var _bag_pick_box: VBoxContainer = null
+var _status_lbl: Label = null
 var _toast_cb: Callable = Callable()
-var _selected_mail_idx: int = 0
-var _next_mail_id: int = 104
-var _mails: Array[Dictionary] = [
-	{"id": 101, "sender": "HQ Quartermaster", "subject": "Chip War supplies", "body": "Your weekly Dalant and a box of Keen Talics for the Crag Mine.", "dalant": 250000, "item": "Keen Talic Box x2", "item_hint": "talic", "claimed": false, "read": false},
-	{"id": 102, "sender": "Archon Council", "subject": "Sette desert scouting", "body": "Monsters are moving near the Sette portals. Keep your potions stocked and tell us what you see.", "dalant": 125000, "item": "HP Charger 5000 x25", "item_hint": "potion", "claimed": false, "read": false},
-	{"id": 103, "sender": "Auction house", "subject": "Sold: Hora Alloy", "body": "Your item was sold. The rest of the money is in this mail.", "dalant": 50000, "item": "", "item_hint": "", "claimed": true, "read": true},
-]
 
-func build(parent_root: Control, toast_cb: Callable) -> void:
+func build(parent: Node, toast_cb: Callable = Callable()) -> void:
 	_toast_cb = toast_cb
-	_win = Kit.window(parent_root, "PostWindowPanel", "post", "Post", 560.0, Vector2(270.0, 0.0))
-	panel = _win["panel"]
-	var body: VBoxContainer = _win["body"]
-	_tabs = Kit.tabs(body, [["INBOX", "Inbox"], ["COMPOSE", "Write"]], func(id: String) -> void:
-		active_tab = id
-		refresh_ui()
+	var win: Dictionary = Kit.window(parent, "PostPanel", "economy", Text.t("post.title"), WIDTH, Vector2.ZERO, false)
+	panel = win["panel"]
+	var body: VBoxContainer = win["body"]
+
+	_tabs = Kit.tabs(
+		body,
+		[["inbox", Text.t("post.tab.inbox")], ["compose", Text.t("post.tab.compose")]],
+		func(id: String) -> void:
+			_tab = id
+			refresh_ui()
 	)
-	_inbox = Kit.col(body, 10)
-	_list = Kit.scroll(_inbox, 204.0)
-	var well: PanelContainer = PanelContainer.new()
-	well.theme_type_variation = &"RfWell"
-	_inbox.add_child(well)
-	_preview = Kit.col(well, 6)
 
-	_compose = Kit.col(body, 8)
-	_to_edit = _field("To", "Character name, empty = yourself")
-	_subj_edit = _field("Subject", "Subject")
-	_dalant_edit = _field("Dalant", "0")
-	_body_edit = TextEdit.new()
-	_body_edit.placeholder_text = "Message"
-	_body_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_body_edit.custom_minimum_size.y = 150.0
-	_compose.add_child(_body_edit)
+	# --- Inbox tab ---
+	_inbox_box = Kit.col(body, 6)
+	var bar: HBoxContainer = Kit.row(_inbox_box, 6)
+	Kit.button(bar, Text.t("post.refresh"), func() -> void:
+		if _session != null:
+			_session.post_list()
+	, &"RfSmall")
+	Kit.gap(bar)
+	_claim_btn = Kit.button(bar, Text.t("post.claim"), func() -> void:
+		if _session != null:
+			var pl: int = int(_session.post.get("selected_place", -1))
+			if pl >= 0:
+				_session.post_claim(pl)
+	, &"RfPrimary")
+	_delete_btn = Kit.button(bar, Text.t("post.delete"), func() -> void:
+		if _session != null:
+			var pl: int = int(_session.post.get("selected_place", -1))
+			if pl >= 0:
+				_session.post_delete(pl)
+	, &"RfSmall")
+	_list_box = Kit.scroll(_inbox_box, 140.0)
+	_detail_lbl = Kit.label(_inbox_box, Text.t("post.select_hint"), &"RfMuted", true)
 
-	var foot: HBoxContainer = _win["foot"]
-	Kit.label(foot, "Dalant", &"RfMuted")
-	_wallet = Kit.label(foot, "", &"RfGold")
-	Kit.gap(foot)
-	Kit.label(foot, "Sample mail, kept on this computer", &"RfMuted")
-	_claim_btn = Kit.button(foot, "Collect", _claim_selected_attachment, &"RfPrimary")
-	_send_btn = Kit.button(foot, "Send test parcel", _send_local_parcel, &"RfPrimary")
-	refresh_ui()
+	# --- Compose tab ---
+	_compose_box = Kit.col(body, 6)
+	_recv_input = LineEdit.new()
+	_recv_input.placeholder_text = Text.t("post.compose.receiver")
+	_recv_input.max_length = 16
+	_compose_box.add_child(_recv_input)
+	_title_input = LineEdit.new()
+	_title_input.placeholder_text = Text.t("post.compose.title")
+	_title_input.max_length = 20
+	_compose_box.add_child(_title_input)
+	_body_input = TextEdit.new()
+	_body_input.custom_minimum_size = Vector2(0.0, 72.0)
+	_compose_box.add_child(_body_input)
+	var g_row: HBoxContainer = Kit.row(_compose_box, 6)
+	_gold_input = LineEdit.new()
+	_gold_input.placeholder_text = Text.t("post.compose.gold")
+	_gold_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_row.add_child(_gold_input)
+	Kit.button(g_row, Text.t("post.compose.send"), _on_send_pressed, &"RfPrimary")
+	_attach_lbl = Kit.label(_compose_box, Text.t("post.compose.no_attach"), &"RfMuted")
+	_bag_pick_box = Kit.scroll(_compose_box, 90.0)
 
-func _field(title: String, hint: String) -> LineEdit:
-	var line: HBoxContainer = Kit.row(_compose, 10)
-	Kit.label(line, title, &"RfMuted").custom_minimum_size.x = 60.0
-	return Kit.search(line, hint, func(_txt: String) -> void: pass)
+	_status_lbl = Kit.label(body, "", &"RfMuted", true)
+	Text.watch(panel, refresh_ui)
+	bind(ClientSession)
 
-func set_key(key: String) -> void:
-	Kit.set_key(_win, key)
+func set_key(_k: String) -> void:
+	pass
 
 func get_unread_count() -> int:
-	return _mails.filter(func(m: Dictionary) -> bool: return not bool(m["read"])).size()
+	if _session == null:
+		return 0
+	var count: int = 0
+	for row: Variant in _session.post.get("inbox", []):
+		if row is Dictionary and int((row as Dictionary).get("state", 1)) == 0:
+			count += 1
+	return count
 
-func _claim_selected_attachment() -> void:
-	if _selected_mail_idx < 0 or _selected_mail_idx >= _mails.size():
+func bind(session: Node) -> void:
+	if session == null or _session == session:
 		return
-	var m: Dictionary = _mails[_selected_mail_idx]
-	if bool(m["claimed"]):
-		return
-	m["claimed"] = true
-	m["read"] = true
-	var parts: PackedStringArray = []
-	if int(m["dalant"]) > 0:
-		ClientSession.add_currency(int(m["dalant"]), 0)
-		parts.append("%s Dalant" % Kit.money(int(m["dalant"])))
-	if not str(m["item"]).is_empty():
-		parts.append(str(m["item"]))
-	_toast_cb.call("Collected", ", ".join(parts), true)
+	_session = session
+	_session.post_updated.connect(refresh_ui)
+	_session.post_result.connect(_on_post_result)
+	_session.bag_changed.connect(func(_c: int, _items: Array) -> void: refresh_ui())
 	refresh_ui()
-
-func _send_local_parcel() -> void:
-	var to_s: String = _to_edit.text.strip_edges()
-	var subj_s: String = _subj_edit.text.strip_edges()
-	var body_s: String = _body_edit.text.strip_edges()
-	var dal_val: int = clampi(int(_dalant_edit.text.strip_edges()), 0, ClientSession.local_dalant)
-	if to_s.is_empty():
-		to_s = ClientSession.local_char_name
-	if subj_s.is_empty():
-		subj_s = "Parcel"
-	if dal_val > 0:
-		ClientSession.add_currency(-dal_val, 0)
-	_mails.push_front({
-		"id": _next_mail_id, "sender": "%s to %s" % [ClientSession.local_char_name, to_s], "subject": subj_s,
-		"body": body_s if not body_s.is_empty() else "Test parcel.", "dalant": dal_val,
-		"item": "Field Supply Crate" if dal_val == 0 else "", "item_hint": "box" if dal_val == 0 else "", "claimed": false, "read": false,
-	})
-	_next_mail_id += 1
-	_selected_mail_idx = 0
-	for e: LineEdit in [_to_edit, _subj_edit, _dalant_edit]:
-		e.clear()
-	_body_edit.clear()
-	active_tab = "INBOX"
-	_toast_cb.call("Parcel sent", "%s to %s" % [subj_s, to_s], true)
-	refresh_ui()
-
-func _mail_icon(parent: Node, m: Dictionary, px: float) -> void:
-	var cell: int = int(HINT_ICONS.get(str(m["item_hint"]), -1))
-	var s: Button = Kit.slot(parent, px, Kit.icon(cell) if cell >= 0 else Kit.line_icon("coin"))
-	s.set("line_art", cell < 0)
-	s.set("dim", bool(m["claimed"]))
-	s.mouse_filter = Control.MOUSE_FILTER_PASS
 
 func refresh_ui() -> void:
 	if panel == null:
 		return
-	(_tabs["INBOX"] as Button).text = "Inbox %d" % _mails.size()
-	Kit.pick(_tabs, active_tab)
-	_wallet.text = Kit.money(ClientSession.local_dalant)
-	_inbox.visible = active_tab == "INBOX"
-	_compose.visible = active_tab == "COMPOSE"
-	_claim_btn.visible = _inbox.visible
-	_send_btn.visible = _compose.visible
-	Kit.clear(_list)
-	Kit.clear(_preview)
-	for i: int in range(_mails.size()):
-		var m: Dictionary = _mails[i]
-		var line: HBoxContainer = Kit.item(_list, i == _selected_mail_idx, func() -> void:
-			_selected_mail_idx = i
-			_mails[i]["read"] = true
-			refresh_ui.call_deferred()
-		)
-		_mail_icon(line, m, 36.0)
-		Kit.name_block(line, str(m["subject"]), str(m["sender"]))
-		if not bool(m["read"]):
-			Kit.label(line, "New", &"RfAccent")
-		elif bool(m["claimed"]):
-			Kit.label(line, "Collected", &"RfMuted")
-	_claim_btn.disabled = true
-	if _selected_mail_idx < 0 or _selected_mail_idx >= _mails.size():
-		Kit.label(_preview, "Choose a mail.", &"RfMuted")
+	_inbox_box.visible = (_tab == "inbox")
+	_compose_box.visible = (_tab == "compose")
+	if _session == null:
 		return
-	var sel: Dictionary = _mails[_selected_mail_idx]
-	_claim_btn.disabled = bool(sel["claimed"])
-	Kit.label(_preview, str(sel["subject"]), &"RfName")
-	Kit.label(_preview, str(sel["body"]), &"", true)
-	var att: HBoxContainer = Kit.row(_preview, 10)
-	if not str(sel["item"]).is_empty():
-		Kit.label(att, str(sel["item"]), &"RfStrong")
-	if int(sel["dalant"]) > 0:
-		Kit.label(att, "Dalant", &"RfMuted")
-		Kit.label(att, Kit.money(int(sel["dalant"])), &"RfGold")
+	if _tab == "inbox":
+		_rebuild_inbox()
+	else:
+		_rebuild_bag_picker()
+
+func _rebuild_inbox() -> void:
+	for c: Node in _list_box.get_children():
+		c.queue_free()
+	var inbox: Array = _session.post.get("inbox", [])
+	var sel_place: int = int(_session.post.get("selected_place", -1))
+	_claim_btn.disabled = (sel_place < 0)
+	_delete_btn.disabled = (sel_place < 0)
+	if inbox.is_empty():
+		Kit.label(_list_box, Text.t("post.empty"), &"RfMuted", true)
+	else:
+		for row: Variant in inbox:
+			if not (row is Dictionary):
+				continue
+			var d: Dictionary = row as Dictionary
+			var pl: int = int(d.get("place", 0))
+			var sender: String = str(d.get("sender", ""))
+			var title: String = str(d.get("title", ""))
+			var hbox: HBoxContainer = Kit.row(_list_box, 6)
+			var lbl: Label = Kit.label(hbox, "[%d] %s: %s" % [pl, sender, title], &"RfHead" if pl == sel_place else &"")
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			Kit.button(hbox, Text.t("post.read"), func() -> void:
+				_session.post_read(pl)
+			, &"RfSmall")
+	var content: Dictionary = _session.post.get("selected_content", {})
+	if content.is_empty():
+		_detail_lbl.text = Text.t("post.select_hint")
+	else:
+		var gold_v: int = int(content.get("gold", 0))
+		var item_v: Variant = content.get("item", null)
+		var item_txt: String = ""
+		if item_v is Dictionary:
+			var id: Dictionary = item_v as Dictionary
+			item_txt = " | %s x%d" % [Items.name_of(int(id.get("table_code", 0)), int(id.get("item_index", 0))), int(id.get("amount", 1))]
+		_detail_lbl.text = "%s\nGold: %d%s" % [str(content.get("content", "")), gold_v, item_txt]
+
+func _rebuild_bag_picker() -> void:
+	for c: Node in _bag_pick_box.get_children():
+		c.queue_free()
+	for entry: Variant in _session.bag_items:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry as Dictionary
+		var ser: int = int(d.get("serial", 0))
+		var tcode: int = int(d.get("table_code", 0))
+		var iidx: int = int(d.get("item_index", 0))
+		var amt: int = maxi(1, int(d.get("amount", 1)))
+		var row: HBoxContainer = Kit.row(_bag_pick_box, 6)
+		var lbl: Label = Kit.label(row, "%s x%d" % [Items.name_of(tcode, iidx), amt], &"RfNum")
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Kit.button(row, Text.t("post.compose.attach"), func() -> void:
+			_attach_serial = ser
+			_attach_lbl.text = Text.t("post.compose.attached", {"name": Items.name_of(tcode, iidx)})
+		, &"RfSmall")
+
+func _on_send_pressed() -> void:
+	if _session == null:
+		return
+	var gtxt: String = _gold_input.text.strip_edges()
+	var gval: int = int(gtxt) if gtxt.is_valid_int() else 0
+	var amt: int = 1 if _attach_serial != 65535 else 0
+	_session.post_send(_recv_input.text, _title_input.text, _body_input.text, _attach_serial, amt, gval, 0)
+
+func _on_post_result(op: String, code: int) -> void:
+	if code == 0:
+		if op == "send":
+			_attach_serial = 65535
+			_attach_lbl.text = Text.t("post.compose.no_attach")
+			_title_input.text = ""
+			_body_input.text = ""
+			_gold_input.text = ""
+		_status_lbl.text = Text.t("post.ok." + op)
+		return
+	var key: String = "post.err." + str(code)
+	var msg: String = Text.t(key)
+	_status_lbl.text = msg if msg != key else Text.t("post.err.generic", {"code": str(code)})

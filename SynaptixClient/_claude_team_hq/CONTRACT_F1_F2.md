@@ -285,9 +285,7 @@ before its package. Signals give codes and values only; money and item names com
 
 ## Addition 8 (1 January 2027): package B (wave F3): NPC shop, exchange, bank, auction
 
-State: **contract only** (use `has_signal` / `has_method`). Server rules read in `item_store.rs`, `store_and_trunk.rs`,
-`trunk.rs`, `auction.rs`; none tried live. Signals give codes and values; item names come from `DataText`, prices from
-the shop data. The server checks that the player stands within 100 units of the NPC.
+State: **contract only** (use `has_signal` / `has_method`). **Full Tier-1 verified wire, Rust `systems/*`, store/layer, testworld, and server-gap specification:** see [CONTRACT_ECONOMY_SHOP_BANK_AH.md](./CONTRACT_ECONOMY_SHOP_BANK_AH.md) (verified `2027-01-02` against live `zs-sim` / `zs-protocol`; supersedes the high-level sketch below where they differ). Server rules read in `item_store.rs`, `store_and_trunk.rs`, `trunk.rs`, `auction.rs`; none tried live. Signals give codes and values; item names come from `DataText`, prices from the shop data. The server checks that the player stands within 100 units of the NPC.
 
 Also, by the lead's decision: **Ignore** (a per-name list, client side only, saved on this PC for each character,
 hides that player's chat lines, whispers and invitations) is [T7-3]'s; the core adds nothing, the names come with the

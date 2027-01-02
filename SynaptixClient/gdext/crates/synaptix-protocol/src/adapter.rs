@@ -1296,8 +1296,14 @@ impl AoP415Adapter {
                 Ok(box_index) => events.push(NetworkEvent::ItemBoxGone { box_index }),
                 Err(e) => events.push(NetworkEvent::ProtocolWarning { message: e.to_string() }),
             },
+            // Login downloads & world spawns for quest/MAU/animus/tower/trap on MSG_TYPE = 3
+            (msg_type::INIT, sub @ (12 | 14 | 15 | 18 | 19 | 21 | 26 | 27 | 29 | 35 | 57 | 208 | 213)) => {
+                for (name, data) in self.systems.init_event(sub, &msg.payload) {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
+                }
+            }
             // Expected field-download acks and sync notices without separate UI events
-            (msg_type::INIT, 2 | 8 | 10 | 12 | 14 | 47 | 50 | 55) => {}
+            (msg_type::INIT, 2 | 8 | 10 | 47 | 50 | 55) => {}
             // ZoneServer [4, 3] MoveError rubberband
             (msg_type::MOVE, 3) => {
                 if let Ok((err_code, server_pos)) = decode_move_error_result(&msg) {
@@ -1373,118 +1379,186 @@ impl AoP415Adapter {
                     },
                 });
             }
-            // S3 NPC Store ([12, 2/3/5])
-            (msg_type::STORE, 2) => {
-                if let Ok(result) = decode_buy_store_success(&msg) {
-                    events.push(NetworkEvent::StoreBuyCompleted { result });
+            // NPC Store & Currency Exchange ([12, *]): routed through systems::store (with legacy StoreBuyCompleted/StoreSellCompleted preserved for zs-bot)
+            (msg_type::STORE, sub) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
+                }
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
+                }
+                match sub {
+                    2 => {
+                        if let Ok(result) = decode_buy_store_success(&msg) {
+                            events.push(NetworkEvent::StoreBuyCompleted { result });
+                        }
+                    }
+                    3 => {
+                        if let Ok(result) = decode_buy_store_failure(&msg) {
+                            events.push(NetworkEvent::StoreBuyCompleted { result });
+                        }
+                    }
+                    5 => {
+                        if let Ok(result) = decode_sell_store_result(&msg) {
+                            events.push(NetworkEvent::StoreSellCompleted { result });
+                        }
+                    }
+                    _ => {}
                 }
             }
-            (msg_type::STORE, 3) => {
-                if let Ok(result) = decode_buy_store_failure(&msg) {
-                    events.push(NetworkEvent::StoreBuyCompleted { result });
+            // Bank / Account Trunk ([34, *]): routed through systems::trunk (with legacy Trunk* events preserved for zs-bot)
+            (msg_type::TRUNK, sub) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
                 }
-            }
-            (msg_type::STORE, 5) => {
-                if let Ok(result) = decode_sell_store_result(&msg) {
-                    events.push(NetworkEvent::StoreSellCompleted { result });
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
                 }
-            }
-            // S3 Account Trunk ([34, 2/4/17/19])
-            (msg_type::TRUNK, 2) if msg.payload.len() >= 5 => {
-                let left_dalant = u32::from_le_bytes([
-                    msg.payload[1],
-                    msg.payload[2],
-                    msg.payload[3],
-                    msg.payload[4],
-                ]);
-                events.push(NetworkEvent::TrunkEstablished {
-                    result: TrunkEstResult {
-                        ret_code: msg.payload[0],
-                        left_dalant,
-                    },
-                });
-            }
-            (msg_type::TRUNK, 4) => {
-                if let Ok(result) = decode_trunk_download(&msg) {
-                    events.push(NetworkEvent::TrunkDownloaded { result });
-                }
-            }
-            (msg_type::TRUNK, 17) if msg.payload.len() >= 10 => {
-                events.push(NetworkEvent::TrunkIoCompleted {
-                    result: TrunkIoResult {
-                        case: msg.payload[0],
-                        ret_code: msg.payload[1],
-                        left_dalant: u32::from_le_bytes([
+                match sub {
+                    2 if msg.payload.len() >= 5 => {
+                        let left_dalant = u32::from_le_bytes([
+                            msg.payload[1],
                             msg.payload[2],
                             msg.payload[3],
                             msg.payload[4],
-                            msg.payload[5],
-                        ]),
-                        consumed_dalant: u32::from_le_bytes([
-                            msg.payload[6],
-                            msg.payload[7],
-                            msg.payload[8],
-                            msg.payload[9],
-                        ]),
-                    },
-                });
-            }
-            (msg_type::TRUNK, 19) if msg.payload.len() >= 29 => {
-                events.push(NetworkEvent::TrunkMoneyCompleted {
-                    result: TrunkMoneyResult {
-                        ret_code: msg.payload[0],
-                        trunk_dalant: f64::from_le_bytes([
-                            msg.payload[1], msg.payload[2], msg.payload[3], msg.payload[4],
-                            msg.payload[5], msg.payload[6], msg.payload[7], msg.payload[8],
-                        ]),
-                        trunk_gold: f64::from_le_bytes([
-                            msg.payload[9], msg.payload[10], msg.payload[11], msg.payload[12],
-                            msg.payload[13], msg.payload[14], msg.payload[15], msg.payload[16],
-                        ]),
-                        char_dalant: u32::from_le_bytes([
-                            msg.payload[17], msg.payload[18], msg.payload[19], msg.payload[20],
-                        ]),
-                        char_gold: u32::from_le_bytes([
-                            msg.payload[21], msg.payload[22], msg.payload[23], msg.payload[24],
-                        ]),
-                    },
-                });
-            }
-            // S3 Auction House ([30, 4/10/12/24/31/33/35])
-            (msg_type::AUCTION, 4 | 10 | 12 | 31 | 35) => {
-                if let Ok(result) = decode_auction_result(&msg) {
-                    events.push(NetworkEvent::AuctionCompleted { result });
+                        ]);
+                        events.push(NetworkEvent::TrunkEstablished {
+                            result: TrunkEstResult {
+                                ret_code: msg.payload[0],
+                                left_dalant,
+                            },
+                        });
+                    }
+                    4 => {
+                        if let Ok(result) = decode_trunk_download(&msg) {
+                            events.push(NetworkEvent::TrunkDownloaded { result });
+                        }
+                    }
+                    17 if msg.payload.len() >= 10 => {
+                        events.push(NetworkEvent::TrunkIoCompleted {
+                            result: TrunkIoResult {
+                                case: msg.payload[0],
+                                ret_code: msg.payload[1],
+                                left_dalant: u32::from_le_bytes([
+                                    msg.payload[2],
+                                    msg.payload[3],
+                                    msg.payload[4],
+                                    msg.payload[5],
+                                ]),
+                                consumed_dalant: u32::from_le_bytes([
+                                    msg.payload[6],
+                                    msg.payload[7],
+                                    msg.payload[8],
+                                    msg.payload[9],
+                                ]),
+                            },
+                        });
+                    }
+                    19 if msg.payload.len() >= 29 => {
+                        events.push(NetworkEvent::TrunkMoneyCompleted {
+                            result: TrunkMoneyResult {
+                                ret_code: msg.payload[0],
+                                trunk_dalant: f64::from_le_bytes([
+                                    msg.payload[1], msg.payload[2], msg.payload[3], msg.payload[4],
+                                    msg.payload[5], msg.payload[6], msg.payload[7], msg.payload[8],
+                                ]),
+                                trunk_gold: f64::from_le_bytes([
+                                    msg.payload[9], msg.payload[10], msg.payload[11], msg.payload[12],
+                                    msg.payload[13], msg.payload[14], msg.payload[15], msg.payload[16],
+                                ]),
+                                char_dalant: u32::from_le_bytes([
+                                    msg.payload[17], msg.payload[18], msg.payload[19], msg.payload[20],
+                                ]),
+                                char_gold: u32::from_le_bytes([
+                                    msg.payload[21], msg.payload[22], msg.payload[23], msg.payload[24],
+                                ]),
+                            },
+                        });
+                    }
+                    _ => {}
                 }
             }
-            (msg_type::AUCTION, 24) if msg.payload.len() >= 2 => {
-                events.push(NetworkEvent::AuctionTaxRateReceived {
-                    ret_code: msg.payload[0],
-                    tax_rate: msg.payload[1],
-                });
-            }
-            (msg_type::AUCTION, 33) => {
-                if msg.sub_type == 33 && msg.payload.len() >= 13 {
-                    let v = &msg.payload[9..13];
-                    self.auction_version = u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
+            // Auction House / Unmanned Trader ([30, *]): routed through systems::auction (legacy Auction* events preserved)
+            (msg_type::AUCTION, sub) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
                 }
-                if let Ok(result) = decode_auction_search_list(&msg) {
-                    events.push(NetworkEvent::AuctionSearchCompleted { result });
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
+                }
+                match sub {
+                    4 | 10 | 12 | 31 | 35 => {
+                        if let Ok(result) = decode_auction_result(&msg) {
+                            events.push(NetworkEvent::AuctionCompleted { result });
+                        }
+                    }
+                    24 if msg.payload.len() >= 2 => {
+                        events.push(NetworkEvent::AuctionTaxRateReceived {
+                            ret_code: 0,
+                            tax_rate: msg.payload[0],
+                        });
+                    }
+                    33 => {
+                        if msg.payload.len() >= 13 {
+                            let v = &msg.payload[9..13];
+                            self.auction_version = u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
+                        }
+                        if let Ok(result) = decode_auction_search_list(&msg) {
+                            events.push(NetworkEvent::AuctionSearchCompleted { result });
+                        }
+                    }
+                    _ => {}
                 }
             }
-            // S3 Post Mail ([58, 2/4/6/10/12/15])
-            (msg_type::POST, 2 | 10 | 12 | 15) => {
-                if let Ok(result) = decode_post_result(&msg) {
-                    events.push(NetworkEvent::PostCompleted { result });
+            // Post Mail ([58, *]): routed through systems::post (legacy Post* events preserved for zs-bot)
+            (msg_type::POST, sub) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
                 }
-            }
-            (msg_type::POST, 4) => {
-                if let Ok(entries) = decode_post_list(&msg) {
-                    events.push(NetworkEvent::PostListReceived { entries });
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
                 }
-            }
-            (msg_type::POST, 6) => {
-                if let Ok(content) = decode_post_content(&msg) {
-                    events.push(NetworkEvent::PostContentReceived { content });
+                match sub {
+                    2 | 10 | 12 | 15 => {
+                        if let Ok(result) = decode_post_result(&msg) {
+                            events.push(NetworkEvent::PostCompleted { result });
+                        }
+                    }
+                    4 => {
+                        if let Ok(entries) = decode_post_list(&msg) {
+                            events.push(NetworkEvent::PostListReceived { entries });
+                        }
+                    }
+                    6 => {
+                        if let Ok(content) = decode_post_content(&msg) {
+                            events.push(NetworkEvent::PostContentReceived { content });
+                        }
+                    }
+                    _ => {}
                 }
             }
             // ZoneServer [11, 1] Level up / [11, 2] Vitals recover / [11, 3] Max HFSP / [11, 7] Class / [11, 13] EXP / [11, 14] HP / [11, 19] Money
@@ -1614,13 +1688,17 @@ impl AoP415Adapter {
                     events.push(NetworkEvent::Party { event });
                 }
             }
-            // S4 Guild & GuildBattle ([27, *])
+            // S4 Guild & GuildBattle ([27, *]): routed through systems::guild (legacy Guild* events preserved)
             (msg_type::GUILD, 63) => {
                 if let Ok(score) = decode_guild_battle_score(&msg) {
                     events.push(NetworkEvent::GuildBattleScoreUpdated { score });
                 }
             }
             (msg_type::GUILD, sub) => {
+                let (system_events, _) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
+                }
                 let ret_code = msg.payload.first().copied().unwrap_or(0);
                 let guild_serial = if msg.payload.len() >= 5 {
                     u32::from_le_bytes([
@@ -1643,22 +1721,12 @@ impl AoP415Adapter {
                     },
                 });
             }
-            (kind, sub) if crate::systems::owns(kind, sub) => {
-                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+            // S4 Quest ([24, *]): routed through systems::quest (legacy QuestUpdated preserved)
+            (msg_type::QUEST, sub) => {
+                let (system_events, _) = self.systems.event(&msg, &mut self.items);
                 for (name, data) in system_events {
                     events.push(NetworkEvent::System { name: name.to_string(), data });
                 }
-                if items_changed {
-                    events.push(NetworkEvent::ItemsChanged {
-                        bag_count: self.items.bag_count,
-                        bag: self.items.bag.clone(),
-                        equipment: self.items.equipment.clone(),
-                        forces: self.items.forces.clone(),
-                    });
-                }
-            }
-            // S4 Quest ([24, *])
-            (msg_type::QUEST, sub) => {
                 let quest_slot = msg.payload.first().copied().unwrap_or(0);
                 let code = msg.payload.get(1).copied().unwrap_or(0);
                 let value = if msg.payload.len() >= 6 {
@@ -1687,7 +1755,22 @@ impl AoP415Adapter {
                 }
             }
             (msg_type::UI, 107 | 109) => {}
-            // S5 World/Special, Summon, Mining, ChipWar, Patriarch, Vote, Siege & DarkHole
+            // Generic system dispatch (friends, trade, skills, etc.)
+            (kind, sub) if crate::systems::owns(kind, sub) && !matches!(kind, msg_type::MINING | msg_type::ANIMUS | msg_type::UNIT | msg_type::ASSIST) => {
+                let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                for (name, data) in system_events {
+                    events.push(NetworkEvent::System { name: name.to_string(), data });
+                }
+                if items_changed {
+                    events.push(NetworkEvent::ItemsChanged {
+                        bag_count: self.items.bag_count,
+                        bag: self.items.bag.clone(),
+                        equipment: self.items.equipment.clone(),
+                        forces: self.items.forces.clone(),
+                    });
+                }
+            }
+            // S5 World/Special, Summon, Mining, Tower/Trap: emit systems::* events alongside legacy WorldSpecialUpdated
             (
                 msg_type::MINING
                 | msg_type::ANIMUS
@@ -1702,7 +1785,21 @@ impl AoP415Adapter {
             )
             | (msg_type::MAP, sub @ 10)
             | (msg_type::UI, sub @ (3 | 5 | 116 | 121))
-            | (msg_type::ASSIST, sub @ (19 | 21 | 22 | 23 | 28 | 29 | 33 | 35 | 39)) => {
+            | (msg_type::ASSIST, sub @ (19 | 21 | 22 | 23 | 28 | 29 | 33 | 35 | 39 | 231)) => {
+                if crate::systems::owns(msg.msg_type, sub) {
+                    let (system_events, items_changed) = self.systems.event(&msg, &mut self.items);
+                    for (name, data) in system_events {
+                        events.push(NetworkEvent::System { name: name.to_string(), data });
+                    }
+                    if items_changed {
+                        events.push(NetworkEvent::ItemsChanged {
+                            bag_count: self.items.bag_count,
+                            bag: self.items.bag.clone(),
+                            equipment: self.items.equipment.clone(),
+                            forces: self.items.forces.clone(),
+                        });
+                    }
+                }
                 let ret_code = msg.payload.first().copied().unwrap_or(0);
                 let serial = if msg.payload.len() >= 5 {
                     u32::from_le_bytes([
