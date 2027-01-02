@@ -1,8 +1,8 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: af4ae26
-last_verified_date: 2026-12-16
+last_verified_commit: d51411f
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixLicense/license_pubkey.hex
   - SynaptixLicense/crates/synaptix-license-core/src/lib.rs
@@ -23,6 +23,7 @@ source_paths:
 ## Canonical HWID & Salted Hashing
 
 - **HWID source (Windows):** Query `Win32_BaseBoard.SerialNumber` on a fresh MTA thread → fallback `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`. Normalize with `trim().to_ascii_uppercase()`.
+- **HWID source (Linux):** Read `/etc/machine-id` → fallback `/var/lib/dbus/machine-id` (`SynaptixLicense/crates/synaptix-license-core/src/hwid.rs:37-61`), normalize with `trim().to_ascii_uppercase()` (zero `unsafe`, zero panics).
 - **Salted hash formula:** `hex_lower(SHA256("SYNAPTIX-LIC-V1|" + salt + "|" + normalized_value))` where `salt` is a per-entry/per-customer 16+ hex random string. Never publish raw license keys or raw HWIDs to GitHub.
 
 ## Anti-Rollback & Offline Grace Cache

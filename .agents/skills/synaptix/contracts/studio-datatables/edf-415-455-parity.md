@@ -1,8 +1,8 @@
 ---
 owner: studio
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-17
+last_verified_commit: c0f94d2
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixStudio/crates/synaptix-parser/src/item_version.rs
   - SynaptixStudio/crates/synaptix-parser/src/edf.rs
@@ -27,5 +27,5 @@ source_paths:
 ## Studio → Website `item_sheets` & Catalog Contract
 
 - **Consumer (`compile_game_catalog.py`):** Reads `SynaptixStudio\dist\Synaptix Studio\4.15\Sprite\output\item_sheets` (`manifest.json`: `cell_size`, `sheets[].{sheet, file}` + 40 `item_s0_m{idx}.png` → `item-1-{sheet+1}.png`), plus `RFO_AoP_415/Client/{DataTable,SpriteImage,Character/Player}`, `Zoneserver/RF_Bin/script`, and `Materials/Parser_GU_Clean_English_Fixed_2019/gu_in`.
-- **Open hazards:** `CTR-005` (`compile_game_catalog.py` assumes 4.15 37-table byte offsets `72/76/152/168` with no 4.55 guard, and `SPRITE_SHEET_MAP` stops before live 40th sheet `item-1-40.png` [index `39`]) and `CTR-007` (Studio producer `examples/export_item_spr_sheets.rs` still writes to stale spaced `Synaptix Studio\dist\...`).
+- **Contract status:** `CTR-005` **`RESOLVED` (`c0f94d2`)** — `compile_game_catalog.py` now maps the 40th live sheet `item-1-40.png` (index `39`, `iconIndexRange 3072..4095`) and enforces `validate_item_edf_415()` format guard. Open hazard: `CTR-007` (Studio producer `examples/export_item_spr_sheets.rs` still writes to stale spaced `Synaptix Studio\dist\...`).
 - **Live `DataTable/*` mixed state & guardrail:** `RFO_AoP_415/Client/DataTable/` currently mixes RF 4.55 (`Item.edf`, `en-ph/NDItem.edf` 93 sec, `ItemCombine.edf` 128 B) with AoP 4.15 (`ru-ru/NDItem.edf` 91 sec, `SkillForce.edf`, `Map.edf` 460 B). Never overwrite `RFO_AoP_415/Client/DataTable/*` without explicit owner approval.

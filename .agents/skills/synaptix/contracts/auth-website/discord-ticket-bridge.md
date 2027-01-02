@@ -1,8 +1,8 @@
 ---
 owner: synaptix-master
 status: verified
-last_verified_commit: 032aa5b
-last_verified_date: 2026-12-16
+last_verified_commit: c0f94d2
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixAuthServer/discord-bot/bot.mjs
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/app.ts
@@ -29,6 +29,6 @@ source_paths:
 - Payload: `{ event: "ticket_closed" | "message_created", ticket_id?, discord_channel_id?, closed_by?, resolution?, transcript_messages?, message?: { id?, author, content } }`.
 - **Push vs. poll:** `bot.mjs` pushes ONLY `ticket_closed` (3s fire-and-forget); messages/replies and open state are lazily polled via `GET /internal/tickets/:channelId/messages`.
 
-## Minor Parity Drift (`CTR-006`)
+## Parity Status (`CTR-006` — `RESOLVED` in `c0f94d2`)
 
-- `bot.mjs` checks case-sensitive `Bearer ` while `internalDiscordTicketsRoutes.ts` is case-insensitive; `bot.mjs` may return `archived` / `already_closing` not yet typed in `discordTicketBridgeClient.ts`.
+- `discordTicketBridgeClient.ts` now types `archived?: boolean` (`DiscordGetMessagesResponse`) and `already_closing?: boolean` (`DiscordCloseTicketResponse`) matching `bot.mjs:1048,1057,1061,1071`; outbound uses exact `'Bearer '` while inbound accepts RFC 6750 case-insensitive `Bearer `.

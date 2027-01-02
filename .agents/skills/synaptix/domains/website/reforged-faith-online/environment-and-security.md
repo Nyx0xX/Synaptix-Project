@@ -1,8 +1,8 @@
 ---
 owner: website
 status: verified
-last_verified_commit: 9f348a8
-last_verified_date: 2026-12-27
+last_verified_commit: c0f94d2
+last_verified_date: 2027-01-02
 source_paths:
   - SynaptixWebsite/Reforged Faith Online/.env.example
   - SynaptixWebsite/Reforged Faith Online/services/platform-api/src/configuration/environment.ts
@@ -26,7 +26,7 @@ source_paths:
 - **Live MSSQL (`RF_GAME_DRIVER=mssql`):** `RF_MSSQL_HOST`, `RF_MSSQL_PORT`, `RF_MSSQL_USER`, `RF_MSSQL_PASSWORD` (empty → `sqlcmd -E`), `RF_MSSQL_ENCRYPT`, `RF_MSSQL_TRUST_SERVER_CERTIFICATE`, `RF_DB_USER`, `RF_DB_WORLD`, `RF_DB_BILLING`, `RF_ALLOW_LIVE_WRITES`, optional `SERVER_DISPLAY_INI_PATH` (default `''`).
 - **Live Synaptix (`RF_GAME_DRIVER=synaptix`):** Adds `SYNAPTIX_AUTH_API_URL`, `SYNAPTIX_AUTH_API_TOKEN`, `STAFF_SSO_DEFAULT_ROLE`, `STAFF_BOOTSTRAP_ADMIN_USERNAMES`.
 - **Midtrans Snap Top-Up (`.env.example`, `environment.ts`):** `MIDTRANS_IS_PRODUCTION` (default `false`), `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`, `MIDTRANS_CLIENT_KEY` (public; served via `GET /api/v1/payments/midtrans/config`).
-- **Optional:** `DISCORD_BRIDGE_URL`, `DISCORD_BRIDGE_TOKEN` (no fallback to Auth API token), `NEWS_IMAGE_ALLOWED_HOSTS`, `RATE_LIMIT_{AUTH,COMMERCE,ADMIN,PUBLIC,ARMORY,TICKET}_MAX`, `TICKET_MAX_OPEN_PER_ACCOUNT`, `SSE_MAX_CONCURRENT_PER_IP`, `POPULATION_DISPLAY_ENABLED`, `POPULATION_DUMMY_BASE`, `POPULATION_LIVE_MULTIPLIER`.
+- **Optional:** `SYXD_WEB_CATALOG_DIR` (defaults empty; when set, `syxdCatalogLoader.ts` loads `SYXD` v1 `target === 3` `Visibility::Web` bundles via Node v22 `zlib.zstdDecompressSync` with full-file `manifest.json` SHA-256 + `64/256 MiB` bomb caps, keeping `data/catalog/*.json` fallback intact), `DISCORD_BRIDGE_URL`, `DISCORD_BRIDGE_TOKEN` (no fallback to Auth API token), `NEWS_IMAGE_ALLOWED_HOSTS`, `RATE_LIMIT_{AUTH,COMMERCE,ADMIN,PUBLIC,ARMORY,TICKET}_MAX`, `TICKET_MAX_OPEN_PER_ACCOUNT`, `SSE_MAX_CONCURRENT_PER_IP`, `POPULATION_DISPLAY_ENABLED`, `POPULATION_DUMMY_BASE`, `POPULATION_LIVE_MULTIPLIER`.
 
 ## Security, Auth Transport & OpSec NO-GOs
 

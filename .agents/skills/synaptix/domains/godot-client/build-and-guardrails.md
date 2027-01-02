@@ -30,7 +30,8 @@ Set-Location "D:\Coding Zone\Synaptix_Project\SynaptixClient\godot"
 ```
 
 - **One Godot at a time:** `mkdir SynaptixClient/_claude_team_hq/godot.lock` with your name in `owner.txt` before starting it, remove it afterwards. Never close a Godot that you did not start.
-- **Current test counts:** `cargo test` in `gdext/` `54` pass (`zs-bot` `5/5`); `tools/test_pipeline.py` **`37/37 OK`**, `tools/test_*.py` `19/19`.
+- **Current test counts:** `cargo test -p synaptix-protocol` **`94/94`** (`79` unit + `15` integration; `zs-bot` `5/5`); `tools/test_pipeline.py` **`37/37 OK`**, `tools/test_*.py` `19/19`; `lang.json` `728` keys.
+- **`MSG_TYPE = 17` dispatch order & typed quest tracker:** In `systems/mod.rs`, `tower_trap::MSG_TYPE if tower_trap::handles(sub)` MUST precede `skills::MSG_TYPE if skills::handles(sub)` (shared `MSG_TYPE = 17`). `journal_window.gd:get_open_quests()` must return typed `Array[Dictionary]` for `radar_frame.gd:refresh_tracker`.
 
 ## Verified Asset, Orientation, VFX & Normals Rules (M6–M7 + Drops #2/#3)
 

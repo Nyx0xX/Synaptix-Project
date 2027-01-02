@@ -56,4 +56,4 @@ Each line says how far it is proven: **live** = seen on the live server, **fake*
 
 ## Still missing
 
-Looks of other players (`[3, 30..39]`), chosen face and worn armour, real bag/party/quest data in the windows, bank/store/mail/trade follow-up of the lists, `PUBLIC_HOST` in `ui/server_address.gd`.
+Crafting/Combine, Chip War HUD/Patriarch/Vote, Cash Shop (`[57, *]`), live GUI visual pass (720p/1080p), `PUBLIC_HOST` in `ui/server_address.gd`. (**10/10 core gameplay systems complete & PG 17 E2E verified, uncommitted:** `systems/{store(12),trunk(34),auction(30),post(58),guild(27),quest(24),mau(23),animus(22),mining(14),tower_trap(17)}.rs` + `Systems::init_event` (`MSG_TYPE = 3` subs `12/14/15/18/19/21/26/27/29/35/57/208/213`); `client_session.gd` inherits `tower_trap -> mining -> animus -> mau -> quest -> guild -> post -> auction -> trunk -> store -> skills`; `window_register.gd` exposes all 10 windows to `"player"` with zero sample data; `scenario_systems14.gd` `33/33` PASS.)
