@@ -201,6 +201,7 @@ async function startLiveServer(
 ) {
   return startTestServer({
     RF_GAME_DRIVER: 'synaptix',
+    RF_ALLOW_LIVE_WRITES: 'true',
     SYNAPTIX_AUTH_API_URL: mockUrl,
     SYNAPTIX_AUTH_API_TOKEN: 'test-token',
     ...overrides,

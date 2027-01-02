@@ -407,6 +407,10 @@ export function createAccountRouter(deps: {
       };
 
       if (isLiveMode && deps.authClient) {
+        if (!deps.env.RF_ALLOW_LIVE_WRITES) {
+          next(new AppError(403, 'LIVE_WRITES_DISABLED', 'Live game writes are disabled.'));
+          return;
+        }
         try {
           await deps.authClient.clientChangePassword(
             auth.username,

@@ -31,6 +31,8 @@ const DiscordTicketEventSchema = z
   });
 
 function timingSafeBearerMatch(authHeader: string | undefined, expectedToken: string): boolean {
+  // Accept RFC 6750 case-insensitive scheme ("Bearer " / "bearer ") while outbound client
+  // always sends exact "Bearer " for compatibility with AuthServer discord-bot/bot.mjs:856.
   if (!authHeader || !authHeader.toLowerCase().startsWith('bearer ')) {
     return false;
   }

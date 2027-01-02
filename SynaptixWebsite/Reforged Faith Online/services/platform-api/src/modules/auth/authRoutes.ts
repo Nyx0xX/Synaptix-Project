@@ -526,6 +526,34 @@ export function createAuthRouter(deps: {
           .map((entry) => entry.trim().toLowerCase())
           .filter(Boolean)
           .includes(cleanId.toLowerCase());
+
+        let resolvedGrade: number | null =
+          typeof loginRes.grade === 'number' && Number.isFinite(loginRes.grade)
+            ? loginRes.grade
+            : null;
+        if (
+          isStaff &&
+          resolvedGrade === null &&
+          deps.authClient &&
+          deps.env.SYNAPTIX_AUTH_API_TOKEN.trim().length > 0
+        ) {
+          try {
+            const matchedAccounts = await deps.authClient.searchAccounts(loginRes.account_id);
+            const remote = matchedAccounts.find(
+              (acc) =>
+                acc.serial === loginRes.account_serial ||
+                acc.account_id.toLowerCase() === loginRes.account_id.toLowerCase(),
+            );
+            if (remote && typeof remote.grade === 'number' && Number.isFinite(remote.grade)) {
+              resolvedGrade = remote.grade;
+            }
+          } catch {
+            // Best-effort grade lookup; do not block valid login if admin lookup is unavailable.
+          }
+        }
+
+        const isOwnerGrade = isStaff && resolvedGrade !== null && resolvedGrade >= 4;
+        const shouldAssignAdmin = isBootstrapAdmin || isOwnerGrade;
         const existingRole = deps.platformDb
           .prepare('SELECT role, assigned_by FROM staff_role_assignments WHERE account_id = ?')
           .get(userId) as { role: StaffRole; assigned_by: string } | undefined;
@@ -539,14 +567,15 @@ export function createAuthRouter(deps: {
               )
               .run(
                 userId,
-                isBootstrapAdmin ? 'administrator' : deps.env.STAFF_SSO_DEFAULT_ROLE,
+                shouldAssignAdmin ? 'administrator' : deps.env.STAFF_SSO_DEFAULT_ROLE,
                 now,
               );
           } else if (
-            existingRole.assigned_by === 'synaptix-sso' &&
-            isBootstrapAdmin &&
-            existingRole.role !== 'administrator'
+            shouldAssignAdmin &&
+            existingRole.role !== 'administrator' &&
+            existingRole.assigned_by === 'synaptix-sso'
           ) {
+            // Upgrade grade >= 4 (Owner) / bootstrap admin SSO rows cleanly; never downgrade admins.
             deps.platformDb
               .prepare(
                 "UPDATE staff_role_assignments SET role = 'administrator', assigned_at = ? WHERE account_id = ?",
@@ -821,6 +850,16 @@ export function createAuthRouter(deps: {
 
       const identifier = parsed.data.identifier ?? parsed.data.email!;
       if (isLiveMode && deps.authClient) {
+        if (!deps.env.RF_ALLOW_LIVE_WRITES) {
+          next(
+            new AppError(
+              403,
+              'LIVE_WRITES_DISABLED',
+              'Live game writes are disabled.',
+            ),
+          );
+          return;
+        }
         await deps.authClient.clientForgotPassword(
           identifier,
           parsed.data.birthDate,
@@ -911,6 +950,16 @@ export function createAuthRouter(deps: {
       }
 
       if (isLiveMode && deps.authClient) {
+        if (!deps.env.RF_ALLOW_LIVE_WRITES) {
+          next(
+            new AppError(
+              403,
+              'LIVE_WRITES_DISABLED',
+              'Live game writes are disabled.',
+            ),
+          );
+          return;
+        }
         try {
           await deps.authClient.clientResetPassword(
             accountId!,

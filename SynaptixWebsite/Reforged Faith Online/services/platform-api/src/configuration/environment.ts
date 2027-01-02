@@ -259,6 +259,10 @@ const RawEnvironmentSchema = z.object({
     emptyStringToUndefined,
     z.string().default(path.join(SERVICE_ROOT, 'data', 'catalog')),
   ),
+  SYXD_WEB_CATALOG_DIR: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default(''),
+  ),
   SERVER_DISPLAY_INI_PATH: z.string().default(''),
   NEWS_IMAGE_ALLOWED_HOSTS: z.string().default(''),
   RF_MSSQL_HOST: z.preprocess(

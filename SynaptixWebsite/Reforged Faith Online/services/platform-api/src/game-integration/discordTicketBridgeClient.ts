@@ -47,6 +47,7 @@ export interface DiscordBridgeMessage {
 export interface DiscordGetMessagesResponse {
   ok: boolean;
   open: boolean;
+  archived?: boolean;
   messages: DiscordBridgeMessage[];
 }
 
@@ -56,6 +57,7 @@ export interface DiscordCloseTicketRequest {
 
 export interface DiscordCloseTicketResponse {
   ok: boolean;
+  already_closing?: boolean;
   transcript_messages?: number;
 }
 

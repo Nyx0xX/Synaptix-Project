@@ -78,6 +78,8 @@ export interface SynaptixClientLoginResponse {
   account_id: string;
   account_serial: number;
   is_staff: boolean;
+  /** Optional AuthServer staff grade (4+ = Owner). When omitted, callers resolve via `searchAccounts`. */
+  grade?: number;
   billing_type: number;
   cash_balance: number;
   worlds: SynaptixWorldSnapshot[];
@@ -161,8 +163,15 @@ export interface LauncherHubNewsItem {
 export type FetchLike = typeof fetch;
 
 /**
- * REST client for all 15 Synaptix-AuthServer HTTP endpoints.
+ * REST client for Synaptix-AuthServer HTTP endpoints.
  * Never logs or exposes bearer tokens or credentials.
+ *
+ * Wave 3 Contract Parity (`SynaptixAuthServer/crates/auth-api/src/wave3_routes.rs`):
+ * - Wired here: `forgot-password`, `reset-password`, and optional `totp_code` on
+ *   `client/login`, `client/change-password`, and `client/reset-pin`.
+ * - Deferred (not yet exposed in public Web UI / Game CP): `email/send-verify`,
+ *   `email/verify`, `email/change-request`, `email/change-confirm`, `2fa/setup`,
+ *   `2fa/confirm`, `2fa/disable`, `set-birthday`, `link-code/request`, `link-code/confirm`.
  */
 export class SynaptixAuthClient {
   private readonly baseUrl: string;

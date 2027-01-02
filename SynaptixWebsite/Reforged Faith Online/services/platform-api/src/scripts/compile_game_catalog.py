@@ -212,6 +212,14 @@ SPRITE_SHEET_MAP: list[dict[str, Any]] = [
         "iconSize": 64,
         "iconIndexRange": {"start": 2048, "end": 3071},
     },
+    {
+        # 40th live sprite sheet (0-based index 39 -> item-1-40.png)
+        "category": 20,
+        "url": "/assets/item-sprites/item-1-40.png",
+        "columns": 32,
+        "iconSize": 64,
+        "iconIndexRange": {"start": 3072, "end": 4095},
+    },
     {"category": 21, "url": "/assets/item-sprites/item-1-21.png", "columns": 2, "iconSize": 64},
     {"category": 22, "url": "/assets/item-sprites/item-1-22.png", "columns": 8, "iconSize": 64},
     {"category": 23, "url": "/assets/item-sprites/item-1-23.png", "columns": 4, "iconSize": 64},
@@ -538,10 +546,39 @@ def _decode_civil_bits(civil_bytes: bytes) -> str:
     return bits + ("1" if (civil_bytes[2] or civil_bytes[3]) else "0")
 
 
+def validate_item_edf_415(blocks: dict[int, tuple[int, int, bytes]]) -> None:
+    """Guard against silently misreading RF Online 4.55 / incompatible Item.edf layouts."""
+    expected_min_blocks = len(F1_TABLE_SPECS)  # 37 tables (0..36) in AoP 4.15
+    if len(blocks) < expected_min_blocks:
+        raise RuntimeError(
+            f"Incompatible Item.edf format: expected >= {expected_min_blocks} F1 blocks (AoP 4.15), "
+            f"found {len(blocks)}. Refusing to parse to avoid 4.55 offset corruption."
+        )
+    # In AoP 4.15, Armor/Weapon blocks (F1 keys 1..10) carry level@168 and grade@152.
+    # 4.55 / mismatched layouts shift row sizes drastically outside the 170..1024-byte range.
+    for equip_key in range(1, 11):
+        blk = blocks.get(equip_key)
+        if blk is None:
+            raise RuntimeError(
+                f"Incompatible Item.edf format: missing AoP 4.15 equipment block 0xF1{equip_key:02X}."
+            )
+        cnt, rsz, rows = blk
+        if rsz < 170 or rsz > 1024:
+            raise RuntimeError(
+                f"Incompatible Item.edf format in block 0xF1{equip_key:02X}: row size {rsz} bytes "
+                f"is outside AoP 4.15 bounds (170..1024). Detected possible 4.55 / custom layout."
+            )
+        if len(rows) < cnt * rsz:
+            raise RuntimeError(
+                f"Truncated Item.edf block 0xF1{equip_key:02X}: expected {cnt * rsz} bytes, got {len(rows)}."
+            )
+
+
 def compile_items_from_binary() -> dict[str, dict[str, Any]]:
     """Sync all 37 item tables directly from live Client Item.edf + NDItem.edf + Server *.dat."""
     item_buf = decrypt_edf(CLIENT_ITEM_EDF)
     blocks = parse_item_edf_f1_blocks(item_buf)
+    validate_item_edf_415(blocks)
 
     nd_names: dict[int, list[str]] = {}
     if CLIENT_NDITEM_EDF.is_file():
