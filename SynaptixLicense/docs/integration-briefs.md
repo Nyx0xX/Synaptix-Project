@@ -1,6 +1,15 @@
 # SynaptixLicense v1 — Product Integration Dev Briefs
 
-Copy-paste-ready Dev Briefs for integrating `SynaptixLicense v1` across Tracks 1–4.
+Copy-paste-ready Dev Briefs for integrating `SynaptixLicense v1` across Tracks 1–4 and Track 7 (`SynaptixClient/gdext`).
+
+## Cross-Target Compilation Contract (`synaptix-license-core`)
+
+| Consumer Target | Features | TLS Backend | HWID Source |
+|---|---|---|---|
+| `x86_64-pc-windows-msvc` (`SynaptixStudio`, `SynaptixGuard`, `SynaptixAuthServer` Win) | `["hwid", "fetch"]` | `native-tls` (Windows SChannel, zero NASM) | `Win32_BaseBoard.SerialNumber` (MTA) → `MachineGuid` (`KEY_WOW64_64KEY`) |
+| `i686-pc-windows-msvc` (`SynaptixLauncher` 32-bit) | `default-features = false, features = ["fetch"]` | `native-tls` (Windows SChannel, zero NASM) | Disabled (`server_hwid = None`) |
+| `x86_64-unknown-linux-gnu` (`SynaptixAuthServer` / `SynaptixZoneServer`) | `["hwid", "fetch"]` | `rustls` + `WebPki` (zero OpenSSL dev headers) | `/etc/machine-id` → `/var/lib/dbus/machine-id` |
+| `x86_64-pc-windows-msvc` (`SynaptixClient/gdext` offline gate) | `default-features = false` | **Compiled out** (zero outbound HTTP) | Disabled (`server_hwid = None`) |
 
 ## Shared Cryptographic & Hosting Constants
 
@@ -373,4 +382,38 @@ ACCEPTANCE CRITERIA:
 2. `node SynaptixLicense\examples\node-verify-v1.mjs --self-test` passes (exit 0).
 3. `platform-api` startup checks `assertWebsiteLicensed()` and refuses boot (or enters maintenance lock) when `!result.allowed`.
 4. End report with `SKILL DELTA`.
+```
+
+---
+
+## Brief 6 — Track 7 (`SynaptixClient/gdext`, Offline Client Release Gate)
+
+```text
+TASK: Wire Non-Mock SynaptixLicense v1 Offline Gate in SynaptixClient/gdext
+TRACK: Track 7 (SynaptixClient / Godot 4.8 gdext)
+LOAD ONLY:
+- .agents/skills/synaptix/contracts/licensing/schema-and-crypto.md
+- .agents/skills/synaptix/contracts/licensing/product-integration-matrix.md
+- SynaptixLicense/crates/synaptix-license-core/src/lib.rs
+
+OBJECTIVE:
+Enforce real (non-mock) offline `SynaptixLicense v1` verification in `SynaptixClient/gdext`
+against the signed `SynaptixLauncher` cache (`launcher-license.{json,sig,meta,rev}`) with
+ZERO outbound HTTP from the game client.
+
+EMBEDDED PUBLIC KEY (64-hex, from `SynaptixLicense/license_pubkey.hex`):
+`fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501`
+
+CARGO DEPENDENCY (`SynaptixClient/gdext/Cargo.toml`):
+```toml
+synaptix-license-core = { path = "../../SynaptixLicense/crates/synaptix-license-core", default-features = false }
+```
+
+CONTRACT & CACHE ALIGNMENT:
+- **Zero outbound HTTP:** `default-features = false` compiles out `ureq` (`fetch`) and `wmi`/`windows-sys` (`hwid`).
+- **Product gate:** Check `res.is_allowed() && lic.products.launcher.enabled` on `CustomerLicenseV1` (`schema: 1`, `server_hwid = None`).
+- **SignedCache layout:** Stem `"launcher-license"` (`launcher-license.{json,sig,meta,rev}`) in `%LOCALAPPDATA%\SynaptixLauncher\license` or `<exe_dir>\Synaptix\Launcher\license`, `DEFAULT_LAUNCHER_GRACE_HOURS = 24`, monotonic `.rev` floor, reject NTFS reparse points / symlinks.
+- **Entry points:** `resolve_customer_license_at(None, OFFICIAL_LICENSE_PUBKEY_HEX, expected_customer_id, None, Some(&cache), Some(DEFAULT_LAUNCHER_GRACE_HOURS), now_unix())` and `verify_customer_bytes_at(...)`.
+- **Canonical `VerifyOutcome` codes:** `Valid`, `ValidCached`, `Expired`, `Revoked`, `Suspended`, `HwidMismatch`, `InvalidKey`, `SignatureInvalid`, `RollbackDetected`, `SchemaUnsupported`, `UnreachableNoCache`.
+- **Release gate:** Production / `--enforce-license` builds MUST fail closed when unconfigured or when no valid signed cache exists (no mock bypass in release).
 ```

@@ -58,13 +58,13 @@ pub fn url_allowed(url: &str) -> bool {
 
     #[cfg(any(debug_assertions, test))]
     {
-        return ["http://127.0.0.1", "http://localhost", "http://[::1]"]
+        ["http://127.0.0.1", "http://localhost", "http://[::1]"]
             .iter()
             .any(|prefix| {
                 lower
                     .strip_prefix(prefix)
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
-            });
+            })
     }
 
     #[cfg(not(any(debug_assertions, test)))]
@@ -78,8 +78,13 @@ fn fetch_limited_bytes(url: &str, max_bytes: u64) -> Result<Vec<u8>, FetchError>
         return Err(FetchError::DisallowedUrl(url.to_string()));
     }
 
+    #[cfg(windows)]
+    let tls_provider = ureq::tls::TlsProvider::NativeTls;
+    #[cfg(not(windows))]
+    let tls_provider = ureq::tls::TlsProvider::Rustls;
+
     let tls_config = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::Rustls)
+        .provider(tls_provider)
         .root_certs(ureq::tls::RootCerts::WebPki)
         .build();
 

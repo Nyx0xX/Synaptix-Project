@@ -539,7 +539,7 @@ impl ManagerInner {
                 if self.staged_studio.entries.is_empty() {
                     ("unchanged".to_string(), None, None)
                 } else {
-                    let next_rev = self.staged_studio.revision.max(0) + 1;
+                    let next_rev = self.staged_studio.revision + 1;
                     ("created".to_string(), None, Some(next_rev))
                 }
             }
@@ -569,7 +569,7 @@ impl ManagerInner {
         let staged = self.staged_customers.get(customer_id);
         match (disk, staged) {
             (None, Some(s)) => {
-                let next_rev = s.revision.max(0) + 1;
+                let next_rev = s.revision + 1;
                 ("created".to_string(), None, Some(next_rev))
             }
             (Some(d), None) => ("deleted".to_string(), Some(d.license.revision), None),
@@ -641,7 +641,7 @@ impl ManagerInner {
                 StudioLicenseViewDto {
                     id: entry.id.clone(),
                     label: entry.label.clone(),
-                    status: entry.status.clone(),
+                    status: entry.status,
                     tier: entry.tier.clone(),
                     salt: entry.salt.clone(),
                     key_hash: entry.key_hash.clone(),
@@ -678,7 +678,7 @@ impl ManagerInner {
                 CustomerLicenseViewDto {
                     customer_id: cust.customer_id.clone(),
                     display_name: cust.display_name.clone(),
-                    status: cust.status.clone(),
+                    status: cust.status,
                     revision: cust.revision,
                     generated_at: cust.generated_at,
                     expires_at: cust.expires_at,

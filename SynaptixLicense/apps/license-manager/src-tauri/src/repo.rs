@@ -200,7 +200,7 @@ pub fn gitattributes_has_required_rules(content: &str) -> bool {
         let tokens: Vec<&str> = line.split_whitespace().collect();
         if tokens.len() >= 2 {
             let pattern = tokens[0];
-            let has_neg_text = tokens[1..].iter().any(|t| *t == "-text");
+            let has_neg_text = tokens[1..].contains(&"-text");
             if pattern == "*.json" && has_neg_text {
                 has_json = true;
             }
@@ -623,11 +623,11 @@ pub fn setup_git_repository_dir(
         )
     })?;
 
-    if !repo_path.join(".git").exists() {
-        if run_git_capture(repo_path, &["init", "-b", &clean_branch]).is_err() {
-            run_git_capture(repo_path, &["init"])?;
-            run_git_capture(repo_path, &["checkout", "-B", &clean_branch])?;
-        }
+    if !repo_path.join(".git").exists()
+        && run_git_capture(repo_path, &["init", "-b", &clean_branch]).is_err()
+    {
+        run_git_capture(repo_path, &["init"])?;
+        run_git_capture(repo_path, &["checkout", "-B", &clean_branch])?;
     }
 
     if let Some(url) = clean_remote {

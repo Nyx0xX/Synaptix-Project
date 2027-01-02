@@ -9,7 +9,8 @@
 
 use crate::crypto::normalize_value;
 
-/// Fallback HWID returned when neither WMI nor the Windows Cryptography registry key is readable.
+/// Fallback HWID returned when no platform hardware identifier (Windows WMI/Registry or Linux
+/// machine-id) is readable.
 pub const UNKNOWN_HWID: &str = "UNKNOWN-HWID";
 
 /// Returns the canonical normalized HWID (`trim().to_ascii_uppercase()`).
