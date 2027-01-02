@@ -159,6 +159,7 @@ impl Default for SecuritySection {
                 "tauri://localhost".into(),
                 "http://tauri.localhost".into(),
                 "https://tauri.localhost".into(),
+                "https://panel.reforgedfaith.id".into(),
             ],
             audit_log_max_bytes: 50 * 1024 * 1024,
             totp_encryption_key: String::new(),

@@ -105,7 +105,6 @@ export interface ModFlags {
   skipUpgradeAnim: boolean;
   viewRangeDots: boolean;
   fontFix: boolean;
-  windowResize: boolean;
   d3d11Renderer: boolean;
   warMulticore: boolean;
 }

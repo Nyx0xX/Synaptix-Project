@@ -1,11 +1,10 @@
 //! Launcher settings source plus HD/QHD/4K display preset & INI sync writer.
 //! Shipped build: compiled-in `endpoints.json`, nothing read from the PC. Debug build: `Launcher.ini`.
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use synaptix_core::config::endpoints::Endpoints;
-use synaptix_core::config::hardware;
 use synaptix_core::config::launcher_ini::LauncherSettings;
 use synaptix_core::config::paths::{launcher_ini, r3_engine_ini};
 use synaptix_core::config::r3_ini::{get_bool, get_int, join_lines, set_section_value, split_lines, values};
@@ -14,7 +13,6 @@ use synaptix_core::config::renderer_settings;
 use synaptix_core::process::{files, safe_fs};
 
 const ENDPOINTS: &str = include_str!(concat!(env!("OUT_DIR"), "/endpoints.json"));
-pub const SYNAPTIX_GRAPHICS_INI: &str = "SynaptixGraphics.ini";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WindowMode {
@@ -64,10 +62,6 @@ pub fn sanitize_preset(mut p: DisplayPreset) -> DisplayPreset {
     p
 }
 
-pub fn synaptix_graphics_ini_path(game_dir: &Path) -> PathBuf {
-    game_dir.join(SYNAPTIX_GRAPHICS_INI)
-}
-
 fn read_safe_text(path: &Path) -> io::Result<Option<String>> {
     match safe_fs::open_read_no_reparse(path) {
         Ok(mut f) => {
@@ -80,6 +74,7 @@ fn read_safe_text(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
+#[allow(dead_code)]
 pub fn preset_from_r3_settings(settings: &R3Settings, desktop: Option<(u32, u32)>) -> DisplayPreset {
     let (width, height) = if settings.display_mode == DisplayMode::Borderless {
         desktop.unwrap_or((settings.width, settings.height))
@@ -94,8 +89,7 @@ pub fn preset_from_r3_settings(settings: &R3Settings, desktop: Option<(u32, u32)
     sanitize_preset(DisplayPreset { width, height, mode, vsync: settings.vsync })
 }
 
-/// Atomically updates `R3Engine.ini` (`ScreenXSize`, `ScreenYSize`, `bFullScreen`) and
-/// `SynaptixGraphics.ini` (`Width`, `Height`, `Borderless`, `VSync`) with reparse-point checks.
+/// Atomically updates `R3Engine.ini` (`ScreenXSize`, `ScreenYSize`, `bFullScreen`) with reparse-point checks.
 #[allow(dead_code)]
 pub fn write_r3engine_display_config(game_dir: &Path, preset: DisplayPreset) -> io::Result<()> {
     safe_fs::reject_reparse_point(game_dir)?;
@@ -120,65 +114,28 @@ pub fn write_r3engine_display_config(game_dir: &Path, preset: DisplayPreset) -> 
     set_section_value(&mut lines, "RenderState", "ScreenXSize", &p.width.to_string());
     set_section_value(&mut lines, "RenderState", "ScreenYSize", &p.height.to_string());
     set_section_value(&mut lines, "RenderState", "bFullScreen", fs_flag);
-    files::write_atomic(&ini_path, join_lines(&lines).as_bytes())?;
-    write_synaptix_graphics_ini(game_dir, p)
-}
-
-pub fn write_synaptix_graphics_ini(game_dir: &Path, preset: DisplayPreset) -> io::Result<()> {
-    safe_fs::reject_reparse_point(game_dir)?;
-    let p = sanitize_preset(preset);
-    let sg_ini = format!(
-        "[Display]\r\nWidth={}\r\nHeight={}\r\nBorderless={}\r\nVSync={}\r\n",
-        p.width,
-        p.height,
-        if p.mode == WindowMode::Borderless { 1 } else { 0 },
-        if p.vsync { 1 } else { 0 }
-    );
-    files::write_atomic(&synaptix_graphics_ini_path(game_dir), sg_ini.as_bytes())
-}
-
-#[allow(dead_code)]
-pub fn read_synaptix_graphics_ini(game_dir: &Path) -> io::Result<Option<DisplayPreset>> {
-    safe_fs::reject_reparse_point(game_dir)?;
-    let Some(text) = read_safe_text(&synaptix_graphics_ini_path(game_dir))? else {
-        return Ok(None);
-    };
-    let map = values(&split_lines(&text));
-    let width = u32::try_from(get_int(&map, "Width", 1920)).unwrap_or(1920);
-    let height = u32::try_from(get_int(&map, "Height", 1080)).unwrap_or(1080);
-    let borderless = get_int(&map, "Borderless", 0) != 0;
-    let vsync = get_int(&map, "VSync", 0) != 0;
-    let mode = if borderless { WindowMode::Borderless } else { WindowMode::Windowed };
-    Ok(Some(sanitize_preset(DisplayPreset { width, height, mode, vsync })))
+    files::write_atomic(&ini_path, join_lines(&lines).as_bytes())
 }
 
 #[allow(dead_code)]
 pub fn read_display_config(game_dir: &Path) -> io::Result<Option<DisplayPreset>> {
     safe_fs::reject_reparse_point(game_dir)?;
-    let r3 = read_safe_text(&r3_engine_ini(game_dir))?;
-    let sg = read_synaptix_graphics_ini(game_dir)?;
-    if r3.is_none() && sg.is_none() {
+    let Some(r3) = read_safe_text(&r3_engine_ini(game_dir))? else {
         return Ok(None);
-    }
-    let r3_map = values(&split_lines(r3.as_deref().unwrap_or_default()));
-    let width = sg.map(|p| p.width).unwrap_or_else(|| u32::try_from(get_int(&r3_map, "ScreenXSize", 1366)).unwrap_or(1366));
-    let height = sg.map(|p| p.height).unwrap_or_else(|| u32::try_from(get_int(&r3_map, "ScreenYSize", 768)).unwrap_or(768));
-    let fullscreen = get_bool(&r3_map, "bFullScreen", false);
-    let mode = if sg.is_some_and(|p| p.mode == WindowMode::Borderless) {
-        WindowMode::Borderless
-    } else if fullscreen {
+    };
+    let r3_map = values(&split_lines(&r3));
+    let width = u32::try_from(get_int(&r3_map, "ScreenXSize", 1366)).unwrap_or(1366);
+    let height = u32::try_from(get_int(&r3_map, "ScreenYSize", 768)).unwrap_or(768);
+    let mode = if get_bool(&r3_map, "bFullScreen", false) {
         WindowMode::ExclusiveFullscreen
     } else {
         WindowMode::Windowed
     };
-    let vsync = sg.is_some_and(|p| p.vsync);
-    Ok(Some(sanitize_preset(DisplayPreset { width, height, mode, vsync })))
+    Ok(Some(sanitize_preset(DisplayPreset { width, height, mode, vsync: false })))
 }
 
 pub fn sync_from_r3_settings(game_dir: &Path, settings: &R3Settings) -> io::Result<()> {
-    renderer_settings::project_legacy(game_dir, settings)?;
-    let preset = preset_from_r3_settings(settings, hardware::desktop_resolution());
-    write_synaptix_graphics_ini(game_dir, preset)
+    renderer_settings::project_legacy(game_dir, settings)
 }
 
 #[cfg(test)]

@@ -150,8 +150,6 @@
   "mods.viewRangeDotsDesc": "Menampilkan titik pemain jarak pandang luas di minimap.",
   "mods.fontFix": "Perbaikan Font HD",
   "mods.fontFixDesc": "Mengaktifkan EngineReference.fontfix untuk teks UI lebih tajam.",
-  "mods.windowResize": "Jendela Bisa Diubah Ukuran",
-  "mods.windowResizeDesc": "Mengaktifkan EngineReference.resize untuk ubah ukuran jendela bebas.",
   "mods.d3d11Renderer": "Renderer Direct3D 11",
   "mods.d3d11RendererDesc": "Mengaktifkan EngineReference.d3d11 untuk borderless 4K native dan rendering GPU modern.",
   "mods.warMulticore": "Mode War Multi-Core",

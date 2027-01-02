@@ -13,7 +13,6 @@ pub struct ModFlags {
     pub skip_upgrade_anim: bool,
     pub view_range_dots: bool,
     pub font_fix: bool,
-    pub window_resize: bool,
     #[serde(default)]
     pub d3d11_renderer: bool,
     #[serde(default)]
@@ -64,7 +63,6 @@ pub fn load(game_dir: &Path) -> ModFlags {
         skip_upgrade_anim: read_cfg_flag(&dir.join("upgrade_skip_anim.cfg")),
         view_range_dots: read_cfg_flag(&dir.join("view_range_dots.cfg")),
         font_fix: dir.join("EngineReference.fontfix").is_file(),
-        window_resize: dir.join("EngineReference.resize").is_file(),
         d3d11_renderer: dir.join("EngineReference.d3d11").is_file(),
         war_multicore: read_cfg_flag(&dir.join("war_multicore.cfg")),
     }
@@ -76,7 +74,6 @@ pub fn save(game_dir: &Path, flags: ModFlags) -> std::io::Result<()> {
     write_cfg_flag(&dir.join("upgrade_skip_anim.cfg"), flags.skip_upgrade_anim)?;
     write_cfg_flag(&dir.join("view_range_dots.cfg"), flags.view_range_dots)?;
     toggle_marker(&dir, "EngineReference.fontfix", flags.font_fix)?;
-    toggle_marker(&dir, "EngineReference.resize", flags.window_resize)?;
     toggle_marker(&dir, "EngineReference.d3d11", flags.d3d11_renderer)?;
     write_cfg_flag(&dir.join("war_multicore.cfg"), flags.war_multicore)?;
     Ok(())
@@ -96,20 +93,19 @@ mod tests {
         fs::write(syn.join("EngineReference.fontfix"), "").unwrap();
 
         let initial = load(dir.path());
-        assert!(!initial.skip_upgrade_anim && !initial.view_range_dots && initial.font_fix && !initial.window_resize && !initial.d3d11_renderer && !initial.war_multicore);
+        assert!(!initial.skip_upgrade_anim && !initial.view_range_dots && initial.font_fix && !initial.d3d11_renderer && !initial.war_multicore);
 
         let next = ModFlags {
             skip_upgrade_anim: true,
             view_range_dots: true,
             font_fix: false,
-            window_resize: true,
             d3d11_renderer: true,
             war_multicore: true,
         };
         save(dir.path(), next).unwrap();
         assert_eq!(load(dir.path()), next);
         assert!(syn.join("EngineReference.fontfix.off").is_file());
-        assert!(syn.join("EngineReference.resize").is_file());
+        assert!(!syn.join("EngineReference.resize").exists());
         assert!(syn.join("EngineReference.d3d11").is_file());
         assert_eq!(fs::read_to_string(syn.join("upgrade_skip_anim.cfg")).unwrap(), "1");
         assert_eq!(fs::read_to_string(syn.join("war_multicore.cfg")).unwrap(), "1");

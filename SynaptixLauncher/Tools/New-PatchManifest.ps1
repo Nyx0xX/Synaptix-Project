@@ -2,24 +2,37 @@
 .SYNOPSIS
   Builds the v2 patch manifest (SHA-256) for a game folder.
 .DESCRIPTION
-  Walks -Root, hashes every file and writes manifest.json (schema 2). The file is written as
-  UTF-8 without BOM because the signature covers the exact bytes. Sign it next with
-  Sign-PatchManifest.ps1 and upload manifest.json, manifest.json.sig and the files under files/.
+  Walks -Root, hashes every file and writes manifest.json (schema 2 with revision and expires_at).
+  Written as UTF-8 without BOM because the Ed25519 signature covers the exact bytes. Sign it next
+  with Sign-PatchManifest.ps1 and upload manifest.json, manifest.json.sig and files/.
 .EXAMPLE
-  .\New-PatchManifest.ps1 -Root D:\Release\Client -Out D:\Release\manifest.json
+  .\New-PatchManifest.ps1 -Root D:\Release\Client -Out D:\Release\manifest.json -Revision 2 -Production
 #>
 param(
   [Parameter(Mandatory)][string]$Root,
   [string]$Out,
-  # RF_Online.bin must carry the Large-Address-Aware flag the launcher sets at every START; -FixLaa sets it here.
+  [uint64]$Revision = 1,
+  [uint64]$ExpiresAt = 0,
+  [int]$TtlDays = 0,
   [switch]$FixLaa,
-  # Matched against the file name AND the relative path (forward slashes). Files the player or the
-  # launcher itself changes must never be in a manifest, or every run would "repair" them:
-  # R3Engine.ini (Settings tab), DefaultSet.tmp (written at START), logs, screenshots, the launcher exe
-  # (a running exe cannot be replaced by the patcher).
-  [string[]]$Exclude = @('*.part', '*.new', '*.log', 'Thumbs.db', 'R3Engine.ini', 'System/DefaultSet.tmp', 'ScreenShots/*', 'NetLog/*', 'SynaptixLauncher.exe', 'manifest.json*')
+  [switch]$Production,
+  # Matched against file name AND relative path (forward slashes). Player/launcher mutable files,
+  # backups, logs, and scratch artifacts must never enter a manifest.
+  [string[]]$Exclude = @(
+    '*.part', '*.new', '*.old', '*.old.*', '*.bak', '*.tmp', '*.log', 'Thumbs.db',
+    'R3Engine.ini', 'SynaptixGraphics.ini', 'Renderer.dat', 'Synaptix/Renderer.dat',
+    'Synaptix/Launcher/Renderer.dat', 'System/DefaultSet.tmp', 'RF_Online.bin.bak',
+    'manifest.rev', 'Synaptix/Launcher/manifest.rev', 'Synaptix/Launcher/launcher.log',
+    'Synaptix/Launcher/saved_accounts.json', 'Synaptix/Launcher/auth_mode.json',
+    'Synaptix/EngineReference-runtime-*.log', 'ScreenShots/*', 'NetLog/*',
+    'SynaptixLauncher.exe', 'manifest.json*'
+  )
 )
 $ErrorActionPreference = 'Stop'
+if ($Revision -lt 1) { throw "Revision must be >= 1 (got $Revision)" }
+if ($TtlDays -gt 0 -and $ExpiresAt -eq 0) {
+  $ExpiresAt = [uint64][DateTimeOffset]::UtcNow.AddDays($TtlDays).ToUnixTimeSeconds()
+}
 $rootPath = (Resolve-Path $Root).Path.TrimEnd('\')
 if (-not $Out) { $Out = Join-Path $rootPath 'manifest.json' }
 $outFull = [IO.Path]::GetFullPath($Out)
@@ -48,15 +61,29 @@ $files = Get-ChildItem -Path $rootPath -Recurse -File | Where-Object {
   $_.FullName -ne $outFull -and $_.FullName -ne "$outFull.sig" -and -not ($Exclude | Where-Object { $name -like $_ -or $relPath -like $_ })
 } | Sort-Object FullName
 
+if ($Production) {
+  $forbidden = @('*.pdb', '*.key', '*.env', '.env', 'Launcher.ini', 'endpoints.json', '*.sqlite*')
+  $leaks = $files | Where-Object {
+    $n = $_.Name; $r = $_.FullName.Substring($rootPath.Length + 1).Replace('\', '/')
+    $forbidden | Where-Object { $n -like $_ -or $r -like $_ }
+  }
+  if ($leaks) {
+    $list = ($leaks | ForEach-Object { $_.FullName.Substring($rootPath.Length + 1) }) -join ', '
+    throw "Production safety guard blocked forbidden file(s) in patch root: $list"
+  }
+}
+
 $entries = foreach ($f in $files) {
   $rel = $f.FullName.Substring($rootPath.Length + 1).Replace('\', '/')
   [ordered]@{ path = $rel; size = $f.Length; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLowerInvariant() }
 }
 $manifest = [ordered]@{
-  schema    = 2
-  generated = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-  files     = @($entries)
+  schema     = 2
+  generated  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+  revision   = $Revision
+  expires_at = $ExpiresAt
+  files      = @($entries)
 }
 $json = $manifest | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText($outFull, $json, (New-Object Text.UTF8Encoding($false)))
-Write-Host ("manifest: {0} files -> {1}" -f @($entries).Count, $outFull)
+Write-Host ("manifest: rev={0} expires_at={1} files={2} -> {3}" -f $Revision, $ExpiresAt, @($entries).Count, $outFull)

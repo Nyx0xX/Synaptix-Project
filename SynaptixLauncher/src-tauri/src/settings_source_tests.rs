@@ -27,7 +27,7 @@ fn supported_presets_cover_hd_qhd_uwqhd_and_4k_without_clamping() {
 }
 
 #[test]
-fn writes_and_reads_4k_borderless_to_r3engine_and_synaptix_graphics_ini() {
+fn writes_and_reads_4k_to_r3engine_without_dead_synaptix_graphics_ini() {
     let dir = tempfile::tempdir().unwrap();
     let preset = DisplayPreset { width: 3840, height: 2160, mode: WindowMode::Borderless, vsync: true };
     write_r3engine_display_config(dir.path(), preset).unwrap();
@@ -38,15 +38,14 @@ fn writes_and_reads_4k_borderless_to_r3engine_and_synaptix_graphics_ini() {
     assert!(r3.contains("ScreenYSize=2160\r\n"));
     assert!(r3.contains("bFullScreen=FALSE\r\n"));
 
-    let sg = fs::read_to_string(dir.path().join("SynaptixGraphics.ini")).unwrap();
-    assert_eq!(sg, "[Display]\r\nWidth=3840\r\nHeight=2160\r\nBorderless=1\r\nVSync=1\r\n");
-
+    assert!(!dir.path().join("SynaptixGraphics.ini").exists());
     assert!(!dir.path().join("R3Engine.ini.new").exists());
     assert!(!dir.path().join("R3Engine.ini.tmp").exists());
-    assert!(!dir.path().join("SynaptixGraphics.ini.new").exists());
 
-    assert_eq!(read_synaptix_graphics_ini(dir.path()).unwrap(), Some(preset));
-    assert_eq!(read_display_config(dir.path()).unwrap(), Some(preset));
+    assert_eq!(
+        read_display_config(dir.path()).unwrap(),
+        Some(DisplayPreset { width: 3840, height: 2160, mode: WindowMode::Windowed, vsync: false })
+    );
 }
 
 #[test]
@@ -80,7 +79,7 @@ fn strips_bare_top_level_display_keys_when_creating_renderstate_section() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("R3Engine.ini"), "ScreenXSize=1024\r\nScreenYSize=768\r\nCustomFlag=1\r\n").unwrap();
 
-    let preset = DisplayPreset { width: 1920, height: 1080, mode: WindowMode::Windowed, vsync: true };
+    let preset = DisplayPreset { width: 1920, height: 1080, mode: WindowMode::Windowed, vsync: false };
     write_r3engine_display_config(dir.path(), preset).unwrap();
 
     let r3 = fs::read_to_string(dir.path().join("R3Engine.ini")).unwrap();
@@ -92,7 +91,7 @@ fn strips_bare_top_level_display_keys_when_creating_renderstate_section() {
 }
 
 #[test]
-fn sync_from_r3_settings_writes_both_inis_for_4k_and_borderless() {
+fn sync_from_r3_settings_projects_r3engine_without_dead_synaptix_graphics_ini() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = R3Settings::from_text("");
     s.width = 3840;
@@ -103,8 +102,7 @@ fn sync_from_r3_settings_writes_both_inis_for_4k_and_borderless() {
     sync_from_r3_settings(dir.path(), &s).unwrap();
     let r3 = fs::read_to_string(dir.path().join("R3Engine.ini")).unwrap();
     assert!(r3.contains("ScreenXSize=3840\r\n") && r3.contains("ScreenYSize=2160\r\n") && r3.contains("bFullScreen=TRUE\r\n"));
-    let sg = read_synaptix_graphics_ini(dir.path()).unwrap().unwrap();
-    assert_eq!(sg, DisplayPreset { width: 3840, height: 2160, mode: WindowMode::Windowed, vsync: true });
+    assert!(!dir.path().join("SynaptixGraphics.ini").exists());
 
     let bp = preset_from_r3_settings(&R3Settings { display_mode: DisplayMode::Borderless, vsync: false, ..s }, Some((2560, 1440)));
     assert_eq!(bp, DisplayPreset { width: 2560, height: 1440, mode: WindowMode::Borderless, vsync: false });
@@ -113,7 +111,6 @@ fn sync_from_r3_settings_writes_both_inis_for_4k_and_borderless() {
 #[test]
 fn read_returns_none_when_files_are_absent() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(read_synaptix_graphics_ini(dir.path()).unwrap(), None);
     assert_eq!(read_display_config(dir.path()).unwrap(), None);
 }
 

@@ -58,7 +58,7 @@ require_client_hwid = false
 # Exempt staff/GM accounts ('!' prefix or user_code == 1) from window limits and HWID requirement.
 dev_hwid_exempt = true
 # Browser origins allowed to call this API (the control panel). Native clients are unaffected.
-cors_allowed_origins = ["http://127.0.0.1:5175", "http://localhost:5175", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]
+cors_allowed_origins = ["http://127.0.0.1:5175", "http://localhost:5175", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "https://panel.reforgedfaith.id"]
 
 [database]
 enabled = true

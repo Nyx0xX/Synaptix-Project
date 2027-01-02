@@ -54,6 +54,7 @@ try {
   if ($text -notmatch 'requestedExecutionLevel level="requireAdministrator"') { throw 'admin manifest missing: the game cannot be started without it' }
   foreach ($leak in @($env:USERPROFILE, $project)) { if ($leak -and $text.Contains($leak)) { throw "build machine path '$leak' is embedded in the binary" } }
   foreach ($s in $legacySecrets) { if ($text.Contains($s)) { throw "legacy secret '$s' found in the binary (R-S1)" } }
+  if ($Production -and $text.Contains('http://127.0.0.1:28080/launcher/remote.json')) { throw 'production build leaked dev loopback endpoints.json (CTR-010)' }
   & (Join-Path $PSScriptRoot 'Test-FileSize.ps1') | Out-Null; if ($LASTEXITCODE) { throw 'a source file exceeds 200 lines (R-Q1)' }
 
   $size = [math]::Round((Get-Item "$out\SynaptixLauncher.exe").Length / 1MB, 1)

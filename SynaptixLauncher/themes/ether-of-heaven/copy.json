@@ -247,8 +247,6 @@
   "mods.viewRangeDotsDesc": "Displays extended view-range player dots on the minimap.",
   "mods.fontFix": "HD Font Fix",
   "mods.fontFixDesc": "Enables EngineReference.fontfix for sharper modern UI text.",
-  "mods.windowResize": "Resizable Window",
-  "mods.windowResizeDesc": "Enables EngineReference.resize for free windowed resizing.",
   "mods.d3d11Renderer": "Direct3D 11 Renderer",
   "mods.d3d11RendererDesc": "Enables EngineReference.d3d11 for native 4K borderless and modern GPU rendering.",
   "mods.warMulticore": "Multi-Core War Mode",
