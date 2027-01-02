@@ -14,8 +14,8 @@ source_paths:
 
 - **Captured:** `2027-01-02` (21:00 WIB, `main @ fd85332`, CI green; dirty working tree across Tracks 1/4/7/8 — never bulk-stage)
 - **Overall Progress (Honest Weighted / Critical Path):**
-  - **Milestone A (Closed Beta — Godot Core Playable Loop):** **`~92%` weighted** / **`85%` critical path** (bottleneck: Track 7 `SynaptixClient` — `1c6f326` + uncommitted 10/10 gameplay systems)
-  - **Milestone B (100% Full Public Launch):** **`~84%` weighted** / **`72%` critical path** (Tracks 2, 3, 6 `100% CLOSED`; Track 7 10/10 core systems PG 17 PASS; remaining: Crafting, Cash Shop, Chip War HUD/500-player crowd, remasters, VFX, security)
+  - **Milestone A (Closed Beta — Godot Core Playable Loop):** **`~93%` weighted** / **`85%` critical path** (bottleneck: Track 7 `SynaptixClient` — `1c6f326` + uncommitted 10/10 gameplay systems)
+  - **Milestone B (100% Full Public Launch):** **`~85%` weighted** / **`72%` critical path** (Tracks 2, 3, 4, 6 `100% CLOSED`; Track 7 10/10 core systems PG 17 PASS; remaining: Crafting, Cash Shop, Chip War HUD/500-player crowd, remasters, VFX, security)
   - **Classic 32-bit Testbed (`RF_Online.bin + Synaptix.dll` + live server):** **`~93%` live playable**
 - **Submodules:** `argon2` (`f57e61e1`), `asio` (`55684d42`)
 - **Track 6 Licensing Pubkey (`SynaptixLicense/license_pubkey.hex`):** `fe685eef61ab7fe6e072cbb5e5d0710bea4e89df3915c39f062375c13ee7a501`
