@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "StringEntry": {
+      "description": "Localized string entry stored in `SynaptixData/strings/<locale>/*.jsonl`.",
+      "properties": {
+        "field_path": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field_path",
+        "id",
+        "locale",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Compiled localized string table payload emitted under `dist/client/strings/<locale>/` and `dist/web/strings/<locale>/`.",
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/definitions/StringEntry"
+      },
+      "type": "array"
+    },
+    "locale": {
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "table_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "entries",
+    "locale",
+    "schema_version",
+    "table_name"
+  ],
+  "title": "StringTablePayload",
+  "type": "object"
+}

@@ -1,0 +1,35 @@
+{
+  "table_name": "Resource_Monster_Bones",
+  "domain": "characters",
+  "source_legacy_table": "Resource.edf::Monster Bones",
+  "source_legacy_tables": [
+    "Resource.edf::Monster Bones"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "BBoxName": {
+      "name": "BBoxName",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "FileName": {
+      "name": "FileName",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ID": {
+      "name": "ID",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "PathName": {
+      "name": "PathName",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    }
+  }
+}

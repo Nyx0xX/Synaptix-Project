@@ -55,6 +55,7 @@ use synaptix_parser::workspace::{
     SubjectGroup, SyncPlan, WsFile,
 };
 
+#[allow(clippy::large_enum_variant)]
 enum BgPayload {
     FolderLoaded {
         ws: ParserWorkspace,
@@ -403,10 +404,8 @@ impl ParserStudioView {
         let Some(ref mut ws) = self.ws else {
             return;
         };
-        if ws.doc(&np).is_none() {
-            if ws.open_file(&np).is_err() {
-                return;
-            }
+        if ws.doc(&np).is_none() && ws.open_file(&np).is_err() {
+            return;
         }
         self.active_doc = Some(np.clone());
         self.active_table = table_idx;
@@ -2522,8 +2521,8 @@ impl ParserStudioView {
                 };
                 let top_fr = view[r0] as usize;
                 let mut filled = 0usize;
-                for c in c0..=c1.min(cols.len() - 1) {
-                    let col_idx = cols[c].col_idx;
+                for col in &cols[c0..=c1.min(cols.len() - 1)] {
+                    let col_idx = col.col_idx;
                     if col_idx >= real_cols {
                         continue;
                     }
@@ -2531,8 +2530,8 @@ impl ParserStudioView {
                         let t = &ws.doc(dp).unwrap().tables[ti];
                         read_cell_string(ws, t, &self.joined_metas, top_fr, col_idx)
                     };
-                    for vr in (r0 + 1)..=r1.min(view.len() - 1) {
-                        let fr = view[vr] as usize;
+                    for &raw_fr in &view[(r0 + 1)..=r1.min(view.len() - 1)] {
+                        let fr = raw_fr as usize;
                         let changed = if self.live_sync_enabled {
                             matches!(
                                 ws.set_cell_with_links(dp, ti, fr, col_idx, &val),
@@ -2644,15 +2643,15 @@ impl ParserStudioView {
                 let mut pasted = 0usize;
                 if let Some((r0, r1, c0, c1)) = broadcast_bounds {
                     let val = rows[0][0];
-                    for vr in r0..=r1.min(view.len() - 1) {
-                        let fr = view[vr] as usize;
-                        for vc in c0..=c1.min(cols.len() - 1) {
+                    for &raw_fr in &view[r0..=r1.min(view.len() - 1)] {
+                        let fr = raw_fr as usize;
+                        for col in &cols[c0..=c1.min(cols.len() - 1)] {
                             if apply_paste_cell(
                                 ws,
                                 dp,
                                 ti,
                                 fr,
-                                cols[vc].col_idx,
+                                col.col_idx,
                                 real_cols,
                                 &self.joined_metas,
                                 self.live_sync_enabled,
@@ -3090,7 +3089,7 @@ impl ParserStudioView {
                 .ws
                 .as_ref()
                 .and_then(|w| w.client_dir())
-                .and_then(|c| c.parent().map(|p| item_importer::strip_win_verbatim(p)))
+                .and_then(|c| c.parent().map(item_importer::strip_win_verbatim))
             {
                 self.importer_state.target_client_root = parent;
             }

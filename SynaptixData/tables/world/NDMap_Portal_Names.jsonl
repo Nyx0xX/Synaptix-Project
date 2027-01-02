@@ -1,0 +1,865 @@
+{"id":279434,"legacy_index":0,"fields":{"Name":"Union Bellato HQ"}}
+{"id":279435,"legacy_index":1,"fields":{"Name":"Bellato Outpost"}}
+{"id":279436,"legacy_index":2,"fields":{"Name":"Crag Mine Union Portal"}}
+{"id":279437,"legacy_index":3,"fields":{"Name":"Solus Settlement"}}
+{"id":279438,"legacy_index":4,"fields":{"Name":"Anacaade Settlement"}}
+{"id":279439,"legacy_index":5,"fields":{"Name":"Solus Sector Direction"}}
+{"id":279440,"legacy_index":6,"fields":{"Name":"Cartella Boarding"}}
+{"id":279441,"legacy_index":7,"fields":{"Name":"Sette Desert"}}
+{"id":279442,"legacy_index":8,"fields":{"Name":"0"}}
+{"id":279443,"legacy_index":9,"fields":{"Name":"0"}}
+{"id":279444,"legacy_index":10,"fields":{"Name":"0"}}
+{"id":279445,"legacy_index":11,"fields":{"Name":"0"}}
+{"id":279446,"legacy_index":12,"fields":{"Name":"0"}}
+{"id":279447,"legacy_index":13,"fields":{"Name":"0"}}
+{"id":279448,"legacy_index":14,"fields":{"Name":"0"}}
+{"id":279449,"legacy_index":15,"fields":{"Name":"0"}}
+{"id":279450,"legacy_index":16,"fields":{"Name":"0"}}
+{"id":279451,"legacy_index":17,"fields":{"Name":"0"}}
+{"id":279452,"legacy_index":18,"fields":{"Name":"0"}}
+{"id":279453,"legacy_index":19,"fields":{"Name":"0"}}
+{"id":279454,"legacy_index":20,"fields":{"Name":"0"}}
+{"id":279455,"legacy_index":21,"fields":{"Name":"Union Elite Army Training School(51-55)"}}
+{"id":279456,"legacy_index":22,"fields":{"Name":"0"}}
+{"id":279457,"legacy_index":23,"fields":{"Name":"Union Elite Army Training School(56-60)"}}
+{"id":279458,"legacy_index":24,"fields":{"Name":"0"}}
+{"id":279459,"legacy_index":25,"fields":{"Name":"Union Elite Army Training School(61-65)"}}
+{"id":279460,"legacy_index":26,"fields":{"Name":"0"}}
+{"id":279461,"legacy_index":27,"fields":{"Name":"Ether Plateau II"}}
+{"id":279462,"legacy_index":28,"fields":{"Map":1,"Name":"Cora HQ Outpost"}}
+{"id":279463,"legacy_index":29,"fields":{"Map":1,"Name":"Alliance Cora HQ"}}
+{"id":279464,"legacy_index":30,"fields":{"Map":1,"Name":"Crag Mine Alliance Portal"}}
+{"id":279465,"legacy_index":31,"fields":{"Map":1,"Name":"Haram Citadel"}}
+{"id":279466,"legacy_index":32,"fields":{"Map":1,"Name":"Numerus Citadel"}}
+{"id":279467,"legacy_index":33,"fields":{"Map":1,"Name":"Haram Sector Direction"}}
+{"id":279468,"legacy_index":34,"fields":{"Map":1,"Name":"Cartella Boarding"}}
+{"id":279469,"legacy_index":35,"fields":{"Map":1,"Name":"Sette Desert"}}
+{"id":279470,"legacy_index":36,"fields":{"Map":1,"Name":"0"}}
+{"id":279471,"legacy_index":37,"fields":{"Map":1,"Name":"0"}}
+{"id":279472,"legacy_index":38,"fields":{"Map":1,"Name":"0"}}
+{"id":279473,"legacy_index":39,"fields":{"Map":1,"Name":"0"}}
+{"id":279474,"legacy_index":40,"fields":{"Map":1,"Name":"0"}}
+{"id":279475,"legacy_index":41,"fields":{"Map":1,"Name":"0"}}
+{"id":279476,"legacy_index":42,"fields":{"Map":1,"Name":"0"}}
+{"id":279477,"legacy_index":43,"fields":{"Map":1,"Name":"0"}}
+{"id":279478,"legacy_index":44,"fields":{"Map":1,"Name":"0"}}
+{"id":279479,"legacy_index":45,"fields":{"Map":1,"Name":"0"}}
+{"id":279480,"legacy_index":46,"fields":{"Map":1,"Name":"0"}}
+{"id":279481,"legacy_index":47,"fields":{"Map":1,"Name":"0"}}
+{"id":279482,"legacy_index":48,"fields":{"Map":1,"Name":"0"}}
+{"id":279483,"legacy_index":49,"fields":{"Map":1,"Name":"Alliance Elite Army Training School(51-55)"}}
+{"id":279484,"legacy_index":50,"fields":{"Map":1,"Name":"0"}}
+{"id":279485,"legacy_index":51,"fields":{"Map":1,"Name":"Alliance Elite Army Training School(56-60)"}}
+{"id":279486,"legacy_index":52,"fields":{"Map":1,"Name":"0"}}
+{"id":279487,"legacy_index":53,"fields":{"Map":1,"Name":"Alliance Elite Army Training School(61-65)"}}
+{"id":279488,"legacy_index":54,"fields":{"Map":1,"Name":"0"}}
+{"id":279489,"legacy_index":55,"fields":{"Map":1,"Name":"Ether Plateau II"}}
+{"id":279490,"legacy_index":56,"fields":{"Map":2,"Name":"Empire Accrecia HQ"}}
+{"id":279491,"legacy_index":57,"fields":{"Map":2,"Name":"Union Bellato HQ"}}
+{"id":279492,"legacy_index":58,"fields":{"Map":2,"Name":"Alliance Cora HQ"}}
+{"id":279493,"legacy_index":59,"fields":{"Map":2,"Name":"Haram Citadel"}}
+{"id":279494,"legacy_index":60,"fields":{"Map":2,"Name":"Solus Settlement"}}
+{"id":279495,"legacy_index":61,"fields":{"Map":2,"Name":"Armory-213"}}
+{"id":279496,"legacy_index":62,"fields":{"Map":2,"Name":"Haram Sector Direction"}}
+{"id":279497,"legacy_index":63,"fields":{"Map":2,"Name":"Solus Sector Direction"}}
+{"id":279498,"legacy_index":64,"fields":{"Map":2,"Name":"213 Sector Direction"}}
+{"id":279499,"legacy_index":65,"fields":{"Map":2,"Name":"0"}}
+{"id":279500,"legacy_index":66,"fields":{"Map":2,"Name":"0"}}
+{"id":279501,"legacy_index":67,"fields":{"Map":2,"Name":"0"}}
+{"id":279502,"legacy_index":68,"fields":{"Map":2,"Name":"0"}}
+{"id":279503,"legacy_index":69,"fields":{"Map":2,"Name":"0"}}
+{"id":279504,"legacy_index":70,"fields":{"Map":2,"Name":"0"}}
+{"id":279505,"legacy_index":71,"fields":{"Map":2,"Name":"0"}}
+{"id":279506,"legacy_index":72,"fields":{"Map":2,"Name":"0"}}
+{"id":279507,"legacy_index":73,"fields":{"Map":3,"Name":"0"}}
+{"id":279508,"legacy_index":74,"fields":{"Map":3,"Name":"Empire Accretia HQ"}}
+{"id":279509,"legacy_index":75,"fields":{"Map":3,"Name":"Accretia Outpost"}}
+{"id":279510,"legacy_index":76,"fields":{"Map":3,"Name":"Crag Mine Empire Portal"}}
+{"id":279511,"legacy_index":77,"fields":{"Map":3,"Name":"Armory-213"}}
+{"id":279512,"legacy_index":78,"fields":{"Map":3,"Name":"Armory-117"}}
+{"id":279513,"legacy_index":79,"fields":{"Map":3,"Name":"Neutral Settlement Area"}}
+{"id":279514,"legacy_index":80,"fields":{"Map":3,"Name":"Cartella Boarding"}}
+{"id":279515,"legacy_index":81,"fields":{"Map":3,"Name":"Sette Desert"}}
+{"id":279516,"legacy_index":82,"fields":{"Map":3,"Name":"0"}}
+{"id":279517,"legacy_index":83,"fields":{"Map":3,"Name":"0"}}
+{"id":279518,"legacy_index":84,"fields":{"Map":3,"Name":"0"}}
+{"id":279519,"legacy_index":85,"fields":{"Map":3,"Name":"0"}}
+{"id":279520,"legacy_index":86,"fields":{"Map":3,"Name":"0"}}
+{"id":279521,"legacy_index":87,"fields":{"Map":3,"Name":"0"}}
+{"id":279522,"legacy_index":88,"fields":{"Map":3,"Name":"0"}}
+{"id":279523,"legacy_index":89,"fields":{"Map":3,"Name":"0"}}
+{"id":279524,"legacy_index":90,"fields":{"Map":3,"Name":"0"}}
+{"id":279525,"legacy_index":91,"fields":{"Map":3,"Name":"0"}}
+{"id":279526,"legacy_index":92,"fields":{"Map":3,"Name":"0"}}
+{"id":279527,"legacy_index":93,"fields":{"Map":3,"Name":"0"}}
+{"id":279528,"legacy_index":94,"fields":{"Map":3,"Name":"0"}}
+{"id":279529,"legacy_index":95,"fields":{"Map":3,"Name":"Empire Elite Army Training School(51-55)"}}
+{"id":279530,"legacy_index":96,"fields":{"Map":3,"Name":"0"}}
+{"id":279531,"legacy_index":97,"fields":{"Map":3,"Name":"Empire Elite Army Training School(56-60)"}}
+{"id":279532,"legacy_index":98,"fields":{"Map":3,"Name":"0"}}
+{"id":279533,"legacy_index":99,"fields":{"Map":3,"Name":"Empire Elite Army Training School(61-65)"}}
+{"id":279534,"legacy_index":100,"fields":{"Map":3,"Name":"0"}}
+{"id":279535,"legacy_index":101,"fields":{"Map":3,"Name":"Ether Plateau II"}}
+{"id":279536,"legacy_index":102,"fields":{"Map":4,"Name":"Anacaade Settlement"}}
+{"id":279537,"legacy_index":103,"fields":{"Map":4,"Name":"Union Bellato HQ"}}
+{"id":279538,"legacy_index":104,"fields":{"Map":4,"Name":"Crag Mine Union Portal"}}
+{"id":279539,"legacy_index":105,"fields":{"Map":4,"Name":"Anacaade Direction"}}
+{"id":279540,"legacy_index":106,"fields":{"Map":4,"Name":"Bellato HQ Direction"}}
+{"id":279541,"legacy_index":107,"fields":{"Map":4,"Name":"Numerus Citadel Passage"}}
+{"id":279542,"legacy_index":108,"fields":{"Map":4,"Name":"Crag Mining Direction"}}
+{"id":279543,"legacy_index":109,"fields":{"Map":4,"Name":"Dimension of Nightmares"}}
+{"id":279544,"legacy_index":110,"fields":{"Map":4,"Name":"0"}}
+{"id":279545,"legacy_index":111,"fields":{"Map":4,"Name":"0"}}
+{"id":279546,"legacy_index":112,"fields":{"Map":4,"Name":"0"}}
+{"id":279547,"legacy_index":113,"fields":{"Map":4,"Name":"0"}}
+{"id":279548,"legacy_index":114,"fields":{"Map":4,"Name":"0"}}
+{"id":279549,"legacy_index":115,"fields":{"Map":4,"Name":"0"}}
+{"id":279550,"legacy_index":116,"fields":{"Map":5,"Name":"Solus Settlement"}}
+{"id":279551,"legacy_index":117,"fields":{"Map":5,"Name":"Union Bellato HQ"}}
+{"id":279552,"legacy_index":118,"fields":{"Map":5,"Name":"Solus Sector Direction"}}
+{"id":279553,"legacy_index":119,"fields":{"Map":5,"Name":"Armory-213 Passage"}}
+{"id":279554,"legacy_index":120,"fields":{"Map":5,"Name":"0"}}
+{"id":279555,"legacy_index":121,"fields":{"Map":5,"Name":"0"}}
+{"id":279556,"legacy_index":122,"fields":{"Map":5,"Name":"0"}}
+{"id":279557,"legacy_index":123,"fields":{"Map":5,"Name":"Translation"}}
+{"id":279558,"legacy_index":124,"fields":{"Map":5,"Name":"0"}}
+{"id":279559,"legacy_index":125,"fields":{"Map":6,"Name":"Numerus Citadel"}}
+{"id":279560,"legacy_index":126,"fields":{"Map":6,"Name":"Alliance Cora HQ"}}
+{"id":279561,"legacy_index":127,"fields":{"Map":6,"Name":"Crag Mine Cora Portal"}}
+{"id":279562,"legacy_index":128,"fields":{"Map":6,"Name":"Armory-117 Passage"}}
+{"id":279563,"legacy_index":129,"fields":{"Map":6,"Name":"Alliance Cora HQ Direction"}}
+{"id":279564,"legacy_index":130,"fields":{"Map":6,"Name":"Numerus Sector Direction"}}
+{"id":279565,"legacy_index":131,"fields":{"Map":6,"Name":"Numerus Sector Direction"}}
+{"id":279566,"legacy_index":132,"fields":{"Map":6,"Name":"Numerus Sector Direction"}}
+{"id":279567,"legacy_index":133,"fields":{"Map":6,"Name":"Crag Mines Direction"}}
+{"id":279568,"legacy_index":134,"fields":{"Map":6,"Name":"0"}}
+{"id":279569,"legacy_index":135,"fields":{"Map":6,"Name":"0"}}
+{"id":279570,"legacy_index":136,"fields":{"Map":6,"Name":"0"}}
+{"id":279571,"legacy_index":137,"fields":{"Map":6,"Name":"0"}}
+{"id":279572,"legacy_index":138,"fields":{"Map":6,"Name":"0"}}
+{"id":279573,"legacy_index":139,"fields":{"Map":6,"Name":"0"}}
+{"id":279574,"legacy_index":140,"fields":{"Map":6,"Name":"0"}}
+{"id":279575,"legacy_index":141,"fields":{"Map":7,"Name":"Haram Citadel"}}
+{"id":279576,"legacy_index":142,"fields":{"Map":7,"Name":"Alliance Cora HQ"}}
+{"id":279577,"legacy_index":143,"fields":{"Map":7,"Name":"Crag Mine Cora Portal"}}
+{"id":279578,"legacy_index":144,"fields":{"Map":7,"Name":"Haram Sector Direction"}}
+{"id":279579,"legacy_index":145,"fields":{"Map":7,"Name":"Haram Sector Direction"}}
+{"id":279580,"legacy_index":146,"fields":{"Map":7,"Name":"Haram Sector Direction"}}
+{"id":279581,"legacy_index":147,"fields":{"Map":7,"Name":"Solus Settlement Passage"}}
+{"id":279582,"legacy_index":148,"fields":{"Map":7,"Name":"Dimension of Vengance"}}
+{"id":279583,"legacy_index":149,"fields":{"Map":7,"Name":"0"}}
+{"id":279584,"legacy_index":150,"fields":{"Map":7,"Name":"0"}}
+{"id":279585,"legacy_index":151,"fields":{"Map":7,"Name":"0"}}
+{"id":279586,"legacy_index":152,"fields":{"Map":7,"Name":"0"}}
+{"id":279587,"legacy_index":153,"fields":{"Map":7,"Name":"0"}}
+{"id":279588,"legacy_index":154,"fields":{"Map":7,"Name":"0"}}
+{"id":279589,"legacy_index":155,"fields":{"Map":7,"Name":"Translation"}}
+{"id":279590,"legacy_index":156,"fields":{"Map":7,"Name":"0"}}
+{"id":279591,"legacy_index":157,"fields":{"Map":8,"Name":"Armory-117"}}
+{"id":279592,"legacy_index":158,"fields":{"Map":8,"Name":"Empire Accretia HQ"}}
+{"id":279593,"legacy_index":159,"fields":{"Map":8,"Name":"Crag Mine Empire Portal"}}
+{"id":279594,"legacy_index":160,"fields":{"Map":8,"Name":"Anacaade Settlement Passage"}}
+{"id":279595,"legacy_index":161,"fields":{"Map":8,"Name":"117 Sector Direction"}}
+{"id":279596,"legacy_index":162,"fields":{"Map":8,"Name":"117 Sector Direction"}}
+{"id":279597,"legacy_index":163,"fields":{"Map":8,"Name":"Crag Mining Direction"}}
+{"id":279598,"legacy_index":164,"fields":{"Map":8,"Name":"Dimension of Doll"}}
+{"id":279599,"legacy_index":165,"fields":{"Map":8,"Name":"0"}}
+{"id":279600,"legacy_index":166,"fields":{"Map":8,"Name":"0"}}
+{"id":279601,"legacy_index":167,"fields":{"Map":8,"Name":"0"}}
+{"id":279602,"legacy_index":168,"fields":{"Map":8,"Name":"0"}}
+{"id":279603,"legacy_index":169,"fields":{"Map":8,"Name":"0"}}
+{"id":279604,"legacy_index":170,"fields":{"Map":8,"Name":"0"}}
+{"id":279605,"legacy_index":171,"fields":{"Map":9,"Name":"Armory-213"}}
+{"id":279606,"legacy_index":172,"fields":{"Map":9,"Name":"Empire Accretia HQ"}}
+{"id":279607,"legacy_index":173,"fields":{"Map":9,"Name":"Crag Mine Empire Portal"}}
+{"id":279608,"legacy_index":174,"fields":{"Map":9,"Name":"Haram Stockade Passage"}}
+{"id":279609,"legacy_index":175,"fields":{"Map":9,"Name":"213 Sector Direction"}}
+{"id":279610,"legacy_index":176,"fields":{"Map":9,"Name":"213 Sector Direction"}}
+{"id":279611,"legacy_index":177,"fields":{"Map":9,"Name":"Accretia HQ Direction"}}
+{"id":279612,"legacy_index":178,"fields":{"Map":9,"Name":"0"}}
+{"id":279613,"legacy_index":179,"fields":{"Map":9,"Name":"0"}}
+{"id":279614,"legacy_index":180,"fields":{"Map":9,"Name":"0"}}
+{"id":279615,"legacy_index":181,"fields":{"Map":9,"Name":"0"}}
+{"id":279616,"legacy_index":182,"fields":{"Map":9,"Name":"0"}}
+{"id":279617,"legacy_index":183,"fields":{"Map":9,"Name":"Translation"}}
+{"id":279618,"legacy_index":184,"fields":{"Map":9,"Name":"0"}}
+{"id":279619,"legacy_index":185,"fields":{"Map":10,"Name":"Cartella Boarding"}}
+{"id":279620,"legacy_index":186,"fields":{"Map":10,"Name":"Cartella Boarding"}}
+{"id":279621,"legacy_index":187,"fields":{"Map":10,"Name":"Cartella Boarding"}}
+{"id":279622,"legacy_index":188,"fields":{"Map":10,"Name":"Cartella Laboratory"}}
+{"id":279623,"legacy_index":189,"fields":{"Map":10,"Name":"Dimension of Illusions"}}
+{"id":279624,"legacy_index":190,"fields":{"Map":10,"Name":"0"}}
+{"id":279625,"legacy_index":191,"fields":{"Map":10,"Name":"0"}}
+{"id":279626,"legacy_index":192,"fields":{"Map":10,"Name":"0"}}
+{"id":279627,"legacy_index":193,"fields":{"Map":10,"Name":"0"}}
+{"id":279628,"legacy_index":194,"fields":{"Map":10,"Name":"0"}}
+{"id":279629,"legacy_index":195,"fields":{"Map":10,"Name":"Translation"}}
+{"id":279630,"legacy_index":196,"fields":{"Map":10,"Name":"0"}}
+{"id":279631,"legacy_index":197,"fields":{"Map":10,"Name":"Translation"}}
+{"id":279632,"legacy_index":198,"fields":{"Map":10,"Name":"0"}}
+{"id":279633,"legacy_index":199,"fields":{"Map":10,"Name":"Etherfall Arena"}}
+{"id":279634,"legacy_index":200,"fields":{"Map":10,"Name":"0"}}
+{"id":279635,"legacy_index":201,"fields":{"Map":11,"Name":"Empire Accrecia HQ"}}
+{"id":279636,"legacy_index":202,"fields":{"Map":11,"Name":"Union BellatoHQ"}}
+{"id":279637,"legacy_index":203,"fields":{"Map":11,"Name":"Alliance Cora HQ"}}
+{"id":279638,"legacy_index":204,"fields":{"Map":11,"Name":"Cauldron Volcanic Area"}}
+{"id":279639,"legacy_index":205,"fields":{"Map":11,"Name":"Dimension of Desolation"}}
+{"id":279640,"legacy_index":206,"fields":{"Map":11,"Name":"Hidden Land of Elf"}}
+{"id":279641,"legacy_index":207,"fields":{"Map":11,"Name":"0"}}
+{"id":279642,"legacy_index":208,"fields":{"Map":11,"Name":"0"}}
+{"id":279643,"legacy_index":209,"fields":{"Map":11,"Name":"0"}}
+{"id":279644,"legacy_index":210,"fields":{"Map":11,"Name":"0"}}
+{"id":279645,"legacy_index":211,"fields":{"Map":11,"Name":"0"}}
+{"id":279646,"legacy_index":212,"fields":{"Map":11,"Name":"Hidden Elf Land"}}
+{"id":279647,"legacy_index":213,"fields":{"Map":12,"Name":"Sette Desert"}}
+{"id":279648,"legacy_index":214,"fields":{"Map":12,"Name":"Beast's Mountain"}}
+{"id":279649,"legacy_index":215,"fields":{"Map":12,"Name":"Dimension of Primal Fire"}}
+{"id":279650,"legacy_index":216,"fields":{"Map":12,"Name":"0"}}
+{"id":279651,"legacy_index":217,"fields":{"Map":12,"Name":"0"}}
+{"id":279652,"legacy_index":218,"fields":{"Map":12,"Name":"0"}}
+{"id":279653,"legacy_index":219,"fields":{"Map":12,"Name":"Cauldron Tower A"}}
+{"id":279654,"legacy_index":220,"fields":{"Map":12,"Name":"Cauldron Tower B"}}
+{"id":279655,"legacy_index":221,"fields":{"Map":12,"Name":"Cauldron Tower C"}}
+{"id":279656,"legacy_index":222,"fields":{"Map":13,"Name":"0"}}
+{"id":279657,"legacy_index":223,"fields":{"Map":13,"Name":"Empire Accrecia HQ"}}
+{"id":279658,"legacy_index":224,"fields":{"Map":13,"Name":"Union Bellato HQ"}}
+{"id":279659,"legacy_index":225,"fields":{"Map":13,"Name":"Alliance Cora HQ"}}
+{"id":279660,"legacy_index":226,"fields":{"Map":13,"Name":"Dimension of Abyss"}}
+{"id":279661,"legacy_index":227,"fields":{"Map":13,"Name":"0"}}
+{"id":279662,"legacy_index":228,"fields":{"Map":14,"Name":"0"}}
+{"id":279663,"legacy_index":229,"fields":{"Map":15,"Name":"HQ port of arrival"}}
+{"id":279664,"legacy_index":230,"fields":{"Map":15,"Name":"HQ port of arrival"}}
+{"id":279665,"legacy_index":231,"fields":{"Map":15,"Name":"HQ port of arrival"}}
+{"id":279666,"legacy_index":232,"fields":{"Map":15,"Name":"Ether Union arrival Platform"}}
+{"id":279667,"legacy_index":233,"fields":{"Map":15,"Name":"Ether Alliance arrival Platform"}}
+{"id":279668,"legacy_index":234,"fields":{"Map":15,"Name":"Ether Empire arrival Platform"}}
+{"id":279669,"legacy_index":235,"fields":{"Map":15,"Name":"0"}}
+{"id":279670,"legacy_index":236,"fields":{"Map":15,"Name":"0"}}
+{"id":279671,"legacy_index":237,"fields":{"Map":15,"Name":"0"}}
+{"id":279672,"legacy_index":238,"fields":{"Map":15,"Name":"0"}}
+{"id":279673,"legacy_index":239,"fields":{"Map":15,"Name":"0"}}
+{"id":279674,"legacy_index":240,"fields":{"Map":15,"Name":"0"}}
+{"id":279675,"legacy_index":241,"fields":{"Map":16,"Name":"0"}}
+{"id":279676,"legacy_index":242,"fields":{"Map":16,"Name":"0"}}
+{"id":279677,"legacy_index":243,"fields":{"Map":16,"Name":"0"}}
+{"id":279678,"legacy_index":244,"fields":{"Map":16,"Name":"0"}}
+{"id":279679,"legacy_index":245,"fields":{"Map":16,"Name":"0"}}
+{"id":279680,"legacy_index":246,"fields":{"Map":16,"Name":"0"}}
+{"id":279681,"legacy_index":247,"fields":{"Map":16,"Name":"0"}}
+{"id":279682,"legacy_index":248,"fields":{"Map":16,"Name":"0"}}
+{"id":279683,"legacy_index":249,"fields":{"Map":16,"Name":"0"}}
+{"id":279684,"legacy_index":250,"fields":{"Map":16,"Name":"0"}}
+{"id":279685,"legacy_index":251,"fields":{"Map":16,"Name":"0"}}
+{"id":279686,"legacy_index":252,"fields":{"Map":16,"Name":"0"}}
+{"id":279687,"legacy_index":253,"fields":{"Map":16,"Name":"0"}}
+{"id":279688,"legacy_index":254,"fields":{"Map":16,"Name":"Illusion_Bowl"}}
+{"id":279689,"legacy_index":255,"fields":{"Map":16,"Name":"Illusion_Bowl"}}
+{"id":279690,"legacy_index":256,"fields":{"Map":16,"Name":"Illusion_Bowl"}}
+{"id":279691,"legacy_index":257,"fields":{"Map":16,"Name":"Illusion_Bowl"}}
+{"id":279692,"legacy_index":258,"fields":{"Map":16,"Name":"Stone_Wall"}}
+{"id":279693,"legacy_index":259,"fields":{"Map":16,"Name":"Scotoma"}}
+{"id":279694,"legacy_index":260,"fields":{"Map":16,"Name":"Scotoma"}}
+{"id":279695,"legacy_index":261,"fields":{"Map":16,"Name":"Gun_Powder"}}
+{"id":279696,"legacy_index":262,"fields":{"Map":16,"Name":"Ruin_Zone"}}
+{"id":279697,"legacy_index":263,"fields":{"Map":16,"Name":"Ruin_Zone"}}
+{"id":279698,"legacy_index":264,"fields":{"Map":16,"Name":"Farm_of_Hades"}}
+{"id":279699,"legacy_index":265,"fields":{"Map":16,"Name":"Nightmare"}}
+{"id":279700,"legacy_index":266,"fields":{"Map":16,"Name":"Nightmare"}}
+{"id":279701,"legacy_index":267,"fields":{"Map":16,"Name":"Chess"}}
+{"id":279702,"legacy_index":268,"fields":{"Map":16,"Name":"Steamer"}}
+{"id":279703,"legacy_index":269,"fields":{"Map":16,"Name":"Steamer"}}
+{"id":279704,"legacy_index":270,"fields":{"Map":17,"Name":"Empire Accretia HQ"}}
+{"id":279705,"legacy_index":271,"fields":{"Map":17,"Name":"0"}}
+{"id":279706,"legacy_index":272,"fields":{"Map":18,"Name":"Union Bellato HQ"}}
+{"id":279707,"legacy_index":273,"fields":{"Map":18,"Name":"0"}}
+{"id":279708,"legacy_index":274,"fields":{"Map":19,"Name":"Alliance Cora HQ"}}
+{"id":279709,"legacy_index":275,"fields":{"Map":19,"Name":"0"}}
+{"id":279710,"legacy_index":276,"fields":{"Map":20,"Name":"Empire Accretia HQ"}}
+{"id":279711,"legacy_index":277,"fields":{"Map":20,"Name":"0"}}
+{"id":279712,"legacy_index":278,"fields":{"Map":21,"Name":"Union Bellato HQ"}}
+{"id":279713,"legacy_index":279,"fields":{"Map":21,"Name":"0"}}
+{"id":279714,"legacy_index":280,"fields":{"Map":22,"Name":"Alliance Cora HQ"}}
+{"id":279715,"legacy_index":281,"fields":{"Map":22,"Name":"0"}}
+{"id":279716,"legacy_index":282,"fields":{"Map":23,"Name":"0"}}
+{"id":279717,"legacy_index":283,"fields":{"Map":23,"Name":"0"}}
+{"id":279718,"legacy_index":284,"fields":{"Map":23,"Name":"0"}}
+{"id":279719,"legacy_index":285,"fields":{"Map":23,"Name":"0"}}
+{"id":279720,"legacy_index":286,"fields":{"Map":23,"Name":"0"}}
+{"id":279721,"legacy_index":287,"fields":{"Map":23,"Name":"0"}}
+{"id":279722,"legacy_index":288,"fields":{"Map":23,"Name":"0"}}
+{"id":279723,"legacy_index":289,"fields":{"Map":23,"Name":"0"}}
+{"id":279724,"legacy_index":290,"fields":{"Map":23,"Name":"0"}}
+{"id":279725,"legacy_index":291,"fields":{"Map":23,"Name":"0"}}
+{"id":279726,"legacy_index":292,"fields":{"Map":23,"Name":"0"}}
+{"id":279727,"legacy_index":293,"fields":{"Map":23,"Name":"0"}}
+{"id":279728,"legacy_index":294,"fields":{"Map":23,"Name":"0"}}
+{"id":279729,"legacy_index":295,"fields":{"Map":23,"Name":"Illusion_Bowl"}}
+{"id":279730,"legacy_index":296,"fields":{"Map":23,"Name":"Illusion_Bowl"}}
+{"id":279731,"legacy_index":297,"fields":{"Map":23,"Name":"Illusion_Bowl"}}
+{"id":279732,"legacy_index":298,"fields":{"Map":23,"Name":"Illusion_Bowl"}}
+{"id":279733,"legacy_index":299,"fields":{"Map":23,"Name":"Stone_Wall"}}
+{"id":279734,"legacy_index":300,"fields":{"Map":23,"Name":"Scotoma"}}
+{"id":279735,"legacy_index":301,"fields":{"Map":23,"Name":"Scotoma"}}
+{"id":279736,"legacy_index":302,"fields":{"Map":23,"Name":"Gun_Powder"}}
+{"id":279737,"legacy_index":303,"fields":{"Map":23,"Name":"Ruin's_Zone"}}
+{"id":279738,"legacy_index":304,"fields":{"Map":23,"Name":"Ruin's_Zone"}}
+{"id":279739,"legacy_index":305,"fields":{"Map":23,"Name":"Farm_of_Hades"}}
+{"id":279740,"legacy_index":306,"fields":{"Map":23,"Name":"Nightmare"}}
+{"id":279741,"legacy_index":307,"fields":{"Map":23,"Name":"Nightmare"}}
+{"id":279742,"legacy_index":308,"fields":{"Map":23,"Name":"Chess"}}
+{"id":279743,"legacy_index":309,"fields":{"Map":23,"Name":"Steamer"}}
+{"id":279744,"legacy_index":310,"fields":{"Map":23,"Name":"Steamer"}}
+{"id":279745,"legacy_index":311,"fields":{"Map":24,"Name":"Beast's Mountain"}}
+{"id":279746,"legacy_index":312,"fields":{"Map":24,"Name":"0"}}
+{"id":279747,"legacy_index":313,"fields":{"Map":24,"Name":"Dimension of the Unkown"}}
+{"id":279748,"legacy_index":314,"fields":{"Map":24,"Name":"0"}}
+{"id":279749,"legacy_index":315,"fields":{"Map":24,"Name":"0"}}
+{"id":279750,"legacy_index":316,"fields":{"Map":25,"Name":"Outcast's Land"}}
+{"id":279751,"legacy_index":317,"fields":{"Map":25,"Name":"0"}}
+{"id":279752,"legacy_index":318,"fields":{"Map":25,"Name":"Cauldron Volcanic Area"}}
+{"id":279753,"legacy_index":319,"fields":{"Map":25,"Name":"0"}}
+{"id":279754,"legacy_index":320,"fields":{"Map":25,"Name":"Dimension of Manes"}}
+{"id":279755,"legacy_index":321,"fields":{"Map":25,"Name":"0"}}
+{"id":279756,"legacy_index":322,"fields":{"Map":26,"Name":"Cartella Laboratory Exit"}}
+{"id":279757,"legacy_index":323,"fields":{"Map":26,"Name":"Dimension of Ruin"}}
+{"id":279758,"legacy_index":324,"fields":{"Map":26,"Name":"0"}}
+{"id":279759,"legacy_index":325,"fields":{"Map":26,"Name":"0"}}
+{"id":279760,"legacy_index":326,"fields":{"Map":26,"Name":"Cartella laboratory 2nd basement"}}
+{"id":279761,"legacy_index":327,"fields":{"Map":26,"Name":"0"}}
+{"id":279762,"legacy_index":328,"fields":{"Map":27,"Name":"Land of Exile"}}
+{"id":279763,"legacy_index":329,"fields":{"Map":27,"Name":"0"}}
+{"id":279764,"legacy_index":330,"fields":{"Map":28,"Name":"Beast Mountain"}}
+{"id":279765,"legacy_index":331,"fields":{"Map":28,"Name":"Volcanic Cauldron Evilhorn"}}
+{"id":279766,"legacy_index":332,"fields":{"Map":28,"Name":"Sette Desert Nadir Plain"}}
+{"id":279767,"legacy_index":333,"fields":{"Map":28,"Name":"Elan Plateau"}}
+{"id":279768,"legacy_index":334,"fields":{"Map":28,"Name":"Cartella Bio Lab"}}
+{"id":279769,"legacy_index":335,"fields":{"Map":28,"Name":"Outcast Plain"}}
+{"id":279770,"legacy_index":336,"fields":{"Map":28,"Name":"Numerus Citadel"}}
+{"id":279771,"legacy_index":337,"fields":{"Map":28,"Name":"Armory-213"}}
+{"id":279772,"legacy_index":338,"fields":{"Map":28,"Name":"Solus Settlement"}}
+{"id":279773,"legacy_index":339,"fields":{"Map":28,"Name":"Ether Land of Fascinating"}}
+{"id":279774,"legacy_index":340,"fields":{"Map":28,"Name":"0"}}
+{"id":279775,"legacy_index":341,"fields":{"Map":28,"Name":"0"}}
+{"id":279776,"legacy_index":342,"fields":{"Map":28,"Name":"0"}}
+{"id":279777,"legacy_index":343,"fields":{"Map":28,"Name":"0"}}
+{"id":279778,"legacy_index":344,"fields":{"Map":28,"Name":"0"}}
+{"id":279779,"legacy_index":345,"fields":{"Map":28,"Name":"0"}}
+{"id":279780,"legacy_index":346,"fields":{"Map":28,"Name":"0"}}
+{"id":279781,"legacy_index":347,"fields":{"Map":28,"Name":"0"}}
+{"id":279782,"legacy_index":348,"fields":{"Map":28,"Name":"0"}}
+{"id":279783,"legacy_index":349,"fields":{"Map":28,"Name":"0"}}
+{"id":279784,"legacy_index":350,"fields":{"Map":29,"Name":"Cartella laboratory 1st floor"}}
+{"id":279785,"legacy_index":351,"fields":{"Map":29,"Name":"0"}}
+{"id":279786,"legacy_index":352,"fields":{"Map":30,"Name":"0"}}
+{"id":279787,"legacy_index":353,"fields":{"Map":31,"Name":"Ether of Heaven"}}
+{"id":279788,"legacy_index":354,"fields":{"Map":31,"Name":"0"}}
+{"id":279789,"legacy_index":355,"fields":{"Map":31,"Name":"Ether of Heaven"}}
+{"id":279790,"legacy_index":356,"fields":{"Map":31,"Name":"0"}}
+{"id":279791,"legacy_index":357,"fields":{"Map":31,"Name":"Translation"}}
+{"id":279792,"legacy_index":358,"fields":{"Map":31,"Name":"0"}}
+{"id":279793,"legacy_index":359,"fields":{"Map":32,"Name":"Anacaade"}}
+{"id":279794,"legacy_index":360,"fields":{"Map":32,"Name":"0"}}
+{"id":279795,"legacy_index":361,"fields":{"Map":33,"Name":"Numerus"}}
+{"id":279796,"legacy_index":362,"fields":{"Map":33,"Name":"0"}}
+{"id":279797,"legacy_index":363,"fields":{"Map":34,"Name":"Armory117"}}
+{"id":279798,"legacy_index":364,"fields":{"Map":34,"Name":"0"}}
+{"id":279799,"legacy_index":365,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279800,"legacy_index":366,"fields":{"Map":35,"Name":"0"}}
+{"id":279801,"legacy_index":367,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279802,"legacy_index":368,"fields":{"Map":35,"Name":"0"}}
+{"id":279803,"legacy_index":369,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279804,"legacy_index":370,"fields":{"Map":35,"Name":"0"}}
+{"id":279805,"legacy_index":371,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279806,"legacy_index":372,"fields":{"Map":35,"Name":"0"}}
+{"id":279807,"legacy_index":373,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279808,"legacy_index":374,"fields":{"Map":35,"Name":"0"}}
+{"id":279809,"legacy_index":375,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279810,"legacy_index":376,"fields":{"Map":35,"Name":"0"}}
+{"id":279811,"legacy_index":377,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279812,"legacy_index":378,"fields":{"Map":35,"Name":"0"}}
+{"id":279813,"legacy_index":379,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279814,"legacy_index":380,"fields":{"Map":35,"Name":"0"}}
+{"id":279815,"legacy_index":381,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279816,"legacy_index":382,"fields":{"Map":35,"Name":"0"}}
+{"id":279817,"legacy_index":383,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279818,"legacy_index":384,"fields":{"Map":35,"Name":"0"}}
+{"id":279819,"legacy_index":385,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279820,"legacy_index":386,"fields":{"Map":35,"Name":"0"}}
+{"id":279821,"legacy_index":387,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279822,"legacy_index":388,"fields":{"Map":35,"Name":"0"}}
+{"id":279823,"legacy_index":389,"fields":{"Map":35,"Name":"Translation"}}
+{"id":279824,"legacy_index":390,"fields":{"Map":35,"Name":"0"}}
+{"id":279825,"legacy_index":391,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279826,"legacy_index":392,"fields":{"Map":36,"Name":"0"}}
+{"id":279827,"legacy_index":393,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279828,"legacy_index":394,"fields":{"Map":36,"Name":"0"}}
+{"id":279829,"legacy_index":395,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279830,"legacy_index":396,"fields":{"Map":36,"Name":"0"}}
+{"id":279831,"legacy_index":397,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279832,"legacy_index":398,"fields":{"Map":36,"Name":"0"}}
+{"id":279833,"legacy_index":399,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279834,"legacy_index":400,"fields":{"Map":36,"Name":"0"}}
+{"id":279835,"legacy_index":401,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279836,"legacy_index":402,"fields":{"Map":36,"Name":"0"}}
+{"id":279837,"legacy_index":403,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279838,"legacy_index":404,"fields":{"Map":36,"Name":"0"}}
+{"id":279839,"legacy_index":405,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279840,"legacy_index":406,"fields":{"Map":36,"Name":"0"}}
+{"id":279841,"legacy_index":407,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279842,"legacy_index":408,"fields":{"Map":36,"Name":"0"}}
+{"id":279843,"legacy_index":409,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279844,"legacy_index":410,"fields":{"Map":36,"Name":"0"}}
+{"id":279845,"legacy_index":411,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279846,"legacy_index":412,"fields":{"Map":36,"Name":"0"}}
+{"id":279847,"legacy_index":413,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279848,"legacy_index":414,"fields":{"Map":36,"Name":"0"}}
+{"id":279849,"legacy_index":415,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279850,"legacy_index":416,"fields":{"Map":36,"Name":"0"}}
+{"id":279851,"legacy_index":417,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279852,"legacy_index":418,"fields":{"Map":36,"Name":"0"}}
+{"id":279853,"legacy_index":419,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279854,"legacy_index":420,"fields":{"Map":36,"Name":"0"}}
+{"id":279855,"legacy_index":421,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279856,"legacy_index":422,"fields":{"Map":36,"Name":"0"}}
+{"id":279857,"legacy_index":423,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279858,"legacy_index":424,"fields":{"Map":36,"Name":"0"}}
+{"id":279859,"legacy_index":425,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279860,"legacy_index":426,"fields":{"Map":36,"Name":"0"}}
+{"id":279861,"legacy_index":427,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279862,"legacy_index":428,"fields":{"Map":36,"Name":"0"}}
+{"id":279863,"legacy_index":429,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279864,"legacy_index":430,"fields":{"Map":36,"Name":"0"}}
+{"id":279865,"legacy_index":431,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279866,"legacy_index":432,"fields":{"Map":36,"Name":"0"}}
+{"id":279867,"legacy_index":433,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279868,"legacy_index":434,"fields":{"Map":36,"Name":"0"}}
+{"id":279869,"legacy_index":435,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279870,"legacy_index":436,"fields":{"Map":36,"Name":"0"}}
+{"id":279871,"legacy_index":437,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279872,"legacy_index":438,"fields":{"Map":36,"Name":"0"}}
+{"id":279873,"legacy_index":439,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279874,"legacy_index":440,"fields":{"Map":36,"Name":"0"}}
+{"id":279875,"legacy_index":441,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279876,"legacy_index":442,"fields":{"Map":36,"Name":"0"}}
+{"id":279877,"legacy_index":443,"fields":{"Map":36,"Name":"Translation"}}
+{"id":279878,"legacy_index":444,"fields":{"Map":36,"Name":"0"}}
+{"id":279879,"legacy_index":445,"fields":{"Map":37,"Name":"Hidden Elf Land"}}
+{"id":279880,"legacy_index":446,"fields":{"Map":37,"Name":"Hidden Elf Land"}}
+{"id":279881,"legacy_index":447,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279882,"legacy_index":448,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279883,"legacy_index":449,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279884,"legacy_index":450,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279885,"legacy_index":451,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279886,"legacy_index":452,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279887,"legacy_index":453,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279888,"legacy_index":454,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279889,"legacy_index":455,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279890,"legacy_index":456,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279891,"legacy_index":457,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279892,"legacy_index":458,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279893,"legacy_index":459,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279894,"legacy_index":460,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279895,"legacy_index":461,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279896,"legacy_index":462,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279897,"legacy_index":463,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279898,"legacy_index":464,"fields":{"Map":38,"Name":"Ether Plateau II"}}
+{"id":279899,"legacy_index":465,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279900,"legacy_index":466,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279901,"legacy_index":467,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279902,"legacy_index":468,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279903,"legacy_index":469,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279904,"legacy_index":470,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279905,"legacy_index":471,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279906,"legacy_index":472,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279907,"legacy_index":473,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279908,"legacy_index":474,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279909,"legacy_index":475,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279910,"legacy_index":476,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279911,"legacy_index":477,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279912,"legacy_index":478,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279913,"legacy_index":479,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279914,"legacy_index":480,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279915,"legacy_index":481,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279916,"legacy_index":482,"fields":{"Map":39,"Name":"Ether Plateau III"}}
+{"id":279917,"legacy_index":483,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279918,"legacy_index":484,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279919,"legacy_index":485,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279920,"legacy_index":486,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279921,"legacy_index":487,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279922,"legacy_index":488,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279923,"legacy_index":489,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279924,"legacy_index":490,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279925,"legacy_index":491,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279926,"legacy_index":492,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279927,"legacy_index":493,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279928,"legacy_index":494,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279929,"legacy_index":495,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279930,"legacy_index":496,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279931,"legacy_index":497,"fields":{"Map":40,"Name":"Ether Plateau IV"}}
+{"id":279932,"legacy_index":498,"fields":{"Map":41,"Name":"Cauldron Tower A"}}
+{"id":279933,"legacy_index":499,"fields":{"Map":41,"Name":"Cauldron Tower A"}}
+{"id":279934,"legacy_index":500,"fields":{"Map":42,"Name":"Cauldron Tower B"}}
+{"id":279935,"legacy_index":501,"fields":{"Map":42,"Name":"Cauldron Tower B"}}
+{"id":279936,"legacy_index":502,"fields":{"Map":43,"Name":"Cauldron Tower C"}}
+{"id":279937,"legacy_index":503,"fields":{"Map":43,"Name":"Cauldron Tower C"}}
+{"id":279938,"legacy_index":504,"fields":{"Map":44,"Name":"Cartella Boarding"}}
+{"id":279939,"legacy_index":505,"fields":{"Map":44,"Name":"Cartella Boarding"}}
+{"id":279940,"legacy_index":506,"fields":{"Map":44,"Name":"Cartella Boarding"}}
+{"id":279941,"legacy_index":507,"fields":{"Map":44,"Name":"Cartella Laboratory"}}
+{"id":279942,"legacy_index":508,"fields":{"Map":44,"Name":"Dimension of Illusions"}}
+{"id":279943,"legacy_index":509,"fields":{"Map":44,"Name":"0"}}
+{"id":279944,"legacy_index":510,"fields":{"Map":44,"Name":"0"}}
+{"id":279945,"legacy_index":511,"fields":{"Map":44,"Name":"0"}}
+{"id":279946,"legacy_index":512,"fields":{"Map":44,"Name":"0"}}
+{"id":279947,"legacy_index":513,"fields":{"Map":44,"Name":"0"}}
+{"id":279948,"legacy_index":514,"fields":{"Map":44,"Name":"Translation"}}
+{"id":279949,"legacy_index":515,"fields":{"Map":44,"Name":"0"}}
+{"id":279950,"legacy_index":516,"fields":{"Map":44,"Name":"Translation"}}
+{"id":279951,"legacy_index":517,"fields":{"Map":44,"Name":"0"}}
+{"id":279952,"legacy_index":518,"fields":{"Map":44,"Name":"Etherfall Arena"}}
+{"id":279953,"legacy_index":519,"fields":{"Map":44,"Name":"0"}}
+{"id":279954,"legacy_index":520,"fields":{"Map":45,"Name":"Cartella Boarding"}}
+{"id":279955,"legacy_index":521,"fields":{"Map":45,"Name":"Cartella Boarding"}}
+{"id":279956,"legacy_index":522,"fields":{"Map":45,"Name":"Cartella Boarding"}}
+{"id":279957,"legacy_index":523,"fields":{"Map":45,"Name":"Cartella Laboratory"}}
+{"id":279958,"legacy_index":524,"fields":{"Map":45,"Name":"Dimension of Illusions"}}
+{"id":279959,"legacy_index":525,"fields":{"Map":45,"Name":"0"}}
+{"id":279960,"legacy_index":526,"fields":{"Map":45,"Name":"0"}}
+{"id":279961,"legacy_index":527,"fields":{"Map":45,"Name":"0"}}
+{"id":279962,"legacy_index":528,"fields":{"Map":45,"Name":"0"}}
+{"id":279963,"legacy_index":529,"fields":{"Map":45,"Name":"0"}}
+{"id":279964,"legacy_index":530,"fields":{"Map":45,"Name":"Translation"}}
+{"id":279965,"legacy_index":531,"fields":{"Map":45,"Name":"0"}}
+{"id":279966,"legacy_index":532,"fields":{"Map":45,"Name":"Translation"}}
+{"id":279967,"legacy_index":533,"fields":{"Map":45,"Name":"0"}}
+{"id":279968,"legacy_index":534,"fields":{"Map":45,"Name":"Etherfall Arena"}}
+{"id":279969,"legacy_index":535,"fields":{"Map":45,"Name":"0"}}
+{"id":279970,"legacy_index":536,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279971,"legacy_index":537,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279972,"legacy_index":538,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279973,"legacy_index":539,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279974,"legacy_index":540,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279975,"legacy_index":541,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279976,"legacy_index":542,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279977,"legacy_index":543,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279978,"legacy_index":544,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279979,"legacy_index":545,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279980,"legacy_index":546,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279981,"legacy_index":547,"fields":{"Map":46,"Name":"Sette Desert (Ch.2)"}}
+{"id":279982,"legacy_index":548,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279983,"legacy_index":549,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279984,"legacy_index":550,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279985,"legacy_index":551,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279986,"legacy_index":552,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279987,"legacy_index":553,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279988,"legacy_index":554,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279989,"legacy_index":555,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279990,"legacy_index":556,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279991,"legacy_index":557,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279992,"legacy_index":558,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279993,"legacy_index":559,"fields":{"Map":47,"Name":"Sette Desert (Ch.3)"}}
+{"id":279994,"legacy_index":560,"fields":{"Map":48,"Name":"Sette Desert"}}
+{"id":279995,"legacy_index":561,"fields":{"Map":48,"Name":"Beast's Mountain"}}
+{"id":279996,"legacy_index":562,"fields":{"Map":48,"Name":"Dimension of Primal Fire"}}
+{"id":279997,"legacy_index":563,"fields":{"Map":48,"Name":"0"}}
+{"id":279998,"legacy_index":564,"fields":{"Map":48,"Name":"0"}}
+{"id":279999,"legacy_index":565,"fields":{"Map":48,"Name":"0"}}
+{"id":280000,"legacy_index":566,"fields":{"Map":49,"Name":"Sette Desert"}}
+{"id":280001,"legacy_index":567,"fields":{"Map":49,"Name":"Beast's Mountain"}}
+{"id":280002,"legacy_index":568,"fields":{"Map":49,"Name":"Dimension of Primal Fire"}}
+{"id":280003,"legacy_index":569,"fields":{"Map":49,"Name":"0"}}
+{"id":280004,"legacy_index":570,"fields":{"Map":49,"Name":"0"}}
+{"id":280005,"legacy_index":571,"fields":{"Map":49,"Name":"0"}}
+{"id":280006,"legacy_index":572,"fields":{"Map":50,"Name":"0"}}
+{"id":280007,"legacy_index":573,"fields":{"Map":50,"Name":"Empire Accrecia HQ"}}
+{"id":280008,"legacy_index":574,"fields":{"Map":50,"Name":"Union Bellato HQ"}}
+{"id":280009,"legacy_index":575,"fields":{"Map":50,"Name":"Alliance Cora HQ"}}
+{"id":280010,"legacy_index":576,"fields":{"Map":50,"Name":"Dimension of Abyss"}}
+{"id":280011,"legacy_index":577,"fields":{"Map":50,"Name":"0"}}
+{"id":280012,"legacy_index":578,"fields":{"Map":51,"Name":"0"}}
+{"id":280013,"legacy_index":579,"fields":{"Map":51,"Name":"Empire Accrecia HQ"}}
+{"id":280014,"legacy_index":580,"fields":{"Map":51,"Name":"Union Bellato HQ"}}
+{"id":280015,"legacy_index":581,"fields":{"Map":51,"Name":"Alliance Cora HQ"}}
+{"id":280016,"legacy_index":582,"fields":{"Map":51,"Name":"Dimension of Abyss"}}
+{"id":280017,"legacy_index":583,"fields":{"Map":51,"Name":"0"}}
+{"id":280018,"legacy_index":584,"fields":{"Map":52,"Name":"Beast's Mountain"}}
+{"id":280019,"legacy_index":585,"fields":{"Map":52,"Name":"0"}}
+{"id":280020,"legacy_index":586,"fields":{"Map":52,"Name":"Dimension of the Unkown"}}
+{"id":280021,"legacy_index":587,"fields":{"Map":52,"Name":"0"}}
+{"id":280022,"legacy_index":588,"fields":{"Map":52,"Name":"0"}}
+{"id":280023,"legacy_index":589,"fields":{"Map":53,"Name":"Beast's Mountain"}}
+{"id":280024,"legacy_index":590,"fields":{"Map":53,"Name":"0"}}
+{"id":280025,"legacy_index":591,"fields":{"Map":53,"Name":"Dimension of the Unkown"}}
+{"id":280026,"legacy_index":592,"fields":{"Map":53,"Name":"0"}}
+{"id":280027,"legacy_index":593,"fields":{"Map":53,"Name":"0"}}
+{"id":280028,"legacy_index":594,"fields":{"Map":54,"Name":"Outcast's Land"}}
+{"id":280029,"legacy_index":595,"fields":{"Map":54,"Name":"0"}}
+{"id":280030,"legacy_index":596,"fields":{"Map":54,"Name":"Cauldron Volcanic Area"}}
+{"id":280031,"legacy_index":597,"fields":{"Map":54,"Name":"0"}}
+{"id":280032,"legacy_index":598,"fields":{"Map":54,"Name":"Dimension of Manes"}}
+{"id":280033,"legacy_index":599,"fields":{"Map":54,"Name":"0"}}
+{"id":280034,"legacy_index":600,"fields":{"Map":55,"Name":"Outcast's Land"}}
+{"id":280035,"legacy_index":601,"fields":{"Map":55,"Name":"0"}}
+{"id":280036,"legacy_index":602,"fields":{"Map":55,"Name":"Cauldron Volcanic Area"}}
+{"id":280037,"legacy_index":603,"fields":{"Map":55,"Name":"0"}}
+{"id":280038,"legacy_index":604,"fields":{"Map":55,"Name":"Dimension of Manes"}}
+{"id":280039,"legacy_index":605,"fields":{"Map":55,"Name":"0"}}
+{"id":280040,"legacy_index":606,"fields":{"Map":56,"Name":"Cartella Laboratory Exit"}}
+{"id":280041,"legacy_index":607,"fields":{"Map":56,"Name":"Dimension of Ruin"}}
+{"id":280042,"legacy_index":608,"fields":{"Map":56,"Name":"0"}}
+{"id":280043,"legacy_index":609,"fields":{"Map":56,"Name":"0"}}
+{"id":280044,"legacy_index":610,"fields":{"Map":56,"Name":"Cartella laboratory 2nd basement"}}
+{"id":280045,"legacy_index":611,"fields":{"Map":56,"Name":"0"}}
+{"id":280046,"legacy_index":612,"fields":{"Map":57,"Name":"Cartella Laboratory Exit"}}
+{"id":280047,"legacy_index":613,"fields":{"Map":57,"Name":"Dimension of Ruin"}}
+{"id":280048,"legacy_index":614,"fields":{"Map":57,"Name":"0"}}
+{"id":280049,"legacy_index":615,"fields":{"Map":57,"Name":"0"}}
+{"id":280050,"legacy_index":616,"fields":{"Map":57,"Name":"Cartella laboratory 2nd basement"}}
+{"id":280051,"legacy_index":617,"fields":{"Map":57,"Name":"0"}}
+{"id":280052,"legacy_index":618,"fields":{"Map":58,"Name":"Cartella laboratory 1st floor"}}
+{"id":280053,"legacy_index":619,"fields":{"Map":58,"Name":"0"}}
+{"id":280054,"legacy_index":620,"fields":{"Map":59,"Name":"Cartella laboratory 1st floor"}}
+{"id":280055,"legacy_index":621,"fields":{"Map":59,"Name":"0"}}
+{"id":280056,"legacy_index":622,"fields":{"Map":60,"Name":"Ether of Heaven"}}
+{"id":280057,"legacy_index":623,"fields":{"Map":60,"Name":"0"}}
+{"id":280058,"legacy_index":624,"fields":{"Map":60,"Name":"Ether of Heaven"}}
+{"id":280059,"legacy_index":625,"fields":{"Map":60,"Name":"0"}}
+{"id":280060,"legacy_index":626,"fields":{"Map":60,"Name":"Translation"}}
+{"id":280061,"legacy_index":627,"fields":{"Map":60,"Name":"0"}}
+{"id":280062,"legacy_index":628,"fields":{"Map":61,"Name":"Ether of Heaven"}}
+{"id":280063,"legacy_index":629,"fields":{"Map":61,"Name":"0"}}
+{"id":280064,"legacy_index":630,"fields":{"Map":61,"Name":"Ether of Heaven"}}
+{"id":280065,"legacy_index":631,"fields":{"Map":61,"Name":"0"}}
+{"id":280066,"legacy_index":632,"fields":{"Map":61,"Name":"Translation"}}
+{"id":280067,"legacy_index":633,"fields":{"Map":61,"Name":"0"}}
+{"id":280068,"legacy_index":634,"fields":{"Map":62,"Name":"Anacaade"}}
+{"id":280069,"legacy_index":635,"fields":{"Map":62,"Name":"0"}}
+{"id":280070,"legacy_index":636,"fields":{"Map":63,"Name":"Anacaade"}}
+{"id":280071,"legacy_index":637,"fields":{"Map":63,"Name":"0"}}
+{"id":280072,"legacy_index":638,"fields":{"Map":64,"Name":"Numerus"}}
+{"id":280073,"legacy_index":639,"fields":{"Map":64,"Name":"0"}}
+{"id":280074,"legacy_index":640,"fields":{"Map":65,"Name":"Numerus"}}
+{"id":280075,"legacy_index":641,"fields":{"Map":65,"Name":"0"}}
+{"id":280076,"legacy_index":642,"fields":{"Map":66,"Name":"Armory117"}}
+{"id":280077,"legacy_index":643,"fields":{"Map":66,"Name":"0"}}
+{"id":280078,"legacy_index":644,"fields":{"Map":67,"Name":"Armory117"}}
+{"id":280079,"legacy_index":645,"fields":{"Map":67,"Name":"0"}}
+{"id":280080,"legacy_index":646,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280081,"legacy_index":647,"fields":{"Map":68,"Name":"0"}}
+{"id":280082,"legacy_index":648,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280083,"legacy_index":649,"fields":{"Map":68,"Name":"0"}}
+{"id":280084,"legacy_index":650,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280085,"legacy_index":651,"fields":{"Map":68,"Name":"0"}}
+{"id":280086,"legacy_index":652,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280087,"legacy_index":653,"fields":{"Map":68,"Name":"0"}}
+{"id":280088,"legacy_index":654,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280089,"legacy_index":655,"fields":{"Map":68,"Name":"0"}}
+{"id":280090,"legacy_index":656,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280091,"legacy_index":657,"fields":{"Map":68,"Name":"0"}}
+{"id":280092,"legacy_index":658,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280093,"legacy_index":659,"fields":{"Map":68,"Name":"0"}}
+{"id":280094,"legacy_index":660,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280095,"legacy_index":661,"fields":{"Map":68,"Name":"0"}}
+{"id":280096,"legacy_index":662,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280097,"legacy_index":663,"fields":{"Map":68,"Name":"0"}}
+{"id":280098,"legacy_index":664,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280099,"legacy_index":665,"fields":{"Map":68,"Name":"0"}}
+{"id":280100,"legacy_index":666,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280101,"legacy_index":667,"fields":{"Map":68,"Name":"0"}}
+{"id":280102,"legacy_index":668,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280103,"legacy_index":669,"fields":{"Map":68,"Name":"0"}}
+{"id":280104,"legacy_index":670,"fields":{"Map":68,"Name":"Translation"}}
+{"id":280105,"legacy_index":671,"fields":{"Map":68,"Name":"0"}}
+{"id":280106,"legacy_index":672,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280107,"legacy_index":673,"fields":{"Map":69,"Name":"0"}}
+{"id":280108,"legacy_index":674,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280109,"legacy_index":675,"fields":{"Map":69,"Name":"0"}}
+{"id":280110,"legacy_index":676,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280111,"legacy_index":677,"fields":{"Map":69,"Name":"0"}}
+{"id":280112,"legacy_index":678,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280113,"legacy_index":679,"fields":{"Map":69,"Name":"0"}}
+{"id":280114,"legacy_index":680,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280115,"legacy_index":681,"fields":{"Map":69,"Name":"0"}}
+{"id":280116,"legacy_index":682,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280117,"legacy_index":683,"fields":{"Map":69,"Name":"0"}}
+{"id":280118,"legacy_index":684,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280119,"legacy_index":685,"fields":{"Map":69,"Name":"0"}}
+{"id":280120,"legacy_index":686,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280121,"legacy_index":687,"fields":{"Map":69,"Name":"0"}}
+{"id":280122,"legacy_index":688,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280123,"legacy_index":689,"fields":{"Map":69,"Name":"0"}}
+{"id":280124,"legacy_index":690,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280125,"legacy_index":691,"fields":{"Map":69,"Name":"0"}}
+{"id":280126,"legacy_index":692,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280127,"legacy_index":693,"fields":{"Map":69,"Name":"0"}}
+{"id":280128,"legacy_index":694,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280129,"legacy_index":695,"fields":{"Map":69,"Name":"0"}}
+{"id":280130,"legacy_index":696,"fields":{"Map":69,"Name":"Translation"}}
+{"id":280131,"legacy_index":697,"fields":{"Map":69,"Name":"0"}}
+{"id":280132,"legacy_index":698,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280133,"legacy_index":699,"fields":{"Map":70,"Name":"0"}}
+{"id":280134,"legacy_index":700,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280135,"legacy_index":701,"fields":{"Map":70,"Name":"0"}}
+{"id":280136,"legacy_index":702,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280137,"legacy_index":703,"fields":{"Map":70,"Name":"0"}}
+{"id":280138,"legacy_index":704,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280139,"legacy_index":705,"fields":{"Map":70,"Name":"0"}}
+{"id":280140,"legacy_index":706,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280141,"legacy_index":707,"fields":{"Map":70,"Name":"0"}}
+{"id":280142,"legacy_index":708,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280143,"legacy_index":709,"fields":{"Map":70,"Name":"0"}}
+{"id":280144,"legacy_index":710,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280145,"legacy_index":711,"fields":{"Map":70,"Name":"0"}}
+{"id":280146,"legacy_index":712,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280147,"legacy_index":713,"fields":{"Map":70,"Name":"0"}}
+{"id":280148,"legacy_index":714,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280149,"legacy_index":715,"fields":{"Map":70,"Name":"0"}}
+{"id":280150,"legacy_index":716,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280151,"legacy_index":717,"fields":{"Map":70,"Name":"0"}}
+{"id":280152,"legacy_index":718,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280153,"legacy_index":719,"fields":{"Map":70,"Name":"0"}}
+{"id":280154,"legacy_index":720,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280155,"legacy_index":721,"fields":{"Map":70,"Name":"0"}}
+{"id":280156,"legacy_index":722,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280157,"legacy_index":723,"fields":{"Map":70,"Name":"0"}}
+{"id":280158,"legacy_index":724,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280159,"legacy_index":725,"fields":{"Map":70,"Name":"0"}}
+{"id":280160,"legacy_index":726,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280161,"legacy_index":727,"fields":{"Map":70,"Name":"0"}}
+{"id":280162,"legacy_index":728,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280163,"legacy_index":729,"fields":{"Map":70,"Name":"0"}}
+{"id":280164,"legacy_index":730,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280165,"legacy_index":731,"fields":{"Map":70,"Name":"0"}}
+{"id":280166,"legacy_index":732,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280167,"legacy_index":733,"fields":{"Map":70,"Name":"0"}}
+{"id":280168,"legacy_index":734,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280169,"legacy_index":735,"fields":{"Map":70,"Name":"0"}}
+{"id":280170,"legacy_index":736,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280171,"legacy_index":737,"fields":{"Map":70,"Name":"0"}}
+{"id":280172,"legacy_index":738,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280173,"legacy_index":739,"fields":{"Map":70,"Name":"0"}}
+{"id":280174,"legacy_index":740,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280175,"legacy_index":741,"fields":{"Map":70,"Name":"0"}}
+{"id":280176,"legacy_index":742,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280177,"legacy_index":743,"fields":{"Map":70,"Name":"0"}}
+{"id":280178,"legacy_index":744,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280179,"legacy_index":745,"fields":{"Map":70,"Name":"0"}}
+{"id":280180,"legacy_index":746,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280181,"legacy_index":747,"fields":{"Map":70,"Name":"0"}}
+{"id":280182,"legacy_index":748,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280183,"legacy_index":749,"fields":{"Map":70,"Name":"0"}}
+{"id":280184,"legacy_index":750,"fields":{"Map":70,"Name":"Translation"}}
+{"id":280185,"legacy_index":751,"fields":{"Map":70,"Name":"0"}}
+{"id":280186,"legacy_index":752,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280187,"legacy_index":753,"fields":{"Map":71,"Name":"0"}}
+{"id":280188,"legacy_index":754,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280189,"legacy_index":755,"fields":{"Map":71,"Name":"0"}}
+{"id":280190,"legacy_index":756,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280191,"legacy_index":757,"fields":{"Map":71,"Name":"0"}}
+{"id":280192,"legacy_index":758,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280193,"legacy_index":759,"fields":{"Map":71,"Name":"0"}}
+{"id":280194,"legacy_index":760,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280195,"legacy_index":761,"fields":{"Map":71,"Name":"0"}}
+{"id":280196,"legacy_index":762,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280197,"legacy_index":763,"fields":{"Map":71,"Name":"0"}}
+{"id":280198,"legacy_index":764,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280199,"legacy_index":765,"fields":{"Map":71,"Name":"0"}}
+{"id":280200,"legacy_index":766,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280201,"legacy_index":767,"fields":{"Map":71,"Name":"0"}}
+{"id":280202,"legacy_index":768,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280203,"legacy_index":769,"fields":{"Map":71,"Name":"0"}}
+{"id":280204,"legacy_index":770,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280205,"legacy_index":771,"fields":{"Map":71,"Name":"0"}}
+{"id":280206,"legacy_index":772,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280207,"legacy_index":773,"fields":{"Map":71,"Name":"0"}}
+{"id":280208,"legacy_index":774,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280209,"legacy_index":775,"fields":{"Map":71,"Name":"0"}}
+{"id":280210,"legacy_index":776,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280211,"legacy_index":777,"fields":{"Map":71,"Name":"0"}}
+{"id":280212,"legacy_index":778,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280213,"legacy_index":779,"fields":{"Map":71,"Name":"0"}}
+{"id":280214,"legacy_index":780,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280215,"legacy_index":781,"fields":{"Map":71,"Name":"0"}}
+{"id":280216,"legacy_index":782,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280217,"legacy_index":783,"fields":{"Map":71,"Name":"0"}}
+{"id":280218,"legacy_index":784,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280219,"legacy_index":785,"fields":{"Map":71,"Name":"0"}}
+{"id":280220,"legacy_index":786,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280221,"legacy_index":787,"fields":{"Map":71,"Name":"0"}}
+{"id":280222,"legacy_index":788,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280223,"legacy_index":789,"fields":{"Map":71,"Name":"0"}}
+{"id":280224,"legacy_index":790,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280225,"legacy_index":791,"fields":{"Map":71,"Name":"0"}}
+{"id":280226,"legacy_index":792,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280227,"legacy_index":793,"fields":{"Map":71,"Name":"0"}}
+{"id":280228,"legacy_index":794,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280229,"legacy_index":795,"fields":{"Map":71,"Name":"0"}}
+{"id":280230,"legacy_index":796,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280231,"legacy_index":797,"fields":{"Map":71,"Name":"0"}}
+{"id":280232,"legacy_index":798,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280233,"legacy_index":799,"fields":{"Map":71,"Name":"0"}}
+{"id":280234,"legacy_index":800,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280235,"legacy_index":801,"fields":{"Map":71,"Name":"0"}}
+{"id":280236,"legacy_index":802,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280237,"legacy_index":803,"fields":{"Map":71,"Name":"0"}}
+{"id":280238,"legacy_index":804,"fields":{"Map":71,"Name":"Translation"}}
+{"id":280239,"legacy_index":805,"fields":{"Map":71,"Name":"0"}}
+{"id":280240,"legacy_index":806,"fields":{"Map":72,"Name":"Hidden Elf Land (Ch.2)"}}
+{"id":280241,"legacy_index":807,"fields":{"Map":72,"Name":"Hidden Elf Land (Ch.2)"}}
+{"id":280242,"legacy_index":808,"fields":{"Map":73,"Name":"Hidden Elf Land (Ch.3)"}}
+{"id":280243,"legacy_index":809,"fields":{"Map":73,"Name":"Hidden Elf Land (Ch.3)"}}
+{"id":280244,"legacy_index":810,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280245,"legacy_index":811,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280246,"legacy_index":812,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280247,"legacy_index":813,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280248,"legacy_index":814,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280249,"legacy_index":815,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280250,"legacy_index":816,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280251,"legacy_index":817,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280252,"legacy_index":818,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280253,"legacy_index":819,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280254,"legacy_index":820,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280255,"legacy_index":821,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280256,"legacy_index":822,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280257,"legacy_index":823,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280258,"legacy_index":824,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280259,"legacy_index":825,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280260,"legacy_index":826,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280261,"legacy_index":827,"fields":{"Map":74,"Name":"Ether Plateau II (Ch.2)"}}
+{"id":280262,"legacy_index":828,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280263,"legacy_index":829,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280264,"legacy_index":830,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280265,"legacy_index":831,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280266,"legacy_index":832,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280267,"legacy_index":833,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280268,"legacy_index":834,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280269,"legacy_index":835,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280270,"legacy_index":836,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280271,"legacy_index":837,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280272,"legacy_index":838,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280273,"legacy_index":839,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280274,"legacy_index":840,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280275,"legacy_index":841,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280276,"legacy_index":842,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280277,"legacy_index":843,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280278,"legacy_index":844,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280279,"legacy_index":845,"fields":{"Map":75,"Name":"Ether Plateau II (Ch.3)"}}
+{"id":280280,"legacy_index":846,"fields":{"Map":76,"Name":"Enter Arena"}}
+{"id":280281,"legacy_index":847,"fields":{"Map":76,"Name":"Enter Tribun"}}
+{"id":280282,"legacy_index":848,"fields":{"Map":76,"Name":"0"}}
+{"id":280283,"legacy_index":849,"fields":{"Map":76,"Name":"0"}}
+{"id":280284,"legacy_index":850,"fields":{"Map":76,"Name":"0"}}
+{"id":280285,"legacy_index":851,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280286,"legacy_index":852,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280287,"legacy_index":853,"fields":{"Map":76,"Name":"0"}}
+{"id":280288,"legacy_index":854,"fields":{"Map":76,"Name":"0"}}
+{"id":280289,"legacy_index":855,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280290,"legacy_index":856,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280291,"legacy_index":857,"fields":{"Map":76,"Name":"0"}}
+{"id":280292,"legacy_index":858,"fields":{"Map":76,"Name":"0"}}
+{"id":280293,"legacy_index":859,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280294,"legacy_index":860,"fields":{"Map":76,"Name":"Return to Hub"}}
+{"id":280295,"legacy_index":861,"fields":{"Map":76,"Name":"0"}}
+{"id":280296,"legacy_index":862,"fields":{"Map":76,"Name":"0"}}
+{"id":280297,"legacy_index":863,"fields":{"Map":76,"Name":"0"}}
+{"id":280298,"legacy_index":864,"fields":{"Map":76,"Name":"Ether of Heaven"}}

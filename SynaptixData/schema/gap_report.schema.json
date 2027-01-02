@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "KnownGapEntry": {
+      "description": "Single documented corpus gap inside `SynaptixData/registry/gaps_report.json`.",
+      "properties": {
+        "affected_count": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "file": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "policy": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "affected_count",
+        "file",
+        "id",
+        "policy",
+        "severity",
+        "summary"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Machine-readable report of verified corpus gaps (`SynaptixData/registry/gaps_report.json`).",
+  "properties": {
+    "engine": {
+      "type": "string"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/definitions/KnownGapEntry"
+      },
+      "type": "array"
+    },
+    "product": {
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "engine",
+    "gaps",
+    "product",
+    "schema_version"
+  ],
+  "title": "GapReport",
+  "type": "object"
+}

@@ -1,0 +1,192 @@
+{
+  "table_name": "Map",
+  "domain": "world",
+  "source_legacy_table": "Map.edf::Map",
+  "source_legacy_tables": [
+    "Map.edf::Map"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Angle": {
+      "name": "Angle",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    },
+    "Area1X": {
+      "name": "Area1X",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Area1X",
+        "legacy_columns": [
+          "Area1X1",
+          "Area1X2"
+        ]
+      }
+    },
+    "Area1Y": {
+      "name": "Area1Y",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Area1Y",
+        "legacy_columns": [
+          "Area1Y1",
+          "Area1Y2"
+        ]
+      }
+    },
+    "Area2X": {
+      "name": "Area2X",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Area2X",
+        "legacy_columns": [
+          "Area2X1",
+          "Area2X2"
+        ]
+      }
+    },
+    "Area2Y": {
+      "name": "Area2Y",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Area2Y",
+        "legacy_columns": [
+          "Area2Y1",
+          "Area2Y2"
+        ]
+      }
+    },
+    "File": {
+      "name": "File",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    },
+    "Index": {
+      "name": "Index",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LeafNum": {
+      "name": "LeafNum",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LeafNum2": {
+      "name": "LeafNum2",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Location": {
+      "name": "Location",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[32]",
+      "default_value": ""
+    },
+    "OffsetX": {
+      "name": "OffsetX",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "OffsetY": {
+      "name": "OffsetY",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Scale": {
+      "name": "Scale",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Scale",
+        "legacy_columns": [
+          "Scale1",
+          "Scale2"
+        ]
+      }
+    },
+    "SizeX": {
+      "name": "SizeX",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SizeY": {
+      "name": "SizeY",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unk1": {
+      "name": "Unk1",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unk2": {
+      "name": "Unk2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unk3": {
+      "name": "Unk3",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Area1X",
+      "legacy_columns": [
+        "Area1X1",
+        "Area1X2"
+      ]
+    },
+    {
+      "array_field": "Area1Y",
+      "legacy_columns": [
+        "Area1Y1",
+        "Area1Y2"
+      ]
+    },
+    {
+      "array_field": "Area2X",
+      "legacy_columns": [
+        "Area2X1",
+        "Area2X2"
+      ]
+    },
+    {
+      "array_field": "Area2Y",
+      "legacy_columns": [
+        "Area2Y1",
+        "Area2Y2"
+      ]
+    },
+    {
+      "array_field": "Scale",
+      "legacy_columns": [
+        "Scale1",
+        "Scale2"
+      ]
+    }
+  ]
+}

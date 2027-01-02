@@ -1,0 +1,17 @@
+{
+  "table_name": "NDMap_Map_Names",
+  "domain": "world",
+  "source_legacy_table": "NDMap.edf::Map Names",
+  "source_legacy_tables": [
+    "NDMap.edf::Map Names"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

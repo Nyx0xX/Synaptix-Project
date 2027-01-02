@@ -313,7 +313,7 @@ impl SpriteStudioView {
     fn scan_folder(&mut self, root: PathBuf) {
         let mut entries = Vec::new();
         collect_sprite_files(&root, &root, &mut entries);
-        entries.sort_by(|a, b| a.display_rel.to_lowercase().cmp(&b.display_rel.to_lowercase()));
+        entries.sort_by_key(|a| a.display_rel.to_lowercase());
         let mut collapsed = HashSet::new();
         for e in &entries {
             let mut prefix = String::new();
@@ -1606,8 +1606,8 @@ impl SpriteStudioView {
                     toolbar_divider(ui, 16.0);
 
                     // 5. Sheet Expansion & Structure Tools
-                    if self.view_mode == CanvasViewMode::SingleSheet {
-                        if studio_compact_btn(
+                    if self.view_mode == CanvasViewMode::SingleSheet
+                        && studio_compact_btn(
                             ui,
                             Some(StudioIcon::ExpandHeight),
                             "2x Height",
@@ -1616,28 +1616,27 @@ impl SpriteStudioView {
                         )
                         .on_hover_text("Double atlas height (preserves width & existing Item.edf icon IDs)")
                         .clicked()
-                        {
-                            if let Some(entry) = self.current_entry_mut() {
-                                let new_h = (entry.actual_height * 2).min(4096);
-                                if new_h <= entry.actual_height {
-                                    *alert = Some(AlertState {
-                                        title: "Max Height Reached".into(),
-                                        message: "Texture height is already at 4096px limit.".into(),
-                                        kind: AlertKind::Warning,
-                                    });
-                                } else {
-                                    match expand_atlas_height(entry, new_h) {
-                                        Ok(()) => {
-                                            self.tex_revision += 1;
-                                            *toast = Some(format!("Expanded height to {}px (lossless).", new_h));
-                                        }
-                                        Err(e) => {
-                                            *alert = Some(AlertState {
-                                                title: "Expand Failed".into(),
-                                                message: e.to_string(),
-                                                kind: AlertKind::Error,
-                                            });
-                                        }
+                    {
+                        if let Some(entry) = self.current_entry_mut() {
+                            let new_h = (entry.actual_height * 2).min(4096);
+                            if new_h <= entry.actual_height {
+                                *alert = Some(AlertState {
+                                    title: "Max Height Reached".into(),
+                                    message: "Texture height is already at 4096px limit.".into(),
+                                    kind: AlertKind::Warning,
+                                });
+                            } else {
+                                match expand_atlas_height(entry, new_h) {
+                                    Ok(()) => {
+                                        self.tex_revision += 1;
+                                        *toast = Some(format!("Expanded height to {}px (lossless).", new_h));
+                                    }
+                                    Err(e) => {
+                                        *alert = Some(AlertState {
+                                            title: "Expand Failed".into(),
+                                            message: e.to_string(),
+                                            kind: AlertKind::Error,
+                                        });
                                     }
                                 }
                             }
@@ -3549,7 +3548,7 @@ impl SpriteStudioView {
             if let Some(out_path) = FileDialog::new()
                 .set_title("Export Composite Contact Sheet to PNG")
                 .set_directory(&target_dir)
-                .set_file_name(&format!("{}_contact_sheet.png", stem))
+                .set_file_name(format!("{}_contact_sheet.png", stem))
                 .add_filter("PNG Image", &["png"])
                 .save_file()
             {
@@ -3586,7 +3585,7 @@ impl SpriteStudioView {
         if let Some(out_path) = FileDialog::new()
             .set_title("Export Image Sheet to PNG")
             .set_directory(&target_dir)
-            .set_file_name(&format!("{}_s{}_m{}.png", stem, sec_idx, img_idx))
+            .set_file_name(format!("{}_s{}_m{}.png", stem, sec_idx, img_idx))
             .add_filter("PNG Image", &["png"])
             .save_file()
         {
@@ -4185,7 +4184,7 @@ impl FolderTreeNode {
         all_keys: &mut Vec<String>,
     ) {
         let mut sub_keys: Vec<&String> = self.subdirs.keys().collect();
-        sub_keys.sort_by(|a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+        sub_keys.sort_by_key(|a| a.to_ascii_lowercase());
 
         for dir_name in sub_keys {
             let child = &self.subdirs[dir_name];
@@ -4209,7 +4208,7 @@ impl FolderTreeNode {
         }
 
         let mut files = self.files.clone();
-        files.sort_by(|a, b| a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase()));
+        files.sort_by_key(|a| a.0.to_ascii_lowercase());
         for (name, entry_idx) in files {
             rows.push(FolderBrowserRow::File {
                 entry_idx,

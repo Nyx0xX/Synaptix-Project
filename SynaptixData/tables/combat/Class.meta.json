@@ -1,0 +1,516 @@
+{
+  "table_name": "Class",
+  "domain": "combat",
+  "source_legacy_table": "Class.dat::Class",
+  "source_legacy_tables": [
+    "Class.dat::Class"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Amount": {
+      "name": "Amount",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Amount",
+        "legacy_columns": [
+          "Amount1",
+          "Amount2",
+          "Amount3",
+          "Amount4",
+          "Amount5",
+          "Amount6",
+          "Amount7",
+          "Amount8",
+          "Amount9"
+        ]
+      }
+    },
+    "Aqua": {
+      "name": "Aqua",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Aqua",
+        "legacy_columns": [
+          "Aqua1",
+          "Aqua2",
+          "Aqua3",
+          "Aqua4"
+        ]
+      }
+    },
+    "BnsFP": {
+      "name": "BnsFP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "BnsHP": {
+      "name": "BnsHP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "BnsSP": {
+      "name": "BnsSP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Ch_Class": {
+      "name": "Ch_Class",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Ch_Class",
+        "legacy_columns": [
+          "Ch_Class1",
+          "Ch_Class2",
+          "Ch_Class3",
+          "Ch_Class4",
+          "Ch_Class5",
+          "Ch_Class6",
+          "Ch_Class7",
+          "Ch_Class8"
+        ]
+      }
+    },
+    "Class": {
+      "name": "Class",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ConLim": {
+      "name": "ConLim",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DarkEl": {
+      "name": "DarkEl",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DarkExp": {
+      "name": "DarkExp",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DarkMag": {
+      "name": "DarkMag",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DarkYch": {
+      "name": "DarkYch",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DefMastery": {
+      "name": "DefMastery",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EngName": {
+      "name": "EngName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Fire": {
+      "name": "Fire",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Fire",
+        "legacy_columns": [
+          "Fire1",
+          "Fire2",
+          "Fire3",
+          "Fire4"
+        ]
+      }
+    },
+    "Grade": {
+      "name": "Grade",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HolyEl": {
+      "name": "HolyEl",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HolyExp": {
+      "name": "HolyExp",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HolyMag": {
+      "name": "HolyMag",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HolyYch": {
+      "name": "HolyYch",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsAnimusUsable": {
+      "name": "IsAnimusUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsBMKTUsable": {
+      "name": "IsBMKTUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsDMKTUsable": {
+      "name": "IsDMKTUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsLauncherUsable": {
+      "name": "IsLauncherUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSelectReward": {
+      "name": "IsSelectReward",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsUnitUsable": {
+      "name": "IsUnitUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsWMKTUsable": {
+      "name": "IsWMKTUsable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KorName": {
+      "name": "KorName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "LinkSkill": {
+      "name": "LinkSkill",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkSkill",
+        "legacy_columns": [
+          "LinkSkill1",
+          "LinkSkill2",
+          "LinkSkill3",
+          "LinkSkill4",
+          "LinkSkill5",
+          "LinkSkill6",
+          "LinkSkill7",
+          "LinkSkill8",
+          "LinkSkill9",
+          "LinkSkill10"
+        ]
+      }
+    },
+    "MakeMastery": {
+      "name": "MakeMastery",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MakeMastery",
+        "legacy_columns": [
+          "MakeMastery1",
+          "MakeMastery2",
+          "MakeMastery3"
+        ]
+      }
+    },
+    "MeleElite": {
+      "name": "MeleElite",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleExpert": {
+      "name": "MeleExpert",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleMagistr": {
+      "name": "MeleMagistr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleMastery": {
+      "name": "MeleMastery",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleYchenik": {
+      "name": "MeleYchenik",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Race": {
+      "name": "Race",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeElite": {
+      "name": "RangeElite",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeExpert": {
+      "name": "RangeExpert",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeMagistr": {
+      "name": "RangeMagistr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeMastery2": {
+      "name": "RangeMastery2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeYchenik": {
+      "name": "RangeYchenik",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reward": {
+      "name": "Reward",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Reward",
+        "legacy_columns": [
+          "Reward1",
+          "Reward2",
+          "Reward3",
+          "Reward4",
+          "Reward5",
+          "Reward6",
+          "Reward7",
+          "Reward8",
+          "Reward9"
+        ]
+      }
+    },
+    "ShieldMastery": {
+      "name": "ShieldMastery",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Soil": {
+      "name": "Soil",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Soil",
+        "legacy_columns": [
+          "Soil1",
+          "Soil2",
+          "Soil3",
+          "Soil4"
+        ]
+      }
+    },
+    "SpecialMastery": {
+      "name": "SpecialMastery",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Temp": {
+      "name": "Temp",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "TrapMaxNum": {
+      "name": "TrapMaxNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "UpGradeLv": {
+      "name": "UpGradeLv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "UpValueDefMastery": {
+      "name": "UpValueDefMastery",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Wind": {
+      "name": "Wind",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Wind",
+        "legacy_columns": [
+          "Wind1",
+          "Wind2",
+          "Wind3",
+          "Wind4"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Amount",
+      "legacy_columns": [
+        "Amount1",
+        "Amount2",
+        "Amount3",
+        "Amount4",
+        "Amount5",
+        "Amount6",
+        "Amount7",
+        "Amount8",
+        "Amount9"
+      ]
+    },
+    {
+      "array_field": "Aqua",
+      "legacy_columns": [
+        "Aqua1",
+        "Aqua2",
+        "Aqua3",
+        "Aqua4"
+      ]
+    },
+    {
+      "array_field": "Ch_Class",
+      "legacy_columns": [
+        "Ch_Class1",
+        "Ch_Class2",
+        "Ch_Class3",
+        "Ch_Class4",
+        "Ch_Class5",
+        "Ch_Class6",
+        "Ch_Class7",
+        "Ch_Class8"
+      ]
+    },
+    {
+      "array_field": "Fire",
+      "legacy_columns": [
+        "Fire1",
+        "Fire2",
+        "Fire3",
+        "Fire4"
+      ]
+    },
+    {
+      "array_field": "LinkSkill",
+      "legacy_columns": [
+        "LinkSkill1",
+        "LinkSkill2",
+        "LinkSkill3",
+        "LinkSkill4",
+        "LinkSkill5",
+        "LinkSkill6",
+        "LinkSkill7",
+        "LinkSkill8",
+        "LinkSkill9",
+        "LinkSkill10"
+      ]
+    },
+    {
+      "array_field": "MakeMastery",
+      "legacy_columns": [
+        "MakeMastery1",
+        "MakeMastery2",
+        "MakeMastery3"
+      ]
+    },
+    {
+      "array_field": "Reward",
+      "legacy_columns": [
+        "Reward1",
+        "Reward2",
+        "Reward3",
+        "Reward4",
+        "Reward5",
+        "Reward6",
+        "Reward7",
+        "Reward8",
+        "Reward9"
+      ]
+    },
+    {
+      "array_field": "Soil",
+      "legacy_columns": [
+        "Soil1",
+        "Soil2",
+        "Soil3",
+        "Soil4"
+      ]
+    },
+    {
+      "array_field": "Wind",
+      "legacy_columns": [
+        "Wind1",
+        "Wind2",
+        "Wind3",
+        "Wind4"
+      ]
+    }
+  ]
+}

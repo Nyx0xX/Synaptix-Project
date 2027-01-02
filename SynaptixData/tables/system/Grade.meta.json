@@ -1,0 +1,29 @@
+{
+  "table_name": "Grade",
+  "domain": "system",
+  "source_legacy_table": "Grade.dat::Grade",
+  "source_legacy_tables": [
+    "Grade.dat::Grade"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "LV": {
+      "name": "LV",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "grade": {
+      "name": "grade",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "unk": {
+      "name": "unk",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    }
+  }
+}

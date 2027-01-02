@@ -1,0 +1,35 @@
+{
+  "table_name": "Exp",
+  "domain": "combat",
+  "source_legacy_table": "Exp.dat::Exp",
+  "source_legacy_tables": [
+    "Exp.dat::Exp"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Accretia": {
+      "name": "Accretia",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Bell": {
+      "name": "Bell",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Cora": {
+      "name": "Cora",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Lv": {
+      "name": "Lv",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

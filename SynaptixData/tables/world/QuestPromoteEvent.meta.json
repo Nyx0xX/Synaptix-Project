@@ -1,0 +1,442 @@
+{
+  "table_name": "QuestPromoteEvent",
+  "domain": "world",
+  "source_legacy_table": "QuestPromoteEvent.dat::QuestPromoteEvent",
+  "source_legacy_tables": [
+    "QuestPromoteEvent.dat::QuestPromoteEvent"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "AcepProDen": {
+      "name": "AcepProDen",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AcepProDen_list": {
+      "name": "AcepProDen_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "AcepProDen_list",
+        "legacy_columns": [
+          "AcepProDen#2",
+          "AcepProDen#3"
+        ]
+      }
+    },
+    "AcepProNum": {
+      "name": "AcepProNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AcepProNum_list": {
+      "name": "AcepProNum_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "AcepProNum_list",
+        "legacy_columns": [
+          "AcepProNum#2",
+          "AcepProNum#3"
+        ]
+      }
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CondSubType": {
+      "name": "CondSubType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CondSubType_list": {
+      "name": "CondSubType_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "CondSubType_list",
+        "legacy_columns": [
+          "CondSubType#2",
+          "CondSubType#3",
+          "CondSubType#4",
+          "CondSubType#5",
+          "CondSubType#6",
+          "CondSubType#7",
+          "CondSubType#8",
+          "CondSubType#9",
+          "CondSubType#10",
+          "CondSubType#11",
+          "CondSubType#12",
+          "CondSubType#13",
+          "CondSubType#14",
+          "CondSubType#15"
+        ]
+      }
+    },
+    "CondType": {
+      "name": "CondType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CondType_list": {
+      "name": "CondType_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "CondType_list",
+        "legacy_columns": [
+          "CondType#2",
+          "CondType#3",
+          "CondType#4",
+          "CondType#5",
+          "CondType#6",
+          "CondType#7",
+          "CondType#8",
+          "CondType#9",
+          "CondType#10",
+          "CondType#11",
+          "CondType#12",
+          "CondType#13",
+          "CondType#14",
+          "CondType#15"
+        ]
+      }
+    },
+    "CondVal": {
+      "name": "CondVal",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CondVal_list": {
+      "name": "CondVal_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "CondVal_list",
+        "legacy_columns": [
+          "CondVal#2",
+          "CondVal#3",
+          "CondVal#4",
+          "CondVal#5",
+          "CondVal#6",
+          "CondVal#7",
+          "CondVal#8",
+          "CondVal#9",
+          "CondVal#10",
+          "CondVal#11",
+          "CondVal#12",
+          "CondVal#13",
+          "CondVal#14",
+          "CondVal#15"
+        ]
+      }
+    },
+    "EventNo": {
+      "name": "EventNo",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepeat": {
+      "name": "IsRepeat",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepeat_list": {
+      "name": "IsRepeat_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "IsRepeat_list",
+        "legacy_columns": [
+          "IsRepeat#2",
+          "IsRepeat#3"
+        ]
+      }
+    },
+    "IsSelQuManual": {
+      "name": "IsSelQuManual",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSelQuManual_list": {
+      "name": "IsSelQuManual_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "IsSelQuManual_list",
+        "legacy_columns": [
+          "IsSelQuManual#2",
+          "IsSelQuManual#3"
+        ]
+      }
+    },
+    "IsUse": {
+      "name": "IsUse",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsUse_list": {
+      "name": "IsUse_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "IsUse_list",
+        "legacy_columns": [
+          "IsUse#2",
+          "IsUse#3"
+        ]
+      }
+    },
+    "LinkQuest": {
+      "name": "LinkQuest",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest",
+        "legacy_columns": [
+          "LinkQuest1",
+          "LinkQuest2",
+          "LinkQuest3",
+          "LinkQuest4",
+          "LinkQuest5"
+        ]
+      }
+    },
+    "LinkQuest1_list": {
+      "name": "LinkQuest1_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest1_list",
+        "legacy_columns": [
+          "LinkQuest1#2",
+          "LinkQuest1#3"
+        ]
+      }
+    },
+    "LinkQuest2_list": {
+      "name": "LinkQuest2_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest2_list",
+        "legacy_columns": [
+          "LinkQuest2#2",
+          "LinkQuest2#3"
+        ]
+      }
+    },
+    "LinkQuest3_list": {
+      "name": "LinkQuest3_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest3_list",
+        "legacy_columns": [
+          "LinkQuest3#2",
+          "LinkQuest3#3"
+        ]
+      }
+    },
+    "LinkQuest4_list": {
+      "name": "LinkQuest4_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest4_list",
+        "legacy_columns": [
+          "LinkQuest4#2",
+          "LinkQuest4#3"
+        ]
+      }
+    },
+    "LinkQuest5_list": {
+      "name": "LinkQuest5_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest5_list",
+        "legacy_columns": [
+          "LinkQuest5#2",
+          "LinkQuest5#3"
+        ]
+      }
+    },
+    "Type": {
+      "name": "Type",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Type_list": {
+      "name": "Type_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Type_list",
+        "legacy_columns": [
+          "Type#2",
+          "Type#3"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "AcepProDen_list",
+      "legacy_columns": [
+        "AcepProDen#2",
+        "AcepProDen#3"
+      ]
+    },
+    {
+      "array_field": "AcepProNum_list",
+      "legacy_columns": [
+        "AcepProNum#2",
+        "AcepProNum#3"
+      ]
+    },
+    {
+      "array_field": "CondSubType_list",
+      "legacy_columns": [
+        "CondSubType#2",
+        "CondSubType#3",
+        "CondSubType#4",
+        "CondSubType#5",
+        "CondSubType#6",
+        "CondSubType#7",
+        "CondSubType#8",
+        "CondSubType#9",
+        "CondSubType#10",
+        "CondSubType#11",
+        "CondSubType#12",
+        "CondSubType#13",
+        "CondSubType#14",
+        "CondSubType#15"
+      ]
+    },
+    {
+      "array_field": "CondType_list",
+      "legacy_columns": [
+        "CondType#2",
+        "CondType#3",
+        "CondType#4",
+        "CondType#5",
+        "CondType#6",
+        "CondType#7",
+        "CondType#8",
+        "CondType#9",
+        "CondType#10",
+        "CondType#11",
+        "CondType#12",
+        "CondType#13",
+        "CondType#14",
+        "CondType#15"
+      ]
+    },
+    {
+      "array_field": "CondVal_list",
+      "legacy_columns": [
+        "CondVal#2",
+        "CondVal#3",
+        "CondVal#4",
+        "CondVal#5",
+        "CondVal#6",
+        "CondVal#7",
+        "CondVal#8",
+        "CondVal#9",
+        "CondVal#10",
+        "CondVal#11",
+        "CondVal#12",
+        "CondVal#13",
+        "CondVal#14",
+        "CondVal#15"
+      ]
+    },
+    {
+      "array_field": "IsRepeat_list",
+      "legacy_columns": [
+        "IsRepeat#2",
+        "IsRepeat#3"
+      ]
+    },
+    {
+      "array_field": "IsSelQuManual_list",
+      "legacy_columns": [
+        "IsSelQuManual#2",
+        "IsSelQuManual#3"
+      ]
+    },
+    {
+      "array_field": "IsUse_list",
+      "legacy_columns": [
+        "IsUse#2",
+        "IsUse#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest",
+      "legacy_columns": [
+        "LinkQuest1",
+        "LinkQuest2",
+        "LinkQuest3",
+        "LinkQuest4",
+        "LinkQuest5"
+      ]
+    },
+    {
+      "array_field": "LinkQuest1_list",
+      "legacy_columns": [
+        "LinkQuest1#2",
+        "LinkQuest1#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest2_list",
+      "legacy_columns": [
+        "LinkQuest2#2",
+        "LinkQuest2#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest3_list",
+      "legacy_columns": [
+        "LinkQuest3#2",
+        "LinkQuest3#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest4_list",
+      "legacy_columns": [
+        "LinkQuest4#2",
+        "LinkQuest4#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest5_list",
+      "legacy_columns": [
+        "LinkQuest5#2",
+        "LinkQuest5#3"
+      ]
+    },
+    {
+      "array_field": "Type_list",
+      "legacy_columns": [
+        "Type#2",
+        "Type#3"
+      ]
+    }
+  ]
+}

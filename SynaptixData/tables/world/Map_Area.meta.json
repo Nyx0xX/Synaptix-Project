@@ -1,0 +1,69 @@
+{
+  "table_name": "Map_Area",
+  "domain": "world",
+  "source_legacy_table": "Map.edf::Area",
+  "source_legacy_tables": [
+    "Map.edf::Area"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Index": {
+      "name": "Index",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Map": {
+      "name": "Map",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "X": {
+      "name": "X",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "X",
+        "legacy_columns": [
+          "X1",
+          "X2"
+        ]
+      }
+    },
+    "Y": {
+      "name": "Y",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Y",
+        "legacy_columns": [
+          "Y1",
+          "Y2"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "X",
+      "legacy_columns": [
+        "X1",
+        "X2"
+      ]
+    },
+    {
+      "array_field": "Y",
+      "legacy_columns": [
+        "Y1",
+        "Y2"
+      ]
+    }
+  ]
+}

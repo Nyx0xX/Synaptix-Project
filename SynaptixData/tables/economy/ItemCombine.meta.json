@@ -1,0 +1,99 @@
+{
+  "table_name": "ItemCombine",
+  "domain": "economy",
+  "source_legacy_table": "ItemCombine.dat::ItemCombine",
+  "source_legacy_tables": [
+    "ItemCombine.dat::ItemCombine"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CombineIdx": {
+      "name": "CombineIdx",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Dur": {
+      "name": "Dur",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Dur",
+        "legacy_columns": [
+          "Dur1",
+          "Dur2",
+          "Dur3",
+          "Dur4",
+          "Dur5"
+        ]
+      }
+    },
+    "Mat": {
+      "name": "Mat",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Mat",
+        "legacy_columns": [
+          "Mat1",
+          "Mat2",
+          "Mat3",
+          "Mat4",
+          "Mat5"
+        ]
+      }
+    },
+    "TradeValue": {
+      "name": "TradeValue",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "dwFee": {
+      "name": "dwFee",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "dwTradeMoney": {
+      "name": "dwTradeMoney",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Dur",
+      "legacy_columns": [
+        "Dur1",
+        "Dur2",
+        "Dur3",
+        "Dur4",
+        "Dur5"
+      ]
+    },
+    {
+      "array_field": "Mat",
+      "legacy_columns": [
+        "Mat1",
+        "Mat2",
+        "Mat3",
+        "Mat4",
+        "Mat5"
+      ]
+    }
+  ]
+}

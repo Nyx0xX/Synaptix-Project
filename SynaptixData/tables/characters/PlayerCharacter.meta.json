@@ -1,0 +1,84 @@
+{
+  "table_name": "PlayerCharacter",
+  "domain": "characters",
+  "source_legacy_table": "PlayerCharacter.dat::PlayerCharacter",
+  "source_legacy_tables": [
+    "PlayerCharacter.dat::PlayerCharacter",
+    "PlayerCharacter.edf::PlayerCharacter"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "AttackRange": {
+      "name": "AttackRange",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DefFacing": {
+      "name": "DefFacing",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "DefGap": {
+      "name": "DefGap",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Height": {
+      "name": "Height",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MoveRunRate": {
+      "name": "MoveRunRate",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MoveWalkRate": {
+      "name": "MoveWalkRate",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "RaceCode": {
+      "name": "RaceCode",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SexCode": {
+      "name": "SexCode",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Width": {
+      "name": "Width",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    }
+  }
+}

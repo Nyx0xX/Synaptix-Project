@@ -1,0 +1,328 @@
+{
+  "table_name": "Map_Portal",
+  "domain": "world",
+  "source_legacy_table": "Map.edf::Portal",
+  "source_legacy_tables": [
+    "Map.edf::Portal"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Angle": {
+      "name": "Angle",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Box": {
+      "name": "Box",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Box",
+        "legacy_columns": [
+          "Box1",
+          "Box2",
+          "Box3",
+          "Box4",
+          "Box5",
+          "Box6",
+          "Box7",
+          "Box8",
+          "Box9",
+          "Box10",
+          "Box11",
+          "Box12"
+        ]
+      }
+    },
+    "Extra": {
+      "name": "Extra",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Extra",
+        "legacy_columns": [
+          "Extra1",
+          "Extra2",
+          "Extra3",
+          "Extra4"
+        ]
+      }
+    },
+    "IsMovable": {
+      "name": "IsMovable",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KeyItem": {
+      "name": "KeyItem",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "KeyItem",
+        "legacy_columns": [
+          "KeyItem1",
+          "KeyItem2",
+          "KeyItem3"
+        ]
+      }
+    },
+    "KeyKind": {
+      "name": "KeyKind",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "KeyKind",
+        "legacy_columns": [
+          "KeyKind1",
+          "KeyKind2",
+          "KeyKind3"
+        ]
+      }
+    },
+    "LinkMap": {
+      "name": "LinkMap",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LinkPortal": {
+      "name": "LinkPortal",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Linked": {
+      "name": "Linked",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Linked",
+        "legacy_columns": [
+          "Linked1",
+          "Linked2",
+          "Linked3",
+          "Linked4",
+          "Linked5",
+          "Linked6"
+        ]
+      }
+    },
+    "LinkedCount": {
+      "name": "LinkedCount",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Map": {
+      "name": "Map",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MapIndex": {
+      "name": "MapIndex",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxLevel": {
+      "name": "MaxLevel",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxX": {
+      "name": "MaxX",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MaxY": {
+      "name": "MaxY",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MaxZ": {
+      "name": "MaxZ",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MinLevel": {
+      "name": "MinLevel",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MinX": {
+      "name": "MinX",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MinY": {
+      "name": "MinY",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MinZ": {
+      "name": "MinZ",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Na": {
+      "name": "Na",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Na",
+        "legacy_columns": [
+          "Na1",
+          "Na2",
+          "Na3"
+        ]
+      }
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    },
+    "NeedKey": {
+      "name": "NeedKey",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "PortalIndex": {
+      "name": "PortalIndex",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "PortalType": {
+      "name": "PortalType",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Race": {
+      "name": "Race",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Race",
+        "legacy_columns": [
+          "Race1",
+          "Race2",
+          "Race3",
+          "Race4",
+          "Race5"
+        ]
+      }
+    },
+    "UseLimits": {
+      "name": "UseLimits",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "X": {
+      "name": "X",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Y": {
+      "name": "Y",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Z": {
+      "name": "Z",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Box",
+      "legacy_columns": [
+        "Box1",
+        "Box2",
+        "Box3",
+        "Box4",
+        "Box5",
+        "Box6",
+        "Box7",
+        "Box8",
+        "Box9",
+        "Box10",
+        "Box11",
+        "Box12"
+      ]
+    },
+    {
+      "array_field": "Extra",
+      "legacy_columns": [
+        "Extra1",
+        "Extra2",
+        "Extra3",
+        "Extra4"
+      ]
+    },
+    {
+      "array_field": "KeyItem",
+      "legacy_columns": [
+        "KeyItem1",
+        "KeyItem2",
+        "KeyItem3"
+      ]
+    },
+    {
+      "array_field": "KeyKind",
+      "legacy_columns": [
+        "KeyKind1",
+        "KeyKind2",
+        "KeyKind3"
+      ]
+    },
+    {
+      "array_field": "Linked",
+      "legacy_columns": [
+        "Linked1",
+        "Linked2",
+        "Linked3",
+        "Linked4",
+        "Linked5",
+        "Linked6"
+      ]
+    },
+    {
+      "array_field": "Na",
+      "legacy_columns": [
+        "Na1",
+        "Na2",
+        "Na3"
+      ]
+    },
+    {
+      "array_field": "Race",
+      "legacy_columns": [
+        "Race1",
+        "Race2",
+        "Race3",
+        "Race4",
+        "Race5"
+      ]
+    }
+  ]
+}

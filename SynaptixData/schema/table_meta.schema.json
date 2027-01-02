@@ -1,0 +1,147 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ArrayCollapseRule": {
+      "description": "Reversible mapping between a collapsed JSON array field and the original numbered legacy columns (e.g., `Material1..Material5` -> `Material`).",
+      "properties": {
+        "array_field": {
+          "type": "string"
+        },
+        "legacy_columns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "array_field",
+        "legacy_columns"
+      ],
+      "type": "object"
+    },
+    "FieldMeta": {
+      "description": "Per-field metadata stored alongside a canonical table.",
+      "properties": {
+        "array_collapse": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ArrayCollapseRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "default_value": true,
+        "field_type": {
+          "default": "",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Visibility"
+            }
+          ],
+          "default": "server"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Visibility": {
+      "description": "Strict deny-by-default visibility classification for every canonical field.\n\nAny untagged or unrecognized field defaults to [`Visibility::Server`], ensuring server-only combat formulas, drop rates, RNG weights, AI ranges, anti-cheat bounds, and staff/embargo fields can never accidentally leak into client or web builds.",
+      "oneOf": [
+        {
+          "description": "Emitted to `dist/client/` (and `dist/server/`).",
+          "enum": [
+            "client"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Emitted to `dist/web/` (public item/catalog stats only) and `dist/server/`.",
+          "enum": [
+            "web"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Emitted ONLY to `dist/server/` (strict deny-by-default).",
+          "enum": [
+            "server"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Internal staff/GM metadata; emitted ONLY to `dist/server/`.",
+          "enum": [
+            "staff"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Pre-release / embargoed content; emitted ONLY to `dist/server/`.",
+          "enum": [
+            "embargo"
+          ],
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "description": "Per-table schema & projection metadata (`<table>.meta.json`).",
+  "properties": {
+    "array_rules": {
+      "items": {
+        "$ref": "#/definitions/ArrayCollapseRule"
+      },
+      "type": "array"
+    },
+    "domain": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fields": {
+      "additionalProperties": {
+        "$ref": "#/definitions/FieldMeta"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "source_legacy_table": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_legacy_tables": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "table_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "table_name"
+  ],
+  "title": "TableMeta",
+  "type": "object"
+}

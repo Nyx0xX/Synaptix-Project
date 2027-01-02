@@ -1,0 +1,47 @@
+{
+  "table_name": "Map_Minimap_Detail",
+  "domain": "world",
+  "source_legacy_table": "Map.edf::Minimap Detail",
+  "source_legacy_tables": [
+    "Map.edf::Minimap Detail"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Flag": {
+      "name": "Flag",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Height": {
+      "name": "Height",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Image": {
+      "name": "Image",
+      "visibility": "client",
+      "field_type": "blob16",
+      "default_value": ""
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "text",
+      "default_value": ""
+    },
+    "PointCountByte": {
+      "name": "PointCountByte",
+      "visibility": "client",
+      "field_type": "ubyte",
+      "default_value": 0
+    },
+    "Width": {
+      "name": "Width",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

@@ -7,7 +7,7 @@ use synaptix_sprite::ops::batch_export_cells;
 const SRC_SPR: &str =
     r"D:\Coding Zone\Synaptix_Project\RFO_AoP_415\Client\SpriteImage\common\item.spr";
 const OUT_DIR: &str =
-    r"D:\Coding Zone\Synaptix_Project\Synaptix Studio\dist\Synaptix Studio\4.15\Sprite\output\item_sheets";
+    r"D:\Coding Zone\Synaptix_Project\SynaptixStudio\dist\Synaptix Studio\4.15\Sprite\output\item_sheets";
 
 fn main() {
     let doc = open_item_spr_lazy(Path::new(SRC_SPR)).expect("open live item.spr");

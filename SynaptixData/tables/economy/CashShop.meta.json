@@ -1,0 +1,105 @@
+{
+  "table_name": "CashShop",
+  "domain": "economy",
+  "source_legacy_table": "CashShop.dat::CashShop",
+  "source_legacy_tables": [
+    "CashShop.dat::CashShop",
+    "itemcash.edf::CashShop"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "CashCode": {
+      "name": "CashCode",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CodeKey": {
+      "name": "CodeKey",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "CsPrice": {
+      "name": "CsPrice",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Discount": {
+      "name": "Discount",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Event": {
+      "name": "Event",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Event",
+        "legacy_columns": [
+          "Event1",
+          "Event2",
+          "Event3",
+          "Event4",
+          "Event5",
+          "Event6",
+          "Event7",
+          "Event8"
+        ]
+      }
+    },
+    "IsView": {
+      "name": "IsView",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ItemKind": {
+      "name": "ItemKind",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ItemPart": {
+      "name": "ItemPart",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ItemPartBits": {
+      "name": "ItemPartBits",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved": {
+      "name": "Reserved",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Event",
+      "legacy_columns": [
+        "Event1",
+        "Event2",
+        "Event3",
+        "Event4",
+        "Event5",
+        "Event6",
+        "Event7",
+        "Event8"
+      ]
+    }
+  ]
+}

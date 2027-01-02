@@ -77,28 +77,12 @@ fn aop_client_49_edfs_open_typed_and_byte_exact() {
             path.display()
         );
         let round = doc.to_bytes();
-        let is_map_edf = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.eq_ignore_ascii_case("map.edf"));
-        if is_map_edf {
-            // `write_minimap` normalizes `PointCountByte` (`row[17]`) to `g.len()`; verify idempotence.
-            let doc2 = Document::open_bytes(path, round.clone(), &reg)
-                .unwrap_or_else(|e| panic!("failed to re-open {}: {e}", path.display()));
-            assert_eq!(
-                doc2.to_bytes(),
-                round,
-                "idempotent roundtrip mismatch for {}",
-                path.display()
-            );
-        } else {
-            assert_eq!(
-                round,
-                orig,
-                "byte-exact mismatch for {}",
-                path.display()
-            );
-        }
+        assert_eq!(
+            round,
+            orig,
+            "byte-exact mismatch for {}",
+            path.display()
+        );
     }
 }
 

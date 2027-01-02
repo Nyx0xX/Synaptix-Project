@@ -1,0 +1,149 @@
+{
+  "table_name": "ItemUpgrade",
+  "domain": "economy",
+  "source_legacy_table": "ItemUpgrade.dat::ItemUpgrade",
+  "source_legacy_tables": [
+    "ItemUpgrade.dat::ItemUpgrade"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "1": {
+      "name": "1",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "2": {
+      "name": "2",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "3": {
+      "name": "3",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "4": {
+      "name": "4",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "5": {
+      "name": "5",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "6": {
+      "name": "6",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "7": {
+      "name": "7",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Cloack": {
+      "name": "Cloack",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DataEffect": {
+      "name": "DataEffect",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffUnit": {
+      "name": "EffUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Gauntlet": {
+      "name": "Gauntlet",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Helmet": {
+      "name": "Helmet",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "JewelType": {
+      "name": "JewelType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "JewelValue": {
+      "name": "JewelValue",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Lower": {
+      "name": "Lower",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Meele": {
+      "name": "Meele",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Missile": {
+      "name": "Missile",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Shield": {
+      "name": "Shield",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Shoes": {
+      "name": "Shoes",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unit": {
+      "name": "Unit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Upper": {
+      "name": "Upper",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

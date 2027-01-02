@@ -1,0 +1,23 @@
+{
+  "table_name": "NDMap_Portal_Names",
+  "domain": "world",
+  "source_legacy_table": "NDMap.edf::Portal Names",
+  "source_legacy_tables": [
+    "NDMap.edf::Portal Names"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Map": {
+      "name": "Map",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

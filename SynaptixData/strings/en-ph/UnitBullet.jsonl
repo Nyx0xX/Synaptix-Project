@@ -1,0 +1,168 @@
+{"id":331698,"field_path":"description","locale":"en-ph","text":"Back Component adapter for colse battle MAU"}
+{"id":331698,"field_path":"name","locale":"en-ph","text":"Empty Magazine"}
+{"id":331699,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage <font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331699,"field_path":"name","locale":"en-ph","text":"Light Energy"}
+{"id":331700,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage <font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331700,"field_path":"name","locale":"en-ph","text":"Normal Energy"}
+{"id":331701,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage <font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331701,"field_path":"name","locale":"en-ph","text":"Hydrogen Energy"}
+{"id":331702,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331702,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331703,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331703,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331704,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331704,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331705,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331705,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331706,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331706,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331707,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Limit target's movement</font> for <font color='ffcc00'>10 seconds</font>, <font color='ffcc00'>Decreases armor by 40%</font>."}
+{"id":331707,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331708,"field_path":"description","locale":"en-ph","text":"Reduce running speed <font color='ffcc00'>2</font> about object(PC) for 20 seconds 2"}
+{"id":331708,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331709,"field_path":"description","locale":"en-ph","text":"Restrict movement of object for<font color='ffcc00'>10 seconds</font>"}
+{"id":331709,"field_path":"name","locale":"en-ph","text":"Curve Web Energy"}
+{"id":331710,"field_path":"description","locale":"en-ph","text":"Decrease attack improve effect by potion <font color='ffcc00'>99%</font> for 30 seconds about object(PC) and Decrease running speed <font color='ffcc00'>1</font>"}
+{"id":331710,"field_path":"name","locale":"en-ph","text":"PaperTiger-GO"}
+{"id":331711,"field_path":"description","locale":"en-ph","text":"Decrease accuracy effect by potion <font color='ffcc00'>99%</font> for 30 seconds about object(PC) and Decrease running speed <font color='ffcc00'>1</font>"}
+{"id":331711,"field_path":"name","locale":"en-ph","text":"Unbalance-GO"}
+{"id":331712,"field_path":"description","locale":"en-ph","text":"Restrict movement abput object(PC) <font color='ffcc00'>for 10 seconds</font> , and decrease HP   <font color='ffcc00'>300</font>every 2 seconds."}
+{"id":331712,"field_path":"name","locale":"en-ph","text":"HedgeHog-GO"}
+{"id":331713,"field_path":"description","locale":"en-ph","text":"remove 2 buff of object"}
+{"id":331713,"field_path":"name","locale":"en-ph","text":"Cleaner-GO"}
+{"id":331714,"field_path":"description","locale":"en-ph","text":"Decrease HP recovery if object(PC) <font color='ffcc00'>80%</font> for 40 seconds, FP recovery <font color='ffcc00'>90%</font> for 40 seconds."}
+{"id":331714,"field_path":"name","locale":"en-ph","text":"Fragment-GO"}
+{"id":331715,"field_path":"description","locale":"en-ph","text":"The object's sight <font color='ffcc00'>0</font>for 60 seconds, Restric movement and Decrease of accuracy by potion <font color='ffcc00'>300</font>"}
+{"id":331715,"field_path":"name","locale":"en-ph","text":"Scatter-GOX"}
+{"id":331716,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331716,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331717,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331717,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331718,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331718,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331719,"field_path":"description","locale":"en-ph","text":"Back component adaptor for long range type MAU"}
+{"id":331719,"field_path":"name","locale":"en-ph","text":"Empty Magazine"}
+{"id":331720,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage<font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331720,"field_path":"name","locale":"en-ph","text":"Light Vulcan Magazine"}
+{"id":331721,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage<font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331721,"field_path":"name","locale":"en-ph","text":"Blaster Magazine"}
+{"id":331722,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage<font color='ffcc00'>(+100%)</font>without introspections of object."}
+{"id":331722,"field_path":"name","locale":"en-ph","text":"Rocket Magazine"}
+{"id":331723,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage<font color='ffcc00'>(+110%)</font>without introspections of object."}
+{"id":331723,"field_path":"name","locale":"en-ph","text":"Normal Vulcan Magazine"}
+{"id":331724,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage<font color='ffcc00'>(+120%)</font>without introspections of object."}
+{"id":331724,"field_path":"name","locale":"en-ph","text":"Hydrogen Vulcan Magazine"}
+{"id":331725,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331725,"field_path":"name","locale":"en-ph","text":"Plasma Impact Catridge"}
+{"id":331726,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331726,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331727,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331727,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331728,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331728,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331729,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Decrease target's evasion by 30%</font> for <font color='ffcc00'>10 seconds</font>, <font color='ffcc00'>Decrease HP Recovery by 25%</font>."}
+{"id":331729,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331730,"field_path":"description","locale":"en-ph","text":"The target's <font color='ffcc00'>Evade will be reduced by 30 for 20 Seconds</font>."}
+{"id":331730,"field_path":"name","locale":"en-ph","text":"Multi Missile"}
+{"id":331731,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331731,"field_path":"name","locale":"en-ph","text":"MonkeyHunter-CT"}
+{"id":331732,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331732,"field_path":"name","locale":"en-ph","text":"Indefenceable-CT"}
+{"id":331733,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331733,"field_path":"name","locale":"en-ph","text":"HedgeHog-CT"}
+{"id":331734,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331734,"field_path":"name","locale":"en-ph","text":"Fragment-CT"}
+{"id":331735,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331735,"field_path":"name","locale":"en-ph","text":"Cleaner-CT"}
+{"id":331736,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331736,"field_path":"name","locale":"en-ph","text":"Scatter-CTX"}
+{"id":331737,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331737,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331738,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331738,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331739,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331739,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331740,"field_path":"description","locale":"en-ph","text":"Back component"}
+{"id":331740,"field_path":"name","locale":"en-ph","text":"Empty Magazine"}
+{"id":331741,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331741,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331742,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331742,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331743,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331743,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331744,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331744,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331745,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331745,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331746,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331746,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331747,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331747,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331748,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331748,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331749,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331749,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331750,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331750,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331751,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331751,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331752,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331752,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331753,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331753,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331754,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331754,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331755,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331755,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331756,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331756,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331757,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331757,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331758,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331758,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331759,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331759,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331760,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331760,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331761,"field_path":"description","locale":"en-ph","text":"Back component"}
+{"id":331761,"field_path":"name","locale":"en-ph","text":"Empty Magazine"}
+{"id":331762,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331762,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331763,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331763,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331764,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331764,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331765,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331765,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331766,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331766,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331767,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331767,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331768,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331768,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331769,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331769,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331770,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331770,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331771,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331771,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331772,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331772,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331773,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331773,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331774,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331774,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331775,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331775,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331776,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331776,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331777,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331777,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331778,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331778,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331779,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331779,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331780,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331780,"field_path":"name","locale":"en-ph","text":"Temporary"}
+{"id":331781,"field_path":"description","locale":"en-ph","text":"Magazine component"}
+{"id":331781,"field_path":"name","locale":"en-ph","text":"Temporary"}

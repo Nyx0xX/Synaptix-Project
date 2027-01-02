@@ -22,6 +22,7 @@ pub enum ActiveModule {
     Docs,
     ParserStudio,
     SpriteStudio,
+    Pipeline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,12 +257,13 @@ pub fn draw_title_bar(
     );
     x += 14.0;
 
-    // 3. Recessed Machined Switcher: [ AoP 4.15 | RF 4.55 ]
+    // 3. Recessed Machined Switcher: [ AoP 4.15 | RF 4.55 | Reforged Faith Online ]
     let well_h = 26.0;
     let well_y = cy - well_h * 0.5;
-    let seg_w = 72.0;
+    let seg_widths: [f32; 3] = [70.0, 68.0, 146.0];
+    let total_seg_w: f32 = seg_widths.iter().sum();
     let pad = 2.0;
-    let well_rect = Rect::from_min_size(pos2(x, well_y), vec2(seg_w * 2.0 + pad * 2.0, well_h));
+    let well_rect = Rect::from_min_size(pos2(x, well_y), vec2(total_seg_w + pad * 2.0, well_h));
     emblems::paint_metallic_panel(
         ui.painter(),
         well_rect,
@@ -272,16 +274,19 @@ pub fn draw_title_bar(
         5.0,
     );
 
+    let mut seg_x = well_rect.left() + pad;
     for (idx, ver) in StudioVersion::ALL.iter().enumerate() {
+        let seg_w = seg_widths[idx];
         let seg_rect = Rect::from_min_size(
-            pos2(well_rect.left() + pad + idx as f32 * seg_w, well_y + pad),
+            pos2(seg_x, well_y + pad),
             vec2(seg_w, well_h - pad * 2.0),
         );
+        seg_x += seg_w;
         let active = active_version == *ver;
-        let id_str = if *ver == StudioVersion::Aop415 {
-            "titlebar_ver_415"
-        } else {
-            "titlebar_ver_455"
+        let id_str = match ver {
+            StudioVersion::Aop415 => "titlebar_ver_415",
+            StudioVersion::Rf455 => "titlebar_ver_455",
+            StudioVersion::RfoModern => "titlebar_ver_rfo_modern",
         };
         let seg_id = Id::unique(id_str);
         let resp = ui.interact(seg_rect, seg_id, Sense::click());
@@ -292,6 +297,7 @@ pub fn draw_title_bar(
         let (dot_col, active_tint, active_fg) = match ver {
             StudioVersion::Aop415 => (ACCENT, ACCENT_TINT, ACCENT_TEXT),
             StudioVersion::Rf455 => (AMBER, AMBER_TINT, AMBER),
+            StudioVersion::RfoModern => (SUCCESS, crate::theme::SUCCESS_DARK, SUCCESS),
         };
 
         if active {
@@ -323,7 +329,7 @@ pub fn draw_title_bar(
         };
         let galley = ui.painter().layout_no_wrap(ver.label().to_string(), font, fg);
         let dot_r = 2.4;
-        let gap = 5.5;
+        let gap = 5.0;
         let content_w = dot_r * 2.0 + gap + galley.size().x;
         let start_x = seg_rect.center().x - content_w * 0.5;
         let dot_pos = pos2(start_x + dot_r, seg_rect.center().y);
@@ -347,17 +353,17 @@ pub fn draw_title_bar(
             fg,
         );
 
+        let folder_hint = if *ver == StudioVersion::RfoModern {
+            "SynaptixData/".to_string()
+        } else {
+            format!("./Synaptix Studio/{}", ver.folder_name())
+        };
         let tip = if active {
-            format!(
-                "Active workspace profile: {} (./Synaptix Studio/{})",
-                ver.label(),
-                ver.folder_name()
-            )
+            format!("Active workspace profile: {} ({folder_hint})", ver.display_name())
         } else {
             format!(
-                "Switch global workspace profile to {} (./Synaptix Studio/{})",
-                ver.label(),
-                ver.folder_name()
+                "Switch global workspace profile to {} ({folder_hint})",
+                ver.display_name()
             )
         };
         let resp = resp.on_hover_text(tip);
@@ -894,6 +900,7 @@ fn variant_palette(
     (eff_bg, eff_bd, eff_fg, eff_bevel)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn studio_btn_impl(
     ui: &mut Ui,
     icon: Option<StudioIcon>,
@@ -1427,6 +1434,7 @@ pub enum SidebarClick {
 pub fn draw_sidebar(
     ui: &mut Ui,
     active: ActiveModule,
+    active_version: StudioVersion,
     led: LicenseLedState,
     dev_unlocked: bool,
 ) -> SidebarClick {
@@ -1454,13 +1462,25 @@ pub fn draw_sidebar(
         }
     };
 
+    let is_rfo = active_version == StudioVersion::RfoModern;
+    let parser_tip = if is_rfo {
+        "Parser — Canonical JSONL Tables & Strings (SynaptixData)"
+    } else {
+        "ParserStudio — EDF / DAT Workbench"
+    };
+    let sprite_tip = if is_rfo {
+        "Sprite — Lossless PNG / WebP Atlas Studio (SynaptixData)"
+    } else {
+        "SpriteStudio — SPR / DDS / 3D Stage"
+    };
+
     ui.vertical_centered(|ui| {
         ui.add_space(12.0);
         if sidebar_icon_btn(
             ui,
             SidebarIconKind::Docs,
             "Docs",
-            "Docs — RF Online & Studio Reference",
+            "Docs — Reforged Faith Online & Studio Reference",
             active == ActiveModule::Docs,
             None,
         )
@@ -1473,7 +1493,7 @@ pub fn draw_sidebar(
             ui,
             SidebarIconKind::Parser,
             "Parser",
-            "ParserStudio — EDF / DAT Workbench",
+            parser_tip,
             active == ActiveModule::ParserStudio,
             None,
         )
@@ -1486,13 +1506,28 @@ pub fn draw_sidebar(
             ui,
             SidebarIconKind::Sprite,
             "Sprite",
-            "SpriteStudio — SPR / DDS / 3D Stage",
+            sprite_tip,
             active == ActiveModule::SpriteStudio,
             None,
         )
         .clicked()
         {
             action = SidebarClick::Switch(ActiveModule::SpriteStudio);
+        }
+        if is_rfo {
+            ui.add_space(6.0);
+            if sidebar_icon_btn(
+                ui,
+                SidebarIconKind::Build,
+                "Build",
+                "Build — Validation, Compile (dist/) & Legacy Import",
+                active == ActiveModule::Pipeline,
+                None,
+            )
+            .clicked()
+            {
+                action = SidebarClick::Switch(ActiveModule::Pipeline);
+            }
         }
 
         let bottom_reserve = 112.0;
@@ -1532,6 +1567,7 @@ enum SidebarIconKind {
     Docs,
     Parser,
     Sprite,
+    Build,
     License,
     About,
 }
@@ -1685,6 +1721,38 @@ fn sidebar_icon_btn(
             p.line(vec![pos2(c.x + r - k, c.y - r), pos2(c.x + r, c.y - r), pos2(c.x + r, c.y - r + k)], ret_st);
             p.line(vec![pos2(c.x - r, c.y + r - k), pos2(c.x - r, c.y + r), pos2(c.x - r + k, c.y + r)], ret_st);
             p.line(vec![pos2(c.x + r - k, c.y + r), pos2(c.x + r, c.y + r), pos2(c.x + r, c.y + r - k)], ret_st);
+        }
+        SidebarIconKind::Build => {
+            // Custom 2-layer duotone stacked package / pipeline layers icon
+            let top = vec![
+                pos2(c.x, c.y - 7.8),
+                pos2(c.x + 8.5, c.y - 3.4),
+                pos2(c.x, c.y + 1.0),
+                pos2(c.x - 8.5, c.y - 3.4),
+            ];
+            p.add(Shape::convex_polygon(
+                top.clone(),
+                lerp_color(color.gamma_multiply(0.18), ACCENT.gamma_multiply(0.38), active_t),
+                Stroke::NONE,
+            ));
+            p.add(Shape::closed_line(top, stroke));
+            let mid_st = Stroke::new(1.4, color.gamma_multiply(0.9));
+            p.line(
+                vec![
+                    pos2(c.x - 8.5, c.y + 0.6),
+                    pos2(c.x, c.y + 5.0),
+                    pos2(c.x + 8.5, c.y + 0.6),
+                ],
+                mid_st,
+            );
+            p.line(
+                vec![
+                    pos2(c.x - 8.5, c.y + 4.4),
+                    pos2(c.x, c.y + 8.8),
+                    pos2(c.x + 8.5, c.y + 4.4),
+                ],
+                Stroke::new(1.3, color.gamma_multiply(0.75)),
+            );
         }
         SidebarIconKind::License => {
             paint_icon(p, c, 16.5, StudioIcon::Key, color);
@@ -2155,6 +2223,7 @@ impl LicenseModalState {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum LicenseModalEvent {
     None,
     Activated(StudioVerifyResult),

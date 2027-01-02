@@ -1,0 +1,352 @@
+{
+  "table_name": "ItemSetEffect",
+  "domain": "combat",
+  "source_legacy_table": "SetItemEff.dat::SetItemEff",
+  "source_legacy_tables": [
+    "SetItemEff.dat::SetItemEff",
+    "ItemSetEffect.edf::SetItemEff"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Reserved": {
+      "name": "Reserved",
+      "visibility": "server",
+      "field_type": "raw[19]",
+      "default_value": ""
+    },
+    "Rule": {
+      "name": "Rule",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Unknown_10": {
+      "name": "Unknown_10",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_14": {
+      "name": "Unknown_14",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1C": {
+      "name": "Unknown_1C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_24": {
+      "name": "Unknown_24",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2C": {
+      "name": "Unknown_2C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_34": {
+      "name": "Unknown_34",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3C": {
+      "name": "Unknown_3C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_44": {
+      "name": "Unknown_44",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_48": {
+      "name": "Unknown_48",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_4C": {
+      "name": "Unknown_4C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_54": {
+      "name": "Unknown_54",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_5C": {
+      "name": "Unknown_5C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_64": {
+      "name": "Unknown_64",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_6C": {
+      "name": "Unknown_6C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_70": {
+      "name": "Unknown_70",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_74": {
+      "name": "Unknown_74",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_78": {
+      "name": "Unknown_78",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_7C": {
+      "name": "Unknown_7C",
+      "visibility": "server",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Unknown_8": {
+      "name": "Unknown_8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_C": {
+      "name": "Unknown_C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_CC": {
+      "name": "Unknown_CC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_D4": {
+      "name": "Unknown_D4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "amul": {
+      "name": "amul",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "amul",
+        "legacy_columns": [
+          "amul1",
+          "amul2"
+        ]
+      }
+    },
+    "cloack": {
+      "name": "cloack",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "eff1code": {
+      "name": "eff1code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff1unit": {
+      "name": "eff1unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff2code": {
+      "name": "eff2code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff2unit": {
+      "name": "eff2unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff3code": {
+      "name": "eff3code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff3unit": {
+      "name": "eff3unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff4code": {
+      "name": "eff4code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff4unit": {
+      "name": "eff4unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff5code": {
+      "name": "eff5code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff5unit": {
+      "name": "eff5unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff6code": {
+      "name": "eff6code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff6unit": {
+      "name": "eff6unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff7code": {
+      "name": "eff7code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff7unit": {
+      "name": "eff7unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "eff8code": {
+      "name": "eff8code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "eff8unit": {
+      "name": "eff8unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "gauntlet": {
+      "name": "gauntlet",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "head": {
+      "name": "head",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "lower": {
+      "name": "lower",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ring": {
+      "name": "ring",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ring",
+        "legacy_columns": [
+          "ring1",
+          "ring2"
+        ]
+      }
+    },
+    "shield": {
+      "name": "shield",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "shoes": {
+      "name": "shoes",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "upper": {
+      "name": "upper",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "weapon": {
+      "name": "weapon",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "amul",
+      "legacy_columns": [
+        "amul1",
+        "amul2"
+      ]
+    },
+    {
+      "array_field": "ring",
+      "legacy_columns": [
+        "ring1",
+        "ring2"
+      ]
+    }
+  ]
+}

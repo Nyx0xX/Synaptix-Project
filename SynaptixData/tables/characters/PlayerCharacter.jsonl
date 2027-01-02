@@ -1,0 +1,5 @@
+{"id":282566,"legacy_index":0,"fields":{"AttackRange":11.0,"Code":"ACM","DefFacing":0.5,"DefGap":0.5,"Height":15.5,"MoveRunRate":4.0,"MoveWalkRate":1.5,"Name":"Bellato Male","Width":6.0}}
+{"id":282567,"legacy_index":1,"fields":{"AttackRange":11.0,"Code":"ACF","DefFacing":0.5,"DefGap":0.5,"Height":15.0,"MoveRunRate":4.0,"MoveWalkRate":1.5,"Name":"Bellato Female","SexCode":1,"Width":6.0}}
+{"id":282568,"legacy_index":2,"fields":{"AttackRange":11.0,"Code":"DEM","DefFacing":0.5,"DefGap":0.5,"Height":18.0,"MoveRunRate":4.0,"MoveWalkRate":1.8,"Name":"Cora Male","RaceCode":1,"Width":6.0}}
+{"id":282569,"legacy_index":3,"fields":{"AttackRange":11.0,"Code":"DEF","DefFacing":0.5,"DefGap":0.5,"Height":18.0,"MoveRunRate":4.0,"MoveWalkRate":1.8,"Name":"Cora Female","RaceCode":1,"SexCode":1,"Width":6.0}}
+{"id":282570,"legacy_index":4,"fields":{"AttackRange":14.0,"Code":"PSY","DefFacing":0.5,"DefGap":0.5,"Height":22.0,"MoveRunRate":4.5,"MoveWalkRate":2.5,"Name":"Accretia","RaceCode":2,"Width":9.0}}

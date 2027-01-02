@@ -1,0 +1,374 @@
+{
+  "table_name": "ItemMakeData",
+  "domain": "economy",
+  "source_legacy_table": "ItemMakeData.dat::ItemMakeData",
+  "source_legacy_tables": [
+    "ItemMakeData.dat::ItemMakeData",
+    "Item.edf::ItemMakeData"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Dur": {
+      "name": "Dur",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Dur",
+        "legacy_columns": [
+          "Dur1",
+          "Dur2",
+          "Dur3",
+          "Dur4",
+          "Dur5"
+        ]
+      }
+    },
+    "Exp": {
+      "name": "Exp",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ItemOut": {
+      "name": "ItemOut",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ItemOut",
+        "legacy_columns": [
+          "ItemOut1",
+          "ItemOut2",
+          "ItemOut3",
+          "ItemOut4",
+          "ItemOut5",
+          "ItemOut6",
+          "ItemOut7",
+          "ItemOut8",
+          "ItemOut9",
+          "ItemOut10",
+          "ItemOut11",
+          "ItemOut12",
+          "ItemOut13",
+          "ItemOut14",
+          "ItemOut15",
+          "ItemOut16",
+          "ItemOut17",
+          "ItemOut18",
+          "ItemOut19",
+          "ItemOut20",
+          "ItemOut21",
+          "ItemOut22",
+          "ItemOut23",
+          "ItemOut24",
+          "ItemOut25",
+          "ItemOut26",
+          "ItemOut27",
+          "ItemOut28",
+          "ItemOut29",
+          "ItemOut30"
+        ]
+      }
+    },
+    "MakeMastery": {
+      "name": "MakeMastery",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Mat": {
+      "name": "Mat",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Mat",
+        "legacy_columns": [
+          "Mat1",
+          "Mat2",
+          "Mat3",
+          "Mat4",
+          "Mat5"
+        ]
+      }
+    },
+    "NeedCode": {
+      "name": "NeedCode",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedCode",
+        "legacy_columns": [
+          "NeedCode1",
+          "NeedCode2",
+          "NeedCode3",
+          "NeedCode4",
+          "NeedCode5"
+        ]
+      }
+    },
+    "NeedIndex": {
+      "name": "NeedIndex",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedIndex",
+        "legacy_columns": [
+          "NeedIndex1",
+          "NeedIndex2",
+          "NeedIndex3",
+          "NeedIndex4",
+          "NeedIndex5"
+        ]
+      }
+    },
+    "NeedNum": {
+      "name": "NeedNum",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "NeedNum_list": {
+      "name": "NeedNum_list",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedNum_list",
+        "legacy_columns": [
+          "NeedNum1",
+          "NeedNum2",
+          "NeedNum3",
+          "NeedNum4",
+          "NeedNum5"
+        ]
+      }
+    },
+    "NeedType": {
+      "name": "NeedType",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedType",
+        "legacy_columns": [
+          "NeedType1",
+          "NeedType2",
+          "NeedType3",
+          "NeedType4",
+          "NeedType5"
+        ]
+      }
+    },
+    "NewModel": {
+      "name": "NewModel",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "PdProp": {
+      "name": "PdProp",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "PdProp",
+        "legacy_columns": [
+          "PdProp1",
+          "PdProp2",
+          "PdProp3",
+          "PdProp4",
+          "PdProp5",
+          "PdProp6",
+          "PdProp7",
+          "PdProp8",
+          "PdProp9",
+          "PdProp10",
+          "PdProp11",
+          "PdProp12",
+          "PdProp13",
+          "PdProp14",
+          "PdProp15",
+          "PdProp16",
+          "PdProp17",
+          "PdProp18",
+          "PdProp19",
+          "PdProp20",
+          "PdProp21",
+          "PdProp22",
+          "PdProp23",
+          "PdProp24",
+          "PdProp25",
+          "PdProp26",
+          "PdProp27",
+          "PdProp28",
+          "PdProp29",
+          "PdProp30"
+        ]
+      }
+    },
+    "bewIndex": {
+      "name": "bewIndex",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "hz": {
+      "name": "hz",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "newType": {
+      "name": "newType",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Dur",
+      "legacy_columns": [
+        "Dur1",
+        "Dur2",
+        "Dur3",
+        "Dur4",
+        "Dur5"
+      ]
+    },
+    {
+      "array_field": "ItemOut",
+      "legacy_columns": [
+        "ItemOut1",
+        "ItemOut2",
+        "ItemOut3",
+        "ItemOut4",
+        "ItemOut5",
+        "ItemOut6",
+        "ItemOut7",
+        "ItemOut8",
+        "ItemOut9",
+        "ItemOut10",
+        "ItemOut11",
+        "ItemOut12",
+        "ItemOut13",
+        "ItemOut14",
+        "ItemOut15",
+        "ItemOut16",
+        "ItemOut17",
+        "ItemOut18",
+        "ItemOut19",
+        "ItemOut20",
+        "ItemOut21",
+        "ItemOut22",
+        "ItemOut23",
+        "ItemOut24",
+        "ItemOut25",
+        "ItemOut26",
+        "ItemOut27",
+        "ItemOut28",
+        "ItemOut29",
+        "ItemOut30"
+      ]
+    },
+    {
+      "array_field": "Mat",
+      "legacy_columns": [
+        "Mat1",
+        "Mat2",
+        "Mat3",
+        "Mat4",
+        "Mat5"
+      ]
+    },
+    {
+      "array_field": "NeedCode",
+      "legacy_columns": [
+        "NeedCode1",
+        "NeedCode2",
+        "NeedCode3",
+        "NeedCode4",
+        "NeedCode5"
+      ]
+    },
+    {
+      "array_field": "NeedIndex",
+      "legacy_columns": [
+        "NeedIndex1",
+        "NeedIndex2",
+        "NeedIndex3",
+        "NeedIndex4",
+        "NeedIndex5"
+      ]
+    },
+    {
+      "array_field": "NeedNum_list",
+      "legacy_columns": [
+        "NeedNum1",
+        "NeedNum2",
+        "NeedNum3",
+        "NeedNum4",
+        "NeedNum5"
+      ]
+    },
+    {
+      "array_field": "NeedType",
+      "legacy_columns": [
+        "NeedType1",
+        "NeedType2",
+        "NeedType3",
+        "NeedType4",
+        "NeedType5"
+      ]
+    },
+    {
+      "array_field": "PdProp",
+      "legacy_columns": [
+        "PdProp1",
+        "PdProp2",
+        "PdProp3",
+        "PdProp4",
+        "PdProp5",
+        "PdProp6",
+        "PdProp7",
+        "PdProp8",
+        "PdProp9",
+        "PdProp10",
+        "PdProp11",
+        "PdProp12",
+        "PdProp13",
+        "PdProp14",
+        "PdProp15",
+        "PdProp16",
+        "PdProp17",
+        "PdProp18",
+        "PdProp19",
+        "PdProp20",
+        "PdProp21",
+        "PdProp22",
+        "PdProp23",
+        "PdProp24",
+        "PdProp25",
+        "PdProp26",
+        "PdProp27",
+        "PdProp28",
+        "PdProp29",
+        "PdProp30"
+      ]
+    }
+  ]
+}

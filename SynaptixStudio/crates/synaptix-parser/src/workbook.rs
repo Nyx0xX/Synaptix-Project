@@ -294,7 +294,7 @@ fn mapping(set: &LinkSet, docs: &Docs, spec: &Spec) -> Result<Mapping, String> {
     let mut multi: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut client_fed = vec![false; client.cols.len()];
     let mut unmatched = 0;
-    for cc in 0..client.cols.len() {
+    for (cc, fed_flag) in client_fed.iter_mut().enumerate() {
         for link in links::links_for(set, &ck, &client.name, cc) {
             if link.kind == "const" {
                 continue;
@@ -305,7 +305,7 @@ fn mapping(set: &LinkSet, docs: &Docs, spec: &Spec) -> Result<Mapping, String> {
                 }
                 match server.cols.iter().position(|c| c.name.eq_ignore_ascii_case(field)) {
                     Some(sc) => {
-                        client_fed[cc] = true;
+                        *fed_flag = true;
                         fed.entry(cc).or_insert(sc);
                         let v = multi.entry(cc).or_default();
                         if !v.contains(&sc) {
@@ -622,6 +622,7 @@ const MAX_CHANGES: usize = 20_000;
 /// into the documents (one undo step per document). Nothing is applied when
 /// any cell fails. Rows are matched by position, so the sheet must keep its
 /// row count; adding or removing items stays in the editor.
+#[allow(clippy::too_many_arguments)]
 pub fn import(
     set: &LinkSet,
     client: &mut Document,
@@ -765,12 +766,12 @@ pub fn import(
         pairs = (0..m.paired).map(|r| (r + 3, r)).collect();
     } else {
         let mut free: HashMap<&str, std::collections::VecDeque<usize>> = HashMap::new();
-        for r in 0..m.paired {
-            free.entry(file_codes[r].as_str()).or_default().push_back(r);
+        for (r, code) in file_codes.iter().enumerate().take(m.paired) {
+            free.entry(code.as_str()).or_default().push_back(r);
         }
         let mut used = vec![false; m.paired];
-        for si in 3..rows.len() {
-            if rows[si].iter().all(|c| data_text(c).trim().is_empty()) {
+        for (si, row) in rows.iter().enumerate().skip(3) {
+            if row.iter().all(|c| data_text(c).trim().is_empty()) {
                 continue;
             }
             // Several rows can share a code; the one whose cells agree most is it.
@@ -787,7 +788,7 @@ pub fn import(
                             let Some(Target::Server(c)) = t else { return false };
                             let mut x = String::new();
                             st.cell_text(r, *c, &mut x);
-                            !same(&x, &rows[si].get(*j).map(data_text).unwrap_or_default())
+                            !same(&x, &row.get(*j).map(data_text).unwrap_or_default())
                         })
                         .count()
                 };
@@ -1086,7 +1087,7 @@ pub fn import(
     }
     server.end_batch();
     client.end_batch();
-    if let Some(d) = nd.as_deref_mut() {
+    if let Some(d) = nd {
         d.end_batch();
     }
     rep.applied = true;

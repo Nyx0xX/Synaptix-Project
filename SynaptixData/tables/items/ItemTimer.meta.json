@@ -1,0 +1,35 @@
+{
+  "table_name": "ItemTimer",
+  "domain": "items",
+  "source_legacy_table": "TimerItem.dat::TimerItem",
+  "source_legacy_tables": [
+    "TimerItem.dat::TimerItem"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Item": {
+      "name": "Item",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Time": {
+      "name": "Time",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Type": {
+      "name": "Type",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

@@ -1,0 +1,403 @@
+{
+  "table_name": "PcRoom",
+  "domain": "system",
+  "source_legacy_table": "PcRoom.dat::PcRoom",
+  "source_legacy_tables": [
+    "PcRoom.dat::PcRoom"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "FixNum": {
+      "name": "FixNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FixNum_list": {
+      "name": "FixNum_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "FixNum_list",
+        "legacy_columns": [
+          "FixNum#2",
+          "FixNum#3",
+          "FixNum#4",
+          "FixNum#5",
+          "FixNum#6",
+          "FixNum#7",
+          "FixNum#8",
+          "FixNum#9",
+          "FixNum#10"
+        ]
+      }
+    },
+    "IsUse": {
+      "name": "IsUse",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "SelNum": {
+      "name": "SelNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SelNum_list": {
+      "name": "SelNum_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "SelNum_list",
+        "legacy_columns": [
+          "SelNum#2",
+          "SelNum#3",
+          "SelNum#4",
+          "SelNum#5"
+        ]
+      }
+    },
+    "itmFix": {
+      "name": "itmFix",
+      "visibility": "server",
+      "field_type": "string[8]",
+      "default_value": ""
+    },
+    "itmFix_list": {
+      "name": "itmFix_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmFix_list",
+        "legacy_columns": [
+          "itmFix#2",
+          "itmFix#3",
+          "itmFix#4",
+          "itmFix#5",
+          "itmFix#6",
+          "itmFix#7",
+          "itmFix#8",
+          "itmFix#9",
+          "itmFix#10"
+        ]
+      }
+    },
+    "itmSelect": {
+      "name": "itmSelect",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect",
+        "legacy_columns": [
+          "itmSelect1",
+          "itmSelect2",
+          "itmSelect3",
+          "itmSelect4",
+          "itmSelect5",
+          "itmSelect6",
+          "itmSelect7",
+          "itmSelect8",
+          "itmSelect9",
+          "itmSelect10"
+        ]
+      }
+    },
+    "itmSelect10_list": {
+      "name": "itmSelect10_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect10_list",
+        "legacy_columns": [
+          "itmSelect10#2",
+          "itmSelect10#3",
+          "itmSelect10#4",
+          "itmSelect10#5"
+        ]
+      }
+    },
+    "itmSelect1_list": {
+      "name": "itmSelect1_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect1_list",
+        "legacy_columns": [
+          "itmSelect1#2",
+          "itmSelect1#3",
+          "itmSelect1#4",
+          "itmSelect1#5"
+        ]
+      }
+    },
+    "itmSelect2_list": {
+      "name": "itmSelect2_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect2_list",
+        "legacy_columns": [
+          "itmSelect2#2",
+          "itmSelect2#3",
+          "itmSelect2#4",
+          "itmSelect2#5"
+        ]
+      }
+    },
+    "itmSelect3_list": {
+      "name": "itmSelect3_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect3_list",
+        "legacy_columns": [
+          "itmSelect3#2",
+          "itmSelect3#3",
+          "itmSelect3#4",
+          "itmSelect3#5"
+        ]
+      }
+    },
+    "itmSelect4_list": {
+      "name": "itmSelect4_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect4_list",
+        "legacy_columns": [
+          "itmSelect4#2",
+          "itmSelect4#3",
+          "itmSelect4#4",
+          "itmSelect4#5"
+        ]
+      }
+    },
+    "itmSelect5_list": {
+      "name": "itmSelect5_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect5_list",
+        "legacy_columns": [
+          "itmSelect5#2",
+          "itmSelect5#3",
+          "itmSelect5#4",
+          "itmSelect5#5"
+        ]
+      }
+    },
+    "itmSelect6_list": {
+      "name": "itmSelect6_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect6_list",
+        "legacy_columns": [
+          "itmSelect6#2",
+          "itmSelect6#3",
+          "itmSelect6#4",
+          "itmSelect6#5"
+        ]
+      }
+    },
+    "itmSelect7_list": {
+      "name": "itmSelect7_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect7_list",
+        "legacy_columns": [
+          "itmSelect7#2",
+          "itmSelect7#3",
+          "itmSelect7#4",
+          "itmSelect7#5"
+        ]
+      }
+    },
+    "itmSelect8_list": {
+      "name": "itmSelect8_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect8_list",
+        "legacy_columns": [
+          "itmSelect8#2",
+          "itmSelect8#3",
+          "itmSelect8#4",
+          "itmSelect8#5"
+        ]
+      }
+    },
+    "itmSelect9_list": {
+      "name": "itmSelect9_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "itmSelect9_list",
+        "legacy_columns": [
+          "itmSelect9#2",
+          "itmSelect9#3",
+          "itmSelect9#4",
+          "itmSelect9#5"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "FixNum_list",
+      "legacy_columns": [
+        "FixNum#2",
+        "FixNum#3",
+        "FixNum#4",
+        "FixNum#5",
+        "FixNum#6",
+        "FixNum#7",
+        "FixNum#8",
+        "FixNum#9",
+        "FixNum#10"
+      ]
+    },
+    {
+      "array_field": "SelNum_list",
+      "legacy_columns": [
+        "SelNum#2",
+        "SelNum#3",
+        "SelNum#4",
+        "SelNum#5"
+      ]
+    },
+    {
+      "array_field": "itmFix_list",
+      "legacy_columns": [
+        "itmFix#2",
+        "itmFix#3",
+        "itmFix#4",
+        "itmFix#5",
+        "itmFix#6",
+        "itmFix#7",
+        "itmFix#8",
+        "itmFix#9",
+        "itmFix#10"
+      ]
+    },
+    {
+      "array_field": "itmSelect",
+      "legacy_columns": [
+        "itmSelect1",
+        "itmSelect2",
+        "itmSelect3",
+        "itmSelect4",
+        "itmSelect5",
+        "itmSelect6",
+        "itmSelect7",
+        "itmSelect8",
+        "itmSelect9",
+        "itmSelect10"
+      ]
+    },
+    {
+      "array_field": "itmSelect1_list",
+      "legacy_columns": [
+        "itmSelect1#2",
+        "itmSelect1#3",
+        "itmSelect1#4",
+        "itmSelect1#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect10_list",
+      "legacy_columns": [
+        "itmSelect10#2",
+        "itmSelect10#3",
+        "itmSelect10#4",
+        "itmSelect10#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect2_list",
+      "legacy_columns": [
+        "itmSelect2#2",
+        "itmSelect2#3",
+        "itmSelect2#4",
+        "itmSelect2#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect3_list",
+      "legacy_columns": [
+        "itmSelect3#2",
+        "itmSelect3#3",
+        "itmSelect3#4",
+        "itmSelect3#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect4_list",
+      "legacy_columns": [
+        "itmSelect4#2",
+        "itmSelect4#3",
+        "itmSelect4#4",
+        "itmSelect4#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect5_list",
+      "legacy_columns": [
+        "itmSelect5#2",
+        "itmSelect5#3",
+        "itmSelect5#4",
+        "itmSelect5#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect6_list",
+      "legacy_columns": [
+        "itmSelect6#2",
+        "itmSelect6#3",
+        "itmSelect6#4",
+        "itmSelect6#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect7_list",
+      "legacy_columns": [
+        "itmSelect7#2",
+        "itmSelect7#3",
+        "itmSelect7#4",
+        "itmSelect7#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect8_list",
+      "legacy_columns": [
+        "itmSelect8#2",
+        "itmSelect8#3",
+        "itmSelect8#4",
+        "itmSelect8#5"
+      ]
+    },
+    {
+      "array_field": "itmSelect9_list",
+      "legacy_columns": [
+        "itmSelect9#2",
+        "itmSelect9#3",
+        "itmSelect9#4",
+        "itmSelect9#5"
+      ]
+    }
+  ]
+}

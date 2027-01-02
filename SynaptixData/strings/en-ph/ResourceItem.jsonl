@@ -1,0 +1,1226 @@
+{"id":287777,"field_path":"description","locale":"en-ph","text":"processed resources used in Staff, Armor and Pants production"}
+{"id":287777,"field_path":"name","locale":"en-ph","text":"Fetalium"}
+{"id":287778,"field_path":"description","locale":"en-ph","text":"processed resources used in Firearm, Armor and Helmet production."}
+{"id":287778,"field_path":"name","locale":"en-ph","text":"Lutalium"}
+{"id":287779,"field_path":"description","locale":"en-ph","text":"processed resources used in Shield and Armor production."}
+{"id":287779,"field_path":"name","locale":"en-ph","text":"Ostalium"}
+{"id":287780,"field_path":"description","locale":"en-ph","text":"processed resources used in Arrow, Armor and Glove production."}
+{"id":287780,"field_path":"name","locale":"en-ph","text":"Haitalium"}
+{"id":287781,"field_path":"description","locale":"en-ph","text":"processed resources used in Weapon, Armor and Shoes production."}
+{"id":287781,"field_path":"name","locale":"en-ph","text":"Firstalium"}
+{"id":287782,"field_path":"description","locale":"en-ph","text":"processed resources used in Staff, Pants and Bellato Armor production."}
+{"id":287782,"field_path":"name","locale":"en-ph","text":"Cotalrio"}
+{"id":287783,"field_path":"description","locale":"en-ph","text":"processed resources used in Firearm, Helmet and Bellato Armor production."}
+{"id":287783,"field_path":"name","locale":"en-ph","text":"Lotalrio"}
+{"id":287784,"field_path":"description","locale":"en-ph","text":"processed resources used in Shield and Shirt production for Bellato."}
+{"id":287784,"field_path":"name","locale":"en-ph","text":"Iritalrio"}
+{"id":287785,"field_path":"description","locale":"en-ph","text":"processed resources used in Arrow, Glove and Bellato Armor production."}
+{"id":287785,"field_path":"name","locale":"en-ph","text":"Metalrio"}
+{"id":287786,"field_path":"description","locale":"en-ph","text":"processed resources used in Melee Weapon, Shoes and Bellato Armor production."}
+{"id":287786,"field_path":"name","locale":"en-ph","text":"Utalrio"}
+{"id":287787,"field_path":"description","locale":"en-ph","text":"processed resources used in Staff, Pants and Cora Armour production."}
+{"id":287787,"field_path":"name","locale":"en-ph","text":"Baytalrous"}
+{"id":287788,"field_path":"description","locale":"en-ph","text":"processed resources used in Firearm, Helmet and Cora Armour production."}
+{"id":287788,"field_path":"name","locale":"en-ph","text":"Niotalrous"}
+{"id":287789,"field_path":"description","locale":"en-ph","text":"processed resources used in Shield, Shirt and Cora Armour production."}
+{"id":287789,"field_path":"name","locale":"en-ph","text":"Teitalrous"}
+{"id":287790,"field_path":"description","locale":"en-ph","text":"processed resources used in Arrow, Gloves and Cora Armour production."}
+{"id":287790,"field_path":"name","locale":"en-ph","text":"Dutalrous"}
+{"id":287791,"field_path":"description","locale":"en-ph","text":"processed resources used in Melee Weapon, Shoes and Cora Armour production."}
+{"id":287791,"field_path":"name","locale":"en-ph","text":"Protalrous"}
+{"id":287792,"field_path":"description","locale":"en-ph","text":"processed resources used in Staff, Pants and Accretia Armor production."}
+{"id":287792,"field_path":"name","locale":"en-ph","text":"Crotalian"}
+{"id":287793,"field_path":"description","locale":"en-ph","text":"processed resources used in Firearm, Helmet and Accretia Armor production."}
+{"id":287793,"field_path":"name","locale":"en-ph","text":"Motalian"}
+{"id":287794,"field_path":"description","locale":"en-ph","text":"processed resources used in Shield, Shirt and Accretia Armor production."}
+{"id":287794,"field_path":"name","locale":"en-ph","text":"Tutalian"}
+{"id":287795,"field_path":"description","locale":"en-ph","text":"processed resources used in Arrow, Gloves and Accretia Armor production."}
+{"id":287795,"field_path":"name","locale":"en-ph","text":"Setalian"}
+{"id":287796,"field_path":"description","locale":"en-ph","text":"processed resources used in Melee Weapon, Shoes and Accretia Armor production."}
+{"id":287796,"field_path":"name","locale":"en-ph","text":"Newtalian"}
+{"id":287797,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades weapons and increases it's attack power]"}
+{"id":287797,"field_path":"name","locale":"en-ph","text":"Keen Talic"}
+{"id":287798,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades weapons and absorbs target's HP]"}
+{"id":287798,"field_path":"name","locale":"en-ph","text":"Destruction Talic"}
+{"id":287799,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades weapons and absorbs target's FP]"}
+{"id":287799,"field_path":"name","locale":"en-ph","text":"Darkness Talic"}
+{"id":287800,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades weapons and increases it's chances to crit/stun]"}
+{"id":287800,"field_path":"name","locale":"en-ph","text":"Chaos Talic"}
+{"id":287801,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades range of long-range weapons]"}
+{"id":287801,"field_path":"name","locale":"en-ph","text":"Hatred Talic"}
+{"id":287802,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades armor and shields to improve it's defense power]"}
+{"id":287802,"field_path":"name","locale":"en-ph","text":"Favor Talic"}
+{"id":287803,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades helmets and lowers duration of debuffs cast on you]"}
+{"id":287803,"field_path":"name","locale":"en-ph","text":"Wisdom Talic"}
+{"id":287804,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Fire Resistance upgrade for Shirts/Pants or Fire property upgrade for weapons]"}
+{"id":287804,"field_path":"name","locale":"en-ph","text":"SacredFire Talic"}
+{"id":287805,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Water Resistance upgrade for Shirts/Pants or Water property upgrade for weapons]"}
+{"id":287805,"field_path":"name","locale":"en-ph","text":"Belief Talic"}
+{"id":287806,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Earth Resistance upgrade for Shirts/Pants or Earth property upgrade for weapons]"}
+{"id":287806,"field_path":"name","locale":"en-ph","text":"Guard Talic"}
+{"id":287807,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Wind Resistance upgrade for Shirts/Pants or Wind property upgrade for weapons]"}
+{"id":287807,"field_path":"name","locale":"en-ph","text":"Glory Talic"}
+{"id":287808,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades gloves and increases hit]"}
+{"id":287808,"field_path":"name","locale":"en-ph","text":"Grace Talic"}
+{"id":287809,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Upgrades shoes and increases dodge]"}
+{"id":287809,"field_path":"name","locale":"en-ph","text":"Mercy Talic"}
+{"id":287810,"field_path":"description","locale":"en-ph","text":"processed resources used in upgrading equipment. [Removes last attached talic]"}
+{"id":287810,"field_path":"name","locale":"en-ph","text":"Restoration Talic"}
+{"id":287811,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases.]"}
+{"id":287811,"field_path":"name","locale":"en-ph","text":"Ruby"}
+{"id":287812,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a narrow range]"}
+{"id":287812,"field_path":"name","locale":"en-ph","text":"Light Ruby"}
+{"id":287813,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a large range]"}
+{"id":287813,"field_path":"name","locale":"en-ph","text":"Fire Ruby"}
+{"id":287814,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases.]"}
+{"id":287814,"field_path":"name","locale":"en-ph","text":"Crystal"}
+{"id":287815,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a narrow range]"}
+{"id":287815,"field_path":"name","locale":"en-ph","text":"Water Crystal"}
+{"id":287816,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a large range]"}
+{"id":287816,"field_path":"name","locale":"en-ph","text":"Ice Crystal"}
+{"id":287817,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases.]"}
+{"id":287817,"field_path":"name","locale":"en-ph","text":"Topaz"}
+{"id":287818,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a narrow range]"}
+{"id":287818,"field_path":"name","locale":"en-ph","text":"Terra Topaz"}
+{"id":287819,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a large range]"}
+{"id":287819,"field_path":"name","locale":"en-ph","text":"Poison Topaz"}
+{"id":287820,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases.]"}
+{"id":287820,"field_path":"name","locale":"en-ph","text":"Obsidian"}
+{"id":287821,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a narrow range]"}
+{"id":287821,"field_path":"name","locale":"en-ph","text":"Lightning Obsidian"}
+{"id":287822,"field_path":"description","locale":"en-ph","text":"Precious stones from ore processing: used in upgrading. [With Talic, the probability of upgrading increases by a large range]"}
+{"id":287822,"field_path":"name","locale":"en-ph","text":"Wind Obsidian"}
+{"id":287823,"field_path":"description","locale":"en-ph","text":"Lucky Jade [mystic material from ore processing]: increases probability of success in a gamble"}
+{"id":287823,"field_path":"name","locale":"en-ph","text":"Lucky Jade"}
+{"id":287824,"field_path":"description","locale":"en-ph","text":"Promise Jade [mystic material from ore processing]: helps get discounts from NPCs"}
+{"id":287824,"field_path":"name","locale":"en-ph","text":"Promise Jade"}
+{"id":287825,"field_path":"description","locale":"en-ph","text":"Wealth Jade [mystic material from ore processing]: increases experience levels from hunting"}
+{"id":287825,"field_path":"name","locale":"en-ph","text":"Wealth Jade"}
+{"id":287826,"field_path":"description","locale":"en-ph","text":"Talk Jade [mystic material from ore processing]: enables chatting with other races"}
+{"id":287826,"field_path":"name","locale":"en-ph","text":"Talk Jade"}
+{"id":287827,"field_path":"description","locale":"en-ph","text":"Separation Jade [mystic material from ore processing]: enables use of any item with level restriction"}
+{"id":287827,"field_path":"name","locale":"en-ph","text":"Separation Jade"}
+{"id":287828,"field_path":"description","locale":"en-ph","text":"Black Excelsior piece with mysterious power."}
+{"id":287828,"field_path":"name","locale":"en-ph","text":"Black ExcelSiar Piece"}
+{"id":287829,"field_path":"description","locale":"en-ph","text":"Red Excelsior piece with mysterious power."}
+{"id":287829,"field_path":"name","locale":"en-ph","text":"Red ExcelSiar Piece"}
+{"id":287830,"field_path":"description","locale":"en-ph","text":"Blue Excelsior piece with mysterious power."}
+{"id":287830,"field_path":"name","locale":"en-ph","text":"Blue ExcelSiar Piece"}
+{"id":287831,"field_path":"description","locale":"en-ph","text":"Green Excelsior piece with mysterious power."}
+{"id":287831,"field_path":"name","locale":"en-ph","text":"Green ExcelSiar Piece"}
+{"id":287832,"field_path":"description","locale":"en-ph","text":"Yellow Excelsior piece with mysterious power."}
+{"id":287832,"field_path":"name","locale":"en-ph","text":"Yellow ExcelSiar Piece"}
+{"id":287833,"field_path":"description","locale":"en-ph","text":"Purple Excelsior piece with mysterious power."}
+{"id":287833,"field_path":"name","locale":"en-ph","text":"Purple ExcelSiar Piece"}
+{"id":287834,"field_path":"description","locale":"en-ph","text":"Silver Excelsior piece with mysterious power."}
+{"id":287834,"field_path":"name","locale":"en-ph","text":"White ExcelSiar Piece"}
+{"id":287835,"field_path":"description","locale":"en-ph","text":"Brown Excelsior piece with mysterious power."}
+{"id":287835,"field_path":"name","locale":"en-ph","text":"Brown ExcelSiar Piece"}
+{"id":287836,"field_path":"description","locale":"en-ph","text":"Gold Excelsior piece with mysterious power."}
+{"id":287836,"field_path":"name","locale":"en-ph","text":"Olive ExcelSiar Piece"}
+{"id":287837,"field_path":"description","locale":"en-ph","text":"Navy Excelsior piece with mysterious power."}
+{"id":287837,"field_path":"name","locale":"en-ph","text":"Navy ExcelSiar Piece"}
+{"id":287838,"field_path":"description","locale":"en-ph","text":"Jade during the Christmas time only. It increases the exp rate while hunting. May not be dropped nore be traded, and disappears after the event."}
+{"id":287838,"field_path":"name","locale":"en-ph","text":"Christmas JadeOfWealth"}
+{"id":287839,"field_path":"description","locale":"en-ph","text":"Jade during the Christmas time only. It relaxes level restrictions on items. May not be dropped nore be traded, and disappears after the event."}
+{"id":287839,"field_path":"name","locale":"en-ph","text":"Christmas JadeOfSecession"}
+{"id":287840,"field_path":"description","locale":"en-ph","text":"Increase 10%of EXP when hunting. can use with Jade of abundance"}
+{"id":287840,"field_path":"name","locale":"en-ph","text":"Flowers"}
+{"id":287841,"field_path":"description","locale":"en-ph","text":"Extracted from resources, and used to increase upgrading probability. When upgraded with talic, it increases probability by double width."}
+{"id":287841,"field_path":"name","locale":"en-ph","text":"Salamander Ruby"}
+{"id":287842,"field_path":"description","locale":"en-ph","text":"Extracted from resources, and used to increase upgrading probability. When upgraded with talic, it increases probability by double width."}
+{"id":287842,"field_path":"name","locale":"en-ph","text":"Angel Crystal"}
+{"id":287843,"field_path":"description","locale":"en-ph","text":"Extracted from resources, and used to increase upgrading probability. When upgraded with talic, it increases probability by double width."}
+{"id":287843,"field_path":"name","locale":"en-ph","text":"Elemental Topaz"}
+{"id":287844,"field_path":"description","locale":"en-ph","text":"Extracted from resources, and used to increase upgrading probability. When upgraded with talic, it increases probability by double width."}
+{"id":287844,"field_path":"name","locale":"en-ph","text":"Truth Obsidian"}
+{"id":287845,"field_path":"description","locale":"en-ph","text":"CCR's special gift for those who failed upgradings too often. The gems has 5% higher success rate than tremendous gems."}
+{"id":287845,"field_path":"name","locale":"en-ph","text":"Lucky Ruby"}
+{"id":287846,"field_path":"description","locale":"en-ph","text":"CCR's special gift for those who failed upgradings too often. The gems has 5% higher success rate than tremendous gems."}
+{"id":287846,"field_path":"name","locale":"en-ph","text":"Lucky Crystal"}
+{"id":287847,"field_path":"description","locale":"en-ph","text":"CCR's special gift for those who failed upgradings too often. The gems has 5% higher success rate than tremendous gems."}
+{"id":287847,"field_path":"name","locale":"en-ph","text":"Lucky Topaz"}
+{"id":287848,"field_path":"description","locale":"en-ph","text":"CCR's special gift for those who failed upgradings too often. The gems has 5% higher success rate than tremendous gems."}
+{"id":287848,"field_path":"name","locale":"en-ph","text":"Lucky Obsidian"}
+{"id":287849,"field_path":"description","locale":"en-ph","text":"A new type of crystal that was discovered after processing technology was improved. Type C armor can be crafted with it."}
+{"id":287849,"field_path":"name","locale":"en-ph","text":"Red Stone"}
+{"id":287850,"field_path":"description","locale":"en-ph","text":"A new type of crystal that was discovered after processing technology was improved. This crystal can be combined with low gems to create mid gems and with mid gems to create high gems."}
+{"id":287850,"field_path":"name","locale":"en-ph","text":"Jade of Abundance"}
+{"id":287851,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287851,"field_path":"name","locale":"en-ph","text":"Jade of Abundance"}
+{"id":287852,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287852,"field_path":"name","locale":"en-ph","text":"Jade of Abundance"}
+{"id":287853,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287853,"field_path":"name","locale":"en-ph","text":"Jade of Abundance"}
+{"id":287854,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287854,"field_path":"name","locale":"en-ph","text":"Jade of Relief"}
+{"id":287855,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287855,"field_path":"name","locale":"en-ph","text":"Jade of Relief"}
+{"id":287856,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287856,"field_path":"name","locale":"en-ph","text":"Jade of Relief"}
+{"id":287857,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287857,"field_path":"name","locale":"en-ph","text":"Jade of Relief"}
+{"id":287858,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287858,"field_path":"name","locale":"en-ph","text":"Blue Powder"}
+{"id":287859,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. Using time reduces during in-game. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287859,"field_path":"name","locale":"en-ph","text":"Blue Stone"}
+{"id":287860,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. Using time reduces during in-game. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287860,"field_path":"name","locale":"en-ph","text":"Ard-Rune Stone"}
+{"id":287861,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. Using time reduces during in-game. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287861,"field_path":"name","locale":"en-ph","text":"Jade of Relief[Event]"}
+{"id":287862,"field_path":"description","locale":"en-ph","text":"This is a jade. It is a mysterious material acquired through processing ores. You gain a bonus effect by keeping this in your bag. Using time reduces during in-game. This jade will give you a 20% EXP bonus when hunting. Only 5 jade effects can be stacked at one time"}
+{"id":287862,"field_path":"name","locale":"en-ph","text":"Black Sparking Stone"}
+{"id":287863,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. Using time reduces during in-game. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287863,"field_path":"name","locale":"en-ph","text":"Soul Flame Stone"}
+{"id":287864,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. Using time reduces during in-game. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287864,"field_path":"name","locale":"en-ph","text":"Lucky Beads 1Hr"}
+{"id":287865,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. Using time reduces during in-game. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287865,"field_path":"name","locale":"en-ph","text":"Blessed Beads 10Mins"}
+{"id":287866,"field_path":"description","locale":"en-ph","text":"You gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. Using time reduces during in-game. A maximum of five levels decrease in equipment requirement is possible. But not effected for Animus, MAU and Sieze kit."}
+{"id":287866,"field_path":"name","locale":"en-ph","text":"Blessed Beads 30Mins"}
+{"id":287867,"field_path":"description","locale":"en-ph","text":"Item obtained through cutting ore"}
+{"id":287867,"field_path":"name","locale":"en-ph","text":"Blessed Beads 1Hr"}
+{"id":287868,"field_path":"description","locale":"en-ph","text":"Item obtained through cutting ore"}
+{"id":287868,"field_path":"name","locale":"en-ph","text":"Intelligent Beads 10Mins"}
+{"id":287869,"field_path":"description","locale":"en-ph","text":"Portal stone which protects you from the volcanic area's heat that even turns souls into dust. Cannot enter the volcanic area without this mineral."}
+{"id":287869,"field_path":"name","locale":"en-ph","text":"Intelligent Beads 30Mins"}
+{"id":287870,"field_path":"description","locale":"en-ph","text":"Portal stone that will teleport you to the beast mountain. Cannot enter the beast mountain without this stone."}
+{"id":287870,"field_path":"name","locale":"en-ph","text":"Intelligent Beads 1Hr"}
+{"id":287871,"field_path":"description","locale":"en-ph","text":"Card for premium PC bang users. EXP and PT will increase by 150% when acquired. It will disappear after log off."}
+{"id":287871,"field_path":"name","locale":"en-ph","text":"Buddhist Statue of Abundance"}
+{"id":287872,"field_path":"description","locale":"en-ph","text":"Item drop rate increases by 100% when possessed. Have effect with up to 1 only. Increases with other EXP increasing effects, and disappears after 1 hour."}
+{"id":287872,"field_path":"name","locale":"en-ph","text":"Premium Card"}
+{"id":287873,"field_path":"description","locale":"en-ph","text":"EXP increases by 10% when possessed. Have effect with up to 10. Increases with other EXP increasing effects, and disappears after 10minutes."}
+{"id":287873,"field_path":"name","locale":"en-ph","text":"Abundance Jade"}
+{"id":287874,"field_path":"description","locale":"en-ph","text":"EXP increases by 10% when possessed. Have effect with up to 10. Increases with other EXP increasing effects, and disappears after 30minutes."}
+{"id":287874,"field_path":"name","locale":"en-ph","text":"Abundance Jade"}
+{"id":287875,"field_path":"description","locale":"en-ph","text":"EXP increases by 10% when possessed. Have effect with up to 10. Increases with other EXP increasing effects, and disappears after 1 hour."}
+{"id":287875,"field_path":"name","locale":"en-ph","text":"Abundance Jade"}
+{"id":287876,"field_path":"description","locale":"en-ph","text":"PT increases by 10% when possessed. Have effect with up to 10. Increases with other PT increasing effects, and disappears after 10minutes."}
+{"id":287876,"field_path":"name","locale":"en-ph","text":"Abundance Jade"}
+{"id":287877,"field_path":"description","locale":"en-ph","text":"PT increases by 10% when possessed. Have effect with up to 10. Increases with other PT increasing effects, and disappears after 30minutes."}
+{"id":287877,"field_path":"name","locale":"en-ph","text":"Relief Jade"}
+{"id":287878,"field_path":"description","locale":"en-ph","text":"PT increases by 10% when possessed. Have effect with up to 10. Increases with other PT increasing effects, and disappears after 1 hour."}
+{"id":287878,"field_path":"name","locale":"en-ph","text":"Relief Jade"}
+{"id":287879,"field_path":"description","locale":"en-ph","text":"EXP, PT, mining increases by 50% when possessed. Increases with other effects and disappears after logging off."}
+{"id":287879,"field_path":"name","locale":"en-ph","text":"Relief Jade"}
+{"id":287880,"field_path":"description","locale":"en-ph","text":"Piece of holystone which was able to acquire with the high tech processing techinques."}
+{"id":287880,"field_path":"name","locale":"en-ph","text":"Relief Jade"}
+{"id":287881,"field_path":"description","locale":"en-ph","text":"Crystalized talic. If you take it to the NPC that collects the talics, you will be rewarded with ancient relic box."}
+{"id":287881,"field_path":"name","locale":"en-ph","text":"Holystone Piece"}
+{"id":287882,"field_path":"description","locale":"en-ph","text":"100% EXP increase from 6PM to 1AM. It lasts for a month. The effect doesn't stack with PC room premium or Cartella Rank effect. It doesn't stack with same kind either."}
+{"id":287882,"field_path":"name","locale":"en-ph","text":"Talic's Crystal"}
+{"id":287883,"field_path":"description","locale":"en-ph","text":"100% EXP increase from 6AM to 1PM. It lasts for a month. The effect doesn't stack with PC room premium or Cartella Rank effect. It doesn't stack with same kind either."}
+{"id":287883,"field_path":"name","locale":"en-ph","text":"AbundanceJade TimeType 6PM~1AM"}
+{"id":287884,"field_path":"description","locale":"en-ph","text":"20% EXP and 10% Item Drop Rate increase for a month. It cannot be stacked over 5 in same kind, or with any PC room premium or hourly jade effects."}
+{"id":287884,"field_path":"name","locale":"en-ph","text":"AbundanceJade TimeType 6AM~1PM"}
+{"id":287885,"field_path":"description","locale":"en-ph","text":"Highly resistant ore. It is called \"Eldcroche's Horn\" because Eldicroche used it to mechanize its body from holymental wave's destructive power. Premium manager will exchange it for a gift."}
+{"id":287885,"field_path":"name","locale":"en-ph","text":"Cartella Rank"}
+{"id":287886,"field_path":"description","locale":"en-ph","text":"It exists for 48hr, and get 10% EXP."}
+{"id":287886,"field_path":"name","locale":"en-ph","text":"Pexion Crystal[Eldicroche's Horn]"}
+{"id":287887,"field_path":"description","locale":"en-ph","text":"Brilliant Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287887,"field_path":"name","locale":"en-ph","text":"Developers reflective document"}
+{"id":287888,"field_path":"description","locale":"en-ph","text":"Shining Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287888,"field_path":"name","locale":"en-ph","text":"Brilliant Halostone Piece"}
+{"id":287889,"field_path":"description","locale":"en-ph","text":"Transparent Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287889,"field_path":"name","locale":"en-ph","text":"Shining Halostone Piece"}
+{"id":287890,"field_path":"description","locale":"en-ph","text":"Linguistic Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287890,"field_path":"name","locale":"en-ph","text":"Transparent Halostone Piece"}
+{"id":287891,"field_path":"description","locale":"en-ph","text":"Dreaming Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287891,"field_path":"name","locale":"en-ph","text":"Linguistic Halostone Piece"}
+{"id":287892,"field_path":"description","locale":"en-ph","text":"Silent Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287892,"field_path":"name","locale":"en-ph","text":"Dreaming Halostone Piece"}
+{"id":287893,"field_path":"description","locale":"en-ph","text":"Iron Halostone piece that is now possible to acquire through the highly developed processing technique."}
+{"id":287893,"field_path":"name","locale":"en-ph","text":"Silence Halostone Piece"}
+{"id":287894,"field_path":"description","locale":"en-ph","text":"Halostone combined with Brilliant holystone pieces.[Material needed to upgrade Relic Item.]"}
+{"id":287894,"field_path":"name","locale":"en-ph","text":"Iron Halostone Piece"}
+{"id":287895,"field_path":"description","locale":"en-ph","text":"Halostone combined with shining holystone pieces.[Material needed to upgrade the special item.]"}
+{"id":287895,"field_path":"name","locale":"en-ph","text":"Brilliant Halostone"}
+{"id":287896,"field_path":"description","locale":"en-ph","text":"Halostone combined with transparent holystone pieces.[Material needed to upgrade Ancient Item.]"}
+{"id":287896,"field_path":"name","locale":"en-ph","text":"Shining Halostone"}
+{"id":287897,"field_path":"description","locale":"en-ph","text":"Halostone combined with linguistic holystone pieces.[Material needed to combine the Merchant's Charm.]"}
+{"id":287897,"field_path":"name","locale":"en-ph","text":"Transparent Halostone"}
+{"id":287898,"field_path":"description","locale":"en-ph","text":"Halostone combined with dreaming holystone pieces.[Material needed to combine Sympathy Charm.]"}
+{"id":287898,"field_path":"name","locale":"en-ph","text":"Linguistic Halostone"}
+{"id":287899,"field_path":"description","locale":"en-ph","text":"Halostone combined with silent holystone pieces.[Material needed to combine Silence Generator.]"}
+{"id":287899,"field_path":"name","locale":"en-ph","text":"Dreaming Halostone"}
+{"id":287900,"field_path":"description","locale":"en-ph","text":"Halostone combined with Iron holystone pieces.[Material needed to combine Penzer Generator.]"}
+{"id":287900,"field_path":"name","locale":"en-ph","text":"Silence Halostone"}
+{"id":287901,"field_path":"description","locale":"en-ph","text":"High density energy wave duplicated from the halomental. Especially harmful to Herodians, and accelerates the evolution of the creatures."}
+{"id":287901,"field_path":"name","locale":"en-ph","text":"Iron Halostone"}
+{"id":287902,"field_path":"description","locale":"en-ph","text":"You have the merchant's spirit! Selling the item expensive to the NPC!!"}
+{"id":287902,"field_path":"name","locale":"en-ph","text":"Halomental Wave"}
+{"id":287903,"field_path":"description","locale":"en-ph","text":"Talking ability will increase! You can purchase the item with cheap price from NPC. You could receive a present if you talk more."}
+{"id":287903,"field_path":"name","locale":"en-ph","text":"Wrapping Charm"}
+{"id":287904,"field_path":"description","locale":"en-ph","text":"Five senses will become sharp. If you can't see with your eyes, you will see with your senses!"}
+{"id":287904,"field_path":"name","locale":"en-ph","text":"Trading Charm"}
+{"id":287905,"field_path":"description","locale":"en-ph","text":"Can run faster."}
+{"id":287905,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm"}
+{"id":287906,"field_path":"description","locale":"en-ph","text":"Collect profit when selling and buying items from the NPC."}
+{"id":287906,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":287907,"field_path":"description","locale":"en-ph","text":"Possible item acquisition from monsters will increase."}
+{"id":287907,"field_path":"name","locale":"en-ph","text":"Merchant's Charm"}
+{"id":287908,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend."}
+{"id":287908,"field_path":"name","locale":"en-ph","text":"Gaining Charm"}
+{"id":287909,"field_path":"description","locale":"en-ph","text":"Will receive the Ignorance talic's effect for all the carrying weapons. But, only up to 5 will be piled and if already upgraded weapon exceed 5 ignorances, it will not give additional effect."}
+{"id":287909,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":287910,"field_path":"description","locale":"en-ph","text":"Will receive the Favor talic's effect for all the carrying armors. But, only up to 4 will be piled and if already upgraded armor exceed 4 favors, it will not give additional effect."}
+{"id":287910,"field_path":"name","locale":"en-ph","text":"Ignorance Charm"}
+{"id":287911,"field_path":"description","locale":"en-ph","text":"Sacred energy will cover the body. It will reduce the debuff time by half."}
+{"id":287911,"field_path":"name","locale":"en-ph","text":"Favor Charm"}
+{"id":287912,"field_path":"description","locale":"en-ph","text":"HP will recover with fixed period."}
+{"id":287912,"field_path":"name","locale":"en-ph","text":"Holy Charm"}
+{"id":287913,"field_path":"description","locale":"en-ph","text":"Add certain amount of master's force attack point to the animus's attack point."}
+{"id":287913,"field_path":"name","locale":"en-ph","text":"Recoveryy Charm"}
+{"id":287914,"field_path":"description","locale":"en-ph","text":"Attack point will increase."}
+{"id":287914,"field_path":"name","locale":"en-ph","text":"Sympathy Charm"}
+{"id":287915,"field_path":"description","locale":"en-ph","text":"Defense point will increase."}
+{"id":287915,"field_path":"name","locale":"en-ph","text":"Burst Generator"}
+{"id":287916,"field_path":"description","locale":"en-ph","text":"Those who intend to hurt me will be hurt! Return fixed amount of damage!"}
+{"id":287916,"field_path":"name","locale":"en-ph","text":"Protect Generator"}
+{"id":287917,"field_path":"description","locale":"en-ph","text":"Ignore the target's shield defense and avoidance."}
+{"id":287917,"field_path":"name","locale":"en-ph","text":"Thorns Generator"}
+{"id":287918,"field_path":"description","locale":"en-ph","text":"Add certain amount of owner's close range attack point to the MAU's attack point."}
+{"id":287918,"field_path":"name","locale":"en-ph","text":"Perfect Generator"}
+{"id":287919,"field_path":"description","locale":"en-ph","text":"Increase the intimidation rate to the monsters. Recommended for shield warriors!"}
+{"id":287919,"field_path":"name","locale":"en-ph","text":"Penzer Generator"}
+{"id":287920,"field_path":"description","locale":"en-ph","text":"Decrease the intimidation rate to the monsters. Recommended to those with weak defense!"}
+{"id":287920,"field_path":"name","locale":"en-ph","text":"Aggressive Generator"}
+{"id":287921,"field_path":"description","locale":"en-ph","text":"You have the merchant's spirit! Selling the item expensive to the NPC!!"}
+{"id":287921,"field_path":"name","locale":"en-ph","text":"Silence Generator"}
+{"id":287922,"field_path":"description","locale":"en-ph","text":"Talking ability will increase! You can purchase the item with cheap price from NPC. You could receive a present if you talk more."}
+{"id":287922,"field_path":"name","locale":"en-ph","text":"Jade of Capture 1% Gain"}
+{"id":287923,"field_path":"description","locale":"en-ph","text":"Five senses will become sharp. If you can't see with your eyes, you will see with your senses!"}
+{"id":287923,"field_path":"name","locale":"en-ph","text":"Jade of Capture 3% Gain"}
+{"id":287924,"field_path":"description","locale":"en-ph","text":"Can run faster."}
+{"id":287924,"field_path":"name","locale":"en-ph","text":"Jade of Capture 5% Gain"}
+{"id":287925,"field_path":"description","locale":"en-ph","text":"Possible item acquisition from monsters will increase."}
+{"id":287925,"field_path":"name","locale":"en-ph","text":"Jade of Capture 7% Gain"}
+{"id":287926,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend."}
+{"id":287926,"field_path":"name","locale":"en-ph","text":"Jade of Capture 9% Gain"}
+{"id":287927,"field_path":"description","locale":"en-ph","text":"HP will recover for a fixed period."}
+{"id":287927,"field_path":"name","locale":"en-ph","text":"Wrapping Charm"}
+{"id":287928,"field_path":"description","locale":"en-ph","text":"Attack point will increase."}
+{"id":287928,"field_path":"name","locale":"en-ph","text":"Trading Charm"}
+{"id":287929,"field_path":"description","locale":"en-ph","text":"Defense point will increase."}
+{"id":287929,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm"}
+{"id":287930,"field_path":"description","locale":"en-ph","text":"Those who intend to hurt me will be hurt! Return fixed amount of damage!"}
+{"id":287930,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":287931,"field_path":"description","locale":"en-ph","text":"Increase the intimidation rate to the monsters. Recommended for shield warriors!"}
+{"id":287931,"field_path":"name","locale":"en-ph","text":"Gaining Charm"}
+{"id":287932,"field_path":"description","locale":"en-ph","text":"You have the merchant's spirit! Selling the item expensive to the NPC!!"}
+{"id":287932,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":287933,"field_path":"description","locale":"en-ph","text":"Talking ability will increase! You can purchase the item with cheap price from NPC. You could receive a present if you talk more."}
+{"id":287933,"field_path":"name","locale":"en-ph","text":"Recovery Charm"}
+{"id":287934,"field_path":"description","locale":"en-ph","text":"Five senses will become sharp. If you can't see with your eyes, you will see with your senses!"}
+{"id":287934,"field_path":"name","locale":"en-ph","text":"Burst Generator"}
+{"id":287935,"field_path":"description","locale":"en-ph","text":"Can run faster."}
+{"id":287935,"field_path":"name","locale":"en-ph","text":"Protect Generator"}
+{"id":287936,"field_path":"description","locale":"en-ph","text":"Possible item acquisition from monsters will increase."}
+{"id":287936,"field_path":"name","locale":"en-ph","text":"Thorns Generator"}
+{"id":287937,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend."}
+{"id":287937,"field_path":"name","locale":"en-ph","text":"Aggressive Generator"}
+{"id":287938,"field_path":"description","locale":"en-ph","text":"HP will recover for a fixed period."}
+{"id":287938,"field_path":"name","locale":"en-ph","text":"Wrapping Charm"}
+{"id":287939,"field_path":"description","locale":"en-ph","text":"Attack point will increase."}
+{"id":287939,"field_path":"name","locale":"en-ph","text":"Trading Charm"}
+{"id":287940,"field_path":"description","locale":"en-ph","text":"Defense point will increase."}
+{"id":287940,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm"}
+{"id":287941,"field_path":"description","locale":"en-ph","text":"Those who intend to hurt me will be hurt! Return fixed amount of damage!"}
+{"id":287941,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":287942,"field_path":"description","locale":"en-ph","text":"Increase the intimidation rate to the monsters. Recommended for shield warriors!"}
+{"id":287942,"field_path":"name","locale":"en-ph","text":"Gaining Charm"}
+{"id":287943,"field_path":"description","locale":"en-ph","text":"Collect profit when selling items from the NPC."}
+{"id":287943,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":287944,"field_path":"description","locale":"en-ph","text":"Collect profit when selling items from the NPC."}
+{"id":287944,"field_path":"name","locale":"en-ph","text":"Recovery Charm"}
+{"id":287945,"field_path":"description","locale":"en-ph","text":"Detects invisible enemies."}
+{"id":287945,"field_path":"name","locale":"en-ph","text":"Burst Generator"}
+{"id":287946,"field_path":"description","locale":"en-ph","text":"Can run faster."}
+{"id":287946,"field_path":"name","locale":"en-ph","text":"Protect Generator"}
+{"id":287947,"field_path":"description","locale":"en-ph","text":"Possible item acquisition from monsters will increase."}
+{"id":287947,"field_path":"name","locale":"en-ph","text":"Thorns Generator"}
+{"id":287948,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend."}
+{"id":287948,"field_path":"name","locale":"en-ph","text":"Aggressive Generator"}
+{"id":287949,"field_path":"description","locale":"en-ph","text":"HP will recover for a fixed period."}
+{"id":287949,"field_path":"name","locale":"en-ph","text":"Wrapping Charm"}
+{"id":287950,"field_path":"description","locale":"en-ph","text":"Attack point will increase."}
+{"id":287950,"field_path":"name","locale":"en-ph","text":"Trading Charm"}
+{"id":287951,"field_path":"description","locale":"en-ph","text":"Defense point will increase."}
+{"id":287951,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm"}
+{"id":287952,"field_path":"description","locale":"en-ph","text":"Return the fixed amount of received damage."}
+{"id":287952,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":287953,"field_path":"description","locale":"en-ph","text":"Increase the intimidation rate to the monsters. Recommended for shield warriors!"}
+{"id":287953,"field_path":"name","locale":"en-ph","text":"Gaining Charm"}
+{"id":287954,"field_path":"description","locale":"en-ph","text":"Item that makes enemy drop his race money when you kill him. If the enemy doesn't have money, item will be dropped."}
+{"id":287954,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":287955,"field_path":"description","locale":"en-ph","text":"Good to protect and nurture Cartella vendors. Increase EXP by 15%"}
+{"id":287955,"field_path":"name","locale":"en-ph","text":"Recovery Charm"}
+{"id":287956,"field_path":"description","locale":"en-ph","text":"Pass for researchers who research secret study from Hivroer. Can enter lab with this until Cartella lab closes. Increase EXP by 50%."}
+{"id":287956,"field_path":"name","locale":"en-ph","text":"Burst Generator"}
+{"id":287957,"field_path":"description","locale":"en-ph","text":"Before estabbinglishing the base, explorer who has explored Novus wrote this memo. There is a record of new area and resource in memo. So, it is valuable."}
+{"id":287957,"field_path":"name","locale":"en-ph","text":"Protect Generator"}
+{"id":287958,"field_path":"description","locale":"en-ph","text":"A medal which given to the soldier who acommplish the mission in the Land of Purgee for race."}
+{"id":287958,"field_path":"name","locale":"en-ph","text":"Thorns Generator"}
+{"id":287959,"field_path":"description","locale":"en-ph","text":"Jade which will give to person who prevent the development of race. Can't sell and break the Jade until the cause of punishment is solved."}
+{"id":287959,"field_path":"name","locale":"en-ph","text":"Aggressive Generator"}
+{"id":287960,"field_path":"description","locale":"en-ph","text":"Jade which will give to the person who accomplish something for development of race. You can feel that your body is as swift as a swallow for some time."}
+{"id":287960,"field_path":"name","locale":"en-ph","text":"Cartella Seal"}
+{"id":287961,"field_path":"description","locale":"en-ph","text":"Jade which increase 100% of EXP gaining. You only can get this through the sentence of a great master"}
+{"id":287961,"field_path":"name","locale":"en-ph","text":"Cartella Lab Permit"}
+{"id":287962,"field_path":"description","locale":"en-ph","text":"Jade which increase 101% of EXP gaining. You only can get this through the sentence of a great master"}
+{"id":287962,"field_path":"name","locale":"en-ph","text":"Adventurer's Note"}
+{"id":287963,"field_path":"description","locale":"en-ph","text":"For premium PC room users, generator which increase the threatened point against monster. Recommend to use warrior class."}
+{"id":287963,"field_path":"name","locale":"en-ph","text":"Order of Military Merit"}
+{"id":287964,"field_path":"description","locale":"en-ph","text":"For premium PC room users, generator which decrease the threatened point against monster. Recommend to use people who has lack of defense."}
+{"id":287964,"field_path":"name","locale":"en-ph","text":"Jade of Punishment"}
+{"id":287965,"field_path":"description","locale":"en-ph","text":"Card for premium PC room users. When you keep it, EXP and PT will be increased by 70%."}
+{"id":287965,"field_path":"name","locale":"en-ph","text":"Jade of Vitality"}
+{"id":287966,"field_path":"description","locale":"en-ph","text":"Acqusition of PT will be increased by 100% for 2 hours while you keep it in inventory"}
+{"id":287966,"field_path":"name","locale":"en-ph","text":"EXP 100% Increase Jade [7days]"}
+{"id":287967,"field_path":"description","locale":"en-ph","text":"Acqusition of PT will be increased by 100% for 4 hours while you keep it in inventory"}
+{"id":287967,"field_path":"name","locale":"en-ph","text":"Item Looting 100% Increase Jade [7days]"}
+{"id":287968,"field_path":"description","locale":"en-ph","text":"Acqusition of PT will be increased by 100% for 6 hours while you keep it in inventory"}
+{"id":287968,"field_path":"name","locale":"en-ph","text":"Cafe Only Aggressor"}
+{"id":287969,"field_path":"description","locale":"en-ph","text":"Acqusition of PT will be increased by 100% for 12 hours while you keep it in inventory"}
+{"id":287969,"field_path":"name","locale":"en-ph","text":"Cafe Only Silencer"}
+{"id":287970,"field_path":"description","locale":"en-ph","text":"Maximizing your five senses."}
+{"id":287970,"field_path":"name","locale":"en-ph","text":"Cafe Only Premium Card"}
+{"id":287971,"field_path":"description","locale":"en-ph","text":"Run faster"}
+{"id":287971,"field_path":"name","locale":"en-ph","text":"Seed 2 Hours"}
+{"id":287972,"field_path":"description","locale":"en-ph","text":"Party limited level is expanded"}
+{"id":287972,"field_path":"name","locale":"en-ph","text":"Seed 4 Hours"}
+{"id":287973,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain period"}
+{"id":287973,"field_path":"name","locale":"en-ph","text":"Seed 6 Hours"}
+{"id":287974,"field_path":"description","locale":"en-ph","text":"Attack Power is increased"}
+{"id":287974,"field_path":"name","locale":"en-ph","text":"Seed 12 Hours"}
+{"id":287975,"field_path":"description","locale":"en-ph","text":"Shield Power is increased"}
+{"id":287975,"field_path":"name","locale":"en-ph","text":"Honored Clairvoyance Charm"}
+{"id":287976,"field_path":"description","locale":"en-ph","text":"Increases your threat to the monster. Good for shield users."}
+{"id":287976,"field_path":"name","locale":"en-ph","text":"Honored Sprint Charm"}
+{"id":287977,"field_path":"description","locale":"en-ph","text":"Decreases your threat to the monster. Good for light armored users."}
+{"id":287977,"field_path":"name","locale":"en-ph","text":"Honored Leader's Charm"}
+{"id":287978,"field_path":"description","locale":"en-ph","text":"Piece that can make a move from the mountain of beast to space-time of Manes"}
+{"id":287978,"field_path":"name","locale":"en-ph","text":"Honored Recovery Charm"}
+{"id":287979,"field_path":"description","locale":"en-ph","text":"Piece to move from Volcano area to space-time of Heat."}
+{"id":287979,"field_path":"name","locale":"en-ph","text":"Honored Burst Generator"}
+{"id":287980,"field_path":"description","locale":"en-ph","text":"Piece to move from Sette Dessert to space-time of sand."}
+{"id":287980,"field_path":"name","locale":"en-ph","text":"Honored Project Generator"}
+{"id":287981,"field_path":"description","locale":"en-ph","text":"Piece to move from Elan Plateau to space-time of Abyss."}
+{"id":287981,"field_path":"name","locale":"en-ph","text":"Honored Aggressive Generator"}
+{"id":287982,"field_path":"description","locale":"en-ph","text":"Piece to move from Bio lab to space-time of Gunsmoke."}
+{"id":287982,"field_path":"name","locale":"en-ph","text":"Honored Silence Generator"}
+{"id":287983,"field_path":"description","locale":"en-ph","text":"Piece to move from the outcast's land to space-time of mystery."}
+{"id":287983,"field_path":"name","locale":"en-ph","text":"Piece of Manes"}
+{"id":287984,"field_path":"description","locale":"en-ph","text":"Piece to move from Numerus Citadel to space-time of revenge."}
+{"id":287984,"field_path":"name","locale":"en-ph","text":"Piece of Heat"}
+{"id":287985,"field_path":"description","locale":"en-ph","text":"Piece to move from Armory-213 to space-time of doll."}
+{"id":287985,"field_path":"name","locale":"en-ph","text":"Piece of Sand"}
+{"id":287986,"field_path":"description","locale":"en-ph","text":"Piece to move from Solus Settlement to space-time of Nightmare."}
+{"id":287986,"field_path":"name","locale":"en-ph","text":"Piece of Abyss"}
+{"id":287987,"field_path":"description","locale":"en-ph","text":"Piece to move from Ether to space-time of illusion."}
+{"id":287987,"field_path":"name","locale":"en-ph","text":"Piece of Gunsmoke"}
+{"id":287988,"field_path":"description","locale":"en-ph","text":"Crystal Artifact filled with mystery energy. A Vehicle to move to Hidden Elf's Land."}
+{"id":287988,"field_path":"name","locale":"en-ph","text":"Piece of Mystery"}
+{"id":287989,"field_path":"description","locale":"en-ph","text":"Crushed Red Stone Piece"}
+{"id":287989,"field_path":"name","locale":"en-ph","text":"Piece of Revenge"}
+{"id":287990,"field_path":"description","locale":"en-ph","text":"Five senses will become sharp. If you can't see with your eyes, you will see with your sense!"}
+{"id":287990,"field_path":"name","locale":"en-ph","text":"Piece of Doll"}
+{"id":287991,"field_path":"description","locale":"en-ph","text":"Can run faster"}
+{"id":287991,"field_path":"name","locale":"en-ph","text":"Piece of Nightmare"}
+{"id":287992,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend"}
+{"id":287992,"field_path":"name","locale":"en-ph","text":"Piece of Illusion"}
+{"id":287993,"field_path":"description","locale":"en-ph","text":"body is covered with holy energy. decrease time of continous damage effect in half."}
+{"id":287993,"field_path":"name","locale":"en-ph","text":"Crystal Artifact"}
+{"id":287994,"field_path":"description","locale":"en-ph","text":"HP will recover with fixed period"}
+{"id":287994,"field_path":"name","locale":"en-ph","text":"Red Stone Piece"}
+{"id":287995,"field_path":"description","locale":"en-ph","text":"Attack point will increase"}
+{"id":287995,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm"}
+{"id":287996,"field_path":"description","locale":"en-ph","text":"Defense point will increase"}
+{"id":287996,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":287997,"field_path":"description","locale":"en-ph","text":"Ignore Avoidance and Shield Defense of object"}
+{"id":287997,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":287998,"field_path":"description","locale":"en-ph","text":"Add some proximity attack power of owner to attack power of Armor."}
+{"id":287998,"field_path":"name","locale":"en-ph","text":"Holy Charm"}
+{"id":287999,"field_path":"description","locale":"en-ph","text":"Increase intimidation rate to the monsters. Recommended for shield warriors."}
+{"id":287999,"field_path":"name","locale":"en-ph","text":"Recovery Charm"}
+{"id":288000,"field_path":"description","locale":"en-ph","text":"Decrease intimidation rate to the monsters. Recommended to those with weak defense!"}
+{"id":288000,"field_path":"name","locale":"en-ph","text":"Burst Generator"}
+{"id":288001,"field_path":"description","locale":"en-ph","text":"Add some force attack power of owner to attack power of Animus"}
+{"id":288001,"field_path":"name","locale":"en-ph","text":"Project Generator"}
+{"id":288002,"field_path":"description","locale":"en-ph","text":"Item that 2 talics are compressed."}
+{"id":288002,"field_path":"name","locale":"en-ph","text":"Perfect Generator"}
+{"id":288003,"field_path":"description","locale":"en-ph","text":"Increase attack point with MAU"}
+{"id":288003,"field_path":"name","locale":"en-ph","text":"Penzer Generator"}
+{"id":288004,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 150% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288004,"field_path":"name","locale":"en-ph","text":"Aggressive Generator"}
+{"id":288005,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 200% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288005,"field_path":"name","locale":"en-ph","text":"Silence Generator"}
+{"id":288006,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 250% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288006,"field_path":"name","locale":"en-ph","text":"Sympathy Charm"}
+{"id":288007,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 300% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288007,"field_path":"name","locale":"en-ph","text":"Talic crystal compressed pack"}
+{"id":288008,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 350% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288008,"field_path":"name","locale":"en-ph","text":"MAU blessing"}
+{"id":288009,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 400% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288009,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 1"}
+{"id":288010,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 450% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288010,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 2"}
+{"id":288011,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 500% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288011,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 3"}
+{"id":288012,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 550% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288012,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 4"}
+{"id":288013,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 600% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288013,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 5"}
+{"id":288014,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 650% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288014,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 6"}
+{"id":288015,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 700% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288015,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 7"}
+{"id":288016,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 750% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288016,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 8"}
+{"id":288017,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 800% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288017,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 9"}
+{"id":288018,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 850% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288018,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 10"}
+{"id":288019,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 900% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288019,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 11"}
+{"id":288020,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 950% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288020,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 12"}
+{"id":288021,"field_path":"description","locale":"en-ph","text":"Card for Premium PC Cafe only. Increase 1000% of EXP and PT, and 5% of Attack and Defense point."}
+{"id":288021,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 13"}
+{"id":288022,"field_path":"description","locale":"en-ph","text":"Item for returnee. Increase attack point for MAU. Available for 7 days"}
+{"id":288022,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 14"}
+{"id":288023,"field_path":"description","locale":"en-ph","text":"Used for Upgrade. Increase success probability when used with Talic"}
+{"id":288023,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 15"}
+{"id":288024,"field_path":"description","locale":"en-ph","text":"Used for Upgrade. Increase success probability when used with Talic"}
+{"id":288024,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 16"}
+{"id":288025,"field_path":"description","locale":"en-ph","text":"Used for Upgrade. Increase success probability when used with Talic"}
+{"id":288025,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 17"}
+{"id":288026,"field_path":"description","locale":"en-ph","text":"Used for Upgrade. Increase success probability when used with Talic"}
+{"id":288026,"field_path":"name","locale":"en-ph","text":"PC cafe special premium card 18"}
+{"id":288027,"field_path":"description","locale":"en-ph","text":"More sensitive. can feel if invisible"}
+{"id":288027,"field_path":"name","locale":"en-ph","text":"MAU equipment blessing for a returnee"}
+{"id":288028,"field_path":"description","locale":"en-ph","text":"able to run faster"}
+{"id":288028,"field_path":"name","locale":"en-ph","text":"Shiny Ruby of Luck"}
+{"id":288029,"field_path":"description","locale":"en-ph","text":"expand level limit for party"}
+{"id":288029,"field_path":"name","locale":"en-ph","text":"Shiny Crystal of Luck"}
+{"id":288030,"field_path":"description","locale":"en-ph","text":"decrease continuing damage half"}
+{"id":288030,"field_path":"name","locale":"en-ph","text":"Shiny Gold Jade of Luck"}
+{"id":288031,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain time"}
+{"id":288031,"field_path":"name","locale":"en-ph","text":"Shiny Black Jade of Luck"}
+{"id":288032,"field_path":"description","locale":"en-ph","text":"Add some Force attack point to owner of animus attack point"}
+{"id":288032,"field_path":"name","locale":"en-ph","text":"Charm of Clairvoyance 30days[Cash]"}
+{"id":288033,"field_path":"description","locale":"en-ph","text":"Increase Attack point"}
+{"id":288033,"field_path":"name","locale":"en-ph","text":"Charm of Speeding 30days[Cash]"}
+{"id":288034,"field_path":"description","locale":"en-ph","text":"Increase defense point"}
+{"id":288034,"field_path":"name","locale":"en-ph","text":"Charm of Leader 30days[Cash]"}
+{"id":288035,"field_path":"description","locale":"en-ph","text":"Ignore opposite's shield and avoidance"}
+{"id":288035,"field_path":"name","locale":"en-ph","text":"Charm of Holiness 30days[Cash]"}
+{"id":288036,"field_path":"description","locale":"en-ph","text":"Increase certain amount of MAU attack point"}
+{"id":288036,"field_path":"name","locale":"en-ph","text":"Charm of Restoration 30days [Cash]"}
+{"id":288037,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288037,"field_path":"name","locale":"en-ph","text":"Charm of Sympathy 30days[Cash]"}
+{"id":288038,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288038,"field_path":"name","locale":"en-ph","text":"Burst Generator 30days [Cash]"}
+{"id":288039,"field_path":"description","locale":"en-ph","text":"More sensitive. can feel if invisible"}
+{"id":288039,"field_path":"name","locale":"en-ph","text":"Protect Generator 30days [Cash]"}
+{"id":288040,"field_path":"description","locale":"en-ph","text":"able to run faster"}
+{"id":288040,"field_path":"name","locale":"en-ph","text":"Perfect Generator 30days [Cash]"}
+{"id":288041,"field_path":"description","locale":"en-ph","text":"expand level limit for party"}
+{"id":288041,"field_path":"name","locale":"en-ph","text":"Penger Generator 30days [Cash]"}
+{"id":288042,"field_path":"description","locale":"en-ph","text":"decrease continuing damage half"}
+{"id":288042,"field_path":"name","locale":"en-ph","text":"Aggressive Generator 30days [Cash]"}
+{"id":288043,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain time"}
+{"id":288043,"field_path":"name","locale":"en-ph","text":"Silence Generator 30days [Cash]"}
+{"id":288044,"field_path":"description","locale":"en-ph","text":"Add some Force attack point to owner of animus attack point"}
+{"id":288044,"field_path":"name","locale":"en-ph","text":"Charm of Clairvoyance 14days[Cash]"}
+{"id":288045,"field_path":"description","locale":"en-ph","text":"Increase Attack point"}
+{"id":288045,"field_path":"name","locale":"en-ph","text":"Charm of Speeding 14days[Cash]"}
+{"id":288046,"field_path":"description","locale":"en-ph","text":"Increase defense point"}
+{"id":288046,"field_path":"name","locale":"en-ph","text":"Charm of Leader 14days[Cash]"}
+{"id":288047,"field_path":"description","locale":"en-ph","text":"Ignore opposite's shield and avoidance"}
+{"id":288047,"field_path":"name","locale":"en-ph","text":"Charm of Holiness 14days[Cash]"}
+{"id":288048,"field_path":"description","locale":"en-ph","text":"Increase certain amount of MAU attack point"}
+{"id":288048,"field_path":"name","locale":"en-ph","text":"Charm of Restoration 14days [Cash]"}
+{"id":288049,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288049,"field_path":"name","locale":"en-ph","text":"Charm of Sympathy 14days[Cash]"}
+{"id":288050,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288050,"field_path":"name","locale":"en-ph","text":"Burst Generator 14days [Cash]"}
+{"id":288051,"field_path":"description","locale":"en-ph","text":"able to run faster"}
+{"id":288051,"field_path":"name","locale":"en-ph","text":"Protect Generator 14days [Cash]"}
+{"id":288052,"field_path":"description","locale":"en-ph","text":"expand level limit for party"}
+{"id":288052,"field_path":"name","locale":"en-ph","text":"Perfect Generator 14days [Cash]"}
+{"id":288053,"field_path":"description","locale":"en-ph","text":"decrease continuing damage half"}
+{"id":288053,"field_path":"name","locale":"en-ph","text":"Penger Generator 14days [Cash]"}
+{"id":288054,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain time"}
+{"id":288054,"field_path":"name","locale":"en-ph","text":"Aggressive Generator 14days [Cash]"}
+{"id":288055,"field_path":"description","locale":"en-ph","text":"Add some Force attack point to owner of animus attack point"}
+{"id":288055,"field_path":"name","locale":"en-ph","text":"Silence Generator 14days [Cash]"}
+{"id":288056,"field_path":"description","locale":"en-ph","text":"Increase Attack point"}
+{"id":288056,"field_path":"name","locale":"en-ph","text":"High Level Charm of Speeding 14days[Cash]"}
+{"id":288057,"field_path":"description","locale":"en-ph","text":"Increase defense point"}
+{"id":288057,"field_path":"name","locale":"en-ph","text":"High Level Charm of Leader 14days[Cash]"}
+{"id":288058,"field_path":"description","locale":"en-ph","text":"Ignore opposite's shield and avoidance"}
+{"id":288058,"field_path":"name","locale":"en-ph","text":"High Level Charm of Holiness 14days[Cash]"}
+{"id":288059,"field_path":"description","locale":"en-ph","text":"Increase certain amount of MAU attack point"}
+{"id":288059,"field_path":"name","locale":"en-ph","text":"High Level Charm of Restoration 14days [Cash]"}
+{"id":288060,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288060,"field_path":"name","locale":"en-ph","text":"High Level Charm of Sympathy 14days[Cash]"}
+{"id":288061,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288061,"field_path":"name","locale":"en-ph","text":"High Level Burst Generator 14days [Cash]"}
+{"id":288062,"field_path":"description","locale":"en-ph","text":"able to run faster"}
+{"id":288062,"field_path":"name","locale":"en-ph","text":"High Level Protect Generator 14days [Cash]"}
+{"id":288063,"field_path":"description","locale":"en-ph","text":"expand level limit for party"}
+{"id":288063,"field_path":"name","locale":"en-ph","text":"High Level Perfect Generator 14days [Cash]"}
+{"id":288064,"field_path":"description","locale":"en-ph","text":"decrease continuing damage half"}
+{"id":288064,"field_path":"name","locale":"en-ph","text":"High Level Penger Generator 14days [Cash]"}
+{"id":288065,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain time"}
+{"id":288065,"field_path":"name","locale":"en-ph","text":"High Level Aggressive Generator 14days [Cash]"}
+{"id":288066,"field_path":"description","locale":"en-ph","text":"Add some Force attack point to owner of animus attack point"}
+{"id":288066,"field_path":"name","locale":"en-ph","text":"High Level Silence Generator 14days [Cash]"}
+{"id":288067,"field_path":"description","locale":"en-ph","text":"Increase Attack point"}
+{"id":288067,"field_path":"name","locale":"en-ph","text":"Middle Level Charm of Speeding 14days[Cash]"}
+{"id":288068,"field_path":"description","locale":"en-ph","text":"Increase defense point"}
+{"id":288068,"field_path":"name","locale":"en-ph","text":"Middle Level Charm of Leader 14days[Cash]"}
+{"id":288069,"field_path":"description","locale":"en-ph","text":"Ignore opposite's shield and avoidance"}
+{"id":288069,"field_path":"name","locale":"en-ph","text":"Middle Level Charm of Holiness 14days[Cash]"}
+{"id":288070,"field_path":"description","locale":"en-ph","text":"Increase certain amount of MAU attack point"}
+{"id":288070,"field_path":"name","locale":"en-ph","text":"Middle Level Charm of Restoration 14days [Cash]"}
+{"id":288071,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288071,"field_path":"name","locale":"en-ph","text":"Middle Level Charm of Sympathy 14days[Cash]"}
+{"id":288072,"field_path":"description","locale":"en-ph","text":"Increase threat against monster"}
+{"id":288072,"field_path":"name","locale":"en-ph","text":"Middle Level Burst Generator 14days [Cash]"}
+{"id":288073,"field_path":"description","locale":"en-ph","text":"Jade that increase 50% of exp when hunting. maximum 100% exp."}
+{"id":288073,"field_path":"name","locale":"en-ph","text":"Middle Level Protect Generator 14days [Cash]"}
+{"id":288074,"field_path":"description","locale":"en-ph","text":"Jade that release Level limit against wearing equipment to 2Lv. maximum 5Lv. No effect to Animus, MAU, SiegeKit."}
+{"id":288074,"field_path":"name","locale":"en-ph","text":"Middle Level Perfect Generator 14days [Cash]"}
+{"id":288075,"field_path":"description","locale":"en-ph","text":"Jade that increase 50% of exp when hunting. maximum 100% exp."}
+{"id":288075,"field_path":"name","locale":"en-ph","text":"Middle Level Penger Generator 14days [Cash]"}
+{"id":288076,"field_path":"description","locale":"en-ph","text":"Jade that release Level limit against wearing equipment to 2Lv. maximum 5Lv. No effect to Animus, MAU, SiegeKit."}
+{"id":288076,"field_path":"name","locale":"en-ph","text":"Middle Level Aggressive Generator 14days [Cash]"}
+{"id":288077,"field_path":"description","locale":"en-ph","text":"Jade that increase 100% of exp when hunting. Can't be used duplicate."}
+{"id":288077,"field_path":"name","locale":"en-ph","text":"Middle Level Silence Generator 14days [Cash]"}
+{"id":288078,"field_path":"description","locale":"en-ph","text":"Jade that release Level limit against wearing equipment to 3Lv. maximum 5Lv. No effect to Animus, MAU, SiegeKit."}
+{"id":288078,"field_path":"name","locale":"en-ph","text":"Middle Level Jade of Abundance"}
+{"id":288079,"field_path":"description","locale":"en-ph","text":"Jade that increase 100% of exp when hunting. Can't be used duplicate."}
+{"id":288079,"field_path":"name","locale":"en-ph","text":"Middle Level Jade of Relief"}
+{"id":288080,"field_path":"description","locale":"en-ph","text":"Jade that release Level limit against wearing equipment to 3Lv. maximum 5Lv. No effect to Animus, MAU, SiegeKit."}
+{"id":288080,"field_path":"name","locale":"en-ph","text":"Middle Level Jade of Abundance"}
+{"id":288081,"field_path":"description","locale":"en-ph","text":"Card for Beginner. exp and PT will increase 100%. available for 30days."}
+{"id":288081,"field_path":"name","locale":"en-ph","text":"Middle Level Jade of Relief"}
+{"id":288082,"field_path":"description","locale":"en-ph","text":"Enables faster movement"}
+{"id":288082,"field_path":"name","locale":"en-ph","text":"High Level Jade of Abundance"}
+{"id":288083,"field_path":"description","locale":"en-ph","text":"Expends party level limits"}
+{"id":288083,"field_path":"name","locale":"en-ph","text":"High Level Jade of Relief"}
+{"id":288084,"field_path":"description","locale":"en-ph","text":"Reduces the duration of continuous damage effects by half."}
+{"id":288084,"field_path":"name","locale":"en-ph","text":"High Level Jade of Abundance"}
+{"id":288085,"field_path":"description","locale":"en-ph","text":"Gradually recover HP over time."}
+{"id":288085,"field_path":"name","locale":"en-ph","text":"High Level Jade of Relief"}
+{"id":288086,"field_path":"description","locale":"en-ph","text":"Useable with Type-N Ignorance Chance of upgrading ther"}
+{"id":288086,"field_path":"name","locale":"en-ph","text":"Premium Card of Beginner"}
+{"id":288087,"field_path":"description","locale":"en-ph","text":"Useable with Type-N Favor Chance of upgrading ther"}
+{"id":288087,"field_path":"name","locale":"en-ph","text":"Speed Charm"}
+{"id":288088,"field_path":"description","locale":"en-ph","text":"Useable with Type-B Ignorance Chance of upgrading ther"}
+{"id":288088,"field_path":"name","locale":"en-ph","text":"Leader's Charm"}
+{"id":288089,"field_path":"description","locale":"en-ph","text":"Useable with Type-B Favor Chance of upgrading ther"}
+{"id":288089,"field_path":"name","locale":"en-ph","text":"Halo Charm"}
+{"id":288090,"field_path":"description","locale":"en-ph","text":"Useable with Type-C Ignorance Chance of upgrading ther"}
+{"id":288090,"field_path":"name","locale":"en-ph","text":"Charm of Restoration"}
+{"id":288091,"field_path":"description","locale":"en-ph","text":"Useable with Type-C Favor Chance of upgrading ther"}
+{"id":288091,"field_path":"name","locale":"en-ph","text":"Type-N Ignorance Talic Crystal [Normal]"}
+{"id":288092,"field_path":"description","locale":"en-ph","text":"Jade which allows to understand the language of the other races"}
+{"id":288092,"field_path":"name","locale":"en-ph","text":"Type-N Favor Talic Crystal [Normal]"}
+{"id":288093,"field_path":"description","locale":"en-ph","text":"Jade which allows to understand the language of the other races"}
+{"id":288093,"field_path":"name","locale":"en-ph","text":"Type-B Ignorance Talic Crystal[B Class]"}
+{"id":288094,"field_path":"description","locale":"en-ph","text":"Jade which allows to understand the language of the other races"}
+{"id":288094,"field_path":"name","locale":"en-ph","text":"Type-B Favor Talic Crystal [B Class]"}
+{"id":288095,"field_path":"description","locale":"en-ph","text":"Increases EXP, PT, Drop and Mining rate by 100% for 1 day.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Increased drop rate does not take effect when riding MAU."}
+{"id":288095,"field_path":"name","locale":"en-ph","text":"Type-C Ignorance Talic Crystal[C Class]"}
+{"id":288096,"field_path":"description","locale":"en-ph","text":"Increases EXP, PT, Drop and Mining rate by 100% for 7 days.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Increased drop rate does not take effect when riding MAU."}
+{"id":288096,"field_path":"name","locale":"en-ph","text":"Type-C Favor Talic Crystal [C Class]"}
+{"id":288097,"field_path":"description","locale":"en-ph","text":"Increases EXP, PT, Drop and Mining rate by 100% for 30 days.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Increased drop rate does not take effect when riding MAU."}
+{"id":288097,"field_path":"name","locale":"en-ph","text":"Jade of Communication [2hr]"}
+{"id":288098,"field_path":"description","locale":"en-ph","text":"Increases EXP, PT, Drop and Mining rate by 100% for 90 days.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Increased drop rate does not take effect when riding MAU."}
+{"id":288098,"field_path":"name","locale":"en-ph","text":"Jade of Communication [6hr]"}
+{"id":288099,"field_path":"description","locale":"en-ph","text":"Jade which will give to person who prevent the development of race. Can't sell and break the Jade until the cause of punishment is solved."}
+{"id":288099,"field_path":"name","locale":"en-ph","text":"Jade of Communication [24hr]"}
+{"id":288100,"field_path":"description","locale":"en-ph","text":"Passive item that reflect players part of attack ability<font color='ffcc00'>(+4.0)</font>to MAU.<font color='ffcc00'>(Not include Enchant,Skill, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Driver(Lv30) job change quest<br>MAU NPC"}
+{"id":288100,"field_path":"name","locale":"en-ph","text":"Flem Premium Service Token"}
+{"id":288101,"field_path":"description","locale":"en-ph","text":"Passive item that reflect players part of defense ability<font color='ffcc00'>(+4.0)</font>to MAU.<font color='ffcc00'>(Not include Enchant,Skill, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Driver(Lv30) job change quest<br>MAU NPC"}
+{"id":288101,"field_path":"name","locale":"en-ph","text":"Turncoat Premium Service Token"}
+{"id":288102,"field_path":"description","locale":"en-ph","text":"Jade that increases the 50% Exp rate while hunting. Increases maximum 50% Exp rate"}
+{"id":288102,"field_path":"name","locale":"en-ph","text":"Kartella Premium Service Token"}
+{"id":288103,"field_path":"description","locale":"en-ph","text":"Jade that deactivates Level limit of wEarring equipment from LV2 to maximum LV5. No effect to Animus, MAU, Siege Kit."}
+{"id":288103,"field_path":"name","locale":"en-ph","text":"Herodian Premium Service Token"}
+{"id":288104,"field_path":"description","locale":"en-ph","text":"Increase 100% PT abtain rate during 2 hrs when it have in the inventory"}
+{"id":288104,"field_path":"name","locale":"en-ph","text":"Jade of Punishment 4Hr"}
+{"id":288105,"field_path":"description","locale":"en-ph","text":"Recover HP in every certain period"}
+{"id":288105,"field_path":"name","locale":"en-ph","text":"Honor of MAU [Attack]"}
+{"id":288106,"field_path":"description","locale":"en-ph","text":"Attack Power is increased."}
+{"id":288106,"field_path":"name","locale":"en-ph","text":"Honor of MAU [Defense]"}
+{"id":288107,"field_path":"description","locale":"en-ph","text":"Shield Power is increased."}
+{"id":288107,"field_path":"name","locale":"en-ph","text":"[Manufacture]Experience Jade [15-days]"}
+{"id":288108,"field_path":"description","locale":"en-ph","text":"Increases your threat to the monster. Good for shield users."}
+{"id":288108,"field_path":"name","locale":"en-ph","text":"[Manufacture]Succession Jade [15-days]"}
+{"id":288109,"field_path":"description","locale":"en-ph","text":"Decreases your threat to the monster. Good for light armoured users."}
+{"id":288109,"field_path":"name","locale":"en-ph","text":"[Manufacture]Skills Jade [15-days]"}
+{"id":288110,"field_path":"description","locale":"en-ph","text":"You can feel you walk faster"}
+{"id":288110,"field_path":"name","locale":"en-ph","text":"[Manufacture]Recovery Jade [15-days]"}
+{"id":288111,"field_path":"description","locale":"en-ph","text":"Ignore Avoidance and Shield Defence of object."}
+{"id":288111,"field_path":"name","locale":"en-ph","text":"[Manufacture]Attack Jade [15-days]"}
+{"id":288112,"field_path":"description","locale":"en-ph","text":"Party level limiting will extend."}
+{"id":288112,"field_path":"name","locale":"en-ph","text":"[Manufacture]Defense Jade [15-days]"}
+{"id":288113,"field_path":"description","locale":"en-ph","text":"Body is covered with holy energy. Decrease time of continuous damage effect in half."}
+{"id":288113,"field_path":"name","locale":"en-ph","text":"[Manufacture]Provocation Jade [15-days]"}
+{"id":288114,"field_path":"description","locale":"en-ph","text":"Body is covered with holy energy.30% decrease time of continuous damage effect."}
+{"id":288114,"field_path":"name","locale":"en-ph","text":"[Manufacture]Fear Jade [15-days]"}
+{"id":288115,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288115,"field_path":"name","locale":"en-ph","text":"[Manufacture]Quick Jade [15-days]"}
+{"id":288116,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288116,"field_path":"name","locale":"en-ph","text":"[Manufacture]Direct Hit Jade [15-days]"}
+{"id":288117,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288117,"field_path":"name","locale":"en-ph","text":"[Manufacture]Reader Jade [15-days]"}
+{"id":288118,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288118,"field_path":"name","locale":"en-ph","text":"[Manufacture]Holy Jade [15-days]"}
+{"id":288119,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288119,"field_path":"name","locale":"en-ph","text":"Clairvoyance Charm [7-days]"}
+{"id":288120,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288120,"field_path":"name","locale":"en-ph","text":"Sprint Charm [7-days]"}
+{"id":288121,"field_path":"description","locale":"en-ph","text":"Shirt: increases stamina"}
+{"id":288121,"field_path":"name","locale":"en-ph","text":"Leader's Charm [7-days]"}
+{"id":288122,"field_path":"description","locale":"en-ph","text":"Shows invisible characters.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Expires after 7 days."}
+{"id":288122,"field_path":"name","locale":"en-ph","text":"Holy Charm [7-days]"}
+{"id":288123,"field_path":"description","locale":"en-ph","text":"Increases movement speed.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Expires after 7 days."}
+{"id":288123,"field_path":"name","locale":"en-ph","text":"Recovery Charm [7-days]"}
+{"id":288124,"field_path":"description","locale":"en-ph","text":"Increases party level limit restriction.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288124,"field_path":"name","locale":"en-ph","text":"Sympathy Charm [7-days]"}
+{"id":288125,"field_path":"description","locale":"en-ph","text":"Decreases debuff duration by 30%.<br><font color='8dacda'>[Caution]</font><br>Effect does not stack. Expires after 7 days."}
+{"id":288125,"field_path":"name","locale":"en-ph","text":"Burst Generator [7-days]"}
+{"id":288126,"field_path":"description","locale":"en-ph","text":"Recovers HP on fixed interval.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288126,"field_path":"name","locale":"en-ph","text":"Protect Generator [7-days]"}
+{"id":288127,"field_path":"description","locale":"en-ph","text":"Increases effectiveness of Animus.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288127,"field_path":"name","locale":"en-ph","text":"Perfect Generator [7-days]"}
+{"id":288128,"field_path":"description","locale":"en-ph","text":"Increases attack power.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288128,"field_path":"name","locale":"en-ph","text":"Panzer Generator [7-days]"}
+{"id":288129,"field_path":"description","locale":"en-ph","text":"Increases defense power.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288129,"field_path":"name","locale":"en-ph","text":"Aggressive Generator [7-days]"}
+{"id":288130,"field_path":"description","locale":"en-ph","text":"Ignores shield defense and avoidance of enemies.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 3. Expires after 7 days."}
+{"id":288130,"field_path":"name","locale":"en-ph","text":"Silence Generator [7-days]"}
+{"id":288131,"field_path":"description","locale":"en-ph","text":"Increases effectiveness of MAU.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288131,"field_path":"name","locale":"en-ph","text":"Abundance Jade [7-days]"}
+{"id":288132,"field_path":"description","locale":"en-ph","text":"Increases aggro of monsters to self. Recommended for shield warriors.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288132,"field_path":"name","locale":"en-ph","text":"Relief Jade [7-days]"}
+{"id":288133,"field_path":"description","locale":"en-ph","text":"Decreases aggro of monsters from self. Recommended for those with weak defense.<br><font color='8dacda'>[Caution]</font><br>Stackable up to 5. Expires after 7 days."}
+{"id":288133,"field_path":"name","locale":"en-ph","text":"Abundance Jade Usage time between: 6PM - 1AM [7-days]"}
+{"id":288134,"field_path":"description","locale":"en-ph","text":"7days Item, Jade that increase 40n % Exp when hunting. Maximum 5[200%]. Refund is impossible after purchase. [overlapped with time Abundance Jade and Certificate of Novazan] [Cannot overlap Limit with  Abundance Jade.]"}
+{"id":288134,"field_path":"name","locale":"en-ph","text":"Abundance Jade Usage time between: 6PM - 1AM [7-days]"}
+{"id":288135,"field_path":"description","locale":"en-ph","text":"ou gain a bonus effect by keeping this in your bag. This jade decreases equipment level requirements one by one. It reduces a maximum of five levels in equipment requirement. But it is not effective for Animus, MAU and Siege Kit. [5 Only]"}
+{"id":288135,"field_path":"name","locale":"en-ph","text":"Certification of Novazan [7-days]"}
+{"id":288136,"field_path":"description","locale":"en-ph","text":"Increases Exp in a 100% since 6PM to 1AM for a month. The effect of this item cannot be accumulated with Kartella Rank and jades of the same kind. [1 Only]"}
+{"id":288136,"field_path":"name","locale":"en-ph","text":"Certification of Novazan [15-days]"}
+{"id":288137,"field_path":"description","locale":"en-ph","text":"Increases Exp in a 100% since 6AM to 1PM for a month. The effect of this item cannot be accumulated with Kartella Rank and jades of the same kind. [1 Only]"}
+{"id":288137,"field_path":"name","locale":"en-ph","text":"Super Panzer Generator [30-days]"}
+{"id":288138,"field_path":"description","locale":"en-ph","text":"7days Increase 100 % Exp when hunting. Maximum 1[100%] show effect, no effect from 2. Can only trade before open the box. [Duplicate with limited Abundance Jade, Expert,Potion of returnee, Chocalate, Candy item. not duplicate with Time  limit Abundance Jade (morning,afternoon). [Refund Impossible after open the box.]"}
+{"id":288138,"field_path":"name","locale":"en-ph","text":"Manufacture's Jewel 10%"}
+{"id":288139,"field_path":"description","locale":"en-ph","text":"15days Item, Increase 100 % EXP when hunting. Maximum 1[100%] show effect, no effect from 2 . Only can trade before open the box. [Duplicate with Flat rate Abundance Jade, expert,Potion of returnee, Chocalate, Candy items, not duplicate with Time  limit Abundance Jade (morning,afternoon). [Refund Impossible after open the box.] [Gain EXP 50% when MAU .]"}
+{"id":288139,"field_path":"name","locale":"en-ph","text":"Manufacture's Jewel 15%"}
+{"id":288140,"field_path":"description","locale":"en-ph","text":"Passive item that reflect close attack ability to MAU.<font color='ffcc00'>(Not include Enchant,skill,potion effect)</font> Per 1 <font color='ffcc00'>40%</font> effect, Maximum 5,overall<font color='ffcc00'>200%</font>. ?Not duplicate with \"Bless of MAU,MAU generator.?<br><font color='8dacda'>[Where]</font><br>Cash Shop"}
+{"id":288140,"field_path":"name","locale":"en-ph","text":"Manufacture's Jewel 20%[Cash]"}
+{"id":288141,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Increase Manufacturing Success Rate 10%</font><br><font color='8dacda'>[Where]</font><br>Monster Drop"}
+{"id":288141,"field_path":"name","locale":"en-ph","text":"Manufacture's Jewel 25%[Cash]"}
+{"id":288142,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Increase Manufacturing Success Rate 15%</font><br><font color='8dacda'>[Where]</font><br>Monster Drop"}
+{"id":288142,"field_path":"name","locale":"en-ph","text":"Enchant material"}
+{"id":288143,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Increase Manufacturing Success Rate 20%</font><br><font color='8dacda'>[Where]</font><br>Cash Shop"}
+{"id":288143,"field_path":"name","locale":"en-ph","text":"Protect Stone"}
+{"id":288144,"field_path":"description","locale":"en-ph","text":"<font color='ffcc00'>Increase Manufacturing Success Rate 25%</font><br><font color='8dacda'>[Where]</font><br>Cash Shop"}
+{"id":288144,"field_path":"name","locale":"en-ph","text":"Blessing of Shining MAU"}
+{"id":288145,"field_path":"description","locale":"en-ph","text":"[Enchant material] material item that give random option to the item."}
+{"id":288145,"field_path":"name","locale":"en-ph","text":"[PVP] Charm of Keen"}
+{"id":288146,"field_path":"description","locale":"en-ph","text":"[Protect Stone] protect from penalty when fail the enchant"}
+{"id":288146,"field_path":"name","locale":"en-ph","text":"[PVP] Charm of Grace"}
+{"id":288147,"field_path":"description","locale":"en-ph","text":"Passive item that reflect close attact ability  <font color='ffcc00'>400%</font> to MAU.<font color='ffcc00'>(No include Enchant, Skill, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Gold item NPC"}
+{"id":288147,"field_path":"name","locale":"en-ph","text":"[PVP] Charm of Thorns"}
+{"id":288148,"field_path":"description","locale":"en-ph","text":"Temporarily increases Enchantment level of Weapons in your possession. +1~3 Keen Talic effect (5%-25% Damage Increase) will be given upon purchase. This item has no effect on +4 Keen Talic or higher weapons."}
+{"id":288148,"field_path":"name","locale":"en-ph","text":"Seed [6 Hrs]"}
+{"id":288149,"field_path":"description","locale":"en-ph","text":"Temporarily increases Enchantment level of Armors in your possession. +1~3 Grace Talic effect (5%-25% Armor Increase) will be given upon purchase. This item has no effect on +4 Grace Talic or higher armors."}
+{"id":288149,"field_path":"name","locale":"en-ph","text":"Sprint Charm"}
+{"id":288150,"field_path":"description","locale":"en-ph","text":"Give back damage <font color='ffcc00'>20%</font>to the enemy  when possess it. Each 1ea <font color='ffcc00'>4%</font>improve, maximum 5ea,  overall <font color='ffcc00'>20%</font>improve.<br><font color='8dacda'>[Where]</font><br>[PvP]point NPC"}
+{"id":288150,"field_path":"name","locale":"en-ph","text":"Recovery Charm"}
+{"id":288151,"field_path":"description","locale":"en-ph","text":"Increases acquired PT by 100% for 6 hours while in inventory.<br><font color='8dacda'>[Caution]</font><br>Duration starts upon purchase. Effect does not stack."}
+{"id":288151,"field_path":"name","locale":"en-ph","text":"Blue Gift Piece [A]"}
+{"id":288152,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288152,"field_path":"name","locale":"en-ph","text":"Red Gift Piece [B]"}
+{"id":288153,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288153,"field_path":"name","locale":"en-ph","text":"Yellow Gift Piece [C]"}
+{"id":288154,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288154,"field_path":"name","locale":"en-ph","text":"Green Gift Piece [D]"}
+{"id":288155,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288155,"field_path":"name","locale":"en-ph","text":"Purple Gift Piece [E]"}
+{"id":288156,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288156,"field_path":"name","locale":"en-ph","text":"Accessory Crafting Stone"}
+{"id":288157,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288157,"field_path":"name","locale":"en-ph","text":"Accessory Polishing Stone"}
+{"id":288158,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288158,"field_path":"name","locale":"en-ph","text":"Faintly Shiny Dust"}
+{"id":288159,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288159,"field_path":"name","locale":"en-ph","text":"Warp Stone"}
+{"id":288160,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288160,"field_path":"name","locale":"en-ph","text":"Glorious Diamond"}
+{"id":288161,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288161,"field_path":"name","locale":"en-ph","text":"Seed 2 Hrs"}
+{"id":288162,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288162,"field_path":"name","locale":"en-ph","text":"Lucky Diamond"}
+{"id":288163,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288163,"field_path":"name","locale":"en-ph","text":"Shining Lucky Diamond"}
+{"id":288164,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288164,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288165,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288165,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288166,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288166,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288167,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288167,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288168,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288168,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288169,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288169,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288170,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288170,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288171,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288171,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288172,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288172,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288173,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288173,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288174,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288174,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288175,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288175,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288176,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288176,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288177,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288177,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288178,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288178,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288179,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288179,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288180,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288180,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288181,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288181,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288182,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288182,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288183,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288183,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288184,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288184,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288185,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288185,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288186,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288186,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288187,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288187,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288188,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288188,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288189,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288189,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288190,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288190,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288191,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288191,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288192,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288192,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288193,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288193,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288194,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288194,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288195,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288195,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288196,"field_path":"description","locale":"en-ph","text":"Get 3% discount for MAU repair cost for <font color='ffcc00'>30 days</font>. Jade effect can be stacked up to 5 times (15%). Effect does not stack with Great Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288196,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288197,"field_path":"description","locale":"en-ph","text":"Get 5% discount for MAU repair cost for <font color='ffcc00'>30 days</font>. Jade effect can be stacked up to 5 times (25%). Effect does not stack with Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288197,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288198,"field_path":"description","locale":"en-ph","text":"Get 3% discount for MAU repair cost for <font color='ffcc00'>14 days</font>. Jade effect can be stacked up to 5 times (15%). Effect does not stack with Great Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288198,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288199,"field_path":"description","locale":"en-ph","text":"Get 5% discount for MAU repair cost for <font color='ffcc00'>14 days</font>. Jade effect can be stacked up to 5 times (25%). Effect does not stack with Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288199,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288200,"field_path":"description","locale":"en-ph","text":"Get 3% discount for MAU repair cost for <font color='ffcc00'>7 days</font>. Jade effect can be stacked up to 5 times (15%). Effect does not stack with Great Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288200,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288201,"field_path":"description","locale":"en-ph","text":"Get 5% discount for MAU repair cost for <font color='ffcc00'>7 days</font>. Jade effect can be stacked up to 5 times (25%). Effect does not stack with Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288201,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288202,"field_path":"description","locale":"en-ph","text":"Get 3% discount for MAU repair cost for <font color='ffcc00'>1 day</font>. Jade effect can be stacked up to 5 times (15%). Effect does not stack with Great Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288202,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288203,"field_path":"description","locale":"en-ph","text":"Get 5% discount for MAU repair cost for <font color='ffcc00'>1 day</font>. Jade effect can be stacked up to 5 times (25%). Effect does not stack with Discount Jade.<br><font color='8dacda'>[Usage]</font><br>Gain a bonus effect by keeping this in your bag. Effect does not apply on cost of penalty fee if MAU is destroyed."}
+{"id":288203,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288204,"field_path":"description","locale":"en-ph","text":"Item for Armor Driver ONLY. Passive Item that reflects user's melee attack power to MAU.<font color='ffcc00'>(Not including Enchant, Skill, Potion effect)</font><br>Increases effect by 70% per piece, up to 350%. [Stackable up to 5 only]<br><font color='8dacda'>[Note]</font><br>Effect does not stack with MAU Blessing or other types of Panzer Generators."}
+{"id":288204,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288205,"field_path":"description","locale":"en-ph","text":"Item for Armor Driver ONLY. Passive Item that reflects user's melee attack power to MAU.<font color='ffcc00'>(Not including Enchant, Skill, Potion effect)</font><br>Increases effect by 70% per piece, up to 350%. [Stackable up to 5 only]<br><font color='8dacda'>[Note]</font><br>Effect does not stack with MAU Blessing or other types of Panzer Generators."}
+{"id":288205,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288206,"field_path":"description","locale":"en-ph","text":"Item for Armor Driver ONLY. Passive Item that reflects user's melee attack power to MAU.<font color='ffcc00'>(Not including Enchant, Skill, Potion effect)</font><br>Increases effect by 70% per piece, up to 350%. [Stackable up to 5 only]<br><font color='8dacda'>[Note]</font><br>Effect does not stack with MAU Blessing or other types of Panzer Generators."}
+{"id":288206,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288207,"field_path":"description","locale":"en-ph","text":"Item for Armor Driver ONLY. Passive Item that reflects user's melee attack power to MAU.<font color='ffcc00'>(Not including Enchant, Skill, Potion effect)</font><br>Increases effect by 70% per piece, up to 350%. [Stackable up to 5 only]<br><font color='8dacda'>[Note]</font><br>Effect does not stack with MAU Blessing or other types of Panzer Generators."}
+{"id":288207,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288208,"field_path":"description","locale":"en-ph","text":"SynaptixGameGuard."}
+{"id":288208,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288209,"field_path":"description","locale":"en-ph","text":"Must have arrows to use"}
+{"id":288209,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288210,"field_path":"description","locale":"en-ph","text":"Must have arrows to use"}
+{"id":288210,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288211,"field_path":"description","locale":"en-ph","text":"Must have arrows to use"}
+{"id":288211,"field_path":"name","locale":"en-ph","text":"Charm of Clairvoyance [30-days]"}
+{"id":288212,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with Featherstone to upgrade, it can have the effect of preventing item damage. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is a very rare ruby made from the teardrops of the stars. [Available up to M level. ]"}
+{"id":288212,"field_path":"name","locale":"en-ph","text":"Charm of Speeding [30-days]"}
+{"id":288213,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with Featherstone for upgrading, it can have the effect of preventing item enhancement from returning to zero. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is a very rare crystal made from the teardrops of stars. [Available up to M level. ]"}
+{"id":288213,"field_path":"name","locale":"en-ph","text":"Charm of Leader [30-days]"}
+{"id":288214,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with feather stones for upgrading, the probability of success can be greatly increased. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is a very rare topaz made from the teardrops of the stars. [Available up to M level. ]"}
+{"id":288214,"field_path":"name","locale":"en-ph","text":"Charm of Holiness [30-days]"}
+{"id":288215,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with feather stones for upgrading, the probability of success can be greatly increased. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is very rare obsidian made from the teardrops of stars. [Available up to M level. ]"}
+{"id":288215,"field_path":"name","locale":"en-ph","text":"Charm of Restoration [30-days]"}
+{"id":288216,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with Featherstone to upgrade, it can have the effect of preventing item damage. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is a ruby cast from a very rare substance. [Can only be used on mythical equipment]."}
+{"id":288216,"field_path":"name","locale":"en-ph","text":"Charm of Sympathy [30-days]"}
+{"id":288217,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with Featherstone for upgrading, it can have the effect of preventing item enhancement from returning to zero. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is a crystal cast from a very rare substance. [Can only be used on mythical equipment]."}
+{"id":288217,"field_path":"name","locale":"en-ph","text":"Burst Generator [30-days]"}
+{"id":288218,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with feather stones for upgrading, the probability of success can be greatly increased. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is topaz made from a very rare substance. [Can only be used on mythical equipment]."}
+{"id":288218,"field_path":"name","locale":"en-ph","text":"Protect Generator [30-days]"}
+{"id":288219,"field_path":"description","locale":"en-ph","text":"Gems that can be used for upgrades. When used together with feather stones for upgrading, the probability of success can be greatly increased. You can use up to 4 different strengthening gems at one time [ruby/crystal/topaz/obsidian]. This is obsidian cast from a very rare substance. [Can only be used on mythical equipment]."}
+{"id":288219,"field_path":"name","locale":"en-ph","text":"Perfect Generator [30-days]"}
+{"id":288220,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288220,"field_path":"name","locale":"en-ph","text":"Panzer Generator [30-days]"}
+{"id":288221,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288221,"field_path":"name","locale":"en-ph","text":"Aggressive Generator [30-days]"}
+{"id":288222,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288222,"field_path":"name","locale":"en-ph","text":"Silence Generator [30-days]"}
+{"id":288223,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288223,"field_path":"name","locale":"en-ph","text":"Abundance Jade [1-day]"}
+{"id":288224,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288224,"field_path":"name","locale":"en-ph","text":"Abundance Jade [6-days]"}
+{"id":288225,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288225,"field_path":"name","locale":"en-ph","text":"Abundance Jade [14-days]"}
+{"id":288226,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288226,"field_path":"name","locale":"en-ph","text":"Abundance Jade [30-days]"}
+{"id":288227,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288227,"field_path":"name","locale":"en-ph","text":"Relief Jade [1-day]"}
+{"id":288228,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288228,"field_path":"name","locale":"en-ph","text":"Relief Jade [6-days]"}
+{"id":288229,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288229,"field_path":"name","locale":"en-ph","text":"Relief Jade [14-days]"}
+{"id":288230,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288230,"field_path":"name","locale":"en-ph","text":"Relief Jade [30-days]"}
+{"id":288231,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288231,"field_path":"name","locale":"en-ph","text":"Abundance Jade 6Hrs"}
+{"id":288232,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î®É¨¤¦â¥i¨É¦³¦UºØÀu´f¡C<br><font color='8dacda'>[VIPÀu´f]</font><br>*µn¤J®É·|ÀHµÛ¨¤¦âµ¥¯Å¤£¦P¥i¨É¨ü¥X¯²¹D¨ãªºÀu´f¡C<br>*ÀHµ¥¯Å®t²§¥iÀò±o¨¤¦â¸gÅç­È¡B¥l³êÃ~¸gÅç­È¡B¼ô½m­È¡B¯à¤O¼ô½m­È¡B¹D¨ã±¼¸¨¡BÄq¥Û¶}±Ä³t«×¦@6ºØBUFF¡C<br>*¨¤¦â§ðÀ»¤O¡B¨¾¿m¤O¦U¼W¥[10%¡C<br>*³s½u1¤p®É¥iÀò±o®É¶¡²¼¨é¡A¨C¤Ñ³Ì¦h5±i¡C<br>*5±i®É¶¡²¼¨é¥i»PNPC°ª¯Å³q¦æÃÒºÞ²z¤H¥æ´«°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é¡C<br>*°ª¯Å³q¦æÃÒ°Ó«~¥æ´«¨é²Ö­p¦Ü«ü©w¼Æ¶q¡A¥i³z¹L­^¶¯²Õ¦X¥æ´«Ä_½cµ¥¦UºØ¼úÀy¡C<br>*°ª¯Å³q¦æÃÒ¨Ï¥Î¥H¨¤¦â­pºâ¡A¨¤¦âÂ÷½u®É·|«ùÄò­pºâ¥X¯²®É¶¡¡C"}
+{"id":288232,"field_path":"name","locale":"en-ph","text":"Abundance Jade 12Hrs"}
+{"id":288233,"field_path":"description","locale":"en-ph","text":"¥þ¯à¾Ô°«ÆF¥Û¡C<br><br><font color='8dacda'>[ÆF¥Û¥]§t®ÄªG]</font><br>* §ðÀ»¤O¼W¥[20%<br>* ¨¾¿m¤O¼W¥[20%<br>* ¨C2¬í³Ì¤jHP«ì´_5%<br>* Debuff¶Ë®`®É¶¡´î¤Ö30%<br>* ²¾°Ê³t«×¼W¥[1 <br><br><font color='8dacda'>[ª`·N¨Æ¶µ]</font><br>* ®ÄªG¤£·|©MÆF¥Û¬ÛÃö¹D¨ãÅ|¥[¡C<br>* ¾÷¥Ò·f¸ü®É¡A¤£·|®M¥Î®ÄªG¡C<br>* ®ÄªG¥u·|®M¥Î1­Ó¡C"}
+{"id":288233,"field_path":"name","locale":"en-ph","text":"Abundance Jade 20Hrs"}
+{"id":288234,"field_path":"description","locale":"en-ph","text":"¥[¤u­ì¥Ûºé¨ú¥XªºÄ_¥Û¡A¤É¯Å¥Î¡C»P¦Ð¥Û¤@°_¤É¯Å®É¤j´T¼W¥[¦¨¥\\²v¡C"}
+{"id":288234,"field_path":"name","locale":"en-ph","text":"Abundance Jade 30Hrs"}
+{"id":288235,"field_path":"description","locale":"en-ph","text":"¥[¤u­ì¥Ûºé¨ú¥XªºÄ_¥Û¡A¤É¯Å¥Î¡C»P¦Ð¥Û¤@°_¤É¯Å®É¤j´T¼W¥[¦¨¥\\²v¡C"}
+{"id":288235,"field_path":"name","locale":"en-ph","text":"Relief Jade 6Hrs"}
+{"id":288236,"field_path":"description","locale":"en-ph","text":"¥[¤u­ì¥Ûºé¨ú¥XªºÄ_¥Û¡A¤É¯Å¥Î¡C»P¦Ð¥Û¤@°_¤É¯Å®É¤j´T¼W¥[¦¨¥\\²v¡C"}
+{"id":288236,"field_path":"name","locale":"en-ph","text":"Relief Jade 12Hrs"}
+{"id":288237,"field_path":"description","locale":"en-ph","text":"¥[¤u­ì¥Ûºé¨ú¥XªºÄ_¥Û¡A¤É¯Å¥Î¡C»P¦Ð¥Û¤@°_¤É¯Å®É¤j´T¼W¥[¦¨¥\\²v¡C"}
+{"id":288237,"field_path":"name","locale":"en-ph","text":"Relief Jade 20Hrs"}
+{"id":288238,"field_path":"description","locale":"en-ph","text":"ÁÊ¶R«á¸m©ó­I¥]¤¤30¤Ñ¤º¼ô½m«×Àò±o²vÃB¥~¼W¥[100%¡A·|®M¥Î©ó§Þ¯à¼ô½m«×¡A¦ý¤£·|®M¥Î©ó¯à¤O¼ô½m«×¡C¥u·|®M¥Î1­Ó¹D¨ã¡A¤£¯à«OºÞ©ó­Ü®w¡C[·f¸ü¾÷¥Ò®É¤£·|®M¥Î¡C]"}
+{"id":288238,"field_path":"name","locale":"en-ph","text":"Relief Jade 30Hrs"}
+{"id":288239,"field_path":"description","locale":"en-ph","text":"±N©¯¹BÆF¥Û¸m©ó­I¥]¤¤¡A¹D¨ã±¼¸¨¾÷²v¼W¥[100%¡A¥u¯à®M¥Î1­Ó¹D¨ã¡C"}
+{"id":288239,"field_path":"name","locale":"en-ph","text":"Jade of Abundance: Usage time between: 6PM - 1AM"}
+{"id":288240,"field_path":"description","locale":"en-ph","text":"±N©¯¹BÆF¥Û¸m©ó­I¥]¤¤¡A¹D¨ã±¼¸¨¾÷²v¼W¥[100%¡A¥u¯à®M¥Î1­Ó¹D¨ã¡C"}
+{"id":288240,"field_path":"name","locale":"en-ph","text":"Jade of Abundance: Usage time between: 6AM - 1PM"}
+{"id":288241,"field_path":"description","locale":"en-ph","text":"¸ÓÆF¥Û¨ã¦³±j¤jªººÏ¤O·|§l¤Þ±¼¸¨ªº¹D¨ã¡C<br><br><font color='8dacda'>[ª`·N¨Æ¶µ]</font><br>¦aºÏÆF¥Û¥u·|¦Û°ÊÀò±o«ù¦³ªÌ¾Ö¦³Àò±oÅv­­ªº±¼¸¨¹D¨ã¡A¦ý¤£¥]§tBOSS±¼¸¨¹D¨ã¡C"}
+{"id":288241,"field_path":"name","locale":"en-ph","text":"Cartella Rank"}
+{"id":288242,"field_path":"description","locale":"en-ph","text":"³z¹L±j¤jªººÏ¤O·|§l¤Þ±¼¸¨¹D¨ãªºÆF¥Û¡C<br><br><font color='8dacda'>[ª`·N¨Æ¶µ]</font><br>¦aºÏÆF¥Û¥u·|¦Û°Ê±o«ù¦³ªÌ¾Ö¦³Àò±oÅv­­ªº±¼¸¨¹D¨ã¡C"}
+{"id":288242,"field_path":"name","locale":"en-ph","text":"Super Panzer Generator [30-days]"}
+{"id":288243,"field_path":"description","locale":"en-ph","text":"³z¹L±j¤jªººÏ¤O·|§l¤Þ±¼¸¨¹D¨ãªºÆF¥Û¡C<br><br><font color='8dacda'>[ª`·N¨Æ¶µ]</font><br>¦aºÏÆF¥Û¥u·|¦Û°Ê±o«ù¦³ªÌ¾Ö¦³Àò±oÅv­­ªº±¼¸¨¹D¨ã¡C"}
+{"id":288243,"field_path":"name","locale":"en-ph","text":"Discount Jade[30 days]"}
+{"id":288244,"field_path":"description","locale":"en-ph","text":"¦¹ª««~±Â¤©¦b§VÅQ¥q¬P¤W´c¦W¬L±iªºªk¥~¨g®{¡C¦¹ª««~¦b¤@©w®É¶¡¤º³y¦¨ [²¾°Ê³t«× -3 / ®æ¾×²v -50 / °jÁ× -50 / °ò¥»HP -80% / °ò¥»§ðÀ»¤O-80%]ªºÃg»@¡Cªk¥~¨g®{ªº¾Rôï¤£¯à³Q¥X°â/¥á±ó/¥æ©ö/¦s­Ü¡C"}
+{"id":288244,"field_path":"name","locale":"en-ph","text":"Great Discount Jade[30 days]"}
+{"id":288245,"field_path":"description","locale":"en-ph","text":"¦¹ª««~±Â¤©¦b§VÅQ¥q¬P¤W´c¦W¬L±iªºªk¥~¨g®{¡C¦¹ª««~¦b¤@©w®É¶¡¤º³y¦¨ [²¾°Ê³t«× -3 / ®æ¾×²v -50 / °jÁ× -50 / °ò¥»HP -80% / °ò¥»§ðÀ»¤O-80%]ªºÃg»@¡Cªk¥~¨g®{ªº¾Rôï¤£¯à³Q¥X°â/¥á±ó/¥æ©ö/¦s­Ü¡C"}
+{"id":288245,"field_path":"name","locale":"en-ph","text":"Discount Jade[14 days]"}
+{"id":288246,"field_path":"description","locale":"en-ph","text":"¦¹ª««~±Â¤©¦b§VÅQ¥q¬P¤W´c¦W¬L±iªºªk¥~¨g®{¡C¦¹ª««~¦b¤@©w®É¶¡¤º³y¦¨ [²¾°Ê³t«× -3 / ®æ¾×²v -50 / °jÁ× -50 / °ò¥»HP -80% / °ò¥»§ðÀ»¤O-80%]ªºÃg»@¡Cªk¥~¨g®{ªº¾Rôï¤£¯à³Q¥X°â/¥á±ó/¥æ©ö/¦s­Ü¡C"}
+{"id":288246,"field_path":"name","locale":"en-ph","text":"Great Discount Jade[14 days]"}
+{"id":288247,"field_path":"description","locale":"en-ph","text":"¦¹ª««~±Â¤©¦b§VÅQ¥q¬P¤W´c¦W¬L±iªºªk¥~¨g®{¡C¦¹ª««~¦b¤@©w®É¶¡¤º³y¦¨ [²¾°Ê³t«× -3 / ®æ¾×²v -50 / °jÁ× -50 / °ò¥»HP -80% / °ò¥»§ðÀ»¤O-80%]ªºÃg»@¡Cªk¥~¨g®{ªº¾Rôï¤£¯à³Q¥X°â/¥á±ó/¥æ©ö/¦s­Ü¡C"}
+{"id":288247,"field_path":"name","locale":"en-ph","text":"Discount Jade[7 days]"}
+{"id":288248,"field_path":"description","locale":"en-ph","text":"¦¹ª««~±Â¤©¦b§VÅQ¥q¬P¤W´c¦W¬L±iªºªk¥~¨g®{¡C¦¹ª««~¦b¤@©w®É¶¡¤º³y¦¨ [²¾°Ê³t«× -3 / ®æ¾×²v -50 / °jÁ× -50 / °ò¥»HP -80% / °ò¥»§ðÀ»¤O-80%]ªºÃg»@¡Cªk¥~¨g®{ªº¾Rôï¤£¯à³Q¥X°â/¥á±ó/¥æ©ö/¦s­Ü¡C"}
+{"id":288248,"field_path":"name","locale":"en-ph","text":"Great Discount Jade[7 days]"}
+{"id":288249,"field_path":"description","locale":"en-ph","text":"[Å]ªk½á¤©§÷®Æ]¹ï¹D¨ã½á¤©ÀH¾÷¯à¤Oªº§÷®Æ¹D¨ã"}
+{"id":288249,"field_path":"name","locale":"en-ph","text":"Discount Jade[1 day]"}
+{"id":288250,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©ÔªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É§ðÀ»¤O¡C"}
+{"id":288250,"field_path":"name","locale":"en-ph","text":"Great Discount Jade[1 day]"}
+{"id":288251,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©ÔªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>§l¦¬¹ï¶H¤@³¡¥÷ªº¥Í©R¤O¡C"}
+{"id":288251,"field_path":"name","locale":"en-ph","text":"Hyper Panzer Generator[4 Hrs][Cash]"}
+{"id":288252,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©Ô¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>­°§C¹ï¶H¬ÞµP®æ¾×ªº¾÷²v¡C"}
+{"id":288252,"field_path":"name","locale":"en-ph","text":"Hyper Panzer Generator[7 Days][Cash]"}
+{"id":288253,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©ÔªZ¾¹¡B©Ü­·<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼È®ÉÅý¹ï¶HÅÜ¬°©ü°gª¬ºAªº®ÄªG¡C<br><br><font color='8dacda'>[©Ü­·¤É¯Å®ÄªG]</font><br>´î¤Ö¨ü¨ì©ü°g§ðÀ»ªº¾÷²v¡C"}
+{"id":288253,"field_path":"name","locale":"en-ph","text":"Hyper Panzer Generator[14 Days][Cash]"}
+{"id":288254,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©Ô»·¶ZÂ÷ªZ¾¹<br>±À¶i¾¹<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼W¥[®gµ{¶ZÂ÷ªº®ÄªG¡C"}
+{"id":288254,"field_path":"name","locale":"en-ph","text":"Hyper Panzer Generator[30 Days][Cash]"}
+{"id":288255,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©Ô¨¾¨ã<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É¨¾¿m¤O¡C"}
+{"id":288255,"field_path":"name","locale":"en-ph","text":"Premium Service Card[4 Days][Event]"}
+{"id":288256,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©ÔÀY²¯<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>¨¾¤î¼W¯q»²§U®ø¥¢¡C"}
+{"id":288256,"field_path":"name","locale":"en-ph","text":"Premium Service Card[7 Days][Cash]"}
+{"id":288257,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288257,"field_path":"name","locale":"en-ph","text":"Premium Service Card[30 Days][Cash]"}
+{"id":288258,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288258,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288259,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288259,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288260,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288260,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288261,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©Ô¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É©R¤¤²v¡C"}
+{"id":288261,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288262,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¯«¯µ¥d¼ÖÂL©Ô¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>¯«¯µ¥d¼ÖÂL©Ô¾c¤l<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É°jÁ×¯à¤O¡C"}
+{"id":288262,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288263,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288263,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288264,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É§ðÀ»¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_200ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288264,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288265,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>§l¦¬¹ï¶H¤@³¡¥÷ªº¥Í©R¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_56ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288265,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288266,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>­°§C¹ï¶H¬ÞµP®æ¾×ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_56ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288266,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288267,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]ªZ¾¹¡B©Ü­·<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼È®ÉÅý¹ï¶HÅÜ¬°©ü°gª¬ºAªº®ÄªG¡C<br><br><font color='8dacda'>[©Ü­·¤É¯Å®ÄªG]</font><br>´î¤Ö¨ü¨ì©ü°g§ðÀ»ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_56ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288267,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288268,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]»·¶ZÂ÷ªZ¾¹<br>±À¶i¾¹<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼W¥[®gµ{¶ZÂ÷ªº®ÄªG¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_32ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288268,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288269,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]¨¾¨ã<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É¨¾¿m¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_184ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288269,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288270,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]ÀY²¯<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>¨¾¤î¼W¯q»²§U®ø¥¢¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_24ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288270,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288271,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288271,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288272,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288272,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288273,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288273,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288274,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288274,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288275,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É©R¤¤²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_56ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288275,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288276,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.61-70]¾c¤l<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É°jÁ×¯à¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_72ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288276,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288277,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288277,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288278,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É§ðÀ»¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_100ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288278,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288279,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>§l¦¬¹ï¶H¤@³¡¥÷ªº¥Í©R¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_28ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288279,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288280,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>­°§C¹ï¶H¬ÞµP®æ¾×ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_28ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288280,"field_path":"name","locale":"en-ph","text":"All-in-One Battle Jade[30 Days][Cash]"}
+{"id":288281,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]ªZ¾¹¡B©Ü­·<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼È®ÉÅý¹ï¶HÅÜ¬°©ü°gª¬ºAªº®ÄªG¡C<br><br><font color='8dacda'>[©Ü­·¤É¯Å®ÄªG]</font><br>´î¤Ö¨ü¨ì©ü°g§ðÀ»ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_28ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288281,"field_path":"name","locale":"en-ph","text":"T5 Ruby of Luck"}
+{"id":288282,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]»·¶ZÂ÷ªZ¾¹<br>±À¶i¾¹<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼W¥[®gµ{¶ZÂ÷ªº®ÄªG¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_16ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288282,"field_path":"name","locale":"en-ph","text":"T5 Crystal of Luck"}
+{"id":288283,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]¨¾¨ã<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É¨¾¿m¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_92ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288283,"field_path":"name","locale":"en-ph","text":"T5 Topaz Jade of Luck"}
+{"id":288284,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]ÀY²¯<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>¨¾¤î¼W¯q»²§U®ø¥¢¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_12ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288284,"field_path":"name","locale":"en-ph","text":"T5 Obsidian Jade of Luck"}
+{"id":288285,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288285,"field_path":"name","locale":"en-ph","text":"Seed[30 Days][Cash]"}
+{"id":288286,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288286,"field_path":"name","locale":"en-ph","text":"Lucky Jade[1 Hr][Cash]"}
+{"id":288287,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288287,"field_path":"name","locale":"en-ph","text":"Lucky Jade[5 Hrs][Cash]"}
+{"id":288288,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288288,"field_path":"name","locale":"en-ph","text":"Magnetic Jade 4 Hrs[Cash]"}
+{"id":288289,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É©R¤¤²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_28ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288289,"field_path":"name","locale":"en-ph","text":"Magnetic Jade"}
+{"id":288290,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.51-60]¾c¤l<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É°jÁ×¯à¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_36ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288290,"field_path":"name","locale":"en-ph","text":"Magnetic Jade 30 Days[Cash]"}
+{"id":288291,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288291,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288292,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É§ðÀ»¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_50ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288292,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288293,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>§l¦¬¹ï¶H¤@³¡¥÷ªº¥Í©R¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_14ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288293,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288294,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>­°§C¹ï¶H¬ÞµP®æ¾×ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_14ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288294,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288295,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]ªZ¾¹¡B©Ü­·<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼È®ÉÅý¹ï¶HÅÜ¬°©ü°gª¬ºAªº®ÄªG¡C<br><br><font color='8dacda'>[©Ü­·¤É¯Å®ÄªG]</font><br>´î¤Ö¨ü¨ì©ü°g§ðÀ»ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_14ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288295,"field_path":"name","locale":"en-ph","text":"translation"}
+{"id":288296,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]»·¶ZÂ÷ªZ¾¹<br>±À¶i¾¹<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼W¥[®gµ{¶ZÂ÷ªº®ÄªG¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_8ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288296,"field_path":"name","locale":"en-ph","text":"Seed [12 Hrs][Lunar Event]"}
+{"id":288297,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]¨¾¨ã<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É¨¾¿m¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_46ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288297,"field_path":"name","locale":"en-ph","text":"Burst Generator [30 Days][Lunar Event]"}
+{"id":288298,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]ÀY²¯<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>¨¾¤î¼W¯q»²§U®ø¥¢¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_6ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288298,"field_path":"name","locale":"en-ph","text":"Protect Generator [30 Days][Lunar Event]"}
+{"id":288299,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288299,"field_path":"name","locale":"en-ph","text":"Lucky Jade [5 Hr][Lunar Event]"}
+{"id":288300,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288300,"field_path":"name","locale":"en-ph","text":"Mysterious Keen Talic"}
+{"id":288301,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288301,"field_path":"name","locale":"en-ph","text":"Mysterious Destruction Talic"}
+{"id":288302,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288302,"field_path":"name","locale":"en-ph","text":"Mysterious Darkness Talic"}
+{"id":288303,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É©R¤¤²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_14ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288303,"field_path":"name","locale":"en-ph","text":"Mysterious Chaos Talic"}
+{"id":288304,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.31-50]¾c¤l<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É°jÁ×¯à¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_18ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288304,"field_path":"name","locale":"en-ph","text":"Mysterious Hatred Talic"}
+{"id":288305,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288305,"field_path":"name","locale":"en-ph","text":"Mysterious Favor Talic"}
+{"id":288306,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É§ðÀ»¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_25ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288306,"field_path":"name","locale":"en-ph","text":"Mysterious Wisdom Talic"}
+{"id":288307,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]ªZ¾¹<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>§l¦¬¹ï¶H¤@³¡¥÷ªº¥Í©R¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_7ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288307,"field_path":"name","locale":"en-ph","text":"Mysterious Sacred Fire Talic"}
+{"id":288308,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>­°§C¹ï¶H¬ÞµP®æ¾×ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_7ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288308,"field_path":"name","locale":"en-ph","text":"Mysterious Belief Talic"}
+{"id":288309,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]ªZ¾¹¡B©Ü­·<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼È®ÉÅý¹ï¶HÅÜ¬°©ü°gª¬ºAªº®ÄªG¡C<br><br><font color='8dacda'>[©Ü­·¤É¯Å®ÄªG]</font><br>´î¤Ö¨ü¨ì©ü°g§ðÀ»ªº¾÷²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_7ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288309,"field_path":"name","locale":"en-ph","text":"Mysterious Guard Talic"}
+{"id":288310,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]»·¶ZÂ÷ªZ¾¹<br>±À¶i¾¹<br><br><font color='8dacda'>[ªZ¾¹¤É¯Å®ÄªG]</font><br>¾Ö¦³¼W¥[®gµ{¶ZÂ÷ªº®ÄªG¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_4ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288310,"field_path":"name","locale":"en-ph","text":"Mysterious Glory Talic"}
+{"id":288311,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]¨¾¨ã<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É¨¾¿m¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_23ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288311,"field_path":"name","locale":"en-ph","text":"Mysterious Grace Talic"}
+{"id":288312,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]ÀY²¯<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>¨¾¤î¼W¯q»²§U®ø¥¢¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_3ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288312,"field_path":"name","locale":"en-ph","text":"Mysterious Mercy Talic"}
+{"id":288313,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288313,"field_path":"name","locale":"en-ph","text":"Mysterious Restoration Talic"}
+{"id":288314,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288314,"field_path":"name","locale":"en-ph","text":"Mysterious Keen Talic"}
+{"id":288315,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288315,"field_path":"name","locale":"en-ph","text":"Mysterious Destruction Talic"}
+{"id":288316,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288316,"field_path":"name","locale":"en-ph","text":"Mysterious Darkness Talic"}
+{"id":288317,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]¤â®M<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É©R¤¤²v¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_7ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288317,"field_path":"name","locale":"en-ph","text":"Mysterious Chaos Talic"}
+{"id":288318,"field_path":"description","locale":"en-ph","text":"³o¬O¥[¤uÄq¥Û©Ò²£¥Xªº¸ê·½¡A¥i¥H¥Î¨Ó¤É¯Å¸Ë³Æ¡C<br><br><font color='8dacda'>[¤É¯Å¹ï¶H]</font><br>[Lv.1-30]¾c¤l<br><br><font color='8dacda'>[¤É¯Å®ÄªG]</font><br>´£¤É°jÁ×¯à¤O¡C<br><br><font color='8dacda'>[«ì´_½T©wÂI¼Æ]</font><br>°hÁÙµ¹ºØ±ÚºÞ²z­ûNPC®É¡A¥i¥H«ì´_9ÂI½T©wÂI¼Æ¡C<br><br><font color='8dacda'>[¦Ð¥Û¤À¸Ñ&¦X¦¨]</font><br>¦b¸Ó¦Ð¥Ûªº¹Ï¥Ü¤W«öµÛCTRLÁä+·Æ¹«¥ªÁäÂIÀ»¡A¥i¥H¦X¦¨¤W¯Å¦Ð¥Û¡A©Î¤À¸Ñ¬°¤U¯Å¦Ð¥Û¡C"}
+{"id":288318,"field_path":"name","locale":"en-ph","text":"Mysterious Hatred Talic"}
+{"id":288319,"field_path":"description","locale":"en-ph","text":"¨ü¨ìÂÐ»\\¦b§VÅQ¥q¦æ¬P¤WªººÏ³õ­·¼É¼vÅT¡A³o­Ó¦Ð¥Ûªºµ²´¹ºc³y¤w³Q¯}Ãa¡C¥i¥H©MHQªº[¦Ð¥Û¦¬¶°NPC]¥æ´«¨ä¥L¦Ð¥Û¡C"}
+{"id":288319,"field_path":"name","locale":"en-ph","text":"Mysterious Favor Talic"}
+{"id":288320,"field_path":"description","locale":"en-ph","text":"1¤Ñ©w¶q¨î¹D¨ã¡A½m¥\\®É¥i¥H¼W¥[40%¥l³êÃ~¸gÅç­ÈÀò±o¶qªºÆF¥Û¡C³Ì¦h¥i¥Hµo´§5­Ó[200%]ªº®ÄªG¡A²Ä6­Ó¥H¤W±N¤£·|¦³®ÄªG¡C"}
+{"id":288320,"field_path":"name","locale":"en-ph","text":"Mysterious Wisdom Talic"}
+{"id":288321,"field_path":"description","locale":"en-ph","text":"6¤Ñ©w¶q¨î¹D¨ã¡A½m¥\\®É¥i¥H¼W¥[40%¥l³êÃ~¸gÅç­ÈÀò±o¶qªºÆF¥Û¡C³Ì¦h¥i¥Hµo´§5­Ó[200%]ªº®ÄªG¡A²Ä6­Ó¥H¤W±N¤£·|¦³®ÄªG¡C"}
+{"id":288321,"field_path":"name","locale":"en-ph","text":"Mysterious Sacred Fire Talic"}
+{"id":288322,"field_path":"description","locale":"en-ph","text":"14¤Ñ©w¶q¨î¹D¨ã¡A½m¥\\®É¥i¥H¼W¥[40%¥l³êÃ~¸gÅç­ÈÀò±o¶qªºÆF¥Û¡C³Ì¦h¥i¥Hµo´§5­Ó[200%]ªº®ÄªG¡A²Ä6­Ó¥H¤W±N¤£·|¦³®ÄªG¡C"}
+{"id":288322,"field_path":"name","locale":"en-ph","text":"Mysterious Belief Talic"}
+{"id":288323,"field_path":"description","locale":"en-ph","text":"30¤Ñ©w¶q¨î¹D¨ã¡A½m¥\\®É¥i¥H¼W¥[40%¥l³êÃ~¸gÅç­ÈÀò±o¶qªºÆF¥Û¡C³Ì¦h¥i¥Hµo´§5­Ó[200%]ªº®ÄªG¡A²Ä6­Ó¥H¤W±N¤£·|¦³®ÄªG¡C"}
+{"id":288323,"field_path":"name","locale":"en-ph","text":"Mysterious Guard Talic"}
+{"id":288324,"field_path":"description","locale":"en-ph","text":"³z¹L¥[¤u­ì¥Û©Ò´£¨ú¥XªºÄ_¥Û¡A¥i¥Î©ó¤É¯Å¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[10%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288324,"field_path":"name","locale":"en-ph","text":"Mysterious Glory Talic"}
+{"id":288325,"field_path":"description","locale":"en-ph","text":"³z¹L¥[¤u­ì¥Û©Ò´£¨ú¥XªºÄ_¥Û¡A¥i¥Î©ó¤É¯Å¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[15%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288325,"field_path":"name","locale":"en-ph","text":"Mysterious Grace Talic"}
+{"id":288326,"field_path":"description","locale":"en-ph","text":"³z¹L¥[¤u­ì¥Û©Ò´£¨ú¥XªºÄ_¥Û¡A¥i¥Î©ó¤É¯Å¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[20%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288326,"field_path":"name","locale":"en-ph","text":"Mysterious Mercy Talic"}
+{"id":288327,"field_path":"description","locale":"en-ph","text":"³z¹L¥[¤u­ì¥Û©Ò´£¨ú¥XªºÄ_¥Û¡A¥i¥Î©ó¤É¯Å¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[25%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288327,"field_path":"name","locale":"en-ph","text":"Mysterious Restoration Talic"}
+{"id":288328,"field_path":"description","locale":"en-ph","text":"¬°¤FÀWÁc¤É¯Å¥¢±Ñ¦Ó·P¨ì³Ò²Öªº¤H¡ACCR©Ò¯S§O»s§@ªºÄ_¥Û¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[37.5%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288328,"field_path":"name","locale":"en-ph","text":"Mysterious Keen Talic"}
+{"id":288329,"field_path":"description","locale":"en-ph","text":"¬°¤FÀWÁc¤É¯Å¥¢±Ñ¦Ó·P¨ì«D±`«D±`³Ò²Öªº¤H¡ACCR©Ò¯S§O»s§@ªºÄ_¥Û¡C©M¦Ð¥Û¤@¨Ö¦b¤É¯Å®É¨Ï¥Î¡A¦¨¥\\²v±N·|¼W¥[50%¡C±j¤ÆÄ_¥Û³Ì¦h¥i¥H¨Ï¥Î4­Ó¡C"}
+{"id":288329,"field_path":"name","locale":"en-ph","text":"Mysterious Destruction Talic"}
+{"id":288330,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C¬O¥i¥H¨É¥Î°ª¯Å³q¦æÃÒÀu´fªº¨Ï¥Î¨é¡C<br><font color='8dacda'>[°ª¯Å³q¦æÃÒÀu´f]</font><br>?6ºØ¨¤¦â¼W¯q®ÄªG<br>?³s½u¼úÀy<br>?¹D¨ã²Õ­É<br><font color='8dacda'>[¤¶²Ð]</font><br>¸Ô±¡½Ð¨£©xºô¤½§i"}
+{"id":288330,"field_path":"name","locale":"en-ph","text":"Mysterious Darkness Talic"}
+{"id":288331,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C­­´Á7¤Ñªº©wÃB¨î¹D¨ã¡A¬O¥i¥H¼W¥[¥´©Ç¸gÅç40%ªºÆF¥Û¡C³Ì¦h¥i¥Hµo´§5­Ó[200%]ªº®ÄªG¡A²Ä6­Ó°_¤£·|°l¥[®ÄªG¡C[¥i¥H©M®É¶¡«¬Â×¨¬ÆF¥Û¥H¤Î§VÅQ¥q¤HªºÃÒ©ú­«Å|¨Ï¥Î¡C] [µLªk©M©w¶q¨îÂ×¨¬ÆF¥Û­«Å|¨Ï¥Î¡C] [·f­¼¾÷¥Ò®É¡A¨C1­Ó¥u¯àÀò±o20%¸gÅç­È¡A³Ì¦hµo´§5­Ó[100%]®ÄªG¡C]"}
+{"id":288331,"field_path":"name","locale":"en-ph","text":"Mysterious Chaos Talic"}
+{"id":288332,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C¥i¥H²æÂ÷¬ïµÛ¸Ë³Æµ¥¯Å­­¨îªºÆF¥Û¡A¨C1­ÓÆF¥Û¥i¥H½w©M1¯Å¡C³Ì¦h¥i¥H½w©M5¯Å¡A¹ï¥l³êÃ~¡B¾÷¥Ò¡B§ð«°¯¥®y¨S¦³®ÄªG¡C[½w©M¤W­­¬°5¯Å¡A²Ä6­Ó°_¤£·|µo´§§@¥Î¡C]"}
+{"id":288332,"field_path":"name","locale":"en-ph","text":"Mysterious Hatred Talic"}
+{"id":288333,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C¤@­Ó´N¥i¥H¥]§t©Ò¦³¥\\¯àªº¥þ¯à¾Ô°«ÆF¥Û¡C<br><br><font color='8dacda'>[¦³®ÄªGªºÆF¥Û]</font><br>[Ãzµõµo¹q¾¹] x5<br>? §ðÀ»¤O¼W¥[20%<br>[¨¾Å@µo¹q¾¹] x5<br>? ¨¾¿m¤O¼W¥[20%<br>[¦^¥ÍÅ@²Å] x5<br>? ¨C2¬í«ì´_³Ì¤jHP5%<br>[¯«¸tÅ@²Å] x1<br>? ´î¯q®ÄªG¶Ë®`®É¶¡´î¤Ö30%<br>[¯e¨«Å@²Å] x1<br>? ²¾°Ê³t«×¼W¥[1<br><br><font color='8dacda'>[ª`·N¨Æ¶µ]</font><br>¡¯µLªk©M¨ä¤¤©Ò¥]§tªºÆF¥Û­«Å|¨Ï¥Î¡C<br>¡¯·f­¼¾÷¥Ò®ÉµLªk¨Ï¥Î¡C"}
+{"id":288333,"field_path":"name","locale":"en-ph","text":"Mysterious Favor Talic"}
+{"id":288334,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C¥i¥H¦b7¤Ñ¤º¼W¥[¥´©Ç¸gÅç­È100%ªº¹D¨ã¡C³Ì¦h¥i¥Hµo´§1­Ó[100%]ªº®ÄªG¡A²Ä2­Ó°_®ÄªG¤£·|°l¥[¡C¶}½c«e¥i¥æ©ö¡A¦ý¶}½c«á¤£¥i¥æ©ö¤Î¦s­Ü¡C[©M©w¶q¨îÆF¥Û¡B¦Ñ¤â¡B¦^ÂkªÌÃÄ¤ô¡B¥©§J¤O¡B¿}ªG¹D¨ã¥i­«Å|¨Ï¥Î¡A©M®É¶¡¨îÂ×¨¬ÆF¥Û(¤W¤È¡B¤U¤È)¤£¥i­«Å|¨Ï¥Î¡C"}
+{"id":288334,"field_path":"name","locale":"en-ph","text":"Mysterious Wisdom Talic"}
+{"id":288335,"field_path":"description","locale":"en-ph","text":"Åwªï¦^Âk¼úÀy¤¤©Òµ¹¤©ªº¹D¨ã¡C¾÷¥Ò¸Ë¥Î¹D¨ã¡AÁÊ¶R«á¥u¦³¦b­¼§¤¾÷¥Ò®Éµo´§®ÄªG¡CÁÊ¶R«á·|¥ß§Y¥Í®Ä¡AÁÊ¶R«á7¤Ñ¤º­¼§¤¾÷¥Ò®É¡A·|±N«ù¦³ªÌªºªñ¾Ô§ðÀ»¤O¤¤ªº¤@©w¶q°l¥[¨ì¾÷¥Òªº§ðÀ»¤O¤W1­Ó§ðÀ»¤O¬ù¤W¤É70%¡A³Ì¦h¦X­p5­Ó¡A§ðÀ»¤O¤W¤É350%¡C©M¾÷¥Ò¸Ë³Æ¯¬ºÖ¤Î¸Ë¥Òµo¹q¾¹¡B¶W¯Å¸Ë¥Òµo¹q¾¹®ÄªG¤£¥i­«Å|¡C[³Ì¦hµo´§5­Óªº®ÄªG¡C]"}
+{"id":288335,"field_path":"name","locale":"en-ph","text":"Mysterious Sacred Fire Talic"}
+{"id":288336,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¥[¤u­ì¥Û«á©ÒµÑ¨úªºÄ_¥Û¡C©M¦Ð¥Û¤@°_±j¤Æ®É¥i¥H·¥¤j´T«×´£¤É¦¨¥\\²v¡C±j¤ÆÄ_¥Û³Ì¦h¤@¦¸¥i¨Ï¥Î4ºØ [¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¶È¯à¦b§VÅQ¥q°Ï°ì«õ±¸¨ìªº¬Ã¶Q¬õÄ_¥Û¡C«õ±¸¶q«D±`¤Ö¡A´M§äªº¤H«D±`¦h¡A¦]¦¹»ù®æ«D±`°ª©ù¡A¦ý¦]¬°¶Ç»D¥i¥HÀò±o©¯¹B¡A¦]¦¹»Ý¨D¶q¤é¯q¼W¥[¡C"}
+{"id":288336,"field_path":"name","locale":"en-ph","text":"Mysterious Belief Talic"}
+{"id":288337,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¥[¤u­ì¥Û«á©ÒµÑ¨úªºÄ_¥Û¡C©M¦Ð¥Û¤@°_±j¤Æ®É¥i¥H·¥¤j´T«×´£¤É¦¨¥\\²v¡C±j¤ÆÄ_¥Û³Ì¦h¤@¦¸¥i¨Ï¥Î4ºØ [¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¶È¯à¦b§VÅQ¥q°Ï°ì«õ±¸¨ìªº¬Ã¶Q¤ô´¹¡C«õ±¸¶q«D±`¤Ö¡A´M§äªº¤H«D±`¦h¡A¦]¦¹»ù®æ«D±`°ª©ù¡A¦ý¦]¬°¶Ç»D¥i¥HÀò±o©¯¹B¡A¦]¦¹»Ý¨D¶q¤é¯q¼W¥[¡C"}
+{"id":288337,"field_path":"name","locale":"en-ph","text":"Mysterious Guard Talic"}
+{"id":288338,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¥[¤u­ì¥Û«á©ÒµÑ¨úªºÄ_¥Û¡C©M¦Ð¥Û¤@°_±j¤Æ®É¥i¥H·¥¤j´T«×´£¤É¦¨¥\\²v¡C±j¤ÆÄ_¥Û³Ì¦h¤@¦¸¥i¨Ï¥Î4ºØ [¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¶È¯à¦b§VÅQ¥q°Ï°ì«õ±¸¨ìªº¬Ã¶Q¶À¥É¡C«õ±¸¶q«D±`¤Ö¡A´M§äªº¤H«D±`¦h¡A¦]¦¹»ù®æ«D±`°ª©ù¡A¦ý¦]¬°¶Ç»D¥i¥HÀò±o©¯¹B¡A¦]¦¹»Ý¨D¶q¤é¯q¼W¥[¡C"}
+{"id":288338,"field_path":"name","locale":"en-ph","text":"Mysterious Glory Talic"}
+{"id":288339,"field_path":"description","locale":"en-ph","text":"¥Î©ó¤É¯Å¥[¤u­ì¥Û«á©ÒµÑ¨úªºÄ_¥Û¡C©M¦Ð¥Û¤@°_±j¤Æ®É¥i¥H·¥¤j´T«×´£¤É¦¨¥\\²v¡C±j¤ÆÄ_¥Û³Ì¦h¤@¦¸¥i¨Ï¥Î4ºØ [¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¶È¯à¦b§VÅQ¥q°Ï°ì«õ±¸¨ìªº¬Ã¶Q¶ÂÂ`¥Û¡C«õ±¸¶q«D±`¤Ö¡A´M§äªº¤H«D±`¦h¡A¦]¦¹»ù®æ«D±`°ª©ù¡A¦ý¦]¬°¶Ç»D¥i¥HÀò±o©¯¹B¡A¦]¦¹»Ý¨D¶q¤é¯q¼W¥[¡C"}
+{"id":288339,"field_path":"name","locale":"en-ph","text":"Mysterious Grace Talic"}
+{"id":288340,"field_path":"description","locale":"en-ph","text":"¥Rº¡·Rªº¯S§OÆF¥Û¡C³o¬O¨©º¸¦«¾÷¥Ò±M¥ÎÆF¥Û¡A¥i¥HÅý¾÷¥Ò§ðÀ»¤O´£¤É70%¡A¨Ã´î¤Ö¾÷¥Ò­×²z¶O¥Î10%¡C¾Ö¦³¦h­Ó¬Û¦PªºÆF¥Û®ÄªG¤]¤£·|°ïÅ|¡C"}
+{"id":288340,"field_path":"name","locale":"en-ph","text":"Mysterious Mercy Talic"}
+{"id":288341,"field_path":"description","locale":"en-ph","text":"»`¶°®aªº¦ÑÂÂÂ§ª«¡C¿ï¾Ü»`¶°Ãø«×1ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288341,"field_path":"name","locale":"en-ph","text":"Mysterious Restoration Talic"}
+{"id":288342,"field_path":"description","locale":"en-ph","text":"»`¶°®aªºÂ§ª«¡C¿ï¾Ü»`¶°Ãø«×2ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288342,"field_path":"name","locale":"en-ph","text":"Mysterious Keen Talic"}
+{"id":288343,"field_path":"description","locale":"en-ph","text":"»`¶°®aªº°ª¯ÅÂ§ª«¡C¿ï¾Ü»`¶°Ãø«×3ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288343,"field_path":"name","locale":"en-ph","text":"Mysterious Destruction Talic"}
+{"id":288344,"field_path":"description","locale":"en-ph","text":"»`¶°®aªºµ}¦³Â§ª«¡C¿ï¾Ü»`¶°Ãø«×4ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288344,"field_path":"name","locale":"en-ph","text":"Mysterious Darkness Talic"}
+{"id":288345,"field_path":"description","locale":"en-ph","text":"»`¶°®aªº»¨µØÂ§ª«¡C¿ï¾Ü»`¶°Ãø«×5ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288345,"field_path":"name","locale":"en-ph","text":"Mysterious Chaos Talic"}
+{"id":288346,"field_path":"description","locale":"en-ph","text":"¶Ç»¡ªº»`¶°®aªºÂ§ª«¡C¿ï¾Ü»`¶°Ãø«×6ªº»`¶°«~­I¥]¨Ã¨Ï¥Î®É¡A¥i¥H»`¶°¨Ãµn¿ý©M­n¨D¬Û¦Pªº¹D¨ã¡C"}
+{"id":288346,"field_path":"name","locale":"en-ph","text":"Mysterious Hatred Talic"}
+{"id":288347,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288347,"field_path":"name","locale":"en-ph","text":"Mysterious Favor Talic"}
+{"id":288348,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288348,"field_path":"name","locale":"en-ph","text":"Mysterious Wisdom Talic"}
+{"id":288349,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288349,"field_path":"name","locale":"en-ph","text":"Mysterious Sacred Fire Talic"}
+{"id":288350,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288350,"field_path":"name","locale":"en-ph","text":"Mysterious Belief Talic"}
+{"id":288351,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288351,"field_path":"name","locale":"en-ph","text":"Mysterious Guard Talic"}
+{"id":288352,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288352,"field_path":"name","locale":"en-ph","text":"Mysterious Glory Talic"}
+{"id":288353,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288353,"field_path":"name","locale":"en-ph","text":"Mysterious Grace Talic"}
+{"id":288354,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288354,"field_path":"name","locale":"en-ph","text":"Mysterious Mercy Talic"}
+{"id":288355,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":288355,"field_path":"name","locale":"en-ph","text":"Mysterious Restoration Talic"}
+{"id":288356,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i¨ã¦³¨¾¤îª««~·lÃaªº®ÄªG¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O»`¶°¬P¬Pªº²\\ºw¦Ó»s¦¨«D±`µ}¦³ªº¬õÄ_¥Û¡C[¨ìM¶¥¯Å¬°¤î¥i¥H¨Ï¥Î¡C]"}
+{"id":288356,"field_path":"name","locale":"en-ph","text":"Mysterious Keen Talic"}
+{"id":288357,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i¨ã¦³¨¾¤îª««~±j¤ÆÂk¹sªº®ÄªG¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O»`¶°¬P¬Pªº²\\ºw¦Ó»s¦¨«D±`µ}¦³ªº¤ô´¹¡C[¨ìM¶¥¯Å¬°¤î¥i¥H¨Ï¥Î¡C]"}
+{"id":288357,"field_path":"name","locale":"en-ph","text":"Mysterious Destruction Talic"}
+{"id":288358,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i·¥¤j¤Æ´£¤É¦¨¥\\¾÷²v¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O»`¶°¬P¬Pªº²\\ºw¦Ó»s¦¨«D±`µ}¦³ªº¶À¥É¡C[¨ìM¶¥¯Å¬°¤î¥i¥H¨Ï¥Î¡C]"}
+{"id":288358,"field_path":"name","locale":"en-ph","text":"Mysterious Darkness Talic"}
+{"id":288359,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i·¥¤j¤Æ´£¤É¦¨¥\\¾÷²v¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O»`¶°¬P¬Pªº²\\ºw¦Ó»s¦¨«D±`µ}¦³ªº¶ÂÂ`¥Û¡C[¨ìM¶¥¯Å¬°¤î¥i¥H¨Ï¥Î¡C]"}
+{"id":288359,"field_path":"name","locale":"en-ph","text":"Mysterious Chaos Talic"}
+{"id":288360,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i¨ã¦³¨¾¤îª««~·lÃaªº®ÄªG¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¨Ï¥Î«D±`µ}¦³ª«½è©ÒÅ±³yªº¬õÄ_¥Û¡C[¶È¥i¨Ï¥Î©ó¯«¸Ü¯Å¸Ë³Æ]¡C"}
+{"id":288360,"field_path":"name","locale":"en-ph","text":"Mysterious Hatred Talic"}
+{"id":288361,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i¨ã¦³¨¾¤îª««~±j¤ÆÂk¹sªº®ÄªG¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¨Ï¥Î«D±`µ}¦³ª«½è©ÒÅ±³yªº¤ô´¹¡C[¶È¥i¨Ï¥Î©ó¯«¸Ü¯Å¸Ë³Æ]¡C"}
+{"id":288361,"field_path":"name","locale":"en-ph","text":"Mysterious Favor Talic"}
+{"id":288362,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i·¥¤j¤Æ´£¤É¦¨¥\\¾÷²v¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¨Ï¥Î«D±`µ}¦³ª«½è©ÒÅ±³yªº¶À¥É¡C[¶È¥i¨Ï¥Î©ó¯«¸Ü¯Å¸Ë³Æ]¡C"}
+{"id":288362,"field_path":"name","locale":"en-ph","text":"Mysterious Wisdom Talic"}
+{"id":288363,"field_path":"description","locale":"en-ph","text":"¥i¥Î©ó¤É¯ÅªºÄ_¥Û¡C»P¦Ð¥Û¤@°_¥Î©ó¤É¯Å®É¡A¥i·¥¤j¤Æ´£¤É¦¨¥\\¾÷²v¡C¤@¦¸³Ì¦h¥i¥H¨Ï¥Î4ºØ¤£¦P±j¤ÆÄ_¥Û[¬õÄ_¥Û/¤ô´¹/¶À¥É/¶ÂÂ`¥Û]¡C³o¬O¨Ï¥Î«D±`µ}¦³ª«½è©ÒÅ±³yªº¶ÂÂ`¥Û¡C[¶È¥i¨Ï¥Î©ó¯«¸Ü¯Å¸Ë³Æ]¡C"}
+{"id":288363,"field_path":"name","locale":"en-ph","text":"Mysterious Sacred Fire Talic"}
+{"id":288364,"field_path":"name","locale":"en-ph","text":"Mysterious Belief Talic"}
+{"id":288365,"field_path":"name","locale":"en-ph","text":"Mysterious Guard Talic"}
+{"id":288366,"field_path":"name","locale":"en-ph","text":"Mysterious Glory Talic"}
+{"id":288367,"field_path":"name","locale":"en-ph","text":"Mysterious Grace Talic"}
+{"id":288368,"field_path":"name","locale":"en-ph","text":"Mysterious Mercy Talic"}
+{"id":288369,"field_path":"name","locale":"en-ph","text":"Mysterious Restoration Talic"}
+{"id":288370,"field_path":"name","locale":"en-ph","text":"Animus Abundance Jade [24 Hours]"}
+{"id":288371,"field_path":"name","locale":"en-ph","text":"Animus Abundance Jade [144 Hours]"}
+{"id":288372,"field_path":"name","locale":"en-ph","text":"Animus Abundance Jade [336 Hours]"}
+{"id":288373,"field_path":"name","locale":"en-ph","text":"Animus Abundance Jade [720 Hours]"}
+{"id":288374,"field_path":"name","locale":"en-ph","text":"T6 Ruby of Luck"}
+{"id":288375,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288376,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288377,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288378,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288379,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288380,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288381,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288382,"field_path":"name","locale":"en-ph","text":"T6 Crystal of Luck"}
+{"id":288383,"field_path":"name","locale":"en-ph","text":"T6 Topaz Jade of Luck"}
+{"id":288384,"field_path":"name","locale":"en-ph","text":"T6 Earth Obsidian Jade of Luck"}
+{"id":288385,"field_path":"name","locale":"en-ph","text":"T7 Ruby of Luck"}
+{"id":288386,"field_path":"name","locale":"en-ph","text":"T7 Crystal of Luck"}
+{"id":288387,"field_path":"name","locale":"en-ph","text":"T7 Topaz Jade of Luck"}
+{"id":288388,"field_path":"name","locale":"en-ph","text":"T7 Obsidian Jade of Luck"}
+{"id":288389,"field_path":"name","locale":"en-ph","text":"T8 Ruby of Luck"}
+{"id":288390,"field_path":"name","locale":"en-ph","text":"T8 Crystal of Luck"}
+{"id":288391,"field_path":"name","locale":"en-ph","text":"T8 Topaz Jade of Luck"}
+{"id":288392,"field_path":"name","locale":"en-ph","text":"T8 Obsidian Jade of Luck"}
+{"id":288393,"field_path":"name","locale":"en-ph","text":"T9 Ruby of Luck"}
+{"id":288394,"field_path":"name","locale":"en-ph","text":"T9 Crystal of Luck"}
+{"id":288395,"field_path":"name","locale":"en-ph","text":"T9 Topaz Jade of Luck"}
+{"id":288396,"field_path":"name","locale":"en-ph","text":"T9 Obsidian Jade of Luck"}
+{"id":288397,"field_path":"name","locale":"en-ph","text":"T10 Ruby of Luck"}
+{"id":288398,"field_path":"name","locale":"en-ph","text":"T10 Crystal of Luck"}
+{"id":288399,"field_path":"name","locale":"en-ph","text":"T10 Topaz Jade of Luck"}
+{"id":288400,"field_path":"name","locale":"en-ph","text":"T10 Obsidian Jade of Luck"}
+{"id":288401,"field_path":"name","locale":"en-ph","text":"T11 Ruby of Luck"}
+{"id":288402,"field_path":"name","locale":"en-ph","text":"T11 Crystal of Luck"}
+{"id":288403,"field_path":"name","locale":"en-ph","text":"T11 Topaz Jade of Luck"}
+{"id":288404,"field_path":"name","locale":"en-ph","text":"T11 Obsidian Jade of Luck"}
+{"id":288405,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288406,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288407,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":288408,"field_path":"name","locale":"en-ph","text":"Light Ruby"}
+{"id":288409,"field_path":"name","locale":"en-ph","text":"Light Crystal"}
+{"id":288410,"field_path":"name","locale":"en-ph","text":"Light"}
+{"id":288411,"field_path":"name","locale":"en-ph","text":"Light Obsidian Stone"}
+{"id":288412,"field_path":"name","locale":"en-ph","text":"Light Ruby"}
+{"id":288413,"field_path":"name","locale":"en-ph","text":"Light Crystal"}
+{"id":288414,"field_path":"name","locale":"en-ph","text":"Light"}
+{"id":288415,"field_path":"name","locale":"en-ph","text":"Light Obsidian Stone"}

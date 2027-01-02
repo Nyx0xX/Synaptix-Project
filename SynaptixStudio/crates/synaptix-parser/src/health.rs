@@ -777,7 +777,7 @@ pub fn run_health_check(
                     samples: c.samples.clone(),
                 })
                 .collect();
-            drifting.sort_by(|a, b| b.differ.cmp(&a.differ));
+            drifting.sort_by_key(|b| std::cmp::Reverse(b.differ));
             let drift_cells: u32 = drifting.iter().map(|d| d.differ).sum();
             drift_total += drift_cells;
             if verified.is_empty() && drift_cells == 0 {
@@ -1000,7 +1000,7 @@ fn run_string_bug_scan(
             // 4a. Per-cell string bug inspection
             for (ci, col) in tb.cols.iter().enumerate() {
                 if !matches!(col.ty.kind, Kind::Str | Kind::Text | Kind::Code)
-                    || col.ty.label == "blob16"
+                    || matches!(col.ty.label.as_str(), "blob16" | "blob32")
                 {
                     continue;
                 }
@@ -1623,17 +1623,13 @@ pub fn auto_fix_string_bugs(ws: &mut ParserWorkspace, report: &HealthReport) -> 
             tb.cell_text(e.file_row, e.col, &mut cur);
             let (mut fixed, _, _) = crate::localize::sanitize_cp949_text(&cur);
             fixed = fixed
-                .replace('\u{00A9}', "")
-                .replace('\u{FFFD}', "")
+                .replace(['\u{00A9}', '\u{FFFD}'], "")
                 .replace("???", "Unused")
                 .replace("?!", "!")
                 .replace("!?", "!")
-                .replace('\u{2018}', "'")
-                .replace('\u{2019}', "'")
-                .replace('\u{201C}', "\"")
-                .replace('\u{201D}', "\"")
-                .replace('\u{2013}', "-")
-                .replace('\u{2014}', "-");
+                .replace(['\u{2018}', '\u{2019}'], "'")
+                .replace(['\u{201C}', '\u{201D}'], "\"")
+                .replace(['\u{2013}', '\u{2014}'], "-");
             if e.kind == StringBugKind::SuspiciousSymbols {
                 fixed = fixed
                     .chars()

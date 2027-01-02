@@ -487,7 +487,7 @@ fn resolve_item_visual(
                     .unwrap_or(n)
             })
             .unwrap_or("");
-        for (_, item_doc) in &ws.docs {
+        for item_doc in ws.docs.values() {
             if !is_client_item_doc(item_doc) {
                 continue;
             }
@@ -555,7 +555,7 @@ fn resolve_item_visual(
     let mut bone_id = None;
     let mut resource_found = false;
 
-    for (_, rdoc) in &ws.docs {
+    for rdoc in ws.docs.values() {
         let is_res = rdoc
             .path
             .file_name()

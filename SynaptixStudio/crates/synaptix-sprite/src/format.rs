@@ -494,6 +494,37 @@ impl SpriteDocument {
         Ok(out)
     }
 
+    /// Atomically writes `data` to `output_path` via a sibling `.synaptix-tmp` file
+    /// and rename so interrupted writes never corrupt the target sprite/texture file.
+    fn write_atomic_bytes(output_path: &Path, data: &[u8]) -> Result<(), SpriteError> {
+        let file_name = output_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("sprite");
+        let tmp_name = format!("{file_name}.synaptix-tmp.{}", std::process::id());
+        let tmp_path = output_path.with_file_name(tmp_name);
+
+        if let Err(e) = fs::write(&tmp_path, data) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(SpriteError::Io(e));
+        }
+
+        if let Err(_rename_err) = fs::rename(&tmp_path, output_path) {
+            // Windows `fs::rename` fails if destination already exists; remove then rename.
+            if output_path.exists() {
+                if let Err(e) = fs::remove_file(output_path) {
+                    let _ = fs::remove_file(&tmp_path);
+                    return Err(SpriteError::Io(e));
+                }
+            }
+            if let Err(e) = fs::rename(&tmp_path, output_path) {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(SpriteError::Io(e));
+            }
+        }
+        Ok(())
+    }
+
     pub fn save_to(&mut self, output_path: &Path) -> Result<(), SpriteError> {
         let ext = output_path
             .extension()
@@ -524,7 +555,7 @@ impl SpriteDocument {
                         out.extend_from_slice(header);
                         out.extend_from_slice(&entry.raw_data);
                         out.extend_from_slice(trailing_mips);
-                        fs::write(output_path, out)?;
+                        Self::write_atomic_bytes(output_path, &out)?;
                         return Ok(());
                     }
                 }
@@ -536,7 +567,7 @@ impl SpriteDocument {
                 )?;
                 out.extend_from_slice(&hdr);
                 out.extend_from_slice(&entry.raw_data);
-                fs::write(output_path, out)?;
+                Self::write_atomic_bytes(output_path, &out)?;
             }
             "bmp" | "png" => {
                 let entry = self
@@ -550,17 +581,19 @@ impl SpriteDocument {
                 let img = image::RgbaImage::from_raw(w, h, rgba).ok_or_else(|| {
                     SpriteError::InvalidDimensions(w, h)
                 })?;
+                let mut encoded = std::io::Cursor::new(Vec::new());
                 if ext == "bmp" {
                     image::DynamicImage::ImageRgba8(img)
                         .to_rgb8()
-                        .save_with_format(output_path, image::ImageFormat::Bmp)?;
+                        .write_to(&mut encoded, image::ImageFormat::Bmp)?;
                 } else {
-                    img.save_with_format(output_path, image::ImageFormat::Png)?;
+                    img.write_to(&mut encoded, image::ImageFormat::Png)?;
                 }
+                Self::write_atomic_bytes(output_path, encoded.get_ref())?;
             }
             _ => {
                 let bytes = self.to_spr_bytes()?;
-                fs::write(output_path, bytes)?;
+                Self::write_atomic_bytes(output_path, &bytes)?;
             }
         }
         Ok(())
@@ -633,5 +666,48 @@ mod tests {
 
         let _ = fs::remove_file(&clean_path);
         let _ = fs::remove_file(&dirty_path);
+    }
+
+    #[test]
+    fn test_save_to_atomic_leaves_no_tmp_and_replaces_cleanly() {
+        let hdr = build_dds_header(D3dFormat::Dxt1, 4, 4, 8).unwrap();
+        let mut dds_bytes = Vec::with_capacity(128 + 8);
+        dds_bytes.extend_from_slice(&hdr);
+        dds_bytes.extend_from_slice(&[0x22u8; 8]);
+
+        let mut doc =
+            SpriteDocument::from_bytes(PathBuf::from("atomic_test.dds"), "dds", &dds_bytes)
+                .unwrap();
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "synaptix_sprite_atomic_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).unwrap();
+
+        let out_dds = tmp_dir.join("out.dds");
+        let out_png = tmp_dir.join("out.png");
+        let out_spr = tmp_dir.join("out.spr");
+
+        // Initial atomic save + overwrite existing target
+        fs::write(&out_dds, b"stale_data").unwrap();
+        doc.save_to(&out_dds).unwrap();
+        assert_eq!(fs::read(&out_dds).unwrap(), dds_bytes);
+
+        doc.save_to(&out_png).unwrap();
+        assert!(out_png.is_file());
+
+        doc.save_to(&out_spr).unwrap();
+        assert!(out_spr.is_file());
+
+        // Zero leftover .synaptix-tmp files in directory
+        let leftovers: Vec<_> = fs::read_dir(&tmp_dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".synaptix-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

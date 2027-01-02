@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/synaptix-core",
+    "crates/synaptix-data-schema",
+    "crates/synaptix-data-tool",
     "crates/synaptix-parser",
     "crates/synaptix-sprite",
     "crates/synaptix-studio",

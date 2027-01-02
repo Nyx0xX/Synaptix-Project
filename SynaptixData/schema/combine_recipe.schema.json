@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "CombineMaterial": {
+      "description": "Material entry inside a collapsed [`CombineRecipe`].",
+      "properties": {
+        "item_id": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "quantity": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "quantity"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Concrete flagship typed record for canonical crafting/combine recipes.",
+  "properties": {
+    "fee_currency": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "id": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "legacy_index": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "materials": {
+      "items": {
+        "$ref": "#/definitions/CombineMaterial"
+      },
+      "type": "array"
+    },
+    "output_item_id": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "output_quantity": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "server_success_rate": {
+      "description": "Server-only success probability (0.0..=1.0).",
+      "format": "double",
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "fee_currency",
+    "id",
+    "materials",
+    "output_item_id",
+    "output_quantity"
+  ],
+  "title": "CombineRecipe",
+  "type": "object"
+}

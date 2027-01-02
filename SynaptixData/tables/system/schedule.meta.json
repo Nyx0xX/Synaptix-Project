@@ -1,0 +1,58 @@
+{
+  "table_name": "schedule",
+  "domain": "system",
+  "source_legacy_table": "schedule.dat::Schedule",
+  "source_legacy_tables": [
+    "schedule.dat::Schedule"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "EventCode": {
+      "name": "EventCode",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EventInfo": {
+      "name": "EventInfo",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "EventInfo",
+        "legacy_columns": [
+          "EventInfo1",
+          "EventInfo2",
+          "EventInfo3"
+        ]
+      }
+    },
+    "Hour": {
+      "name": "Hour",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Minute": {
+      "name": "Minute",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "name": {
+      "name": "name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "EventInfo",
+      "legacy_columns": [
+        "EventInfo1",
+        "EventInfo2",
+        "EventInfo3"
+      ]
+    }
+  ]
+}

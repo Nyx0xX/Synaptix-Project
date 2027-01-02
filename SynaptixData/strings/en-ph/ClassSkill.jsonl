@@ -1,0 +1,504 @@
+{"id":17052,"field_path":"name","locale":"en-ph","text":"Howl"}
+{"id":17053,"field_path":"name","locale":"en-ph","text":"BW1 1 2"}
+{"id":17054,"field_path":"name","locale":"en-ph","text":"BW1 1 3"}
+{"id":17055,"field_path":"name","locale":"en-ph","text":"Defend"}
+{"id":17056,"field_path":"name","locale":"en-ph","text":"Provoke"}
+{"id":17057,"field_path":"name","locale":"en-ph","text":"BW1 2 3"}
+{"id":17058,"field_path":"name","locale":"en-ph","text":"Double Crash"}
+{"id":17059,"field_path":"name","locale":"en-ph","text":"Magnetic Net"}
+{"id":17060,"field_path":"name","locale":"en-ph","text":"Beast Eye"}
+{"id":17061,"field_path":"name","locale":"en-ph","text":"Judgment"}
+{"id":17062,"field_path":"name","locale":"en-ph","text":"Stamina Zero"}
+{"id":17063,"field_path":"name","locale":"en-ph","text":"Perfect"}
+{"id":17064,"field_path":"name","locale":"en-ph","text":"Buildup Defense"}
+{"id":17065,"field_path":"name","locale":"en-ph","text":"Draining"}
+{"id":17066,"field_path":"name","locale":"en-ph","text":"Taunt"}
+{"id":17067,"field_path":"name","locale":"en-ph","text":"Acceleration"}
+{"id":17068,"field_path":"name","locale":"en-ph","text":"Bash Explosion"}
+{"id":17069,"field_path":"name","locale":"en-ph","text":"BW2 4 3"}
+{"id":17070,"field_path":"name","locale":"en-ph","text":"BW3 1 1"}
+{"id":17071,"field_path":"name","locale":"en-ph","text":"BW3 1 2"}
+{"id":17072,"field_path":"name","locale":"en-ph","text":"BW3 1 3"}
+{"id":17073,"field_path":"name","locale":"en-ph","text":"BW3 2 1"}
+{"id":17074,"field_path":"name","locale":"en-ph","text":"BW3 2 2"}
+{"id":17075,"field_path":"name","locale":"en-ph","text":"BW3 2 3"}
+{"id":17076,"field_path":"name","locale":"en-ph","text":"BW3 3 1"}
+{"id":17077,"field_path":"name","locale":"en-ph","text":"BW3 3 2"}
+{"id":17078,"field_path":"name","locale":"en-ph","text":"BW3 3 3"}
+{"id":17079,"field_path":"name","locale":"en-ph","text":"BW3 4 1"}
+{"id":17080,"field_path":"name","locale":"en-ph","text":"BW3 4 2"}
+{"id":17081,"field_path":"name","locale":"en-ph","text":"BW3 4 3"}
+{"id":17082,"field_path":"name","locale":"en-ph","text":"BW3 5 1"}
+{"id":17083,"field_path":"name","locale":"en-ph","text":"BW3 5 2"}
+{"id":17084,"field_path":"name","locale":"en-ph","text":"BW3 5 3"}
+{"id":17085,"field_path":"name","locale":"en-ph","text":"BW3 6 1"}
+{"id":17086,"field_path":"name","locale":"en-ph","text":"BW3 6 2"}
+{"id":17087,"field_path":"name","locale":"en-ph","text":"BW3 6 3"}
+{"id":17088,"field_path":"name","locale":"en-ph","text":"BW3 7 1"}
+{"id":17089,"field_path":"name","locale":"en-ph","text":"BW3 7 2"}
+{"id":17090,"field_path":"name","locale":"en-ph","text":"BW3 7 3"}
+{"id":17091,"field_path":"name","locale":"en-ph","text":"BW3 8 1"}
+{"id":17092,"field_path":"name","locale":"en-ph","text":"BW3 8 2"}
+{"id":17093,"field_path":"name","locale":"en-ph","text":"BW3 8 3"}
+{"id":17094,"field_path":"name","locale":"en-ph","text":"Vision"}
+{"id":17095,"field_path":"name","locale":"en-ph","text":"Faith"}
+{"id":17096,"field_path":"name","locale":"en-ph","text":"CW1 1 3"}
+{"id":17097,"field_path":"name","locale":"en-ph","text":"Trust"}
+{"id":17098,"field_path":"name","locale":"en-ph","text":"Life Leach"}
+{"id":17099,"field_path":"name","locale":"en-ph","text":"Disability Forcing"}
+{"id":17100,"field_path":"name","locale":"en-ph","text":"Full Swing"}
+{"id":17101,"field_path":"name","locale":"en-ph","text":"Sprint"}
+{"id":17102,"field_path":"name","locale":"en-ph","text":"Grace"}
+{"id":17103,"field_path":"name","locale":"en-ph","text":"Quick Charge"}
+{"id":17104,"field_path":"name","locale":"en-ph","text":"Muscle Break"}
+{"id":17105,"field_path":"name","locale":"en-ph","text":"Magnetic Net"}
+{"id":17106,"field_path":"name","locale":"en-ph","text":"Hypnotic Power"}
+{"id":17107,"field_path":"name","locale":"en-ph","text":"Agitate"}
+{"id":17108,"field_path":"name","locale":"en-ph","text":"Acceleration"}
+{"id":17109,"field_path":"name","locale":"en-ph","text":"Bash Explosion"}
+{"id":17110,"field_path":"name","locale":"en-ph","text":"CW2 4 2"}
+{"id":17111,"field_path":"name","locale":"en-ph","text":"CW2 4 3"}
+{"id":17112,"field_path":"name","locale":"en-ph","text":"CW3 1 1"}
+{"id":17113,"field_path":"name","locale":"en-ph","text":"CW3 1 2"}
+{"id":17114,"field_path":"name","locale":"en-ph","text":"CW3 1 3"}
+{"id":17115,"field_path":"name","locale":"en-ph","text":"CW3 2 1"}
+{"id":17116,"field_path":"name","locale":"en-ph","text":"CW3 2 2"}
+{"id":17117,"field_path":"name","locale":"en-ph","text":"CW3 2 3"}
+{"id":17118,"field_path":"name","locale":"en-ph","text":"CW3 3 1"}
+{"id":17119,"field_path":"name","locale":"en-ph","text":"CW3 3 2"}
+{"id":17120,"field_path":"name","locale":"en-ph","text":"CW3 3 3"}
+{"id":17121,"field_path":"name","locale":"en-ph","text":"CW3 4 1"}
+{"id":17122,"field_path":"name","locale":"en-ph","text":"CW3 4 2"}
+{"id":17123,"field_path":"name","locale":"en-ph","text":"CW3 4 3"}
+{"id":17124,"field_path":"name","locale":"en-ph","text":"CW3 5 1"}
+{"id":17125,"field_path":"name","locale":"en-ph","text":"CW3 5 2"}
+{"id":17126,"field_path":"name","locale":"en-ph","text":"CW3 5 3"}
+{"id":17127,"field_path":"name","locale":"en-ph","text":"CW3 6 1"}
+{"id":17128,"field_path":"name","locale":"en-ph","text":"CW3 6 2"}
+{"id":17129,"field_path":"name","locale":"en-ph","text":"CW3 6 3"}
+{"id":17130,"field_path":"name","locale":"en-ph","text":"CW3 7 1"}
+{"id":17131,"field_path":"name","locale":"en-ph","text":"CW3 7 2"}
+{"id":17132,"field_path":"name","locale":"en-ph","text":"CW3 7 3"}
+{"id":17133,"field_path":"name","locale":"en-ph","text":"CW3 8 1"}
+{"id":17134,"field_path":"name","locale":"en-ph","text":"CW3 8 2"}
+{"id":17135,"field_path":"name","locale":"en-ph","text":"CW3 8 3"}
+{"id":17136,"field_path":"name","locale":"en-ph","text":"Mangle"}
+{"id":17137,"field_path":"name","locale":"en-ph","text":"Shield Battery"}
+{"id":17138,"field_path":"name","locale":"en-ph","text":"AW1 1 3"}
+{"id":17139,"field_path":"name","locale":"en-ph","text":"Mega Shield"}
+{"id":17140,"field_path":"name","locale":"en-ph","text":"Might"}
+{"id":17141,"field_path":"name","locale":"en-ph","text":"Irritate"}
+{"id":17142,"field_path":"name","locale":"en-ph","text":"Rage Blow"}
+{"id":17143,"field_path":"name","locale":"en-ph","text":"Magnetic Net"}
+{"id":17144,"field_path":"name","locale":"en-ph","text":"Magnetic Arm"}
+{"id":17145,"field_path":"name","locale":"en-ph","text":"Capacity Engine"}
+{"id":17146,"field_path":"name","locale":"en-ph","text":"Limit Gauge"}
+{"id":17147,"field_path":"name","locale":"en-ph","text":"Magnetic Arm"}
+{"id":17148,"field_path":"name","locale":"en-ph","text":"Elemental Barrier"}
+{"id":17149,"field_path":"name","locale":"en-ph","text":"Excel Charger"}
+{"id":17150,"field_path":"name","locale":"en-ph","text":"Cry"}
+{"id":17151,"field_path":"name","locale":"en-ph","text":"Acceleration"}
+{"id":17152,"field_path":"name","locale":"en-ph","text":"Bash Explosion"}
+{"id":17153,"field_path":"name","locale":"en-ph","text":"AW2 4 3"}
+{"id":17154,"field_path":"name","locale":"en-ph","text":"AW3 1 1"}
+{"id":17155,"field_path":"name","locale":"en-ph","text":"AW3 1 2"}
+{"id":17156,"field_path":"name","locale":"en-ph","text":"AW3 1 3"}
+{"id":17157,"field_path":"name","locale":"en-ph","text":"AW3 2 1"}
+{"id":17158,"field_path":"name","locale":"en-ph","text":"AW3 2 2"}
+{"id":17159,"field_path":"name","locale":"en-ph","text":"AW3 2 3"}
+{"id":17160,"field_path":"name","locale":"en-ph","text":"AW3 3 1"}
+{"id":17161,"field_path":"name","locale":"en-ph","text":"AW3 3 2"}
+{"id":17162,"field_path":"name","locale":"en-ph","text":"AW3 3 3"}
+{"id":17163,"field_path":"name","locale":"en-ph","text":"AW3 4 1"}
+{"id":17164,"field_path":"name","locale":"en-ph","text":"AW3 4 2"}
+{"id":17165,"field_path":"name","locale":"en-ph","text":"AW3 4 3"}
+{"id":17166,"field_path":"name","locale":"en-ph","text":"AW3 5 1"}
+{"id":17167,"field_path":"name","locale":"en-ph","text":"AW3 5 2"}
+{"id":17168,"field_path":"name","locale":"en-ph","text":"AW3 5 3"}
+{"id":17169,"field_path":"name","locale":"en-ph","text":"AW3 6 1"}
+{"id":17170,"field_path":"name","locale":"en-ph","text":"AW3 6 2"}
+{"id":17171,"field_path":"name","locale":"en-ph","text":"AW3 6 3"}
+{"id":17172,"field_path":"name","locale":"en-ph","text":"AW3 7 1"}
+{"id":17173,"field_path":"name","locale":"en-ph","text":"AW3 7 2"}
+{"id":17174,"field_path":"name","locale":"en-ph","text":"AW3 7 3"}
+{"id":17175,"field_path":"name","locale":"en-ph","text":"AW3 8 1"}
+{"id":17176,"field_path":"name","locale":"en-ph","text":"AW3 8 2"}
+{"id":17177,"field_path":"name","locale":"en-ph","text":"AW3 8 3"}
+{"id":17178,"field_path":"name","locale":"en-ph","text":"Stretch"}
+{"id":17179,"field_path":"name","locale":"en-ph","text":"BR1 1 2"}
+{"id":17180,"field_path":"name","locale":"en-ph","text":"BR1 1 3"}
+{"id":17181,"field_path":"name","locale":"en-ph","text":"Hide"}
+{"id":17182,"field_path":"name","locale":"en-ph","text":"TRAPPING"}
+{"id":17183,"field_path":"name","locale":"en-ph","text":"FIND TRAP"}
+{"id":17184,"field_path":"name","locale":"en-ph","text":"Eagle Crusher"}
+{"id":17185,"field_path":"name","locale":"en-ph","text":"Quick Attack"}
+{"id":17186,"field_path":"name","locale":"en-ph","text":"FIND TRAP"}
+{"id":17187,"field_path":"name","locale":"en-ph","text":"Divine"}
+{"id":17188,"field_path":"name","locale":"en-ph","text":"Mental Assault"}
+{"id":17189,"field_path":"name","locale":"en-ph","text":"Scamper"}
+{"id":17190,"field_path":"name","locale":"en-ph","text":"Fatal Stab"}
+{"id":17191,"field_path":"name","locale":"en-ph","text":"Trap Box"}
+{"id":17192,"field_path":"name","locale":"en-ph","text":"BR2 3 3"}
+{"id":17193,"field_path":"name","locale":"en-ph","text":"Long distance firing"}
+{"id":17194,"field_path":"name","locale":"en-ph","text":"Short Distance Firing"}
+{"id":17195,"field_path":"name","locale":"en-ph","text":"Short Distance Firing"}
+{"id":17196,"field_path":"name","locale":"en-ph","text":"Hyper R.P.M"}
+{"id":17197,"field_path":"name","locale":"en-ph","text":"Life Conflict"}
+{"id":17198,"field_path":"name","locale":"en-ph","text":"AS2 3 1"}
+{"id":17199,"field_path":"name","locale":"en-ph","text":"BR3 2 1"}
+{"id":17200,"field_path":"name","locale":"en-ph","text":"BR3 2 2"}
+{"id":17201,"field_path":"name","locale":"en-ph","text":"BR3 2 3"}
+{"id":17202,"field_path":"name","locale":"en-ph","text":"BR3 3 1"}
+{"id":17203,"field_path":"name","locale":"en-ph","text":"BR3 3 2"}
+{"id":17204,"field_path":"name","locale":"en-ph","text":"BR3 3 3"}
+{"id":17205,"field_path":"name","locale":"en-ph","text":"BR3 4 1"}
+{"id":17206,"field_path":"name","locale":"en-ph","text":"BR3 4 2"}
+{"id":17207,"field_path":"name","locale":"en-ph","text":"BR3 4 3"}
+{"id":17208,"field_path":"name","locale":"en-ph","text":"BR3 5 1"}
+{"id":17209,"field_path":"name","locale":"en-ph","text":"BR3 5 2"}
+{"id":17210,"field_path":"name","locale":"en-ph","text":"BR3 5 3"}
+{"id":17211,"field_path":"name","locale":"en-ph","text":"BR3 6 1"}
+{"id":17212,"field_path":"name","locale":"en-ph","text":"BR3 6 2"}
+{"id":17213,"field_path":"name","locale":"en-ph","text":"BR3 6 3"}
+{"id":17214,"field_path":"name","locale":"en-ph","text":"BR3 7 1"}
+{"id":17215,"field_path":"name","locale":"en-ph","text":"BR3 7 2"}
+{"id":17216,"field_path":"name","locale":"en-ph","text":"BR3 7 3"}
+{"id":17217,"field_path":"name","locale":"en-ph","text":"BR3 8 1"}
+{"id":17218,"field_path":"name","locale":"en-ph","text":"BR3 8 2"}
+{"id":17219,"field_path":"name","locale":"en-ph","text":"BR3 8 3"}
+{"id":17220,"field_path":"name","locale":"en-ph","text":"Hold"}
+{"id":17221,"field_path":"name","locale":"en-ph","text":"Inspired Shot"}
+{"id":17222,"field_path":"name","locale":"en-ph","text":"CR1 1 3"}
+{"id":17223,"field_path":"name","locale":"en-ph","text":"Silent Step"}
+{"id":17224,"field_path":"name","locale":"en-ph","text":"TRAPPING"}
+{"id":17225,"field_path":"name","locale":"en-ph","text":"FIND TRAP"}
+{"id":17226,"field_path":"name","locale":"en-ph","text":"Precise Striking"}
+{"id":17227,"field_path":"name","locale":"en-ph","text":"Correct Eye"}
+{"id":17228,"field_path":"name","locale":"en-ph","text":"FIND TRAP"}
+{"id":17229,"field_path":"name","locale":"en-ph","text":"Feign Death"}
+{"id":17230,"field_path":"name","locale":"en-ph","text":"Hit Confusion"}
+{"id":17231,"field_path":"name","locale":"en-ph","text":"Blink Illusion"}
+{"id":17232,"field_path":"name","locale":"en-ph","text":"Extinction"}
+{"id":17233,"field_path":"name","locale":"en-ph","text":"Trap Box"}
+{"id":17234,"field_path":"name","locale":"en-ph","text":"CR2 3 3"}
+{"id":17235,"field_path":"name","locale":"en-ph","text":"Long distance firing"}
+{"id":17236,"field_path":"name","locale":"en-ph","text":"CR2 4 2"}
+{"id":17237,"field_path":"name","locale":"en-ph","text":"CR2 4 3"}
+{"id":17238,"field_path":"name","locale":"en-ph","text":"CR3 1 1"}
+{"id":17239,"field_path":"name","locale":"en-ph","text":"CR3 1 2"}
+{"id":17240,"field_path":"name","locale":"en-ph","text":"CR3 1 3"}
+{"id":17241,"field_path":"name","locale":"en-ph","text":"CR3 2 1"}
+{"id":17242,"field_path":"name","locale":"en-ph","text":"CR3 2 2"}
+{"id":17243,"field_path":"name","locale":"en-ph","text":"CR3 2 3"}
+{"id":17244,"field_path":"name","locale":"en-ph","text":"CR3 3 1"}
+{"id":17245,"field_path":"name","locale":"en-ph","text":"CR3 3 2"}
+{"id":17246,"field_path":"name","locale":"en-ph","text":"CR3 3 3"}
+{"id":17247,"field_path":"name","locale":"en-ph","text":"CR3 4 1"}
+{"id":17248,"field_path":"name","locale":"en-ph","text":"CR3 4 2"}
+{"id":17249,"field_path":"name","locale":"en-ph","text":"CR3 4 3"}
+{"id":17250,"field_path":"name","locale":"en-ph","text":"CR3 5 1"}
+{"id":17251,"field_path":"name","locale":"en-ph","text":"CR3 5 2"}
+{"id":17252,"field_path":"name","locale":"en-ph","text":"CR3 5 3"}
+{"id":17253,"field_path":"name","locale":"en-ph","text":"CR3 6 1"}
+{"id":17254,"field_path":"name","locale":"en-ph","text":"CR3 6 2"}
+{"id":17255,"field_path":"name","locale":"en-ph","text":"CR3 6 3"}
+{"id":17256,"field_path":"name","locale":"en-ph","text":"CR3 7 1"}
+{"id":17257,"field_path":"name","locale":"en-ph","text":"CR3 7 2"}
+{"id":17258,"field_path":"name","locale":"en-ph","text":"CR3 7 3"}
+{"id":17259,"field_path":"name","locale":"en-ph","text":"CR3 8 1"}
+{"id":17260,"field_path":"name","locale":"en-ph","text":"CR3 8 2"}
+{"id":17261,"field_path":"name","locale":"en-ph","text":"CR3 8 3"}
+{"id":17262,"field_path":"name","locale":"en-ph","text":"Flash-Bang"}
+{"id":17263,"field_path":"name","locale":"en-ph","text":"Heavy Shot"}
+{"id":17264,"field_path":"name","locale":"en-ph","text":"Compound Siege"}
+{"id":17265,"field_path":"name","locale":"en-ph","text":"Cloaking"}
+{"id":17266,"field_path":"name","locale":"en-ph","text":"TRAPPING"}
+{"id":17267,"field_path":"name","locale":"en-ph","text":"FIND TRAP"}
+{"id":17268,"field_path":"name","locale":"en-ph","text":"Final Blast"}
+{"id":17269,"field_path":"name","locale":"en-ph","text":"Siege Mastery"}
+{"id":17270,"field_path":"name","locale":"en-ph","text":"Chain Rocket"}
+{"id":17271,"field_path":"name","locale":"en-ph","text":"Detonate"}
+{"id":17272,"field_path":"name","locale":"en-ph","text":"Dread Mind"}
+{"id":17273,"field_path":"name","locale":"en-ph","text":"Gate Capsule"}
+{"id":17274,"field_path":"name","locale":"en-ph","text":"Illusion Attack"}
+{"id":17275,"field_path":"name","locale":"en-ph","text":"Trap Box"}
+{"id":17276,"field_path":"name","locale":"en-ph","text":"AR2 3 3"}
+{"id":17277,"field_path":"name","locale":"en-ph","text":"Long distance firing"}
+{"id":17278,"field_path":"name","locale":"en-ph","text":"Hyper R.P.M"}
+{"id":17279,"field_path":"name","locale":"en-ph","text":"AR2 4 3"}
+{"id":17280,"field_path":"name","locale":"en-ph","text":"AR3 1 1"}
+{"id":17281,"field_path":"name","locale":"en-ph","text":"AR3 1 2"}
+{"id":17282,"field_path":"name","locale":"en-ph","text":"AR3 1 3"}
+{"id":17283,"field_path":"name","locale":"en-ph","text":"AR3 2 1"}
+{"id":17284,"field_path":"name","locale":"en-ph","text":"AR3 2 2"}
+{"id":17285,"field_path":"name","locale":"en-ph","text":"AR3 2 3"}
+{"id":17286,"field_path":"name","locale":"en-ph","text":"AR3 3 1"}
+{"id":17287,"field_path":"name","locale":"en-ph","text":"AR3 3 2"}
+{"id":17288,"field_path":"name","locale":"en-ph","text":"AR3 3 3"}
+{"id":17289,"field_path":"name","locale":"en-ph","text":"AR3 4 1"}
+{"id":17290,"field_path":"name","locale":"en-ph","text":"AR3 4 2"}
+{"id":17291,"field_path":"name","locale":"en-ph","text":"AR3 4 3"}
+{"id":17292,"field_path":"name","locale":"en-ph","text":"AR3 5 1"}
+{"id":17293,"field_path":"name","locale":"en-ph","text":"AR3 5 2"}
+{"id":17294,"field_path":"name","locale":"en-ph","text":"AR3 5 3"}
+{"id":17295,"field_path":"name","locale":"en-ph","text":"AR3 6 1"}
+{"id":17296,"field_path":"name","locale":"en-ph","text":"AR3 6 2"}
+{"id":17297,"field_path":"name","locale":"en-ph","text":"AR3 6 3"}
+{"id":17298,"field_path":"name","locale":"en-ph","text":"AR3 7 1"}
+{"id":17299,"field_path":"name","locale":"en-ph","text":"AR3 7 2"}
+{"id":17300,"field_path":"name","locale":"en-ph","text":"AR3 7 3"}
+{"id":17301,"field_path":"name","locale":"en-ph","text":"AR3 8 1"}
+{"id":17302,"field_path":"name","locale":"en-ph","text":"AR3 8 2"}
+{"id":17303,"field_path":"name","locale":"en-ph","text":"AR3 8 3"}
+{"id":17304,"field_path":"name","locale":"en-ph","text":"Edian's Soul"}
+{"id":17305,"field_path":"name","locale":"en-ph","text":"BF1 1 2"}
+{"id":17306,"field_path":"name","locale":"en-ph","text":"BF1 1 3"}
+{"id":17307,"field_path":"name","locale":"en-ph","text":"Recall"}
+{"id":17308,"field_path":"name","locale":"en-ph","text":"Heal Wind"}
+{"id":17309,"field_path":"name","locale":"en-ph","text":"BF1 2 3"}
+{"id":17310,"field_path":"name","locale":"en-ph","text":"Sage Force"}
+{"id":17311,"field_path":"name","locale":"en-ph","text":"Deadly Staff"}
+{"id":17312,"field_path":"name","locale":"en-ph","text":"Force Impact"}
+{"id":17313,"field_path":"name","locale":"en-ph","text":"Force Freezing"}
+{"id":17314,"field_path":"name","locale":"en-ph","text":"Return Gate"}
+{"id":17315,"field_path":"name","locale":"en-ph","text":"Escape"}
+{"id":17316,"field_path":"name","locale":"en-ph","text":"Recovery Circle"}
+{"id":17317,"field_path":"name","locale":"en-ph","text":"Nerve Palsy"}
+{"id":17318,"field_path":"name","locale":"en-ph","text":"Judicious Brain"}
+{"id":17319,"field_path":"name","locale":"en-ph","text":"BF2 4 1"}
+{"id":17320,"field_path":"name","locale":"en-ph","text":"BF2 4 2"}
+{"id":17321,"field_path":"name","locale":"en-ph","text":"BF2 4 3"}
+{"id":17322,"field_path":"name","locale":"en-ph","text":"BF3 1 1"}
+{"id":17323,"field_path":"name","locale":"en-ph","text":"BF3 1 2"}
+{"id":17324,"field_path":"name","locale":"en-ph","text":"BF3 1 3"}
+{"id":17325,"field_path":"name","locale":"en-ph","text":"BF3 2 1"}
+{"id":17326,"field_path":"name","locale":"en-ph","text":"BF3 2 2"}
+{"id":17327,"field_path":"name","locale":"en-ph","text":"BF3 2 3"}
+{"id":17328,"field_path":"name","locale":"en-ph","text":"BF3 3 1"}
+{"id":17329,"field_path":"name","locale":"en-ph","text":"BF3 3 2"}
+{"id":17330,"field_path":"name","locale":"en-ph","text":"BF3 3 3"}
+{"id":17331,"field_path":"name","locale":"en-ph","text":"BF3 4 1"}
+{"id":17332,"field_path":"name","locale":"en-ph","text":"BF3 4 2"}
+{"id":17333,"field_path":"name","locale":"en-ph","text":"BF3 4 3"}
+{"id":17334,"field_path":"name","locale":"en-ph","text":"BF3 5 1"}
+{"id":17335,"field_path":"name","locale":"en-ph","text":"BF3 5 2"}
+{"id":17336,"field_path":"name","locale":"en-ph","text":"BF3 5 3"}
+{"id":17337,"field_path":"name","locale":"en-ph","text":"BF3 6 1"}
+{"id":17338,"field_path":"name","locale":"en-ph","text":"BF3 6 2"}
+{"id":17339,"field_path":"name","locale":"en-ph","text":"BF3 6 3"}
+{"id":17340,"field_path":"name","locale":"en-ph","text":"BF3 7 1"}
+{"id":17341,"field_path":"name","locale":"en-ph","text":"BF3 7 2"}
+{"id":17342,"field_path":"name","locale":"en-ph","text":"BF3 7 3"}
+{"id":17343,"field_path":"name","locale":"en-ph","text":"BF3 8 1"}
+{"id":17344,"field_path":"name","locale":"en-ph","text":"BF3 8 2"}
+{"id":17345,"field_path":"name","locale":"en-ph","text":"BF3 8 3"}
+{"id":17346,"field_path":"name","locale":"en-ph","text":"Channel"}
+{"id":17347,"field_path":"name","locale":"en-ph","text":"CF1 1 2"}
+{"id":17348,"field_path":"name","locale":"en-ph","text":"CF1 1 3"}
+{"id":17349,"field_path":"name","locale":"en-ph","text":"CF1 2 1"}
+{"id":17350,"field_path":"name","locale":"en-ph","text":"CF1 2 2"}
+{"id":17351,"field_path":"name","locale":"en-ph","text":"CF1 2 3"}
+{"id":17352,"field_path":"name","locale":"en-ph","text":"Foucs"}
+{"id":17353,"field_path":"name","locale":"en-ph","text":"Stone Curse"}
+{"id":17354,"field_path":"name","locale":"en-ph","text":"Striking Force"}
+{"id":17355,"field_path":"name","locale":"en-ph","text":"Force Shield"}
+{"id":17356,"field_path":"name","locale":"en-ph","text":"Return Gate"}
+{"id":17357,"field_path":"name","locale":"en-ph","text":"Escape"}
+{"id":17358,"field_path":"name","locale":"en-ph","text":"Animus Rest"}
+{"id":17359,"field_path":"name","locale":"en-ph","text":"Fast Recall"}
+{"id":17360,"field_path":"name","locale":"en-ph","text":"Anima Maxima"}
+{"id":17361,"field_path":"name","locale":"en-ph","text":"Life Conflict"}
+{"id":17362,"field_path":"name","locale":"en-ph","text":"Overdrive Cataclysm"}
+{"id":17363,"field_path":"name","locale":"en-ph","text":"Unbreakable Will"}
+{"id":17364,"field_path":"name","locale":"en-ph","text":"CF3 1 1"}
+{"id":17365,"field_path":"name","locale":"en-ph","text":"CF3 1 2"}
+{"id":17366,"field_path":"name","locale":"en-ph","text":"CF3 1 3"}
+{"id":17367,"field_path":"name","locale":"en-ph","text":"CF3 2 1"}
+{"id":17368,"field_path":"name","locale":"en-ph","text":"CF3 2 2"}
+{"id":17369,"field_path":"name","locale":"en-ph","text":"CF3 2 3"}
+{"id":17370,"field_path":"name","locale":"en-ph","text":"CF3 3 1"}
+{"id":17371,"field_path":"name","locale":"en-ph","text":"CF3 3 2"}
+{"id":17372,"field_path":"name","locale":"en-ph","text":"CF3 3 3"}
+{"id":17373,"field_path":"name","locale":"en-ph","text":"CF3 4 1"}
+{"id":17374,"field_path":"name","locale":"en-ph","text":"CF3 4 2"}
+{"id":17375,"field_path":"name","locale":"en-ph","text":"CF3 4 3"}
+{"id":17376,"field_path":"name","locale":"en-ph","text":"CF3 5 1"}
+{"id":17377,"field_path":"name","locale":"en-ph","text":"CF3 5 2"}
+{"id":17378,"field_path":"name","locale":"en-ph","text":"CF3 5 3"}
+{"id":17379,"field_path":"name","locale":"en-ph","text":"CF3 6 1"}
+{"id":17380,"field_path":"name","locale":"en-ph","text":"CF3 6 2"}
+{"id":17381,"field_path":"name","locale":"en-ph","text":"CF3 6 3"}
+{"id":17382,"field_path":"name","locale":"en-ph","text":"CF3 7 1"}
+{"id":17383,"field_path":"name","locale":"en-ph","text":"CF3 7 2"}
+{"id":17384,"field_path":"name","locale":"en-ph","text":"CF3 7 3"}
+{"id":17385,"field_path":"name","locale":"en-ph","text":"CF3 8 1"}
+{"id":17386,"field_path":"name","locale":"en-ph","text":"CF3 8 2"}
+{"id":17387,"field_path":"name","locale":"en-ph","text":"CF3 8 3"}
+{"id":17388,"field_path":"name","locale":"en-ph","text":"AF1 1 1"}
+{"id":17389,"field_path":"name","locale":"en-ph","text":"AF1 1 2"}
+{"id":17390,"field_path":"name","locale":"en-ph","text":"AF1 1 3"}
+{"id":17391,"field_path":"name","locale":"en-ph","text":"AF1 2 1"}
+{"id":17392,"field_path":"name","locale":"en-ph","text":"AF1 2 2"}
+{"id":17393,"field_path":"name","locale":"en-ph","text":"AF1 2 3"}
+{"id":17394,"field_path":"name","locale":"en-ph","text":"AF2 2 1"}
+{"id":17395,"field_path":"name","locale":"en-ph","text":"AF2 2 2"}
+{"id":17396,"field_path":"name","locale":"en-ph","text":"AF2 2 3"}
+{"id":17397,"field_path":"name","locale":"en-ph","text":"AF2 2 1"}
+{"id":17398,"field_path":"name","locale":"en-ph","text":"AF2 2 2"}
+{"id":17399,"field_path":"name","locale":"en-ph","text":"AF2 2 3"}
+{"id":17400,"field_path":"name","locale":"en-ph","text":"AF2 3 1"}
+{"id":17401,"field_path":"name","locale":"en-ph","text":"AF2 3 2"}
+{"id":17402,"field_path":"name","locale":"en-ph","text":"AF2 3 3"}
+{"id":17403,"field_path":"name","locale":"en-ph","text":"AF2 4 1"}
+{"id":17404,"field_path":"name","locale":"en-ph","text":"AF2 4 2"}
+{"id":17405,"field_path":"name","locale":"en-ph","text":"AF2 4 3"}
+{"id":17406,"field_path":"name","locale":"en-ph","text":"AF3 1 1"}
+{"id":17407,"field_path":"name","locale":"en-ph","text":"AF3 1 2"}
+{"id":17408,"field_path":"name","locale":"en-ph","text":"AF3 1 3"}
+{"id":17409,"field_path":"name","locale":"en-ph","text":"AF3 2 1"}
+{"id":17410,"field_path":"name","locale":"en-ph","text":"AF3 2 2"}
+{"id":17411,"field_path":"name","locale":"en-ph","text":"AF3 2 3"}
+{"id":17412,"field_path":"name","locale":"en-ph","text":"AF3 3 1"}
+{"id":17413,"field_path":"name","locale":"en-ph","text":"AF3 3 2"}
+{"id":17414,"field_path":"name","locale":"en-ph","text":"AF3 3 3"}
+{"id":17415,"field_path":"name","locale":"en-ph","text":"AF3 4 1"}
+{"id":17416,"field_path":"name","locale":"en-ph","text":"AF3 4 2"}
+{"id":17417,"field_path":"name","locale":"en-ph","text":"AF3 4 3"}
+{"id":17418,"field_path":"name","locale":"en-ph","text":"AF3 5 1"}
+{"id":17419,"field_path":"name","locale":"en-ph","text":"AF3 5 2"}
+{"id":17420,"field_path":"name","locale":"en-ph","text":"AF3 5 3"}
+{"id":17421,"field_path":"name","locale":"en-ph","text":"AF3 6 1"}
+{"id":17422,"field_path":"name","locale":"en-ph","text":"AF3 6 2"}
+{"id":17423,"field_path":"name","locale":"en-ph","text":"AF3 6 3"}
+{"id":17424,"field_path":"name","locale":"en-ph","text":"AF3 7 1"}
+{"id":17425,"field_path":"name","locale":"en-ph","text":"AF3 7 2"}
+{"id":17426,"field_path":"name","locale":"en-ph","text":"AF3 7 3"}
+{"id":17427,"field_path":"name","locale":"en-ph","text":"AF3 8 1"}
+{"id":17428,"field_path":"name","locale":"en-ph","text":"AF3 8 2"}
+{"id":17429,"field_path":"name","locale":"en-ph","text":"AF3 8 3"}
+{"id":17430,"field_path":"name","locale":"en-ph","text":"Set Guard Tower"}
+{"id":17431,"field_path":"name","locale":"en-ph","text":"BS1 1 2"}
+{"id":17432,"field_path":"name","locale":"en-ph","text":"BS1 1 3"}
+{"id":17433,"field_path":"name","locale":"en-ph","text":"BS1 2 1"}
+{"id":17434,"field_path":"name","locale":"en-ph","text":"BS1 2 2"}
+{"id":17435,"field_path":"name","locale":"en-ph","text":"BS1 2 3"}
+{"id":17436,"field_path":"name","locale":"en-ph","text":"Gauge Recovery"}
+{"id":17437,"field_path":"name","locale":"en-ph","text":"Rebirth"}
+{"id":17438,"field_path":"name","locale":"en-ph","text":"BS2 1 3"}
+{"id":17439,"field_path":"name","locale":"en-ph","text":"Armored Mastery"}
+{"id":17440,"field_path":"name","locale":"en-ph","text":"Repair Discount"}
+{"id":17441,"field_path":"name","locale":"en-ph","text":"BS2 1 3"}
+{"id":17442,"field_path":"name","locale":"en-ph","text":"BS2 3 1"}
+{"id":17443,"field_path":"name","locale":"en-ph","text":"BS2 3 2"}
+{"id":17444,"field_path":"name","locale":"en-ph","text":"BS2 3 3"}
+{"id":17445,"field_path":"name","locale":"en-ph","text":"BS2 4 1"}
+{"id":17446,"field_path":"name","locale":"en-ph","text":"BS2 4 2"}
+{"id":17447,"field_path":"name","locale":"en-ph","text":"BS2 4 3"}
+{"id":17448,"field_path":"name","locale":"en-ph","text":"BS3 1 1"}
+{"id":17449,"field_path":"name","locale":"en-ph","text":"BS3 1 2"}
+{"id":17450,"field_path":"name","locale":"en-ph","text":"BS3 1 3"}
+{"id":17451,"field_path":"name","locale":"en-ph","text":"BS3 2 1"}
+{"id":17452,"field_path":"name","locale":"en-ph","text":"BS3 2 2"}
+{"id":17453,"field_path":"name","locale":"en-ph","text":"BS3 2 3"}
+{"id":17454,"field_path":"name","locale":"en-ph","text":"BS3 3 1"}
+{"id":17455,"field_path":"name","locale":"en-ph","text":"BS3 3 2"}
+{"id":17456,"field_path":"name","locale":"en-ph","text":"BS3 3 3"}
+{"id":17457,"field_path":"name","locale":"en-ph","text":"BS3 4 1"}
+{"id":17458,"field_path":"name","locale":"en-ph","text":"BS3 4 2"}
+{"id":17459,"field_path":"name","locale":"en-ph","text":"BS3 4 3"}
+{"id":17460,"field_path":"name","locale":"en-ph","text":"BS3 5 1"}
+{"id":17461,"field_path":"name","locale":"en-ph","text":"BS3 5 2"}
+{"id":17462,"field_path":"name","locale":"en-ph","text":"BS3 5 3"}
+{"id":17463,"field_path":"name","locale":"en-ph","text":"BS3 6 1"}
+{"id":17464,"field_path":"name","locale":"en-ph","text":"BS3 6 2"}
+{"id":17465,"field_path":"name","locale":"en-ph","text":"BS3 6 3"}
+{"id":17466,"field_path":"name","locale":"en-ph","text":"BS3 7 1"}
+{"id":17467,"field_path":"name","locale":"en-ph","text":"BS3 7 2"}
+{"id":17468,"field_path":"name","locale":"en-ph","text":"BS3 7 3"}
+{"id":17469,"field_path":"name","locale":"en-ph","text":"BS3 8 1"}
+{"id":17470,"field_path":"name","locale":"en-ph","text":"BS3 8 2"}
+{"id":17471,"field_path":"name","locale":"en-ph","text":"BS3 8 3"}
+{"id":17472,"field_path":"name","locale":"en-ph","text":"Set Guard Tower"}
+{"id":17473,"field_path":"name","locale":"en-ph","text":"CS1 1 2"}
+{"id":17474,"field_path":"name","locale":"en-ph","text":"CS1 1 3"}
+{"id":17475,"field_path":"name","locale":"en-ph","text":"CS1 2 1"}
+{"id":17476,"field_path":"name","locale":"en-ph","text":"CS1 2 2"}
+{"id":17477,"field_path":"name","locale":"en-ph","text":"CS1 2 3"}
+{"id":17478,"field_path":"name","locale":"en-ph","text":"Gauge Recovery"}
+{"id":17479,"field_path":"name","locale":"en-ph","text":"Rebirth"}
+{"id":17480,"field_path":"name","locale":"en-ph","text":"CS2 2 3"}
+{"id":17481,"field_path":"name","locale":"en-ph","text":"Gauge Recovery"}
+{"id":17482,"field_path":"name","locale":"en-ph","text":"Rebirth"}
+{"id":17483,"field_path":"name","locale":"en-ph","text":"CS2 2 3"}
+{"id":17484,"field_path":"name","locale":"en-ph","text":"CS2 3 1"}
+{"id":17485,"field_path":"name","locale":"en-ph","text":"CS2 3 2"}
+{"id":17486,"field_path":"name","locale":"en-ph","text":"CS2 3 3"}
+{"id":17487,"field_path":"name","locale":"en-ph","text":"CS2 4 1"}
+{"id":17488,"field_path":"name","locale":"en-ph","text":"CS2 4 2"}
+{"id":17489,"field_path":"name","locale":"en-ph","text":"CS2 4 3"}
+{"id":17490,"field_path":"name","locale":"en-ph","text":"CS3 1 1"}
+{"id":17491,"field_path":"name","locale":"en-ph","text":"CS3 1 2"}
+{"id":17492,"field_path":"name","locale":"en-ph","text":"CS3 1 3"}
+{"id":17493,"field_path":"name","locale":"en-ph","text":"CS3 2 1"}
+{"id":17494,"field_path":"name","locale":"en-ph","text":"CS3 2 2"}
+{"id":17495,"field_path":"name","locale":"en-ph","text":"CS3 2 3"}
+{"id":17496,"field_path":"name","locale":"en-ph","text":"CS3 3 1"}
+{"id":17497,"field_path":"name","locale":"en-ph","text":"CS3 3 2"}
+{"id":17498,"field_path":"name","locale":"en-ph","text":"CS3 3 3"}
+{"id":17499,"field_path":"name","locale":"en-ph","text":"CS3 4 1"}
+{"id":17500,"field_path":"name","locale":"en-ph","text":"CS3 4 2"}
+{"id":17501,"field_path":"name","locale":"en-ph","text":"CS3 4 3"}
+{"id":17502,"field_path":"name","locale":"en-ph","text":"CS3 5 1"}
+{"id":17503,"field_path":"name","locale":"en-ph","text":"CS3 5 2"}
+{"id":17504,"field_path":"name","locale":"en-ph","text":"CS3 5 3"}
+{"id":17505,"field_path":"name","locale":"en-ph","text":"CS3 6 1"}
+{"id":17506,"field_path":"name","locale":"en-ph","text":"CS3 6 2"}
+{"id":17507,"field_path":"name","locale":"en-ph","text":"CS3 6 3"}
+{"id":17508,"field_path":"name","locale":"en-ph","text":"CS3 7 1"}
+{"id":17509,"field_path":"name","locale":"en-ph","text":"CS3 7 2"}
+{"id":17510,"field_path":"name","locale":"en-ph","text":"CS3 7 3"}
+{"id":17511,"field_path":"name","locale":"en-ph","text":"CS3 8 1"}
+{"id":17512,"field_path":"name","locale":"en-ph","text":"CS3 8 2"}
+{"id":17513,"field_path":"name","locale":"en-ph","text":"CS3 8 3"}
+{"id":17514,"field_path":"name","locale":"en-ph","text":"Install Guard Tower"}
+{"id":17515,"field_path":"name","locale":"en-ph","text":"AS1 1 2"}
+{"id":17516,"field_path":"name","locale":"en-ph","text":"AS1 1 3"}
+{"id":17517,"field_path":"name","locale":"en-ph","text":"AS1 2 1"}
+{"id":17518,"field_path":"name","locale":"en-ph","text":"AS1 2 2"}
+{"id":17519,"field_path":"name","locale":"en-ph","text":"AS1 2 3"}
+{"id":17520,"field_path":"name","locale":"en-ph","text":"Instant Repair"}
+{"id":17521,"field_path":"name","locale":"en-ph","text":"Gauge Recovery"}
+{"id":17522,"field_path":"name","locale":"en-ph","text":"AS2 2 3"}
+{"id":17523,"field_path":"name","locale":"en-ph","text":"Nimble Joint"}
+{"id":17524,"field_path":"name","locale":"en-ph","text":"Barrier"}
+{"id":17525,"field_path":"name","locale":"en-ph","text":"Gauge Down"}
+{"id":17526,"field_path":"name","locale":"en-ph","text":"AS2 3 1"}
+{"id":17527,"field_path":"name","locale":"en-ph","text":"AS2 3 2"}
+{"id":17528,"field_path":"name","locale":"en-ph","text":"AS2 3 3"}
+{"id":17529,"field_path":"name","locale":"en-ph","text":"AS2 4 1"}
+{"id":17530,"field_path":"name","locale":"en-ph","text":"AS2 4 2"}
+{"id":17531,"field_path":"name","locale":"en-ph","text":"AS2 4 3"}
+{"id":17532,"field_path":"name","locale":"en-ph","text":"AS3 1 1"}
+{"id":17533,"field_path":"name","locale":"en-ph","text":"AS3 1 2"}
+{"id":17534,"field_path":"name","locale":"en-ph","text":"AS3 1 3"}
+{"id":17535,"field_path":"name","locale":"en-ph","text":"AS3 2 1"}
+{"id":17536,"field_path":"name","locale":"en-ph","text":"AS3 2 2"}
+{"id":17537,"field_path":"name","locale":"en-ph","text":"AS3 2 3"}
+{"id":17538,"field_path":"name","locale":"en-ph","text":"AS3 3 1"}
+{"id":17539,"field_path":"name","locale":"en-ph","text":"AS3 3 2"}
+{"id":17540,"field_path":"name","locale":"en-ph","text":"AS3 3 3"}
+{"id":17541,"field_path":"name","locale":"en-ph","text":"AS3 4 1"}
+{"id":17542,"field_path":"name","locale":"en-ph","text":"AS3 4 2"}
+{"id":17543,"field_path":"name","locale":"en-ph","text":"AS3 4 3"}
+{"id":17544,"field_path":"name","locale":"en-ph","text":"AS3 5 1"}
+{"id":17545,"field_path":"name","locale":"en-ph","text":"AS3 5 2"}
+{"id":17546,"field_path":"name","locale":"en-ph","text":"AS3 5 3"}
+{"id":17547,"field_path":"name","locale":"en-ph","text":"AS3 6 1"}
+{"id":17548,"field_path":"name","locale":"en-ph","text":"AS3 6 2"}
+{"id":17549,"field_path":"name","locale":"en-ph","text":"AS3 6 3"}
+{"id":17550,"field_path":"name","locale":"en-ph","text":"AS3 7 1"}
+{"id":17551,"field_path":"name","locale":"en-ph","text":"AS3 7 2"}
+{"id":17552,"field_path":"name","locale":"en-ph","text":"AS3 7 3"}
+{"id":17553,"field_path":"name","locale":"en-ph","text":"AS3 8 1"}
+{"id":17554,"field_path":"name","locale":"en-ph","text":"AS3 8 2"}
+{"id":17555,"field_path":"name","locale":"en-ph","text":"AS3 8 3"}

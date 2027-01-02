@@ -1,0 +1,29 @@
+{
+  "table_name": "OreCutting",
+  "domain": "economy",
+  "source_legacy_table": "OreCutting.dat::OreCutting",
+  "source_legacy_tables": [
+    "OreCutting.dat::OreCutting"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Chanse": {
+      "name": "Chanse",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ItemCode": {
+      "name": "ItemCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "OreType": {
+      "name": "OreType",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

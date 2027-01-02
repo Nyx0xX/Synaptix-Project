@@ -313,14 +313,14 @@ pub fn apply_joins(
                     if let Some(ref map) = imap {
                         if let Some(dkc) = desc_key_col {
                             let mut buf = String::new();
-                            for r in 0..host_rows {
+                            for (r, slot) in values.iter_mut().enumerate() {
                                 buf.clear();
                                 host.cell_text(r, dkc, &mut buf);
                                 if let Ok(id) = buf.trim().parse::<u32>() {
                                     if id != u32::MAX {
                                         if let Some(&desc_row) = map.get(&(id as usize)) {
                                             if desc_row < peer_vals.len() {
-                                                values[r] = peer_vals[desc_row].clone();
+                                                *slot = peer_vals[desc_row].clone();
                                             }
                                         }
                                     }

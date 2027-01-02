@@ -92,8 +92,8 @@ pub fn detect_layout(
     if (stem_lower == "item" || stem_lower == "unitparts")
         && wrf >= 64
         && hrf >= 64
-        && wrf % 64 == 0
-        && hrf % 64 == 0
+        && wrf.is_multiple_of(64)
+        && hrf.is_multiple_of(64)
     {
         return GridLayout::UniformCell {
             cell_w: 64,
@@ -101,7 +101,7 @@ pub fn detect_layout(
         };
     }
 
-    if stem_lower == "common" && sec_idx == 13 && img_idx == 0 && wrf % 8 == 0 && hrf % 5 == 0 {
+    if stem_lower == "common" && sec_idx == 13 && img_idx == 0 && wrf.is_multiple_of(8) && hrf.is_multiple_of(5) {
         return GridLayout::FixedGrid { cols: 8, rows: 5 };
     }
 
@@ -129,7 +129,7 @@ pub fn detect_layout(
 
     let mut best_cell: Option<(u32, f32, f32)> = None;
     for &s in candidates {
-        if wrf % s != 0 || hrf % s != 0 {
+        if !wrf.is_multiple_of(s) || !hrf.is_multiple_of(s) {
             continue;
         }
         let cols = wrf / s;

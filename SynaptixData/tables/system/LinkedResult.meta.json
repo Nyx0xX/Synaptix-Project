@@ -1,0 +1,617 @@
+{
+  "table_name": "LinkedResult",
+  "domain": "system",
+  "source_legacy_table": "LinkedResult.dat::LinkedResult",
+  "source_legacy_tables": [
+    "LinkedResult.dat::LinkedResult"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "1": {
+      "name": "1",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "10": {
+      "name": "10",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "100": {
+      "name": "100",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "11": {
+      "name": "11",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "12": {
+      "name": "12",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "13": {
+      "name": "13",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "14": {
+      "name": "14",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "15": {
+      "name": "15",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "16": {
+      "name": "16",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "17": {
+      "name": "17",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "18": {
+      "name": "18",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "19": {
+      "name": "19",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "2": {
+      "name": "2",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "20": {
+      "name": "20",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "21": {
+      "name": "21",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "22": {
+      "name": "22",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "23": {
+      "name": "23",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "24": {
+      "name": "24",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "25": {
+      "name": "25",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "26": {
+      "name": "26",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "27": {
+      "name": "27",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "28": {
+      "name": "28",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "29": {
+      "name": "29",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "3": {
+      "name": "3",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "30": {
+      "name": "30",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "31": {
+      "name": "31",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "32": {
+      "name": "32",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "33": {
+      "name": "33",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "34": {
+      "name": "34",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "35": {
+      "name": "35",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "36": {
+      "name": "36",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "37": {
+      "name": "37",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "38": {
+      "name": "38",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "39": {
+      "name": "39",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "4": {
+      "name": "4",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "40": {
+      "name": "40",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "41": {
+      "name": "41",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "42": {
+      "name": "42",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "43": {
+      "name": "43",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "44": {
+      "name": "44",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "45": {
+      "name": "45",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "46": {
+      "name": "46",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "47": {
+      "name": "47",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "48": {
+      "name": "48",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "49": {
+      "name": "49",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "5": {
+      "name": "5",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "50": {
+      "name": "50",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "51": {
+      "name": "51",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "52": {
+      "name": "52",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "53": {
+      "name": "53",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "54": {
+      "name": "54",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "55": {
+      "name": "55",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "56": {
+      "name": "56",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "57": {
+      "name": "57",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "58": {
+      "name": "58",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "59": {
+      "name": "59",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "6": {
+      "name": "6",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "60": {
+      "name": "60",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "61": {
+      "name": "61",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "62": {
+      "name": "62",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "63": {
+      "name": "63",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "64": {
+      "name": "64",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "65": {
+      "name": "65",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "66": {
+      "name": "66",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "67": {
+      "name": "67",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "68": {
+      "name": "68",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "69": {
+      "name": "69",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "7": {
+      "name": "7",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "70": {
+      "name": "70",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "71": {
+      "name": "71",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "72": {
+      "name": "72",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "73": {
+      "name": "73",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "74": {
+      "name": "74",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "75": {
+      "name": "75",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "76": {
+      "name": "76",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "77": {
+      "name": "77",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "78": {
+      "name": "78",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "79": {
+      "name": "79",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "8": {
+      "name": "8",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "80": {
+      "name": "80",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "81": {
+      "name": "81",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "82": {
+      "name": "82",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "83": {
+      "name": "83",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "84": {
+      "name": "84",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "85": {
+      "name": "85",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "86": {
+      "name": "86",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "87": {
+      "name": "87",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "88": {
+      "name": "88",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "89": {
+      "name": "89",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "9": {
+      "name": "9",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "90": {
+      "name": "90",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "91": {
+      "name": "91",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "92": {
+      "name": "92",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "93": {
+      "name": "93",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "94": {
+      "name": "94",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "95": {
+      "name": "95",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "96": {
+      "name": "96",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "97": {
+      "name": "97",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "98": {
+      "name": "98",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "99": {
+      "name": "99",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

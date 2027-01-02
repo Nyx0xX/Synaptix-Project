@@ -1,0 +1,80 @@
+{"id":123416,"legacy_index":0,"fields":{"Civil":"10000","Code":"ifdbf01","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050100","Name":"Default Bellato Male Face1"}}
+{"id":123417,"legacy_index":1,"fields":{"Civil":"10000","Code":"ifdbf02","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050101","Name":"Default Bellato Male Face2"}}
+{"id":123418,"legacy_index":2,"fields":{"Civil":"10000","Code":"ifdbf03","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050102","Name":"Default Bellato Male Face3"}}
+{"id":123419,"legacy_index":3,"fields":{"Civil":"10000","Code":"ifdbf04","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050103","Name":"Default Bellato Male Face4"}}
+{"id":123420,"legacy_index":4,"fields":{"Civil":"10000","Code":"ifdbf05","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050104","Name":"Default Bellato Male Face5"}}
+{"id":123421,"legacy_index":5,"fields":{"Civil":"10000","Code":"ifdbf06","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050105","Name":"Default Bellato Male Face6"}}
+{"id":123422,"legacy_index":6,"fields":{"Civil":"10000","Code":"ifdbf07","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050106","Name":"Default Bellato Male Face7"}}
+{"id":123423,"legacy_index":7,"fields":{"Civil":"10000","Code":"ifdbf08","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050107","Name":"Default Bellato Male Face8"}}
+{"id":123424,"legacy_index":8,"fields":{"Civil":"10000","Code":"ifdbf09","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050108","Name":"Default Bellato Male Face9"}}
+{"id":123425,"legacy_index":9,"fields":{"Civil":"10000","Code":"ifdbf10","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"050109","Name":"Default Bellato Male Face10"}}
+{"id":123426,"legacy_index":10,"fields":{"Civil":"10000","Code":"ifdbf11","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010A","Name":"Default Bellato Male Face11"}}
+{"id":123427,"legacy_index":11,"fields":{"Civil":"10000","Code":"ifdbf12","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010B","Name":"Default Bellato Male Face12"}}
+{"id":123428,"legacy_index":12,"fields":{"Civil":"10000","Code":"ifdbf13","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010C","Name":"Default Bellato Male Face13"}}
+{"id":123429,"legacy_index":13,"fields":{"Civil":"10000","Code":"ifdbf14","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010D","Name":"Default Bellato Male Face14"}}
+{"id":123430,"legacy_index":14,"fields":{"Civil":"10000","Code":"ifdbf15","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010E","Name":"Default Bellato Male Face15"}}
+{"id":123431,"legacy_index":15,"fields":{"Civil":"10000","Code":"ifdbf16","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"05010F","Name":"Default Bellato Male Face16"}}
+{"id":123432,"legacy_index":16,"fields":{"Civil":"01000","Code":"ifdbm01","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150100","Name":"Default Bellato Female Face1"}}
+{"id":123433,"legacy_index":17,"fields":{"Civil":"01000","Code":"ifdbm02","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150101","Name":"Default Bellato Female Face2"}}
+{"id":123434,"legacy_index":18,"fields":{"Civil":"01000","Code":"ifdbm03","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150102","Name":"Default Bellato Female Face3"}}
+{"id":123435,"legacy_index":19,"fields":{"Civil":"01000","Code":"ifdbm04","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150103","Name":"Default Bellato Female Face4"}}
+{"id":123436,"legacy_index":20,"fields":{"Civil":"01000","Code":"ifdbm05","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150104","Name":"Default Bellato Female Face5"}}
+{"id":123437,"legacy_index":21,"fields":{"Civil":"01000","Code":"ifdbm06","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150115","Name":"Default Bellato Female Face6"}}
+{"id":123438,"legacy_index":22,"fields":{"Civil":"01000","Code":"ifdbm07","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150106","Name":"Default Bellato Female Face7"}}
+{"id":123439,"legacy_index":23,"fields":{"Civil":"01000","Code":"ifdbm08","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150107","Name":"Default Bellato Female Face8"}}
+{"id":123440,"legacy_index":24,"fields":{"Civil":"01000","Code":"ifdbm09","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150108","Name":"Default Bellato Female Face9"}}
+{"id":123441,"legacy_index":25,"fields":{"Civil":"01000","Code":"ifdbm10","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"150109","Name":"Default Bellato Female Face10"}}
+{"id":123442,"legacy_index":26,"fields":{"Civil":"01000","Code":"ifdbm11","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010A","Name":"Default Bellato Female Face11"}}
+{"id":123443,"legacy_index":27,"fields":{"Civil":"01000","Code":"ifdbm12","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010B","Name":"Default Bellato Female Face12"}}
+{"id":123444,"legacy_index":28,"fields":{"Civil":"01000","Code":"ifdbm13","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010C","Name":"Default Bellato Female Face13"}}
+{"id":123445,"legacy_index":29,"fields":{"Civil":"01000","Code":"ifdbm14","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010D","Name":"Default Bellato Female Face14"}}
+{"id":123446,"legacy_index":30,"fields":{"Civil":"01000","Code":"ifdbm15","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010E","Name":"Default Bellato Female Face15"}}
+{"id":123447,"legacy_index":31,"fields":{"Civil":"01000","Code":"ifdbm16","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"15010F","Name":"Default Bellato Female Face16"}}
+{"id":123448,"legacy_index":32,"fields":{"Civil":"00100","Code":"ifdcf01","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250100","Name":"Default Cora Male Face1"}}
+{"id":123449,"legacy_index":33,"fields":{"Civil":"00100","Code":"ifdcf02","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250101","Name":"Default Cora Male Face2"}}
+{"id":123450,"legacy_index":34,"fields":{"Civil":"00100","Code":"ifdcf03","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250102","Name":"Default Cora Male Face3"}}
+{"id":123451,"legacy_index":35,"fields":{"Civil":"00100","Code":"ifdcf04","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250103","Name":"Default Cora Male Face4"}}
+{"id":123452,"legacy_index":36,"fields":{"Civil":"00100","Code":"ifdcf05","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250104","Name":"Default Cora Male Face5"}}
+{"id":123453,"legacy_index":37,"fields":{"Civil":"00100","Code":"ifdcf06","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250115","Name":"Default Cora Male Face6"}}
+{"id":123454,"legacy_index":38,"fields":{"Civil":"00100","Code":"ifdcf07","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250106","Name":"Default Cora Male Face7"}}
+{"id":123455,"legacy_index":39,"fields":{"Civil":"00100","Code":"ifdcf08","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250107","Name":"Default Cora Male Face8"}}
+{"id":123456,"legacy_index":40,"fields":{"Civil":"00100","Code":"ifdcf09","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250108","Name":"Default Cora Male Face9"}}
+{"id":123457,"legacy_index":41,"fields":{"Civil":"00100","Code":"ifdcf10","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"250109","Name":"Default Cora Male Face10"}}
+{"id":123458,"legacy_index":42,"fields":{"Civil":"00100","Code":"ifdcf11","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010A","Name":"Default Cora Male Face11"}}
+{"id":123459,"legacy_index":43,"fields":{"Civil":"00100","Code":"ifdcf12","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010B","Name":"Default Cora Male Face12"}}
+{"id":123460,"legacy_index":44,"fields":{"Civil":"00100","Code":"ifdcf13","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010C","Name":"Default Cora Male Face13"}}
+{"id":123461,"legacy_index":45,"fields":{"Civil":"00100","Code":"ifdcf14","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010D","Name":"Default Cora Male Face14"}}
+{"id":123462,"legacy_index":46,"fields":{"Civil":"00100","Code":"ifdcf15","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010E","Name":"Default Cora Male Face15"}}
+{"id":123463,"legacy_index":47,"fields":{"Civil":"00100","Code":"ifdcf16","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"25010F","Name":"Default Cora Male Face16"}}
+{"id":123464,"legacy_index":48,"fields":{"Civil":"00010","Code":"ifdcm01","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350100","Name":"Default Cora Female Face1"}}
+{"id":123465,"legacy_index":49,"fields":{"Civil":"00010","Code":"ifdcm02","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350101","Name":"Default Cora Female Face2"}}
+{"id":123466,"legacy_index":50,"fields":{"Civil":"00010","Code":"ifdcm03","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350102","Name":"Default Cora Female Face3"}}
+{"id":123467,"legacy_index":51,"fields":{"Civil":"00010","Code":"ifdcm04","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350103","Name":"Default Cora Female Face4"}}
+{"id":123468,"legacy_index":52,"fields":{"Civil":"00010","Code":"ifdcm05","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350104","Name":"Default Cora Female Face5"}}
+{"id":123469,"legacy_index":53,"fields":{"Civil":"00010","Code":"ifdcm06","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350115","Name":"Default Cora Female Face6"}}
+{"id":123470,"legacy_index":54,"fields":{"Civil":"00010","Code":"ifdcm07","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350106","Name":"Default Cora Female Face7"}}
+{"id":123471,"legacy_index":55,"fields":{"Civil":"00010","Code":"ifdcm08","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350107","Name":"Default Cora Female Face8"}}
+{"id":123472,"legacy_index":56,"fields":{"Civil":"00010","Code":"ifdcm09","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350108","Name":"Default Cora Female Face9"}}
+{"id":123473,"legacy_index":57,"fields":{"Civil":"00010","Code":"ifdcm10","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"350109","Name":"Default Cora Female Face10"}}
+{"id":123474,"legacy_index":58,"fields":{"Civil":"00010","Code":"ifdcm11","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010A","Name":"Default Cora Female Face11"}}
+{"id":123475,"legacy_index":59,"fields":{"Civil":"00010","Code":"ifdcm12","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010B","Name":"Default Cora Female Face12"}}
+{"id":123476,"legacy_index":60,"fields":{"Civil":"00010","Code":"ifdcm13","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010C","Name":"Default Cora Female Face13"}}
+{"id":123477,"legacy_index":61,"fields":{"Civil":"00010","Code":"ifdcm14","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010D","Name":"Default Cora Female Face14"}}
+{"id":123478,"legacy_index":62,"fields":{"Civil":"00010","Code":"ifdcm15","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010E","Name":"Default Cora Female Face15"}}
+{"id":123479,"legacy_index":63,"fields":{"Civil":"00010","Code":"ifdcm16","DefEffType":256,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"35010F","Name":"Default Cora Female Face16"}}
+{"id":123480,"legacy_index":64,"fields":{"Civil":"00001","Code":"ifda001","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450100","Name":"Default Accretia Face1"}}
+{"id":123481,"legacy_index":65,"fields":{"Civil":"00001","Code":"ifda002","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450101","Name":"Default Accretia Face2"}}
+{"id":123482,"legacy_index":66,"fields":{"Civil":"00001","Code":"ifda003","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450102","Name":"Default Accretia Face3"}}
+{"id":123483,"legacy_index":67,"fields":{"Civil":"00001","Code":"ifda004","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450103","Name":"Default Accretia Face4"}}
+{"id":123484,"legacy_index":68,"fields":{"Civil":"00001","Code":"ifda005","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450104","Name":"Default Accretia Face5"}}
+{"id":123485,"legacy_index":69,"fields":{"Civil":"00001","Code":"ifda006","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450115","Name":"Default Accretia Face6"}}
+{"id":123486,"legacy_index":70,"fields":{"Civil":"00001","Code":"ifda007","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450106","Name":"Default Accretia Face7"}}
+{"id":123487,"legacy_index":71,"fields":{"Civil":"00001","Code":"ifda008","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450107","Name":"Default Accretia Face8"}}
+{"id":123488,"legacy_index":72,"fields":{"Civil":"00001","Code":"ifda009","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450108","Name":"Default Accretia Face9"}}
+{"id":123489,"legacy_index":73,"fields":{"Civil":"00001","Code":"ifda010","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"450109","Name":"Default Accretia Face10"}}
+{"id":123490,"legacy_index":74,"fields":{"Civil":"00001","Code":"ifda011","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010A","Name":"Default Accretia Face11"}}
+{"id":123491,"legacy_index":75,"fields":{"Civil":"00001","Code":"ifda012","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010B","Name":"Default Accretia Face12"}}
+{"id":123492,"legacy_index":76,"fields":{"Civil":"00001","Code":"ifda013","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010C","Name":"Default Accretia Face13"}}
+{"id":123493,"legacy_index":77,"fields":{"Civil":"00001","Code":"ifda014","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010D","Name":"Default Accretia Face14"}}
+{"id":123494,"legacy_index":78,"fields":{"Civil":"00001","Code":"ifda015","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010E","Name":"Default Accretia Face15"}}
+{"id":123495,"legacy_index":79,"fields":{"Civil":"00001","Code":"ifda016","DefEffType":512,"FixPart":1,"IsExist":1,"KindClt":501,"Model":"45010F","Name":"Default Accretia Face16"}}

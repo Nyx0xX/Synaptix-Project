@@ -1,0 +1,222 @@
+{
+  "table_name": "MakeToolItem",
+  "domain": "economy",
+  "source_legacy_table": "MakeToolItem.dat::MakeToolItem",
+  "source_legacy_tables": [
+    "MakeToolItem.dat::MakeToolItem",
+    "Item.edf::MakeToolItem"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Descripton": {
+      "name": "Descripton",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DurUnit": {
+      "name": "DurUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffState": {
+      "name": "EffState",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FixPart": {
+      "name": "FixPart",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "GoldPoint": {
+      "name": "GoldPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsAbr": {
+      "name": "IsAbr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsCash": {
+      "name": "IsCash",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExchange": {
+      "name": "IsExchange",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExist": {
+      "name": "IsExist",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsGround": {
+      "name": "IsGround",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsNormAcc": {
+      "name": "IsNormAcc",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepair": {
+      "name": "IsRepair",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSell": {
+      "name": "IsSell",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsStore": {
+      "name": "IsStore",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsTime": {
+      "name": "IsTime",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsUpgarde": {
+      "name": "IsUpgarde",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KillPoint": {
+      "name": "KillPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KindClt": {
+      "name": "KindClt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ListID": {
+      "name": "ListID",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "LvLim": {
+      "name": "LvLim",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Model": {
+      "name": "Model",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Money": {
+      "name": "Money",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ProcPoint": {
+      "name": "ProcPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPoint": {
+      "name": "StdPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPrice": {
+      "name": "StdPrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StorePrice": {
+      "name": "StorePrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ToolClass": {
+      "name": "ToolClass",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ToolTip": {
+      "name": "ToolTip",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "UpLvLim": {
+      "name": "UpLvLim",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    },
+    "none#2": {
+      "name": "none#2",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

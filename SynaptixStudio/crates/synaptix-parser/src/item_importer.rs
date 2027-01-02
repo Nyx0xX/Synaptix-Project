@@ -408,6 +408,7 @@ impl ServerDonorIndex {
         Self { entries, used_codes }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn best_match(
         &self,
         wtype: &str,
@@ -498,12 +499,12 @@ struct DonorResourceRef {
     bone_id: String,
 }
 
-fn index_donor_resources(
-    doc: &Document,
-) -> (
+type DonorResourceIndex = (
     HashMap<String, Vec<DonorResourceRef>>,
     HashMap<(usize, String), bool>,
-) {
+);
+
+fn index_donor_resources(doc: &Document) -> DonorResourceIndex {
     let mut by_id: HashMap<String, Vec<DonorResourceRef>> = HashMap::new();
     let mut has_file_by_tbl_id: HashMap<(usize, String), bool> = HashMap::new();
 
@@ -1150,12 +1151,12 @@ pub fn apply_import_with_options(
             // 2. Client NDItem.edf: append name + optional description
             if let Some(ref nd_np) = target_nd_np {
                 if let Some(nd_doc) = ws.docs.get_mut(nd_np) {
-                    if table_idx < nd_doc.tables.len() {
-                        if nd_doc.insert_rows(table_idx, nd_doc.tables[table_idx].count(), 1, None).is_ok() {
-                            let r_idx = nd_doc.tables[table_idx].count() - 1;
-                            if nd_doc.set_cell(table_idx, r_idx, 0, &final_name).is_ok() {
-                                report.nditem_names_added += 1;
-                            }
+                    if table_idx < nd_doc.tables.len()
+                        && nd_doc.insert_rows(table_idx, nd_doc.tables[table_idx].count(), 1, None).is_ok()
+                    {
+                        let r_idx = nd_doc.tables[table_idx].count() - 1;
+                        if nd_doc.set_cell(table_idx, r_idx, 0, &final_name).is_ok() {
+                            report.nditem_names_added += 1;
                         }
                     }
                     let desc_text = donor_nd
@@ -1171,16 +1172,14 @@ pub fn apply_import_with_options(
                     if !desc_text.is_empty()
                         && (desc_text.is_ascii() || ws.force_utf8_nd)
                         && target_desc_tbl < nd_doc.tables.len()
-                    {
-                        if nd_doc
+                        && nd_doc
                             .insert_rows(target_desc_tbl, nd_doc.tables[target_desc_tbl].count(), 1, None)
                             .is_ok()
-                        {
-                            let dr = nd_doc.tables[target_desc_tbl].count() - 1;
-                            let _ = nd_doc.set_cell(target_desc_tbl, dr, 0, &new_client_row.to_string());
-                            let _ = nd_doc.set_cell(target_desc_tbl, dr, 2, &desc_text);
-                            report.nditem_descs_added += 1;
-                        }
+                    {
+                        let dr = nd_doc.tables[target_desc_tbl].count() - 1;
+                        let _ = nd_doc.set_cell(target_desc_tbl, dr, 0, &new_client_row.to_string());
+                        let _ = nd_doc.set_cell(target_desc_tbl, dr, 2, &desc_text);
+                        report.nditem_descs_added += 1;
                     }
                 }
             }
@@ -1806,10 +1805,11 @@ fn patch_target_item_spr(
             target_root.join("SpriteImage").join("item.spr"),
             target_root.join("SpriteImage").join("en-ph").join("item.spr"),
         ] {
-            if sibling.is_file() && sibling != target_spr_path {
-                if std::fs::copy(&target_spr_path, &sibling).is_ok() {
-                    report.patched_spr_paths.push(sibling);
-                }
+            if sibling.is_file()
+                && sibling != target_spr_path
+                && std::fs::copy(&target_spr_path, &sibling).is_ok()
+            {
+                report.patched_spr_paths.push(sibling);
             }
         }
     }

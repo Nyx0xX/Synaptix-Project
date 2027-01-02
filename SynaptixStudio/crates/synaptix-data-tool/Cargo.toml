@@ -1,0 +1,23 @@
+[package]
+name = "synaptix-data-tool"
+version = "3.0.0"
+edition = "2021"
+description = "Read-only legacy importer, canonical JSONL validator, deterministic SYXD compiler, and lossless PNG/WebP sprite exporter for SynaptixData."
+
+[lib]
+name = "synaptix_data_tool"
+path = "src/lib.rs"
+
+[[bin]]
+name = "synaptix-data"
+path = "src/main.rs"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+synaptix-data-schema = { path = "../synaptix-data-schema" }
+synaptix-parser = { path = "../synaptix-parser" }
+synaptix-sprite = { path = "../synaptix-sprite" }
+thiserror = "2"

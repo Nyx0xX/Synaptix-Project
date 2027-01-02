@@ -12,6 +12,14 @@ use crate::schema::Registry;
 const DATA_EXTENSIONS: &[&str] = &["edf", "dat"];
 const DEFAULT_LOCALE: &str = "en-ph";
 
+type DocTableRef = (PathBuf, usize);
+type FamilyDocs = (
+    Option<DocTableRef>,
+    Option<DocTableRef>,
+    Vec<DocTableRef>,
+    Vec<DocTableRef>,
+);
+
 pub const SUBJECTS: &[(&str, &str)] = &[
     ("item", "Items"),
     ("character", "Characters & monsters"),
@@ -1181,7 +1189,7 @@ impl ParserWorkspace {
         Ok(saved)
     }
 
-    fn prepare_family_docs(&mut self, path: &Path, table_idx: usize) -> (Option<(PathBuf, usize)>, Option<(PathBuf, usize)>, Vec<(PathBuf, usize)>, Vec<(PathBuf, usize)>) {
+    fn prepare_family_docs(&mut self, path: &Path, table_idx: usize) -> FamilyDocs {
         let np = norm_path(path);
         let Some(doc) = self.docs.get(&np) else {
             return (None, None, Vec::new(), Vec::new());

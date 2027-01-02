@@ -119,6 +119,7 @@ fn subject_color(title: &str) -> Color32 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_explorer(
     ui: &mut Ui,
     state: &mut ExplorerState,
@@ -899,7 +900,7 @@ fn draw_file_row(
         FontId::proportional(11.0),
         col,
     );
-    let kb = (f.size + 1023) / 1024;
+    let kb = f.size.div_ceil(1024);
     ui.painter().text(
         pos2(rect.right() - 8.0, rect.center().y),
         egui::Align2::RIGHT_CENTER,

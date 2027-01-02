@@ -1,0 +1,89 @@
+{
+  "table_name": "MonsterCharacterAI",
+  "domain": "characters",
+  "source_legacy_table": "MonsterCharacterAI.dat::MonsterCharacterAI",
+  "source_legacy_tables": [
+    "MonsterCharacterAI.dat::MonsterCharacterAI"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "AttLv": {
+      "name": "AttLv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DstType": {
+      "name": "DstType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LimitCount": {
+      "name": "LimitCount",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MotExcepCond": {
+      "name": "MotExcepCond",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MotExcepVal": {
+      "name": "MotExcepVal",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MotiveCond": {
+      "name": "MotiveCond",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MotiveTime": {
+      "name": "MotiveTime",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MotiveVal": {
+      "name": "MotiveVal",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Probability": {
+      "name": "Probability",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SpAttCode": {
+      "name": "SpAttCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "SpAttType": {
+      "name": "SpAttType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SpRange": {
+      "name": "SpRange",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    }
+  }
+}

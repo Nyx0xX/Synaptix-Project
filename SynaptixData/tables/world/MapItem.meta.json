@@ -1,0 +1,180 @@
+{
+  "table_name": "MapItem",
+  "domain": "world",
+  "source_legacy_table": "MapItem.dat::MAPItem",
+  "source_legacy_tables": [
+    "MapItem.dat::MAPItem",
+    "Item.edf::MapItem"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Descript": {
+      "name": "Descript",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FixPart": {
+      "name": "FixPart",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "GoldPoint": {
+      "name": "GoldPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsCash": {
+      "name": "IsCash",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExchange": {
+      "name": "IsExchange",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExist": {
+      "name": "IsExist",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsGround": {
+      "name": "IsGround",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsNormAcc": {
+      "name": "IsNormAcc",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSell": {
+      "name": "IsSell",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsStore": {
+      "name": "IsStore",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsTime": {
+      "name": "IsTime",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KillPoint": {
+      "name": "KillPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KindClt": {
+      "name": "KindClt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ListID": {
+      "name": "ListID",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "MapCode": {
+      "name": "MapCode",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Model": {
+      "name": "Model",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Money": {
+      "name": "Money",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ProcPoint": {
+      "name": "ProcPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPoint": {
+      "name": "StdPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPrice": {
+      "name": "StdPrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StorePrice": {
+      "name": "StorePrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ToolTip": {
+      "name": "ToolTip",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "UpLvLim": {
+      "name": "UpLvLim",
+      "visibility": "client",
+      "field_type": "long",
+      "default_value": 0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    }
+  }
+}

@@ -90,6 +90,10 @@ pub extern "C" fn sp_version() -> u32 {
     2
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_last_error(buf: *mut u8, cap: usize) -> i32 {
     LAST_ERROR.with(|e| put(&e.borrow(), buf, cap))
@@ -97,6 +101,11 @@ pub unsafe extern "C" fn sp_last_error(buf: *mut u8, cap: usize) -> i32 {
 
 /// Returns the number of schema files loaded; problems are reported through
 /// sp_last_error even when some files loaded fine.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_load_schemas(dir: *const u8, len: usize) -> i32 {
     let (reg, errors) = Registry::load_dir(Path::new(text(dir, len)));
@@ -106,6 +115,10 @@ pub unsafe extern "C" fn sp_load_schemas(dir: *const u8, len: usize) -> i32 {
     n
 }
 
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_open(path: *const u8, len: usize) -> i64 {
     let path = PathBuf::from(text(path, len));
@@ -128,6 +141,10 @@ pub extern "C" fn sp_close(h: i64) {
     DOCS.lock().unwrap_or_else(|p| p.into_inner()).remove(&h);
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_doc_info(h: i64, out: *mut DocInfo) -> i32 {
     if out.is_null() {
@@ -151,6 +168,11 @@ pub unsafe extern "C" fn sp_doc_info(h: i64, out: *mut DocInfo) -> i32 {
 }
 
 /// what: 0 = schema file name, 1 = undo label, 2 = redo label, 3 = path.
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_doc_text(h: i64, what: u32, buf: *mut u8, cap: usize) -> i32 {
     with_doc(h, |d| {
@@ -165,6 +187,10 @@ pub unsafe extern "C" fn sp_doc_text(h: i64, what: u32, buf: *mut u8, cap: usize
     .unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_table_info(h: i64, t: u32, out: *mut TableInfo) -> i32 {
     if out.is_null() {
@@ -187,6 +213,11 @@ pub unsafe extern "C" fn sp_table_info(h: i64, t: u32, out: *mut TableInfo) -> i
 }
 
 /// what: 0 = name, 1 = schema note.
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_table_text(h: i64, t: u32, what: u32, buf: *mut u8, cap: usize) -> i32 {
     with_doc(h, |d| {
@@ -196,6 +227,10 @@ pub unsafe extern "C" fn sp_table_text(h: i64, t: u32, what: u32, buf: *mut u8, 
     .unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_col_info(h: i64, t: u32, c: u32, out: *mut ColInfo) -> i32 {
     if out.is_null() {
@@ -211,6 +246,11 @@ pub unsafe extern "C" fn sp_col_info(h: i64, t: u32, c: u32, out: *mut ColInfo) 
 }
 
 /// what: 0 = name, 1 = type label.
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_col_text(h: i64, t: u32, c: u32, what: u32, buf: *mut u8, cap: usize) -> i32 {
     with_doc(h, |d| {
@@ -224,6 +264,13 @@ pub unsafe extern "C" fn sp_col_text(h: i64, t: u32, c: u32, what: u32, buf: *mu
 /// text to `buf`, `n*cols + 1` start offsets to `offs`, and one byte per cell
 /// to `dirty` (1 = differs from the saved file). Returns bytes of text needed;
 /// if that exceeds `cap`, offsets/dirty are still valid but the text is not.
+///
+/// # Safety
+///
+/// All non-null input pointers must reference valid readable memory for their
+/// stated lengths, and all non-null output pointers must be properly aligned
+/// and writable for their stated capacities without overlapping inputs.
+#[allow(clippy::too_many_arguments)]
 #[no_mangle]
 pub unsafe extern "C" fn sp_read_rows(h: i64, t: u32, rows: *const u32, n: u32, buf: *mut u8, cap: usize, offs: *mut u32, offs_cap: u32, dirty: *mut u8, dirty_cap: u32) -> i64 {
     with_doc(h, |d| {
@@ -266,6 +313,10 @@ pub unsafe extern "C" fn sp_read_rows(h: i64, t: u32, rows: *const u32, n: u32, 
     .unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_validate(h: i64, t: u32, c: u32, s: *const u8, len: usize) -> i32 {
     let v = text(s, len).to_string();
@@ -273,12 +324,21 @@ pub unsafe extern "C" fn sp_validate(h: i64, t: u32, c: u32, s: *const u8, len: 
 }
 
 /// 1 = changed, 0 = value already equal, -1 = rejected (see sp_last_error).
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_set_cell(h: i64, t: u32, row: u32, c: u32, s: *const u8, len: usize) -> i32 {
     let v = text(s, len).to_string();
     with_doc(h, |d| d.set_cell(t as usize, row as usize, c as usize, &v).map(|x| x as i32)).unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_begin_batch(h: i64, label: *const u8, len: usize) {
     let l = text(label, len).to_string();
@@ -296,6 +356,10 @@ pub extern "C" fn sp_end_batch(h: i64) {
     });
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_undo(h: i64, out: *mut Focus) -> i32 {
     if out.is_null() {
@@ -305,6 +369,10 @@ pub unsafe extern "C" fn sp_undo(h: i64, out: *mut Focus) -> i32 {
     with_doc(h, |d| Ok(d.undo().map(|f| *out = f).is_some() as i32)).unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_redo(h: i64, out: *mut Focus) -> i32 {
     if out.is_null() {
@@ -327,6 +395,11 @@ pub extern "C" fn sp_delete_rows(h: i64, t: u32, at: u32, count: u32) -> i32 {
 
 /// Filters/sorts the table's view. sort_col < 0 keeps file order.
 /// Returns the view length, or -1 with a message for a bad expression.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_query(h: i64, t: u32, expr: *const u8, len: usize, sort_col: i32, desc: u32) -> i64 {
     let e = text(expr, len).to_string();
@@ -338,6 +411,10 @@ pub unsafe extern "C" fn sp_query(h: i64, t: u32, expr: *const u8, len: usize, s
     .unwrap_or(-1)
 }
 
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_view(h: i64, t: u32, out: *mut u32, cap: u32) -> i64 {
     with_doc(h, |d| {
@@ -352,6 +429,11 @@ pub unsafe extern "C" fn sp_view(h: i64, t: u32, out: *mut u32, cap: u32) -> i64
 }
 
 /// Empty path = save over the file it was opened from.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_save(h: i64, path: *const u8, len: usize, backup: u32) -> i32 {
     let p = text(path, len);
@@ -360,6 +442,11 @@ pub unsafe extern "C" fn sp_save(h: i64, path: *const u8, len: usize, backup: u3
 }
 
 /// t < 0 exports every table, one sheet each.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_export_xlsx(h: i64, t: i32, path: *const u8, len: usize) -> i32 {
     let p = PathBuf::from(text(path, len));
@@ -371,6 +458,11 @@ pub unsafe extern "C" fn sp_export_xlsx(h: i64, t: i32, path: *const u8, len: us
 }
 
 /// Returns cells changed (>= 0); -1 with a list of problems otherwise.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_import_xlsx(h: i64, t: i32, path: *const u8, len: usize) -> i64 {
     let p = PathBuf::from(text(path, len));
@@ -392,6 +484,11 @@ pub extern "C" fn sp_convert_envelope(h: i64) -> i32 {
 
 /// Every cell of one column in file order: UTF-8 text in `buf`, `rows + 1`
 /// start offsets in `offs`. Returns bytes needed (grow and retry if > cap).
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_read_column(h: i64, t: u32, c: u32, buf: *mut u8, cap: usize, offs: *mut u32, offs_cap: u32) -> i64 {
     with_doc(h, |d| {
@@ -405,8 +502,8 @@ pub unsafe extern "C" fn sp_read_column(h: i64, t: u32, c: u32, buf: *mut u8, ca
         }
         let offs = std::slice::from_raw_parts_mut(offs, n + 1);
         let mut s = String::with_capacity(n * 8);
-        for r in 0..n {
-            offs[r] = s.len() as u32;
+        for (r, slot) in offs.iter_mut().take(n).enumerate() {
+            *slot = s.len() as u32;
             tb.cell_text(r, c as usize, &mut s);
         }
         offs[n] = s.len() as u32;
@@ -420,6 +517,12 @@ pub unsafe extern "C" fn sp_read_column(h: i64, t: u32, c: u32, buf: *mut u8, ca
 
 /// Encodes `s` with column `c`'s type without touching the table — lets the
 /// UI compare values the way the file would store them. Returns the width.
+///
+/// # Safety
+///
+/// All non-null input pointers must reference valid readable memory for their
+/// stated lengths, and all non-null output pointers must be properly aligned
+/// and writable for their stated capacities without overlapping inputs.
 #[no_mangle]
 pub unsafe extern "C" fn sp_encode_cell(h: i64, t: u32, c: u32, s: *const u8, len: usize, out: *mut u8, cap: usize) -> i32 {
     let v = text(s, len).to_string();
@@ -436,6 +539,11 @@ pub unsafe extern "C" fn sp_encode_cell(h: i64, t: u32, c: u32, s: *const u8, le
 }
 
 /// Raw bytes of one row as stored in the file (arena ids for text fields).
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_row_bytes(h: i64, t: u32, row: u32, buf: *mut u8, cap: usize) -> i32 {
     with_doc(h, |d| {
@@ -463,6 +571,12 @@ pub struct Hit {
 /// flags: 1 = whole value must match, 2 = include numeric columns (by default
 /// only names, codes and text are searched). Returns the total number of hits;
 /// the first `cap` are written to `out`.
+///
+/// # Safety
+///
+/// All non-null input pointers must reference valid readable memory for their
+/// stated lengths, and all non-null output pointers must be properly aligned
+/// and writable for their stated capacities without overlapping inputs.
 #[no_mangle]
 pub unsafe extern "C" fn sp_find(h: i64, needle: *const u8, len: usize, flags: u32, out: *mut Hit, cap: u32) -> i64 {
     let needle = text(needle, len).to_ascii_lowercase();
@@ -518,12 +632,22 @@ fn stash(json: String) -> i64 {
 }
 
 /// Copies the last JSON result of this thread's sp_links_* call.
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_result(buf: *mut u8, cap: usize) -> i32 {
     LINK_RESULT.with(|r| put(&r.borrow(), buf, cap))
 }
 
 /// Loads schemas/links/<name>.json. Returns the number of rules.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_load(path: *const u8, len: usize) -> i32 {
     match crate::links::LinkSet::load(Path::new(text(path, len))) {
@@ -541,6 +665,11 @@ pub unsafe extern "C" fn sp_links_load(path: *const u8, len: usize) -> i32 {
 
 /// Registers an open document under "client:item" / "server:weaponitem".
 /// h = 0 removes the key.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_bind(key: *const u8, len: usize, h: i64) {
     let k = text(key, len).to_ascii_lowercase();
@@ -560,6 +689,11 @@ static LINK_BG: LazyLock<Mutex<HashMap<String, Document>>> = LazyLock::new(|| Mu
 /// Opens, in the background, every file of `side` ("client"/"server") that the
 /// loaded rules read, from `dir` (and its subfolders for localized tables).
 /// Returns the number opened.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_attach(side: *const u8, slen: usize, dir: *const u8, dlen: usize) -> i32 {
     let side = text(side, slen).to_ascii_lowercase();
@@ -606,6 +740,11 @@ pub unsafe extern "C" fn sp_links_attach(side: *const u8, slen: usize, dir: *con
 }
 
 /// Keys currently readable by the rules (background + bound), newline-separated.
+///
+/// # Safety
+///
+/// Any non-null output pointer must be properly aligned and writable for the
+/// requested type or byte/element capacity.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_sources(buf: *mut u8, cap: usize) -> i32 {
     let mut keys: Vec<String> = LINK_BG.lock().unwrap_or_else(|p| p.into_inner()).keys().cloned().collect();
@@ -628,6 +767,11 @@ fn with_link_docs<R>(f: impl FnOnce(&crate::links::LinkSet, &crate::links::Docs)
 
 /// Checks the rules that write into `key` ("client:item"; empty = every open
 /// target). Writes a JSON array of RuleCheck.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_check(key: *const u8, klen: usize) -> i64 {
     let k = text(key, klen).to_ascii_lowercase();
@@ -662,6 +806,11 @@ pub unsafe extern "C" fn sp_links_check(key: *const u8, klen: usize) -> i64 {
 /// {"writes": [{rule, formula, kind, sources, verified, agree, rows, expected?, holds?, error?}],
 ///  "feeds": [{rule, formula, kind, sources, target}]}
 /// `row` (a file row, or u32::MAX) adds what each writing rule computes there.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_for(key: *const u8, klen: usize, table: *const u8, tlen: usize, col: u32, row: u32) -> i64 {
     let k = text(key, klen).to_ascii_lowercase();
@@ -705,6 +854,11 @@ pub unsafe extern "C" fn sp_links_for(key: *const u8, klen: usize, table: *const
 /// open (one undo step per document). Returns JSON
 /// {"applied": [[key, table, row, col, value]..], "closed": [keys]} — `closed`
 /// lists documents with dependent cells that aren't open for editing.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_propagate(key: *const u8, klen: usize, table: *const u8, tlen: usize, col: u32, rows: *const u32, n: u32) -> i64 {
     let k = text(key, klen).to_ascii_lowercase();
@@ -747,6 +901,11 @@ pub unsafe extern "C" fn sp_links_propagate(key: *const u8, klen: usize, table: 
 /// Writes every value the verified rules compute into one client table, as a
 /// single undo step. `rows`: optional file rows to limit to (n = 0 → all).
 /// Returns the number of cells changed — or, with apply = 0, that would change.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_derive(key: *const u8, klen: usize, table: *const u8, tlen: usize, rows: *const u32, n: u32, apply: u32) -> i64 {
     let k = text(key, klen).to_ascii_lowercase();
@@ -792,6 +951,11 @@ pub unsafe extern "C" fn sp_links_derive(key: *const u8, klen: usize, table: *co
 
 /// Joined text columns for filter and sort: JSON [{name, hides, values}].
 /// Re-runs the current view; returns its row count.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_set_extras(h: i64, t: u32, json: *const u8, len: usize) -> i64 {
     let extras: Vec<crate::doc::Extra> = match serde_json::from_str(text(json, len)) {
@@ -810,6 +974,11 @@ pub unsafe extern "C" fn sp_set_extras(h: i64, t: u32, json: *const u8, len: usi
 
 /// Other-side files the relation rules read to compute (key, table), one
 /// key per line ("server:upperitem"). Fetch with sp_links_result.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_links_counterparts(key: *const u8, klen: usize, table: *const u8, tlen: usize) -> i64 {
     let k = text(key, klen).to_ascii_lowercase();
@@ -825,6 +994,11 @@ pub unsafe extern "C" fn sp_links_counterparts(key: *const u8, klen: usize, tabl
 
 /// Opens `path`, re-serialises it untouched and compares. 1 = identical,
 /// 0 = differs (first differing offset in sp_last_error), -1 = can't open.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_verify_roundtrip(path: *const u8, len: usize) -> i32 {
     let p = PathBuf::from(text(path, len));
@@ -859,6 +1033,11 @@ pub fn verify(p: &Path, reg: &Registry) -> Result<Option<String>, String> {
 /// the client folder `root`: loose files and .RFS archive entries. The JSON
 /// report (see assets::report_json) is fetched with sp_links_result; at most
 /// `limit` missing rows are listed per table. Returns its length, -1 on error.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 pub unsafe extern "C" fn sp_asset_check(h: i64, root: *const u8, len: usize, limit: i32) -> i64 {
     // Walk the folder before taking the document lock: it takes a moment.
@@ -875,6 +1054,11 @@ pub unsafe extern "C" fn sp_asset_check(h: i64, root: *const u8, len: usize, lim
 /// back and save the changed files (each with a .bak). Works on its own copies
 /// of `client` (Item.edf), `server` (the script .dat) and `nd` (the language
 /// file, may be empty), so open tabs are untouched. JSON result via sp_links_result.
+///
+/// # Safety
+///
+/// Any non-null input pointer must reference valid readable memory for its
+/// stated byte or element length.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn sp_workbook(
@@ -912,9 +1096,10 @@ pub unsafe extern "C" fn sp_workbook(
         let desc_table = format!("{table} Desc");
         let server_file = Path::new(server).file_stem().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
         let client_file = Path::new(client).file_stem().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-        let nref = match nd.is_empty() {
-            true => None,
-            false => Some(Document::open(Path::new(nd), &reg)?),
+        let nref = if nd.is_empty() {
+            None
+        } else {
+            Some(Document::open(Path::new(nd), &reg)?)
         };
         // Item scripts name their table like the client's; other families (Store/StoreList) don't.
         let server_table = s.tables.iter().find(|t| t.name.eq_ignore_ascii_case(table)).or(s.tables.first()).map(|t| t.name.clone()).ok_or("server file has no table")?;
@@ -992,6 +1177,7 @@ pub unsafe extern "C" fn sp_workbook(
 /// PlayerStat holds four classes in one client table (81 rows each); each class has its own
 /// server file. One workbook, one sheet per class; `servers` is the four paths joined by '|'
 /// in the order of the client blocks (Warrior, Ranger, Spiritualist, Specialist).
+#[allow(clippy::too_many_arguments)]
 fn player_stat(mode: u32, set: &crate::links::LinkSet, reg: &crate::schema::Registry, client: &str, servers: &str, xlsx: &Path, client_table: &'static str, classes: &[&str]) -> Result<serde_json::Value, String> {
     let n = classes.len();
     let paths: Vec<&str> = servers.split('|').collect();

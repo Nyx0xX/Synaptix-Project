@@ -81,6 +81,21 @@ pub struct CloneLocaleReport {
     pub copied_files: Vec<String>,
 }
 
+/// Enforces the single-door deploy law: `localize.rs` MUST NEVER write directly
+/// into `RFO_AoP_415/Client/DataTable/*` (stage edits in `SynaptixGuard/content/`
+/// or a Studio workspace instead).
+pub fn guard_protected_datatable_write(path: &Path) -> Result<(), String> {
+    let raw = path.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let norm = raw.trim_start_matches("//?/");
+    if norm.contains("rfo_aop_415/client/datatable") {
+        return Err(format!(
+            "refused to write directly into protected live RFO_AoP_415/Client/DataTable path: {} (stage in SynaptixGuard/content/ or Studio workspace instead)",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Clones a locale folder (`src_locale` -> `dst_locale`) under `client_dir`,
 /// copying all `.edf` files and companion `.ini` configs, and updating
 /// `font.ini`'s `NAME` entry to the target `LocaleProfile::default_font`.
@@ -90,6 +105,7 @@ pub fn clone_locale(
     dst_locale: &str,
     overwrite: bool,
 ) -> Result<CloneLocaleReport, String> {
+    guard_protected_datatable_write(client_dir)?;
     let src_dir = client_dir.join(src_locale);
     if !src_dir.is_dir() {
         return Err(format!("source locale folder not found: {}", src_dir.display()));
@@ -233,6 +249,7 @@ impl TranslationMemory {
     }
 
     pub fn save_tsv(&self, path: &Path) -> Result<(), String> {
+        guard_protected_datatable_write(path)?;
         let mut pairs: Vec<(&String, &String)> = self.entries.iter().collect();
         pairs.sort_by(|a, b| a.0.cmp(b.0));
         let mut out = String::from("Source\tTarget\n");
@@ -393,8 +410,8 @@ pub fn harvest_official_tm_from_donors(
             combined_rep.files_paired += rep.files_paired;
             combined_rep.skipped_files.extend(rep.skipped_files);
             for (k, v) in tm.entries {
-                if !combined_tm.entries.contains_key(&k) {
-                    combined_tm.entries.insert(k, v);
+                if let std::collections::hash_map::Entry::Vacant(e) = combined_tm.entries.entry(k) {
+                    e.insert(v);
                     combined_rep.pairs_harvested += 1;
                 }
             }
@@ -425,6 +442,7 @@ pub fn batch_sync_locales_from_master(
     target_locales: &[String],
     force_utf8_nd: bool,
 ) -> Result<BatchLocaleSyncReport, String> {
+    guard_protected_datatable_write(client_dir)?;
     let src_dir = client_dir.join(src_locale);
     if !src_dir.is_dir() {
         return Err(format!(
@@ -662,7 +680,7 @@ fn collect_localizable_edfs(dir: &Path) -> Result<BTreeMap<String, PathBuf>, Str
 
 fn is_translatable_col(col: &crate::doc::Column) -> bool {
     matches!(col.ty.kind, Kind::Str | Kind::Text)
-        && col.ty.label != "blob16"
+        && !matches!(col.ty.label.as_str(), "blob16" | "blob32")
         && !col.name.eq_ignore_ascii_case("Index")
         && !col.name.to_ascii_lowercase().starts_with("reserved")
 }
@@ -719,7 +737,8 @@ impl OfflineTranslator {
     pub fn starter_for_locale(locale: &str) -> Self {
         let mut t = Self::new();
         let loc = locale.trim().to_ascii_lowercase();
-        let (pats, gloss): (&[(&str, &str)], &[(&str, &str)]) = match loc.as_str() {
+        type StrPairs = &'static [(&'static str, &'static str)];
+        let (pats, gloss): (StrPairs, StrPairs) = match loc.as_str() {
             "en-id" => (
                 &[
                     ("Increases Attack by {0}%", "Meningkatkan Serangan sebesar {0}%"),
@@ -1049,10 +1068,8 @@ impl OfflineTranslator {
                 "GLOSSARY" if !src.is_empty() && !dst.is_empty() => {
                     self.glossary.push((src, dst));
                 }
-                "PROTECTED" if !src.is_empty() => {
-                    if !self.protected_terms.iter().any(|p| p == &src) {
-                        self.protected_terms.push(src);
-                    }
+                "PROTECTED" if !src.is_empty() && !self.protected_terms.iter().any(|p| p == &src) => {
+                    self.protected_terms.push(src);
                 }
                 _ => {}
             }
@@ -1061,6 +1078,7 @@ impl OfflineTranslator {
     }
 
     pub fn save_rules_tsv(&self, path: &Path) -> Result<(), String> {
+        guard_protected_datatable_write(path)?;
         let mut out = String::from("# KIND\tSOURCE\tTARGET\n");
         for p in &self.protected_terms {
             out.push_str(&format!("PROTECTED\t{}\t\n", escape_tsv(p)));
@@ -1156,7 +1174,7 @@ impl OfflineTranslator {
     fn apply_glossary(&self, shielded: &str) -> String {
         // Mask protected terms longest-first on word boundaries
         let mut protected_sorted = self.protected_terms.clone();
-        protected_sorted.sort_by(|a, b| b.len().cmp(&a.len()));
+        protected_sorted.sort_by_key(|b| std::cmp::Reverse(b.len()));
 
         let mut masked_text = shielded.to_string();
         let mut prot_values: Vec<String> = Vec::new();
@@ -1173,7 +1191,7 @@ impl OfflineTranslator {
 
         // Apply glossary longest-first on word boundaries
         let mut gloss_sorted = self.glossary.clone();
-        gloss_sorted.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        gloss_sorted.sort_by_key(|b| std::cmp::Reverse(b.0.len()));
 
         let mut work = masked_text;
         for (src, dst) in &gloss_sorted {
@@ -1631,6 +1649,7 @@ pub fn apply_localization_preview(
     let client_dir = ws
         .client_dir()
         .ok_or_else(|| "no Client/DataTable directory in workspace".to_string())?;
+    guard_protected_datatable_write(&client_dir)?;
     let dst_dir = client_dir.join(dst_locale);
 
     let mut by_file: BTreeMap<String, Vec<&PreviewEntry>> = BTreeMap::new();
@@ -1714,6 +1733,7 @@ pub fn export_translation_pack(
     out_path: &Path,
     missing_only: bool,
 ) -> Result<PackExportReport, String> {
+    guard_protected_datatable_write(out_path)?;
     let client_dir = ws
         .client_dir()
         .ok_or_else(|| "no Client/DataTable directory in workspace".to_string())?;
@@ -1867,9 +1887,9 @@ fn write_pack_xlsx(path: &Path, rows: &[PackRow]) -> Result<(), String> {
         ws.write_string(row_idx, 0, &r.hash).map_err(|e| e.to_string())?;
         ws.write_string(row_idx, 1, &r.sample_file).map_err(|e| e.to_string())?;
         ws.write_string(row_idx, 2, &r.sample_table).map_err(|e| e.to_string())?;
-        ws.write_string(row_idx, 3, &r.occurrences.to_string())
+        ws.write_string(row_idx, 3, r.occurrences.to_string())
             .map_err(|e| e.to_string())?;
-        ws.write_string(row_idx, 4, &r.max_bytes.to_string())
+        ws.write_string(row_idx, 4, r.max_bytes.to_string())
             .map_err(|e| e.to_string())?;
         ws.write_string(row_idx, 5, &r.source).map_err(|e| e.to_string())?;
         ws.write_string(row_idx, 6, &r.target).map_err(|e| e.to_string())?;
@@ -2131,7 +2151,9 @@ pub fn sanitize_cp949_table(
         let mut row_has_non_ascii = false;
         for c in 0..col_count {
             let ty = &doc.tables[table_idx].cols[c].ty;
-            if !matches!(ty.kind, Kind::Str | Kind::Text) || ty.label == "blob16" {
+            if !matches!(ty.kind, Kind::Str | Kind::Text)
+                || matches!(ty.label.as_str(), "blob16" | "blob32")
+            {
                 continue;
             }
             buf.clear();
@@ -2163,4 +2185,28 @@ pub fn sanitize_cp949_table(
     }
 
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_protected_datatable_write_blocks_live_rfo_datatable() {
+        let live_win = Path::new(r"D:\Coding Zone\Synaptix_Project\RFO_AoP_415\Client\DataTable\en-ph");
+        let live_unc = Path::new(r"\\?\D:\Coding Zone\Synaptix_Project\RFO_AoP_415\Client\DataTable");
+        let live_fwd = Path::new("RFO_AoP_415/Client/DataTable/ru-ru/NDMap.edf");
+        let staging = Path::new(r"D:\Coding Zone\Synaptix_Project\SynaptixGuard\content\client\DataTable\en-ph");
+        let studio = Path::new(r"D:\Coding Zone\Synaptix_Project\SynaptixStudio\dist\Synaptix Studio\4.15\Parser\output\Client\DataTable");
+
+        assert!(guard_protected_datatable_write(live_win).is_err());
+        assert!(guard_protected_datatable_write(live_unc).is_err());
+        assert!(guard_protected_datatable_write(live_fwd).is_err());
+        assert!(guard_protected_datatable_write(staging).is_ok());
+        assert!(guard_protected_datatable_write(studio).is_ok());
+
+        // clone_locale must refuse before touching the filesystem
+        let err = clone_locale(live_win, "en-ph", "ru-ru", true).unwrap_err();
+        assert!(err.contains("refused to write directly into protected live"));
+    }
 }

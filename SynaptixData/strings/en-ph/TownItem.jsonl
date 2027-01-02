@@ -1,0 +1,554 @@
+{"id":331201,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Bellato Federation Settlement. Useable only in peace mode."}
+{"id":331201,"field_path":"name","locale":"en-ph","text":"Training Bellato HQ"}
+{"id":331202,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Cora Alliance Settlement. Useable only in peace mode."}
+{"id":331202,"field_path":"name","locale":"en-ph","text":"Training Cora HQ"}
+{"id":331203,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Accretia Empire Settlement. Useable only in peace mode."}
+{"id":331203,"field_path":"name","locale":"en-ph","text":"Training Accretia HQ"}
+{"id":331204,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Union Occupation Area]"}
+{"id":331204,"field_path":"name","locale":"en-ph","text":"Bellato HQ"}
+{"id":331205,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Alliance Occupation Area]"}
+{"id":331205,"field_path":"name","locale":"en-ph","text":"Cora HQ"}
+{"id":331206,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Empire Occupation Area]"}
+{"id":331206,"field_path":"name","locale":"en-ph","text":"Accretia HQ"}
+{"id":331207,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Bellato Federation outpost. Useable only in peace mode."}
+{"id":331207,"field_path":"name","locale":"en-ph","text":"Bellato Outpost"}
+{"id":331208,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Cora Alliance outpost. Useable only in peace mode."}
+{"id":331208,"field_path":"name","locale":"en-ph","text":"Cora Outpost"}
+{"id":331209,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Accretia Empire outpost. Useable only in peace mode."}
+{"id":331209,"field_path":"name","locale":"en-ph","text":"Accretia Outpost"}
+{"id":331210,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Solus Settlement. Useable only in peace mode."}
+{"id":331210,"field_path":"name","locale":"en-ph","text":"Solus Settlement"}
+{"id":331211,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Annacade Settlement. Useable only in peace mode."}
+{"id":331211,"field_path":"name","locale":"en-ph","text":"Anacaade Settlement"}
+{"id":331212,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Haram Stockade. Useable only in peace mode."}
+{"id":331212,"field_path":"name","locale":"en-ph","text":"Haram Stockade"}
+{"id":331213,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Numerus Stockade. Useable only in peace mode."}
+{"id":331213,"field_path":"name","locale":"en-ph","text":"Numerus Stockade"}
+{"id":331214,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Armory 213. Useable only in peace mode."}
+{"id":331214,"field_path":"name","locale":"en-ph","text":"Armory-213"}
+{"id":331215,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Armory 117. Useable only in peace mode."}
+{"id":331215,"field_path":"name","locale":"en-ph","text":"Armory-117"}
+{"id":331216,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user near the Crag Mine Core. Useable only in peace mode."}
+{"id":331216,"field_path":"name","locale":"en-ph","text":"Crag Mine Field"}
+{"id":331217,"field_path":"description","locale":"en-ph","text":"An item to move to Elan Plateau. Warning. There are very strong monsters, and you won't be able to come back as easy as you might think."}
+{"id":331217,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331218,"field_path":"description","locale":"en-ph","text":"Scroll blessed by bird.For an instant, you can move enormous range."}
+{"id":331218,"field_path":"name","locale":"en-ph","text":"????"}
+{"id":331219,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Bellato portal."}
+{"id":331219,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331220,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Cora portal."}
+{"id":331220,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331221,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Accretian portal."}
+{"id":331221,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331222,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331222,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RookSnatcher]"}
+{"id":331223,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331223,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SplinterRex]"}
+{"id":331224,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331224,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SplinterRex]"}
+{"id":331225,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331225,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331226,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331226,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331227,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331227,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331228,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331228,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ViceBlockLunker]"}
+{"id":331229,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331229,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[WarBeastKin]"}
+{"id":331230,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331230,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[WarBeastKin]"}
+{"id":331231,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331231,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolDrone]"}
+{"id":331232,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331232,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolDrone]"}
+{"id":331233,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331233,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[PrickViperNiper]"}
+{"id":331234,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331234,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GafMale]"}
+{"id":331235,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331235,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GafMale]"}
+{"id":331236,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331236,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RexCannibal]"}
+{"id":331237,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331237,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RexCannibal]"}
+{"id":331238,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331238,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[LizardKhan]"}
+{"id":331239,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331239,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolWasp]"}
+{"id":331240,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331240,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolWasp]"}
+{"id":331241,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331241,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[TweezerRex]"}
+{"id":331242,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331242,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GreatLava]"}
+{"id":331243,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331243,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodKingTweezer]"}
+{"id":331244,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331244,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodKingTweezer]"}
+{"id":331245,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331245,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[KingCrook]"}
+{"id":331246,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331246,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RashViperRuder]"}
+{"id":331247,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331247,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodQueenCrook]"}
+{"id":331248,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331248,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[PierceGrumble]"}
+{"id":331249,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331249,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[HeavyMeatClod]"}
+{"id":331250,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331250,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[HeavyAnabola]"}
+{"id":331251,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331251,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331252,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331252,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331253,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331253,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331254,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331254,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodViperRex]"}
+{"id":331255,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331255,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodCrawlerRex]"}
+{"id":331256,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331256,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FierceSnatcherRex]"}
+{"id":331257,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331257,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331258,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331258,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331259,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331259,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331260,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331260,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Belphegor]"}
+{"id":331261,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331261,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Rock Jaw]"}
+{"id":331262,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331262,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Taraven]"}
+{"id":331263,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331263,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Blink]"}
+{"id":331264,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331264,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagon]"}
+{"id":331265,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331265,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SoulSinder]"}
+{"id":331266,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331266,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CalianaQueen]"}
+{"id":331267,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331267,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagan]"}
+{"id":331268,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331268,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagnue]"}
+{"id":331269,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331269,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CaliBoss-Charm]"}
+{"id":331270,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331270,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CaliBoss-White]"}
+{"id":331271,"field_path":"description","locale":"en-ph","text":"Scroll that allows you to teleport to Beast mountain."}
+{"id":331271,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331272,"field_path":"description","locale":"en-ph","text":"Scroll that allows you to teleport to Outcast's land."}
+{"id":331272,"field_path":"name","locale":"en-ph","text":"Outcast's Land Scroll"}
+{"id":331273,"field_path":"description","locale":"en-ph","text":"Essential item for those who called out 1111 for the raids. Can teleport to pitboss position. Watch out for Pitbosses!!"}
+{"id":331273,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[FlameDraco]"}
+{"id":331274,"field_path":"description","locale":"en-ph","text":"Essential item for those who called out 1111 for the raids. Can teleport to pitboss position. Watch out for Pitbosses!!"}
+{"id":331274,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[Ringleader-BloodAxe]"}
+{"id":331275,"field_path":"description","locale":"en-ph","text":"Scroll to Cartella Bio Laboratory hidden in the isolated area of Ether."}
+{"id":331275,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331276,"field_path":"description","locale":"en-ph","text":"Item for premium PC room users which send you from Ether to Union's HQ."}
+{"id":331276,"field_path":"name","locale":"en-ph","text":"Cafe Only HQ Return Scroll"}
+{"id":331277,"field_path":"description","locale":"en-ph","text":"Item for premium PC room users which send you from Ether to Alliance's HQ."}
+{"id":331277,"field_path":"name","locale":"en-ph","text":"Cafe Only HQ Return Scroll"}
+{"id":331278,"field_path":"description","locale":"en-ph","text":"Item for premium PC room users which send you from Ether to Empire's HQ."}
+{"id":331278,"field_path":"name","locale":"en-ph","text":"Cafe Only HQ Return Scroll"}
+{"id":331279,"field_path":"description","locale":"en-ph","text":"Body is covered with holy energy.30% decrease time of continuous damage effect."}
+{"id":331279,"field_path":"name","locale":"en-ph","text":"Bellato HQ"}
+{"id":331280,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":331280,"field_path":"name","locale":"en-ph","text":"Cora HQ"}
+{"id":331281,"field_path":"description","locale":"en-ph","text":"[Quest] Volcanic Cauldron Scroll"}
+{"id":331281,"field_path":"name","locale":"en-ph","text":"Accretia HQ"}
+{"id":331282,"field_path":"description","locale":"en-ph","text":"[Quest] Beast's Mountain Scroll"}
+{"id":331282,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331283,"field_path":"description","locale":"en-ph","text":"[Quest] Outcast's Land Scroll"}
+{"id":331283,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331284,"field_path":"description","locale":"en-ph","text":"[Quest] Cartella Bionic Laboratory Scroll"}
+{"id":331284,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331285,"field_path":"description","locale":"en-ph","text":"[Quest] Cartella Bionic Laboratory 2F Scroll"}
+{"id":331285,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331286,"field_path":"description","locale":"en-ph","text":"[Quest] Destroyed Novazan's Fortress Scroll"}
+{"id":331286,"field_path":"name","locale":"en-ph","text":"[Quest] Cauldron Volcanic Scroll"}
+{"id":331287,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Yide area. [Berto only]"}
+{"id":331287,"field_path":"name","locale":"en-ph","text":"[Quest] Beast's Mountain Scroll"}
+{"id":331288,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Yide area. [Carat exclusive]"}
+{"id":331288,"field_path":"name","locale":"en-ph","text":"[Quest] Outcast's Land Scroll"}
+{"id":331289,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Yide area. [Exclusively for Acretia]"}
+{"id":331289,"field_path":"name","locale":"en-ph","text":"[Quest] Cartella Lab Scroll"}
+{"id":331290,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Kelton volcano area."}
+{"id":331290,"field_path":"name","locale":"en-ph","text":"[Quest] Cartella Lab 2F Scroll"}
+{"id":331291,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Ilan Plateau area."}
+{"id":331291,"field_path":"name","locale":"en-ph","text":"[Quest] Broken Novazan Fortress Scroll"}
+{"id":331292,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the Beast Mountain area."}
+{"id":331292,"field_path":"name","locale":"en-ph","text":"Ether Scroll [Standard]"}
+{"id":331293,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the Exile Land area."}
+{"id":331293,"field_path":"name","locale":"en-ph","text":"Ether Scroll [Standard]"}
+{"id":331294,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the Caledela Research Institute area."}
+{"id":331294,"field_path":"name","locale":"en-ph","text":"Ether Scroll [Standard]"}
+{"id":331295,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the 2nd floor area of the Caledela Research Institute."}
+{"id":331295,"field_path":"name","locale":"en-ph","text":"Cauldron Fire Mountain Scroll [Standard]"}
+{"id":331296,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the Beast Land area. [Berto only]"}
+{"id":331296,"field_path":"name","locale":"en-ph","text":"Elan Plateau Scroll [Standard]"}
+{"id":331297,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the Beast Land area. [Carat exclusive]"}
+{"id":331297,"field_path":"name","locale":"en-ph","text":"Beast Mountain Scroll [Standard]"}
+{"id":331298,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the Beast Land area. [Exclusively for Acretia]"}
+{"id":331298,"field_path":"name","locale":"en-ph","text":"Outcast Big Earth Scroll [Standard]"}
+{"id":331299,"field_path":"description","locale":"en-ph","text":"An item that can teleport to the damaged Nubas Fortress area."}
+{"id":331299,"field_path":"name","locale":"en-ph","text":"Cartella Lab Scroll [Standard]"}
+{"id":331300,"field_path":"description","locale":"en-ph","text":"An item that allows you to teleport to the hidden Elf Land area."}
+{"id":331300,"field_path":"name","locale":"en-ph","text":"Cartella Lab 2F Scroll [Standard]"}
+{"id":331301,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331301,"field_path":"name","locale":"en-ph","text":"Beast Big Earth Scroll [Standard]"}
+{"id":331302,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331302,"field_path":"name","locale":"en-ph","text":"Beast Big Earth Scroll [Standard]"}
+{"id":331303,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331303,"field_path":"name","locale":"en-ph","text":"Beast Big Earth Scroll [Standard]"}
+{"id":331304,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331304,"field_path":"name","locale":"en-ph","text":"Broken Novazan Fortress Scroll [Standard]"}
+{"id":331305,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331305,"field_path":"name","locale":"en-ph","text":"Hidden Essence Spirit Earth Scroll [Standard]"}
+{"id":331306,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331306,"field_path":"name","locale":"en-ph","text":"Scroll [Stone Sword Spirit]"}
+{"id":331307,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331307,"field_path":"name","locale":"en-ph","text":"Scroll [Blood]"}
+{"id":331308,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331308,"field_path":"name","locale":"en-ph","text":"Scroll [1]"}
+{"id":331309,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331309,"field_path":"name","locale":"en-ph","text":"Scroll [2]"}
+{"id":331310,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331310,"field_path":"name","locale":"en-ph","text":"Scroll [3]"}
+{"id":331311,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331311,"field_path":"name","locale":"en-ph","text":"Scroll [Blood]"}
+{"id":331312,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331312,"field_path":"name","locale":"en-ph","text":"Scroll [Revival]"}
+{"id":331313,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331313,"field_path":"name","locale":"en-ph","text":"Scroll [Revival]"}
+{"id":331314,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Bellato Federation Settlement. Useable only in peace mode."}
+{"id":331314,"field_path":"name","locale":"en-ph","text":"Scroll [Revival]"}
+{"id":331315,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Cora Alliance Settlement. Useable only in peace mode."}
+{"id":331315,"field_path":"name","locale":"en-ph","text":"Scroll [Thunder]"}
+{"id":331316,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Accretia Empire Settlement. Useable only in peace mode."}
+{"id":331316,"field_path":"name","locale":"en-ph","text":"Scroll [Dark Boss]"}
+{"id":331317,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Union Occupation Area]"}
+{"id":331317,"field_path":"name","locale":"en-ph","text":"Coord Tracking Scroll [Aizen Crusher]"}
+{"id":331318,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Alliance Occupation Area]"}
+{"id":331318,"field_path":"name","locale":"en-ph","text":"Scroll [Boss]"}
+{"id":331319,"field_path":"description","locale":"en-ph","text":"Return Map to Asu Continental[Empire Occupation Area]"}
+{"id":331319,"field_path":"name","locale":"en-ph","text":"Training Bellato HQ"}
+{"id":331320,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Bellato Federation outpost. Useable only in peace mode."}
+{"id":331320,"field_path":"name","locale":"en-ph","text":"Training Cora HQ"}
+{"id":331321,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Cora Alliance outpost. Useable only in peace mode."}
+{"id":331321,"field_path":"name","locale":"en-ph","text":"Training Accretia HQ"}
+{"id":331322,"field_path":"description","locale":"en-ph","text":"Portal Item: Immediately transports user back to the Accretia Empire outpost. Useable only in peace mode."}
+{"id":331322,"field_path":"name","locale":"en-ph","text":"Bellato HQ"}
+{"id":331323,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Solus Settlement. Useable only in peace mode."}
+{"id":331323,"field_path":"name","locale":"en-ph","text":"Cora HQ"}
+{"id":331324,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Annacade Settlement. Useable only in peace mode."}
+{"id":331324,"field_path":"name","locale":"en-ph","text":"Accretia HQ"}
+{"id":331325,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Haram Stockade. Useable only in peace mode."}
+{"id":331325,"field_path":"name","locale":"en-ph","text":"Bellato Outpost"}
+{"id":331326,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Numerus Stockade. Useable only in peace mode."}
+{"id":331326,"field_path":"name","locale":"en-ph","text":"Cora Outpost"}
+{"id":331327,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Armory 213. Useable only in peace mode."}
+{"id":331327,"field_path":"name","locale":"en-ph","text":"Accretia Outpost"}
+{"id":331328,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user back to Armory 117. Useable only in peace mode."}
+{"id":331328,"field_path":"name","locale":"en-ph","text":"Solus Settlement"}
+{"id":331329,"field_path":"description","locale":"en-ph","text":"Portal item: Immediately transports user near the Crag Mine Core. Useable only in peace mode."}
+{"id":331329,"field_path":"name","locale":"en-ph","text":"Anacaade Settlement"}
+{"id":331330,"field_path":"description","locale":"en-ph","text":"An item to move to Elan Plateau. Warning. There are very strong monsters, and you won't be able to come back as easy as you might think."}
+{"id":331330,"field_path":"name","locale":"en-ph","text":"Haram Stockade"}
+{"id":331331,"field_path":"description","locale":"en-ph","text":"Scroll blessed by bird.For an instant, you can move enormous range."}
+{"id":331331,"field_path":"name","locale":"en-ph","text":"Numerus Stockade"}
+{"id":331332,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Bellato portal."}
+{"id":331332,"field_path":"name","locale":"en-ph","text":"Armory-213"}
+{"id":331333,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Cora portal."}
+{"id":331333,"field_path":"name","locale":"en-ph","text":"Armory-117"}
+{"id":331334,"field_path":"description","locale":"en-ph","text":"Scroll item which lets you warp to Ether's Accretian portal."}
+{"id":331334,"field_path":"name","locale":"en-ph","text":"Crag Mine Field"}
+{"id":331335,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331335,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331336,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331336,"field_path":"name","locale":"en-ph","text":"Magpie Scroll"}
+{"id":331337,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331337,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331338,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331338,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331339,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331339,"field_path":"name","locale":"en-ph","text":"Ether Scroll"}
+{"id":331340,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331340,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RookSnatcher]"}
+{"id":331341,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331341,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SplinterRex]"}
+{"id":331342,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331342,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SplinterRex]"}
+{"id":331343,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331343,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331344,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331344,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331345,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331345,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FrenzyRatmoth]"}
+{"id":331346,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331346,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ViceBlockLunker]"}
+{"id":331347,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331347,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[WarBeastKin]"}
+{"id":331348,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331348,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[WarBeastKin]"}
+{"id":331349,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331349,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolDrone]"}
+{"id":331350,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331350,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolDrone]"}
+{"id":331351,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331351,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[PrickViperNiper]"}
+{"id":331352,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331352,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GafMale]"}
+{"id":331353,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331353,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GafMale]"}
+{"id":331354,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331354,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RexCannibal]"}
+{"id":331355,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331355,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RexCannibal]"}
+{"id":331356,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331356,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[LizardKhan]"}
+{"id":331357,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331357,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolWasp]"}
+{"id":331358,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331358,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[ArgolWasp]"}
+{"id":331359,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331359,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[TweezerRex]"}
+{"id":331360,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331360,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[GreatLava]"}
+{"id":331361,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331361,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodKingTweezer]"}
+{"id":331362,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331362,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodKingTweezer]"}
+{"id":331363,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331363,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[KingCrook]"}
+{"id":331364,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331364,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[RashViperRuder]"}
+{"id":331365,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331365,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodQueenCrook]"}
+{"id":331366,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331366,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[PierceGrumble]"}
+{"id":331367,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331367,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[HeavyMeatClod]"}
+{"id":331368,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331368,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[HeavyAnabola]"}
+{"id":331369,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331369,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331370,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331370,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331371,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331371,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BrutalRex]"}
+{"id":331372,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331372,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodViperRex]"}
+{"id":331373,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331373,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[BloodCrawlerRex]"}
+{"id":331374,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331374,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[FierceSnatcherRex]"}
+{"id":331375,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331375,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331376,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331376,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331377,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331377,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Brath]"}
+{"id":331378,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331378,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Belphegor]"}
+{"id":331379,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331379,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Rock Jaw]"}
+{"id":331380,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331380,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Taraven]"}
+{"id":331381,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331381,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Blink]"}
+{"id":331382,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331382,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagon]"}
+{"id":331383,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331383,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SoulSinder]"}
+{"id":331384,"field_path":"description","locale":"en-ph","text":"Scroll that allows you to teleport to Beast mountain."}
+{"id":331384,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CalianaQueen]"}
+{"id":331385,"field_path":"description","locale":"en-ph","text":"Scroll that allows you to teleport to Outcast's land."}
+{"id":331385,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagan]"}
+{"id":331386,"field_path":"description","locale":"en-ph","text":"Essential item for those who called out 1111 for the raids. Can teleport to pitboss position. Watch out for Pitbosses!!"}
+{"id":331386,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagnue]"}
+{"id":331387,"field_path":"description","locale":"en-ph","text":"Essential item for those who called out 1111 for the raids. Can teleport to pitboss position. Watch out for Pitbosses!!"}
+{"id":331387,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CaliBoss-Charm]"}
+{"id":331388,"field_path":"description","locale":"en-ph","text":"Scroll to Cartella Bio Laboratory hidden in the isolated area of Ether."}
+{"id":331388,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CaliBoss-White]"}
+{"id":331389,"field_path":"description","locale":"en-ph","text":"Preferential equipment for Internet cafe users. You can teleport from Yide to the HQ in the area occupied by the Federation Army on the Ash Continent."}
+{"id":331389,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331390,"field_path":"description","locale":"en-ph","text":"Preferential equipment for Internet cafe users. You can teleport from Yide to the HQ in the area occupied by the Allied Forces in Ash Continent."}
+{"id":331390,"field_path":"name","locale":"en-ph","text":"Outcast's Land Scroll"}
+{"id":331391,"field_path":"description","locale":"en-ph","text":"Preferential equipment for Internet cafe users. You can teleport from Yide to the HQ in the area occupied by the Imperial Army in Ash Continent."}
+{"id":331391,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[FlameDraco]"}
+{"id":331392,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331392,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[Ringleader-BloodAxe]"}
+{"id":331393,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331393,"field_path":"name","locale":"en-ph","text":"Cartella Laboratory Scroll"}
+{"id":331394,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331394,"field_path":"name","locale":"en-ph","text":"HQ"}
+{"id":331395,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331395,"field_path":"name","locale":"en-ph","text":"HQ"}
+{"id":331396,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331396,"field_path":"name","locale":"en-ph","text":"HQ"}
+{"id":331397,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331397,"field_path":"name","locale":"en-ph","text":"Bellato HQ"}
+{"id":331398,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331398,"field_path":"name","locale":"en-ph","text":"Cora HQ"}
+{"id":331399,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331399,"field_path":"name","locale":"en-ph","text":"Accretia HQ"}
+{"id":331400,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331400,"field_path":"name","locale":"en-ph","text":"Earth Scroll"}
+{"id":331401,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331401,"field_path":"name","locale":"en-ph","text":"Earth Scroll"}
+{"id":331402,"field_path":"description","locale":"en-ph","text":"Absolute existence <font color='ffcc00'>[Herodian's Holy Stone is fragile]</font>Human beings who learned about this had ambitions to expand their territory and power <font color='ffcc00'>[entered the Yilan Plateau in advance]</font>.<br><font color='8dacda'>[Regional Intelligence]</font><br><font color='ff0000'>Tagan (4 days)<br>Tarkong (4 days)</font><br>Most others"}
+{"id":331402,"field_path":"name","locale":"en-ph","text":"Earth Scroll"}
+{"id":331403,"field_path":"description","locale":"en-ph","text":"Absolute existence <font color='ffcc00'>[Herodian's Holy Stone is fragile]</font>Human beings who learned about this had ambitions to expand their territory and power <font color='ffcc00'>[entered the Yilan Plateau in advance]</font>.<br><font color='8dacda'>[Regional Intelligence]</font><br><font color='ff0000'>Tagan (4 days)<br>Tarkong (4 days)</font><br>Most others"}
+{"id":331403,"field_path":"name","locale":"en-ph","text":"Scroll"}
+{"id":331404,"field_path":"description","locale":"en-ph","text":"Absolute existence <font color='ffcc00'>[Herodian's Holy Stone is fragile]</font>Human beings who learned about this had ambitions to expand their territory and power <font color='ffcc00'>[entered the Yilan Plateau in advance]</font>.<br><font color='8dacda'>[Regional Intelligence]</font><br><font color='ff0000'>Tagan (4 days)<br>Tarkong (4 days)</font><br>Most others"}
+{"id":331404,"field_path":"name","locale":"en-ph","text":"Scroll"}
+{"id":331405,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331405,"field_path":"name","locale":"en-ph","text":"Scroll"}
+{"id":331406,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331406,"field_path":"name","locale":"en-ph","text":"Knight Scroll"}
+{"id":331407,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331407,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331408,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331408,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331409,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331409,"field_path":"name","locale":"en-ph","text":"Elan Plateru Scroll"}
+{"id":331410,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331410,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Belphegor]"}
+{"id":331411,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331411,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Rock Jaw]"}
+{"id":331412,"field_path":"description","locale":"en-ph","text":"Necessary item for raids. It teleports you to pit boss' location. Watch out when pit boss is present!!"}
+{"id":331412,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Taraven]"}
+{"id":331413,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the Sky Battle Ground [Berto Command Base]"}
+{"id":331413,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Blink]"}
+{"id":331414,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the sky battle ground [Kara Command Base]"}
+{"id":331414,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagon]"}
+{"id":331415,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the fierce battle in the sky [Acretia Headquarters Base]"}
+{"id":331415,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SoulSinder]"}
+{"id":331416,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the Sky Battle Ground [common area]"}
+{"id":331416,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CalianaQueen]"}
+{"id":331417,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the Sky Battle Ground [common area]"}
+{"id":331417,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagan]"}
+{"id":331418,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the Sky Battle Ground [common area]"}
+{"id":331418,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagnue]"}
+{"id":331419,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the fierce battle in the sky [Berto Command Base]. Available for level 70 and above."}
+{"id":331419,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331420,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the fierce battle in the sky [Kara Command Base]. Available for level 70 and above."}
+{"id":331420,"field_path":"name","locale":"en-ph","text":"Outcast's Land Scroll"}
+{"id":331421,"field_path":"description","locale":"en-ph","text":"A scroll that can be teleported to the fierce battle in the sky [Acretia Headquarters Base]. Available for level 70 and above."}
+{"id":331421,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[FlameDraco]"}
+{"id":331422,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[Å¶ªÅ]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G45¯Å¥H¤W"}
+{"id":331422,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[Ringleader-BloodAxe]"}
+{"id":331423,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[ÆF§¯]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G45¯Å¥H¤W"}
+{"id":331423,"field_path":"name","locale":"en-ph","text":"Cartella Laboratory Scroll"}
+{"id":331424,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¥dÄR¦w®R¤k¤ý]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G45¯Å¥H¤W"}
+{"id":331424,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Belphegor]"}
+{"id":331425,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[Å¶¥Ì]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G45¯Å¥H¤W"}
+{"id":331425,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Rock Jaw]"}
+{"id":331426,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[Å¶«ã]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G45¯Å¥H¤W"}
+{"id":331426,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Taraven]"}
+{"id":331427,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦Ü¤ÑªÅ¤§«°-¨Ì¼w¦a°Ï¤¤¥¡¡C¨Ï¥Î­­¨î¡G35¯Å¥H¤W"}
+{"id":331427,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Blink]"}
+{"id":331428,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¥dÄR¦w®R¤½¥D]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G35¯Å¥H¤W"}
+{"id":331428,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagon]"}
+{"id":331429,"field_path":"description","locale":"en-ph","text":"³o¬O¥iÀþ¶¡²¾°Ê¨ì³¥Ã~¤§¤sªº±²¶b"}
+{"id":331429,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SoulSinder]"}
+{"id":331430,"field_path":"description","locale":"en-ph","text":"³o¬O¥iÀþ¶¡²¾°Ê¨ì¬y©ñªÌ¤j¦aªº±²¶b"}
+{"id":331430,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CalianaQueen]"}
+{"id":331431,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¥Ã«í¤õªá­¸»h]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G49¯Å¥H¤W"}
+{"id":331431,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagan]"}
+{"id":331432,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¤j±Úªø¦å©ò¤â]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G51¯Å¥H¤W"}
+{"id":331432,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagnue]"}
+{"id":331433,"field_path":"description","locale":"en-ph","text":"³o¬O¥i¥H²¾°Ê¨ìÁôÂÃ¦b¨Ì¼w°¾»÷¤§³Bªº¥d¼ÖÂL©Ô¯µ±K¬ã¨s©Ò¤§¨÷¶b.."}
+{"id":331433,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331434,"field_path":"description","locale":"en-ph","text":"ºô©@¨Ï¥ÎªÌªºÀu´f¸Ë³Æ¡C¥i±q¨Ì¼wÀþ¶¡²¾°Ê¦Üªü­×¤j³°Áp¨¹­x¦û»â¦a°ÏHQ¡C"}
+{"id":331434,"field_path":"name","locale":"en-ph","text":"Outcast's Land Scroll"}
+{"id":331435,"field_path":"description","locale":"en-ph","text":"ºô©@¨Ï¥ÎªÌªºÀu´f¸Ë³Æ¡C¥i±q¨Ì¼wÀþ¶¡²¾°Ê¦Üªü­×¤j³°¦P·ù­x¦û»â¦a°ÏHQ¡C"}
+{"id":331435,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[FlameDraco]"}
+{"id":331436,"field_path":"description","locale":"en-ph","text":"ºô©@¨Ï¥ÎªÌªºÀu´f¸Ë³Æ¡C¥i±q¨Ì¼wÀþ¶¡²¾°Ê¦Üªü­×¤j³°«Ò°ê­x¦û»â¦a°ÏHQ¡C"}
+{"id":331436,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[Ringleader-BloodAxe]"}
+{"id":331437,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331437,"field_path":"name","locale":"en-ph","text":"Cartella Laboratory Scroll"}
+{"id":331438,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331438,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Belphegor]"}
+{"id":331439,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331439,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Rock Jaw]"}
+{"id":331440,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331440,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Taraven]"}
+{"id":331441,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331441,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Blink]"}
+{"id":331442,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331442,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagon]"}
+{"id":331443,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331443,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[SoulSinder]"}
+{"id":331444,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331444,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[CalianaQueen]"}
+{"id":331445,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331445,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagan]"}
+{"id":331446,"field_path":"description","locale":"en-ph","text":"-"}
+{"id":331446,"field_path":"name","locale":"en-ph","text":"Location Tracing Scroll[Dagnue]"}
+{"id":331447,"field_path":"description","locale":"en-ph","text":"µ´¹ïªº¦s¦b<font color='ffcc00'>[®üÃ¹¨f¦wªº¸t¥Û¬O¯Ü®zªº]</font>±oª¾¦¹¨Æªº¤HÃþ¡A¦]¬°¦³µÛÂX±i»â¤g¤Î¶Õ¤Oªº³¥¤ß<font color='ffcc00'>[¹w¥ý¶i¤J¥ì´P°ª­ì]</font>¡C<br><font color='8dacda'>[°Ï°ì±¡³ø]</font><br><font color='ff0000'>Å¶¥Ì (4¤Ñ)<br>Å¶ªÅ(4¤Ñ)</font><br>¨ä¥L¦h¼Æ"}
+{"id":331447,"field_path":"name","locale":"en-ph","text":"Beast's Mountain Scroll"}
+{"id":331448,"field_path":"description","locale":"en-ph","text":"µ´¹ïªº¦s¦b<font color='ffcc00'>[®üÃ¹¨f¦wªº¸t¥Û¬O¯Ü®zªº]</font>±oª¾¦¹¨Æªº¤HÃþ¡A¦]¬°¦³µÛÂX±i»â¤g¤Î¶Õ¤Oªº³¥¤ß<font color='ffcc00'>[¹w¥ý¶i¤J¥ì´P°ª­ì]</font>¡C<br><font color='8dacda'>[°Ï°ì±¡³ø]</font><br><font color='ff0000'>Å¶¥Ì (4¤Ñ)<br>Å¶ªÅ(4¤Ñ)</font><br>¨ä¥L¦h¼Æ"}
+{"id":331448,"field_path":"name","locale":"en-ph","text":"Outcast's Land Scroll"}
+{"id":331449,"field_path":"description","locale":"en-ph","text":"µ´¹ïªº¦s¦b<font color='ffcc00'>[®üÃ¹¨f¦wªº¸t¥Û¬O¯Ü®zªº]</font>±oª¾¦¹¨Æªº¤HÃþ¡A¦]¬°¦³µÛÂX±i»â¤g¤Î¶Õ¤Oªº³¥¤ß<font color='ffcc00'>[¹w¥ý¶i¤J¥ì´P°ª­ì]</font>¡C<br><font color='8dacda'>[°Ï°ì±¡³ø]</font><br><font color='ff0000'>Å¶¥Ì (4¤Ñ)<br>Å¶ªÅ(4¤Ñ)</font><br>¨ä¥L¦h¼Æ"}
+{"id":331449,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[FlameDraco]"}
+{"id":331450,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331450,"field_path":"name","locale":"en-ph","text":"Location Tracking Scroll[Ringleader-BloodAxe]"}
+{"id":331451,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331451,"field_path":"name","locale":"en-ph","text":"Cartella Laboratory Scroll"}
+{"id":331452,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331452,"field_path":"name","locale":"en-ph","text":"Scroll"}
+{"id":331453,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331453,"field_path":"name","locale":"en-ph","text":"[Ancient Spirit Earth]Scroll"}
+{"id":331454,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331454,"field_path":"name","locale":"en-ph","text":"Scroll [Stone Sword Spirit]"}
+{"id":331455,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331455,"field_path":"name","locale":"en-ph","text":"Scroll [Blood]"}
+{"id":331456,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331456,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331457,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331457,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331458,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331458,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331459,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331459,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331460,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331460,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331461,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331461,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331462,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331462,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}
+{"id":331463,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331463,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}
+{"id":331464,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331464,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}
+{"id":331465,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331465,"field_path":"name","locale":"en-ph","text":"Scroll"}
+{"id":331466,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331466,"field_path":"name","locale":"en-ph","text":"[Ancient Spirit Earth]Scroll"}
+{"id":331467,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331467,"field_path":"name","locale":"en-ph","text":"Scroll [Stone Sword Spirit]"}
+{"id":331468,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331468,"field_path":"name","locale":"en-ph","text":"Scroll [Blood]"}
+{"id":331469,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331469,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331470,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331470,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331471,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331471,"field_path":"name","locale":"en-ph","text":"Sky Battleground [Race Zone]Scroll"}
+{"id":331472,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331472,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331473,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331473,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331474,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331474,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Common Zone]Scroll"}
+{"id":331475,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331475,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}
+{"id":331476,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331476,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}
+{"id":331477,"field_path":"description","locale":"en-ph","text":"¨Ï¥Î«á¡A¥i¥ß§Y±N¨¤¦â¶Ç°e¦ÜBOSS[¨ª¿VÅ]ÆF]©Ò­«¥Íªº®y¼Ðªþªñ¡C¨Ï¥Î­­¨î¡G40¯Å¥H¤W"}
+{"id":331477,"field_path":"name","locale":"en-ph","text":"[Cash]Sky Battleground [Race Zone]Scroll"}

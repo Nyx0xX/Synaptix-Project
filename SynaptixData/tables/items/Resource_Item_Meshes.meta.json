@@ -1,0 +1,41 @@
+{
+  "table_name": "Resource_Item_Meshes",
+  "domain": "items",
+  "source_legacy_table": "Resource.edf::Item Meshes",
+  "source_legacy_tables": [
+    "Resource.edf::Item Meshes"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "BoneID": {
+      "name": "BoneID",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "FileName": {
+      "name": "FileName",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ID": {
+      "name": "ID",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "PathName": {
+      "name": "PathName",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    },
+    "TexturePath": {
+      "name": "TexturePath",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    }
+  }
+}

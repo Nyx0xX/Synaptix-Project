@@ -53,7 +53,7 @@ pub fn resolve_item_icon_sheet(model_id: u32, icon_id: u32) -> Option<(usize, u3
                 *TABLE.get(sub8 as usize)?
             }
             1 => {
-                if matches!(sub8, 29 | 30 | 31) {
+                if matches!(sub8, 29..=31) {
                     30
                 } else {
                     0
@@ -143,7 +143,7 @@ pub fn open_item_spr_lazy(path: &Path) -> Result<SpriteDocument, SpriteError> {
 
 fn is_block_aligned(entry: &SpriteEntry, x: u32, y: u32, cell_size: u32) -> Option<usize> {
     let bs = entry.format.block_size()?;
-    if x % 4 == 0 && y % 4 == 0 && cell_size % 4 == 0 {
+    if x.is_multiple_of(4) && y.is_multiple_of(4) && cell_size.is_multiple_of(4) {
         Some(bs)
     } else {
         None
@@ -224,6 +224,9 @@ fn extract_entry_cell_rgba_readonly(
     ))
 }
 
+/// Extracted single-slot RGBA payload `(width, height, rgba_bytes)`.
+pub type ExtractedIconRgba = (u32, u32, Vec<u8>);
+
 /// Extracts a single `(cell_size, cell_size, rgba)` icon without decoding the entire atlas sheet
 /// when the sheet uses a 4x4 block-compressed format (`DXT1`/`DXT3`/`DXT5`) aligned to 4px.
 pub fn extract_icon_rgba(
@@ -231,7 +234,7 @@ pub fn extract_icon_rgba(
     model_id: u32,
     icon_id: u32,
     cell_size: u32,
-) -> Result<Option<(u32, u32, Vec<u8>)>, SpriteError> {
+) -> Result<Option<ExtractedIconRgba>, SpriteError> {
     let Some(slot) = resolve_slot_in_doc(doc, model_id, icon_id, cell_size) else {
         return Ok(None);
     };
@@ -572,7 +575,7 @@ mod tests {
         sheet1.rgba_cache = None;
 
         // Paint cell (col=1, row=1) -> icon_id=3 at (64, 64) with solid red.
-        let red_cell = vec![255u8, 0, 0, 255].repeat(64 * 64);
+        let red_cell = [255u8, 0, 0, 255].repeat(64 * 64);
         patch_subrect_rgba(&mut sheet1, 64, 64, 64, 64, &red_cell).unwrap();
         sheet1.rgba_cache = None; // Ensure cache is empty before extraction.
 
@@ -597,7 +600,7 @@ mod tests {
         let mut donor_s0 = create_blank_sprite(D3dFormat::Dxt1, 128, 128, 128, 128).unwrap();
         let mut target_s0 = create_blank_sprite(D3dFormat::Dxt1, 128, 128, 128, 128).unwrap();
 
-        let blue_cell = vec![0u8, 0, 255, 255].repeat(64 * 64);
+        let blue_cell = [0u8, 0, 255, 255].repeat(64 * 64);
         patch_subrect_rgba(&mut donor_s0, 64, 0, 64, 64, &blue_cell).unwrap();
         patch_subrect_rgba(&mut target_s0, 64, 0, 64, 64, &blue_cell).unwrap();
         donor_s0.rgba_cache = None;
@@ -633,8 +636,8 @@ mod tests {
         // sheet 1: 128x128 DXT1 (2 cols x 2 rows of 64x64)
         let mut d0 = create_blank_sprite(D3dFormat::Dxt1, 128, 256, 128, 256).unwrap();
         let mut d1 = create_blank_sprite(D3dFormat::Dxt1, 128, 128, 128, 128).unwrap();
-        let green = vec![0u8, 255, 0, 255].repeat(64 * 64);
-        let red = vec![255u8, 0, 0, 255].repeat(64 * 64);
+        let green = [0u8, 255, 0, 255].repeat(64 * 64);
+        let red = [255u8, 0, 0, 255].repeat(64 * 64);
         // icon 5 on sheet 0 -> col=1, row=2 -> (64, 128)
         patch_subrect_rgba(&mut d0, 64, 128, 64, 64, &green).unwrap();
         // icon 2 on sheet 1 -> col=0, row=1 -> (0, 64)
@@ -646,7 +649,7 @@ mod tests {
         let t0 = create_blank_sprite(D3dFormat::Dxt1, 128, 128, 128, 128).unwrap();
         let mut target = make_doc(vec![t0]);
 
-        let items = vec![
+        let items = [
             (0x0001_0000, 5), // sheet 0, icon 5 (needs expand 128 -> 256)
             (0x0001_0000, 5), // duplicate, should be deduped
             (0x0001_0000, 0), // sheet 0, icon 0 (identical blank)

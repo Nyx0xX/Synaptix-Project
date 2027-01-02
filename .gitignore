@@ -62,6 +62,9 @@ SynaptixAuthServer/discord-bot/data/
 SynaptixWebsite/*/services/platform-api/data/backups/
 SynaptixWebsite/*/services/platform-api/data/storage/
 
+SynaptixData/dist/
+SynaptixData/masters/sprites/
+
 # ==============================================================================
 # Global Build, Cache, Runtime & IDE Patterns
 # ==============================================================================

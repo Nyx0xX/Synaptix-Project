@@ -94,7 +94,7 @@ fn u32_at(d: &[u8], p: usize) -> u32 {
 
 /// `[count][row_size]` header at `p` describing exactly `len` bytes.
 fn table_at(d: &[u8], p: usize, len: usize) -> Option<(usize, usize)> {
-    if len < 8 || p.checked_add(len).map_or(true, |end| end > d.len()) {
+    if len < 8 || p.checked_add(len).is_none_or(|end| end > d.len()) {
         return None;
     }
     let count = u32_at(d, p) as i32;
@@ -134,7 +134,7 @@ fn try_f1(d: &[u8]) -> Option<(Container, Vec<RawTable>)> {
         let id = u16_at(d, pos);
         let len = u32_at(d, pos + 2) as usize;
         let own = u32_at(d, pos + 6) as usize;
-        if id >> 8 != 0xF1 || own != pos || pos.checked_add(10).and_then(|b| b.checked_add(len)).map_or(true, |end| end > d.len()) {
+        if id >> 8 != 0xF1 || own != pos || pos.checked_add(10).and_then(|b| b.checked_add(len)).is_none_or(|end| end > d.len()) {
             return None;
         }
         let body = pos + 10;
@@ -155,7 +155,7 @@ fn try_index_table(d: &[u8]) -> Option<(Container, Vec<RawTable>)> {
         return None;
     }
     let first_off = u32_at(d, 6) as usize;
-    if first_off < 14 || (first_off - 2) % 12 != 0 {
+    if first_off < 14 || !(first_off - 2).is_multiple_of(12) {
         return None;
     }
     // The directory must fit inside the file; a random header otherwise

@@ -1,0 +1,17 @@
+{
+  "table_name": "NDCharacter_Action",
+  "domain": "characters",
+  "source_legacy_table": "NDCharacter.edf::Action",
+  "source_legacy_tables": [
+    "NDCharacter.edf::Action"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[32]",
+      "default_value": ""
+    }
+  }
+}

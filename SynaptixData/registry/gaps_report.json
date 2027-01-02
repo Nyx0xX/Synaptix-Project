@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "product": "Reforged Faith Online",
+  "engine": "Synaptix",
+  "gaps": [
+    {
+      "id": "GAP-001",
+      "file": "NDItem.edf",
+      "severity": "warning",
+      "affected_count": 12,
+      "summary": "12 empty or corrupt name cells in legacy NDItem.edf corpus.",
+      "policy": "Preserve raw empty/null cells honestly; never fabricate item names."
+    },
+    {
+      "id": "GAP-002",
+      "file": "Map.edf",
+      "severity": "warning",
+      "affected_count": 1,
+      "summary": "CTR-013: legacy nested.rs RLE truncation bug on save (safe when read-only); schemas/aop/map.json swaps Width/Height vs client sub_74A8C0 and mislabels Portal _44 as Angle.",
+      "policy": "Read-only import only; preserve legacy column metadata and flag semantic remap for Phase 2."
+    },
+    {
+      "id": "GAP-003",
+      "file": "MobMessage_str.dat",
+      "severity": "warning",
+      "affected_count": 1,
+      "summary": "schemas/server/MobMessage_str.json (1 table) has a known schema/decode gap.",
+      "policy": "Report decode errors honestly without fabricating strings."
+    },
+    {
+      "id": "GAP-004",
+      "file": "SkillForce.edf",
+      "severity": "info",
+      "affected_count": 261,
+      "summary": "Both skillforce.json (5 tables, 941 cols) and rf455/skillforce.json (5 tables, 946 cols) contain 261 placeholder-named columns (_*, unk*, field*, col*, pad*, reserved*).",
+      "policy": "Retain placeholder column names verbatim and default visibility to Server; never invent domain labels."
+    },
+    {
+      "id": "GAP-005",
+      "file": "MountItem.dat",
+      "severity": "warning",
+      "affected_count": 1,
+      "summary": "No server schema exists in schemas/server/ for MountItem.dat (client Table 46 MountItem exists in schemas/rf455/item.json, 48 tables total).",
+      "policy": "Skip server MountItem.dat import with explicit warning until server schema is verified."
+    }
+  ]
+}

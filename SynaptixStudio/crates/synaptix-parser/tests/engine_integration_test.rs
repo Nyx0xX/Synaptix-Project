@@ -11,8 +11,19 @@ use synaptix_parser::workbook_api::{
 };
 use synaptix_parser::workspace::{detect_roles, ParserWorkspace};
 
+fn studio_415_input_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("dist")
+        .join("Synaptix Studio")
+        .join("4.15")
+        .join("Parser")
+        .join("input")
+}
+
 fn game_data_dir() -> PathBuf {
-    PathBuf::from(r"D:\Coding Zone\Synaptix_Project\Synaptix Parser\dist\release\GameData")
+    studio_415_input_dir()
 }
 
 #[test]
@@ -216,7 +227,7 @@ fn health_check_and_relations_run_cleanly() {
 }
 
 fn live_415_input_dir() -> PathBuf {
-    PathBuf::from(r"d:\Coding Zone\Synaptix_Project\Synaptix Studio\dist\Synaptix Studio\4.15\Parser\input")
+    studio_415_input_dir()
 }
 
 #[test]

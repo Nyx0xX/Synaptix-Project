@@ -1,0 +1,192 @@
+{
+  "table_name": "ItemCombineData",
+  "domain": "economy",
+  "source_legacy_table": "Item.edf::ItemCombineData",
+  "source_legacy_tables": [
+    "Item.edf::ItemCombineData"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "stb",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "Code_list": {
+      "name": "Code_list",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Code_list",
+        "legacy_columns": [
+          "Code1",
+          "Code2",
+          "Code3",
+          "Code4",
+          "Code5"
+        ]
+      }
+    },
+    "CombineIdx": {
+      "name": "CombineIdx",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ID": {
+      "name": "ID",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ID",
+        "legacy_columns": [
+          "ID1",
+          "ID2",
+          "ID3",
+          "ID4",
+          "ID5"
+        ]
+      }
+    },
+    "Index": {
+      "name": "Index",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Index",
+        "legacy_columns": [
+          "Index1",
+          "Index2",
+          "Index3",
+          "Index4",
+          "Index5"
+        ]
+      }
+    },
+    "Need": {
+      "name": "Need",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Need",
+        "legacy_columns": [
+          "Need1",
+          "Need2",
+          "Need3",
+          "Need4",
+          "Need5"
+        ]
+      }
+    },
+    "Num": {
+      "name": "Num",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "TradeValue": {
+      "name": "TradeValue",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "dwFee": {
+      "name": "dwFee",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "dwTradeMoney": {
+      "name": "dwTradeMoney",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "none_list": {
+      "name": "none_list",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "none_list",
+        "legacy_columns": [
+          "none#2",
+          "none#3"
+        ]
+      }
+    },
+    "rindex": {
+      "name": "rindex",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "rtype": {
+      "name": "rtype",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Code_list",
+      "legacy_columns": [
+        "Code1",
+        "Code2",
+        "Code3",
+        "Code4",
+        "Code5"
+      ]
+    },
+    {
+      "array_field": "ID",
+      "legacy_columns": [
+        "ID1",
+        "ID2",
+        "ID3",
+        "ID4",
+        "ID5"
+      ]
+    },
+    {
+      "array_field": "Index",
+      "legacy_columns": [
+        "Index1",
+        "Index2",
+        "Index3",
+        "Index4",
+        "Index5"
+      ]
+    },
+    {
+      "array_field": "Need",
+      "legacy_columns": [
+        "Need1",
+        "Need2",
+        "Need3",
+        "Need4",
+        "Need5"
+      ]
+    },
+    {
+      "array_field": "none_list",
+      "legacy_columns": [
+        "none#2",
+        "none#3"
+      ]
+    }
+  ]
+}

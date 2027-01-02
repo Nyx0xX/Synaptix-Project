@@ -164,7 +164,7 @@ fn build_four_point_star(center: Pos2, outer_r: f32, inner_r: f32, rotation: f32
     let mut pts = [center; 8];
     for (k, slot) in pts.iter_mut().enumerate() {
         let angle = rotation - FRAC_PI_2 + (k as f32) * (TAU / 8.0);
-        let r = if k % 2 == 0 { outer_r } else { inner_r };
+        let r = if k.is_multiple_of(2) { outer_r } else { inner_r };
         *slot = pos2(center.x + r * angle.cos(), center.y + r * angle.sin());
     }
     pts

@@ -1,0 +1,215 @@
+{
+  "table_name": "ItemCombine_Combine",
+  "domain": "economy",
+  "source_legacy_table": "ItemCombine.edf::Combine",
+  "source_legacy_tables": [
+    "ItemCombine.edf::Combine"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Commit": {
+      "name": "Commit",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Dur": {
+      "name": "Dur",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Dur#2": {
+      "name": "Dur#2",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Material": {
+      "name": "Material",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    },
+    "Material#2": {
+      "name": "Material#2",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "OperationCount": {
+      "name": "OperationCount",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "OutNum": {
+      "name": "OutNum",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved": {
+      "name": "Reserved",
+      "visibility": "server",
+      "field_type": "raw[3]",
+      "default_value": ""
+    },
+    "Reserved#2": {
+      "name": "Reserved#2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ResultItem": {
+      "name": "ResultItem",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    },
+    "ResultItem#2": {
+      "name": "ResultItem#2",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Unknown_0": {
+      "name": "Unknown_0",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_14": {
+      "name": "Unknown_14",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_18": {
+      "name": "Unknown_18",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1C": {
+      "name": "Unknown_1C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2C": {
+      "name": "Unknown_2C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3C": {
+      "name": "Unknown_3C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_40": {
+      "name": "Unknown_40",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_44": {
+      "name": "Unknown_44",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_48": {
+      "name": "Unknown_48",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_4C": {
+      "name": "Unknown_4C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_50": {
+      "name": "Unknown_50",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_54": {
+      "name": "Unknown_54",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_58": {
+      "name": "Unknown_58",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_5C": {
+      "name": "Unknown_5C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_60": {
+      "name": "Unknown_60",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_64": {
+      "name": "Unknown_64",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_6C": {
+      "name": "Unknown_6C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_70": {
+      "name": "Unknown_70",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_74": {
+      "name": "Unknown_74",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_78": {
+      "name": "Unknown_78",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_8": {
+      "name": "Unknown_8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_C": {
+      "name": "Unknown_C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Upt": {
+      "name": "Upt",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    }
+  }
+}

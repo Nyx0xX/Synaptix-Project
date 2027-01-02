@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "AtlasFrame": {
+      "description": "Single frame entry in a sprite atlas JSON metadata file.",
+      "properties": {
+        "frame_id": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "legacy_index": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "rect": {
+          "$ref": "#/definitions/AtlasRect"
+        },
+        "section": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frame_id",
+        "legacy_index",
+        "rect",
+        "section"
+      ],
+      "type": "object"
+    },
+    "AtlasRect": {
+      "description": "Pixel rectangle inside a lossless PNG/WebP sprite atlas.",
+      "properties": {
+        "h": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "w": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "x": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "y": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "h",
+        "w",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Canonical JSON atlas metadata emitted alongside lossless PNG/WebP sprite sheets.",
+  "properties": {
+    "frames": {
+      "items": {
+        "$ref": "#/definitions/AtlasFrame"
+      },
+      "type": "array"
+    },
+    "legacy_index": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "png_file": {
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "section": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "sheet_height": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "sheet_width": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "source_name": {
+      "type": "string"
+    },
+    "webp_lossless_file": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "frames",
+    "legacy_index",
+    "png_file",
+    "schema_version",
+    "section",
+    "sheet_height",
+    "sheet_width",
+    "source_name"
+  ],
+  "title": "SpriteAtlasMeta",
+  "type": "object"
+}

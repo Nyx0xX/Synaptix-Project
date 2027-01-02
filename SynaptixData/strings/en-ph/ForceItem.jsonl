@@ -1,0 +1,188 @@
+{"id":123592,"field_path":"description","locale":"en-ph","text":"Force Reaver with fire resistance. Cannot be traded with others. Put in force window [CTRL+F] and make shortcut."}
+{"id":123592,"field_path":"name","locale":"en-ph","text":"Training Prism Shard"}
+{"id":123593,"field_path":"description","locale":"en-ph","text":"Force Reaver with water resistance. Cannot be traded with others. Put in force window [CTRL+F] and make shortcut."}
+{"id":123593,"field_path":"name","locale":"en-ph","text":"Training Ice Shard"}
+{"id":123594,"field_path":"description","locale":"en-ph","text":"Force Reaver with earth resistance. Cannot be traded with others. Put in force window [CTRL+F] and make shortcut."}
+{"id":123594,"field_path":"name","locale":"en-ph","text":"Training Vein Fall"}
+{"id":123595,"field_path":"description","locale":"en-ph","text":"Force Reaver with wind resistance. Cannot be traded with others. Put in force window [CTRL+F] and make shortcut."}
+{"id":123595,"field_path":"name","locale":"en-ph","text":"Training Spark"}
+{"id":123596,"field_path":"description","locale":"en-ph","text":"Quickens the target's metabolism, temporarily increasing melee attack speed."}
+{"id":123596,"field_path":"name","locale":"en-ph","text":"Celerity"}
+{"id":123597,"field_path":"description","locale":"en-ph","text":"Channel the Dark Force to turn HP into FP."}
+{"id":123597,"field_path":"name","locale":"en-ph","text":"Sacrifice"}
+{"id":123598,"field_path":"description","locale":"en-ph","text":"Attunes the target to the tides of the Dark Force, temporarily decreasing cast delay of force spells."}
+{"id":123598,"field_path":"name","locale":"en-ph","text":"Tempo"}
+{"id":123599,"field_path":"description","locale":"en-ph","text":"Mastery of the Dark Force temporarily increases the attack power of the target's force spells."}
+{"id":123599,"field_path":"name","locale":"en-ph","text":"Adept"}
+{"id":123600,"field_path":"description","locale":"en-ph","text":"Increases the effectiveness of spells, temporarily improving the attack distance of the target's force spells."}
+{"id":123600,"field_path":"name","locale":"en-ph","text":"Vista"}
+{"id":123601,"field_path":"description","locale":"en-ph","text":"Taps into the currents of the Dark Force, temporarily increasing the target's movement speed"}
+{"id":123601,"field_path":"name","locale":"en-ph","text":"Velocity"}
+{"id":123602,"field_path":"description","locale":"en-ph","text":"Uses the Dark Force to direct a target's attacks, temporarily increasing accuracy."}
+{"id":123602,"field_path":"name","locale":"en-ph","text":"Acuity"}
+{"id":123603,"field_path":"description","locale":"en-ph","text":"A psychic attack using the Dark Force, causing the target to gradually lose HP, FP and SP."}
+{"id":123603,"field_path":"name","locale":"en-ph","text":"Torment"}
+{"id":123604,"field_path":"description","locale":"en-ph","text":"By drawing directly upon the Dark Force, the FP costs of skill and forces are reduced."}
+{"id":123604,"field_path":"name","locale":"en-ph","text":"Conservation"}
+{"id":123605,"field_path":"description","locale":"en-ph","text":"Temporarily converts effect of physical attack to FP. (Apply to self and player of same race)"}
+{"id":123605,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123606,"field_path":"description","locale":"en-ph","text":"Temporarily become invisible. (Apply to self and player of same race)"}
+{"id":123606,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123607,"field_path":"description","locale":"en-ph","text":"Bring back from the dead. (Apply to self and player of same race)"}
+{"id":123607,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123608,"field_path":"description","locale":"en-ph","text":"Increase left time of skill/force against target"}
+{"id":123608,"field_path":"name","locale":"en-ph","text":"Focus"}
+{"id":123609,"field_path":"description","locale":"en-ph","text":"The Light Force flows into the target, restoring SP."}
+{"id":123609,"field_path":"name","locale":"en-ph","text":"Energize"}
+{"id":123610,"field_path":"description","locale":"en-ph","text":"Attunes the target to the flow of the Light Force, temporarily increasing HP/FP recovery rate."}
+{"id":123610,"field_path":"name","locale":"en-ph","text":"Soul Vitality"}
+{"id":123611,"field_path":"description","locale":"en-ph","text":"Strengthens the target's natural tolerance, temporarily increasing Elemental resistances."}
+{"id":123611,"field_path":"name","locale":"en-ph","text":"Resistance"}
+{"id":123612,"field_path":"description","locale":"en-ph","text":"Heals injuries with the Light Force, restoring the target's HP"}
+{"id":123612,"field_path":"name","locale":"en-ph","text":"Healing"}
+{"id":123613,"field_path":"description","locale":"en-ph","text":"Taps into the currents of the Dark Force, temporarily increasing the target's movement speed"}
+{"id":123613,"field_path":"name","locale":"en-ph","text":"Velocity"}
+{"id":123614,"field_path":"description","locale":"en-ph","text":"Reads the flow of Light Force, allowing the target to predict attacks.  Temporarily increasing dodge ability."}
+{"id":123614,"field_path":"name","locale":"en-ph","text":"Agility"}
+{"id":123615,"field_path":"description","locale":"en-ph","text":"Endows armor with blessings of the Light Force, temporarily increasing the target's defense power."}
+{"id":123615,"field_path":"name","locale":"en-ph","text":"Aegis"}
+{"id":123616,"field_path":"description","locale":"en-ph","text":"By drawing directly upon the Dark Force, the FP costs of skill and forces are reduced."}
+{"id":123616,"field_path":"name","locale":"en-ph","text":"Conservation"}
+{"id":123617,"field_path":"description","locale":"en-ph","text":"Temporarily converts effect of physical attack to HP (Apply to self and player of same race)"}
+{"id":123617,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123618,"field_path":"description","locale":"en-ph","text":"Temporarily increases defense. (Apply to self and player of same race)"}
+{"id":123618,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123619,"field_path":"description","locale":"en-ph","text":"Restores target's HP (Apply to self and player of same race)"}
+{"id":123619,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123620,"field_path":"description","locale":"en-ph","text":"Attack the target with a shard of light."}
+{"id":123620,"field_path":"name","locale":"en-ph","text":"Prism Shard"}
+{"id":123621,"field_path":"description","locale":"en-ph","text":"Walls of fire erupt around the caster."}
+{"id":123621,"field_path":"name","locale":"en-ph","text":"Fire Wall"}
+{"id":123622,"field_path":"description","locale":"en-ph","text":"An exploding projectile that damages the target and any nearby enemies."}
+{"id":123622,"field_path":"name","locale":"en-ph","text":"Fire Ball"}
+{"id":123623,"field_path":"description","locale":"en-ph","text":"An explosion of light that burns all enemies in a large area around the target."}
+{"id":123623,"field_path":"name","locale":"en-ph","text":"Flash Beam"}
+{"id":123624,"field_path":"description","locale":"en-ph","text":"Shoots the target with a flame like an arrow of fire."}
+{"id":123624,"field_path":"name","locale":"en-ph","text":"Flame Arrow"}
+{"id":123625,"field_path":"description","locale":"en-ph","text":"Spinning rings of fire attack all enemies surrounding the caster."}
+{"id":123625,"field_path":"name","locale":"en-ph","text":"Circle of Fire"}
+{"id":123626,"field_path":"description","locale":"en-ph","text":"A large fireball explodes and does damage to all enemies near the target."}
+{"id":123626,"field_path":"name","locale":"en-ph","text":"Fire Bomb"}
+{"id":123627,"field_path":"description","locale":"en-ph","text":"Beams of light rain down on all enemies in an area around the target."}
+{"id":123627,"field_path":"name","locale":"en-ph","text":"Radiant Fall"}
+{"id":123628,"field_path":"description","locale":"en-ph","text":"Spinning spheres of fire descend upon the target."}
+{"id":123628,"field_path":"name","locale":"en-ph","text":"Blaze Pearl"}
+{"id":123629,"field_path":"description","locale":"en-ph","text":"Blades of fire spin outwards a short distance from the caster."}
+{"id":123629,"field_path":"name","locale":"en-ph","text":"Solar Blade"}
+{"id":123630,"field_path":"description","locale":"en-ph","text":"A lance of flame that pierces the target and damages enemies nearby."}
+{"id":123630,"field_path":"name","locale":"en-ph","text":"Blaze Lance"}
+{"id":123631,"field_path":"description","locale":"en-ph","text":"A rain of meteors descends upon a large area around the target."}
+{"id":123631,"field_path":"name","locale":"en-ph","text":"Meteor Swarm"}
+{"id":123632,"field_path":"description","locale":"en-ph","text":"Attack opponents with a streak of beam"}
+{"id":123632,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123633,"field_path":"description","locale":"en-ph","text":"Attack opponents with magma from ground"}
+{"id":123633,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123634,"field_path":"description","locale":"en-ph","text":"Attack opponents with fire bird"}
+{"id":123634,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123635,"field_path":"description","locale":"en-ph","text":"Attack opponents with strong light beam which is blessed by the Sun."}
+{"id":123635,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123636,"field_path":"description","locale":"en-ph","text":"Attack the target with a shard of ice."}
+{"id":123636,"field_path":"name","locale":"en-ph","text":"Ice Shard"}
+{"id":123637,"field_path":"description","locale":"en-ph","text":"A column of steaming water strikes the target and nearby enemies."}
+{"id":123637,"field_path":"name","locale":"en-ph","text":"Geyser"}
+{"id":123638,"field_path":"description","locale":"en-ph","text":"Blinds the target, temporarily reducing accuracy."}
+{"id":123638,"field_path":"name","locale":"en-ph","text":"Blind Sight"}
+{"id":123639,"field_path":"description","locale":"en-ph","text":"Weakens the target's armor, temporarily decreasing defense power."}
+{"id":123639,"field_path":"name","locale":"en-ph","text":"Weakness"}
+{"id":123640,"field_path":"description","locale":"en-ph","text":"Shoots the target with an arrow of ice."}
+{"id":123640,"field_path":"name","locale":"en-ph","text":"Frost Arrow"}
+{"id":123641,"field_path":"description","locale":"en-ph","text":"Sends a blade of water to cut the target and any nearby enemies."}
+{"id":123641,"field_path":"name","locale":"en-ph","text":"Aqua Blade"}
+{"id":123642,"field_path":"description","locale":"en-ph","text":"Strips away the target's natural tolerance, temporarily reducing elemental resistance."}
+{"id":123642,"field_path":"name","locale":"en-ph","text":"Vulnerability"}
+{"id":123643,"field_path":"description","locale":"en-ph","text":"Saps the target's strength, temporarily reducing attack power."}
+{"id":123643,"field_path":"name","locale":"en-ph","text":"Enfeeblement"}
+{"id":123644,"field_path":"description","locale":"en-ph","text":"Summons a focused wave of water to sweep away the target."}
+{"id":123644,"field_path":"name","locale":"en-ph","text":"Raging Wave"}
+{"id":123645,"field_path":"description","locale":"en-ph","text":"Blades of ice explode from the caster, cutting all nearby enemies."}
+{"id":123645,"field_path":"name","locale":"en-ph","text":"Frost Nova"}
+{"id":123646,"field_path":"description","locale":"en-ph","text":"Slows the target's reactions to a crawl, temporarily decreasing Critical and Dodge ability."}
+{"id":123646,"field_path":"name","locale":"en-ph","text":"Sloth"}
+{"id":123647,"field_path":"description","locale":"en-ph","text":"Reduces a target's inertia, temporarily decreasing attack speed."}
+{"id":123647,"field_path":"name","locale":"en-ph","text":"Slow"}
+{"id":123648,"field_path":"description","locale":"en-ph","text":"Attack opponents with water beams"}
+{"id":123648,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123649,"field_path":"description","locale":"en-ph","text":"Attack opponents with snowstorm"}
+{"id":123649,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123650,"field_path":"description","locale":"en-ph","text":"Temporarily make opponents recover HP/FP slowly"}
+{"id":123650,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123651,"field_path":"description","locale":"en-ph","text":"Temporarily increase critical attack skill"}
+{"id":123651,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123652,"field_path":"description","locale":"en-ph","text":"A vein of rock bursts from the ground towards an enemy."}
+{"id":123652,"field_path":"name","locale":"en-ph","text":"Vein Fall"}
+{"id":123653,"field_path":"description","locale":"en-ph","text":"Emissions of poisonous gas form a mist covering a large area around an enemy."}
+{"id":123653,"field_path":"name","locale":"en-ph","text":"Poison Mist"}
+{"id":123654,"field_path":"description","locale":"en-ph","text":"Manipulate the ley lines around the target, preventing the use of Force buffs."}
+{"id":123654,"field_path":"name","locale":"en-ph","text":"Suppress"}
+{"id":123655,"field_path":"description","locale":"en-ph","text":"Manipulate the ley lines around the target, preventing the use of Force debuffs."}
+{"id":123655,"field_path":"name","locale":"en-ph","text":"Repress"}
+{"id":123656,"field_path":"description","locale":"en-ph","text":"Summons a sharp blade of rock to strike from directly underneath the target."}
+{"id":123656,"field_path":"name","locale":"en-ph","text":"Rock Blade"}
+{"id":123657,"field_path":"description","locale":"en-ph","text":"Causes poisonous flowers to bloom in a large area around the target, releasing deadly spores."}
+{"id":123657,"field_path":"name","locale":"en-ph","text":"Poison Bloom"}
+{"id":123658,"field_path":"description","locale":"en-ph","text":"Strikes vital points, preventing a target from using skill buffs."}
+{"id":123658,"field_path":"name","locale":"en-ph","text":"Stifle"}
+{"id":123659,"field_path":"description","locale":"en-ph","text":"Entangles a target with vines, preventing them from running."}
+{"id":123659,"field_path":"name","locale":"en-ph","text":"Entangle"}
+{"id":123660,"field_path":"description","locale":"en-ph","text":"Fires a blast of poison at a target."}
+{"id":123660,"field_path":"name","locale":"en-ph","text":"Venom"}
+{"id":123661,"field_path":"description","locale":"en-ph","text":"Calls a blasting sandstorm that ravages the target and nearby enemies."}
+{"id":123661,"field_path":"name","locale":"en-ph","text":"Sand Storm"}
+{"id":123662,"field_path":"description","locale":"en-ph","text":"Strikes critical vital points, preventing a target from using attack Skills."}
+{"id":123662,"field_path":"name","locale":"en-ph","text":"Restrain"}
+{"id":123663,"field_path":"description","locale":"en-ph","text":"Strike critical vital points, preventing a target from using attack Forces."}
+{"id":123663,"field_path":"name","locale":"en-ph","text":"Contain"}
+{"id":123664,"field_path":"description","locale":"en-ph","text":"Attack opponents with virus"}
+{"id":123664,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123665,"field_path":"description","locale":"en-ph","text":"Attack opponents with many tiny stones"}
+{"id":123665,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123666,"field_path":"description","locale":"en-ph","text":"Temporarily make opponents recover HP/FP/ST slowly"}
+{"id":123666,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123667,"field_path":"description","locale":"en-ph","text":"Removes the target's ability to run"}
+{"id":123667,"field_path":"name","locale":"en-ph","text":"Not Available"}
+{"id":123668,"field_path":"description","locale":"en-ph","text":"A small spark of electricity pulses towards the target."}
+{"id":123668,"field_path":"name","locale":"en-ph","text":"Spark"}
+{"id":123669,"field_path":"description","locale":"en-ph","text":"Calls a swirling wind that cuts around the caster."}
+{"id":123669,"field_path":"name","locale":"en-ph","text":"Wind Shear"}
+{"id":123670,"field_path":"description","locale":"en-ph","text":"Cuts the concentration of the target, removing one Skill buff."}
+{"id":123670,"field_path":"name","locale":"en-ph","text":"Counter"}
+{"id":123671,"field_path":"description","locale":"en-ph","text":"Cuts the mystical ties of the target, removing one Force buff."}
+{"id":123671,"field_path":"name","locale":"en-ph","text":"Dispel"}
+{"id":123672,"field_path":"description","locale":"en-ph","text":"Calls forth lighting to crash down onto the target."}
+{"id":123672,"field_path":"name","locale":"en-ph","text":"Lightning Bolt"}
+{"id":123673,"field_path":"description","locale":"en-ph","text":"Causes pressurized air around the caster to explode outwards."}
+{"id":123673,"field_path":"name","locale":"en-ph","text":"Air Blast"}
+{"id":123674,"field_path":"description","locale":"en-ph","text":"Removes harmful effects, removing a Force debuff."}
+{"id":123674,"field_path":"name","locale":"en-ph","text":"Refresh"}
+{"id":123675,"field_path":"description","locale":"en-ph","text":"Causes the air to swirl in visible patterns, revealing invisible enemies."}
+{"id":123675,"field_path":"name","locale":"en-ph","text":"Sight"}
+{"id":123676,"field_path":"description","locale":"en-ph","text":"Shoots a wind vacuum to hit the target."}
+{"id":123676,"field_path":"name","locale":"en-ph","text":"Wind Blast"}
+{"id":123677,"field_path":"description","locale":"en-ph","text":"Causes lightning to arc around in a large area around the target."}
+{"id":123677,"field_path":"name","locale":"en-ph","text":"Chain Lightning"}
+{"id":123678,"field_path":"description","locale":"en-ph","text":"Totally disrupts a target's concentration, removing all Skill buffs."}
+{"id":123678,"field_path":"name","locale":"en-ph","text":"Individual Cancellation"}
+{"id":123679,"field_path":"description","locale":"en-ph","text":"Totally disrupts a target's mystic ties, removing all Force buffs."}
+{"id":123679,"field_path":"name","locale":"en-ph","text":"Offensive Cancellation"}
+{"id":123680,"field_path":"description","locale":"en-ph","text":"Attack opponents with increasing gravity"}
+{"id":123680,"field_path":"name","locale":"en-ph","text":"Gravity Field"}
+{"id":123681,"field_path":"description","locale":"en-ph","text":"Attack opponents with a bird bomb"}
+{"id":123681,"field_path":"name","locale":"en-ph","text":"Thunder Bird"}
+{"id":123682,"field_path":"description","locale":"en-ph","text":"Remove the force resistance force an opponent is using"}
+{"id":123682,"field_path":"name","locale":"en-ph","text":"Defensive Cancellation"}
+{"id":123683,"field_path":"description","locale":"en-ph","text":"Remove every force and skill which opponents are using"}
+{"id":123683,"field_path":"name","locale":"en-ph","text":"Surcease"}
+{"id":123684,"field_path":"description","locale":"en-ph","text":"Weakens the target's armor, temporarily decreasing defense power."}
+{"id":123684,"field_path":"name","locale":"en-ph","text":"Training Weakness"}
+{"id":123685,"field_path":"description","locale":"en-ph","text":"Manipulate the ley lines around the target, preventing the use of Force debuffs."}
+{"id":123685,"field_path":"name","locale":"en-ph","text":"Training Mute Soul"}

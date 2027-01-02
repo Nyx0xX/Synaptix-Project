@@ -178,11 +178,11 @@ pub fn copy_selection_to_clipboard(
     let mut count = 0usize;
     for r in r0..=r1 {
         let fr = table.view[r] as usize;
-        for c in c0..=c1 {
-            if c > c0 {
+        for (i, col) in cols[c0..=c1].iter().enumerate() {
+            if i > 0 {
                 tsv.push('\t');
             }
-            let v = read_cell_string(ws, table, joined, fr, cols[c].col_idx);
+            let v = read_cell_string(ws, table, joined, fr, col.col_idx);
             tsv.push_str(&v.replace(['\t', '\r', '\n'], " "));
             count += 1;
         }
@@ -1754,9 +1754,8 @@ fn auto_fit_column_width(
         .size()
         .x
         + if col.is_joined { 46.0 } else { 26.0 };
-    let sample = table.view.len().min(200);
-    for vr in 0..sample {
-        let fr = table.view[vr] as usize;
+    for &raw_fr in table.view.iter().take(200) {
+        let fr = raw_fr as usize;
         let val = read_cell_string(ws, table, joined, fr, col.col_idx);
         let first_line = val.lines().next().unwrap_or("");
         let w = ui
@@ -2390,9 +2389,8 @@ fn compute_selection_stats(
     // Cap stats scan to 5,000 cells to keep UI 60fps on huge selections
     'outer: for vr in r0..=r1 {
         let fr = table.view[vr] as usize;
-        for c in c0..=c1 {
+        for col in &cols[c0..=c1] {
             count += 1;
-            let col = &cols[c];
             if col.col_idx < table.cols.len() && col.kind.is_numeric() {
                 buf.clear();
                 table.cell_text(fr, col.col_idx, &mut buf);

@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Canonical authoring row stored as one line of LF-terminated JSONL in `SynaptixData/tables/`.",
+  "properties": {
+    "extra_strings": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "fields": {
+      "additionalProperties": true,
+      "type": "object"
+    },
+    "id": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "is_canary_test": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "legacy_index": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "CanonicalRow",
+  "type": "object"
+}

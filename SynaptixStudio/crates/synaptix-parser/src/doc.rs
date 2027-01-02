@@ -122,7 +122,7 @@ impl Table {
 
     pub fn validate_cell(&self, c: usize, text: &str) -> Result<(), String> {
         let ty = &self.cols[c].ty;
-        if ty.label == "blob16" {
+        if matches!(ty.label.as_str(), "blob16" | "blob32") {
             return Err("binary data (minimap image) — kept as it is, not edited here".into());
         }
         if ty.label == "rich" {
@@ -240,7 +240,7 @@ pub struct Focus {
 pub struct Document {
     pub path: PathBuf,
     envelope: Option<edf::Envelope>,
-    container: Container,
+    pub(crate) container: Container,
     pub tables: Vec<Table>,
     pub schema: String,
     undo: Vec<Step>,
@@ -259,6 +259,19 @@ impl Document {
     /// `open` for bytes already in memory; `path` names the file (schema
     /// choice, save target) but isn't read.
     pub fn open_bytes(path: &Path, data: Vec<u8>, reg: &Registry) -> Result<Document, String> {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // NDMap stores no counts of its own: they come from Map.edf, next to
+        // the language folder (or beside the file).
+        let map_counts = name.to_ascii_lowercase().starts_with("ndmap.").then(|| sibling_map_counts(path)).flatten();
+        Self::open_bytes_with_counts(path, data, reg, map_counts.as_ref())
+    }
+
+    pub fn open_bytes_with_counts(
+        path: &Path,
+        data: Vec<u8>,
+        reg: &Registry,
+        map_counts: Option<&crate::nested::MapCounts>,
+    ) -> Result<Document, String> {
         let candidates: Vec<(Vec<u8>, Option<edf::Envelope>)> = if edf::is_edf(&data) {
             edf::open_candidates(&data)?.into_iter().map(|(p, e)| (p, Some(e))).collect()
         } else {
@@ -266,10 +279,6 @@ impl Document {
         };
 
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        // NDMap stores no counts of its own: they come from Map.edf, next to
-        // the language folder (or beside the file).
-        let map_counts = name.to_ascii_lowercase().starts_with("ndmap.").then(|| sibling_map_counts(path)).flatten();
-
         let enc = crate::encoding::encoding_for_path(path);
 
         // The envelope variant isn't marked in the file; the one whose payload
@@ -277,7 +286,7 @@ impl Document {
         let mut first_err = None;
         let mut parsed = None;
         for (payload, envelope) in candidates {
-            match parse_payload(reg, &name, &payload, map_counts.as_ref(), enc) {
+            match parse_payload(reg, &name, &payload, map_counts, enc) {
                 Ok((container, raw, schema)) => {
                     parsed = Some((container, raw, schema, envelope));
                     break;
@@ -511,7 +520,7 @@ impl Document {
 
     pub fn delete_rows(&mut self, t: usize, at: usize, count: usize) -> Result<(), String> {
         let table = self.tables.get(t).ok_or("no such table")?;
-        if count == 0 || at.checked_add(count).map_or(true, |end| end > table.count()) {
+        if count == 0 || at.checked_add(count).is_none_or(|end| end > table.count()) {
             return Err("delete range out of range".into());
         }
         if matches!(self.container.layout, Layout::MapFile | Layout::NdMap) && crate::nested::fixed(self.container.layout, table.key) {

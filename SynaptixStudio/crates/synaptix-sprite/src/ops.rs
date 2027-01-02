@@ -100,7 +100,7 @@ pub fn expand_atlas_height(entry: &mut SpriteEntry, new_height: u32) -> Result<(
             new_height, entry.actual_height
         )));
     }
-    if entry.format.block_size().is_some() && new_height % 4 != 0 {
+    if entry.format.block_size().is_some() && !new_height.is_multiple_of(4) {
         return Err(SpriteError::InvalidOperation(format!(
             "DXT texture height {} must be divisible by 4",
             new_height
@@ -251,7 +251,8 @@ pub fn batch_export_cells(
 ) -> Result<usize, SpriteError> {
     fs::create_dir_all(out_dir)?;
 
-    let mut tasks: Vec<(String, u32, Vec<u8>, (u32, u32, u32, u32))> = Vec::new();
+    type CellExportTask = (String, u32, Vec<u8>, (u32, u32, u32, u32));
+    let mut tasks: Vec<CellExportTask> = Vec::new();
     for (sec_idx, sec) in doc.sections.iter().enumerate() {
         for (img_idx, img) in sec.images.iter().enumerate() {
             let rgba = match &img.rgba_cache {

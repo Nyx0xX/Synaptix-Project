@@ -1,0 +1,17 @@
+{
+  "table_name": "NDItemCash",
+  "domain": "economy",
+  "source_legacy_table": "NDItemCash.edf::CashShop Prices",
+  "source_legacy_tables": [
+    "NDItemCash.edf::CashShop Prices"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "CsPrice": {
+      "name": "CsPrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

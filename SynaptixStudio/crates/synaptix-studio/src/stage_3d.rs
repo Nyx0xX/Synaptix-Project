@@ -27,24 +27,13 @@ const MAX_DIST: f32 = 5.0;
 const TURNTABLE_SPEED_RAD_S: f32 = 0.42;
 
 /// Shared CPU-side RGBA texture staging buffer for safe GPU upload on the GL thread.
+#[derive(Default)]
 pub struct StageTextureUpload {
     pub generation: u64,
     pub source_key: u64,
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
-}
-
-impl Default for StageTextureUpload {
-    fn default() -> Self {
-        Self {
-            generation: 0,
-            source_key: 0,
-            width: 0,
-            height: 0,
-            rgba: Vec::new(),
-        }
-    }
 }
 
 /// Interactive state and renderer handle for the 3D Lit Preview Stage.

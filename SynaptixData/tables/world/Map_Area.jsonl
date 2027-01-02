@@ -1,0 +1,253 @@
+{"id":272967,"legacy_index":0,"fields":{"Name":"Union HQ Portal","X":[76,92],"Y":[94,110]}}
+{"id":272968,"legacy_index":1,"fields":{"Index":1,"Name":"Union Outpost Portal","X":[262,278],"Y":[171,187]}}
+{"id":272969,"legacy_index":2,"fields":{"Index":2,"Name":"North Cave entrance","X":[208,224],"Y":[113,129]}}
+{"id":272970,"legacy_index":3,"fields":{"Index":3,"Name":"Southwest Cave entrance","X":[180,196],"Y":[175,191]}}
+{"id":272971,"legacy_index":4,"fields":{"Index":4,"Name":"Southeast Cave entrance","X":[270,286],"Y":[194,210]}}
+{"id":272972,"legacy_index":5,"fields":{"Index":5,"Name":"Passage to Neutral settlement area","X":[345,361],"Y":[255,271]}}
+{"id":272973,"legacy_index":6,"fields":{"Index":6,"Map":1,"Name":"AllianceHQ Portal","X":[306,322],"Y":[191,207]}}
+{"id":272974,"legacy_index":7,"fields":{"Index":7,"Map":1,"Name":"Alliance Outpost Portal","X":[99,115],"Y":[208,224]}}
+{"id":272975,"legacy_index":8,"fields":{"Index":8,"Map":1,"Name":"North Cave entrance","X":[188,204],"Y":[145,161]}}
+{"id":272976,"legacy_index":9,"fields":{"Index":9,"Map":1,"Name":"Southwest Cave entrance","X":[154,170],"Y":[229,245]}}
+{"id":272977,"legacy_index":10,"fields":{"Index":10,"Map":1,"Name":"Passage to Neutral settlement area","X":[25,41],"Y":[210,226]}}
+{"id":272978,"legacy_index":11,"fields":{"Index":11,"Map":2,"Name":"Union Portal","X":[82,98],"Y":[178,194]}}
+{"id":272979,"legacy_index":12,"fields":{"Index":12,"Map":2,"Name":"Alliance Portal","X":[323,339],"Y":[143,159]}}
+{"id":272980,"legacy_index":13,"fields":{"Index":13,"Map":2,"Name":"Empire Portal","X":[307,323],"Y":[340,356]}}
+{"id":272981,"legacy_index":14,"fields":{"Index":14,"Map":2,"Name":"Mining Area North Entrance","X":[229,245],"Y":[148,164]}}
+{"id":272982,"legacy_index":15,"fields":{"Index":15,"Map":2,"Name":"Mining Area Northeast Entrance","X":[272,288],"Y":[154,170]}}
+{"id":272983,"legacy_index":16,"fields":{"Index":16,"Map":2,"Name":"Mining Area East Entrance","X":[308,324],"Y":[212,228]}}
+{"id":272984,"legacy_index":17,"fields":{"Index":17,"Map":2,"Name":"Mining Area South Entrance","X":[225,241],"Y":[296,312]}}
+{"id":272985,"legacy_index":18,"fields":{"Index":18,"Map":2,"Name":"Mining Area Southwest Entrance","X":[178,194],"Y":[266,282]}}
+{"id":272986,"legacy_index":19,"fields":{"Index":19,"Map":2,"Name":"Mining Area West Entrance","X":[162,178],"Y":[219,235]}}
+{"id":272987,"legacy_index":20,"fields":{"Index":20,"Map":2,"Name":"Wasted Mining Area East Entrance","X":[230,246],"Y":[329,345]}}
+{"id":272988,"legacy_index":21,"fields":{"Index":21,"Map":2,"Name":"Wasted Mining Area West Entrance","X":[165,181],"Y":[311,327]}}
+{"id":272989,"legacy_index":22,"fields":{"Index":22,"Map":2,"Name":"Haram Sector Direction","X":[268,284],"Y":[55,71]}}
+{"id":272990,"legacy_index":23,"fields":{"Index":23,"Map":2,"Name":"Solus Sector Direction","X":[22,38],"Y":[267,283]}}
+{"id":272991,"legacy_index":24,"fields":{"Index":24,"Map":2,"Name":"213 Sector Direction","X":[355,371],"Y":[311,327]}}
+{"id":272992,"legacy_index":25,"fields":{"Index":25,"Map":2,"Name":"Controller Device[B]","X":[115,131],"Y":[173,189]}}
+{"id":272993,"legacy_index":26,"fields":{"Index":26,"Map":2,"Name":"Controller Device[C]","X":[331,347],"Y":[194,210]}}
+{"id":272994,"legacy_index":27,"fields":{"Index":27,"Map":2,"Name":"Controller Device[A]","X":[271,287],"Y":[314,330]}}
+{"id":272995,"legacy_index":28,"fields":{"Index":28,"Map":3,"Name":"EmpireHQ Portal","X":[92,108],"Y":[275,291]}}
+{"id":272996,"legacy_index":29,"fields":{"Index":29,"Map":3,"Name":"Empire Outpost Portal","X":[247,263],"Y":[198,214]}}
+{"id":272997,"legacy_index":30,"fields":{"Index":30,"Map":3,"Name":"Arid Cave Upper Entrance","X":[120,136],"Y":[192,208]}}
+{"id":272998,"legacy_index":31,"fields":{"Index":31,"Map":3,"Name":"Arid Cave Bottom Entrance","X":[129,145],"Y":[212,228]}}
+{"id":272999,"legacy_index":32,"fields":{"Index":32,"Map":3,"Name":"Snatcher Shrine South Entrance","X":[306,322],"Y":[301,317]}}
+{"id":273000,"legacy_index":33,"fields":{"Index":33,"Map":3,"Name":"Snatcher Shrine North Entrance","X":[299,315],"Y":[199,215]}}
+{"id":273001,"legacy_index":34,"fields":{"Index":34,"Map":3,"Name":"Passage to Neutral settlement area","X":[319,335],"Y":[175,191]}}
+{"id":273002,"legacy_index":35,"fields":{"Index":35,"Map":4,"Name":"Solus Settlement Portal","X":[140,156],"Y":[220,236]}}
+{"id":273003,"legacy_index":36,"fields":{"Index":36,"Map":4,"Name":"Numerus Settement Passage","X":[113,129],"Y":[269,285]}}
+{"id":273004,"legacy_index":37,"fields":{"Index":37,"Map":4,"Name":"Twin Cave Entrance","X":[212,228],"Y":[117,133]}}
+{"id":273005,"legacy_index":38,"fields":{"Index":38,"Map":4,"Name":"Passage to Crag mining area","X":[60,76],"Y":[218,234]}}
+{"id":273006,"legacy_index":39,"fields":{"Index":39,"Map":4,"Name":"Passage to Anacaade settlement","X":[73,89],"Y":[158,174]}}
+{"id":273007,"legacy_index":40,"fields":{"Index":40,"Map":4,"Name":"Passage to Union HQ","X":[69,85],"Y":[93,109]}}
+{"id":273008,"legacy_index":41,"fields":{"Index":41,"Map":5,"Name":"Anacaade Settlement Portal","X":[204,220],"Y":[322,338]}}
+{"id":273009,"legacy_index":42,"fields":{"Index":42,"Map":5,"Name":"Armory-213 Passage","X":[202,218],"Y":[346,362]}}
+{"id":273010,"legacy_index":43,"fields":{"Index":43,"Map":5,"Name":"Cave North Entrance Near Herodian Lab","X":[102,118],"Y":[293,309]}}
+{"id":273011,"legacy_index":44,"fields":{"Index":44,"Map":5,"Name":"Cave South Entrance Near Herodian Lab","X":[102,118],"Y":[313,329]}}
+{"id":273012,"legacy_index":45,"fields":{"Index":45,"Map":5,"Name":"Passage to Solus settlement","X":[362,378],"Y":[186,202]}}
+{"id":273013,"legacy_index":46,"fields":{"Index":46,"Map":6,"Name":"Haram Settlement Portal","X":[48,64],"Y":[241,257]}}
+{"id":273014,"legacy_index":47,"fields":{"Index":47,"Map":6,"Name":"Armory-117 Passage","X":[28,44],"Y":[236,252]}}
+{"id":273015,"legacy_index":48,"fields":{"Index":48,"Map":6,"Name":"Passage to Numverus settlement","X":[158,174],"Y":[134,150]}}
+{"id":273016,"legacy_index":49,"fields":{"Index":49,"Map":6,"Name":"Passage to Numverus settlement","X":[293,309],"Y":[138,154]}}
+{"id":273017,"legacy_index":50,"fields":{"Index":50,"Map":6,"Name":"Passage to Numverus settlement","X":[333,349],"Y":[129,145]}}
+{"id":273018,"legacy_index":51,"fields":{"Index":51,"Map":6,"Name":"Passage to Alliance HQ","X":[263,279],"Y":[259,275]}}
+{"id":273019,"legacy_index":52,"fields":{"Index":52,"Map":6,"Name":"Black mire Cave Southwest Entrance","X":[77,93],"Y":[281,297]}}
+{"id":273020,"legacy_index":53,"fields":{"Index":53,"Map":6,"Name":"Black mire Cave Southeast Entrance","X":[176,192],"Y":[276,292]}}
+{"id":273021,"legacy_index":54,"fields":{"Index":54,"Map":6,"Name":"Black mire Cave East Entrance","X":[179,195],"Y":[227,243]}}
+{"id":273022,"legacy_index":55,"fields":{"Index":55,"Map":6,"Name":"Black mire Cave North Entrance","X":[161,177],"Y":[195,211]}}
+{"id":273023,"legacy_index":56,"fields":{"Index":56,"Map":6,"Name":"Black mire Cave NorthWest Entrance","X":[135,151],"Y":[216,232]}}
+{"id":273024,"legacy_index":57,"fields":{"Index":57,"Map":6,"Name":"Passage to Crag mining area","X":[114,130],"Y":[205,221]}}
+{"id":273025,"legacy_index":58,"fields":{"Index":58,"Map":7,"Name":"Numerus Settlement Portal","X":[72,88],"Y":[132,148]}}
+{"id":273026,"legacy_index":59,"fields":{"Index":59,"Map":7,"Name":"Solus Settlement Passage","X":[75,91],"Y":[93,109]}}
+{"id":273027,"legacy_index":60,"fields":{"Index":60,"Map":7,"Name":"Passage to Haram Settlement","X":[115,131],"Y":[261,277]}}
+{"id":273028,"legacy_index":61,"fields":{"Index":61,"Map":7,"Name":"Passage to Haram Settlement","X":[280,296],"Y":[264,280]}}
+{"id":273029,"legacy_index":62,"fields":{"Index":62,"Map":7,"Name":"Passage to Haram Settlement","X":[331,347],"Y":[256,272]}}
+{"id":273030,"legacy_index":63,"fields":{"Index":63,"Map":7,"Name":"Vafer Shrine South Entrance","X":[332,348],"Y":[195,211]}}
+{"id":273031,"legacy_index":64,"fields":{"Index":64,"Map":7,"Name":"Vafer Shrine North Entrance","X":[271,287],"Y":[120,136]}}
+{"id":273032,"legacy_index":65,"fields":{"Index":65,"Map":7,"Name":"Vafer Shrine West Entrance","X":[264,280],"Y":[149,165]}}
+{"id":273033,"legacy_index":66,"fields":{"Index":66,"Map":8,"Name":"Armory-213 Portal","X":[368,384],"Y":[73,89]}}
+{"id":273034,"legacy_index":67,"fields":{"Index":67,"Map":8,"Name":"Anacaade Settlement Passage","X":[348,364],"Y":[54,70]}}
+{"id":273035,"legacy_index":68,"fields":{"Index":68,"Map":8,"Name":"Passage to Armory-117","X":[310,326],"Y":[338,354]}}
+{"id":273036,"legacy_index":69,"fields":{"Index":69,"Map":8,"Name":"Passage to Armory-117","X":[173,189],"Y":[342,358]}}
+{"id":273037,"legacy_index":70,"fields":{"Index":70,"Map":8,"Name":"Middlestone Catacomb Entrance","X":[164,180],"Y":[79,95]}}
+{"id":273038,"legacy_index":71,"fields":{"Index":71,"Map":8,"Name":"Middlestone Snake Canyon Entrance","X":[19,35],"Y":[163,179]}}
+{"id":273039,"legacy_index":72,"fields":{"Index":72,"Map":8,"Name":"Middlestone Snatcher Gate Entrance","X":[168,184],"Y":[232,248]}}
+{"id":273040,"legacy_index":73,"fields":{"Index":73,"Map":8,"Name":"Middlestone Somorrah Moor Entrance","X":[270,286],"Y":[292,308]}}
+{"id":273041,"legacy_index":74,"fields":{"Index":74,"Map":8,"Name":"Passage to Crag mining area","X":[383,399],"Y":[208,224]}}
+{"id":273042,"legacy_index":75,"fields":{"Index":75,"Map":9,"Name":"Armory-117 Portal","X":[319,335],"Y":[84,100]}}
+{"id":273043,"legacy_index":76,"fields":{"Index":76,"Map":9,"Name":"Haram Settlement Passage","X":[328,344],"Y":[96,112]}}
+{"id":273044,"legacy_index":77,"fields":{"Index":77,"Map":9,"Name":"Passage to Armory-213","X":[181,197],"Y":[60,76]}}
+{"id":273045,"legacy_index":78,"fields":{"Index":78,"Map":9,"Name":"Passage to Armory-213","X":[71,87],"Y":[66,82]}}
+{"id":273046,"legacy_index":79,"fields":{"Index":79,"Map":9,"Name":"Passage to Empire HQ","X":[39,55],"Y":[104,120]}}
+{"id":273047,"legacy_index":80,"fields":{"Index":80,"Map":9,"Name":"Area A Hangar Entrance","X":[58,74],"Y":[135,151]}}
+{"id":273048,"legacy_index":81,"fields":{"Index":81,"Map":9,"Name":"Area C and B Passage","X":[150,166],"Y":[250,266]}}
+{"id":273049,"legacy_index":82,"fields":{"Index":82,"Map":9,"Name":"Area E Cargo Warehouse Entrance","X":[299,315],"Y":[174,190]}}
+{"id":273050,"legacy_index":83,"fields":{"Index":83,"Map":10,"Name":"Union Wharf","X":[72,88],"Y":[179,195]}}
+{"id":273051,"legacy_index":84,"fields":{"Index":84,"Map":10,"Name":"Alliance Wharf","X":[272,288],"Y":[169,185]}}
+{"id":273052,"legacy_index":85,"fields":{"Index":85,"Map":10,"Name":"Empire Wharf","X":[183,199],"Y":[87,103]}}
+{"id":273053,"legacy_index":86,"fields":{"Index":86,"Map":10,"Name":"Kartella Platform","X":[152,218],"Y":[278,346]}}
+{"id":273054,"legacy_index":87,"fields":{"Index":87,"Map":10,"Name":"Jack's Lot","X":[40,106],"Y":[292,258]}}
+{"id":273055,"legacy_index":88,"fields":{"Index":88,"Map":10,"Name":"Bellato repair place","X":[53,92],"Y":[240,274]}}
+{"id":273056,"legacy_index":89,"fields":{"Index":89,"Map":10,"Name":"Lookout Wharf","X":[57,89],"Y":[79,108]}}
+{"id":273057,"legacy_index":90,"fields":{"Index":90,"Map":10,"Name":"White Hole","X":[152,199],"Y":[177,222]}}
+{"id":273058,"legacy_index":91,"fields":{"Index":91,"Map":10,"Name":"Accrecia Hangar","X":[192,210],"Y":[159,174]}}
+{"id":273059,"legacy_index":92,"fields":{"Index":92,"Map":10,"Name":"Cartella Graveyard","X":[281,314],"Y":[86,108]}}
+{"id":273060,"legacy_index":93,"fields":{"Index":93,"Map":10,"Name":"Lemon Yard","X":[274,301],"Y":[229,256]}}
+{"id":273061,"legacy_index":94,"fields":{"Index":94,"Map":10,"Name":"Fascinating Land","X":[273,296],"Y":[319,340]}}
+{"id":273062,"legacy_index":95,"fields":{"Index":95,"Map":10,"Name":"Kartella BioLab Entrance","X":[61,72],"Y":[297,308]}}
+{"id":273063,"legacy_index":96,"fields":{"Index":96,"Map":11,"Name":"Passage to Coldron Volcanic Area","X":[51,65],"Y":[189,203]}}
+{"id":273064,"legacy_index":97,"fields":{"Index":97,"Map":11,"Name":"Bellato Portal","X":[288,304],"Y":[84,100]}}
+{"id":273065,"legacy_index":98,"fields":{"Index":98,"Map":11,"Name":"Cora Portal","X":[72,88],"Y":[292,308]}}
+{"id":273066,"legacy_index":99,"fields":{"Index":99,"Map":11,"Name":"Accretian Portal","X":[289,305],"Y":[292,308]}}
+{"id":273067,"legacy_index":100,"fields":{"Index":100,"Map":11,"Name":"Windy Cave Entrance","X":[112,128],"Y":[282,297]}}
+{"id":273068,"legacy_index":101,"fields":{"Index":101,"Map":11,"Name":"Windy Cave Exit","X":[134,150],"Y":[234,249]}}
+{"id":273069,"legacy_index":102,"fields":{"Index":102,"Map":11,"Name":"Dust Cave Entrance","X":[280,296],"Y":[255,270]}}
+{"id":273070,"legacy_index":103,"fields":{"Index":103,"Map":11,"Name":"Dust Cave Exit","X":[232,248],"Y":[226,241]}}
+{"id":273071,"legacy_index":104,"fields":{"Index":104,"Map":12,"Name":"Sette Desert","X":[347,361],"Y":[20,34]}}
+{"id":273072,"legacy_index":105,"fields":{"Index":105,"Map":12,"Name":"Abadon Cave Entrance","X":[277,293],"Y":[60,75]}}
+{"id":273073,"legacy_index":106,"fields":{"Index":106,"Map":12,"Name":"Abadon Cave Exit","X":[156,172],"Y":[74,89]}}
+{"id":273074,"legacy_index":107,"fields":{"Index":107,"Map":12,"Name":"Abadon Cave Entrance","X":[316,332],"Y":[96,111]}}
+{"id":273075,"legacy_index":108,"fields":{"Index":108,"Map":12,"Name":"Abadon Cave Exit","X":[245,261],"Y":[314,329]}}
+{"id":273076,"legacy_index":109,"fields":{"Index":109,"Map":12,"Name":"Road to Beast Mountain","X":[178,192],"Y":[355,368]}}
+{"id":273077,"legacy_index":110,"fields":{"Index":110,"Map":13,"Name":"Timere Kalis Entrance","X":[137,150],"Y":[157,168]}}
+{"id":273078,"legacy_index":111,"fields":{"Index":111,"Map":13,"Name":"Timere Kalis Entrance","X":[123,136],"Y":[175,186]}}
+{"id":273079,"legacy_index":112,"fields":{"Index":112,"Map":13,"Name":"Timere Kalis Exit","X":[148,161],"Y":[251,262]}}
+{"id":273080,"legacy_index":113,"fields":{"Index":113,"Map":13,"Name":"Grand Gallery Entrance","X":[288,301],"Y":[196,207]}}
+{"id":273081,"legacy_index":114,"fields":{"Index":114,"Map":24,"Name":"Road to Beast Mountain","X":[45,58],"Y":[329,342]}}
+{"id":273082,"legacy_index":115,"fields":{"Index":115,"Map":25,"Name":"Road to Cauldron Volcanic Area","X":[57,70],"Y":[243,257]}}
+{"id":273083,"legacy_index":116,"fields":{"Index":116,"Map":25,"Name":"Outcast's Land Entrance","X":[365,378],"Y":[233,248]}}
+{"id":273084,"legacy_index":117,"fields":{"Index":117,"Map":26,"Name":"Road to Jack's Land","X":[374,388],"Y":[198,211]}}
+{"id":273085,"legacy_index":118,"fields":{"Index":118,"Map":31,"Name":"Translation","X":[309,313],"Y":[378,382]}}
+{"id":273086,"legacy_index":119,"fields":{"Index":119,"Map":31,"Name":"Translation","X":[45,59],"Y":[46,60]}}
+{"id":273087,"legacy_index":120,"fields":{"Index":120,"Map":32,"Name":"Translation","X":[56,70],"Y":[236,250]}}
+{"id":273088,"legacy_index":121,"fields":{"Index":121,"Map":32,"Name":"Translation","X":[362,376],"Y":[174,188]}}
+{"id":273089,"legacy_index":122,"fields":{"Index":122,"Map":33,"Name":"Translation","X":[56,70],"Y":[236,250]}}
+{"id":273090,"legacy_index":123,"fields":{"Index":123,"Map":33,"Name":"Translation","X":[362,376],"Y":[174,188]}}
+{"id":273091,"legacy_index":124,"fields":{"Index":124,"Map":34,"Name":"Translation","X":[56,70],"Y":[236,250]}}
+{"id":273092,"legacy_index":125,"fields":{"Index":125,"Map":34,"Name":"Translation","X":[362,376],"Y":[174,188]}}
+{"id":273093,"legacy_index":126,"fields":{"Index":126,"Map":37,"X":[226,242],"Y":[336,352]}}
+{"id":273094,"legacy_index":127,"fields":{"Index":127,"Map":37,"X":[121,148],"Y":[148,169]}}
+{"id":273095,"legacy_index":128,"fields":{"Index":128,"Map":37,"X":[274,288],"Y":[253,264]}}
+{"id":273096,"legacy_index":129,"fields":{"Index":129,"Map":37,"X":[292,324],"Y":[244,271]}}
+{"id":273097,"legacy_index":130,"fields":{"Index":130,"Map":37,"X":[229,252],"Y":[164,183]}}
+{"id":273098,"legacy_index":131,"fields":{"Index":131,"Map":37,"X":[178,202],"Y":[154,172]}}
+{"id":273099,"legacy_index":132,"fields":{"Index":132,"Map":37,"X":[240,258],"Y":[262,274]}}
+{"id":273100,"legacy_index":133,"fields":{"Index":334,"Map":38,"X":[72,88],"Y":[179,195]}}
+{"id":273101,"legacy_index":134,"fields":{"Index":335,"Map":38,"X":[272,288],"Y":[169,185]}}
+{"id":273102,"legacy_index":135,"fields":{"Index":336,"Map":38,"X":[183,199],"Y":[87,103]}}
+{"id":273103,"legacy_index":136,"fields":{"Index":337,"Map":38,"X":[152,199],"Y":[177,222]}}
+{"id":273104,"legacy_index":137,"fields":{"Index":354,"Map":39,"X":[72,88],"Y":[179,195]}}
+{"id":273105,"legacy_index":138,"fields":{"Index":355,"Map":39,"X":[272,288],"Y":[169,185]}}
+{"id":273106,"legacy_index":139,"fields":{"Index":356,"Map":39,"X":[183,199],"Y":[87,103]}}
+{"id":273107,"legacy_index":140,"fields":{"Index":357,"Map":39,"X":[152,199],"Y":[177,222]}}
+{"id":273108,"legacy_index":141,"fields":{"Index":358,"Map":40,"X":[72,88],"Y":[179,195]}}
+{"id":273109,"legacy_index":142,"fields":{"Index":359,"Map":40,"X":[272,288],"Y":[169,185]}}
+{"id":273110,"legacy_index":143,"fields":{"Index":360,"Map":40,"X":[183,199],"Y":[87,103]}}
+{"id":273111,"legacy_index":144,"fields":{"Index":361,"Map":40,"X":[152,199],"Y":[177,222]}}
+{"id":273112,"legacy_index":145,"fields":{"Index":134,"Map":44,"X":[72,88],"Y":[179,195]}}
+{"id":273113,"legacy_index":146,"fields":{"Index":135,"Map":44,"X":[272,288],"Y":[169,185]}}
+{"id":273114,"legacy_index":147,"fields":{"Index":136,"Map":44,"X":[183,199],"Y":[87,103]}}
+{"id":273115,"legacy_index":148,"fields":{"Index":137,"Map":44,"X":[152,218],"Y":[278,346]}}
+{"id":273116,"legacy_index":149,"fields":{"Index":138,"Map":44,"X":[40,106],"Y":[292,258]}}
+{"id":273117,"legacy_index":150,"fields":{"Index":139,"Map":44,"X":[53,92],"Y":[240,274]}}
+{"id":273118,"legacy_index":151,"fields":{"Index":140,"Map":44,"X":[57,89],"Y":[79,108]}}
+{"id":273119,"legacy_index":152,"fields":{"Index":141,"Map":44,"X":[152,199],"Y":[177,222]}}
+{"id":273120,"legacy_index":153,"fields":{"Index":142,"Map":44,"X":[192,210],"Y":[159,174]}}
+{"id":273121,"legacy_index":154,"fields":{"Index":143,"Map":44,"X":[281,314],"Y":[86,108]}}
+{"id":273122,"legacy_index":155,"fields":{"Index":144,"Map":44,"X":[274,301],"Y":[229,256]}}
+{"id":273123,"legacy_index":156,"fields":{"Index":145,"Map":44,"X":[273,296],"Y":[319,340]}}
+{"id":273124,"legacy_index":157,"fields":{"Index":146,"Map":44,"X":[61,72],"Y":[297,308]}}
+{"id":273125,"legacy_index":158,"fields":{"Index":147,"Map":45,"X":[72,88],"Y":[179,195]}}
+{"id":273126,"legacy_index":159,"fields":{"Index":148,"Map":45,"X":[272,288],"Y":[169,185]}}
+{"id":273127,"legacy_index":160,"fields":{"Index":149,"Map":45,"X":[183,199],"Y":[87,103]}}
+{"id":273128,"legacy_index":161,"fields":{"Index":150,"Map":45,"X":[152,218],"Y":[278,346]}}
+{"id":273129,"legacy_index":162,"fields":{"Index":151,"Map":45,"X":[40,106],"Y":[292,258]}}
+{"id":273130,"legacy_index":163,"fields":{"Index":152,"Map":45,"X":[53,92],"Y":[240,274]}}
+{"id":273131,"legacy_index":164,"fields":{"Index":153,"Map":45,"X":[57,89],"Y":[79,108]}}
+{"id":273132,"legacy_index":165,"fields":{"Index":154,"Map":45,"X":[152,199],"Y":[177,222]}}
+{"id":273133,"legacy_index":166,"fields":{"Index":155,"Map":45,"X":[192,210],"Y":[159,174]}}
+{"id":273134,"legacy_index":167,"fields":{"Index":156,"Map":45,"X":[281,314],"Y":[86,108]}}
+{"id":273135,"legacy_index":168,"fields":{"Index":157,"Map":45,"X":[274,301],"Y":[229,256]}}
+{"id":273136,"legacy_index":169,"fields":{"Index":158,"Map":45,"X":[273,296],"Y":[319,340]}}
+{"id":273137,"legacy_index":170,"fields":{"Index":159,"Map":45,"X":[61,72],"Y":[297,308]}}
+{"id":273138,"legacy_index":171,"fields":{"Index":186,"Map":46,"X":[51,65],"Y":[189,203]}}
+{"id":273139,"legacy_index":172,"fields":{"Index":187,"Map":46,"X":[288,304],"Y":[84,100]}}
+{"id":273140,"legacy_index":173,"fields":{"Index":188,"Map":46,"X":[72,88],"Y":[292,308]}}
+{"id":273141,"legacy_index":174,"fields":{"Index":189,"Map":46,"X":[289,305],"Y":[292,308]}}
+{"id":273142,"legacy_index":175,"fields":{"Index":190,"Map":46,"X":[112,128],"Y":[282,297]}}
+{"id":273143,"legacy_index":176,"fields":{"Index":191,"Map":46,"X":[134,150],"Y":[234,249]}}
+{"id":273144,"legacy_index":177,"fields":{"Index":192,"Map":46,"X":[280,296],"Y":[255,270]}}
+{"id":273145,"legacy_index":178,"fields":{"Index":193,"Map":46,"X":[232,248],"Y":[226,241]}}
+{"id":273146,"legacy_index":179,"fields":{"Index":194,"Map":47,"X":[51,65],"Y":[189,203]}}
+{"id":273147,"legacy_index":180,"fields":{"Index":195,"Map":47,"X":[288,304],"Y":[84,100]}}
+{"id":273148,"legacy_index":181,"fields":{"Index":196,"Map":47,"X":[72,88],"Y":[292,308]}}
+{"id":273149,"legacy_index":182,"fields":{"Index":197,"Map":47,"X":[289,305],"Y":[292,308]}}
+{"id":273150,"legacy_index":183,"fields":{"Index":198,"Map":47,"X":[112,128],"Y":[282,297]}}
+{"id":273151,"legacy_index":184,"fields":{"Index":199,"Map":47,"X":[134,150],"Y":[234,249]}}
+{"id":273152,"legacy_index":185,"fields":{"Index":200,"Map":47,"X":[280,296],"Y":[255,270]}}
+{"id":273153,"legacy_index":186,"fields":{"Index":201,"Map":47,"X":[232,248],"Y":[226,241]}}
+{"id":273154,"legacy_index":187,"fields":{"Index":218,"Map":48,"X":[347,361],"Y":[20,34]}}
+{"id":273155,"legacy_index":188,"fields":{"Index":219,"Map":48,"X":[277,293],"Y":[60,75]}}
+{"id":273156,"legacy_index":189,"fields":{"Index":220,"Map":48,"X":[156,172],"Y":[74,89]}}
+{"id":273157,"legacy_index":190,"fields":{"Index":221,"Map":48,"X":[316,332],"Y":[96,111]}}
+{"id":273158,"legacy_index":191,"fields":{"Index":222,"Map":48,"X":[245,261],"Y":[314,329]}}
+{"id":273159,"legacy_index":192,"fields":{"Index":223,"Map":48,"X":[178,192],"Y":[355,368]}}
+{"id":273160,"legacy_index":193,"fields":{"Index":224,"Map":49,"X":[347,361],"Y":[20,34]}}
+{"id":273161,"legacy_index":194,"fields":{"Index":225,"Map":49,"X":[277,293],"Y":[60,75]}}
+{"id":273162,"legacy_index":195,"fields":{"Index":226,"Map":49,"X":[156,172],"Y":[74,89]}}
+{"id":273163,"legacy_index":196,"fields":{"Index":227,"Map":49,"X":[316,332],"Y":[96,111]}}
+{"id":273164,"legacy_index":197,"fields":{"Index":228,"Map":49,"X":[245,261],"Y":[314,329]}}
+{"id":273165,"legacy_index":198,"fields":{"Index":229,"Map":49,"X":[178,192],"Y":[355,368]}}
+{"id":273166,"legacy_index":199,"fields":{"Index":242,"Map":50,"X":[137,150],"Y":[157,168]}}
+{"id":273167,"legacy_index":200,"fields":{"Index":243,"Map":50,"X":[123,136],"Y":[175,186]}}
+{"id":273168,"legacy_index":201,"fields":{"Index":244,"Map":50,"X":[148,161],"Y":[251,262]}}
+{"id":273169,"legacy_index":202,"fields":{"Index":245,"Map":50,"X":[288,301],"Y":[196,207]}}
+{"id":273170,"legacy_index":203,"fields":{"Index":246,"Map":51,"X":[137,150],"Y":[157,168]}}
+{"id":273171,"legacy_index":204,"fields":{"Index":247,"Map":51,"X":[123,136],"Y":[175,186]}}
+{"id":273172,"legacy_index":205,"fields":{"Index":248,"Map":51,"X":[148,161],"Y":[251,262]}}
+{"id":273173,"legacy_index":206,"fields":{"Index":249,"Map":51,"X":[288,301],"Y":[196,207]}}
+{"id":273174,"legacy_index":207,"fields":{"Index":258,"Map":52,"X":[45,58],"Y":[329,342]}}
+{"id":273175,"legacy_index":208,"fields":{"Index":259,"Map":53,"X":[45,58],"Y":[329,342]}}
+{"id":273176,"legacy_index":209,"fields":{"Index":262,"Map":54,"X":[57,70],"Y":[243,257]}}
+{"id":273177,"legacy_index":210,"fields":{"Index":263,"Map":54,"X":[365,378],"Y":[233,248]}}
+{"id":273178,"legacy_index":211,"fields":{"Index":264,"Map":55,"X":[57,70],"Y":[243,257]}}
+{"id":273179,"legacy_index":212,"fields":{"Index":265,"Map":55,"X":[365,378],"Y":[233,248]}}
+{"id":273180,"legacy_index":213,"fields":{"Index":270,"Map":56,"X":[374,388],"Y":[198,211]}}
+{"id":273181,"legacy_index":214,"fields":{"Index":271,"Map":57,"X":[374,388],"Y":[198,211]}}
+{"id":273182,"legacy_index":215,"fields":{"Index":274,"Map":60,"X":[309,313],"Y":[378,382]}}
+{"id":273183,"legacy_index":216,"fields":{"Index":275,"Map":60,"X":[45,59],"Y":[46,60]}}
+{"id":273184,"legacy_index":217,"fields":{"Index":276,"Map":61,"X":[309,313],"Y":[378,382]}}
+{"id":273185,"legacy_index":218,"fields":{"Index":277,"Map":61,"X":[45,59],"Y":[46,60]}}
+{"id":273186,"legacy_index":219,"fields":{"Index":282,"Map":62,"X":[56,70],"Y":[236,250]}}
+{"id":273187,"legacy_index":220,"fields":{"Index":283,"Map":62,"X":[362,376],"Y":[174,188]}}
+{"id":273188,"legacy_index":221,"fields":{"Index":284,"Map":63,"X":[56,70],"Y":[236,250]}}
+{"id":273189,"legacy_index":222,"fields":{"Index":285,"Map":63,"X":[362,376],"Y":[174,188]}}
+{"id":273190,"legacy_index":223,"fields":{"Index":290,"Map":64,"X":[56,70],"Y":[236,250]}}
+{"id":273191,"legacy_index":224,"fields":{"Index":291,"Map":64,"X":[362,376],"Y":[174,188]}}
+{"id":273192,"legacy_index":225,"fields":{"Index":292,"Map":65,"X":[56,70],"Y":[236,250]}}
+{"id":273193,"legacy_index":226,"fields":{"Index":293,"Map":65,"X":[362,376],"Y":[174,188]}}
+{"id":273194,"legacy_index":227,"fields":{"Index":298,"Map":66,"X":[56,70],"Y":[236,250]}}
+{"id":273195,"legacy_index":228,"fields":{"Index":299,"Map":66,"X":[362,376],"Y":[174,188]}}
+{"id":273196,"legacy_index":229,"fields":{"Index":300,"Map":67,"X":[56,70],"Y":[236,250]}}
+{"id":273197,"legacy_index":230,"fields":{"Index":301,"Map":67,"X":[362,376],"Y":[174,188]}}
+{"id":273198,"legacy_index":231,"fields":{"Index":306,"Map":72,"X":[226,242],"Y":[336,352]}}
+{"id":273199,"legacy_index":232,"fields":{"Index":307,"Map":72,"X":[121,148],"Y":[148,169]}}
+{"id":273200,"legacy_index":233,"fields":{"Index":308,"Map":72,"X":[274,288],"Y":[253,264]}}
+{"id":273201,"legacy_index":234,"fields":{"Index":309,"Map":72,"X":[292,324],"Y":[244,271]}}
+{"id":273202,"legacy_index":235,"fields":{"Index":310,"Map":72,"X":[229,252],"Y":[164,183]}}
+{"id":273203,"legacy_index":236,"fields":{"Index":311,"Map":72,"X":[178,202],"Y":[154,172]}}
+{"id":273204,"legacy_index":237,"fields":{"Index":312,"Map":72,"X":[240,258],"Y":[262,274]}}
+{"id":273205,"legacy_index":238,"fields":{"Index":313,"Map":73,"X":[226,242],"Y":[336,352]}}
+{"id":273206,"legacy_index":239,"fields":{"Index":314,"Map":73,"X":[121,148],"Y":[148,169]}}
+{"id":273207,"legacy_index":240,"fields":{"Index":315,"Map":73,"X":[274,288],"Y":[253,264]}}
+{"id":273208,"legacy_index":241,"fields":{"Index":316,"Map":73,"X":[292,324],"Y":[244,271]}}
+{"id":273209,"legacy_index":242,"fields":{"Index":317,"Map":73,"X":[229,252],"Y":[164,183]}}
+{"id":273210,"legacy_index":243,"fields":{"Index":318,"Map":73,"X":[178,202],"Y":[154,172]}}
+{"id":273211,"legacy_index":244,"fields":{"Index":319,"Map":73,"X":[240,258],"Y":[262,274]}}
+{"id":273212,"legacy_index":245,"fields":{"Index":338,"Map":74,"X":[72,88],"Y":[179,195]}}
+{"id":273213,"legacy_index":246,"fields":{"Index":339,"Map":74,"X":[272,288],"Y":[169,185]}}
+{"id":273214,"legacy_index":247,"fields":{"Index":340,"Map":74,"X":[183,199],"Y":[87,103]}}
+{"id":273215,"legacy_index":248,"fields":{"Index":341,"Map":74,"X":[152,199],"Y":[177,222]}}
+{"id":273216,"legacy_index":249,"fields":{"Index":342,"Map":75,"X":[72,88],"Y":[179,195]}}
+{"id":273217,"legacy_index":250,"fields":{"Index":343,"Map":75,"X":[272,288],"Y":[169,185]}}
+{"id":273218,"legacy_index":251,"fields":{"Index":344,"Map":75,"X":[183,199],"Y":[87,103]}}
+{"id":273219,"legacy_index":252,"fields":{"Index":345,"Map":75,"X":[152,199],"Y":[177,222]}}

@@ -1,0 +1,23 @@
+{
+  "table_name": "NDCharacter_Character",
+  "domain": "characters",
+  "source_legacy_table": "NDCharacter.edf::Character",
+  "source_legacy_tables": [
+    "NDCharacter.edf::Character"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Description": {
+      "name": "Description",
+      "visibility": "server",
+      "field_type": "string[1024]",
+      "default_value": ""
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[32]",
+      "default_value": ""
+    }
+  }
+}

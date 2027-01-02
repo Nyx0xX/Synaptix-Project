@@ -1,0 +1,137 @@
+{
+  "table_name": "CheckPotionEffect",
+  "domain": "combat",
+  "source_legacy_table": "CheckPotionEffect.dat::CheckPotionEffect",
+  "source_legacy_tables": [
+    "CheckPotionEffect.dat::CheckPotionEffect"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ContAreaType": {
+      "name": "ContAreaType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ContEffectType": {
+      "name": "ContEffectType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ContParamCode": {
+      "name": "ContParamCode",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContParamCode",
+        "legacy_columns": [
+          "ContParamCode_1",
+          "ContParamCode_2",
+          "ContParamCode_3",
+          "ContParamCode_4",
+          "ContParamCode_5"
+        ]
+      }
+    },
+    "ContParamIndex": {
+      "name": "ContParamIndex",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContParamIndex",
+        "legacy_columns": [
+          "ContParamIndex_1",
+          "ContParamIndex_2",
+          "ContParamIndex_3",
+          "ContParamIndex_4",
+          "ContParamIndex_5"
+        ]
+      }
+    },
+    "ContValSt": {
+      "name": "ContValSt",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValSt",
+        "legacy_columns": [
+          "ContValSt_1",
+          "ContValSt_2",
+          "ContValSt_3",
+          "ContValSt_4",
+          "ContValSt_5"
+        ]
+      }
+    },
+    "ContValue": {
+      "name": "ContValue",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue",
+        "legacy_columns": [
+          "ContValue_1",
+          "ContValue_2",
+          "ContValue_3",
+          "ContValue_4",
+          "ContValue_5"
+        ]
+      }
+    },
+    "KOR_name": {
+      "name": "KOR_name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "ContParamCode",
+      "legacy_columns": [
+        "ContParamCode_1",
+        "ContParamCode_2",
+        "ContParamCode_3",
+        "ContParamCode_4",
+        "ContParamCode_5"
+      ]
+    },
+    {
+      "array_field": "ContParamIndex",
+      "legacy_columns": [
+        "ContParamIndex_1",
+        "ContParamIndex_2",
+        "ContParamIndex_3",
+        "ContParamIndex_4",
+        "ContParamIndex_5"
+      ]
+    },
+    {
+      "array_field": "ContValSt",
+      "legacy_columns": [
+        "ContValSt_1",
+        "ContValSt_2",
+        "ContValSt_3",
+        "ContValSt_4",
+        "ContValSt_5"
+      ]
+    },
+    {
+      "array_field": "ContValue",
+      "legacy_columns": [
+        "ContValue_1",
+        "ContValue_2",
+        "ContValue_3",
+        "ContValue_4",
+        "ContValue_5"
+      ]
+    }
+  ]
+}

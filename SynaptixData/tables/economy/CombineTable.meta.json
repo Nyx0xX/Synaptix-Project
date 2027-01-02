@@ -1,0 +1,531 @@
+{
+  "table_name": "CombineTable",
+  "domain": "economy",
+  "source_legacy_table": "CombineTable.dat::CombineTable",
+  "source_legacy_tables": [
+    "CombineTable.dat::CombineTable"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CombType": {
+      "name": "CombType",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Commit": {
+      "name": "Commit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Dur": {
+      "name": "Dur",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Dur_list": {
+      "name": "Dur_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Dur_list",
+        "legacy_columns": [
+          "Dur#2",
+          "Dur#3",
+          "Dur#4",
+          "Dur#5"
+        ]
+      }
+    },
+    "EffectType": {
+      "name": "EffectType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffectType_list": {
+      "name": "EffectType_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "EffectType_list",
+        "legacy_columns": [
+          "EffectType#2",
+          "EffectType#3",
+          "EffectType#4",
+          "EffectType#5",
+          "EffectType#6",
+          "EffectType#7",
+          "EffectType#8",
+          "EffectType#9",
+          "EffectType#10",
+          "EffectType#11",
+          "EffectType#12",
+          "EffectType#13",
+          "EffectType#14",
+          "EffectType#15",
+          "EffectType#16",
+          "EffectType#17",
+          "EffectType#18",
+          "EffectType#19",
+          "EffectType#20",
+          "EffectType#21",
+          "EffectType#22",
+          "EffectType#23",
+          "EffectType#24"
+        ]
+      }
+    },
+    "FailOutItem": {
+      "name": "FailOutItem",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExist": {
+      "name": "IsExist",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSelectItem": {
+      "name": "IsSelectItem",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Material": {
+      "name": "Material",
+      "visibility": "server",
+      "field_type": "string[8]",
+      "default_value": ""
+    },
+    "Material_list": {
+      "name": "Material_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Material_list",
+        "legacy_columns": [
+          "Material#2",
+          "Material#3",
+          "Material#4",
+          "Material#5"
+        ]
+      }
+    },
+    "OperationCount": {
+      "name": "OperationCount",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "OutNum": {
+      "name": "OutNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "OutNum_list": {
+      "name": "OutNum_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "OutNum_list",
+        "legacy_columns": [
+          "OutNum#2",
+          "OutNum#3",
+          "OutNum#4",
+          "OutNum#5",
+          "OutNum#6",
+          "OutNum#7",
+          "OutNum#8",
+          "OutNum#9",
+          "OutNum#10",
+          "OutNum#11",
+          "OutNum#12",
+          "OutNum#13",
+          "OutNum#14",
+          "OutNum#15",
+          "OutNum#16",
+          "OutNum#17",
+          "OutNum#18",
+          "OutNum#19",
+          "OutNum#20",
+          "OutNum#21",
+          "OutNum#22",
+          "OutNum#23",
+          "OutNum#24"
+        ]
+      }
+    },
+    "Prop": {
+      "name": "Prop",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Prop_list": {
+      "name": "Prop_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Prop_list",
+        "legacy_columns": [
+          "Prop#2",
+          "Prop#3",
+          "Prop#4",
+          "Prop#5",
+          "Prop#6",
+          "Prop#7",
+          "Prop#8",
+          "Prop#9",
+          "Prop#10",
+          "Prop#11",
+          "Prop#12",
+          "Prop#13",
+          "Prop#14",
+          "Prop#15",
+          "Prop#16",
+          "Prop#17",
+          "Prop#18",
+          "Prop#19",
+          "Prop#20",
+          "Prop#21",
+          "Prop#22",
+          "Prop#23",
+          "Prop#24"
+        ]
+      }
+    },
+    "ResEffMsg": {
+      "name": "ResEffMsg",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ResEffMsg_list": {
+      "name": "ResEffMsg_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ResEffMsg_list",
+        "legacy_columns": [
+          "ResEffMsg#2",
+          "ResEffMsg#3",
+          "ResEffMsg#4",
+          "ResEffMsg#5",
+          "ResEffMsg#6",
+          "ResEffMsg#7",
+          "ResEffMsg#8",
+          "ResEffMsg#9",
+          "ResEffMsg#10",
+          "ResEffMsg#11",
+          "ResEffMsg#12",
+          "ResEffMsg#13",
+          "ResEffMsg#14",
+          "ResEffMsg#15",
+          "ResEffMsg#16",
+          "ResEffMsg#17",
+          "ResEffMsg#18",
+          "ResEffMsg#19",
+          "ResEffMsg#20",
+          "ResEffMsg#21",
+          "ResEffMsg#22",
+          "ResEffMsg#23",
+          "ResEffMsg#24"
+        ]
+      }
+    },
+    "ResultItem": {
+      "name": "ResultItem",
+      "visibility": "server",
+      "field_type": "string[8]",
+      "default_value": ""
+    },
+    "ResultItem_list": {
+      "name": "ResultItem_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ResultItem_list",
+        "legacy_columns": [
+          "ResultItem#2",
+          "ResultItem#3",
+          "ResultItem#4",
+          "ResultItem#5",
+          "ResultItem#6",
+          "ResultItem#7",
+          "ResultItem#8",
+          "ResultItem#9",
+          "ResultItem#10",
+          "ResultItem#11",
+          "ResultItem#12",
+          "ResultItem#13",
+          "ResultItem#14",
+          "ResultItem#15",
+          "ResultItem#16",
+          "ResultItem#17",
+          "ResultItem#18",
+          "ResultItem#19",
+          "ResultItem#20",
+          "ResultItem#21",
+          "ResultItem#22",
+          "ResultItem#23",
+          "ResultItem#24"
+        ]
+      }
+    },
+    "Upt": {
+      "name": "Upt",
+      "visibility": "server",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "Upt_list": {
+      "name": "Upt_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Upt_list",
+        "legacy_columns": [
+          "Upt#2",
+          "Upt#3",
+          "Upt#4",
+          "Upt#5",
+          "Upt#6",
+          "Upt#7",
+          "Upt#8",
+          "Upt#9",
+          "Upt#10",
+          "Upt#11",
+          "Upt#12",
+          "Upt#13",
+          "Upt#14",
+          "Upt#15",
+          "Upt#16",
+          "Upt#17",
+          "Upt#18",
+          "Upt#19",
+          "Upt#20",
+          "Upt#21",
+          "Upt#22",
+          "Upt#23",
+          "Upt#24",
+          "Upt#25",
+          "Upt#26",
+          "Upt#27",
+          "Upt#28",
+          "Upt#29"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Dur_list",
+      "legacy_columns": [
+        "Dur#2",
+        "Dur#3",
+        "Dur#4",
+        "Dur#5"
+      ]
+    },
+    {
+      "array_field": "EffectType_list",
+      "legacy_columns": [
+        "EffectType#2",
+        "EffectType#3",
+        "EffectType#4",
+        "EffectType#5",
+        "EffectType#6",
+        "EffectType#7",
+        "EffectType#8",
+        "EffectType#9",
+        "EffectType#10",
+        "EffectType#11",
+        "EffectType#12",
+        "EffectType#13",
+        "EffectType#14",
+        "EffectType#15",
+        "EffectType#16",
+        "EffectType#17",
+        "EffectType#18",
+        "EffectType#19",
+        "EffectType#20",
+        "EffectType#21",
+        "EffectType#22",
+        "EffectType#23",
+        "EffectType#24"
+      ]
+    },
+    {
+      "array_field": "Material_list",
+      "legacy_columns": [
+        "Material#2",
+        "Material#3",
+        "Material#4",
+        "Material#5"
+      ]
+    },
+    {
+      "array_field": "OutNum_list",
+      "legacy_columns": [
+        "OutNum#2",
+        "OutNum#3",
+        "OutNum#4",
+        "OutNum#5",
+        "OutNum#6",
+        "OutNum#7",
+        "OutNum#8",
+        "OutNum#9",
+        "OutNum#10",
+        "OutNum#11",
+        "OutNum#12",
+        "OutNum#13",
+        "OutNum#14",
+        "OutNum#15",
+        "OutNum#16",
+        "OutNum#17",
+        "OutNum#18",
+        "OutNum#19",
+        "OutNum#20",
+        "OutNum#21",
+        "OutNum#22",
+        "OutNum#23",
+        "OutNum#24"
+      ]
+    },
+    {
+      "array_field": "Prop_list",
+      "legacy_columns": [
+        "Prop#2",
+        "Prop#3",
+        "Prop#4",
+        "Prop#5",
+        "Prop#6",
+        "Prop#7",
+        "Prop#8",
+        "Prop#9",
+        "Prop#10",
+        "Prop#11",
+        "Prop#12",
+        "Prop#13",
+        "Prop#14",
+        "Prop#15",
+        "Prop#16",
+        "Prop#17",
+        "Prop#18",
+        "Prop#19",
+        "Prop#20",
+        "Prop#21",
+        "Prop#22",
+        "Prop#23",
+        "Prop#24"
+      ]
+    },
+    {
+      "array_field": "ResEffMsg_list",
+      "legacy_columns": [
+        "ResEffMsg#2",
+        "ResEffMsg#3",
+        "ResEffMsg#4",
+        "ResEffMsg#5",
+        "ResEffMsg#6",
+        "ResEffMsg#7",
+        "ResEffMsg#8",
+        "ResEffMsg#9",
+        "ResEffMsg#10",
+        "ResEffMsg#11",
+        "ResEffMsg#12",
+        "ResEffMsg#13",
+        "ResEffMsg#14",
+        "ResEffMsg#15",
+        "ResEffMsg#16",
+        "ResEffMsg#17",
+        "ResEffMsg#18",
+        "ResEffMsg#19",
+        "ResEffMsg#20",
+        "ResEffMsg#21",
+        "ResEffMsg#22",
+        "ResEffMsg#23",
+        "ResEffMsg#24"
+      ]
+    },
+    {
+      "array_field": "ResultItem_list",
+      "legacy_columns": [
+        "ResultItem#2",
+        "ResultItem#3",
+        "ResultItem#4",
+        "ResultItem#5",
+        "ResultItem#6",
+        "ResultItem#7",
+        "ResultItem#8",
+        "ResultItem#9",
+        "ResultItem#10",
+        "ResultItem#11",
+        "ResultItem#12",
+        "ResultItem#13",
+        "ResultItem#14",
+        "ResultItem#15",
+        "ResultItem#16",
+        "ResultItem#17",
+        "ResultItem#18",
+        "ResultItem#19",
+        "ResultItem#20",
+        "ResultItem#21",
+        "ResultItem#22",
+        "ResultItem#23",
+        "ResultItem#24"
+      ]
+    },
+    {
+      "array_field": "Upt_list",
+      "legacy_columns": [
+        "Upt#2",
+        "Upt#3",
+        "Upt#4",
+        "Upt#5",
+        "Upt#6",
+        "Upt#7",
+        "Upt#8",
+        "Upt#9",
+        "Upt#10",
+        "Upt#11",
+        "Upt#12",
+        "Upt#13",
+        "Upt#14",
+        "Upt#15",
+        "Upt#16",
+        "Upt#17",
+        "Upt#18",
+        "Upt#19",
+        "Upt#20",
+        "Upt#21",
+        "Upt#22",
+        "Upt#23",
+        "Upt#24",
+        "Upt#25",
+        "Upt#26",
+        "Upt#27",
+        "Upt#28",
+        "Upt#29"
+      ]
+    }
+  ]
+}

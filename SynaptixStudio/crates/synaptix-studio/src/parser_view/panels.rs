@@ -759,8 +759,9 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                                     rel.table_name.clone(),
                                                 );
                                             }
-                                            if rel.sync_target_client && rel.drift_cells > 0 {
-                                                if studio_compact_btn(
+                                            if rel.sync_target_client
+                                                && rel.drift_cells > 0
+                                                && studio_compact_btn(
                                                     ui,
                                                     Some(StudioIcon::Sync),
                                                     "Sync Table",
@@ -768,12 +769,11 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                                     true,
                                                 )
                                                 .clicked()
-                                                {
-                                                    action = PanelAction::SyncTableByKey {
-                                                        file_key: rel.file_key.clone(),
-                                                        table_name: rel.table_name.clone(),
-                                                    };
-                                                }
+                                            {
+                                                action = PanelAction::SyncTableByKey {
+                                                    file_key: rel.file_key.clone(),
+                                                    table_name: rel.table_name.clone(),
+                                                };
                                             }
                                         });
                                     }
@@ -786,8 +786,9 @@ pub fn draw_bottom_panel(ui: &mut Ui, state: &mut PanelsState) -> PanelAction {
                                 .item_entries
                                 .iter()
                                 .filter(|item| {
-                                    !(item.in_sync && issues_only)
-                                        && !(item.in_sync && state.audit_filter == AuditFilter::All)
+                                    !item.in_sync
+                                        || (!issues_only
+                                            && state.audit_filter != AuditFilter::All)
                                 })
                                 .collect();
                             if !filtered_items.is_empty() {
@@ -1404,8 +1405,8 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                 }
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if modal.plan.total_cells > 0 {
-                        if studio_btn(
+                    if modal.plan.total_cells > 0
+                        && studio_btn(
                             ui,
                             Some(StudioIcon::Sync),
                             "Apply Sync",
@@ -1413,9 +1414,8 @@ pub fn draw_parser_modals(ctx: &egui::Context, state: &mut PanelsState) -> Panel
                             true,
                         )
                         .clicked()
-                        {
-                            apply = true;
-                        }
+                    {
+                        apply = true;
                     }
                     if studio_btn(
                         ui,

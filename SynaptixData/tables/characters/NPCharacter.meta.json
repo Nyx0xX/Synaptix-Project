@@ -1,0 +1,479 @@
+{
+  "table_name": "NPCharacter",
+  "domain": "characters",
+  "source_legacy_table": "NPCharacter.dat::NPCharacter",
+  "source_legacy_tables": [
+    "NPCharacter.dat::NPCharacter"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "bScaleChange": {
+      "name": "bScaleChange",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "bWarType": {
+      "name": "bWarType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "fAsitReqSteCopChat": {
+      "name": "fAsitReqSteCopChat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAsitReqSteCopChatProb": {
+      "name": "fAsitReqSteCopChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAsitReqSteEspChat": {
+      "name": "fAsitReqSteEspChat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAsitReqSteEspChatProb": {
+      "name": "fAsitReqSteEspChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAsitReqSteHelpChat": {
+      "name": "fAsitReqSteHelpChat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAsitReqSteHelpChatProb": {
+      "name": "fAsitReqSteHelpChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttExt": {
+      "name": "fAttExt",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttFcStd": {
+      "name": "fAttFcStd",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttMoTime": {
+      "name": "fAttMoTime",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "fAttMoTime",
+        "legacy_columns": [
+          "fAttMoTime1",
+          "fAttMoTime2"
+        ]
+      }
+    },
+    "fAttSklUnit": {
+      "name": "fAttSklUnit",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttSpd": {
+      "name": "fAttSpd",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTech1UseProb": {
+      "name": "fAttTech1UseProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTech2UseProb": {
+      "name": "fAttTech2UseProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTech3UseProb": {
+      "name": "fAttTech3UseProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTechID": {
+      "name": "fAttTechID",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "fAttTechID",
+        "legacy_columns": [
+          "fAttTechID1",
+          "fAttTechID2",
+          "fAttTechID3"
+        ]
+      }
+    },
+    "fAttTechMaxAF": {
+      "name": "fAttTechMaxAF",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTechMaxAFProb": {
+      "name": "fAttTechMaxAFProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTechMinAF": {
+      "name": "fAttTechMinAF",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fAttTechMinAFProb": {
+      "name": "fAttTechMinAFProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fBadToWorseHPPer": {
+      "name": "fBadToWorseHPPer",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fCopTime": {
+      "name": "fCopTime",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fDamHPStd": {
+      "name": "fDamHPStd",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fDefSklUnit": {
+      "name": "fDefSklUnit",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo0Chat": {
+      "name": "fEmo0Chat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo0ChatProb": {
+      "name": "fEmo0ChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo1Chat": {
+      "name": "fEmo1Chat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo1ChatProb": {
+      "name": "fEmo1ChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo2Chat": {
+      "name": "fEmo2Chat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo2ChatProb": {
+      "name": "fEmo2ChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo3Chat": {
+      "name": "fEmo3Chat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo3ChatProb": {
+      "name": "fEmo3ChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo4Chat": {
+      "name": "fEmo4Chat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmo4ChatProb": {
+      "name": "fEmo4ChatProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmoImpStdTime": {
+      "name": "fEmoImpStdTime",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEmoType": {
+      "name": "fEmoType",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fEspTFProb": {
+      "name": "fEspTFProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fExt": {
+      "name": "fExt",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fFireTol": {
+      "name": "fFireTol",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fGoodToOrdHPPer": {
+      "name": "fGoodToOrdHPPer",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fHPRecDelay": {
+      "name": "fHPRecDelay",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fHPRecUnit": {
+      "name": "fHPRecUnit",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fLevel": {
+      "name": "fLevel",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMRefExt": {
+      "name": "fMRefExt",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMSecTechID": {
+      "name": "fMSecTechID",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMaxAFSelProb": {
+      "name": "fMaxAFSelProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMaxHP": {
+      "name": "fMaxHP",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMinAFSelProb": {
+      "name": "fMinAFSelProb",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fMovSpd": {
+      "name": "fMovSpd",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fOrdToBadHPPer": {
+      "name": "fOrdToBadHPPer",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fPAttTechChat": {
+      "name": "fPAttTechChat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fPSecTechChat": {
+      "name": "fPSecTechChat",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fPSecTechID": {
+      "name": "fPSecTechID",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fScaleRate": {
+      "name": "fScaleRate",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fSoilTol": {
+      "name": "fSoilTol",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fStdDefFc": {
+      "name": "fStdDefFc",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fTarDecType": {
+      "name": "fTarDecType",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fTypeCompTerms": {
+      "name": "fTypeCompTerms",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fViewExt": {
+      "name": "fViewExt",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWaitTime": {
+      "name": "fWaitTime",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWarMovSpd": {
+      "name": "fWarMovSpd",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWaterTol": {
+      "name": "fWaterTol",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWeakPart": {
+      "name": "fWeakPart",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWidth": {
+      "name": "fWidth",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "fWindTol": {
+      "name": "fWindTol",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "nAsitAptRate": {
+      "name": "nAsitAptRate",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "nAsitReqRate": {
+      "name": "nAsitReqRate",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "nChildMonNum": {
+      "name": "nChildMonNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "nRace": {
+      "name": "nRace",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "strChildMon[64]": {
+      "name": "strChildMon[64]",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "strName[64]": {
+      "name": "strName[64]",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "fAttMoTime",
+      "legacy_columns": [
+        "fAttMoTime1",
+        "fAttMoTime2"
+      ]
+    },
+    {
+      "array_field": "fAttTechID",
+      "legacy_columns": [
+        "fAttTechID1",
+        "fAttTechID2",
+        "fAttTechID3"
+      ]
+    }
+  ]
+}

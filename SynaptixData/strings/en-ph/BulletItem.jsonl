@@ -1,0 +1,1152 @@
+{"id":15250,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15250,"field_path":"name","locale":"en-ph","text":"Arrow"}
+{"id":15251,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15251,"field_path":"name","locale":"en-ph","text":"Fire Arrow"}
+{"id":15252,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15252,"field_path":"name","locale":"en-ph","text":"Ice Arrow"}
+{"id":15253,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15253,"field_path":"name","locale":"en-ph","text":"Poison Arrow"}
+{"id":15254,"field_path":"description","locale":"en-ph","text":"Normal Arrow"}
+{"id":15254,"field_path":"name","locale":"en-ph","text":"Multi Arrow"}
+{"id":15255,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15255,"field_path":"name","locale":"en-ph","text":"Mineral Arrow"}
+{"id":15256,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15256,"field_path":"name","locale":"en-ph","text":"Exploding Arrow"}
+{"id":15257,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15257,"field_path":"name","locale":"en-ph","text":"Bolt"}
+{"id":15258,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15258,"field_path":"name","locale":"en-ph","text":"Fire Bolt"}
+{"id":15259,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15259,"field_path":"name","locale":"en-ph","text":"Ice Bolt"}
+{"id":15260,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15260,"field_path":"name","locale":"en-ph","text":"Poison Bolt"}
+{"id":15261,"field_path":"description","locale":"en-ph","text":"Normal Bolt"}
+{"id":15261,"field_path":"name","locale":"en-ph","text":"Multi Bolt"}
+{"id":15262,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15262,"field_path":"name","locale":"en-ph","text":"Mineral Bolt"}
+{"id":15263,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15263,"field_path":"name","locale":"en-ph","text":"Exploding Bolt"}
+{"id":15264,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15264,"field_path":"name","locale":"en-ph","text":"Beam Cell"}
+{"id":15265,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15265,"field_path":"name","locale":"en-ph","text":"Advanced Beam Cell"}
+{"id":15266,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15266,"field_path":"name","locale":"en-ph","text":"Giga Arrow"}
+{"id":15267,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15267,"field_path":"name","locale":"en-ph","text":"Giga Fire Arrow"}
+{"id":15268,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15268,"field_path":"name","locale":"en-ph","text":"Giga Ice Arrow"}
+{"id":15269,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15269,"field_path":"name","locale":"en-ph","text":"Giga Poison Arrow"}
+{"id":15270,"field_path":"description","locale":"en-ph","text":"Normal Arrow"}
+{"id":15270,"field_path":"name","locale":"en-ph","text":"Giga Multi Arrow"}
+{"id":15271,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15271,"field_path":"name","locale":"en-ph","text":"Giga Mineral Arrow"}
+{"id":15272,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15272,"field_path":"name","locale":"en-ph","text":"Giga Exploding Arrow"}
+{"id":15273,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15273,"field_path":"name","locale":"en-ph","text":"Giga Bolt"}
+{"id":15274,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15274,"field_path":"name","locale":"en-ph","text":"Giga Fire Bolt"}
+{"id":15275,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15275,"field_path":"name","locale":"en-ph","text":"Giga Ice Bolt"}
+{"id":15276,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15276,"field_path":"name","locale":"en-ph","text":"Giga Poison Bolt"}
+{"id":15277,"field_path":"description","locale":"en-ph","text":"Normal Bolt"}
+{"id":15277,"field_path":"name","locale":"en-ph","text":"Giga Multi Bolt"}
+{"id":15278,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15278,"field_path":"name","locale":"en-ph","text":"Giga Mineral Bolt"}
+{"id":15279,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15279,"field_path":"name","locale":"en-ph","text":"Giga Exploding Bolt"}
+{"id":15280,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15280,"field_path":"name","locale":"en-ph","text":"Giga Beam Cell"}
+{"id":15281,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15281,"field_path":"name","locale":"en-ph","text":"Giga Advanced Beam Cell"}
+{"id":15282,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15282,"field_path":"name","locale":"en-ph","text":"Tera Arrow"}
+{"id":15283,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15283,"field_path":"name","locale":"en-ph","text":"Tera Fire Arrow"}
+{"id":15284,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15284,"field_path":"name","locale":"en-ph","text":"Tera Ice Arrow"}
+{"id":15285,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15285,"field_path":"name","locale":"en-ph","text":"Tera Poison Arrow"}
+{"id":15286,"field_path":"description","locale":"en-ph","text":"Normal Arrow"}
+{"id":15286,"field_path":"name","locale":"en-ph","text":"Tera Multi Arrow"}
+{"id":15287,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15287,"field_path":"name","locale":"en-ph","text":"Tera Mineral Arrow"}
+{"id":15288,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15288,"field_path":"name","locale":"en-ph","text":"Tera Exploding Arrow"}
+{"id":15289,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15289,"field_path":"name","locale":"en-ph","text":"Tera Bolt"}
+{"id":15290,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15290,"field_path":"name","locale":"en-ph","text":"Tera Fire Bolt"}
+{"id":15291,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15291,"field_path":"name","locale":"en-ph","text":"Tera Ice Bolt"}
+{"id":15292,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15292,"field_path":"name","locale":"en-ph","text":"Tera Poison Bolt"}
+{"id":15293,"field_path":"description","locale":"en-ph","text":"Normal Bolt"}
+{"id":15293,"field_path":"name","locale":"en-ph","text":"Tera Multi Bolt"}
+{"id":15294,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15294,"field_path":"name","locale":"en-ph","text":"Tera Mineral Bolt"}
+{"id":15295,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15295,"field_path":"name","locale":"en-ph","text":"Tera Exploding Bolt"}
+{"id":15296,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15296,"field_path":"name","locale":"en-ph","text":"Tera Beam Cell"}
+{"id":15297,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15297,"field_path":"name","locale":"en-ph","text":"Tera Advanced Beam Cell"}
+{"id":15298,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15298,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15299,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15299,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15300,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15300,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15301,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15301,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15302,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15302,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15303,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15303,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15304,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15304,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15305,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15305,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15306,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15306,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15307,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15307,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15308,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15308,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15309,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15309,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15310,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15310,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15311,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15311,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15312,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15312,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15313,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15313,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15314,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15314,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15315,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15315,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15316,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15316,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15317,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15317,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15318,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15318,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15319,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15319,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15320,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15320,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15321,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15321,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15322,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15322,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15323,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15323,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15324,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15324,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15325,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15325,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15326,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15326,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15327,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15327,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15328,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15328,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15329,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15329,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15330,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15330,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15331,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15331,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15332,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15332,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15333,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15333,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15334,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15334,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15335,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15335,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15336,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15336,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15337,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15337,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15338,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15338,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15339,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15339,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15340,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15340,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15341,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15341,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15342,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15342,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15343,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15343,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15344,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15344,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15345,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15345,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15346,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15346,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15347,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15347,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15348,"field_path":"description","locale":"en-ph","text":"Bullet1"}
+{"id":15348,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15349,"field_path":"description","locale":"en-ph","text":"Training arrow[supplement] Locate them on magazine window. You can't trade this item to others."}
+{"id":15349,"field_path":"name","locale":"en-ph","text":"Training Arrow"}
+{"id":15350,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15350,"field_path":"name","locale":"en-ph","text":"Magazine"}
+{"id":15351,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15351,"field_path":"name","locale":"en-ph","text":"Mineral Magazine"}
+{"id":15352,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15352,"field_path":"name","locale":"en-ph","text":"Energy Magazine"}
+{"id":15353,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15353,"field_path":"name","locale":"en-ph","text":"Laser Magazine"}
+{"id":15354,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15354,"field_path":"name","locale":"en-ph","text":"Vulcan Magazine"}
+{"id":15355,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15355,"field_path":"name","locale":"en-ph","text":"Venom Magazine"}
+{"id":15356,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15356,"field_path":"name","locale":"en-ph","text":"Exploding Magazine"}
+{"id":15357,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15357,"field_path":"name","locale":"en-ph","text":"Nuclear Rocket"}
+{"id":15358,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15358,"field_path":"name","locale":"en-ph","text":"Electric Rocket"}
+{"id":15359,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15359,"field_path":"name","locale":"en-ph","text":"Cross Rocket"}
+{"id":15360,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15360,"field_path":"name","locale":"en-ph","text":"Venom Rocket"}
+{"id":15361,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15361,"field_path":"name","locale":"en-ph","text":"Cyclone Rocket"}
+{"id":15362,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15362,"field_path":"name","locale":"en-ph","text":"Flash Rocket"}
+{"id":15363,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15363,"field_path":"name","locale":"en-ph","text":"Point Rocket"}
+{"id":15364,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15364,"field_path":"name","locale":"en-ph","text":"Liquid Fuel"}
+{"id":15365,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15365,"field_path":"name","locale":"en-ph","text":"Ceramic Rocket"}
+{"id":15366,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15366,"field_path":"name","locale":"en-ph","text":"Giga Magazine"}
+{"id":15367,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15367,"field_path":"name","locale":"en-ph","text":"Giga Mineral Magazine"}
+{"id":15368,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15368,"field_path":"name","locale":"en-ph","text":"Giga Energy Magazine"}
+{"id":15369,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15369,"field_path":"name","locale":"en-ph","text":"Giga Laser Magazine"}
+{"id":15370,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15370,"field_path":"name","locale":"en-ph","text":"Giga Vulcan Magazine"}
+{"id":15371,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15371,"field_path":"name","locale":"en-ph","text":"Giga Venom Magazine"}
+{"id":15372,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15372,"field_path":"name","locale":"en-ph","text":"Giga Exploding Magazine"}
+{"id":15373,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15373,"field_path":"name","locale":"en-ph","text":"Giga Nuclear Rocket"}
+{"id":15374,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15374,"field_path":"name","locale":"en-ph","text":"Giga Electric Rocket"}
+{"id":15375,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15375,"field_path":"name","locale":"en-ph","text":"Giga Cross Rocket"}
+{"id":15376,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15376,"field_path":"name","locale":"en-ph","text":"Giga Venom Rocket"}
+{"id":15377,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15377,"field_path":"name","locale":"en-ph","text":"Giga Cyclone Rocket"}
+{"id":15378,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15378,"field_path":"name","locale":"en-ph","text":"Giga Flash Rocket"}
+{"id":15379,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15379,"field_path":"name","locale":"en-ph","text":"Giga Point Rocket"}
+{"id":15380,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15380,"field_path":"name","locale":"en-ph","text":"Giga Liquid Fuel"}
+{"id":15381,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15381,"field_path":"name","locale":"en-ph","text":"Giga Ceramic Rocket"}
+{"id":15382,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15382,"field_path":"name","locale":"en-ph","text":"Tera Magazine"}
+{"id":15383,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15383,"field_path":"name","locale":"en-ph","text":"Tera Mineral Magazine"}
+{"id":15384,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15384,"field_path":"name","locale":"en-ph","text":"Tera Energy Magazine"}
+{"id":15385,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15385,"field_path":"name","locale":"en-ph","text":"Tera Laser Magazine"}
+{"id":15386,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15386,"field_path":"name","locale":"en-ph","text":"Tera Vulcan Magazine"}
+{"id":15387,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15387,"field_path":"name","locale":"en-ph","text":"Tera Venom Magazine"}
+{"id":15388,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15388,"field_path":"name","locale":"en-ph","text":"Tera Exploding Magazine"}
+{"id":15389,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15389,"field_path":"name","locale":"en-ph","text":"Tera Nuclear Rocket"}
+{"id":15390,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15390,"field_path":"name","locale":"en-ph","text":"Tera Electric Rocket"}
+{"id":15391,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15391,"field_path":"name","locale":"en-ph","text":"Tera Cross Rocket"}
+{"id":15392,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15392,"field_path":"name","locale":"en-ph","text":"Tera Venom Rocket"}
+{"id":15393,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15393,"field_path":"name","locale":"en-ph","text":"Tera Cyclone Rocket"}
+{"id":15394,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15394,"field_path":"name","locale":"en-ph","text":"Tera Flash Rocket"}
+{"id":15395,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15395,"field_path":"name","locale":"en-ph","text":"Tera Point Rocket"}
+{"id":15396,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15396,"field_path":"name","locale":"en-ph","text":"Tera Liquid Fuel"}
+{"id":15397,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15397,"field_path":"name","locale":"en-ph","text":"Tera Ceramic Rocket"}
+{"id":15398,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15398,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15399,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15399,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15400,"field_path":"description","locale":"en-ph","text":"Decrease the defense by throwing an acid liquid."}
+{"id":15400,"field_path":"name","locale":"en-ph","text":"Acid Grenade"}
+{"id":15401,"field_path":"description","locale":"en-ph","text":"Decrease the critical attack accuracy by throwing tear gas"}
+{"id":15401,"field_path":"name","locale":"en-ph","text":"Piklin Grenade"}
+{"id":15402,"field_path":"description","locale":"en-ph","text":"Decrease the attack accuracy by throwing tear gas"}
+{"id":15402,"field_path":"name","locale":"en-ph","text":"Smog Grenade"}
+{"id":15403,"field_path":"description","locale":"en-ph","text":"Discharge opponent's support force by using shocking wave"}
+{"id":15403,"field_path":"name","locale":"en-ph","text":"Shock Wave"}
+{"id":15404,"field_path":"description","locale":"en-ph","text":"Discharge opponent's support force by using shocking wave"}
+{"id":15404,"field_path":"name","locale":"en-ph","text":"Mental Break"}
+{"id":15405,"field_path":"description","locale":"en-ph","text":"Make your target opponent to faint by using light shocking wave"}
+{"id":15405,"field_path":"name","locale":"en-ph","text":"Stun Grenade"}
+{"id":15406,"field_path":"description","locale":"en-ph","text":"Increase the power of opponent's weapon by throwing a strong acid"}
+{"id":15406,"field_path":"name","locale":"en-ph","text":"Acid Shower"}
+{"id":15407,"field_path":"description","locale":"en-ph","text":"Decrease opponent's ST by nerve chemical bomb."}
+{"id":15407,"field_path":"name","locale":"en-ph","text":"Breaking Strength"}
+{"id":15408,"field_path":"description","locale":"en-ph","text":"Decrease target opponet's movement by bacteria gas"}
+{"id":15408,"field_path":"name","locale":"en-ph","text":"Microrom Gas"}
+{"id":15409,"field_path":"description","locale":"en-ph","text":"Reverse the target opponent's effectiveness of defense by Nanomachine"}
+{"id":15409,"field_path":"name","locale":"en-ph","text":"Resist Break"}
+{"id":15410,"field_path":"description","locale":"en-ph","text":"Paralysis opponent's spirit and also damage FP"}
+{"id":15410,"field_path":"name","locale":"en-ph","text":"Limited Force"}
+{"id":15411,"field_path":"description","locale":"en-ph","text":"Using a powerful shockwave. it disables all beneficial skills on an opponent."}
+{"id":15411,"field_path":"name","locale":"en-ph","text":"Impact Explosion"}
+{"id":15412,"field_path":"description","locale":"en-ph","text":"Blind your target opponent by strong light"}
+{"id":15412,"field_path":"name","locale":"en-ph","text":"Flash Wave"}
+{"id":15413,"field_path":"description","locale":"en-ph","text":"Restrict opponent's movement by a strong net"}
+{"id":15413,"field_path":"name","locale":"en-ph","text":"Holding Web"}
+{"id":15414,"field_path":"description","locale":"en-ph","text":"Inject a virus into the target opponent and interfere to regain HP"}
+{"id":15414,"field_path":"name","locale":"en-ph","text":"Virus Inject"}
+{"id":15415,"field_path":"description","locale":"en-ph","text":"Paralysis opponent's spirit to unable to use skill and offensive force"}
+{"id":15415,"field_path":"name","locale":"en-ph","text":"Mind Control"}
+{"id":15416,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15416,"field_path":"name","locale":"en-ph","text":"Exploding Vulcan Magizine"}
+{"id":15417,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15417,"field_path":"name","locale":"en-ph","text":"Giga Exploding Vulcan Magizine"}
+{"id":15418,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15418,"field_path":"name","locale":"en-ph","text":"Ice Liquid Fuel"}
+{"id":15419,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15419,"field_path":"name","locale":"en-ph","text":"Giga Ice Liquid Fuel"}
+{"id":15420,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15420,"field_path":"name","locale":"en-ph","text":"Tera Ice Liquid Fuel"}
+{"id":15421,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15421,"field_path":"name","locale":"en-ph","text":"Poison Liquid Fuel"}
+{"id":15422,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15422,"field_path":"name","locale":"en-ph","text":"Giga Poison Liquid Fuel"}
+{"id":15423,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15423,"field_path":"name","locale":"en-ph","text":"Tera Poison Liquid Fuel"}
+{"id":15424,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15424,"field_path":"name","locale":"en-ph","text":"Mineral Liquid Fuel"}
+{"id":15425,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15425,"field_path":"name","locale":"en-ph","text":"Giga Mineral Liquid Fuel"}
+{"id":15426,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15426,"field_path":"name","locale":"en-ph","text":"Tera Mineral Liquid Fuel"}
+{"id":15427,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15427,"field_path":"name","locale":"en-ph","text":"Ice Magizine"}
+{"id":15428,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15428,"field_path":"name","locale":"en-ph","text":"Giga Ice Magizine"}
+{"id":15429,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15429,"field_path":"name","locale":"en-ph","text":"Terra Ice Magazine"}
+{"id":15430,"field_path":"description","locale":"en-ph","text":"It removes the target's latest curse force."}
+{"id":15430,"field_path":"name","locale":"en-ph","text":"Cure Grenade"}
+{"id":15431,"field_path":"description","locale":"en-ph","text":"It heals the target's HP for a certain amount."}
+{"id":15431,"field_path":"name","locale":"en-ph","text":"Healing Grenade"}
+{"id":15432,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15432,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15433,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15433,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15434,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15434,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15435,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15435,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15436,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15436,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15437,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15437,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15438,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15438,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15439,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15439,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15440,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15440,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15441,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15441,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15442,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15442,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15443,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15443,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15444,"field_path":"description","locale":"en-ph","text":"Rocket"}
+{"id":15444,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15445,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Sprays corrosive liquid on the target's armor to reduce defense."}
+{"id":15445,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15446,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Sprays teargas to reduce the target's critical hit."}
+{"id":15446,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15447,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Make smoke that stimulates the target's eye nerve to reduce accuracy."}
+{"id":15447,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15448,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Creates a shock wave that removes the target's latest buff."}
+{"id":15448,"field_path":"name","locale":"en-ph","text":"Bullet"}
+{"id":15449,"field_path":"description","locale":"en-ph","text":"Training magazine [supplement] Locate in magazine window. Cannot be traded with others."}
+{"id":15449,"field_path":"name","locale":"en-ph","text":"Training Magazine"}
+{"id":15450,"field_path":"description","locale":"en-ph","text":"Training magazine [supplement] Locate in magazine window. Cannot be traded with others."}
+{"id":15450,"field_path":"name","locale":"en-ph","text":"Almighty Magazine1"}
+{"id":15451,"field_path":"description","locale":"en-ph","text":"Training magazine [supplement] Locate in magazine window. Cannot be traded with others."}
+{"id":15451,"field_path":"name","locale":"en-ph","text":"Almighty Magazine10"}
+{"id":15452,"field_path":"description","locale":"en-ph","text":"Training arrow[supplement] Locate them on magazine window. You can't trade this item to others."}
+{"id":15452,"field_path":"name","locale":"en-ph","text":"Almighty Arrow1"}
+{"id":15453,"field_path":"description","locale":"en-ph","text":"Training arrow[supplement] Locate them on magazine window. You can't trade this item to others."}
+{"id":15453,"field_path":"name","locale":"en-ph","text":"Almighty Arrow10"}
+{"id":15454,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15454,"field_path":"name","locale":"en-ph","text":"??? Arrow"}
+{"id":15455,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15455,"field_path":"name","locale":"en-ph","text":"??? Fire Arrow"}
+{"id":15456,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15456,"field_path":"name","locale":"en-ph","text":"??? Ice Arrow"}
+{"id":15457,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15457,"field_path":"name","locale":"en-ph","text":"??? Poison Arrow"}
+{"id":15458,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15458,"field_path":"name","locale":"en-ph","text":"??? Mineral Arrow"}
+{"id":15459,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15459,"field_path":"name","locale":"en-ph","text":"??? Exploding Arrow"}
+{"id":15460,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15460,"field_path":"name","locale":"en-ph","text":"??? Bolt"}
+{"id":15461,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15461,"field_path":"name","locale":"en-ph","text":"??? Fire Bolt"}
+{"id":15462,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15462,"field_path":"name","locale":"en-ph","text":"??? Ice Bolt"}
+{"id":15463,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15463,"field_path":"name","locale":"en-ph","text":"??? Poison Bolt"}
+{"id":15464,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15464,"field_path":"name","locale":"en-ph","text":"??? Mineral Bolt"}
+{"id":15465,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15465,"field_path":"name","locale":"en-ph","text":"??? Exploding Bolt"}
+{"id":15466,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15466,"field_path":"name","locale":"en-ph","text":"??? Beam Cell"}
+{"id":15467,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15467,"field_path":"name","locale":"en-ph","text":"??? Advanced Beam Cell"}
+{"id":15468,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15468,"field_path":"name","locale":"en-ph","text":"??? Magizine"}
+{"id":15469,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15469,"field_path":"name","locale":"en-ph","text":"??? Mineral Magizine"}
+{"id":15470,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15470,"field_path":"name","locale":"en-ph","text":"??? Energy Magizine"}
+{"id":15471,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15471,"field_path":"name","locale":"en-ph","text":"??? Laser Magizine"}
+{"id":15472,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15472,"field_path":"name","locale":"en-ph","text":"??? Vulcan Magizine"}
+{"id":15473,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15473,"field_path":"name","locale":"en-ph","text":"??? Vanum Magizine"}
+{"id":15474,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15474,"field_path":"name","locale":"en-ph","text":"??? Exploding Magizine"}
+{"id":15475,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15475,"field_path":"name","locale":"en-ph","text":"??? Nuclear Rocket"}
+{"id":15476,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15476,"field_path":"name","locale":"en-ph","text":"??? Electric Rocket"}
+{"id":15477,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15477,"field_path":"name","locale":"en-ph","text":"??? Cross Rocket"}
+{"id":15478,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15478,"field_path":"name","locale":"en-ph","text":"??? Vanum Rocket"}
+{"id":15479,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15479,"field_path":"name","locale":"en-ph","text":"??? Cyclon Rocket"}
+{"id":15480,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15480,"field_path":"name","locale":"en-ph","text":"??? Flash Rocket"}
+{"id":15481,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15481,"field_path":"name","locale":"en-ph","text":"??? Point Rocket"}
+{"id":15482,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15482,"field_path":"name","locale":"en-ph","text":"??? Fire Liquid Fuel"}
+{"id":15483,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15483,"field_path":"name","locale":"en-ph","text":"??? Ceramic Rocket"}
+{"id":15484,"field_path":"description","locale":"en-ph","text":"Decrease the defense by throwing an acid liquid."}
+{"id":15484,"field_path":"name","locale":"en-ph","text":"??? Acid Grenade"}
+{"id":15485,"field_path":"description","locale":"en-ph","text":"Decrease the critical attack accuracy by throwing tear gas"}
+{"id":15485,"field_path":"name","locale":"en-ph","text":"??? Pikrin Grenade"}
+{"id":15486,"field_path":"description","locale":"en-ph","text":"Decrease the attack accuracy by throwing tear gas"}
+{"id":15486,"field_path":"name","locale":"en-ph","text":"??? Smog Grenade"}
+{"id":15487,"field_path":"description","locale":"en-ph","text":"Discharge opponent's support force by using shocking wave"}
+{"id":15487,"field_path":"name","locale":"en-ph","text":"??? Shock Wave"}
+{"id":15488,"field_path":"description","locale":"en-ph","text":"Discharge opponent's support force by using shocking wave"}
+{"id":15488,"field_path":"name","locale":"en-ph","text":"??? Mental Break"}
+{"id":15489,"field_path":"description","locale":"en-ph","text":"Make your target opponent to faint by using light shocking wave"}
+{"id":15489,"field_path":"name","locale":"en-ph","text":"??? Stun Grenade"}
+{"id":15490,"field_path":"description","locale":"en-ph","text":"Increase the power of opponent's weapon by throwing a strong acid"}
+{"id":15490,"field_path":"name","locale":"en-ph","text":"??? Acid Shower"}
+{"id":15491,"field_path":"description","locale":"en-ph","text":"Decrease opponent's ST by nerve chemical bomb."}
+{"id":15491,"field_path":"name","locale":"en-ph","text":"??? Breaking Strength"}
+{"id":15492,"field_path":"description","locale":"en-ph","text":"Decrease target opponet's movement by bacteria gas"}
+{"id":15492,"field_path":"name","locale":"en-ph","text":"??? Microm Gas"}
+{"id":15493,"field_path":"description","locale":"en-ph","text":"Reverse the target opponent's effectiveness of defense by Nanomachine"}
+{"id":15493,"field_path":"name","locale":"en-ph","text":"??? Register Break"}
+{"id":15494,"field_path":"description","locale":"en-ph","text":"Paralysis opponent's spirit and also damage FP"}
+{"id":15494,"field_path":"name","locale":"en-ph","text":"??? Limited Force"}
+{"id":15495,"field_path":"description","locale":"en-ph","text":"Using a powerful shockwave. it disables all beneficial skills on an opponent."}
+{"id":15495,"field_path":"name","locale":"en-ph","text":"??? Impact Explosion"}
+{"id":15496,"field_path":"description","locale":"en-ph","text":"Blind your target opponent by strong light"}
+{"id":15496,"field_path":"name","locale":"en-ph","text":"??? Flash Wave"}
+{"id":15497,"field_path":"description","locale":"en-ph","text":"Restrict opponent's movement by a strong net"}
+{"id":15497,"field_path":"name","locale":"en-ph","text":"??? Holding Web"}
+{"id":15498,"field_path":"description","locale":"en-ph","text":"Inject a virus into the target opponent and interfere to regain HP"}
+{"id":15498,"field_path":"name","locale":"en-ph","text":"??? Virus Inject"}
+{"id":15499,"field_path":"description","locale":"en-ph","text":"Paralysis opponent's spirit to unable to use skill and offensive force"}
+{"id":15499,"field_path":"name","locale":"en-ph","text":"??? Mind Control"}
+{"id":15500,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15500,"field_path":"name","locale":"en-ph","text":"??? Exploding Vulcan Magizine"}
+{"id":15501,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15501,"field_path":"name","locale":"en-ph","text":"??? Ice Liquid Fuel"}
+{"id":15502,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15502,"field_path":"name","locale":"en-ph","text":"??? Poison Liquid Fuel"}
+{"id":15503,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15503,"field_path":"name","locale":"en-ph","text":"??? Mineral Liquid Fuel"}
+{"id":15504,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15504,"field_path":"name","locale":"en-ph","text":"??? Ice Magizine"}
+{"id":15505,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15505,"field_path":"name","locale":"en-ph","text":"Terra Fire Arrow"}
+{"id":15506,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15506,"field_path":"name","locale":"en-ph","text":"Terra Ice Arrow"}
+{"id":15507,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15507,"field_path":"name","locale":"en-ph","text":"Terra Poison Arrow"}
+{"id":15508,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15508,"field_path":"name","locale":"en-ph","text":"Terra Mineral Arrow"}
+{"id":15509,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15509,"field_path":"name","locale":"en-ph","text":"Terra Exploding Arrow"}
+{"id":15510,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15510,"field_path":"name","locale":"en-ph","text":"Terra Fire Bolt"}
+{"id":15511,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15511,"field_path":"name","locale":"en-ph","text":"Terra Ice Bolt"}
+{"id":15512,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15512,"field_path":"name","locale":"en-ph","text":"Terra Poison Bolt"}
+{"id":15513,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15513,"field_path":"name","locale":"en-ph","text":"Terra Mineral Bolt"}
+{"id":15514,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15514,"field_path":"name","locale":"en-ph","text":"Terra Exploding Bolt"}
+{"id":15515,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15515,"field_path":"name","locale":"en-ph","text":"Terra Advanced Beam Cell"}
+{"id":15516,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15516,"field_path":"name","locale":"en-ph","text":"Terra Mineral Magazine"}
+{"id":15517,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15517,"field_path":"name","locale":"en-ph","text":"Terra Energy Magazine"}
+{"id":15518,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15518,"field_path":"name","locale":"en-ph","text":"Terra Venom Magazine"}
+{"id":15519,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15519,"field_path":"name","locale":"en-ph","text":"Terra Exploding Magazine"}
+{"id":15520,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15520,"field_path":"name","locale":"en-ph","text":"Terra Nuclear Rocket"}
+{"id":15521,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15521,"field_path":"name","locale":"en-ph","text":"Terra Electric Rocket"}
+{"id":15522,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15522,"field_path":"name","locale":"en-ph","text":"Terra Cross Rocket"}
+{"id":15523,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15523,"field_path":"name","locale":"en-ph","text":"Terra Venom Rocket"}
+{"id":15524,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15524,"field_path":"name","locale":"en-ph","text":"Terra Cyclone Rocket"}
+{"id":15525,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15525,"field_path":"name","locale":"en-ph","text":"Terra Flash Rocket"}
+{"id":15526,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15526,"field_path":"name","locale":"en-ph","text":"Terra Point Rocket"}
+{"id":15527,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15527,"field_path":"name","locale":"en-ph","text":"Terra Liquid Fuel"}
+{"id":15528,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15528,"field_path":"name","locale":"en-ph","text":"Terra Seramic Rocket"}
+{"id":15529,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15529,"field_path":"name","locale":"en-ph","text":"Terra Ice Liquid Fuel"}
+{"id":15530,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15530,"field_path":"name","locale":"en-ph","text":"Terra Poison Liquid Fuel"}
+{"id":15531,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15531,"field_path":"name","locale":"en-ph","text":"Terra Mineral Liquid Fuel"}
+{"id":15532,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15532,"field_path":"name","locale":"en-ph","text":"Terra Ice Magazine"}
+{"id":15533,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15533,"field_path":"name","locale":"en-ph","text":"Slim Fire Arrow"}
+{"id":15534,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15534,"field_path":"name","locale":"en-ph","text":"Slim Ice Arrow"}
+{"id":15535,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15535,"field_path":"name","locale":"en-ph","text":"Slim Poison Arrow"}
+{"id":15536,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15536,"field_path":"name","locale":"en-ph","text":"Slim Mineral Arrow"}
+{"id":15537,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15537,"field_path":"name","locale":"en-ph","text":"Slim Exploding Arrow"}
+{"id":15538,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15538,"field_path":"name","locale":"en-ph","text":"Slim Fire Bolt"}
+{"id":15539,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15539,"field_path":"name","locale":"en-ph","text":"Slim Ice Bolt"}
+{"id":15540,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15540,"field_path":"name","locale":"en-ph","text":"Slim Poison Bolt"}
+{"id":15541,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15541,"field_path":"name","locale":"en-ph","text":"Slim Mineral Bolt"}
+{"id":15542,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15542,"field_path":"name","locale":"en-ph","text":"Slim Exploding Bolt"}
+{"id":15543,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15543,"field_path":"name","locale":"en-ph","text":"Slim Advanced Beam Cell"}
+{"id":15544,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15544,"field_path":"name","locale":"en-ph","text":"Slim Mineral Magazine"}
+{"id":15545,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15545,"field_path":"name","locale":"en-ph","text":"Slim Energy Magazine"}
+{"id":15546,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15546,"field_path":"name","locale":"en-ph","text":"Slim Venom Magazine"}
+{"id":15547,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15547,"field_path":"name","locale":"en-ph","text":"Slim Exploding Magazine"}
+{"id":15548,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15548,"field_path":"name","locale":"en-ph","text":"Slim Nuclear Rocket"}
+{"id":15549,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15549,"field_path":"name","locale":"en-ph","text":"Slim Electric Rocket"}
+{"id":15550,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15550,"field_path":"name","locale":"en-ph","text":"Slim Cross Rocket"}
+{"id":15551,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15551,"field_path":"name","locale":"en-ph","text":"Slim Venom Rocket"}
+{"id":15552,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15552,"field_path":"name","locale":"en-ph","text":"Slim Cyclone Rocket"}
+{"id":15553,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15553,"field_path":"name","locale":"en-ph","text":"Slim Flash Rocket"}
+{"id":15554,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15554,"field_path":"name","locale":"en-ph","text":"Slim Point Rocket"}
+{"id":15555,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15555,"field_path":"name","locale":"en-ph","text":"Slim Liquid Fuel"}
+{"id":15556,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15556,"field_path":"name","locale":"en-ph","text":"Slim Seramic Rocket"}
+{"id":15557,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15557,"field_path":"name","locale":"en-ph","text":"Slim Ice Liquid Fuel"}
+{"id":15558,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15558,"field_path":"name","locale":"en-ph","text":"Slim Poison Liquid Fuel"}
+{"id":15559,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15559,"field_path":"name","locale":"en-ph","text":"Slim Mineral Liquid Fuel"}
+{"id":15560,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15560,"field_path":"name","locale":"en-ph","text":"Slim Ice Magazine"}
+{"id":15561,"field_path":"description","locale":"en-ph","text":"10,000 shots in one single slot."}
+{"id":15561,"field_path":"name","locale":"en-ph","text":"Slim Exploding Vulcan Magazine"}
+{"id":15562,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Sprays corrosive liquid on the target's armor to reduce defense."}
+{"id":15562,"field_path":"name","locale":"en-ph","text":"Training Acid Grenade"}
+{"id":15563,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Sprays teargas to reduce the target's critical hit."}
+{"id":15563,"field_path":"name","locale":"en-ph","text":"Training Teargas Grenade"}
+{"id":15564,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Make smoke that stimulates the target's eye nerve to reduce accuracy."}
+{"id":15564,"field_path":"name","locale":"en-ph","text":"Training Smog Grenade"}
+{"id":15565,"field_path":"description","locale":"en-ph","text":"Given training Granade Launcher only projectile.Creates a shock wave that removes the target's latest buff."}
+{"id":15565,"field_path":"name","locale":"en-ph","text":"Training Shock Wave"}
+{"id":15566,"field_path":"description","locale":"en-ph","text":"Устройство распыления снега с 5 зарядами."}
+{"id":15566,"field_path":"name","locale":"en-ph","text":"Snow Battery 5"}
+{"id":15567,"field_path":"description","locale":"en-ph","text":"Устройство распыления снега с 10 зарядами."}
+{"id":15567,"field_path":"name","locale":"en-ph","text":"Snow Battery 10"}
+{"id":15568,"field_path":"description","locale":"en-ph","text":"Устройство распыления снега с 15 зарядами."}
+{"id":15568,"field_path":"name","locale":"en-ph","text":"Snow Battery 15"}
+{"id":15569,"field_path":"description","locale":"en-ph","text":"Устройство распыления снега с 20 зарядами."}
+{"id":15569,"field_path":"name","locale":"en-ph","text":"Snow Battery 20"}
+{"id":15570,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15570,"field_path":"name","locale":"en-ph","text":"Mega Fire Arrow"}
+{"id":15571,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15571,"field_path":"name","locale":"en-ph","text":"Mega Ice Arrow"}
+{"id":15572,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15572,"field_path":"name","locale":"en-ph","text":"Mega Poison Arrow"}
+{"id":15573,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15573,"field_path":"name","locale":"en-ph","text":"Mega Mineral Arrow"}
+{"id":15574,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15574,"field_path":"name","locale":"en-ph","text":"Mega Exploding Arrow"}
+{"id":15575,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15575,"field_path":"name","locale":"en-ph","text":"Mega Fire Bolt"}
+{"id":15576,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15576,"field_path":"name","locale":"en-ph","text":"Mega Ice Bolt"}
+{"id":15577,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15577,"field_path":"name","locale":"en-ph","text":"Mega Poison Bolt"}
+{"id":15578,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15578,"field_path":"name","locale":"en-ph","text":"Mega Mineral Bolt"}
+{"id":15579,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15579,"field_path":"name","locale":"en-ph","text":"Mega Exploding Bolt"}
+{"id":15580,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15580,"field_path":"name","locale":"en-ph","text":"Mega Advanced Beam Cell"}
+{"id":15581,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15581,"field_path":"name","locale":"en-ph","text":"Mega Mineral Magazine"}
+{"id":15582,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15582,"field_path":"name","locale":"en-ph","text":"Mega Energy Magazine"}
+{"id":15583,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15583,"field_path":"name","locale":"en-ph","text":"Mega Venom Magazine"}
+{"id":15584,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15584,"field_path":"name","locale":"en-ph","text":"Mega Exploding Magazine"}
+{"id":15585,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15585,"field_path":"name","locale":"en-ph","text":"Mega Nuclear Rocket"}
+{"id":15586,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15586,"field_path":"name","locale":"en-ph","text":"Mega Electric Rocket"}
+{"id":15587,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15587,"field_path":"name","locale":"en-ph","text":"Mega Cross Rocket"}
+{"id":15588,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15588,"field_path":"name","locale":"en-ph","text":"Mega Venom Rocket"}
+{"id":15589,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15589,"field_path":"name","locale":"en-ph","text":"Mega Cyclone Rocket"}
+{"id":15590,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15590,"field_path":"name","locale":"en-ph","text":"Mega Flash Rocket"}
+{"id":15591,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15591,"field_path":"name","locale":"en-ph","text":"Mega Point Rocket"}
+{"id":15592,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15592,"field_path":"name","locale":"en-ph","text":"Mega Liquid Fuel"}
+{"id":15593,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15593,"field_path":"name","locale":"en-ph","text":"Mega Ceramic Rocket"}
+{"id":15594,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15594,"field_path":"name","locale":"en-ph","text":"Mega Ice Liquid Fuel"}
+{"id":15595,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15595,"field_path":"name","locale":"en-ph","text":"Mega Poison Liquid Fuel"}
+{"id":15596,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15596,"field_path":"name","locale":"en-ph","text":"Mega Mineral Liquid Fuel"}
+{"id":15597,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15597,"field_path":"name","locale":"en-ph","text":"Mega Ice Magazine"}
+{"id":15598,"field_path":"description","locale":"en-ph","text":"Now enjoy with 10,000 unit ammo for slim bag and slim price."}
+{"id":15598,"field_path":"name","locale":"en-ph","text":"Mega Exploding Vulcan Magazine"}
+{"id":15599,"field_path":"description","locale":"en-ph","text":"Non-characteristic arrow with strengthened Attack Point which used for a bow"}
+{"id":15599,"field_path":"name","locale":"en-ph","text":"Ceramic Advanced Beam Cell"}
+{"id":15600,"field_path":"description","locale":"en-ph","text":"Fire-characteristic arrow with strengthened Attack Point which used for a bow"}
+{"id":15600,"field_path":"name","locale":"en-ph","text":"Fire Advanced Beam Cell"}
+{"id":15601,"field_path":"description","locale":"en-ph","text":"Water-characteristic arrow with strengthened Attack Point which used for a bow"}
+{"id":15601,"field_path":"name","locale":"en-ph","text":"Ice Advanced Beam Cell"}
+{"id":15602,"field_path":"description","locale":"en-ph","text":"Soil-characteristic arrow with strengthened Attack Point which used for a bow"}
+{"id":15602,"field_path":"name","locale":"en-ph","text":"Poison Advanced Beam Cell"}
+{"id":15603,"field_path":"description","locale":"en-ph","text":"Wind-characteristic arrow with strengthened Attack Point which used for a bow"}
+{"id":15603,"field_path":"name","locale":"en-ph","text":"Mineral Advanced Beam Cell"}
+{"id":15604,"field_path":"description","locale":"en-ph","text":"Non-characteristic bullet with strengthened Attack Point which used for guns"}
+{"id":15604,"field_path":"name","locale":"en-ph","text":"Ceramic Exploding Vulcan Magazine"}
+{"id":15605,"field_path":"description","locale":"en-ph","text":"Fire-characteristic bullet with strengthened Attack Point which used for guns"}
+{"id":15605,"field_path":"name","locale":"en-ph","text":"Fire Exploding Vulcan Magazine"}
+{"id":15606,"field_path":"description","locale":"en-ph","text":"Water-characteristic bullet with strengthened Attack Point which used for guns"}
+{"id":15606,"field_path":"name","locale":"en-ph","text":"Ice Exploding Vulcan Magazine"}
+{"id":15607,"field_path":"description","locale":"en-ph","text":"Soil-characteristic bullet with strengthened Attack Point which used for guns"}
+{"id":15607,"field_path":"name","locale":"en-ph","text":"Poison Exploding Vulcan Magazine"}
+{"id":15608,"field_path":"description","locale":"en-ph","text":"Wind-characteristic bullet with strengthened Attack Point which used for guns"}
+{"id":15608,"field_path":"name","locale":"en-ph","text":"Mineral Exploding Vulcan Magazine"}
+{"id":15609,"field_path":"description","locale":"en-ph","text":"Enhanced arrows with additional attack[Use with bows]"}
+{"id":15609,"field_path":"name","locale":"en-ph","text":"Ceramic Advanced Beam Cell"}
+{"id":15610,"field_path":"description","locale":"en-ph","text":"Fire enhanced arrows with additional attack[Use with bows]"}
+{"id":15610,"field_path":"name","locale":"en-ph","text":"Fire Advanced Beam Cell"}
+{"id":15611,"field_path":"description","locale":"en-ph","text":"Water enhanced arrows with additional attack[Use with bows]"}
+{"id":15611,"field_path":"name","locale":"en-ph","text":"Ice Advanced Beam Cell"}
+{"id":15612,"field_path":"description","locale":"en-ph","text":"Soil enhanced arrows with additional attack[Use with bows]"}
+{"id":15612,"field_path":"name","locale":"en-ph","text":"Poison Advanced Beam Cell"}
+{"id":15613,"field_path":"description","locale":"en-ph","text":"Wind enhanced arrows with additional attack[Use with bows]"}
+{"id":15613,"field_path":"name","locale":"en-ph","text":"Mineral Advanced Beam Cell"}
+{"id":15614,"field_path":"description","locale":"en-ph","text":"Enhanced arrows with additional attack[Use with guns]"}
+{"id":15614,"field_path":"name","locale":"en-ph","text":"Ceramic Exploding Vulcan Magazine"}
+{"id":15615,"field_path":"description","locale":"en-ph","text":"Fire enhanced arrows with additional attack[Use with guns]"}
+{"id":15615,"field_path":"name","locale":"en-ph","text":"Fire Exploding Vulcan Magazine"}
+{"id":15616,"field_path":"description","locale":"en-ph","text":"Water enhanced arrows with additional attack[Use with guns]"}
+{"id":15616,"field_path":"name","locale":"en-ph","text":"Ice Exploding Vulcan Magazine"}
+{"id":15617,"field_path":"description","locale":"en-ph","text":"Soil enhanced arrows with additional attack[Use with guns]"}
+{"id":15617,"field_path":"name","locale":"en-ph","text":"Poison Exploding Vulcan Magazine"}
+{"id":15618,"field_path":"description","locale":"en-ph","text":"Wind enhanced arrows with additional attack[Use with guns]"}
+{"id":15618,"field_path":"name","locale":"en-ph","text":"Mineral Exploding Vulcan Magazine"}
+{"id":15619,"field_path":"description","locale":"en-ph","text":"Enhanced arrows with additional attack[Use with bows]"}
+{"id":15619,"field_path":"name","locale":"en-ph","text":"Intense Advanced Beam Cell"}
+{"id":15620,"field_path":"description","locale":"en-ph","text":"Enhanced arrows with additional attack[Use with guns]"}
+{"id":15620,"field_path":"name","locale":"en-ph","text":"Intense Exploding Vulcun Magazine"}
+{"id":15621,"field_path":"description","locale":"en-ph","text":"Rocket with increased attack power for Accretia Launcher only."}
+{"id":15621,"field_path":"name","locale":"en-ph","text":"Intense Ceramic Rocket"}
+{"id":15622,"field_path":"description","locale":"en-ph","text":"Liquid Fuel with increased attack power for ejector of Accretia."}
+{"id":15622,"field_path":"name","locale":"en-ph","text":"Intense Liquid Fuel"}
+{"id":15623,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15623,"field_path":"name","locale":"en-ph","text":"Slim Acid Grenade[Cash]"}
+{"id":15624,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15624,"field_path":"name","locale":"en-ph","text":"Slim Peaklin Grenade[Cash]"}
+{"id":15625,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15625,"field_path":"name","locale":"en-ph","text":"Slim Smog Grenade[Cash]"}
+{"id":15626,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15626,"field_path":"name","locale":"en-ph","text":"Slim Shock Wave[Cash]"}
+{"id":15627,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15627,"field_path":"name","locale":"en-ph","text":"Slim Mental Wave[Cash]"}
+{"id":15628,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15628,"field_path":"name","locale":"en-ph","text":"Slim Stun Grenade[Cash]"}
+{"id":15629,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15629,"field_path":"name","locale":"en-ph","text":"Slim Acid Shower[Cash]"}
+{"id":15630,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15630,"field_path":"name","locale":"en-ph","text":"Slim Breaking Strength[Cash]"}
+{"id":15631,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15631,"field_path":"name","locale":"en-ph","text":"Slim Microm Gas[Cash]"}
+{"id":15632,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15632,"field_path":"name","locale":"en-ph","text":"Slim Resist Break[Cash]"}
+{"id":15633,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15633,"field_path":"name","locale":"en-ph","text":"Slim Limited Force[Cash]"}
+{"id":15634,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15634,"field_path":"name","locale":"en-ph","text":"Slim Impact Explosion[Cash]"}
+{"id":15635,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15635,"field_path":"name","locale":"en-ph","text":"Slim Flash Wave[Cash]"}
+{"id":15636,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15636,"field_path":"name","locale":"en-ph","text":"Slim Holding Web[Cash]"}
+{"id":15637,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15637,"field_path":"name","locale":"en-ph","text":"Slim Virus Inject[Cash]"}
+{"id":15638,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15638,"field_path":"name","locale":"en-ph","text":"Slim Mind Control[Cash]"}
+{"id":15639,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15639,"field_path":"name","locale":"en-ph","text":"Slim Cure Grenade[Cash]"}
+{"id":15640,"field_path":"description","locale":"en-ph","text":"5000 projectiles."}
+{"id":15640,"field_path":"name","locale":"en-ph","text":"Slim Healing Grenade[Cash]"}
+{"id":15641,"field_path":"description","locale":"en-ph","text":"Increase damage with adding vibration to all weapon when used"}
+{"id":15641,"field_path":"name","locale":"en-ph","text":"Purse Charger [2%]"}
+{"id":15642,"field_path":"description","locale":"en-ph","text":"Increase damage with adding vibration to all weapon when used"}
+{"id":15642,"field_path":"name","locale":"en-ph","text":"Purse Charger [3%]"}
+{"id":15643,"field_path":"description","locale":"en-ph","text":"Increase damage with adding vibration to all weapon when used"}
+{"id":15643,"field_path":"name","locale":"en-ph","text":"Purse Charger [4%]"}
+{"id":15644,"field_path":"description","locale":"en-ph","text":"Increase damage with adding vibration to all weapon when used"}
+{"id":15644,"field_path":"name","locale":"en-ph","text":"Purse Charger [5%]"}
+{"id":15645,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15645,"field_path":"name","locale":"en-ph","text":"Arrow [1000]"}
+{"id":15646,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15646,"field_path":"name","locale":"en-ph","text":"Fire Arrow [1000]"}
+{"id":15647,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15647,"field_path":"name","locale":"en-ph","text":"Ice Arrow [1000]"}
+{"id":15648,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15648,"field_path":"name","locale":"en-ph","text":"Poison Arrow [1000]"}
+{"id":15649,"field_path":"description","locale":"en-ph","text":"Normal Arrow"}
+{"id":15649,"field_path":"name","locale":"en-ph","text":"Multi Arrow [1000]"}
+{"id":15650,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15650,"field_path":"name","locale":"en-ph","text":"Mineral Arrow [1000]"}
+{"id":15651,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15651,"field_path":"name","locale":"en-ph","text":"Exploding Arrow [1000]"}
+{"id":15652,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15652,"field_path":"name","locale":"en-ph","text":"Bolt [1000]"}
+{"id":15653,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15653,"field_path":"name","locale":"en-ph","text":"Fire Bolt [1000]"}
+{"id":15654,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15654,"field_path":"name","locale":"en-ph","text":"Ice Bolt [1000]"}
+{"id":15655,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15655,"field_path":"name","locale":"en-ph","text":"Poison Bolt [1000]"}
+{"id":15656,"field_path":"description","locale":"en-ph","text":"Normal Bolt"}
+{"id":15656,"field_path":"name","locale":"en-ph","text":"Multi Bolt [1000]"}
+{"id":15657,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15657,"field_path":"name","locale":"en-ph","text":"Mineral Bolt [1000]"}
+{"id":15658,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15658,"field_path":"name","locale":"en-ph","text":"Exploding Bolt [1000]"}
+{"id":15659,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15659,"field_path":"name","locale":"en-ph","text":"Beam Cell [1000]"}
+{"id":15660,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15660,"field_path":"name","locale":"en-ph","text":"Fire Beam Cell [1000]"}
+{"id":15661,"field_path":"description","locale":"en-ph","text":"Used with Bow class weapons."}
+{"id":15661,"field_path":"name","locale":"en-ph","text":"Ice Beam Cell [1000]"}
+{"id":15662,"field_path":"description","locale":"en-ph","text":"Fire Arrows. Arrows laced with Fire element. Used with Bow class weapons."}
+{"id":15662,"field_path":"name","locale":"en-ph","text":"Poison Beam Cell [1000]"}
+{"id":15663,"field_path":"description","locale":"en-ph","text":"Water Arrows. Arrows laced with Aqua element. Used with Bow class weapons."}
+{"id":15663,"field_path":"name","locale":"en-ph","text":"Mineral Beam Cell [1000]"}
+{"id":15664,"field_path":"description","locale":"en-ph","text":"Terra Arrows. Arrows laced with Terra element. Used with Bow class weapons."}
+{"id":15664,"field_path":"name","locale":"en-ph","text":"Multi Beam Cell [1000]"}
+{"id":15665,"field_path":"description","locale":"en-ph","text":"Normal Arrow"}
+{"id":15665,"field_path":"name","locale":"en-ph","text":"Exploding Beam Cell [1000]"}
+{"id":15666,"field_path":"description","locale":"en-ph","text":"Wind Arrows. Arrows laced with Wind element. Used with Bow class weapons."}
+{"id":15666,"field_path":"name","locale":"en-ph","text":"Magazine [1000]"}
+{"id":15667,"field_path":"description","locale":"en-ph","text":"Explosive Arrows. Deals minor damage to enemies around target. Used with Bow class weapons."}
+{"id":15667,"field_path":"name","locale":"en-ph","text":"Fire Magazine [1000]"}
+{"id":15668,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Used with Crossbow class weapons."}
+{"id":15668,"field_path":"name","locale":"en-ph","text":"Ice Magazine [1000]"}
+{"id":15669,"field_path":"description","locale":"en-ph","text":"Fire Bolts. Arrow laced with Fire element. Used with Crossbow class weapons."}
+{"id":15669,"field_path":"name","locale":"en-ph","text":"Poison Magazine [1000]"}
+{"id":15670,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Ice Bolts. Bolts laced with Aqua element. Used with Crossbow class weapons."}
+{"id":15670,"field_path":"name","locale":"en-ph","text":"Mineral Magazine [1000]"}
+{"id":15671,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Terra Bolts. Bolts laced with Terra element. Used with Crossbow class weapons."}
+{"id":15671,"field_path":"name","locale":"en-ph","text":"Multi Magazine [1000]"}
+{"id":15672,"field_path":"description","locale":"en-ph","text":"Normal Bolt"}
+{"id":15672,"field_path":"name","locale":"en-ph","text":"Exploding Magazine [1000]"}
+{"id":15673,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Wind Bolts. Bolts laced with Wind element. Used with Crossbow class weapons."}
+{"id":15673,"field_path":"name","locale":"en-ph","text":"Rocket [1000]"}
+{"id":15674,"field_path":"description","locale":"en-ph","text":"Quiver of Bolts [ammunition]: Explosive Bolts. Deals minor damage to enemies around target. Used with Crossbow class weapons."}
+{"id":15674,"field_path":"name","locale":"en-ph","text":"Fire Rocket [1000]"}
+{"id":15675,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15675,"field_path":"name","locale":"en-ph","text":"Ice Rocket [1000]"}
+{"id":15676,"field_path":"description","locale":"en-ph","text":"Usable with Beam type of weapon"}
+{"id":15676,"field_path":"name","locale":"en-ph","text":"Poison Rocket [1000]"}
+{"id":15677,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15677,"field_path":"name","locale":"en-ph","text":"Mineral Rocket [1000]"}
+{"id":15678,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15678,"field_path":"name","locale":"en-ph","text":"Multi Rocket [1000]"}
+{"id":15679,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15679,"field_path":"name","locale":"en-ph","text":"Exploding Rocket [1000]"}
+{"id":15680,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15680,"field_path":"name","locale":"en-ph","text":"Liquid Fuel [1000]"}
+{"id":15681,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15681,"field_path":"name","locale":"en-ph","text":"Fire Liquid Fuel [1000]"}
+{"id":15682,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15682,"field_path":"name","locale":"en-ph","text":"Ice Liquid Fuel [1000]"}
+{"id":15683,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15683,"field_path":"name","locale":"en-ph","text":"Poison Liquid Fuel [1000]"}
+{"id":15684,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15684,"field_path":"name","locale":"en-ph","text":"Mineral Liquid Fuel [1000]"}
+{"id":15685,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15685,"field_path":"name","locale":"en-ph","text":"Multi Liquid Fuel [1000]"}
+{"id":15686,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15686,"field_path":"name","locale":"en-ph","text":"Exploding Liquid Fuel [1000]"}
+{"id":15687,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15687,"field_path":"name","locale":"en-ph","text":"Arrow [3000]"}
+{"id":15688,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15688,"field_path":"name","locale":"en-ph","text":"Fire Arrow [3000]"}
+{"id":15689,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15689,"field_path":"name","locale":"en-ph","text":"Ice Arrow [3000]"}
+{"id":15690,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15690,"field_path":"name","locale":"en-ph","text":"Poison Arrow [3000]"}
+{"id":15691,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15691,"field_path":"name","locale":"en-ph","text":"Mineral Arrow [3000]"}
+{"id":15692,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15692,"field_path":"name","locale":"en-ph","text":"Multi Arrow [3000]"}
+{"id":15693,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15693,"field_path":"name","locale":"en-ph","text":"Exploding Arrow [3000]"}
+{"id":15694,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15694,"field_path":"name","locale":"en-ph","text":"Bolt [3000]"}
+{"id":15695,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15695,"field_path":"name","locale":"en-ph","text":"Fire Bolt [3000]"}
+{"id":15696,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15696,"field_path":"name","locale":"en-ph","text":"Ice Bolt [3000]"}
+{"id":15697,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15697,"field_path":"name","locale":"en-ph","text":"Poison Bolt [3000]"}
+{"id":15698,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15698,"field_path":"name","locale":"en-ph","text":"Mineral Bolt [3000]"}
+{"id":15699,"field_path":"description","locale":"en-ph","text":"Firearm magazine."}
+{"id":15699,"field_path":"name","locale":"en-ph","text":"Multi Bolt [3000]"}
+{"id":15700,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15700,"field_path":"name","locale":"en-ph","text":"Exploding Bolt [3000]"}
+{"id":15701,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15701,"field_path":"name","locale":"en-ph","text":"Beam Cell [3000]"}
+{"id":15702,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15702,"field_path":"name","locale":"en-ph","text":"Fire Beam Cell [3000]"}
+{"id":15703,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15703,"field_path":"name","locale":"en-ph","text":"Ice Beam Cell [3000]"}
+{"id":15704,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a target and those around it. Useable only by Accretians."}
+{"id":15704,"field_path":"name","locale":"en-ph","text":"Poison Beam Cell [3000]"}
+{"id":15705,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15705,"field_path":"name","locale":"en-ph","text":"Mineral Beam Cell [3000]"}
+{"id":15706,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15706,"field_path":"name","locale":"en-ph","text":"Multi Beam Cell [3000]"}
+{"id":15707,"field_path":"description","locale":"en-ph","text":"Liquid Fuel [ammunition]: Damages a target and those around it. Useable only with Flamethrower class weapons."}
+{"id":15707,"field_path":"name","locale":"en-ph","text":"Exploding Beam Cell [3000]"}
+{"id":15708,"field_path":"description","locale":"en-ph","text":"Rocket Type [ammunition]: Damages a single target. Useable only by Accretians."}
+{"id":15708,"field_path":"name","locale":"en-ph","text":"Magazine [3000]"}
+{"id":15709,"field_path":"description","locale":"en-ph","text":"Launcher that reflect player's part of Force attack power<font color='ffcc00'>(20%)</font>to animus (Except  Inanna).<font color='ffcc00'>(Include Enchant, Buff,Debuff, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Force/Animus NPC"}
+{"id":15709,"field_path":"name","locale":"en-ph","text":"Fire Magazine [3000]"}
+{"id":15710,"field_path":"description","locale":"en-ph","text":"Launcher that reflect player's part of Force attack power<font color='ffcc00'>(40%)</font>to animus (Except  Inanna).<font color='ffcc00'>(Include Enchant, Buff,Debuff, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Force/Animus NPC"}
+{"id":15710,"field_path":"name","locale":"en-ph","text":"Ice Magazine [3000]"}
+{"id":15711,"field_path":"description","locale":"en-ph","text":"Launcher that reflect player's part of Force attack power<font color='ffcc00'>(75%)</font>to animus (Except  Inanna).<font color='ffcc00'>(Include Enchant, Buff,Debuff, Potion effect)</font><br><font color='8dacda'>[Where]</font><br>Gold Item Vendor NPC"}
+{"id":15711,"field_path":"name","locale":"en-ph","text":"Poison Magazine [3000]"}
+{"id":15712,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15712,"field_path":"name","locale":"en-ph","text":"Mineral Magazine [3000]"}
+{"id":15713,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15713,"field_path":"name","locale":"en-ph","text":"Multi Magazine [3000]"}
+{"id":15714,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15714,"field_path":"name","locale":"en-ph","text":"Exploding Magazine [3000]"}
+{"id":15715,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15715,"field_path":"name","locale":"en-ph","text":"Rocket [3000]"}
+{"id":15716,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15716,"field_path":"name","locale":"en-ph","text":"Fire Rocket [3000]"}
+{"id":15717,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15717,"field_path":"name","locale":"en-ph","text":"Ice Rocket [3000]"}
+{"id":15718,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15718,"field_path":"name","locale":"en-ph","text":"Poison Rocket [3000]"}
+{"id":15719,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15719,"field_path":"name","locale":"en-ph","text":"Mineral Rocket [3000]"}
+{"id":15720,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Desirable Stone] x5<br>[Navy excelsior piece] x3<br>[Siver catalyst] x3</font>"}
+{"id":15720,"field_path":"name","locale":"en-ph","text":"Multi Rocket [3000]"}
+{"id":15721,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Desirable Stone] x5<br>[Blcak Excelsior piece] x3<br>[Siver catalyst] x3</font>"}
+{"id":15721,"field_path":"name","locale":"en-ph","text":"Exploding Rocket [3000]"}
+{"id":15722,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Arrow(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15722,"field_path":"name","locale":"en-ph","text":"Liquid Fuel [3000]"}
+{"id":15723,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Arrow(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15723,"field_path":"name","locale":"en-ph","text":"Fire Liquid Fuel [3000]"}
+{"id":15724,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Arrow(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15724,"field_path":"name","locale":"en-ph","text":"Ice Liquid Fuel [3000]"}
+{"id":15725,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Arrow(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15725,"field_path":"name","locale":"en-ph","text":"Poison Liquid Fuel [3000]"}
+{"id":15726,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Arrow(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15726,"field_path":"name","locale":"en-ph","text":"Mineral Liquid Fuel [3000]"}
+{"id":15727,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Arrow(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15727,"field_path":"name","locale":"en-ph","text":"Multi Liquid Fuel [3000]"}
+{"id":15728,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Arrow(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15728,"field_path":"name","locale":"en-ph","text":"Exploding Liquid Fuel [3000]"}
+{"id":15729,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Volt(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15729,"field_path":"name","locale":"en-ph","text":"Lesser Communion Crystal"}
+{"id":15730,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Volt(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15730,"field_path":"name","locale":"en-ph","text":"Communion Crystal"}
+{"id":15731,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Volt(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15731,"field_path":"name","locale":"en-ph","text":"Greater Communion Crystal"}
+{"id":15732,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Volt(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15732,"field_path":"name","locale":"en-ph","text":"Purse Charger [10%]"}
+{"id":15733,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Volt(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15733,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":15734,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Volt(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15734,"field_path":"name","locale":"en-ph","text":"Greater Communion Crystal[CASH]"}
+{"id":15735,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Volt(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15735,"field_path":"name","locale":"en-ph","text":"Crystal [High][Cash]"}
+{"id":15736,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Beam-Cells(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15736,"field_path":"name","locale":"en-ph","text":"[Single]Arrow"}
+{"id":15737,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Beam-Cells(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15737,"field_path":"name","locale":"en-ph","text":"[Area]Arrow"}
+{"id":15738,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Beam-Cells(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15738,"field_path":"name","locale":"en-ph","text":"[Single]Red Arrow"}
+{"id":15739,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Beam-Cells(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15739,"field_path":"name","locale":"en-ph","text":"[Single]Blue Arrow"}
+{"id":15740,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Beam-Cells(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15740,"field_path":"name","locale":"en-ph","text":"[Single]Green Arrow"}
+{"id":15741,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Beam-Cells(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15741,"field_path":"name","locale":"en-ph","text":"[Single]White Arrow"}
+{"id":15742,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Beam-Cells(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15742,"field_path":"name","locale":"en-ph","text":"[Area]Red Arrow"}
+{"id":15743,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Magazine(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15743,"field_path":"name","locale":"en-ph","text":"[Area]Blue Arrow"}
+{"id":15744,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Magazine(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15744,"field_path":"name","locale":"en-ph","text":"[Area]Green Arrow"}
+{"id":15745,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Magazine(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15745,"field_path":"name","locale":"en-ph","text":"[Area]White Arrow"}
+{"id":15746,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Magazine(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15746,"field_path":"name","locale":"en-ph","text":"[Single]Modified Arrow"}
+{"id":15747,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Magazine(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15747,"field_path":"name","locale":"en-ph","text":"[Single]Modified Red Arrow"}
+{"id":15748,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Magazine(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15748,"field_path":"name","locale":"en-ph","text":"[Single]Modified Blue Arrow"}
+{"id":15749,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Magazine(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15749,"field_path":"name","locale":"en-ph","text":"[Single]Modified Green Arrow"}
+{"id":15750,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Rocket(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15750,"field_path":"name","locale":"en-ph","text":"[Single]Modified White Arrow"}
+{"id":15751,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Rocket(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15751,"field_path":"name","locale":"en-ph","text":"[Area]Modified Arrow"}
+{"id":15752,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Rocket(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15752,"field_path":"name","locale":"en-ph","text":"[Area]Modified Red Arrow"}
+{"id":15753,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Rocket(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15753,"field_path":"name","locale":"en-ph","text":"[Area]Modified Blue Arrow"}
+{"id":15754,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Rocket(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15754,"field_path":"name","locale":"en-ph","text":"[Area]Modified Green Arrow"}
+{"id":15755,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Rocket(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15755,"field_path":"name","locale":"en-ph","text":"[Area]Modified White Arrow"}
+{"id":15756,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Rocket(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15756,"field_path":"name","locale":"en-ph","text":"[Single]Power Black Arrow"}
+{"id":15757,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Liquid Fuel(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15757,"field_path":"name","locale":"en-ph","text":"[Single]Power Red Arrow"}
+{"id":15758,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Fire Liquid Fuel(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15758,"field_path":"name","locale":"en-ph","text":"[Single]Power Blue Arrow"}
+{"id":15759,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Ice Liquid Fuel(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15759,"field_path":"name","locale":"en-ph","text":"[Single]Power Green Arrow"}
+{"id":15760,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Poison Liquid Fuel(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15760,"field_path":"name","locale":"en-ph","text":"[Single]Power White Arrow"}
+{"id":15761,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic Damage(+1.0) is change depends on introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Mineral Liquid Fuel(1000)] x3<br>[Glod catalyst] x1</font>"}
+{"id":15761,"field_path":"name","locale":"en-ph","text":"[Area]Power Black Arrow"}
+{"id":15762,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Wide Damage(+1.0) without introspections of object<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Multi Liquid Fuel(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15762,"field_path":"name","locale":"en-ph","text":"[Area]Power Red Arrow"}
+{"id":15763,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Strengthen damage (+1.25) without introspections of object.<br><font color='8dacda'>[Where]</font><br>Manufacuring Item<br><font color='ffcc00'>[Exploding Liquid Fuel(1000)] x3<br>[Glod catalyst] x5</font>"}
+{"id":15763,"field_path":"name","locale":"en-ph","text":"[Area]Power Blue Arrow"}
+{"id":15764,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15764,"field_path":"name","locale":"en-ph","text":"[Area]Power Green Arrow"}
+{"id":15765,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15765,"field_path":"name","locale":"en-ph","text":"[Area]Power White Arrow"}
+{"id":15766,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15766,"field_path":"name","locale":"en-ph","text":"[Single]Bullet"}
+{"id":15767,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15767,"field_path":"name","locale":"en-ph","text":"[Area]Bullet"}
+{"id":15768,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15768,"field_path":"name","locale":"en-ph","text":"[Single]Red Bullet"}
+{"id":15769,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15769,"field_path":"name","locale":"en-ph","text":"[Single]Blue Bullet"}
+{"id":15770,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15770,"field_path":"name","locale":"en-ph","text":"[Single]Green Bullet"}
+{"id":15771,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15771,"field_path":"name","locale":"en-ph","text":"[Single]White Bullet"}
+{"id":15772,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15772,"field_path":"name","locale":"en-ph","text":"[Area]Red Bullet"}
+{"id":15773,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15773,"field_path":"name","locale":"en-ph","text":"[Area]Blue Bullet"}
+{"id":15774,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15774,"field_path":"name","locale":"en-ph","text":"[Area]Green Bullet"}
+{"id":15775,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15775,"field_path":"name","locale":"en-ph","text":"[Area]White Bullet"}
+{"id":15776,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15776,"field_path":"name","locale":"en-ph","text":"[Single]Modified Bullet"}
+{"id":15777,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15777,"field_path":"name","locale":"en-ph","text":"[Single]Modified Red Bullet"}
+{"id":15778,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15778,"field_path":"name","locale":"en-ph","text":"[Single]Modified Blue Bullet"}
+{"id":15779,"field_path":"description","locale":"en-ph","text":"Fire Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15779,"field_path":"name","locale":"en-ph","text":"[Single]Modified Green Bullet"}
+{"id":15780,"field_path":"description","locale":"en-ph","text":"Water Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15780,"field_path":"name","locale":"en-ph","text":"[Single]Modified White Bullet"}
+{"id":15781,"field_path":"description","locale":"en-ph","text":"Earth Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15781,"field_path":"name","locale":"en-ph","text":"[Area]Modified Bullet"}
+{"id":15782,"field_path":"description","locale":"en-ph","text":"Wind Single Damage Launcher, Basic damage (+1.00) is change depends on  introspections of object."}
+{"id":15782,"field_path":"name","locale":"en-ph","text":"[Area]Modified Red Bullet"}
+{"id":15783,"field_path":"description","locale":"en-ph","text":"Property-free Wide Damage Launcher, Basic damage (+1.00) without introspections of object."}
+{"id":15783,"field_path":"name","locale":"en-ph","text":"[Area]Modified Blue Bullet"}
+{"id":15784,"field_path":"description","locale":"en-ph","text":"Fire Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15784,"field_path":"name","locale":"en-ph","text":"[Area]Modified Green Bullet"}
+{"id":15785,"field_path":"description","locale":"en-ph","text":"Water Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15785,"field_path":"name","locale":"en-ph","text":"[Area]Modified White Bullet"}
+{"id":15786,"field_path":"description","locale":"en-ph","text":"Earth Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15786,"field_path":"name","locale":"en-ph","text":"[Single]Power Black Bullet"}
+{"id":15787,"field_path":"description","locale":"en-ph","text":"Wind Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15787,"field_path":"name","locale":"en-ph","text":"[Single]Power Red Bullet"}
+{"id":15788,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic damage (+1.35) without  introspections of object."}
+{"id":15788,"field_path":"name","locale":"en-ph","text":"[Single]Power Blue Bullet"}
+{"id":15789,"field_path":"description","locale":"en-ph","text":"Fire Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15789,"field_path":"name","locale":"en-ph","text":"[Single]Power Green Bullet"}
+{"id":15790,"field_path":"description","locale":"en-ph","text":"Water Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15790,"field_path":"name","locale":"en-ph","text":"[Single]Power White Bullet"}
+{"id":15791,"field_path":"description","locale":"en-ph","text":"Earth Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15791,"field_path":"name","locale":"en-ph","text":"[Area]Power Black Bullet"}
+{"id":15792,"field_path":"description","locale":"en-ph","text":"Wind Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15792,"field_path":"name","locale":"en-ph","text":"[Area]Power Red Bullet"}
+{"id":15793,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic damage (+1.35) without  introspections of object."}
+{"id":15793,"field_path":"name","locale":"en-ph","text":"[Area]Power Blue Bullet"}
+{"id":15794,"field_path":"description","locale":"en-ph","text":"Fire Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15794,"field_path":"name","locale":"en-ph","text":"[Area]Power Green Bullet"}
+{"id":15795,"field_path":"description","locale":"en-ph","text":"Water Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15795,"field_path":"name","locale":"en-ph","text":"[Area]Power White Bullet"}
+{"id":15796,"field_path":"description","locale":"en-ph","text":"Earth Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15796,"field_path":"name","locale":"en-ph","text":"[Single]Fire Flame"}
+{"id":15797,"field_path":"description","locale":"en-ph","text":"Wind Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15797,"field_path":"name","locale":"en-ph","text":"[Area]Fire Flame"}
+{"id":15798,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic damage (+1.35) without  introspections of object."}
+{"id":15798,"field_path":"name","locale":"en-ph","text":"[Single]Red Fire Flame"}
+{"id":15799,"field_path":"description","locale":"en-ph","text":"Fire Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15799,"field_path":"name","locale":"en-ph","text":"[Single]Blue Fire Flame"}
+{"id":15800,"field_path":"description","locale":"en-ph","text":"Water Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15800,"field_path":"name","locale":"en-ph","text":"[Single]Green Fire Flame"}
+{"id":15801,"field_path":"description","locale":"en-ph","text":"Earth Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15801,"field_path":"name","locale":"en-ph","text":"[Single]White Fire Flame"}
+{"id":15802,"field_path":"description","locale":"en-ph","text":"Wind Wide Damage Launcher, Basic damage (+1.25) is change depends on  introspections of object."}
+{"id":15802,"field_path":"name","locale":"en-ph","text":"[Area]Red Fire Flame"}
+{"id":15803,"field_path":"description","locale":"en-ph","text":"Property-free Single Damage Launcher, Basic damage (+1.35) without  introspections of object."}
+{"id":15803,"field_path":"name","locale":"en-ph","text":"[Area]Blue Fire Flame"}
+{"id":15804,"field_path":"description","locale":"en-ph","text":"Projectile that reflects (100%) of user's Force Attack Power to Animus (Except for Inanna). (Include Enchant, Buff, Debuff, Potion effect).<br><font color='ffcc00'> [Usage] </font><br>Equipped on projectile slot."}
+{"id":15804,"field_path":"name","locale":"en-ph","text":"[Area]Green Fire Flame"}
+{"id":15805,"field_path":"description","locale":"en-ph","text":"Projectile that reflects (100%) of user's Force Attack Power to Animus (Except for Inanna). (Include Enchant, Buff, Debuff, Potion effect).<br><font color='ffcc00'> [Usage] </font><br>Equipped on projectile slot."}
+{"id":15805,"field_path":"name","locale":"en-ph","text":"[Area]White Fire Flame"}
+{"id":15806,"field_path":"description","locale":"en-ph","text":"The character's attack power (70%) can be applied to the projectiles of summoned monsters (except Yi Naina). (Including enchantment, Buff, Debuff, potion effects) [No refunds after use. ]"}
+{"id":15806,"field_path":"name","locale":"en-ph","text":"[Single]Modified Fire Flame"}
+{"id":15807,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15807,"field_path":"name","locale":"en-ph","text":"[Single]Modified Red Fire Flame"}
+{"id":15808,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15808,"field_path":"name","locale":"en-ph","text":"[Single]Modified Blue Fire Flame"}
+{"id":15809,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15809,"field_path":"name","locale":"en-ph","text":"[Single]Modified Green Fire Flame"}
+{"id":15810,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15810,"field_path":"name","locale":"en-ph","text":"[Single]Modified White Fire Flame"}
+{"id":15811,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15811,"field_path":"name","locale":"en-ph","text":"[Area]Modified Fire Flame"}
+{"id":15812,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15812,"field_path":"name","locale":"en-ph","text":"[Area]Modified Red Fire Flame"}
+{"id":15813,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15813,"field_path":"name","locale":"en-ph","text":"[Area]Modified Blue Fire Flame"}
+{"id":15814,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15814,"field_path":"name","locale":"en-ph","text":"[Area]Modified Green Fire Flame"}
+{"id":15815,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15815,"field_path":"name","locale":"en-ph","text":"[Area]Modified White Fire Flame"}
+{"id":15816,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15816,"field_path":"name","locale":"en-ph","text":"[Single]Power Black Fire Flame"}
+{"id":15817,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15817,"field_path":"name","locale":"en-ph","text":"[Single]Power Red Fire Flame"}
+{"id":15818,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15818,"field_path":"name","locale":"en-ph","text":"[Single]Power Blue Fire Flame"}
+{"id":15819,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15819,"field_path":"name","locale":"en-ph","text":"[Single]Power Green Fire Flame"}
+{"id":15820,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15820,"field_path":"name","locale":"en-ph","text":"[Single]Power White Fire Flame"}
+{"id":15821,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause targeted damage to a single enemy."}
+{"id":15821,"field_path":"name","locale":"en-ph","text":"[Area]Power Black Fire Flame"}
+{"id":15822,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15822,"field_path":"name","locale":"en-ph","text":"[Area]Power Red Fire Flame"}
+{"id":15823,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15823,"field_path":"name","locale":"en-ph","text":"[Area]Power Blue Fire Flame"}
+{"id":15824,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15824,"field_path":"name","locale":"en-ph","text":"[Area]Power Green Fire Flame"}
+{"id":15825,"field_path":"description","locale":"en-ph","text":"Special projectile for use with bow weapons. When used, it can cause target damage to enemies within a certain range."}
+{"id":15825,"field_path":"name","locale":"en-ph","text":"[Area]Power White Fire Flame"}

@@ -1,0 +1,41 @@
+{
+  "table_name": "Map_Minimap_Detail_Point",
+  "domain": "world",
+  "source_legacy_table": "Map.edf::Minimap Detail Point",
+  "source_legacy_tables": [
+    "Map.edf::Minimap Detail Point"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "Link": {
+      "name": "Link",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Minimap Detail": {
+      "name": "Minimap Detail",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "X": {
+      "name": "X",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Y": {
+      "name": "Y",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  }
+}

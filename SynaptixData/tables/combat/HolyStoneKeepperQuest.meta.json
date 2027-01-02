@@ -1,0 +1,597 @@
+{
+  "table_name": "HolyStoneKeepperQuest",
+  "domain": "combat",
+  "source_legacy_table": "HolyStoneKeepperQuest.dat::HolyStoneKeepperQuest",
+  "source_legacy_tables": [
+    "HolyStoneKeepperQuest.dat::HolyStoneKeepperQuest"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "2": {
+      "name": "2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ActArea": {
+      "name": "ActArea",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ActArea_list": {
+      "name": "ActArea_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ActArea_list",
+        "legacy_columns": [
+          "ActArea#2",
+          "ActArea#3"
+        ]
+      }
+    },
+    "ActSub": {
+      "name": "ActSub",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ActSub2_list": {
+      "name": "ActSub2_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ActSub2_list",
+        "legacy_columns": [
+          "ActSub2#2",
+          "ActSub2#3"
+        ]
+      }
+    },
+    "ActSub_list": {
+      "name": "ActSub_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ActSub_list",
+        "legacy_columns": [
+          "ActSub#2",
+          "ActSub2",
+          "ActSub#3"
+        ]
+      }
+    },
+    "ActType": {
+      "name": "ActType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ActType_list": {
+      "name": "ActType_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ActType_list",
+        "legacy_columns": [
+          "ActType#2",
+          "ActType#3"
+        ]
+      }
+    },
+    "CnsMasCnt": {
+      "name": "CnsMasCnt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CnsMasCnt#2": {
+      "name": "CnsMasCnt#2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CnsMasID": {
+      "name": "CnsMasID",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CnsMasID#2": {
+      "name": "CnsMasID#2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CnsMasSubID": {
+      "name": "CnsMasSubID",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "CnsMasSubID#2": {
+      "name": "CnsMasSubID#2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ConsContrib": {
+      "name": "ConsContrib",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsDalant": {
+      "name": "ConsDalant",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsExp": {
+      "name": "ConsExp",
+      "visibility": "server",
+      "field_type": "double",
+      "default_value": 0.0
+    },
+    "ConsForceCnt": {
+      "name": "ConsForceCnt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsForceCode": {
+      "name": "ConsForceCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ConsGold": {
+      "name": "ConsGold",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsITCnt": {
+      "name": "ConsITCnt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsITCnt_list": {
+      "name": "ConsITCnt_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ConsITCnt_list",
+        "legacy_columns": [
+          "ConsITCnt#2",
+          "ConsITCnt#3",
+          "ConsITCnt#4",
+          "ConsITCnt#5",
+          "ConsITCnt#6"
+        ]
+      }
+    },
+    "ConsITCode": {
+      "name": "ConsITCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ConsITCode_list": {
+      "name": "ConsITCode_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ConsITCode_list",
+        "legacy_columns": [
+          "ConsITCode#2",
+          "ConsITCode#3",
+          "ConsITCode#4",
+          "ConsITCode#5",
+          "ConsITCode#6"
+        ]
+      }
+    },
+    "ConsPvP": {
+      "name": "ConsPvP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsSkillCnt": {
+      "name": "ConsSkillCnt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ConsSkillCode": {
+      "name": "ConsSkillCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DificultyLv": {
+      "name": "DificultyLv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FailBriefCode": {
+      "name": "FailBriefCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "FailCode": {
+      "name": "FailCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "FailCode_list": {
+      "name": "FailCode_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "FailCode_list",
+        "legacy_columns": [
+          "FailCode#2",
+          "FailCode#3"
+        ]
+      }
+    },
+    "FailCond": {
+      "name": "FailCond",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FailCond_list": {
+      "name": "FailCond_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "FailCond_list",
+        "legacy_columns": [
+          "FailCond#2",
+          "FailCond#3"
+        ]
+      }
+    },
+    "FailLinkQuest": {
+      "name": "FailLinkQuest",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "IsCompQuestType": {
+      "name": "IsCompQuestType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsFailCheck": {
+      "name": "IsFailCheck",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepeat": {
+      "name": "IsRepeat",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSelectConsMenual": {
+      "name": "IsSelectConsMenual",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSelectQuestMenual": {
+      "name": "IsSelectQuestMenual",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LimLv": {
+      "name": "LimLv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LinkDummyCode": {
+      "name": "LinkDummyCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "LinkDummyCond": {
+      "name": "LinkDummyCond",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LinkQuest": {
+      "name": "LinkQuest",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "LinkQuestIndex": {
+      "name": "LinkQuestIndex",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "LinkQuestIndex_list": {
+      "name": "LinkQuestIndex_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuestIndex_list",
+        "legacy_columns": [
+          "LinkQuestIndex#2",
+          "LinkQuestIndex#3",
+          "LinkQuestIndex#4",
+          "LinkQuestIndex#5",
+          "LinkQuestIndex#6"
+        ]
+      }
+    },
+    "LinkQuest_list": {
+      "name": "LinkQuest_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinkQuest_list",
+        "legacy_columns": [
+          "LinkQuest#2",
+          "LinkQuest#3",
+          "LinkQuest#4",
+          "LinkQuest#5"
+        ]
+      }
+    },
+    "LinqQuestItem": {
+      "name": "LinqQuestItem",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "LinqQuestItem_list": {
+      "name": "LinqQuestItem_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "LinqQuestItem_list",
+        "legacy_columns": [
+          "LinqQuestItem#2",
+          "LinqQuestItem#3"
+        ]
+      }
+    },
+    "LnkQstGrpID": {
+      "name": "LnkQstGrpID",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxLvl": {
+      "name": "MaxLvl",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Order": {
+      "name": "Order",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Order_list": {
+      "name": "Order_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Order_list",
+        "legacy_columns": [
+          "Order#2",
+          "Order#3"
+        ]
+      }
+    },
+    "QuestType": {
+      "name": "QuestType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RepeateTime": {
+      "name": "RepeateTime",
+      "visibility": "server",
+      "field_type": "double",
+      "default_value": 0.0
+    },
+    "ReqAct": {
+      "name": "ReqAct",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ReqAct_list": {
+      "name": "ReqAct_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ReqAct_list",
+        "legacy_columns": [
+          "ReqAct#2",
+          "ReqAct#3"
+        ]
+      }
+    },
+    "SetCntPro_100": {
+      "name": "SetCntPro_100",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SetCntPro_100_list": {
+      "name": "SetCntPro_100_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "SetCntPro_100_list",
+        "legacy_columns": [
+          "SetCntPro_100#2",
+          "SetCntPro_100#3"
+        ]
+      }
+    },
+    "Store_trade": {
+      "name": "Store_trade",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ViewportCode": {
+      "name": "ViewportCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ViewportType": {
+      "name": "ViewportType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "txtQTExp": {
+      "name": "txtQTExp",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "ActArea_list",
+      "legacy_columns": [
+        "ActArea#2",
+        "ActArea#3"
+      ]
+    },
+    {
+      "array_field": "ActSub_list",
+      "legacy_columns": [
+        "ActSub#2",
+        "ActSub2",
+        "ActSub#3"
+      ]
+    },
+    {
+      "array_field": "ActSub2_list",
+      "legacy_columns": [
+        "ActSub2#2",
+        "ActSub2#3"
+      ]
+    },
+    {
+      "array_field": "ActType_list",
+      "legacy_columns": [
+        "ActType#2",
+        "ActType#3"
+      ]
+    },
+    {
+      "array_field": "ConsITCnt_list",
+      "legacy_columns": [
+        "ConsITCnt#2",
+        "ConsITCnt#3",
+        "ConsITCnt#4",
+        "ConsITCnt#5",
+        "ConsITCnt#6"
+      ]
+    },
+    {
+      "array_field": "ConsITCode_list",
+      "legacy_columns": [
+        "ConsITCode#2",
+        "ConsITCode#3",
+        "ConsITCode#4",
+        "ConsITCode#5",
+        "ConsITCode#6"
+      ]
+    },
+    {
+      "array_field": "FailCode_list",
+      "legacy_columns": [
+        "FailCode#2",
+        "FailCode#3"
+      ]
+    },
+    {
+      "array_field": "FailCond_list",
+      "legacy_columns": [
+        "FailCond#2",
+        "FailCond#3"
+      ]
+    },
+    {
+      "array_field": "LinkQuest_list",
+      "legacy_columns": [
+        "LinkQuest#2",
+        "LinkQuest#3",
+        "LinkQuest#4",
+        "LinkQuest#5"
+      ]
+    },
+    {
+      "array_field": "LinkQuestIndex_list",
+      "legacy_columns": [
+        "LinkQuestIndex#2",
+        "LinkQuestIndex#3",
+        "LinkQuestIndex#4",
+        "LinkQuestIndex#5",
+        "LinkQuestIndex#6"
+      ]
+    },
+    {
+      "array_field": "LinqQuestItem_list",
+      "legacy_columns": [
+        "LinqQuestItem#2",
+        "LinqQuestItem#3"
+      ]
+    },
+    {
+      "array_field": "Order_list",
+      "legacy_columns": [
+        "Order#2",
+        "Order#3"
+      ]
+    },
+    {
+      "array_field": "ReqAct_list",
+      "legacy_columns": [
+        "ReqAct#2",
+        "ReqAct#3"
+      ]
+    },
+    {
+      "array_field": "SetCntPro_100_list",
+      "legacy_columns": [
+        "SetCntPro_100#2",
+        "SetCntPro_100#3"
+      ]
+    }
+  ]
+}

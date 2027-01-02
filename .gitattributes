@@ -12,3 +12,4 @@ remote.json -text
 SynaptixGuard/src/shared/** -text
 **/vendor/SynaptixGuard/** -text
 *.glb filter=lfs diff=lfs merge=lfs -text
+*.jsonl text eol=lf

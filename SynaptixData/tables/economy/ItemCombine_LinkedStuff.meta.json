@@ -1,0 +1,1910 @@
+{
+  "table_name": "ItemCombine_LinkedStuff",
+  "domain": "economy",
+  "source_legacy_table": "ItemCombine.edf::LinkedStuff",
+  "source_legacy_tables": [
+    "ItemCombine.edf::LinkedStuff"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "1": {
+      "name": "1",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "10": {
+      "name": "10",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "11": {
+      "name": "11",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "12": {
+      "name": "12",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "13": {
+      "name": "13",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "14": {
+      "name": "14",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "15": {
+      "name": "15",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "16": {
+      "name": "16",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "17": {
+      "name": "17",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "18": {
+      "name": "18",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "19": {
+      "name": "19",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "2": {
+      "name": "2",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "20": {
+      "name": "20",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "21": {
+      "name": "21",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "22": {
+      "name": "22",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "23": {
+      "name": "23",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "24": {
+      "name": "24",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "25": {
+      "name": "25",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "26": {
+      "name": "26",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "27": {
+      "name": "27",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "28": {
+      "name": "28",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "29": {
+      "name": "29",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "3": {
+      "name": "3",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "30": {
+      "name": "30",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "31": {
+      "name": "31",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "32": {
+      "name": "32",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "33": {
+      "name": "33",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "34": {
+      "name": "34",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "35": {
+      "name": "35",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "36": {
+      "name": "36",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "37": {
+      "name": "37",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "38": {
+      "name": "38",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "39": {
+      "name": "39",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "4": {
+      "name": "4",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "40": {
+      "name": "40",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "41": {
+      "name": "41",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "5": {
+      "name": "5",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "6": {
+      "name": "6",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "7": {
+      "name": "7",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "8": {
+      "name": "8",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "9": {
+      "name": "9",
+      "visibility": "client",
+      "field_type": "clcode",
+      "default_value": ""
+    },
+    "Reserved": {
+      "name": "Reserved",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#10": {
+      "name": "Reserved#10",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#100": {
+      "name": "Reserved#100",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#11": {
+      "name": "Reserved#11",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#12": {
+      "name": "Reserved#12",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#13": {
+      "name": "Reserved#13",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#14": {
+      "name": "Reserved#14",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#15": {
+      "name": "Reserved#15",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#16": {
+      "name": "Reserved#16",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#17": {
+      "name": "Reserved#17",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#18": {
+      "name": "Reserved#18",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#19": {
+      "name": "Reserved#19",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#2": {
+      "name": "Reserved#2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#20": {
+      "name": "Reserved#20",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#21": {
+      "name": "Reserved#21",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#22": {
+      "name": "Reserved#22",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#23": {
+      "name": "Reserved#23",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#24": {
+      "name": "Reserved#24",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#25": {
+      "name": "Reserved#25",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#26": {
+      "name": "Reserved#26",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#27": {
+      "name": "Reserved#27",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#28": {
+      "name": "Reserved#28",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#29": {
+      "name": "Reserved#29",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#3": {
+      "name": "Reserved#3",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#30": {
+      "name": "Reserved#30",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#31": {
+      "name": "Reserved#31",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#32": {
+      "name": "Reserved#32",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#33": {
+      "name": "Reserved#33",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#34": {
+      "name": "Reserved#34",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#35": {
+      "name": "Reserved#35",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#36": {
+      "name": "Reserved#36",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#37": {
+      "name": "Reserved#37",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#38": {
+      "name": "Reserved#38",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#39": {
+      "name": "Reserved#39",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#4": {
+      "name": "Reserved#4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#40": {
+      "name": "Reserved#40",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#41": {
+      "name": "Reserved#41",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#42": {
+      "name": "Reserved#42",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#43": {
+      "name": "Reserved#43",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#44": {
+      "name": "Reserved#44",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#45": {
+      "name": "Reserved#45",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#46": {
+      "name": "Reserved#46",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#47": {
+      "name": "Reserved#47",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#48": {
+      "name": "Reserved#48",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#49": {
+      "name": "Reserved#49",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#5": {
+      "name": "Reserved#5",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#50": {
+      "name": "Reserved#50",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#51": {
+      "name": "Reserved#51",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#52": {
+      "name": "Reserved#52",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#53": {
+      "name": "Reserved#53",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#54": {
+      "name": "Reserved#54",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#55": {
+      "name": "Reserved#55",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#56": {
+      "name": "Reserved#56",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#57": {
+      "name": "Reserved#57",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#58": {
+      "name": "Reserved#58",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#59": {
+      "name": "Reserved#59",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#6": {
+      "name": "Reserved#6",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#60": {
+      "name": "Reserved#60",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#61": {
+      "name": "Reserved#61",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#62": {
+      "name": "Reserved#62",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#63": {
+      "name": "Reserved#63",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#64": {
+      "name": "Reserved#64",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#65": {
+      "name": "Reserved#65",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#66": {
+      "name": "Reserved#66",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#67": {
+      "name": "Reserved#67",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#68": {
+      "name": "Reserved#68",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#69": {
+      "name": "Reserved#69",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#7": {
+      "name": "Reserved#7",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#70": {
+      "name": "Reserved#70",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#71": {
+      "name": "Reserved#71",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#72": {
+      "name": "Reserved#72",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#73": {
+      "name": "Reserved#73",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#74": {
+      "name": "Reserved#74",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#75": {
+      "name": "Reserved#75",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#76": {
+      "name": "Reserved#76",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#77": {
+      "name": "Reserved#77",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#78": {
+      "name": "Reserved#78",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#79": {
+      "name": "Reserved#79",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#8": {
+      "name": "Reserved#8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#80": {
+      "name": "Reserved#80",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#81": {
+      "name": "Reserved#81",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#82": {
+      "name": "Reserved#82",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#83": {
+      "name": "Reserved#83",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#84": {
+      "name": "Reserved#84",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#85": {
+      "name": "Reserved#85",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#86": {
+      "name": "Reserved#86",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#87": {
+      "name": "Reserved#87",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#88": {
+      "name": "Reserved#88",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#89": {
+      "name": "Reserved#89",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#9": {
+      "name": "Reserved#9",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#90": {
+      "name": "Reserved#90",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#91": {
+      "name": "Reserved#91",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#92": {
+      "name": "Reserved#92",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#93": {
+      "name": "Reserved#93",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#94": {
+      "name": "Reserved#94",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#95": {
+      "name": "Reserved#95",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#96": {
+      "name": "Reserved#96",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#97": {
+      "name": "Reserved#97",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#98": {
+      "name": "Reserved#98",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Reserved#99": {
+      "name": "Reserved#99",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_104": {
+      "name": "Unknown_104",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_110": {
+      "name": "Unknown_110",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_11C": {
+      "name": "Unknown_11C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_128": {
+      "name": "Unknown_128",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_134": {
+      "name": "Unknown_134",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_14": {
+      "name": "Unknown_14",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_140": {
+      "name": "Unknown_140",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_14C": {
+      "name": "Unknown_14C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_158": {
+      "name": "Unknown_158",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_164": {
+      "name": "Unknown_164",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_170": {
+      "name": "Unknown_170",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_17C": {
+      "name": "Unknown_17C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_188": {
+      "name": "Unknown_188",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_194": {
+      "name": "Unknown_194",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1A0": {
+      "name": "Unknown_1A0",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1AC": {
+      "name": "Unknown_1AC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1B8": {
+      "name": "Unknown_1B8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1C4": {
+      "name": "Unknown_1C4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1D0": {
+      "name": "Unknown_1D0",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1DC": {
+      "name": "Unknown_1DC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1E8": {
+      "name": "Unknown_1E8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1F4": {
+      "name": "Unknown_1F4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_1FC": {
+      "name": "Unknown_1FC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_20": {
+      "name": "Unknown_20",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_200": {
+      "name": "Unknown_200",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_208": {
+      "name": "Unknown_208",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_20C": {
+      "name": "Unknown_20C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_214": {
+      "name": "Unknown_214",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_218": {
+      "name": "Unknown_218",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_220": {
+      "name": "Unknown_220",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_224": {
+      "name": "Unknown_224",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_22C": {
+      "name": "Unknown_22C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_230": {
+      "name": "Unknown_230",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_238": {
+      "name": "Unknown_238",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_23C": {
+      "name": "Unknown_23C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_244": {
+      "name": "Unknown_244",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_248": {
+      "name": "Unknown_248",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_250": {
+      "name": "Unknown_250",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_254": {
+      "name": "Unknown_254",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_25C": {
+      "name": "Unknown_25C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_260": {
+      "name": "Unknown_260",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_268": {
+      "name": "Unknown_268",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_26C": {
+      "name": "Unknown_26C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_274": {
+      "name": "Unknown_274",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_278": {
+      "name": "Unknown_278",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_280": {
+      "name": "Unknown_280",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_284": {
+      "name": "Unknown_284",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_28C": {
+      "name": "Unknown_28C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_290": {
+      "name": "Unknown_290",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_298": {
+      "name": "Unknown_298",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_29C": {
+      "name": "Unknown_29C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2A": {
+      "name": "Unknown_2A",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2A",
+        "legacy_columns": [
+          "Unknown_2A4",
+          "Unknown_2A8"
+        ]
+      }
+    },
+    "Unknown_2B": {
+      "name": "Unknown_2B",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2B",
+        "legacy_columns": [
+          "Unknown_2B0",
+          "Unknown_2B4"
+        ]
+      }
+    },
+    "Unknown_2BC": {
+      "name": "Unknown_2BC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2C": {
+      "name": "Unknown_2C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2CC": {
+      "name": "Unknown_2CC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2C_list": {
+      "name": "Unknown_2C_list",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2C_list",
+        "legacy_columns": [
+          "Unknown_2C0",
+          "Unknown_2C8"
+        ]
+      }
+    },
+    "Unknown_2D": {
+      "name": "Unknown_2D",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2D",
+        "legacy_columns": [
+          "Unknown_2D4",
+          "Unknown_2D8"
+        ]
+      }
+    },
+    "Unknown_2E": {
+      "name": "Unknown_2E",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2E",
+        "legacy_columns": [
+          "Unknown_2E0",
+          "Unknown_2E4"
+        ]
+      }
+    },
+    "Unknown_2EC": {
+      "name": "Unknown_2EC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_2F": {
+      "name": "Unknown_2F",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_2F",
+        "legacy_columns": [
+          "Unknown_2F0",
+          "Unknown_2F8"
+        ]
+      }
+    },
+    "Unknown_2FC": {
+      "name": "Unknown_2FC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_304": {
+      "name": "Unknown_304",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_308": {
+      "name": "Unknown_308",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_310": {
+      "name": "Unknown_310",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_314": {
+      "name": "Unknown_314",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_31C": {
+      "name": "Unknown_31C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_320": {
+      "name": "Unknown_320",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_328": {
+      "name": "Unknown_328",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_32C": {
+      "name": "Unknown_32C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_334": {
+      "name": "Unknown_334",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_338": {
+      "name": "Unknown_338",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_340": {
+      "name": "Unknown_340",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_344": {
+      "name": "Unknown_344",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_34C": {
+      "name": "Unknown_34C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_350": {
+      "name": "Unknown_350",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_358": {
+      "name": "Unknown_358",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_35C": {
+      "name": "Unknown_35C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_364": {
+      "name": "Unknown_364",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_368": {
+      "name": "Unknown_368",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_370": {
+      "name": "Unknown_370",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_374": {
+      "name": "Unknown_374",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_37C": {
+      "name": "Unknown_37C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_38": {
+      "name": "Unknown_38",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_380": {
+      "name": "Unknown_380",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_388": {
+      "name": "Unknown_388",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_38C": {
+      "name": "Unknown_38C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_394": {
+      "name": "Unknown_394",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_398": {
+      "name": "Unknown_398",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3A": {
+      "name": "Unknown_3A",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3A",
+        "legacy_columns": [
+          "Unknown_3A0",
+          "Unknown_3A4"
+        ]
+      }
+    },
+    "Unknown_3AC": {
+      "name": "Unknown_3AC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3B": {
+      "name": "Unknown_3B",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3B",
+        "legacy_columns": [
+          "Unknown_3B0",
+          "Unknown_3B8"
+        ]
+      }
+    },
+    "Unknown_3BC": {
+      "name": "Unknown_3BC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3C": {
+      "name": "Unknown_3C",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3C",
+        "legacy_columns": [
+          "Unknown_3C4",
+          "Unknown_3C8"
+        ]
+      }
+    },
+    "Unknown_3D": {
+      "name": "Unknown_3D",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3D",
+        "legacy_columns": [
+          "Unknown_3D0",
+          "Unknown_3D4"
+        ]
+      }
+    },
+    "Unknown_3DC": {
+      "name": "Unknown_3DC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3E": {
+      "name": "Unknown_3E",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3E",
+        "legacy_columns": [
+          "Unknown_3E0",
+          "Unknown_3E8"
+        ]
+      }
+    },
+    "Unknown_3EC": {
+      "name": "Unknown_3EC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_3F": {
+      "name": "Unknown_3F",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_3F",
+        "legacy_columns": [
+          "Unknown_3F4",
+          "Unknown_3F8"
+        ]
+      }
+    },
+    "Unknown_4": {
+      "name": "Unknown_4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_400": {
+      "name": "Unknown_400",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_404": {
+      "name": "Unknown_404",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_40C": {
+      "name": "Unknown_40C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_410": {
+      "name": "Unknown_410",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_418": {
+      "name": "Unknown_418",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_41C": {
+      "name": "Unknown_41C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_424": {
+      "name": "Unknown_424",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_428": {
+      "name": "Unknown_428",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_430": {
+      "name": "Unknown_430",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_434": {
+      "name": "Unknown_434",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_43C": {
+      "name": "Unknown_43C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_44": {
+      "name": "Unknown_44",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_440": {
+      "name": "Unknown_440",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_448": {
+      "name": "Unknown_448",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_44C": {
+      "name": "Unknown_44C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_454": {
+      "name": "Unknown_454",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_458": {
+      "name": "Unknown_458",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_460": {
+      "name": "Unknown_460",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_464": {
+      "name": "Unknown_464",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_46C": {
+      "name": "Unknown_46C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_470": {
+      "name": "Unknown_470",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_478": {
+      "name": "Unknown_478",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_47C": {
+      "name": "Unknown_47C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_484": {
+      "name": "Unknown_484",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_488": {
+      "name": "Unknown_488",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_490": {
+      "name": "Unknown_490",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_494": {
+      "name": "Unknown_494",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_49C": {
+      "name": "Unknown_49C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_4A": {
+      "name": "Unknown_4A",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Unknown_4A",
+        "legacy_columns": [
+          "Unknown_4A0",
+          "Unknown_4A8"
+        ]
+      }
+    },
+    "Unknown_4AC": {
+      "name": "Unknown_4AC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_4B4": {
+      "name": "Unknown_4B4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_50": {
+      "name": "Unknown_50",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_5C": {
+      "name": "Unknown_5C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_68": {
+      "name": "Unknown_68",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_74": {
+      "name": "Unknown_74",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_8": {
+      "name": "Unknown_8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_80": {
+      "name": "Unknown_80",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_8C": {
+      "name": "Unknown_8C",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_98": {
+      "name": "Unknown_98",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_A4": {
+      "name": "Unknown_A4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_B0": {
+      "name": "Unknown_B0",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_BC": {
+      "name": "Unknown_BC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_C8": {
+      "name": "Unknown_C8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_D4": {
+      "name": "Unknown_D4",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_E0": {
+      "name": "Unknown_E0",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_EC": {
+      "name": "Unknown_EC",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unknown_F8": {
+      "name": "Unknown_F8",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "Unknown_2A",
+      "legacy_columns": [
+        "Unknown_2A4",
+        "Unknown_2A8"
+      ]
+    },
+    {
+      "array_field": "Unknown_2B",
+      "legacy_columns": [
+        "Unknown_2B0",
+        "Unknown_2B4"
+      ]
+    },
+    {
+      "array_field": "Unknown_2C_list",
+      "legacy_columns": [
+        "Unknown_2C0",
+        "Unknown_2C8"
+      ]
+    },
+    {
+      "array_field": "Unknown_2D",
+      "legacy_columns": [
+        "Unknown_2D4",
+        "Unknown_2D8"
+      ]
+    },
+    {
+      "array_field": "Unknown_2E",
+      "legacy_columns": [
+        "Unknown_2E0",
+        "Unknown_2E4"
+      ]
+    },
+    {
+      "array_field": "Unknown_2F",
+      "legacy_columns": [
+        "Unknown_2F0",
+        "Unknown_2F8"
+      ]
+    },
+    {
+      "array_field": "Unknown_3A",
+      "legacy_columns": [
+        "Unknown_3A0",
+        "Unknown_3A4"
+      ]
+    },
+    {
+      "array_field": "Unknown_3B",
+      "legacy_columns": [
+        "Unknown_3B0",
+        "Unknown_3B8"
+      ]
+    },
+    {
+      "array_field": "Unknown_3C",
+      "legacy_columns": [
+        "Unknown_3C4",
+        "Unknown_3C8"
+      ]
+    },
+    {
+      "array_field": "Unknown_3D",
+      "legacy_columns": [
+        "Unknown_3D0",
+        "Unknown_3D4"
+      ]
+    },
+    {
+      "array_field": "Unknown_3E",
+      "legacy_columns": [
+        "Unknown_3E0",
+        "Unknown_3E8"
+      ]
+    },
+    {
+      "array_field": "Unknown_3F",
+      "legacy_columns": [
+        "Unknown_3F4",
+        "Unknown_3F8"
+      ]
+    },
+    {
+      "array_field": "Unknown_4A",
+      "legacy_columns": [
+        "Unknown_4A0",
+        "Unknown_4A8"
+      ]
+    }
+  ]
+}

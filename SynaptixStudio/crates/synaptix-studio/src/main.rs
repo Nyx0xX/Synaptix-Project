@@ -3,6 +3,7 @@
 mod docs_potion_data;
 mod docs_view;
 mod emblems;
+mod modern_view;
 mod parser_view;
 mod sprite_view;
 mod stage_3d;
@@ -10,6 +11,7 @@ mod theme;
 mod widgets;
 
 use docs_view::DocsStudioView;
+use modern_view::{ModernStudioView, ModernSurface};
 
 use eframe::egui::{self, CornerRadius, Key, Stroke, TextureHandle};
 use parser_view::ParserStudioView;
@@ -18,8 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use synaptix_core::{
-    init_security_guard, AppSettings, LicenseManager, StudioVerifyResult, VerifyOutcome,
-    WorkspacePaths,
+    init_security_guard, AppSettings, LicenseManager, StudioVerifyResult, StudioVersion,
+    VerifyOutcome, WorkspacePaths,
 };
 use widgets::{
     draw_about_modal, draw_alert_modal, draw_dev_access_modal, draw_dxt1_confirm_modal,
@@ -50,6 +52,7 @@ struct SynaptixStudioApp {
     parser_view: ParserStudioView,
     sprite_view: SpriteStudioView,
     docs_view: DocsStudioView,
+    modern_view: ModernStudioView,
 
     logo_tex: Option<TextureHandle>,
     ui_scale: f32,
@@ -145,7 +148,7 @@ impl SynaptixStudioApp {
         }
         let about_open = auto_modal.as_deref() == Some("about");
 
-        let active_module = match std::env::var("SYNAPTIX_AUTOTEST_MODULE")
+        let mut active_module = match std::env::var("SYNAPTIX_AUTOTEST_MODULE")
             .ok()
             .as_deref()
             .map(str::to_ascii_lowercase)
@@ -153,9 +156,34 @@ impl SynaptixStudioApp {
         {
             Some("parser") => ActiveModule::ParserStudio,
             Some("sprite") => ActiveModule::SpriteStudio,
+            Some("build" | "pipeline") if paths.version == StudioVersion::RfoModern => {
+                ActiveModule::Pipeline
+            }
             Some("docs") => ActiveModule::Docs,
+            _ if paths.version == StudioVersion::RfoModern => ActiveModule::ParserStudio,
             _ => ActiveModule::Docs,
         };
+
+        let mut modern_view = ModernStudioView::new(&settings, &paths);
+        if let Ok(auto_tab) = std::env::var("SYNAPTIX_AUTOTEST_MODERN_TAB") {
+            let trimmed = auto_tab.trim().to_ascii_lowercase();
+            if !trimmed.is_empty() {
+                match trimmed.as_str() {
+                    "tables" => active_module = ActiveModule::ParserStudio,
+                    "atlas" | "sprites" | "atlas_preview" => {
+                        active_module = ActiveModule::SpriteStudio;
+                    }
+                    "validation" | "gaps" | "validation_and_gaps" | "compile" | "dist"
+                    | "import" | "legacy" | "legacy_import" => {
+                        if paths.version == StudioVersion::RfoModern {
+                            active_module = ActiveModule::Pipeline;
+                        }
+                        modern_view.set_autotest_tab(&trimmed);
+                    }
+                    _ => {}
+                }
+            }
+        }
 
         Self {
             paths,
@@ -179,6 +207,7 @@ impl SynaptixStudioApp {
             parser_view,
             sprite_view,
             docs_view: DocsStudioView::new(),
+            modern_view,
             logo_tex,
             ui_scale: 1.0,
             applied_ui_scale: 1.0,
@@ -352,17 +381,26 @@ impl eframe::App for SynaptixStudioApp {
                 let _ = self.settings.save();
                 self.paths = self.paths.with_version(new_ver);
                 let _ = self.paths.ensure_directories();
-                self.parser_view.switch_version(&self.settings, &self.paths);
-                self.sprite_view.switch_version(&self.settings, &self.paths);
+                if new_ver == StudioVersion::RfoModern {
+                    self.modern_view.sync_paths(&self.settings, &self.paths);
+                } else {
+                    if self.active_module == ActiveModule::Pipeline {
+                        self.active_module = ActiveModule::ParserStudio;
+                    }
+                    self.parser_view.switch_version(&self.settings, &self.paths);
+                    self.sprite_view.switch_version(&self.settings, &self.paths);
+                }
                 self.status_message = format!(
                     "Switched workspace to {} ({})",
-                    new_ver.label(),
+                    new_ver.display_name(),
                     self.paths.base_dir.display()
                 );
             }
             TitleBarAction::OpenCommandPalette => {
                 self.active_module = ActiveModule::ParserStudio;
-                self.parser_view.open_command_palette();
+                if self.paths.version != StudioVersion::RfoModern {
+                    self.parser_view.open_command_palette();
+                }
             }
             TitleBarAction::OpenLicense => {
                 let lm = self
@@ -403,7 +441,13 @@ impl eframe::App for SynaptixStudioApp {
             .show_separator_line(false)
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                match draw_sidebar(ui, self.active_module, self.led_state, dev_unlocked_now) {
+                match draw_sidebar(
+                    ui,
+                    self.active_module,
+                    self.paths.version,
+                    self.led_state,
+                    dev_unlocked_now,
+                ) {
                     SidebarClick::Switch(m) => self.active_module = m,
                     SidebarClick::OpenLicense => {
                         let lm = self
@@ -422,8 +466,38 @@ impl eframe::App for SynaptixStudioApp {
         let mut locales_saved = false;
         let is_licensed = self.licensed || self.dev_unlocked.load(Ordering::Relaxed);
 
-        match self.active_module {
-            ActiveModule::ParserStudio => {
+        match (self.paths.version, self.active_module) {
+            (_, ActiveModule::Docs) => {
+                self.docs_view.ui(ui, &mut toast);
+            }
+            (StudioVersion::RfoModern, ActiveModule::ParserStudio) => {
+                self.modern_view.ui_for_module(
+                    ui,
+                    ModernSurface::Tables,
+                    is_licensed,
+                    &mut self.settings,
+                    &mut toast,
+                );
+            }
+            (StudioVersion::RfoModern, ActiveModule::SpriteStudio) => {
+                self.modern_view.ui_for_module(
+                    ui,
+                    ModernSurface::Atlas,
+                    is_licensed,
+                    &mut self.settings,
+                    &mut toast,
+                );
+            }
+            (StudioVersion::RfoModern, ActiveModule::Pipeline) => {
+                self.modern_view.ui_for_module(
+                    ui,
+                    ModernSurface::Pipeline,
+                    is_licensed,
+                    &mut self.settings,
+                    &mut toast,
+                );
+            }
+            (_, ActiveModule::ParserStudio | ActiveModule::Pipeline) => {
                 self.parser_view.ui(
                     ui,
                     is_licensed,
@@ -444,7 +518,7 @@ impl eframe::App for SynaptixStudioApp {
                     );
                 }
             }
-            ActiveModule::SpriteStudio => {
+            (_, ActiveModule::SpriteStudio) => {
                 self.sprite_view.ui(
                     ui,
                     is_licensed,
@@ -455,9 +529,6 @@ impl eframe::App for SynaptixStudioApp {
                     &mut self.alert,
                     &mut self.dxt1_modal,
                 );
-            }
-            ActiveModule::Docs => {
-                self.docs_view.ui(ui, &mut toast);
             }
         }
 
@@ -656,7 +727,23 @@ fn compute_centered_work_area_geometry() -> ([f32; 2], Option<[f32; 2]>, [f32; 2
 
 fn main() -> eframe::Result {
     let settings = AppSettings::load();
-    let paths = WorkspacePaths::resolve(settings.studio_version());
+    let startup_version = match std::env::var("SYNAPTIX_AUTOTEST_VERSION")
+        .ok()
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("modern" | "rfo_modern" | "rfo modern" | "rfo" | "reforged faith online") => {
+            StudioVersion::RfoModern
+        }
+        Some("4.15" | "aop415" | "aop 4.15") => StudioVersion::Aop415,
+        Some("4.55" | "rf455" | "rf 4.55") => StudioVersion::Rf455,
+        _ => settings.studio_version(),
+    };
+    let paths = WorkspacePaths::resolve_with_modern_override(
+        startup_version,
+        settings.last_modern_data_dir.as_deref(),
+    );
     let _ = paths.ensure_directories();
 
     let dev_unlocked = Arc::new(AtomicBool::new(false));

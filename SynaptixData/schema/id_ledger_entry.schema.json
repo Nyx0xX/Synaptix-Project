@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Immutable ID allocation ledger row (`SynaptixData/registry/id_ledger.jsonl`).",
+  "properties": {
+    "id": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "legacy_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "legacy_index": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "source_version": {
+      "type": "string"
+    },
+    "table": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "source_version",
+    "table"
+  ],
+  "title": "IdLedgerEntry",
+  "type": "object"
+}

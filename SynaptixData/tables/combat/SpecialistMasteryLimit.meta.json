@@ -1,0 +1,262 @@
+{
+  "table_name": "SpecialistMasteryLimit",
+  "domain": "combat",
+  "source_legacy_table": "SpecialistMasteryLimit.dat::SpecialistMasteryLimit",
+  "source_legacy_tables": [
+    "SpecialistMasteryLimit.dat::SpecialistMasteryLimit"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "CraftPt": {
+      "name": "CraftPt",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "CraftPt",
+        "legacy_columns": [
+          "CraftPt1",
+          "CraftPt2",
+          "CraftPt3"
+        ]
+      }
+    },
+    "Dark": {
+      "name": "Dark",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Dark",
+        "legacy_columns": [
+          "Dark1",
+          "Dark2",
+          "Dark3",
+          "Dark4"
+        ]
+      }
+    },
+    "DefPT": {
+      "name": "DefPT",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Fire": {
+      "name": "Fire",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Fire",
+        "legacy_columns": [
+          "Fire1",
+          "Fire2",
+          "Fire3",
+          "Fire4"
+        ]
+      }
+    },
+    "Holy": {
+      "name": "Holy",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Holy",
+        "legacy_columns": [
+          "Holy1",
+          "Holy2",
+          "Holy3",
+          "Holy4"
+        ]
+      }
+    },
+    "Lv": {
+      "name": "Lv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleElitr": {
+      "name": "MeleElitr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleExp": {
+      "name": "MeleExp",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleMagistr": {
+      "name": "MeleMagistr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MelePT": {
+      "name": "MelePT",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MeleYch": {
+      "name": "MeleYch",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "RangeElite": {
+      "name": "RangeElite",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeExp": {
+      "name": "RangeExp",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeMagistr": {
+      "name": "RangeMagistr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangePT": {
+      "name": "RangePT",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeYch": {
+      "name": "RangeYch",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ShieldPT": {
+      "name": "ShieldPT",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Soil": {
+      "name": "Soil",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Soil",
+        "legacy_columns": [
+          "Soil1",
+          "Soil2",
+          "Soil3",
+          "Soil4"
+        ]
+      }
+    },
+    "SpecialPT": {
+      "name": "SpecialPT",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Water": {
+      "name": "Water",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Water",
+        "legacy_columns": [
+          "Water1",
+          "Water2",
+          "Water3",
+          "Water4"
+        ]
+      }
+    },
+    "Wind": {
+      "name": "Wind",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "Wind",
+        "legacy_columns": [
+          "Wind1",
+          "Wind2",
+          "Wind3",
+          "Wind4"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "CraftPt",
+      "legacy_columns": [
+        "CraftPt1",
+        "CraftPt2",
+        "CraftPt3"
+      ]
+    },
+    {
+      "array_field": "Dark",
+      "legacy_columns": [
+        "Dark1",
+        "Dark2",
+        "Dark3",
+        "Dark4"
+      ]
+    },
+    {
+      "array_field": "Fire",
+      "legacy_columns": [
+        "Fire1",
+        "Fire2",
+        "Fire3",
+        "Fire4"
+      ]
+    },
+    {
+      "array_field": "Holy",
+      "legacy_columns": [
+        "Holy1",
+        "Holy2",
+        "Holy3",
+        "Holy4"
+      ]
+    },
+    {
+      "array_field": "Soil",
+      "legacy_columns": [
+        "Soil1",
+        "Soil2",
+        "Soil3",
+        "Soil4"
+      ]
+    },
+    {
+      "array_field": "Water",
+      "legacy_columns": [
+        "Water1",
+        "Water2",
+        "Water3",
+        "Water4"
+      ]
+    },
+    {
+      "array_field": "Wind",
+      "legacy_columns": [
+        "Wind1",
+        "Wind2",
+        "Wind3",
+        "Wind4"
+      ]
+    }
+  ]
+}

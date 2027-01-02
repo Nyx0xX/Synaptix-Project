@@ -1,0 +1,174 @@
+{
+  "table_name": "FaceItem",
+  "domain": "characters",
+  "source_legacy_table": "FaceItem.dat::FaceItem",
+  "source_legacy_tables": [
+    "FaceItem.dat::FaceItem",
+    "Item.edf::FaceItem"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DefEffType": {
+      "name": "DefEffType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Desc": {
+      "name": "Desc",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Exch": {
+      "name": "Exch",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FixPart": {
+      "name": "FixPart",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Gold": {
+      "name": "Gold",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Gro": {
+      "name": "Gro",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsCash": {
+      "name": "IsCash",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExist": {
+      "name": "IsExist",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsTime": {
+      "name": "IsTime",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Kill": {
+      "name": "Kill",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KindClt": {
+      "name": "KindClt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ListID": {
+      "name": "ListID",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Model": {
+      "name": "Model",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Money": {
+      "name": "Money",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Proc": {
+      "name": "Proc",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Sell": {
+      "name": "Sell",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPoint": {
+      "name": "StdPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPrice": {
+      "name": "StdPrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Store": {
+      "name": "Store",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StorePr": {
+      "name": "StorePr",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "UpLvLim": {
+      "name": "UpLvLim",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "hz": {
+      "name": "hz",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    }
+  }
+}

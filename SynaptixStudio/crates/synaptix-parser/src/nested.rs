@@ -3,8 +3,9 @@
 //! Map.edf holds, per map, a header, its portals (with a parallel array of
 //! portal links), mines and areas, then a trailer; after all maps come two
 //! sections of minimap entries, each with its own list of points and a
-//! u16-length data blob. NDMap.edf holds the localized names in the same
-//! nesting — and stores none of the counts: they come from Map.edf.
+//! u32-length DWORD-RLE data blob (`blob32`, verified against client `sub_74A8C0`).
+//! NDMap.edf holds the localized names in the same nesting — and stores none of
+//! the counts: they come from Map.edf.
 //!
 //! Every child table starts with a parent column (the parent's row number).
 //! Counts are never stored in the tables; serialisation groups child rows by
@@ -70,9 +71,6 @@ impl<'a> Reader<'a> {
     fn u32(&mut self) -> Option<u32> {
         self.take(4).map(|b| u32::from_le_bytes(b.try_into().unwrap()))
     }
-    fn u16(&mut self) -> Option<u16> {
-        self.take(2).map(|b| u16::from_le_bytes(b.try_into().unwrap()))
-    }
     /// A count that can't possibly be satisfied by the rest of the file is corruption.
     fn count(&mut self, each: usize) -> Option<usize> {
         let n = self.u32()? as usize;
@@ -101,7 +99,7 @@ impl Builder {
     }
 }
 
-/// Minimap section: `[count]` then per entry `A, B, [len]name, [n]points, [u16 len]data, flag, n as u8`.
+/// Minimap section: `[count]` then per entry `Height, Width, [len]name, [n]points, [u32 len]blob32_rle`.
 fn read_minimap(r: &mut Reader, entries: &mut Builder, points: &mut Builder) -> Option<Vec<usize>> {
     let n = r.count(16)?;
     let mut pts = Vec::with_capacity(n);
@@ -116,12 +114,9 @@ fn read_minimap(r: &mut Reader, entries: &mut Builder, points: &mut Builder) -> 
             points.rows.extend_from_slice(&(e as u32).to_le_bytes());
             points.rows.extend_from_slice(r.take(POINT)?);
         }
-        let dl = r.u16()? as usize;
+        let dl = r.count(1)?;
         let data = r.take(dl)?;
         entries.text(data);
-        let tail = r.take(2)?;
-        entries.rows.push(tail[0]);
-        entries.rows.push(tail[1]);
         pts.push(k);
     }
     Some(pts)
@@ -165,10 +160,10 @@ pub fn parse_map(d: &[u8]) -> Option<(Vec<RawTable>, MapCounts)> {
         counts.areas.push(ak);
     }
 
-    let mut mm = Builder::new(key::MINIMAP, 18);
+    let mut mm = Builder::new(key::MINIMAP, 16);
     let mut mm_pts = Builder::new(key::MINIMAP_POINT, 4 + POINT);
     counts.minimap_points = read_minimap(&mut r, &mut mm, &mut mm_pts)?;
-    let mut dt = Builder::new(key::DETAIL, 18);
+    let mut dt = Builder::new(key::DETAIL, 16);
     let mut dt_pts = Builder::new(key::DETAIL_POINT, 4 + POINT);
     counts.detail_points = read_minimap(&mut r, &mut dt, &mut dt_pts)?;
     if r.p != d.len() {
@@ -237,7 +232,7 @@ fn write_minimap(out: &mut Vec<u8>, entries: &Table, points: &Table) {
     out.extend_from_slice(&(entries.count() as u32).to_le_bytes());
     for (e, g) in groups.iter().enumerate() {
         let row = entries.row(e);
-        if row.len() < 18 {
+        if row.len() < 16 {
             out.extend_from_slice(&[0u8; 8]);
             out.extend_from_slice(&0u32.to_le_bytes());
             out.extend_from_slice(&(g.len() as u32).to_le_bytes());
@@ -247,9 +242,7 @@ fn write_minimap(out: &mut Vec<u8>, entries: &Table, points: &Table) {
                     out.extend_from_slice(&prow[4..]);
                 }
             }
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.push(0);
-            out.push(g.len().min(u8::MAX as usize) as u8);
+            out.extend_from_slice(&0u32.to_le_bytes());
             continue;
         }
         out.extend_from_slice(&row[..8]);
@@ -264,12 +257,236 @@ fn write_minimap(out: &mut Vec<u8>, entries: &Table, points: &Table) {
             }
         }
         let data = text_of(entries, e, 12);
-        let data_len = data.len().min(u16::MAX as usize);
-        out.extend_from_slice(&(data_len as u16).to_le_bytes());
-        out.extend_from_slice(&data[..data_len]);
-        out.push(row[16]);
-        out.push(g.len().min(u8::MAX as usize) as u8);
+        let data_len = u32::try_from(data.len()).unwrap_or(u32::MAX);
+        out.extend_from_slice(&data_len.to_le_bytes());
+        out.extend_from_slice(&data[..data_len as usize]);
     }
+}
+
+/// Optional minimap (or detail minimap) entry to append alongside a map bundle.
+#[derive(Clone, Debug, Default)]
+pub struct MinimapBundleEntry {
+    pub height: u32,
+    pub width: u32,
+    pub name: Vec<u8>,
+    /// Raw 16-byte point records (`Code`, `X`, `Y`, `Link`) without the leading parent index.
+    pub points: Vec<[u8; POINT]>,
+    /// Localized names for each point in `NDMap.edf` (same length as `points` when NDMap is updated).
+    pub nd_point_names: Vec<Vec<u8>>,
+    /// Raw DWORD-RLE payload (`blob32`) written verbatim behind a `u32` byte-length prefix.
+    pub rle_blob32: Vec<u8>,
+}
+
+/// Complete map bundle for safe atomic insertion into `Map.edf` (and optionally `NDMap.edf`).
+#[derive(Clone, Debug)]
+pub struct MapBundleEntry {
+    /// Raw `MAP_HEAD + MAP_TRAIL` (370 bytes) map row.
+    pub map_row: Vec<u8>,
+    /// Localized 64-byte map name for `NDMap.edf`.
+    pub nd_map_name: [u8; ND_NAME],
+    /// Raw `PORTAL + LINK` (296 bytes) rows without the leading parent index.
+    pub portals: Vec<Vec<u8>>,
+    pub nd_portal_names: Vec<[u8; ND_NAME]>,
+    /// Raw `MINE` (96 bytes) rows without the leading parent index.
+    pub mines: Vec<Vec<u8>>,
+    /// Raw `AREA` (84 bytes) rows without the leading parent index.
+    pub areas: Vec<Vec<u8>>,
+    pub nd_area_names: Vec<[u8; ND_NAME]>,
+    pub minimap: Option<MinimapBundleEntry>,
+    pub detail: Option<MinimapBundleEntry>,
+}
+
+fn push_table_text(t: &mut Table, bytes: &[u8]) -> u32 {
+    let mut arena = t.texts.borrow_mut();
+    let id = arena.len() as u32;
+    arena.push(bytes.to_vec());
+    id
+}
+
+fn append_minimap_to_tables(
+    map_doc: &mut crate::doc::Document,
+    ndmap_doc: Option<&mut crate::doc::Document>,
+    entry_key: u32,
+    point_key: u32,
+    head_slot: usize,
+    mm: &MinimapBundleEntry,
+) -> Result<usize, String> {
+    let mm_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == entry_key)
+        .ok_or_else(|| format!("Map.edf missing table key {entry_key}"))?;
+    let pt_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == point_key)
+        .ok_or_else(|| format!("Map.edf missing table key {point_key}"))?;
+
+    let mm_idx = map_doc.tables[mm_ti].count();
+    let name_id = push_table_text(&mut map_doc.tables[mm_ti], &mm.name);
+    let blob_id = push_table_text(&mut map_doc.tables[mm_ti], &mm.rle_blob32);
+    let mut mm_row = Vec::with_capacity(16);
+    mm_row.extend_from_slice(&mm.height.to_le_bytes());
+    mm_row.extend_from_slice(&mm.width.to_le_bytes());
+    mm_row.extend_from_slice(&name_id.to_le_bytes());
+    mm_row.extend_from_slice(&blob_id.to_le_bytes());
+    map_doc.append_raw_row(mm_ti, mm_row)?;
+
+    for pt in &mm.points {
+        let mut pt_row = Vec::with_capacity(4 + POINT);
+        pt_row.extend_from_slice(&(mm_idx as u32).to_le_bytes());
+        pt_row.extend_from_slice(pt);
+        map_doc.append_raw_row(pt_ti, pt_row)?;
+    }
+
+    if let Some(nd) = ndmap_doc {
+        let nd_pt_ti = nd
+            .tables
+            .iter()
+            .position(|t| t.key == point_key)
+            .ok_or_else(|| format!("NDMap.edf missing table key {point_key}"))?;
+        for (i, _) in mm.points.iter().enumerate() {
+            let text_bytes = mm.nd_point_names.get(i).map(Vec::as_slice).unwrap_or(b"");
+            let text_id = push_table_text(&mut nd.tables[nd_pt_ti], text_bytes);
+            let mut row = Vec::with_capacity(8);
+            row.extend_from_slice(&(mm_idx as u32).to_le_bytes());
+            row.extend_from_slice(&text_id.to_le_bytes());
+            nd.append_raw_row(nd_pt_ti, row)?;
+        }
+        let new_entries = (mm_idx + 1) as u32;
+        if nd.container.head.len() >= (head_slot + 1) * 4 {
+            let off = head_slot * 4;
+            let cur = u32::from_le_bytes(nd.container.head[off..off + 4].try_into().unwrap_or([0; 4]));
+            if new_entries > cur {
+                nd.container.head[off..off + 4].copy_from_slice(&new_entries.to_le_bytes());
+            }
+        }
+    }
+
+    Ok(mm_idx)
+}
+
+/// Atomically appends a complete map record (and its child portals, mines, areas,
+/// and optional minimap/detail entries) to `Map.edf` and optionally `NDMap.edf`.
+/// Returns the newly appended map index.
+pub fn append_map_bundle(
+    map_doc: &mut crate::doc::Document,
+    mut ndmap_doc: Option<&mut crate::doc::Document>,
+    bundle: &MapBundleEntry,
+) -> Result<usize, String> {
+    if map_doc.container.layout != crate::layout::Layout::MapFile {
+        return Err("append_map_bundle requires a Map.edf (MapFile) document".into());
+    }
+    if bundle.map_row.len() != MAP_HEAD + MAP_TRAIL {
+        return Err(format!(
+            "map_row length {} does not match expected {}",
+            bundle.map_row.len(),
+            MAP_HEAD + MAP_TRAIL
+        ));
+    }
+    for (i, p) in bundle.portals.iter().enumerate() {
+        if p.len() != PORTAL + LINK {
+            return Err(format!("portal[{i}] length {} != {}", p.len(), PORTAL + LINK));
+        }
+    }
+    for (i, m) in bundle.mines.iter().enumerate() {
+        if m.len() != MINE {
+            return Err(format!("mine[{i}] length {} != {MINE}", m.len()));
+        }
+    }
+    for (i, a) in bundle.areas.iter().enumerate() {
+        if a.len() != AREA {
+            return Err(format!("area[{i}] length {} != {AREA}", a.len()));
+        }
+    }
+
+    let map_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == key::MAP)
+        .ok_or("Map.edf missing Map table")?;
+    let portal_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == key::PORTAL)
+        .ok_or("Map.edf missing Portal table")?;
+    let mine_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == key::MINE)
+        .ok_or("Map.edf missing Mine table")?;
+    let area_ti = map_doc
+        .tables
+        .iter()
+        .position(|t| t.key == key::AREA)
+        .ok_or("Map.edf missing Area table")?;
+
+    let map_idx = map_doc.tables[map_ti].count();
+    let parent_bytes = (map_idx as u32).to_le_bytes();
+
+    map_doc.append_raw_row(map_ti, bundle.map_row.clone())?;
+    for p in &bundle.portals {
+        let mut row = Vec::with_capacity(4 + PORTAL + LINK);
+        row.extend_from_slice(&parent_bytes);
+        row.extend_from_slice(p);
+        map_doc.append_raw_row(portal_ti, row)?;
+    }
+    for m in &bundle.mines {
+        let mut row = Vec::with_capacity(4 + MINE);
+        row.extend_from_slice(&parent_bytes);
+        row.extend_from_slice(m);
+        map_doc.append_raw_row(mine_ti, row)?;
+    }
+    for a in &bundle.areas {
+        let mut row = Vec::with_capacity(4 + AREA);
+        row.extend_from_slice(&parent_bytes);
+        row.extend_from_slice(a);
+        map_doc.append_raw_row(area_ti, row)?;
+    }
+
+    if let Some(nd) = ndmap_doc.as_deref_mut() {
+        if nd.container.layout != crate::layout::Layout::NdMap {
+            return Err("ndmap_doc must be an NDMap.edf (NdMap) document".into());
+        }
+        let nd_map_ti = nd
+            .tables
+            .iter()
+            .position(|t| t.key == key::MAP)
+            .ok_or("NDMap.edf missing Map table")?;
+        let nd_portal_ti = nd
+            .tables
+            .iter()
+            .position(|t| t.key == key::PORTAL)
+            .ok_or("NDMap.edf missing Portal table")?;
+        let nd_area_ti = nd
+            .tables
+            .iter()
+            .position(|t| t.key == key::AREA)
+            .ok_or("NDMap.edf missing Area table")?;
+
+        nd.append_raw_row(nd_map_ti, bundle.nd_map_name.to_vec())?;
+        for i in 0..bundle.portals.len() {
+            let mut row = Vec::with_capacity(4 + ND_NAME);
+            row.extend_from_slice(&parent_bytes);
+            row.extend_from_slice(bundle.nd_portal_names.get(i).unwrap_or(&[0u8; ND_NAME]));
+            nd.append_raw_row(nd_portal_ti, row)?;
+        }
+        for i in 0..bundle.areas.len() {
+            let mut row = Vec::with_capacity(4 + ND_NAME);
+            row.extend_from_slice(&parent_bytes);
+            row.extend_from_slice(bundle.nd_area_names.get(i).unwrap_or(&[0u8; ND_NAME]));
+            nd.append_raw_row(nd_area_ti, row)?;
+        }
+    }
+
+    if let Some(ref mm) = bundle.minimap {
+        append_minimap_to_tables(map_doc, ndmap_doc.as_deref_mut(), key::MINIMAP, key::MINIMAP_POINT, 0, mm)?;
+    }
+    if let Some(ref dt) = bundle.detail {
+        append_minimap_to_tables(map_doc, ndmap_doc, key::DETAIL, key::DETAIL_POINT, 1, dt)?;
+    }
+
+    Ok(map_idx)
 }
 
 pub fn serialize_map(tables: &[Table]) -> Vec<u8> {
@@ -419,5 +636,114 @@ mod tests {
 
         let err = check(&doc.tables, true).unwrap_err();
         assert!(err.contains("doesn't exist"));
+    }
+
+    type SyntheticMinimap<'a> = (u32, u32, &'a [u8], usize, &'a [u8]);
+
+    fn build_synthetic_map_edf(minimaps: &[SyntheticMinimap<'_>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        // 1 map with 0 portals, 0 mines, 0 areas
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&[0u8; MAP_HEAD]);
+        out.extend_from_slice(&0u32.to_le_bytes()); // portals
+        out.extend_from_slice(&0u32.to_le_bytes()); // mines
+        out.extend_from_slice(&0u32.to_le_bytes()); // areas
+        out.extend_from_slice(&[0u8; MAP_TRAIL]);
+        // Minimap section
+        out.extend_from_slice(&(minimaps.len() as u32).to_le_bytes());
+        for &(h, w, name, pts, rle) in minimaps {
+            out.extend_from_slice(&h.to_le_bytes());
+            out.extend_from_slice(&w.to_le_bytes());
+            out.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            out.extend_from_slice(name);
+            out.extend_from_slice(&(pts as u32).to_le_bytes());
+            for p in 0..pts {
+                let mut pt = [0u8; POINT];
+                pt[0] = p as u8;
+                out.extend_from_slice(&pt);
+            }
+            out.extend_from_slice(&(rle.len() as u32).to_le_bytes());
+            out.extend_from_slice(rle);
+        }
+        // Detail section: 0 entries
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn minimap_blob32_preserves_lab_room_and_terrain_lab_rle_tails() {
+        let (reg, errs) = Registry::load_embedded();
+        assert!(errs.is_empty());
+        // Exact live RLE tails for lab_room (12x16, 1 pt, bf 00 00) and terrain_lab (128x128, 1 pt, ff 3f 00)
+        let raw = build_synthetic_map_edf(&[
+            (12, 16, b"lab_room", 1, &[0xBF, 0x00, 0x00]),
+            (128, 128, b"terrain_lab", 1, &[0xFF, 0x3F, 0x00]),
+        ]);
+        let doc = Document::open_bytes(Path::new("Map.edf"), raw.clone(), &reg).unwrap();
+        let round = doc.to_bytes();
+        assert_eq!(round, raw, "blob32 RLE tails must round-trip byte-exact without corruption");
+    }
+
+    #[test]
+    fn append_map_bundle_adds_map_and_syncs_ndmap() {
+        let (reg, errs) = Registry::load_embedded();
+        assert!(errs.is_empty());
+
+        let raw_map = build_synthetic_map_edf(&[(12, 16, b"lab_room", 1, &[0xBF, 0x00, 0x00])]);
+        let mut map_doc = Document::open_bytes(Path::new("Map.edf"), raw_map.clone(), &reg).unwrap();
+        let (_, counts) = parse_map(&raw_map).unwrap();
+
+        // Build matching minimal NDMap.edf for 1 map (0 portals, 0 areas) + 1 minimap (1 point) + 0 detail
+        let mut raw_nd = Vec::new();
+        raw_nd.extend_from_slice(&1u32.to_le_bytes()); // 1 map
+        raw_nd.extend_from_slice(&[0u8; ND_NAME]);
+        raw_nd.extend_from_slice(&1u32.to_le_bytes()); // 1 minimap entry
+        raw_nd.extend_from_slice(&8u32.to_le_bytes());
+        raw_nd.extend_from_slice(b"Lab Room");
+        raw_nd.extend_from_slice(&0u32.to_le_bytes()); // 0 detail entries
+
+        let mut nd_doc = Document::open_bytes_with_counts(
+            Path::new("NDMap.edf"),
+            raw_nd,
+            &reg,
+            Some(&counts),
+        )
+        .unwrap();
+
+        let mut nd_name = [0u8; ND_NAME];
+        nd_name[..9].copy_from_slice(b"Ether Lab");
+        let bundle = MapBundleEntry {
+            map_row: vec![0u8; MAP_HEAD + MAP_TRAIL],
+            nd_map_name: nd_name,
+            portals: vec![vec![0u8; PORTAL + LINK]],
+            nd_portal_names: vec![[b'P'; ND_NAME]],
+            mines: vec![],
+            areas: vec![vec![0u8; AREA]],
+            nd_area_names: vec![[b'A'; ND_NAME]],
+            minimap: Some(MinimapBundleEntry {
+                height: 64,
+                width: 64,
+                name: b"ether_lab".to_vec(),
+                points: vec![[1u8; POINT]],
+                nd_point_names: vec![b"Core".to_vec()],
+                rle_blob32: vec![0xFF, 0x0F, 0x00],
+            }),
+            detail: None,
+        };
+
+        let new_idx = append_map_bundle(&mut map_doc, Some(&mut nd_doc), &bundle).unwrap();
+        assert_eq!(new_idx, 1);
+        check(&map_doc.tables, false).unwrap();
+        check(&nd_doc.tables, true).unwrap();
+
+        let saved_map = map_doc.to_bytes();
+        let (_, new_counts) = parse_map(&saved_map).expect("re-parse Map.edf");
+        assert_eq!(new_counts.ports, vec![0, 1]);
+        assert_eq!(new_counts.areas, vec![0, 1]);
+        assert_eq!(new_counts.minimap_points, vec![1, 1]);
+
+        let saved_nd = nd_doc.to_bytes();
+        let (nd_tables, _) = parse_ndmap(&saved_nd, &new_counts).expect("re-parse NDMap.edf");
+        assert_eq!(nd_tables[0].count, 2);
     }
 }

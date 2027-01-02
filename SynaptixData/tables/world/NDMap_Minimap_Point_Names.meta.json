@@ -1,0 +1,23 @@
+{
+  "table_name": "NDMap_Minimap_Point_Names",
+  "domain": "world",
+  "source_legacy_table": "NDMap.edf::Minimap Point Names",
+  "source_legacy_tables": [
+    "NDMap.edf::Minimap Point Names"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Minimap": {
+      "name": "Minimap",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "text",
+      "default_value": ""
+    }
+  }
+}

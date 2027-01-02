@@ -11,7 +11,7 @@ echo Compressing active Rust workspace to %BACKUP_FILE%...
 echo (Excluding target and dist)
 
 powershell -NoProfile -Command ^
-    "Compress-Archive -Path 'crates', 'Cargo.toml', 'Cargo.lock', 'build.bat', 'run.bat', 'backup.bat' -DestinationPath '%BACKUP_FILE%' -Force"
+    "Compress-Archive -Path 'crates', 'docs', 'Cargo.toml', 'Cargo.lock', 'build.bat', 'run.bat', 'backup.bat' -DestinationPath '%BACKUP_FILE%' -Force"
 
 if %ERRORLEVEL% equ 0 (
     echo ===================================================

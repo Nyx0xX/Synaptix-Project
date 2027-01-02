@@ -221,7 +221,10 @@ fn find_column(t: &Table, name: &str) -> Result<Option<usize>, String> {
 }
 
 fn parse(t: &Table, expr: &str) -> Result<Vec<Term>, String> {
-    const OPS: [(&str, fn() -> Op); 7] = [
+    type OpSpec = (&'static str, fn() -> Op);
+    type OpMatch = (usize, &'static str, fn() -> Op);
+
+    const OPS: [OpSpec; 7] = [
         (">=", || Op::Ge),
         ("<=", || Op::Le),
         ("!=", || Op::Ne),
@@ -235,7 +238,7 @@ fn parse(t: &Table, expr: &str) -> Result<Vec<Term>, String> {
     'tokens: for tok in tokenize(expr) {
         // Earliest operator in the token wins; for equal positions the
         // two-character operators are listed first.
-        let mut best: Option<(usize, &str, fn() -> Op)> = None;
+        let mut best: Option<OpMatch> = None;
         for (sym, mk) in OPS {
             if let Some(p) = tok.find(sym) {
                 if p > 0 && best.is_none_or(|(bp, _, _)| p < bp) {

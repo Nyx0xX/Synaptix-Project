@@ -1,0 +1,308 @@
+{
+  "table_name": "PaimonCharacter",
+  "domain": "characters",
+  "source_legacy_table": "PaimonCharacter.dat::PaimonCharacter",
+  "source_legacy_tables": [
+    "PaimonCharacter.dat::PaimonCharacter"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "AttDklUnit": {
+      "name": "AttDklUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttEffType": {
+      "name": "AttEffType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttExt": {
+      "name": "AttExt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttFcStd": {
+      "name": "AttFcStd",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttGap": {
+      "name": "AttGap",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "AttMoTime": {
+      "name": "AttMoTime",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "AttMoTime",
+        "legacy_columns": [
+          "AttMoTime1",
+          "AttMoTime2"
+        ]
+      }
+    },
+    "AttSpd": {
+      "name": "AttSpd",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttTech1MotionTime": {
+      "name": "AttTech1MotionTime",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttTech1Prob": {
+      "name": "AttTech1Prob",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttTechID1": {
+      "name": "AttTechID1",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Attack_DP": {
+      "name": "Attack_DP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "CrtMoTime": {
+      "name": "CrtMoTime",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DefEffType": {
+      "name": "DefEffType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DefFacing": {
+      "name": "DefFacing",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "DefGap": {
+      "name": "DefGap",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "DefSklUnit": {
+      "name": "DefSklUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FPRecDelay": {
+      "name": "FPRecDelay",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FPRecUnit": {
+      "name": "FPRecUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ForceAttStd": {
+      "name": "ForceAttStd",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ForceLv": {
+      "name": "ForceLv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ForceMast": {
+      "name": "ForceMast",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HPRecDelay": {
+      "name": "HPRecDelay",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "HPRecUnit": {
+      "name": "HPRecUnit",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Level": {
+      "name": "Level",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MSeacTechMotionTime": {
+      "name": "MSeacTechMotionTime",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MSecTechID": {
+      "name": "MSecTechID",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "MaxAFSelProb": {
+      "name": "MaxAFSelProb",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxFP": {
+      "name": "MaxFP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxHP": {
+      "name": "MaxHP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MinAfSelProb": {
+      "name": "MinAfSelProb",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MovSpd": {
+      "name": "MovSpd",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NeedExp": {
+      "name": "NeedExp",
+      "visibility": "server",
+      "field_type": "qword",
+      "default_value": 0
+    },
+    "PSecTechID": {
+      "name": "PSecTechID",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "PSecTechMotionTime": {
+      "name": "PSecTechMotionTime",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Penalty": {
+      "name": "Penalty",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "RefExt": {
+      "name": "RefExt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ScaleRate": {
+      "name": "ScaleRate",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdDefFc": {
+      "name": "StdDefFc",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "UseFP": {
+      "name": "UseFP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ViewExt": {
+      "name": "ViewExt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "WeakPart": {
+      "name": "WeakPart",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Width": {
+      "name": "Width",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "fire": {
+      "name": "fire",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "soil": {
+      "name": "soil",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "water": {
+      "name": "water",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "wind": {
+      "name": "wind",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "AttMoTime",
+      "legacy_columns": [
+        "AttMoTime1",
+        "AttMoTime2"
+      ]
+    }
+  ]
+}

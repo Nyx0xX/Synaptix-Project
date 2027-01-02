@@ -1,0 +1,416 @@
+{
+  "table_name": "SiegeKitItem",
+  "domain": "combat",
+  "source_legacy_table": "SiegeKitItem.dat::SiegeKitItem",
+  "source_legacy_tables": [
+    "SiegeKitItem.dat::SiegeKitItem",
+    "Item.edf::SiegeKitItem"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "AbilityNum": {
+      "name": "AbilityNum",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "AttEffType": {
+      "name": "AttEffType",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Civil": {
+      "name": "Civil",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Descript": {
+      "name": "Descript",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "DurUnit": {
+      "name": "DurUnit",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Duration": {
+      "name": "Duration",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Eff1Code": {
+      "name": "Eff1Code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Eff1Unit": {
+      "name": "Eff1Unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Eff2Code": {
+      "name": "Eff2Code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Eff2Unit": {
+      "name": "Eff2Unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Eff3Code": {
+      "name": "Eff3Code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Eff3Unit": {
+      "name": "Eff3Unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Eff4Code": {
+      "name": "Eff4Code",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Eff4Unit": {
+      "name": "Eff4Unit",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "EffState": {
+      "name": "EffState",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ExpID": {
+      "name": "ExpID",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ExpID",
+        "legacy_columns": [
+          "ExpID1",
+          "ExpID2"
+        ]
+      }
+    },
+    "ExpLim": {
+      "name": "ExpLim",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ExpLim",
+        "legacy_columns": [
+          "ExpLim1",
+          "ExpLim2"
+        ]
+      }
+    },
+    "GAAF": {
+      "name": "GAAF",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "GACorSpd": {
+      "name": "GACorSpd",
+      "visibility": "client",
+      "field_type": "long",
+      "default_value": 0
+    },
+    "GoldPoint": {
+      "name": "GoldPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Grade": {
+      "name": "Grade",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsAbr": {
+      "name": "IsAbr",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsCash": {
+      "name": "IsCash",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExchange": {
+      "name": "IsExchange",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsExist": {
+      "name": "IsExist",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsGround": {
+      "name": "IsGround",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsNormAcc": {
+      "name": "IsNormAcc",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepair": {
+      "name": "IsRepair",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsSell": {
+      "name": "IsSell",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsStore": {
+      "name": "IsStore",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsTime": {
+      "name": "IsTime",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KillPoint": {
+      "name": "KillPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KindClt": {
+      "name": "KindClt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ListID": {
+      "name": "ListID",
+      "visibility": "client",
+      "field_type": "byte",
+      "default_value": 0
+    },
+    "LvLim": {
+      "name": "LvLim",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MaxDst": {
+      "name": "MaxDst",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "MinDst": {
+      "name": "MinDst",
+      "visibility": "client",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "Model": {
+      "name": "Model",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Money": {
+      "name": "Money",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ProcPoint": {
+      "name": "ProcPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RepPrice": {
+      "name": "RepPrice",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPoint": {
+      "name": "StdPoint",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPrice": {
+      "name": "StdPrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StorePrice": {
+      "name": "StorePrice",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "SubType": {
+      "name": "SubType",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ToolTip": {
+      "name": "ToolTip",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "UpLvLim": {
+      "name": "UpLvLim",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Upgrade": {
+      "name": "Upgrade",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "UsableType": {
+      "name": "UsableType",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "hz": {
+      "name": "hz",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "hz_list": {
+      "name": "hz_list",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "hz_list",
+        "legacy_columns": [
+          "hz#2",
+          "hz#3",
+          "hz#4",
+          "hz#5"
+        ]
+      }
+    },
+    "none": {
+      "name": "none",
+      "visibility": "client",
+      "field_type": "word",
+      "default_value": 0
+    },
+    "none_list": {
+      "name": "none_list",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "none_list",
+        "legacy_columns": [
+          "none#2",
+          "none#3",
+          "none#4",
+          "none#5",
+          "none#6",
+          "none#7",
+          "none#8"
+        ]
+      }
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "ExpID",
+      "legacy_columns": [
+        "ExpID1",
+        "ExpID2"
+      ]
+    },
+    {
+      "array_field": "ExpLim",
+      "legacy_columns": [
+        "ExpLim1",
+        "ExpLim2"
+      ]
+    },
+    {
+      "array_field": "hz_list",
+      "legacy_columns": [
+        "hz#2",
+        "hz#3",
+        "hz#4",
+        "hz#5"
+      ]
+    },
+    {
+      "array_field": "none_list",
+      "legacy_columns": [
+        "none#2",
+        "none#3",
+        "none#4",
+        "none#5",
+        "none#6",
+        "none#7",
+        "none#8"
+      ]
+    }
+  ]
+}

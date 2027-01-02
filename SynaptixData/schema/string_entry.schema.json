@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Localized string entry stored in `SynaptixData/strings/<locale>/*.jsonl`.",
+  "properties": {
+    "field_path": {
+      "type": "string"
+    },
+    "id": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "locale": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "field_path",
+    "id",
+    "locale",
+    "text"
+  ],
+  "title": "StringEntry",
+  "type": "object"
+}

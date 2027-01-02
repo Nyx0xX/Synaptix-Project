@@ -355,8 +355,8 @@ pub fn draw_inspector(
                                                 .monospace()
                                                 .size(10.5),
                                         );
-                                        if !is_match {
-                                            if studio_compact_btn(
+                                        if !is_match
+                                            && studio_compact_btn(
                                                 ui,
                                                 Some(StudioIcon::Sync),
                                                 "Apply",
@@ -364,12 +364,11 @@ pub fn draw_inspector(
                                                 true,
                                             )
                                             .clicked()
-                                            {
-                                                action = InspectorAction::ApplyServerValue {
-                                                    col: active_col,
-                                                    value: exp.clone(),
-                                                };
-                                            }
+                                        {
+                                            action = InspectorAction::ApplyServerValue {
+                                                col: active_col,
+                                                value: exp.clone(),
+                                            };
                                         }
                                     });
                                 }
@@ -996,9 +995,9 @@ pub fn draw_inspector(
                         let highlight = insp.active_field_offset;
                         let bytes_per_row = 8usize;
                         let max_rows = if state.raw_expanded {
-                            (insp.raw_bytes.len() + bytes_per_row - 1) / bytes_per_row
+                            insp.raw_bytes.len().div_ceil(bytes_per_row)
                         } else {
-                            ((insp.raw_bytes.len() + bytes_per_row - 1) / bytes_per_row).min(16)
+                            insp.raw_bytes.len().div_ceil(bytes_per_row).min(16)
                         };
                         for row_idx in 0..max_rows {
                             let base = row_idx * bytes_per_row;
@@ -1052,7 +1051,7 @@ pub fn draw_inspector(
                                 );
                             });
                         }
-                        let total_rows = (insp.raw_bytes.len() + bytes_per_row - 1) / bytes_per_row;
+                        let total_rows = insp.raw_bytes.len().div_ceil(bytes_per_row);
                         if total_rows > 16 {
                             ui.add_space(3.0);
                             let (btn_icon, btn_lbl) = if state.raw_expanded {

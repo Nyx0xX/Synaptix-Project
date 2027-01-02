@@ -1,0 +1,340 @@
+{
+  "table_name": "MobMessage_str",
+  "domain": "characters",
+  "source_legacy_table": "MobMessage_str.dat::MobMessage_str",
+  "source_legacy_tables": [
+    "MobMessage_str.dat::MobMessage_str"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "MobMessage_BR": {
+      "name": "MobMessage_BR",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_BR",
+        "legacy_columns": [
+          "MobMessage_BR_1",
+          "MobMessage_BR_2",
+          "MobMessage_BR_3",
+          "MobMessage_BR_4",
+          "MobMessage_BR_5",
+          "MobMessage_BR_6",
+          "MobMessage_BR_7",
+          "MobMessage_BR_8",
+          "MobMessage_BR_9",
+          "MobMessage_BR_10"
+        ]
+      }
+    },
+    "MobMessage_CH": {
+      "name": "MobMessage_CH",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_CH",
+        "legacy_columns": [
+          "MobMessage_CH_1",
+          "MobMessage_CH_2",
+          "MobMessage_CH_3",
+          "MobMessage_CH_4",
+          "MobMessage_CH_5",
+          "MobMessage_CH_6",
+          "MobMessage_CH_7",
+          "MobMessage_CH_8",
+          "MobMessage_CH_9",
+          "MobMessage_CH_10"
+        ]
+      }
+    },
+    "MobMessage_GB": {
+      "name": "MobMessage_GB",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_GB",
+        "legacy_columns": [
+          "MobMessage_GB_1",
+          "MobMessage_GB_2",
+          "MobMessage_GB_3",
+          "MobMessage_GB_4",
+          "MobMessage_GB_5",
+          "MobMessage_GB_6",
+          "MobMessage_GB_7",
+          "MobMessage_GB_8",
+          "MobMessage_GB_9",
+          "MobMessage_GB_10"
+        ]
+      }
+    },
+    "MobMessage_IN": {
+      "name": "MobMessage_IN",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_IN",
+        "legacy_columns": [
+          "MobMessage_IN_1",
+          "MobMessage_IN_2",
+          "MobMessage_IN_3",
+          "MobMessage_IN_4",
+          "MobMessage_IN_5",
+          "MobMessage_IN_6",
+          "MobMessage_IN_7",
+          "MobMessage_IN_8",
+          "MobMessage_IN_9",
+          "MobMessage_IN_10"
+        ]
+      }
+    },
+    "MobMessage_JP": {
+      "name": "MobMessage_JP",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_JP",
+        "legacy_columns": [
+          "MobMessage_JP_1",
+          "MobMessage_JP_2",
+          "MobMessage_JP_3",
+          "MobMessage_JP_4",
+          "MobMessage_JP_5",
+          "MobMessage_JP_6",
+          "MobMessage_JP_7",
+          "MobMessage_JP_8",
+          "MobMessage_JP_9",
+          "MobMessage_JP_10"
+        ]
+      }
+    },
+    "MobMessage_KR": {
+      "name": "MobMessage_KR",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_KR",
+        "legacy_columns": [
+          "MobMessage_KR_1",
+          "MobMessage_KR_2",
+          "MobMessage_KR_3",
+          "MobMessage_KR_4",
+          "MobMessage_KR_5",
+          "MobMessage_KR_6",
+          "MobMessage_KR_7",
+          "MobMessage_KR_8",
+          "MobMessage_KR_9",
+          "MobMessage_KR_10"
+        ]
+      }
+    },
+    "MobMessage_PH": {
+      "name": "MobMessage_PH",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_PH",
+        "legacy_columns": [
+          "MobMessage_PH_1",
+          "MobMessage_PH_2",
+          "MobMessage_PH_3",
+          "MobMessage_PH_4",
+          "MobMessage_PH_5",
+          "MobMessage_PH_6",
+          "MobMessage_PH_7",
+          "MobMessage_PH_8",
+          "MobMessage_PH_9",
+          "MobMessage_PH_10"
+        ]
+      }
+    },
+    "MobMessage_RU": {
+      "name": "MobMessage_RU",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_RU",
+        "legacy_columns": [
+          "MobMessage_RU_1",
+          "MobMessage_RU_2",
+          "MobMessage_RU_3",
+          "MobMessage_RU_4",
+          "MobMessage_RU_5",
+          "MobMessage_RU_6",
+          "MobMessage_RU_7",
+          "MobMessage_RU_8",
+          "MobMessage_RU_9",
+          "MobMessage_RU_10"
+        ]
+      }
+    },
+    "MobMessage_TP": {
+      "name": "MobMessage_TP",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "MobMessage_TP",
+        "legacy_columns": [
+          "MobMessage_TP_1",
+          "MobMessage_TP_2",
+          "MobMessage_TP_3",
+          "MobMessage_TP_4",
+          "MobMessage_TP_5",
+          "MobMessage_TP_6",
+          "MobMessage_TP_7",
+          "MobMessage_TP_8",
+          "MobMessage_TP_9",
+          "MobMessage_TP_10"
+        ]
+      }
+    },
+    "UsingNum": {
+      "name": "UsingNum",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "MobMessage_BR",
+      "legacy_columns": [
+        "MobMessage_BR_1",
+        "MobMessage_BR_2",
+        "MobMessage_BR_3",
+        "MobMessage_BR_4",
+        "MobMessage_BR_5",
+        "MobMessage_BR_6",
+        "MobMessage_BR_7",
+        "MobMessage_BR_8",
+        "MobMessage_BR_9",
+        "MobMessage_BR_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_CH",
+      "legacy_columns": [
+        "MobMessage_CH_1",
+        "MobMessage_CH_2",
+        "MobMessage_CH_3",
+        "MobMessage_CH_4",
+        "MobMessage_CH_5",
+        "MobMessage_CH_6",
+        "MobMessage_CH_7",
+        "MobMessage_CH_8",
+        "MobMessage_CH_9",
+        "MobMessage_CH_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_GB",
+      "legacy_columns": [
+        "MobMessage_GB_1",
+        "MobMessage_GB_2",
+        "MobMessage_GB_3",
+        "MobMessage_GB_4",
+        "MobMessage_GB_5",
+        "MobMessage_GB_6",
+        "MobMessage_GB_7",
+        "MobMessage_GB_8",
+        "MobMessage_GB_9",
+        "MobMessage_GB_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_IN",
+      "legacy_columns": [
+        "MobMessage_IN_1",
+        "MobMessage_IN_2",
+        "MobMessage_IN_3",
+        "MobMessage_IN_4",
+        "MobMessage_IN_5",
+        "MobMessage_IN_6",
+        "MobMessage_IN_7",
+        "MobMessage_IN_8",
+        "MobMessage_IN_9",
+        "MobMessage_IN_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_JP",
+      "legacy_columns": [
+        "MobMessage_JP_1",
+        "MobMessage_JP_2",
+        "MobMessage_JP_3",
+        "MobMessage_JP_4",
+        "MobMessage_JP_5",
+        "MobMessage_JP_6",
+        "MobMessage_JP_7",
+        "MobMessage_JP_8",
+        "MobMessage_JP_9",
+        "MobMessage_JP_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_KR",
+      "legacy_columns": [
+        "MobMessage_KR_1",
+        "MobMessage_KR_2",
+        "MobMessage_KR_3",
+        "MobMessage_KR_4",
+        "MobMessage_KR_5",
+        "MobMessage_KR_6",
+        "MobMessage_KR_7",
+        "MobMessage_KR_8",
+        "MobMessage_KR_9",
+        "MobMessage_KR_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_PH",
+      "legacy_columns": [
+        "MobMessage_PH_1",
+        "MobMessage_PH_2",
+        "MobMessage_PH_3",
+        "MobMessage_PH_4",
+        "MobMessage_PH_5",
+        "MobMessage_PH_6",
+        "MobMessage_PH_7",
+        "MobMessage_PH_8",
+        "MobMessage_PH_9",
+        "MobMessage_PH_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_RU",
+      "legacy_columns": [
+        "MobMessage_RU_1",
+        "MobMessage_RU_2",
+        "MobMessage_RU_3",
+        "MobMessage_RU_4",
+        "MobMessage_RU_5",
+        "MobMessage_RU_6",
+        "MobMessage_RU_7",
+        "MobMessage_RU_8",
+        "MobMessage_RU_9",
+        "MobMessage_RU_10"
+      ]
+    },
+    {
+      "array_field": "MobMessage_TP",
+      "legacy_columns": [
+        "MobMessage_TP_1",
+        "MobMessage_TP_2",
+        "MobMessage_TP_3",
+        "MobMessage_TP_4",
+        "MobMessage_TP_5",
+        "MobMessage_TP_6",
+        "MobMessage_TP_7",
+        "MobMessage_TP_8",
+        "MobMessage_TP_9",
+        "MobMessage_TP_10"
+      ]
+    }
+  ]
+}

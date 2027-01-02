@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ServerRow": {
+      "description": "Server-target row projection: contains all authoritative fields including Server/Staff/Embargo.",
+      "properties": {
+        "extra_strings": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "fields": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "legacy_index": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "visibility_map": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Visibility"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Visibility": {
+      "description": "Strict deny-by-default visibility classification for every canonical field.\n\nAny untagged or unrecognized field defaults to [`Visibility::Server`], ensuring server-only combat formulas, drop rates, RNG weights, AI ranges, anti-cheat bounds, and staff/embargo fields can never accidentally leak into client or web builds.",
+      "oneOf": [
+        {
+          "description": "Emitted to `dist/client/` (and `dist/server/`).",
+          "enum": [
+            "client"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Emitted to `dist/web/` (public item/catalog stats only) and `dist/server/`.",
+          "enum": [
+            "web"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Emitted ONLY to `dist/server/` (strict deny-by-default).",
+          "enum": [
+            "server"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Internal staff/GM metadata; emitted ONLY to `dist/server/`.",
+          "enum": [
+            "staff"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Pre-release / embargoed content; emitted ONLY to `dist/server/`.",
+          "enum": [
+            "embargo"
+          ],
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/definitions/ServerRow"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "table_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "rows",
+    "schema_version",
+    "table_name"
+  ],
+  "title": "ServerTablePayload",
+  "type": "object"
+}

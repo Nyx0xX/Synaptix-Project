@@ -1,0 +1,78 @@
+{
+  "table_name": "Resource_Guard_Tower_Animations",
+  "domain": "combat",
+  "source_legacy_table": "Resource.edf::Guard Tower Animations",
+  "source_legacy_tables": [
+    "Resource.edf::Guard Tower Animations"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "EffectFrame": {
+      "name": "EffectFrame",
+      "visibility": "client",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "EffectFrame",
+        "legacy_columns": [
+          "EffectFrame_0",
+          "EffectFrame_1",
+          "EffectFrame_2",
+          "EffectFrame_3",
+          "EffectFrame_4",
+          "EffectFrame_5",
+          "EffectFrame_6",
+          "EffectFrame_7",
+          "EffectFrame_8",
+          "EffectFrame_9"
+        ]
+      }
+    },
+    "EffectNum": {
+      "name": "EffectNum",
+      "visibility": "client",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FileName": {
+      "name": "FileName",
+      "visibility": "client",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ID": {
+      "name": "ID",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "Num": {
+      "name": "Num",
+      "visibility": "client",
+      "field_type": "xeh",
+      "default_value": ""
+    },
+    "PathName": {
+      "name": "PathName",
+      "visibility": "client",
+      "field_type": "string[128]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "EffectFrame",
+      "legacy_columns": [
+        "EffectFrame_0",
+        "EffectFrame_1",
+        "EffectFrame_2",
+        "EffectFrame_3",
+        "EffectFrame_4",
+        "EffectFrame_5",
+        "EffectFrame_6",
+        "EffectFrame_7",
+        "EffectFrame_8",
+        "EffectFrame_9"
+      ]
+    }
+  ]
+}

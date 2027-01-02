@@ -501,10 +501,8 @@ fn fit_bytes(s: &str, max_payload: usize) -> String {
 fn clean_en_punct(s: &str) -> String {
     let (mut out, _, _) = sanitize_cp949_text(s);
     out = out
-        .replace('\u{2018}', "'")
-        .replace('\u{2019}', "'")
-        .replace('\u{201C}', "\"")
-        .replace('\u{201D}', "\"")
+        .replace(['\u{2018}', '\u{2019}'], "'")
+        .replace(['\u{201C}', '\u{201D}'], "\"")
         .replace('\u{00A9}', "");
     out
 }

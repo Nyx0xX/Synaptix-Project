@@ -1,0 +1,630 @@
+{
+  "table_name": "ClassSkill",
+  "domain": "combat",
+  "source_legacy_table": "ClassSkill.dat::ClassSkill",
+  "source_legacy_tables": [
+    "ClassSkill.dat::ClassSkill"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "1_2distance": {
+      "name": "1_2distance",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "1_2speed": {
+      "name": "1_2speed",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "2_3distance": {
+      "name": "2_3distance",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "2_3speed": {
+      "name": "2_3speed",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "ActDealy": {
+      "name": "ActDealy",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "ActableDst": {
+      "name": "ActableDst",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "AttConstant": {
+      "name": "AttConstant",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "AttConstant",
+        "legacy_columns": [
+          "AttConstant1",
+          "AttConstant2",
+          "AttConstant3",
+          "AttConstant4",
+          "AttConstant5",
+          "AttConstant6",
+          "AttConstant7"
+        ]
+      }
+    },
+    "AttFormulaConstant": {
+      "name": "AttFormulaConstant",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "AttNeedBt": {
+      "name": "AttNeedBt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "AttType": {
+      "name": "AttType",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "AttType",
+        "legacy_columns": [
+          "AttType1",
+          "AttType2",
+          "AttType3",
+          "AttType4",
+          "AttType5",
+          "AttType6",
+          "AttType7"
+        ]
+      }
+    },
+    "Attackable": {
+      "name": "Attackable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "BonusDistance": {
+      "name": "BonusDistance",
+      "visibility": "server",
+      "field_type": "long",
+      "default_value": 0
+    },
+    "Class": {
+      "name": "Class",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "ContAreaType": {
+      "name": "ContAreaType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ContEffSec": {
+      "name": "ContEffSec",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContEffSec",
+        "legacy_columns": [
+          "ContEffSec1",
+          "ContEffSec2",
+          "ContEffSec3",
+          "ContEffSec4",
+          "ContEffSec5",
+          "ContEffSec6",
+          "ContEffSec7"
+        ]
+      }
+    },
+    "ContEffectType": {
+      "name": "ContEffectType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "ContParamCode": {
+      "name": "ContParamCode",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContParamCode",
+        "legacy_columns": [
+          "ContParamCode1",
+          "ContParamCode2",
+          "ContParamCode3",
+          "ContParamCode4",
+          "ContParamCode5"
+        ]
+      }
+    },
+    "ContParamIndex": {
+      "name": "ContParamIndex",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContParamIndex",
+        "legacy_columns": [
+          "ContParamIndex1",
+          "ContParamIndex2",
+          "ContParamIndex3",
+          "ContParamIndex4",
+          "ContParamIndex5"
+        ]
+      }
+    },
+    "ContValue1": {
+      "name": "ContValue1",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue1",
+        "legacy_columns": [
+          "ContValue1_1",
+          "ContValue1_2",
+          "ContValue1_3",
+          "ContValue1_4",
+          "ContValue1_5",
+          "ContValue1_6",
+          "ContValue1_7"
+        ]
+      }
+    },
+    "ContValue2": {
+      "name": "ContValue2",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue2",
+        "legacy_columns": [
+          "ContValue2_1",
+          "ContValue2_2",
+          "ContValue2_3",
+          "ContValue2_4",
+          "ContValue2_5",
+          "ContValue2_6",
+          "ContValue2_7"
+        ]
+      }
+    },
+    "ContValue3": {
+      "name": "ContValue3",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue3",
+        "legacy_columns": [
+          "ContValue3_1",
+          "ContValue3_2",
+          "ContValue3_3",
+          "ContValue3_4",
+          "ContValue3_5",
+          "ContValue3_6",
+          "ContValue3_7"
+        ]
+      }
+    },
+    "ContValue4": {
+      "name": "ContValue4",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue4",
+        "legacy_columns": [
+          "ContValue4_1",
+          "ContValue4_2",
+          "ContValue4_3",
+          "ContValue4_4",
+          "ContValue4_5",
+          "ContValue4_6",
+          "ContValue4_7"
+        ]
+      }
+    },
+    "ContValue5": {
+      "name": "ContValue5",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "ContValue5",
+        "legacy_columns": [
+          "ContValue5_1",
+          "ContValue5_2",
+          "ContValue5_3",
+          "ContValue5_4",
+          "ContValue5_5",
+          "ContValue5_6",
+          "ContValue5_7"
+        ]
+      }
+    },
+    "CumulCounter": {
+      "name": "CumulCounter",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffLimType": {
+      "name": "EffLimType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffLimType2": {
+      "name": "EffLimType2",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffectClass": {
+      "name": "EffectClass",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "EffectCode": {
+      "name": "EffectCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "EngName": {
+      "name": "EngName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Etc": {
+      "name": "Etc",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "FixWeapon": {
+      "name": "FixWeapon",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "GradeLimit": {
+      "name": "GradeLimit",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Icon": {
+      "name": "Icon",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsActive": {
+      "name": "IsActive",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsCumulType": {
+      "name": "IsCumulType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsEnable": {
+      "name": "IsEnable",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsFixShield": {
+      "name": "IsFixShield",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KorName": {
+      "name": "KorName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Lv": {
+      "name": "Lv",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MastEngName": {
+      "name": "MastEngName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "MastIndex": {
+      "name": "MastIndex",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MastKorName": {
+      "name": "MastKorName",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "NeedFP": {
+      "name": "NeedFP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NeedHP": {
+      "name": "NeedHP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NeedItemCode": {
+      "name": "NeedItemCode",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedItemCode",
+        "legacy_columns": [
+          "NeedItemCode1",
+          "NeedItemCode2",
+          "NeedItemCode3"
+        ]
+      }
+    },
+    "NeedItemCount": {
+      "name": "NeedItemCount",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "NeedItemCount",
+        "legacy_columns": [
+          "NeedItemCount1",
+          "NeedItemCount2",
+          "NeedItemCount3"
+        ]
+      }
+    },
+    "NeedMastIndex": {
+      "name": "NeedMastIndex",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NeedSP": {
+      "name": "NeedSP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NeedSpecialType": {
+      "name": "NeedSpecialType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "NewEffCOunt": {
+      "name": "NewEffCOunt",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RangeEffCode": {
+      "name": "RangeEffCode",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "SpecialType": {
+      "name": "SpecialType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "TempEffectType": {
+      "name": "TempEffectType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "TempParamCode": {
+      "name": "TempParamCode",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "TempValue": {
+      "name": "TempValue",
+      "visibility": "server",
+      "field_type": "array",
+      "array_collapse": {
+        "array_field": "TempValue",
+        "legacy_columns": [
+          "TempValue1",
+          "TempValue2",
+          "TempValue3",
+          "TempValue4",
+          "TempValue5",
+          "TempValue6",
+          "TempValue7"
+        ]
+      }
+    },
+    "UsableRace": {
+      "name": "UsableRace",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  },
+  "array_rules": [
+    {
+      "array_field": "AttConstant",
+      "legacy_columns": [
+        "AttConstant1",
+        "AttConstant2",
+        "AttConstant3",
+        "AttConstant4",
+        "AttConstant5",
+        "AttConstant6",
+        "AttConstant7"
+      ]
+    },
+    {
+      "array_field": "AttType",
+      "legacy_columns": [
+        "AttType1",
+        "AttType2",
+        "AttType3",
+        "AttType4",
+        "AttType5",
+        "AttType6",
+        "AttType7"
+      ]
+    },
+    {
+      "array_field": "ContEffSec",
+      "legacy_columns": [
+        "ContEffSec1",
+        "ContEffSec2",
+        "ContEffSec3",
+        "ContEffSec4",
+        "ContEffSec5",
+        "ContEffSec6",
+        "ContEffSec7"
+      ]
+    },
+    {
+      "array_field": "ContParamCode",
+      "legacy_columns": [
+        "ContParamCode1",
+        "ContParamCode2",
+        "ContParamCode3",
+        "ContParamCode4",
+        "ContParamCode5"
+      ]
+    },
+    {
+      "array_field": "ContParamIndex",
+      "legacy_columns": [
+        "ContParamIndex1",
+        "ContParamIndex2",
+        "ContParamIndex3",
+        "ContParamIndex4",
+        "ContParamIndex5"
+      ]
+    },
+    {
+      "array_field": "ContValue1",
+      "legacy_columns": [
+        "ContValue1_1",
+        "ContValue1_2",
+        "ContValue1_3",
+        "ContValue1_4",
+        "ContValue1_5",
+        "ContValue1_6",
+        "ContValue1_7"
+      ]
+    },
+    {
+      "array_field": "ContValue2",
+      "legacy_columns": [
+        "ContValue2_1",
+        "ContValue2_2",
+        "ContValue2_3",
+        "ContValue2_4",
+        "ContValue2_5",
+        "ContValue2_6",
+        "ContValue2_7"
+      ]
+    },
+    {
+      "array_field": "ContValue3",
+      "legacy_columns": [
+        "ContValue3_1",
+        "ContValue3_2",
+        "ContValue3_3",
+        "ContValue3_4",
+        "ContValue3_5",
+        "ContValue3_6",
+        "ContValue3_7"
+      ]
+    },
+    {
+      "array_field": "ContValue4",
+      "legacy_columns": [
+        "ContValue4_1",
+        "ContValue4_2",
+        "ContValue4_3",
+        "ContValue4_4",
+        "ContValue4_5",
+        "ContValue4_6",
+        "ContValue4_7"
+      ]
+    },
+    {
+      "array_field": "ContValue5",
+      "legacy_columns": [
+        "ContValue5_1",
+        "ContValue5_2",
+        "ContValue5_3",
+        "ContValue5_4",
+        "ContValue5_5",
+        "ContValue5_6",
+        "ContValue5_7"
+      ]
+    },
+    {
+      "array_field": "NeedItemCode",
+      "legacy_columns": [
+        "NeedItemCode1",
+        "NeedItemCode2",
+        "NeedItemCode3"
+      ]
+    },
+    {
+      "array_field": "NeedItemCount",
+      "legacy_columns": [
+        "NeedItemCount1",
+        "NeedItemCount2",
+        "NeedItemCount3"
+      ]
+    },
+    {
+      "array_field": "TempValue",
+      "legacy_columns": [
+        "TempValue1",
+        "TempValue2",
+        "TempValue3",
+        "TempValue4",
+        "TempValue5",
+        "TempValue6",
+        "TempValue7"
+      ]
+    }
+  ]
+}

@@ -101,9 +101,9 @@ impl FieldType {
             "hex" => (Kind::Hex, 4),
             "xeh" => (Kind::Xeh, 4),
             "clcode" => (Kind::Code, 4),
-            // blob16: binary data behind a u16 length (Map.edf minimaps); kept, not edited.
+            // blob16 / blob32: binary data behind a u16 or u32 length (Map.edf minimaps); kept, not edited.
             // rich: coloured segments as markup (Hint/UIHelp); see rich.rs.
-            "text" | "dtext" | "blob16" | "rich" => (Kind::Text, 4),
+            "text" | "dtext" | "blob16" | "blob32" | "rich" => (Kind::Text, 4),
             "stb" => (Kind::Nibbles, 8),
             "stb4" => (Kind::Nibbles, 4),
             "stb12" => (Kind::Nibbles, 12),
@@ -611,5 +611,18 @@ mod tests {
         assert!(c1.iter().any(|s| s == "iaetw04"), "got {c1:?}");
         let c2 = decode_clcode_candidates(*b"ir", &[0x01, 0x0b, 0x13, 0xd2]);
         assert!(c2.iter().any(|s| s == "irstl01"), "got {c2:?}");
+    }
+
+    #[test]
+    fn quest_lv_up_text_codes_never_zero_pad() {
+        let t = FieldType::parse("string[64]").unwrap();
+        for code in [
+            "1", "4", "10", "70", "BWB0", "BRB0", "BFB0", "BSB0", "CWB0", "CRB0", "CFB0", "CSB0",
+            "AWB0", "ARB0", "ASB0", "ARS1", "ARS2", "Q070000", "Q080000", "Q090000",
+        ] {
+            let mut buf = [0u8; 64];
+            t.encode(code, &mut buf).unwrap();
+            assert_eq!(t.to_text(&buf), code, "string[64] altered code {code}");
+        }
     }
 }

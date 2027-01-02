@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "CompiledArtifactEntry": {
+      "description": "Single compiled artifact record inside `SynaptixData/dist/manifest.json`.",
+      "properties": {
+        "compressed_bytes": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "record_count": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "relative_path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "uncompressed_bytes": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "compressed_bytes",
+        "record_count",
+        "relative_path",
+        "sha256",
+        "table",
+        "target",
+        "uncompressed_bytes"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Deterministic build manifest (`SynaptixData/dist/manifest.json`). Contains zero wall-clock timestamps so clean rebuilds are byte-for-byte identical.",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/definitions/CompiledArtifactEntry"
+      },
+      "type": "array"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "format": {
+      "type": "string"
+    },
+    "product": {
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "artifacts",
+    "engine",
+    "format",
+    "product",
+    "schema_version"
+  ],
+  "title": "CompileManifest",
+  "type": "object"
+}

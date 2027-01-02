@@ -1,0 +1,29 @@
+{
+  "table_name": "NDItem_Dungeon_Desc",
+  "domain": "world",
+  "source_legacy_table": "NDItem.edf::Dungeon Desc",
+  "source_legacy_tables": [
+    "NDItem.edf::Dungeon Desc"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Description": {
+      "name": "Description",
+      "visibility": "server",
+      "field_type": "text",
+      "default_value": ""
+    },
+    "Index": {
+      "name": "Index",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Name": {
+      "name": "Name",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    }
+  }
+}

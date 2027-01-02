@@ -1,0 +1,1400 @@
+{"id":282571,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282571,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":282572,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282572,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":282573,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282573,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":282574,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282574,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":282575,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282575,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":282576,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282576,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":282577,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282577,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":282578,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282578,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":282579,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282579,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":282580,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282580,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":282581,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282581,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":282582,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282582,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":282583,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282583,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":282584,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282584,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":282585,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282585,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":282586,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282586,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":282587,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282587,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":282588,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282588,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":282589,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282589,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":282590,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282590,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":282591,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282591,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":282592,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282592,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":282593,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282593,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":282594,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282594,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":282595,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282595,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 50"}
+{"id":282596,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282596,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 125"}
+{"id":282597,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282597,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 250"}
+{"id":282598,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282598,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 500"}
+{"id":282599,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282599,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1000"}
+{"id":282600,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282600,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1500"}
+{"id":282601,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282601,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2000"}
+{"id":282602,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282602,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2500"}
+{"id":282603,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282603,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 50"}
+{"id":282604,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282604,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 125"}
+{"id":282605,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282605,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 250"}
+{"id":282606,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282606,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 500"}
+{"id":282607,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282607,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1000"}
+{"id":282608,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282608,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1500"}
+{"id":282609,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282609,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2000"}
+{"id":282610,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282610,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2500"}
+{"id":282611,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282611,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 50"}
+{"id":282612,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282612,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 125"}
+{"id":282613,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282613,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 250"}
+{"id":282614,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282614,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 500"}
+{"id":282615,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282615,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1000"}
+{"id":282616,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282616,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1500"}
+{"id":282617,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282617,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2000"}
+{"id":282618,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282618,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2500"}
+{"id":282619,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282619,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 100"}
+{"id":282620,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282620,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 200"}
+{"id":282621,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282621,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 400"}
+{"id":282622,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282622,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 800"}
+{"id":282623,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282623,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 100"}
+{"id":282624,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282624,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 200"}
+{"id":282625,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282625,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 400"}
+{"id":282626,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282626,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 800"}
+{"id":282627,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282627,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 100"}
+{"id":282628,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282628,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 200"}
+{"id":282629,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282629,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 400"}
+{"id":282630,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282630,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 800"}
+{"id":282631,"field_path":"description","locale":"en-ph","text":"Potion: increases attack ability and decreases defense for 30 seconds"}
+{"id":282631,"field_path":"name","locale":"en-ph","text":"Adrenalin Potion"}
+{"id":282632,"field_path":"description","locale":"en-ph","text":"Potion: increases attack ability and decreases defense for 30 seconds"}
+{"id":282632,"field_path":"name","locale":"en-ph","text":"Adrenalin Potion"}
+{"id":282633,"field_path":"description","locale":"en-ph","text":"Potion: increases attack ability and decreases defense for 30 seconds"}
+{"id":282633,"field_path":"name","locale":"en-ph","text":"Over Drive Charger"}
+{"id":282634,"field_path":"description","locale":"en-ph","text":"Training charger exclusive for Bellato. can't be traded to other players."}
+{"id":282634,"field_path":"name","locale":"en-ph","text":"Training Bless HP Potion 100"}
+{"id":282635,"field_path":"description","locale":"en-ph","text":"Cora exclusive poition for training purpose. Cannot be traded with other players"}
+{"id":282635,"field_path":"name","locale":"en-ph","text":"Training Pope HP Potion 100"}
+{"id":282636,"field_path":"description","locale":"en-ph","text":"Low grade potion: increases HP by 100. Cannot be traded with other players"}
+{"id":282636,"field_path":"name","locale":"en-ph","text":"Training Venom HP Charger 100"}
+{"id":282637,"field_path":"description","locale":"en-ph","text":"Training charger exclusive for Bellato. can't be traded to other players."}
+{"id":282637,"field_path":"name","locale":"en-ph","text":"Training Aid FP Potion 50"}
+{"id":282638,"field_path":"description","locale":"en-ph","text":"Cora exclusive poition for training purpose. Cannot be traded with other players"}
+{"id":282638,"field_path":"name","locale":"en-ph","text":"Training Priest FP Potion 50"}
+{"id":282639,"field_path":"description","locale":"en-ph","text":"Low grade potion: increases FP by 50. Cannot be traded with other players"}
+{"id":282639,"field_path":"name","locale":"en-ph","text":"Training Mirror FP Charger 50"}
+{"id":282640,"field_path":"description","locale":"en-ph","text":"Training charger exclusive for Bellato. can't be traded to other players."}
+{"id":282640,"field_path":"name","locale":"en-ph","text":"Training Care Stamina Potion 100"}
+{"id":282641,"field_path":"description","locale":"en-ph","text":"Cora exclusive poition for training purpose. Cannot be traded with other players"}
+{"id":282641,"field_path":"name","locale":"en-ph","text":"Training Bishop Stamina Potion 100"}
+{"id":282642,"field_path":"description","locale":"en-ph","text":"Low grade potion: increases SP by 100. Cannot be traded with other players"}
+{"id":282642,"field_path":"name","locale":"en-ph","text":"Training Optimus Stamina Charger 100"}
+{"id":282643,"field_path":"description","locale":"en-ph","text":"Potion: Decrease half of the casted debuff effective time."}
+{"id":282643,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":282644,"field_path":"description","locale":"en-ph","text":"Potion: Decrease half of the casted debuff effective time."}
+{"id":282644,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":282645,"field_path":"description","locale":"en-ph","text":"Charger that reduces the duration of the debuff to half."}
+{"id":282645,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":282646,"field_path":"description","locale":"en-ph","text":"Charger that reduces the duration of the debuff to half."}
+{"id":282646,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":282647,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282647,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":282648,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282648,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":282649,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282649,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":282650,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282650,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":282651,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282651,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":282652,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282652,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":282653,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282653,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":282654,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282654,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":282655,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282655,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":282656,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282656,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":282657,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282657,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":282658,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282658,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":282659,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282659,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":282660,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282660,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":282661,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282661,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":282662,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282662,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":282663,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282663,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":282664,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282664,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":282665,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282665,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":282666,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282666,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":282667,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282667,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":282668,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282668,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":282669,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282669,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":282670,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282670,"field_path":"name","locale":"en-ph","text":"Chestnut"}
+{"id":282671,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282671,"field_path":"name","locale":"en-ph","text":"Jujube"}
+{"id":282672,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282672,"field_path":"name","locale":"en-ph","text":"Red-ripe Persimmon"}
+{"id":282673,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282673,"field_path":"name","locale":"en-ph","text":"Pine Needled Rice Cake"}
+{"id":282674,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282674,"field_path":"name","locale":"en-ph","text":"Pine Needled Mugwort Rice Cake"}
+{"id":282675,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282675,"field_path":"name","locale":"en-ph","text":"SuperChestnut"}
+{"id":282676,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282676,"field_path":"name","locale":"en-ph","text":"Advanced Adrenalin Potion"}
+{"id":282677,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282677,"field_path":"name","locale":"en-ph","text":"Advanced Adrenalin Potion"}
+{"id":282678,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato. Special potion that delay is not applied."}
+{"id":282678,"field_path":"name","locale":"en-ph","text":"Advanced Over Drive Charger"}
+{"id":282679,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282679,"field_path":"name","locale":"en-ph","text":"Groundnut"}
+{"id":282680,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282680,"field_path":"name","locale":"en-ph","text":"Walnut"}
+{"id":282681,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282681,"field_path":"name","locale":"en-ph","text":"Pine Nut"}
+{"id":282682,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282682,"field_path":"name","locale":"en-ph","text":"Burst Potion"}
+{"id":282683,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282683,"field_path":"name","locale":"en-ph","text":"Burst Potion"}
+{"id":282684,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282684,"field_path":"name","locale":"en-ph","text":"Offense Charger"}
+{"id":282685,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282685,"field_path":"name","locale":"en-ph","text":"Protect Potion"}
+{"id":282686,"field_path":"description","locale":"en-ph","text":"Cora exclusive potion. special potion delay is not applied."}
+{"id":282686,"field_path":"name","locale":"en-ph","text":"Protect Potion"}
+{"id":282687,"field_path":"description","locale":"en-ph","text":"Low grade charger: increases HP by 100. Works faster."}
+{"id":282687,"field_path":"name","locale":"en-ph","text":"Defense Charger"}
+{"id":282688,"field_path":"description","locale":"en-ph","text":"Low grade charger: increases HP by 250. Works faster."}
+{"id":282688,"field_path":"name","locale":"en-ph","text":"Composed Potion"}
+{"id":282689,"field_path":"description","locale":"en-ph","text":"Low grade charger: increases HP by 500. Works faster."}
+{"id":282689,"field_path":"name","locale":"en-ph","text":"Composed Potion"}
+{"id":282690,"field_path":"description","locale":"en-ph","text":"Middle grade charger: increases HP by 1000. Works faster."}
+{"id":282690,"field_path":"name","locale":"en-ph","text":"Composed Charger"}
+{"id":282691,"field_path":"description","locale":"en-ph","text":"Middle grade charger: increases HP by 2000. Works faster."}
+{"id":282691,"field_path":"name","locale":"en-ph","text":"Candy"}
+{"id":282692,"field_path":"description","locale":"en-ph","text":"Middle grade charger: increases HP by 3000. Works faster."}
+{"id":282692,"field_path":"name","locale":"en-ph","text":"ChristmasCandy"}
+{"id":282693,"field_path":"description","locale":"en-ph","text":"High grade charger: increases HP by 4000. Works faster."}
+{"id":282693,"field_path":"name","locale":"en-ph","text":"Cake"}
+{"id":282694,"field_path":"description","locale":"en-ph","text":"High grade charger: increases HP by 5000. Works faster."}
+{"id":282694,"field_path":"name","locale":"en-ph","text":"DeliciousCandy"}
+{"id":282695,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 500"}
+{"id":282695,"field_path":"name","locale":"en-ph","text":"DeliciousChristmasCandy"}
+{"id":282696,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 500 and FP by 250"}
+{"id":282696,"field_path":"name","locale":"en-ph","text":"DeliciousCake"}
+{"id":282697,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500"}
+{"id":282697,"field_path":"name","locale":"en-ph","text":"Christmas AttackPowerIncrease50Potion"}
+{"id":282698,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500. Increases Attack power by 20% for 60 seconds"}
+{"id":282698,"field_path":"name","locale":"en-ph","text":"Christmas DefensePowerIncrease50Potion"}
+{"id":282699,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500. Increases Attack power by 20% for 150 seconds."}
+{"id":282699,"field_path":"name","locale":"en-ph","text":"Advanced Composed Potion"}
+{"id":282700,"field_path":"description","locale":"en-ph","text":"Test"}
+{"id":282700,"field_path":"name","locale":"en-ph","text":"Advanced Composed Potion"}
+{"id":282701,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282701,"field_path":"name","locale":"en-ph","text":"Advanced Composed Charger"}
+{"id":282702,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282702,"field_path":"name","locale":"en-ph","text":"GuangWooPotion"}
+{"id":282703,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282703,"field_path":"name","locale":"en-ph","text":"JikNeoSacredWater"}
+{"id":282704,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500"}
+{"id":282704,"field_path":"name","locale":"en-ph","text":"OGokBab"}
+{"id":282705,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500. Increases Attack power by 20% for 60 seconds"}
+{"id":282705,"field_path":"name","locale":"en-ph","text":"Yaksik"}
+{"id":282706,"field_path":"description","locale":"en-ph","text":"Event item: instantly increases HP by 1000 and FP and SP by 500. Increases Attack power by 20% for 150 seconds."}
+{"id":282706,"field_path":"name","locale":"en-ph","text":"Fullmoon Offensive Potion"}
+{"id":282707,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282707,"field_path":"name","locale":"en-ph","text":"Fullmoon Defensive Potion"}
+{"id":282708,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282708,"field_path":"name","locale":"en-ph","text":"Fullmoon Composed Potion"}
+{"id":282709,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282709,"field_path":"name","locale":"en-ph","text":"BlessHPPotion 4000"}
+{"id":282710,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. increases accuracy and defense. for 5 minutes"}
+{"id":282710,"field_path":"name","locale":"en-ph","text":"PopeHPPotion 4000"}
+{"id":282711,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. increases accuracy and defense. for 5 minutes"}
+{"id":282711,"field_path":"name","locale":"en-ph","text":"AidHPPotion 4000"}
+{"id":282712,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. increases accuracy and defense. for 5 minutes"}
+{"id":282712,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+3200"}
+{"id":282713,"field_path":"description","locale":"en-ph","text":"The potion which temporarily increases accuracy. It is effective for 90 seconds."}
+{"id":282713,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+3200"}
+{"id":282714,"field_path":"description","locale":"en-ph","text":"The potion which temporarily increases accuracy. It is effective for 90 seconds."}
+{"id":282714,"field_path":"name","locale":"en-ph","text":"AidHPCharger+3200"}
+{"id":282715,"field_path":"description","locale":"en-ph","text":"The potion which temporarily increases accuracy. It is effective for 90 seconds."}
+{"id":282715,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+3500"}
+{"id":282716,"field_path":"description","locale":"en-ph","text":"Attack power increase for 7 minutes. After indulging potion, character runs forward like a crazy cow."}
+{"id":282716,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+3500"}
+{"id":282717,"field_path":"description","locale":"en-ph","text":"Restore 7000 of damaged HP."}
+{"id":282717,"field_path":"name","locale":"en-ph","text":"AidHPCharger+3500"}
+{"id":282718,"field_path":"description","locale":"en-ph","text":"A candy which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282718,"field_path":"name","locale":"en-ph","text":"Chaos Potion"}
+{"id":282719,"field_path":"description","locale":"en-ph","text":"A christmas candy which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282719,"field_path":"name","locale":"en-ph","text":"Chaos Potion"}
+{"id":282720,"field_path":"description","locale":"en-ph","text":"A cake which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282720,"field_path":"name","locale":"en-ph","text":"Chaos Charger"}
+{"id":282721,"field_path":"description","locale":"en-ph","text":"A delicious candy which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282721,"field_path":"name","locale":"en-ph","text":"Chaos CurePotion"}
+{"id":282722,"field_path":"description","locale":"en-ph","text":"A delicious christmas candy which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282722,"field_path":"name","locale":"en-ph","text":"Chaos CurePotion"}
+{"id":282723,"field_path":"description","locale":"en-ph","text":"A delicious cake which Santa Chooty carries around. A special potion with no delaies."}
+{"id":282723,"field_path":"name","locale":"en-ph","text":"Chaos CureCharger"}
+{"id":282724,"field_path":"description","locale":"en-ph","text":"A special potion which can be made only once a year. It increases Character's ability."}
+{"id":282724,"field_path":"name","locale":"en-ph","text":"Small Protect Potion"}
+{"id":282725,"field_path":"description","locale":"en-ph","text":"A special potion which can be made only once a year. It increases Character's ability."}
+{"id":282725,"field_path":"name","locale":"en-ph","text":"Small Protect Potion"}
+{"id":282726,"field_path":"description","locale":"en-ph","text":"Firecracker splashes. Special care required for children and pregnant women."}
+{"id":282726,"field_path":"name","locale":"en-ph","text":"Small Defense Charger"}
+{"id":282727,"field_path":"description","locale":"en-ph","text":"Firecracker splashes. Special care required for children and pregnant women."}
+{"id":282727,"field_path":"name","locale":"en-ph","text":"Bust Potion[Quest]"}
+{"id":282728,"field_path":"description","locale":"en-ph","text":"Firecracker splashes. Special care required for children and pregnant women."}
+{"id":282728,"field_path":"name","locale":"en-ph","text":"Bust Potion[Quest]"}
+{"id":282729,"field_path":"description","locale":"en-ph","text":"Restore 1000 of HP without any delay."}
+{"id":282729,"field_path":"name","locale":"en-ph","text":"Offense Charger[Quest]"}
+{"id":282730,"field_path":"description","locale":"en-ph","text":"Restore 2000 of HP without any delay."}
+{"id":282730,"field_path":"name","locale":"en-ph","text":"Protect Potion[Quest]"}
+{"id":282731,"field_path":"description","locale":"en-ph","text":"Attack power increase by 50% for certain time period."}
+{"id":282731,"field_path":"name","locale":"en-ph","text":"Protect Potion[Quest]"}
+{"id":282732,"field_path":"description","locale":"en-ph","text":"Def power increase by 50% for certain time period."}
+{"id":282732,"field_path":"name","locale":"en-ph","text":"Defense Charger[Quest]"}
+{"id":282733,"field_path":"description","locale":"en-ph","text":"Accuracy increase by 50% for certain time period."}
+{"id":282733,"field_path":"name","locale":"en-ph","text":"Training BlessHPPotion+250"}
+{"id":282734,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282734,"field_path":"name","locale":"en-ph","text":"Training PopeHPPotion+250"}
+{"id":282735,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282735,"field_path":"name","locale":"en-ph","text":"Training AidHPCharger+250"}
+{"id":282736,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282736,"field_path":"name","locale":"en-ph","text":"Burst Potion[Premium]"}
+{"id":282737,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282737,"field_path":"name","locale":"en-ph","text":"Burst Potion[Premium]"}
+{"id":282738,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282738,"field_path":"name","locale":"en-ph","text":"Offense Charger[Premium]"}
+{"id":282739,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282739,"field_path":"name","locale":"en-ph","text":"Protect Potion[Premium]"}
+{"id":282740,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282740,"field_path":"name","locale":"en-ph","text":"Protect Potion[Premium]"}
+{"id":282741,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282741,"field_path":"name","locale":"en-ph","text":"Defense Charger[Premium]"}
+{"id":282742,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282742,"field_path":"name","locale":"en-ph","text":"Composed Potion[Premium]"}
+{"id":282743,"field_path":"description","locale":"en-ph","text":"Becomes Chaos state so that it can attack the same race. Only for use of Bellato."}
+{"id":282743,"field_path":"name","locale":"en-ph","text":"Composed Potion[Premium]"}
+{"id":282744,"field_path":"description","locale":"en-ph","text":"Becomes Chaos state so that it can attack the same race. Only for use of Cora."}
+{"id":282744,"field_path":"name","locale":"en-ph","text":"Composed Charger[Premium]"}
+{"id":282745,"field_path":"description","locale":"en-ph","text":"Becomes Chaos state so that it can attack the same race. Only for use of Accretia."}
+{"id":282745,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+2500[Premium]"}
+{"id":282746,"field_path":"description","locale":"en-ph","text":"Revert back from the Chaos state. Only for use of Bellato."}
+{"id":282746,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+2500[Premium]"}
+{"id":282747,"field_path":"description","locale":"en-ph","text":"Revert back from the Chaos state. Only for use of Cora."}
+{"id":282747,"field_path":"name","locale":"en-ph","text":"AidHPCharger+2500[Premium]"}
+{"id":282748,"field_path":"description","locale":"en-ph","text":"Revert back from the Chaos state. Only for use of Accretia."}
+{"id":282748,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+4000[Premium]"}
+{"id":282749,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282749,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+4000[Premium]"}
+{"id":282750,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282750,"field_path":"name","locale":"en-ph","text":"AidHPCharger+4000[Premium]"}
+{"id":282751,"field_path":"description","locale":"en-ph","text":"Potion: makes target berserk. Increases Attack ability for 5 minutes"}
+{"id":282751,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":282752,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's attack power maximizes."}
+{"id":282752,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":282753,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's attack power maximizes."}
+{"id":282753,"field_path":"name","locale":"en-ph","text":"Burst Protect Charger"}
+{"id":282754,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's attack power maximizes."}
+{"id":282754,"field_path":"name","locale":"en-ph","text":"Critical Potion"}
+{"id":282755,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's defensive power maximizes."}
+{"id":282755,"field_path":"name","locale":"en-ph","text":"Critical Potion"}
+{"id":282756,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's defensive power maximizes."}
+{"id":282756,"field_path":"name","locale":"en-ph","text":"Critical Charger"}
+{"id":282757,"field_path":"description","locale":"en-ph","text":"Potion provided in reward of the Quest. Character's defensive power maximizes."}
+{"id":282757,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":282758,"field_path":"description","locale":"en-ph","text":"Training charger exclusive for Bellato. can't be traded to other players."}
+{"id":282758,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":282759,"field_path":"description","locale":"en-ph","text":"Cora exclusive poition for training purpose. Cannot be traded with other players"}
+{"id":282759,"field_path":"name","locale":"en-ph","text":"BuildUp Charger"}
+{"id":282760,"field_path":"description","locale":"en-ph","text":"Low grade potion: increases HP by 250. Cannot be traded with other players"}
+{"id":282760,"field_path":"name","locale":"en-ph","text":"QuickSkill Potion"}
+{"id":282761,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's attack point for a short period of time. Exiting client will terminate this effect."}
+{"id":282761,"field_path":"name","locale":"en-ph","text":"QuickSkill Potion"}
+{"id":282762,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's attack point for a short period of time. Exiting client will terminate this effect."}
+{"id":282762,"field_path":"name","locale":"en-ph","text":"QuickSkill Charger"}
+{"id":282763,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's attack point for a short period of time. Exiting client will terminate this effect."}
+{"id":282763,"field_path":"name","locale":"en-ph","text":"Stealth Potion"}
+{"id":282764,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's defense point for a short period of time. Exiting client will terminate this effect."}
+{"id":282764,"field_path":"name","locale":"en-ph","text":"StealthPotion"}
+{"id":282765,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's defense point for a short period of time. Exiting client will terminate this effect."}
+{"id":282765,"field_path":"name","locale":"en-ph","text":"Stealth Charger"}
+{"id":282766,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's defense point for a short period of time. Exiting client will terminate this effect."}
+{"id":282766,"field_path":"name","locale":"en-ph","text":"Smart Potion"}
+{"id":282767,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's accuracy rate for a short period of time. Exiting client will terminate this effect."}
+{"id":282767,"field_path":"name","locale":"en-ph","text":"Smart Potion"}
+{"id":282768,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's accuracy rate for a short period of time. Exiting client will terminate this effect."}
+{"id":282768,"field_path":"name","locale":"en-ph","text":"Smart Charger"}
+{"id":282769,"field_path":"description","locale":"en-ph","text":"Potion which maximizes character's accuracy rate for a short period of time. Exiting client will terminate this effect."}
+{"id":282769,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":282770,"field_path":"description","locale":"en-ph","text":"Potion with much less delay than normal 2000HP."}
+{"id":282770,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":282771,"field_path":"description","locale":"en-ph","text":"Potion with much less delay than normal 2000HP."}
+{"id":282771,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":282772,"field_path":"description","locale":"en-ph","text":"A charger with a shorter delay compared to the normal 2000HP Charger."}
+{"id":282772,"field_path":"name","locale":"en-ph","text":"Cure Potion[Premium]"}
+{"id":282773,"field_path":"description","locale":"en-ph","text":"Potion with much less delay than normal 4000HP."}
+{"id":282773,"field_path":"name","locale":"en-ph","text":"Cure Potion[Premium]"}
+{"id":282774,"field_path":"description","locale":"en-ph","text":"Potion with much less delay than normal 4000HP."}
+{"id":282774,"field_path":"name","locale":"en-ph","text":"Cure Charger[Premium]"}
+{"id":282775,"field_path":"description","locale":"en-ph","text":"A charger with a shorter delay compared to the normal 4000HP Charger."}
+{"id":282775,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":282776,"field_path":"description","locale":"en-ph","text":"A potion for those who want to have both defense and offense bonuses. Using any other bonus potion will remove this effect. Exiting client will terminate this effect."}
+{"id":282776,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":282777,"field_path":"description","locale":"en-ph","text":"A potion for those who want to have both defense and offense bonuses. Using any other bonus potion will remove this effect. Exiting client will terminate this effect."}
+{"id":282777,"field_path":"name","locale":"en-ph","text":"Offense Critical Charger"}
+{"id":282778,"field_path":"description","locale":"en-ph","text":"A charger for those who want to have both defense and offense bonuses. Using any other bonus charger will remove this effect. Exiting client will terminate this effect."}
+{"id":282778,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":282779,"field_path":"description","locale":"en-ph","text":"Increases critical rate. Any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282779,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":282780,"field_path":"description","locale":"en-ph","text":"Increases critical rate. Any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282780,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger"}
+{"id":282781,"field_path":"description","locale":"en-ph","text":"Increases critical rate. Any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282781,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":282782,"field_path":"description","locale":"en-ph","text":"Increases maximum HP for a certain period of time. A great item for PvP and Boss raids. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282782,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":282783,"field_path":"description","locale":"en-ph","text":"Increases maximum HP for a certain period of time. A great item for PvP and Boss raids. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282783,"field_path":"name","locale":"en-ph","text":"Offense QuickSkill Charger"}
+{"id":282784,"field_path":"description","locale":"en-ph","text":"Increases maximum HP for a certain period of time. A great item for PvP and Boss raids. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282784,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":282785,"field_path":"description","locale":"en-ph","text":"For the faster skill casting! Elite skill will have delay of basic skill and basic skill will have almost no delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282785,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":282786,"field_path":"description","locale":"en-ph","text":"For the faster skill casting! Elite skill will have delay of basic skill and basic skill will have almost no delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282786,"field_path":"name","locale":"en-ph","text":"Offense Composed Charger"}
+{"id":282787,"field_path":"description","locale":"en-ph","text":"For the faster skill casting! Elite skill will have delay of basic skill and basic skill will have almost no delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282787,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion[Premium]"}
+{"id":282788,"field_path":"description","locale":"en-ph","text":"You can become hidden from your enemies and scout whenever you want but detecting skills and items will still reveal you. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282788,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion[Premium]"}
+{"id":282789,"field_path":"description","locale":"en-ph","text":"You can become hidden from your enemies and scout whenever you want but detecting skills and items will still reveal you. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282789,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger[Premium]"}
+{"id":282790,"field_path":"description","locale":"en-ph","text":"You can become hidden from your enemies and scout whenever you want but detecting skills and items will still reveal you. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282790,"field_path":"name","locale":"en-ph","text":"Bust Composed QuickSkill Potion"}
+{"id":282791,"field_path":"description","locale":"en-ph","text":"A potion that helps you to avoid the enemy's attacks better. Increases avoidance rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282791,"field_path":"name","locale":"en-ph","text":"Bust Composed QuickSkill Potion"}
+{"id":282792,"field_path":"description","locale":"en-ph","text":"A potion that helps you to avoid the enemy's attacks better. Increases avoidance rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282792,"field_path":"name","locale":"en-ph","text":"Offense Composed QuickSkill Charger"}
+{"id":282793,"field_path":"description","locale":"en-ph","text":"A charger that helps you to avoid the enemy's attacks better. Increases avoidance rate. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282793,"field_path":"name","locale":"en-ph","text":"Bust Composed Smart Potion"}
+{"id":282794,"field_path":"description","locale":"en-ph","text":"A cure potion that has a 2.5 second delay. It is faster than the normal in-game cure potion. Client exit will terminate this effect."}
+{"id":282794,"field_path":"name","locale":"en-ph","text":"Bust Composed Smart Potion"}
+{"id":282795,"field_path":"description","locale":"en-ph","text":"A cure potion that has a 2.5 second delay. It is faster than the normal in-game cure potion. Client exit will terminate this effect."}
+{"id":282795,"field_path":"name","locale":"en-ph","text":"Offense Composed Smart Charger"}
+{"id":282796,"field_path":"description","locale":"en-ph","text":"A cure charger that has a 2.5 second delay. It is faster than the normal in-game cure charger. Client exit will terminate this effect."}
+{"id":282796,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed Potion"}
+{"id":282797,"field_path":"description","locale":"en-ph","text":"A cure potion that has a 1 second delay. It is faster than the normal in-game cure potion. Client exit will terminate this effect."}
+{"id":282797,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed Potion"}
+{"id":282798,"field_path":"description","locale":"en-ph","text":"A cure potion that has a 1 second delay. It is faster than the normal in-game cure potion. Client exit will terminate this effect."}
+{"id":282798,"field_path":"name","locale":"en-ph","text":"Offense Defense Composed Charger"}
+{"id":282799,"field_path":"description","locale":"en-ph","text":"A cure charger that has a 1 second delay. It is faster than the normal in-game cure charger. Client exit will terminate this effect."}
+{"id":282799,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed QuickSkill Potion"}
+{"id":282800,"field_path":"description","locale":"en-ph","text":"This potion increases attack and critical rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282800,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed QuickSkill Potion"}
+{"id":282801,"field_path":"description","locale":"en-ph","text":"This potion increases attack and critical rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282801,"field_path":"name","locale":"en-ph","text":"Offense Defense Composed QuickSkill Charger"}
+{"id":282802,"field_path":"description","locale":"en-ph","text":"This charger increases attack and critical rate. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282802,"field_path":"name","locale":"en-ph","text":"Bust Smart Composed QuickSkill Potion"}
+{"id":282803,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282803,"field_path":"name","locale":"en-ph","text":"Bust Smart Composed QuickSkill Potion"}
+{"id":282804,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282804,"field_path":"name","locale":"en-ph","text":"Offense Smart Composed QuickSkill Charger"}
+{"id":282805,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282805,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+5000[Premium]"}
+{"id":282806,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282806,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+5000[Premium]"}
+{"id":282807,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282807,"field_path":"name","locale":"en-ph","text":"AidHPCharger+5000[Premium]"}
+{"id":282808,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282808,"field_path":"name","locale":"en-ph","text":"Lone Wolf"}
+{"id":282809,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282809,"field_path":"name","locale":"en-ph","text":"Fox's Mark"}
+{"id":282810,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282810,"field_path":"name","locale":"en-ph","text":"ClassRedefine Capsule"}
+{"id":282811,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282811,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Potion"}
+{"id":282812,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282812,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Potion"}
+{"id":282813,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282813,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Charger"}
+{"id":282814,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. Using any other charger will remove this effect. Client exit will terminate this effect."}
+{"id":282814,"field_path":"name","locale":"en-ph","text":"Maximum Protection Potion"}
+{"id":282815,"field_path":"description","locale":"en-ph","text":"Increases accuracy and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282815,"field_path":"name","locale":"en-ph","text":"Maximum Protection Potion"}
+{"id":282816,"field_path":"description","locale":"en-ph","text":"Increases accuracy and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282816,"field_path":"name","locale":"en-ph","text":"Maximum Protection Charger"}
+{"id":282817,"field_path":"description","locale":"en-ph","text":"Increases accuracy and decreases skill delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282817,"field_path":"name","locale":"en-ph","text":"Concentrated Poison"}
+{"id":282818,"field_path":"description","locale":"en-ph","text":"Increases attack and avoidance. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282818,"field_path":"name","locale":"en-ph","text":"Berserker's Vial"}
+{"id":282819,"field_path":"description","locale":"en-ph","text":"Increases attack and avoidance. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282819,"field_path":"name","locale":"en-ph","text":"Cremul Snatcher's Cast Net"}
+{"id":282820,"field_path":"description","locale":"en-ph","text":"Increases attack and avoidance. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282820,"field_path":"name","locale":"en-ph","text":"AfterEffect Recovery Capsule"}
+{"id":282821,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy and defense. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282821,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":282822,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy and defense. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282822,"field_path":"name","locale":"en-ph","text":"AidFPPotion+50"}
+{"id":282823,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy and defense. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282823,"field_path":"name","locale":"en-ph","text":"AidFPPotion+125"}
+{"id":282824,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, defense, and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282824,"field_path":"name","locale":"en-ph","text":"AidFPPotion+250"}
+{"id":282825,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, defense, and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282825,"field_path":"name","locale":"en-ph","text":"AidFPPotion+500"}
+{"id":282826,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, defense, and decreases skill delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282826,"field_path":"name","locale":"en-ph","text":"AidFPPotion+1000"}
+{"id":282827,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, avoidance, and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282827,"field_path":"name","locale":"en-ph","text":"AidFPPotion+1500"}
+{"id":282828,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, avoidance, and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":282828,"field_path":"name","locale":"en-ph","text":"AidFPPotion+2000"}
+{"id":282829,"field_path":"description","locale":"en-ph","text":"Increases attack, accuracy, avoidance, and decreases skill delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":282829,"field_path":"name","locale":"en-ph","text":"AidFPPotion+2500"}
+{"id":282830,"field_path":"description","locale":"en-ph","text":"A Potion with a shorter delay compared to the normal 5000HP Charger."}
+{"id":282830,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+50"}
+{"id":282831,"field_path":"description","locale":"en-ph","text":"A Potion with a shorter delay compared to the normal 5000HP Charger."}
+{"id":282831,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+125"}
+{"id":282832,"field_path":"description","locale":"en-ph","text":"A charger with a shorter delay compared to the normal 5000HP Charger."}
+{"id":282832,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+250"}
+{"id":282833,"field_path":"description","locale":"en-ph","text":"A special capsule that will allow you to change your class. You will need this if you wish to class refine."}
+{"id":282833,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+500"}
+{"id":282834,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282834,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+1000"}
+{"id":282835,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282835,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+1500"}
+{"id":282836,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282836,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+2000"}
+{"id":282837,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282837,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+2500"}
+{"id":282838,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282838,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+50"}
+{"id":282839,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282839,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+125"}
+{"id":282840,"field_path":"description","locale":"en-ph","text":"Romance is over, love ended. Only the flames in the battlefield will guide me."}
+{"id":282840,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+250"}
+{"id":282841,"field_path":"description","locale":"en-ph","text":"Romance is over, love ended. Only the flames in the battlefield will guide me."}
+{"id":282841,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+500"}
+{"id":282842,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282842,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+1000"}
+{"id":282843,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282843,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+1500"}
+{"id":282844,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282844,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+2000"}
+{"id":282845,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282845,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+2500"}
+{"id":282846,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282846,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":282847,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282847,"field_path":"name","locale":"en-ph","text":"Summon Potion"}
+{"id":282848,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282848,"field_path":"name","locale":"en-ph","text":"Teleport Potion"}
+{"id":282849,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282849,"field_path":"name","locale":"en-ph","text":"Gain 1%EXP Potion"}
+{"id":282850,"field_path":"description","locale":"en-ph","text":"Advanced adrenalin potion for selected warriors."}
+{"id":282850,"field_path":"name","locale":"en-ph","text":"Gain 100millionEXP Potion"}
+{"id":282851,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282851,"field_path":"name","locale":"en-ph","text":"DefenceGauge recovery potion"}
+{"id":282852,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282852,"field_path":"name","locale":"en-ph","text":"Exile Rune"}
+{"id":282853,"field_path":"description","locale":"en-ph","text":"Defense increasing potion for selected warriors."}
+{"id":282853,"field_path":"name","locale":"en-ph","text":"Destruction Rune"}
+{"id":282854,"field_path":"description","locale":"en-ph","text":"Biosynthesis poison bottle specially made for assaulting other races."}
+{"id":282854,"field_path":"name","locale":"en-ph","text":"Oblivion Rune"}
+{"id":282855,"field_path":"description","locale":"en-ph","text":"Potion that fires up the fury of the user and momentarily turns him into a beast."}
+{"id":282855,"field_path":"name","locale":"en-ph","text":"Restraint Rune"}
+{"id":282856,"field_path":"description","locale":"en-ph","text":"Restrain casting net made by the snatcher race to eat the prey alive."}
+{"id":282856,"field_path":"name","locale":"en-ph","text":"Darkness Rune"}
+{"id":282857,"field_path":"description","locale":"en-ph","text":"The only cure capsule to cure the aftermath of the nuclear detonation which is not possible with any kind of cure."}
+{"id":282857,"field_path":"name","locale":"en-ph","text":"Convert Rune"}
+{"id":282858,"field_path":"description","locale":"en-ph","text":"The only cure capsule to cure the aftermath of the nuclear detonation which is not possible with any kind of cure."}
+{"id":282858,"field_path":"name","locale":"en-ph","text":"Swift Rune"}
+{"id":282859,"field_path":"description","locale":"en-ph","text":"Potion that can change the character's name. Only possible to use once, and the guild info will be initialized as well."}
+{"id":282859,"field_path":"name","locale":"en-ph","text":"Escape Rune"}
+{"id":282860,"field_path":"description","locale":"en-ph","text":"Potion to summon the desired character to your position. Only possible to use once, and if the character declines the offer the summon will not be made."}
+{"id":282860,"field_path":"name","locale":"en-ph","text":"Defense Rune"}
+{"id":282861,"field_path":"description","locale":"en-ph","text":"Potion to teleport to the desired character's position. Only possible to use once."}
+{"id":282861,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 150"}
+{"id":282862,"field_path":"description","locale":"en-ph","text":"exp increasing potion for 7 mins. recover 1% of total exp for next level."}
+{"id":282862,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 100"}
+{"id":282863,"field_path":"description","locale":"en-ph","text":"Potion that instaneously increase the EXP. Monster hunting value of 100million EXP will increase."}
+{"id":282863,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 50"}
+{"id":282864,"field_path":"description","locale":"en-ph","text":"Potion that recovers the defense gauge."}
+{"id":282864,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 40"}
+{"id":282865,"field_path":"description","locale":"en-ph","text":"Momentarily deport the target from present demention. Restricted to use Rune item for 10minutes. Potion effect will disappear when the Rune item is used."}
+{"id":282865,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 30"}
+{"id":282866,"field_path":"description","locale":"en-ph","text":"Burn all your hatred to meet ruin with the enemy. Restrict to use Rune item for 30 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282866,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 20"}
+{"id":282867,"field_path":"description","locale":"en-ph","text":"Lowering the enemy's thinking power to obstruct to use force. Restrict to use Rune item for 5 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282867,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 10"}
+{"id":282868,"field_path":"description","locale":"en-ph","text":"Blunt the enemy's movement to obstruct to use skills. Restrict to use Rune item for 5 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282868,"field_path":"name","locale":"en-ph","text":"Trap Detector 5secs"}
+{"id":282869,"field_path":"description","locale":"en-ph","text":"Dazzle the enemy to see nothing. Restrict to use Rune item for 10 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282869,"field_path":"name","locale":"en-ph","text":"Trap Detector 1minute"}
+{"id":282870,"field_path":"description","locale":"en-ph","text":"Take vitality away from the enemy. Restrict to use Rune item for 20 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282870,"field_path":"name","locale":"en-ph","text":"Elf's Blood"}
+{"id":282871,"field_path":"description","locale":"en-ph","text":"Temporalily divide your body from the present material world to move fastely. Restrict to use Rune item for 10 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282871,"field_path":"name","locale":"en-ph","text":"Elf's Tear"}
+{"id":282872,"field_path":"description","locale":"en-ph","text":"Escape from all present danger to the safe place. Restrict to use Rune item for 30 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282872,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 50% for 30 min."}
+{"id":282873,"field_path":"description","locale":"en-ph","text":"Protect you and your forces from attack of present dimension. Restrict to use Rune item for 5 minutes. Potion effect is disappeared for using Rune item."}
+{"id":282873,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 100% for 1 hr."}
+{"id":282874,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 150."}
+{"id":282874,"field_path":"name","locale":"en-ph","text":"x1 PT gains."}
+{"id":282875,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 100."}
+{"id":282875,"field_path":"name","locale":"en-ph","text":"x2 PT gains."}
+{"id":282876,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 50."}
+{"id":282876,"field_path":"name","locale":"en-ph","text":"x4 PT gains."}
+{"id":282877,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 40."}
+{"id":282877,"field_path":"name","locale":"en-ph","text":"Increase DROP RATE by 50% for 30 min."}
+{"id":282878,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 30."}
+{"id":282878,"field_path":"name","locale":"en-ph","text":"Increase DROP RATE by 100% for 1 hr."}
+{"id":282879,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 20."}
+{"id":282879,"field_path":"name","locale":"en-ph","text":"x2 MINE RATE for 30 min."}
+{"id":282880,"field_path":"description","locale":"en-ph","text":"Recovers defense gauge by 10."}
+{"id":282880,"field_path":"name","locale":"en-ph","text":"x4 MINE RATE for 30 min."}
+{"id":282881,"field_path":"description","locale":"en-ph","text":"Item for trap detection.Item for trap detection. It lasts for 5 seconds."}
+{"id":282881,"field_path":"name","locale":"en-ph","text":"Upgrade DefenseGauge recovery potion"}
+{"id":282882,"field_path":"description","locale":"en-ph","text":"Item for trap detection. It has powerful feature. It lasts for 1 minute."}
+{"id":282882,"field_path":"name","locale":"en-ph","text":"Original place revival potion."}
+{"id":282883,"field_path":"description","locale":"en-ph","text":"When Elf's warriors fought with the enemy, they drank ancient hallucinated beverage for encourging bravery. The name-came from their dauntlessness that they should see a blood."}
+{"id":282883,"field_path":"name","locale":"en-ph","text":"PotionBuff ExpansionCapsule"}
+{"id":282884,"field_path":"description","locale":"en-ph","text":"When Elf's warriors left for battle field, their family gave the holy water for their safety. The name is Elf's tears, because the water is made up of warrior family's tears."}
+{"id":282884,"field_path":"name","locale":"en-ph","text":"Small EXP gain potion"}
+{"id":282885,"field_path":"description","locale":"en-ph","text":"Item that increase additional PT 1x"}
+{"id":282885,"field_path":"name","locale":"en-ph","text":"Queen Crook Leg Food"}
+{"id":282886,"field_path":"description","locale":"en-ph","text":"Item that increase PT 2x"}
+{"id":282886,"field_path":"name","locale":"en-ph","text":"Najaal's Crystal"}
+{"id":282887,"field_path":"description","locale":"en-ph","text":"Item that increase PT 4x"}
+{"id":282887,"field_path":"name","locale":"en-ph","text":"Ironman's Potion"}
+{"id":282888,"field_path":"description","locale":"en-ph","text":"Omnipotent potion that recovers defense gauge in any situation."}
+{"id":282888,"field_path":"name","locale":"en-ph","text":"Customized BloodSucker"}
+{"id":282889,"field_path":"description","locale":"en-ph","text":"Potion that makes revive at the place where you died."}
+{"id":282889,"field_path":"name","locale":"en-ph","text":"EXP Potion"}
+{"id":282890,"field_path":"description","locale":"en-ph","text":"Miraculous capsule that has 2 different abilities. You can use both of them at the same time."}
+{"id":282890,"field_path":"name","locale":"en-ph","text":"Chocolate [Valentine Day Item]"}
+{"id":282891,"field_path":"description","locale":"en-ph","text":"Miraculous capsule that has 2 different abilities. You can use both of them at the same time."}
+{"id":282891,"field_path":"name","locale":"en-ph","text":"Love Bouquet [Valentine Day Item]"}
+{"id":282892,"field_path":"description","locale":"en-ph","text":"exp increasing potion for 7 mins. recover a few of total exp for next level."}
+{"id":282892,"field_path":"name","locale":"en-ph","text":"Movement Speed+ Potion"}
+{"id":282893,"field_path":"description","locale":"en-ph","text":"Item that doubles mining speed for 30 minutes."}
+{"id":282893,"field_path":"name","locale":"en-ph","text":"Candy [White Day Item]"}
+{"id":282894,"field_path":"description","locale":"en-ph","text":"Item that quadruples mining speed for 30 minutes."}
+{"id":282894,"field_path":"name","locale":"en-ph","text":"Cafe Only Burst Potion"}
+{"id":282895,"field_path":"description","locale":"en-ph","text":"Food with using forelags of Queen Crook. It is one of the best foods in Novus. According to the statistics, your weight will be incrased by 1.5times if you ate one leg of Queen Crook. So, you better not to eat too much."}
+{"id":282895,"field_path":"name","locale":"en-ph","text":"Cafe Only Burst Potion"}
+{"id":282896,"field_path":"description","locale":"en-ph","text":"For Elf's protection, pure and transparent water which contains the enery of Najal. The part of Najal's ability is in it."}
+{"id":282896,"field_path":"name","locale":"en-ph","text":"Cafe Only Offence Charger"}
+{"id":282897,"field_path":"description","locale":"en-ph","text":"A secret medicine to make body as an iron man. If you take this secret medicine, you feel like you wear iron armor and use iron sword."}
+{"id":282897,"field_path":"name","locale":"en-ph","text":"Cafe Only Protect Potion"}
+{"id":282898,"field_path":"description","locale":"en-ph","text":"A poison to decrease the enemy's ability. We produce from the poison from the insects in the Beast of Mountain."}
+{"id":282898,"field_path":"name","locale":"en-ph","text":"Cafe Only Protect Potion"}
+{"id":282899,"field_path":"description","locale":"en-ph","text":"Potion which given by evidence of experience. Can increase the EXP."}
+{"id":282899,"field_path":"name","locale":"en-ph","text":"Cafe Only Defence Charger"}
+{"id":282900,"field_path":"description","locale":"en-ph","text":"Chocolate from lover which makes EXP acquisition increase by 100%"}
+{"id":282900,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Potion"}
+{"id":282901,"field_path":"description","locale":"en-ph","text":"A bouquet which makes increase the speed of mining"}
+{"id":282901,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Potion"}
+{"id":282902,"field_path":"description","locale":"en-ph","text":"You can feel you walk so fast. [Increase normal movement speed and the effect is applied when using booster]"}
+{"id":282902,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Charger"}
+{"id":282903,"field_path":"description","locale":"en-ph","text":"Candy from lover which makes EXP acquisition increase by 100%"}
+{"id":282903,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Potion"}
+{"id":282904,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Attack Point."}
+{"id":282904,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Potion"}
+{"id":282905,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Defensive Point."}
+{"id":282905,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Charger"}
+{"id":282906,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Accuracy rate."}
+{"id":282906,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+2000"}
+{"id":282907,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Evasive rate."}
+{"id":282907,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+3000"}
+{"id":282908,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Attack Point."}
+{"id":282908,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+4000"}
+{"id":282909,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Defensive Point."}
+{"id":282909,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+2000"}
+{"id":282910,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Accuracy rate."}
+{"id":282910,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+3000"}
+{"id":282911,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Evasive rate."}
+{"id":282911,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+4000"}
+{"id":282912,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Attack Point."}
+{"id":282912,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+2000"}
+{"id":282913,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Defensive Point."}
+{"id":282913,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+3000"}
+{"id":282914,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Accuracy rate."}
+{"id":282914,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+4000"}
+{"id":282915,"field_path":"description","locale":"en-ph","text":"For premium PC room users, potion which temporaily increase character's Evasive rate."}
+{"id":282915,"field_path":"name","locale":"en-ph","text":"Warehouse Expansion Capsule"}
+{"id":282916,"field_path":"description","locale":"en-ph","text":"Only Bellato use potion for premium PC room users."}
+{"id":282916,"field_path":"name","locale":"en-ph","text":"Favored cure potion 1Lv"}
+{"id":282917,"field_path":"description","locale":"en-ph","text":"Only Bellato use potion for premium PC room users."}
+{"id":282917,"field_path":"name","locale":"en-ph","text":"Favored cure potion 2Lv"}
+{"id":282918,"field_path":"description","locale":"en-ph","text":"Only Bellato use potion for premium PC room users."}
+{"id":282918,"field_path":"name","locale":"en-ph","text":"Favored cure potion 3Lv"}
+{"id":282919,"field_path":"description","locale":"en-ph","text":"Only Cora use potion for premium PC room users."}
+{"id":282919,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 1Lv"}
+{"id":282920,"field_path":"description","locale":"en-ph","text":"Only Cora use potion for premium PC room users."}
+{"id":282920,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 2Lv"}
+{"id":282921,"field_path":"description","locale":"en-ph","text":"Only Cora use potion for premium PC room users."}
+{"id":282921,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 3Lv"}
+{"id":282922,"field_path":"description","locale":"en-ph","text":"Only Accretia use potion for premium PC room users."}
+{"id":282922,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+4000[Special]"}
+{"id":282923,"field_path":"description","locale":"en-ph","text":"Only Accretia use potion for premium PC room users."}
+{"id":282923,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+5000[Special]"}
+{"id":282924,"field_path":"description","locale":"en-ph","text":"Only Accretia use potion for premium PC room users."}
+{"id":282924,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+4000[Special]"}
+{"id":282925,"field_path":"description","locale":"en-ph","text":"Extending your storage limit by one box.[Can be used only twice]"}
+{"id":282925,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+5000[Special]"}
+{"id":282926,"field_path":"description","locale":"en-ph","text":"Cures the scar of defeat 1Lv."}
+{"id":282926,"field_path":"name","locale":"en-ph","text":"AidHPPotion+4000[Special]"}
+{"id":282927,"field_path":"description","locale":"en-ph","text":"Cures the scar of defeat 2Lv or lower."}
+{"id":282927,"field_path":"name","locale":"en-ph","text":"AidHPPotion+5000[Special]"}
+{"id":282928,"field_path":"description","locale":"en-ph","text":"Cures the scar of defeat 3Lv or lower."}
+{"id":282928,"field_path":"name","locale":"en-ph","text":"7% EXP Gain Potion"}
+{"id":282929,"field_path":"description","locale":"en-ph","text":"Frees from the stigma of disgrace 1Lv."}
+{"id":282929,"field_path":"name","locale":"en-ph","text":"Small EXP Gain Potion"}
+{"id":282930,"field_path":"description","locale":"en-ph","text":"Frees from the stigma of disgrace 2Lv or lower."}
+{"id":282930,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Dream"}
+{"id":282931,"field_path":"description","locale":"en-ph","text":"Frees from the stigma of disgrace 3Lv or lower."}
+{"id":282931,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Defense"}
+{"id":282932,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282932,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Iron Amor"}
+{"id":282933,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":282933,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Wild"}
+{"id":282934,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282934,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Double Width"}
+{"id":282935,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":282935,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Disjoint"}
+{"id":282936,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282936,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Sense"}
+{"id":282937,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":282937,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Hide"}
+{"id":282938,"field_path":"description","locale":"en-ph","text":"exp increasing potion for 7 mins. recover 7% of total exp for next level."}
+{"id":282938,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Speed of Light"}
+{"id":282939,"field_path":"description","locale":"en-ph","text":"exp increasing potion for 7 mins. recover little portion of total exp for next level."}
+{"id":282939,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Silence"}
+{"id":282940,"field_path":"description","locale":"en-ph","text":"Capsule for increasing avoidance momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282940,"field_path":"name","locale":"en-ph","text":"Buildup Burst Project Potion[Quest]"}
+{"id":282941,"field_path":"description","locale":"en-ph","text":"Capsule for maxmize defense power momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282941,"field_path":"name","locale":"en-ph","text":"Buildup Burst Project Potion[Quest]"}
+{"id":282942,"field_path":"description","locale":"en-ph","text":"Capsule for increasing probability of Shield block momentarily. HP is decreasing continuously for 20 seconds of effect. can't be overlapped with other block increasing effect."}
+{"id":282942,"field_path":"name","locale":"en-ph","text":"Buildup Offense Defense Potion[Quest]"}
+{"id":282943,"field_path":"description","locale":"en-ph","text":"Capsule for increasing attack power momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282943,"field_path":"name","locale":"en-ph","text":"5% EXP Gain Potion"}
+{"id":282944,"field_path":"description","locale":"en-ph","text":"Capsule for increasing critical probability momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282944,"field_path":"name","locale":"en-ph","text":"Roast Chestnut"}
+{"id":282945,"field_path":"description","locale":"en-ph","text":"Capsule to remove all skills/Force"}
+{"id":282945,"field_path":"name","locale":"en-ph","text":"Roast Sweet Potato"}
+{"id":282946,"field_path":"description","locale":"en-ph","text":"Capsule that can feel laid trap by five senses momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282946,"field_path":"name","locale":"en-ph","text":"Hot Chocolate"}
+{"id":282947,"field_path":"description","locale":"en-ph","text":"Capsule for hiding oneself against enemy momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282947,"field_path":"name","locale":"en-ph","text":"Trap Detector 30seconds"}
+{"id":282948,"field_path":"description","locale":"en-ph","text":"Capsule for fast movement momentarily. HP is decreasing continuously for 20 seconds of effect."}
+{"id":282948,"field_path":"name","locale":"en-ph","text":"Gold Capsule+1"}
+{"id":282949,"field_path":"description","locale":"en-ph","text":"Capsule for protect against all attack. HP is decreasing continuously for 10 seconds of effect."}
+{"id":282949,"field_path":"name","locale":"en-ph","text":"Gold Capsule+2"}
+{"id":282950,"field_path":"description","locale":"en-ph","text":"Potion as quest reward. temporary increases attack power, shield power and HP"}
+{"id":282950,"field_path":"name","locale":"en-ph","text":"Gold Capsule+3"}
+{"id":282951,"field_path":"description","locale":"en-ph","text":"Potion as quest reward. temporary increases attack power, shield power and HP"}
+{"id":282951,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4"}
+{"id":282952,"field_path":"description","locale":"en-ph","text":"Potion as quest reward. temporary increases attack power, shield power and HP"}
+{"id":282952,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5"}
+{"id":282953,"field_path":"description","locale":"en-ph","text":"exp increasing potion for 7 mins. recover 5% of total exp for next level."}
+{"id":282953,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6"}
+{"id":282954,"field_path":"description","locale":"en-ph","text":"Roast chestnut. Increases Attack Power by 70%. Decreases shield and avoidance rates."}
+{"id":282954,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7"}
+{"id":282955,"field_path":"description","locale":"en-ph","text":"Roasted sweet potatoes. Increases Attack Power by 70%. Decreases shield and avoidance rates."}
+{"id":282955,"field_path":"name","locale":"en-ph","text":"Gold Capsule+8"}
+{"id":282956,"field_path":"description","locale":"en-ph","text":"Sweet Hot Chocolate. Increases Shield block rate by 70%. Decreases Attack power and Avoidance rates."}
+{"id":282956,"field_path":"name","locale":"en-ph","text":"Gold Capsule+9"}
+{"id":282957,"field_path":"description","locale":"en-ph","text":"Allows you to detect traps for 30 seconds."}
+{"id":282957,"field_path":"name","locale":"en-ph","text":"Gold Capsule+10"}
+{"id":282958,"field_path":"description","locale":"en-ph","text":"Roast chestnut. Increases Attack Power by 70%. Decreases shield and avoidance rates."}
+{"id":282958,"field_path":"name","locale":"en-ph","text":"Gold Capsule+11"}
+{"id":282959,"field_path":"description","locale":"en-ph","text":"Roasted sweet potatoes. Increases Attack Power by 70%. Decreases shield and avoidance rates."}
+{"id":282959,"field_path":"name","locale":"en-ph","text":"Gold Capsule+12"}
+{"id":282960,"field_path":"description","locale":"en-ph","text":"Sweet Hot Chocolate. Increases Shield block rate by 70%. Decreases Attack power and Avoidance rates."}
+{"id":282960,"field_path":"name","locale":"en-ph","text":"Gold Capsule+13"}
+{"id":282961,"field_path":"description","locale":"en-ph","text":"Allows you to detect traps for 30 seconds."}
+{"id":282961,"field_path":"name","locale":"en-ph","text":"Gold Capsule+14"}
+{"id":282962,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282962,"field_path":"name","locale":"en-ph","text":"Gold Capsule+15"}
+{"id":282963,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282963,"field_path":"name","locale":"en-ph","text":"Gold Capsule+16"}
+{"id":282964,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282964,"field_path":"name","locale":"en-ph","text":"Gold Capsule+17"}
+{"id":282965,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282965,"field_path":"name","locale":"en-ph","text":"Gold Capsule+18"}
+{"id":282966,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282966,"field_path":"name","locale":"en-ph","text":"Gold Capsule+19"}
+{"id":282967,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282967,"field_path":"name","locale":"en-ph","text":"Gold Capsule+21"}
+{"id":282968,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282968,"field_path":"name","locale":"en-ph","text":"Gold Capsule+22"}
+{"id":282969,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282969,"field_path":"name","locale":"en-ph","text":"Gold Capsule+23"}
+{"id":282970,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282970,"field_path":"name","locale":"en-ph","text":"Gold Capsule+24"}
+{"id":282971,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282971,"field_path":"name","locale":"en-ph","text":"Gold Capsule+25"}
+{"id":282972,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282972,"field_path":"name","locale":"en-ph","text":"Gold Capsule+26"}
+{"id":282973,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282973,"field_path":"name","locale":"en-ph","text":"Gold Capsule+27"}
+{"id":282974,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282974,"field_path":"name","locale":"en-ph","text":"Gold Capsule+28"}
+{"id":282975,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282975,"field_path":"name","locale":"en-ph","text":"Gold Capsule+29"}
+{"id":282976,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282976,"field_path":"name","locale":"en-ph","text":"Gold Capsule+3000"}
+{"id":282977,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282977,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4000"}
+{"id":282978,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282978,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4500"}
+{"id":282979,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282979,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5000"}
+{"id":282980,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282980,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5500"}
+{"id":282981,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282981,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6000"}
+{"id":282982,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282982,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6500"}
+{"id":282983,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282983,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7000"}
+{"id":282984,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282984,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7500"}
+{"id":282985,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282985,"field_path":"name","locale":"en-ph","text":"Gold Capsule+10000"}
+{"id":282986,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282986,"field_path":"name","locale":"en-ph","text":"Gold Capsule+12500"}
+{"id":282987,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282987,"field_path":"name","locale":"en-ph","text":"Gold Capsule+15000"}
+{"id":282988,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282988,"field_path":"name","locale":"en-ph","text":"Gold Capsule+17500"}
+{"id":282989,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282989,"field_path":"name","locale":"en-ph","text":"Gold Capsule+20000"}
+{"id":282990,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282990,"field_path":"name","locale":"en-ph","text":"Gold Capsule+30000"}
+{"id":282991,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282991,"field_path":"name","locale":"en-ph","text":"Proximity PT restriction release potion"}
+{"id":282992,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282992,"field_path":"name","locale":"en-ph","text":"Long range PT restriction release potion"}
+{"id":282993,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282993,"field_path":"name","locale":"en-ph","text":"Defense PT restriction release potion"}
+{"id":282994,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282994,"field_path":"name","locale":"en-ph","text":"Force PT restriction release potion"}
+{"id":282995,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282995,"field_path":"name","locale":"en-ph","text":"Shield PT restriction release potion"}
+{"id":282996,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282996,"field_path":"name","locale":"en-ph","text":"Race specilization PT restriction release potion"}
+{"id":282997,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282997,"field_path":"name","locale":"en-ph","text":"All PT restriction release potion"}
+{"id":282998,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282998,"field_path":"name","locale":"en-ph","text":"Super Critical Potion[Cash]"}
+{"id":282999,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":282999,"field_path":"name","locale":"en-ph","text":"Super Critical Potion[Cash]"}
+{"id":283000,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":283000,"field_path":"name","locale":"en-ph","text":"Super Critical Charger[Cash]"}
+{"id":283001,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":283001,"field_path":"name","locale":"en-ph","text":"Super Smart Potion[Cash]"}
+{"id":283002,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":283002,"field_path":"name","locale":"en-ph","text":"Super Smart Potion[Cash]"}
+{"id":283003,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":283003,"field_path":"name","locale":"en-ph","text":"Super Smart Charger[Cash]"}
+{"id":283004,"field_path":"description","locale":"en-ph","text":"Capsule from cutting cold. transfer to gold point when used."}
+{"id":283004,"field_path":"name","locale":"en-ph","text":"Instant Insuperable Summon Potion"}
+{"id":283005,"field_path":"description","locale":"en-ph","text":"Increase critical probability"}
+{"id":283005,"field_path":"name","locale":"en-ph","text":"Instant Insuperable Movement Potion"}
+{"id":283006,"field_path":"description","locale":"en-ph","text":"Increase critical probability"}
+{"id":283006,"field_path":"name","locale":"en-ph","text":"Invisible Potion"}
+{"id":283007,"field_path":"description","locale":"en-ph","text":"Increase critical probability"}
+{"id":283007,"field_path":"name","locale":"en-ph","text":"Invisible Potion"}
+{"id":283008,"field_path":"description","locale":"en-ph","text":"Increase Avoidance rate. Can't be used with other ability Increasing potion"}
+{"id":283008,"field_path":"name","locale":"en-ph","text":"Invisible Charger"}
+{"id":283009,"field_path":"description","locale":"en-ph","text":"Increase Avoidance rate. Can't be used with other ability Increasing potion"}
+{"id":283009,"field_path":"name","locale":"en-ph","text":"Quick Revival Potion"}
+{"id":283010,"field_path":"description","locale":"en-ph","text":"Increase Avoidance rate. Can't be used with other ability Increasing potion"}
+{"id":283010,"field_path":"name","locale":"en-ph","text":"Gold Capsule+1000"}
+{"id":283011,"field_path":"description","locale":"en-ph","text":"Unbeatable for 10 seconds"}
+{"id":283011,"field_path":"name","locale":"en-ph","text":"Insuperable Movement Potion"}
+{"id":283012,"field_path":"description","locale":"en-ph","text":"Unbeatable for 10 seconds after transport"}
+{"id":283012,"field_path":"name","locale":"en-ph","text":"Battle Summon Potion"}
+{"id":283013,"field_path":"description","locale":"en-ph","text":"Totally invisible"}
+{"id":283013,"field_path":"name","locale":"en-ph","text":"Battle Teleport Potion"}
+{"id":283014,"field_path":"description","locale":"en-ph","text":"Totally invisible"}
+{"id":283014,"field_path":"name","locale":"en-ph","text":"Wedding Ring"}
+{"id":283015,"field_path":"description","locale":"en-ph","text":"Totally invisible"}
+{"id":283015,"field_path":"name","locale":"en-ph","text":"Full Recovery Potion"}
+{"id":283016,"field_path":"description","locale":"en-ph","text":"Can use skill as soon as revived"}
+{"id":283016,"field_path":"name","locale":"en-ph","text":"Neutralizing Potion"}
+{"id":283017,"field_path":"description","locale":"en-ph","text":"Capsule made by gold. change to Gold point when used"}
+{"id":283017,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 6000"}
+{"id":283018,"field_path":"description","locale":"en-ph","text":"Allows movement while invincible"}
+{"id":283018,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 6000"}
+{"id":283019,"field_path":"description","locale":"en-ph","text":"Enables Recall while in battle"}
+{"id":283019,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 6000"}
+{"id":283020,"field_path":"description","locale":"en-ph","text":"Enables Teleport while in battle"}
+{"id":283020,"field_path":"name","locale":"en-ph","text":"Class Redefine Capsule"}
+{"id":283021,"field_path":"description","locale":"en-ph","text":"Target character is recalled to your position"}
+{"id":283021,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate by 7X for 7 minutes"}
+{"id":283022,"field_path":"description","locale":"en-ph","text":"Recovers 100% H, FP, and SP"}
+{"id":283022,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate by 7X for 7 minutes"}
+{"id":283023,"field_path":"description","locale":"en-ph","text":"Reduces the duration of all debuffs effects"}
+{"id":283023,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate by 7X for 77 seconds"}
+{"id":283024,"field_path":"description","locale":"en-ph","text":"Potion that Gain 1.5% of need Exp for next level(Available until Lv59)"}
+{"id":283024,"field_path":"name","locale":"en-ph","text":"Potion that increases PT rate by 7X for 77 seconds"}
+{"id":283025,"field_path":"description","locale":"en-ph","text":"Potion that Gain 5% of need Exp for next level(Available until Lv49)"}
+{"id":283025,"field_path":"name","locale":"en-ph","text":"Potion that increases attack by 1.7X for 77 seconds"}
+{"id":283026,"field_path":"description","locale":"en-ph","text":"Potion that Gain 5% of need Exp for next level(Available until Lv59)"}
+{"id":283026,"field_path":"name","locale":"en-ph","text":"Potion that increases defense by 1.7X for 77 seconds"}
+{"id":283027,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283027,"field_path":"name","locale":"en-ph","text":"Potion that increases attack and defense by 1.7X for 77 seconds"}
+{"id":283028,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283028,"field_path":"name","locale":"en-ph","text":"+7777 HP Restore Potion"}
+{"id":283029,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283029,"field_path":"name","locale":"en-ph","text":"+7777 Premium Potion"}
+{"id":283030,"field_path":"description","locale":"en-ph","text":"Exp potion that increase 50% when hunting during 30 min. Can apply only 1, apply 25% on the MAU. Apply effect 1min later when use with time Abundance Jade, Can onlydy and Chocalate item effect duplicate with buff extend potion. Effect will disappear weh you logout or reaccess after use  Refund is impossible"}
+{"id":283030,"field_path":"name","locale":"en-ph","text":"Gain 1% EXP Potion 4X"}
+{"id":283031,"field_path":"description","locale":"en-ph","text":"Exp potion that increase 100% when hunting during 1hr. Can apply only 1, apply 50% on the MAU. Apply effect 1min later when use with time Abundance Jade, Can onlydy and Chocalate item effect duplicate with buff extend potion. Effect will disappear weh you logout or reaccess after use  Refund is impossible"}
+{"id":283031,"field_path":"name","locale":"en-ph","text":"Gain 1% EXP Potion 5X"}
+{"id":283032,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Exp obtain rate x1.8 during 88min"}
+{"id":283032,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 4X"}
+{"id":283033,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Exp obtain rate x1.8 during 88min"}
+{"id":283033,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 5X"}
+{"id":283034,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Exp obtain rate x1.8 during 888secconds"}
+{"id":283034,"field_path":"name","locale":"en-ph","text":"Gain 7% EXP Potion 4X"}
+{"id":283035,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Exp obtain rate x1.8 during 888secconds"}
+{"id":283035,"field_path":"name","locale":"en-ph","text":"Gain 7% EXP Potion 5X"}
+{"id":283036,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Recover 888 HP, but as test version delay is long."}
+{"id":283036,"field_path":"name","locale":"en-ph","text":"Gain Small EXP Potion 4X"}
+{"id":283037,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. Test version 2. Delay time is a lot shorten."}
+{"id":283037,"field_path":"name","locale":"en-ph","text":"Gain Small EXP Potion 5X"}
+{"id":283038,"field_path":"description","locale":"en-ph","text":"8th anniversary potion. No daly version."}
+{"id":283038,"field_path":"name","locale":"en-ph","text":"Soma 4X"}
+{"id":283039,"field_path":"description","locale":"en-ph","text":"Increase 100% Exp obtain rate for the duration."}
+{"id":283039,"field_path":"name","locale":"en-ph","text":"Soma 5X"}
+{"id":283040,"field_path":"description","locale":"en-ph","text":"Increase 100% Item obtain rate for the duration."}
+{"id":283040,"field_path":"name","locale":"en-ph","text":"5% EXP Obtain Potion 4X"}
+{"id":283041,"field_path":"description","locale":"en-ph","text":"Get 1.25% experience."}
+{"id":283041,"field_path":"name","locale":"en-ph","text":"5% EXP Obtain Potion 5X"}
+{"id":283042,"field_path":"description","locale":"en-ph","text":"Get 2% experience."}
+{"id":283042,"field_path":"name","locale":"en-ph","text":"88min EXP x1.8 Potion A"}
+{"id":283043,"field_path":"description","locale":"en-ph","text":"Get 1% experience."}
+{"id":283043,"field_path":"name","locale":"en-ph","text":"88min EXP x1.8 Potion B"}
+{"id":283044,"field_path":"description","locale":"en-ph","text":"Get 1.25% experience."}
+{"id":283044,"field_path":"name","locale":"en-ph","text":"888sec EXP x1.8 Potion A"}
+{"id":283045,"field_path":"description","locale":"en-ph","text":"Get 1% experience."}
+{"id":283045,"field_path":"name","locale":"en-ph","text":"888sec EXP x1.8 Potion B"}
+{"id":283046,"field_path":"description","locale":"en-ph","text":"Get 1.25% experience."}
+{"id":283046,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion A"}
+{"id":283047,"field_path":"description","locale":"en-ph","text":"[Reward of Daily Quest] Recover HP6000"}
+{"id":283047,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion B"}
+{"id":283048,"field_path":"description","locale":"en-ph","text":"For 150 seconds, increases attack power by 50%,  max HP by 15%, HP recovery by 15% [from healer class], and accuracy by 30. There is 5 minutes delay per use.<br><font color='8dacda'>[Caution]</font><br>When used, other buff effects will be removed except for EXP buff [Effect will disappear after log-out and re-login, and refund is impossible once used.]"}
+{"id":283048,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion C"}
+{"id":283049,"field_path":"description","locale":"en-ph","text":"Get 0.625% experience."}
+{"id":283049,"field_path":"name","locale":"en-ph","text":"Increase EXP Obtain Rate I hr 100%"}
+{"id":283050,"field_path":"description","locale":"en-ph","text":"Chocolate for lovers. Increases EXP acquisition by 100% for 200 secs."}
+{"id":283050,"field_path":"name","locale":"en-ph","text":"Increase Item Drop Rate I hr 100%"}
+{"id":283051,"field_path":"description","locale":"en-ph","text":"Potion that increase EXP rate by 50% when hunting for 30 minutes.<br><font color='8dacda'>[Caution]</font><br>Effect will disappear if you logout. Only 25% is applied when riding MAU."}
+{"id":283051,"field_path":"name","locale":"en-ph","text":"[40-45] Daily Quest Reward EXP Potion[1.25%]"}
+{"id":283052,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283052,"field_path":"name","locale":"en-ph","text":"[40-45] Daily Quest Reward EXP Potion[2%]"}
+{"id":283053,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283053,"field_path":"name","locale":"en-ph","text":"[46-50] Daily Quest Reward EXP Potion[1%]"}
+{"id":283054,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283054,"field_path":"name","locale":"en-ph","text":"[46-50] Daily Quest Reward EXP Potion[1.25%]"}
+{"id":283055,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283055,"field_path":"name","locale":"en-ph","text":"[51-55] Daily Quest Reward EXP Potion[1%]"}
+{"id":283056,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283056,"field_path":"name","locale":"en-ph","text":"[51-55] Daily Quest Reward EXP Potion[1.25%]"}
+{"id":283057,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283057,"field_path":"name","locale":"en-ph","text":"6000 HP Common Potion"}
+{"id":283058,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283058,"field_path":"name","locale":"en-ph","text":"Najaal's Crystal"}
+{"id":283059,"field_path":"description","locale":"en-ph","text":"A potion for those who want to have both defense and offense bonuses. Using any other bonus potion will remove this effect. Exiting client will terminate this effect."}
+{"id":283059,"field_path":"name","locale":"en-ph","text":"[56-60] Daily Quest Reward EXP Potion[0.625%]"}
+{"id":283060,"field_path":"description","locale":"en-ph","text":"A potion for those who want to have both defense and offense bonuses. Using any other bonus potion will remove this effect. Exiting client will terminate this effect."}
+{"id":283060,"field_path":"name","locale":"en-ph","text":"Chocolate"}
+{"id":283061,"field_path":"description","locale":"en-ph","text":"A charger for those who want to have both defense and offense bonuses. Using any other bonus charger will remove this effect. Exiting client will terminate this effect."}
+{"id":283061,"field_path":"name","locale":"en-ph","text":"50% EXP Gain Potion [30 mins]"}
+{"id":283062,"field_path":"description","locale":"en-ph","text":"This potion increases attack and critical rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283062,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283063,"field_path":"description","locale":"en-ph","text":"This potion increases attack and critical rate. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283063,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283064,"field_path":"description","locale":"en-ph","text":"This charger increases attack and critical rate. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":283064,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283065,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283065,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283066,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283066,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283067,"field_path":"description","locale":"en-ph","text":"Increases maximum HP and defense. This can allow almost anyone to become an effective tank. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":283067,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283068,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283068,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283069,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283069,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283070,"field_path":"description","locale":"en-ph","text":"Increases attack and decreases skill delay. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":283070,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283071,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283071,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283072,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus potion will remove this effect. Client exit will terminate this effect."}
+{"id":283072,"field_path":"name","locale":"en-ph","text":"Gold Capsule+100"}
+{"id":283073,"field_path":"description","locale":"en-ph","text":"Increases attack and accuracy. Using any other bonus charger will remove this effect. Client exit will terminate this effect."}
+{"id":283073,"field_path":"name","locale":"en-ph","text":"Gold Capsule+200"}
+{"id":283074,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283074,"field_path":"name","locale":"en-ph","text":"Gold Capsule+500"}
+{"id":283075,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283075,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283076,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283076,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283077,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283077,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283078,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283078,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283079,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283079,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283080,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283080,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283081,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283081,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283082,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283082,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283083,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283083,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283084,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283084,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283085,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283085,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283086,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283086,"field_path":"name","locale":"en-ph","text":"Burst Protect Charger"}
+{"id":283087,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283087,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283088,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283088,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283089,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283089,"field_path":"name","locale":"en-ph","text":"Offense Critical Charger"}
+{"id":283090,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283090,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283091,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283091,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283092,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283092,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger"}
+{"id":283093,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283093,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283094,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283094,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283095,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283095,"field_path":"name","locale":"en-ph","text":"Offense QuickSkill Charger"}
+{"id":283096,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283096,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283097,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283097,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283098,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283098,"field_path":"name","locale":"en-ph","text":"Offense Composed Charger"}
+{"id":283099,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283099,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":283100,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283100,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":283101,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283101,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":283102,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283102,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":283103,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283103,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":283104,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283104,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":283105,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283105,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":283106,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283106,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":283107,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283107,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":283108,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283108,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":283109,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283109,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":283110,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283110,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":283111,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283111,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":283112,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283112,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":283113,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283113,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":283114,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283114,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":283115,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283115,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":283116,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283116,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":283117,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283117,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":283118,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283118,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":283119,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283119,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":283120,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283120,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":283121,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283121,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":283122,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283122,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":283123,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283123,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 50"}
+{"id":283124,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283124,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 125"}
+{"id":283125,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Bellato"}
+{"id":283125,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 250"}
+{"id":283126,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283126,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 500"}
+{"id":283127,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283127,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1000"}
+{"id":283128,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283128,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1500"}
+{"id":283129,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Cora"}
+{"id":283129,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2000"}
+{"id":283130,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283130,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2500"}
+{"id":283131,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283131,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 50"}
+{"id":283132,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283132,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 125"}
+{"id":283133,"field_path":"description","locale":"en-ph","text":"Potion exclusive for Accretia"}
+{"id":283133,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 250"}
+{"id":283134,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283134,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 500"}
+{"id":283135,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283135,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1000"}
+{"id":283136,"field_path":"description","locale":"en-ph","text":"Item that increase additional PT 1x"}
+{"id":283136,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1500"}
+{"id":283137,"field_path":"description","locale":"en-ph","text":"Item that increase PT 2x"}
+{"id":283137,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2000"}
+{"id":283138,"field_path":"description","locale":"en-ph","text":"Item that increase PT 4x"}
+{"id":283138,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2500"}
+{"id":283139,"field_path":"description","locale":"en-ph","text":"Item that doubles mining speed for 30 minutes."}
+{"id":283139,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 50"}
+{"id":283140,"field_path":"description","locale":"en-ph","text":"Item that quadruples mining speed for 30 minutes."}
+{"id":283140,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 125"}
+{"id":283141,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283141,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 250"}
+{"id":283142,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283142,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 500"}
+{"id":283143,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283143,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1000"}
+{"id":283144,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283144,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1500"}
+{"id":283145,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283145,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2000"}
+{"id":283146,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283146,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2500"}
+{"id":283147,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283147,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 100"}
+{"id":283148,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283148,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 200"}
+{"id":283149,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283149,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 400"}
+{"id":283150,"field_path":"description","locale":"en-ph","text":"Get 1% experience."}
+{"id":283150,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 800"}
+{"id":283151,"field_path":"description","locale":"en-ph","text":"Get 0.25% experience."}
+{"id":283151,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 100"}
+{"id":283152,"field_path":"description","locale":"en-ph","text":"Get 0.3125% experience."}
+{"id":283152,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 200"}
+{"id":283153,"field_path":"description","locale":"en-ph","text":"Get 0.4% experience."}
+{"id":283153,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 400"}
+{"id":283154,"field_path":"description","locale":"en-ph","text":"Get 0.01% experience."}
+{"id":283154,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 800"}
+{"id":283155,"field_path":"description","locale":"en-ph","text":"Get 0.01% experience."}
+{"id":283155,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 100"}
+{"id":283156,"field_path":"description","locale":"en-ph","text":"Get 0.001% experience."}
+{"id":283156,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 200"}
+{"id":283157,"field_path":"description","locale":"en-ph","text":"Get 0.01% experience."}
+{"id":283157,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 400"}
+{"id":283158,"field_path":"description","locale":"en-ph","text":"After use, the character's attack power increases by 100% and defense power increases by 100%. The effect disappears after the character logs out. If it is not within the effect time of the potion buffer expansion capsule, the character can only have one drug effect at the same time, and the duration is 120 seconds."}
+{"id":283158,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 800"}
+{"id":283159,"field_path":"description","locale":"en-ph","text":"After use, the character's attack power increases by 70% and the fatal attack rate increases by 25. The effect disappears after the character logs out. If it is not within the effect time of the potion buffer expansion capsule, the character can only have one drug effect at the same time, and the duration is 120 seconds."}
+{"id":283159,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 50% for 30 min."}
+{"id":283160,"field_path":"description","locale":"en-ph","text":"After use, the character's defense power increases by 70% and HP increases by 20%. The effect disappears after the character logs out. If it is not within the effect of the potion buffer expansion capsule, the character can only have one drug effect at the same time, and the duration is 120 seconds."}
+{"id":283160,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 100% for 1 hr."}
+{"id":283161,"field_path":"description","locale":"en-ph","text":"Event props made for Valentine's Day. It can be obtained through various methods. Collect props and then go to the hero NPC to synthesize them. You can obtain various event props. In addition, each one can be used as a potion [HP recovery 8000].<br>[Combination method]<br>10 cocoa fruits + blueprint: Valentine's Day weapon<br>[Can be traded and sold in stores, but cannot be stored in warehouses. ]"}
+{"id":283161,"field_path":"name","locale":"en-ph","text":"x1 PT gains."}
+{"id":283162,"field_path":"description","locale":"en-ph","text":"Event props made for Valentine's Day. It can be obtained through various methods. Collect props and then go to the hero NPC to synthesize them. You can obtain various event props. In addition, each one can be used as a potion [HP recovery 8000].<br>[Combination method]<br>10 cocoa fruits + blueprint: Valentine's Day weapon<br>[Can be traded and sold in stores, but cannot be stored in warehouses. ]"}
+{"id":283162,"field_path":"name","locale":"en-ph","text":"x2 PT gains."}
+{"id":283163,"field_path":"description","locale":"en-ph","text":"Event props made for Valentine's Day. It can be obtained through various methods. Collect props and then go to the hero NPC to synthesize them. You can obtain various event props. In addition, each one can be used as a potion [HP recovery 8000].<br>[Combination method]<br>10 cocoa fruits + blueprint: Valentine's Day weapon<br>[Can be traded and sold in stores, but cannot be stored in warehouses. ]"}
+{"id":283163,"field_path":"name","locale":"en-ph","text":"x4 PT gains."}
+{"id":283164,"field_path":"description","locale":"en-ph","text":"Event props made for Valentine's Day. It can be obtained through various methods. Collect props and then go to the hero NPC to synthesize them. You can obtain various event props. In addition, each one can be used as a potion [HP recovery 8000].<br>[Combination method]<br>10 cocoa fruits + blueprint: Valentine's Day weapon<br>[Can be traded and sold in stores, but cannot be stored in warehouses. ]"}
+{"id":283164,"field_path":"name","locale":"en-ph","text":"x2 MINE RATE for 30 min."}
+{"id":283165,"field_path":"description","locale":"en-ph","text":"Use to change your character's name.<br><font color='8dacda'>[Caution]</font><br>Unable to use if you are a Guild Leader or Council Member.\\r"}
+{"id":283165,"field_path":"name","locale":"en-ph","text":"x4 MINE RATE for 30 min."}
+{"id":283166,"field_path":"description","locale":"en-ph","text":"The developer apologizes from the bottom of his heart. After using props, you can gain 75% attack power."}
+{"id":283166,"field_path":"name","locale":"en-ph","text":"[56-60] Daily Quest Reward EXP Potion[1%]"}
+{"id":283167,"field_path":"description","locale":"en-ph","text":"This is a rice cake made sincerely to commemorate the New Year.<br><br><font color='8dacda'>[rice cake effect]</font><br>Attack increased by 60%<br>Experience gained increased by 100%<br>Item drop rate increased by 1 00%<br>Proficiency (PT) increased by 4 times<br>Mining speed increased by 4 times<br><br><font color='8dacda'>[Duration]</font><br>60 minutes"}
+{"id":283167,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP Potion[0.25%]"}
+{"id":283168,"field_path":"description","locale":"en-ph","text":"When using potion, restore 7000HP."}
+{"id":283168,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP Potion[0.3125%]"}
+{"id":283169,"field_path":"description","locale":"en-ph","text":"When using potion, restore 7000HP."}
+{"id":283169,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP Potion[0.4%]"}
+{"id":283170,"field_path":"description","locale":"en-ph","text":"When using potion, restore 7000HP."}
+{"id":283170,"field_path":"name","locale":"en-ph","text":"[66-69] Daily Quest Reward EXP Potion[0.01%]"}
+{"id":283171,"field_path":"description","locale":"en-ph","text":"When using potion, restore 8000HP."}
+{"id":283171,"field_path":"name","locale":"en-ph","text":"[66-70] Daily Quest Reward EXP Potion[0.01%]"}
+{"id":283172,"field_path":"description","locale":"en-ph","text":"When using potion, restore 8000HP."}
+{"id":283172,"field_path":"name","locale":"en-ph","text":"[70-80] Daily Quest Reward EXP Potion[0.001%]"}
+{"id":283173,"field_path":"description","locale":"en-ph","text":"When using potion, restore 8000HP."}
+{"id":283173,"field_path":"name","locale":"en-ph","text":"[71-80] Daily Quest Reward EXP Potion[0.01%]"}
+{"id":283174,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: all races"}
+{"id":283174,"field_path":"name","locale":"en-ph","text":"Blast Sweet Potato"}
+{"id":283175,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: Akretia"}
+{"id":283175,"field_path":"name","locale":"en-ph","text":"Fatal Candy"}
+{"id":283176,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined and calculated: Acretia, Bertol"}
+{"id":283176,"field_path":"name","locale":"en-ph","text":"Power Capsule"}
+{"id":283177,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: Akretia, Carat"}
+{"id":283177,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit"}
+{"id":283178,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined and calculated: Bertolt"}
+{"id":283178,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit"}
+{"id":283179,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined and calculated: Bertol, Acretia"}
+{"id":283179,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit"}
+{"id":283180,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: Bertolt, Carat"}
+{"id":283180,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit"}
+{"id":283181,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: Carat, Bertolt"}
+{"id":283181,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":283182,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: Carat, Acretia"}
+{"id":283182,"field_path":"name","locale":"en-ph","text":"Earnest Apple"}
+{"id":283183,"field_path":"description","locale":"en-ph","text":"Potions that can be combined to calculate the experience points of the characters in the account.<br>Races that can be combined to calculate: carat"}
+{"id":283183,"field_path":"name","locale":"en-ph","text":"Rice Cake Soup [New Year Event]"}
+{"id":283184,"field_path":"description","locale":"en-ph","text":"Rudolph's deer nose is a very shiny nose! Leverage the aura of Shiny Red Nose to reduce delay in using discounted magic potions"}
+{"id":283184,"field_path":"name","locale":"en-ph","text":"Swift Instant Revival Potion [New Year Event]"}
+{"id":283185,"field_path":"description","locale":"en-ph","text":"Rudolph's deer nose is a very shiny nose! Leverage the aura of Shiny Red Nose to reduce delay in using discounted magic potions"}
+{"id":283185,"field_path":"name","locale":"en-ph","text":"100% EXP Potion [New Year Event]"}
+{"id":283186,"field_path":"description","locale":"en-ph","text":"Rudolph's deer nose is a very shiny nose! Leverage the aura of Shiny Red Nose to reduce delay in using discounted magic potions"}
+{"id":283186,"field_path":"name","locale":"en-ph","text":"Potion [New Year Event]"}
+{"id":283187,"field_path":"description","locale":"en-ph","text":"A potion made to commemorate the opening of the new server. Within 888 seconds, the amount of experience gained is 1.8 times."}
+{"id":283187,"field_path":"name","locale":"en-ph","text":"Summon Potion [New Year Event]"}
+{"id":283188,"field_path":"description","locale":"en-ph","text":"A potion made to commemorate the opening of the new server. It is Experimental Work No. 2. Cooldown time significantly reduced."}
+{"id":283188,"field_path":"name","locale":"en-ph","text":"Blessed HP Potion +7000"}
+{"id":283189,"field_path":"description","locale":"en-ph","text":"A potion made to commemorate the opening of the new server. After repeated improvements, the completed version has no cooling time."}
+{"id":283189,"field_path":"name","locale":"en-ph","text":"HP Potion +7000"}
+{"id":283190,"field_path":"description","locale":"en-ph","text":"The mysterious aura given by the sapling. The good atmosphere seems to have penetrated!<br><br><font color='8dacda'>[BUFF effect]</font><br>Attack +50%<br>Experience gained +100%<br>Item drop rate +50%<br>Proficiency increased 4 times"}
+{"id":283190,"field_path":"name","locale":"en-ph","text":"HP Bottle +7000"}
+{"id":283191,"field_path":"description","locale":"en-ph","text":"The dark scent left behind by the noble branches.<br><br><font color='8dacda'>[BUFF effect]</font><br>Gain experience value +100%<br>Proficiency increased 4 times"}
+{"id":283191,"field_path":"name","locale":"en-ph","text":"Blessed HP Potion +8000"}
+{"id":283192,"field_path":"description","locale":"en-ph","text":"When used, you can obtain a small fruit with a small amount of experience points accumulated during the growth of the fruit. Regardless of the level of use, you can get 1% experience points."}
+{"id":283192,"field_path":"name","locale":"en-ph","text":"HP Potion +8000"}
+{"id":283193,"field_path":"description","locale":"en-ph","text":"When used, you can obtain fresh fruits with a small amount of experience points accumulated during the growth of the fruits. Regardless of the level of use, you can get 3% experience points."}
+{"id":283193,"field_path":"name","locale":"en-ph","text":"HP Bottle +8000"}
+{"id":283194,"field_path":"description","locale":"en-ph","text":"When used, you can obtain a small fruit with a small amount of experience points accumulated during the fruit's growth. Regardless of the level of use, you can get 5% experience points."}
+{"id":283194,"field_path":"name","locale":"en-ph","text":"Horn EXP [ALL]"}
+{"id":283195,"field_path":"description","locale":"en-ph","text":"When used, you can obtain a small fruit with a small amount of experience points accumulated during the growth of the fruit. Regardless of the level of use, you can get 10% experience points."}
+{"id":283195,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-A]"}
+{"id":283196,"field_path":"description","locale":"en-ph","text":"For the heart of the operation of extended maintenance and apology. It cannot be reused with violent potion props."}
+{"id":283196,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-B]"}
+{"id":283197,"field_path":"description","locale":"en-ph","text":"The operations team's love and gratitude to the players who are waiting for the extended maintenance? It cannot be reused with violent potions."}
+{"id":283197,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-C]"}
+{"id":283198,"field_path":"description","locale":"en-ph","text":"Support from operations! Within 3 minutes of use, attack power increases by 55%."}
+{"id":283198,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-A]"}
+{"id":283199,"field_path":"description","locale":"en-ph","text":"Protection from operations! Within 3 minutes of use, defense increases by 55%."}
+{"id":283199,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-B]"}
+{"id":283200,"field_path":"description","locale":"en-ph","text":"A potion made from the fragments of summer. After use for a certain period of time, the attack power increases and the skill delay time is reduced. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends.<br><br><font color='ff0000'>[Notes]</font><br>This prop can be used before maintenance on June 28! It will be deleted together after maintenance!"}
+{"id":283200,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-C]"}
+{"id":283201,"field_path":"description","locale":"en-ph","text":"A potion made from the fragments of summer. After use, the defense will increase for a certain period of time, and the movement speed will be temporarily increased. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends.<br><br><font color='ff0000'>[Notes]</font><br>This prop can be used before maintenance on June 28! It will be deleted together after maintenance!"}
+{"id":283201,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-A]"}
+{"id":283202,"field_path":"description","locale":"en-ph","text":"A potion made from the fragments of summer. After use, the subject will be unable to use potions for a certain period of time.<br><br><font color='ff0000'>[Notes]</font><br>This prop can be used before maintenance on September 14th! It will be deleted together after maintenance!"}
+{"id":283202,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-B]"}
+{"id":283203,"field_path":"description","locale":"en-ph","text":"Gain 30% experience value."}
+{"id":283203,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-C]"}
+{"id":283204,"field_path":"description","locale":"en-ph","text":"Gain 20% experience points."}
+{"id":283204,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283205,"field_path":"description","locale":"en-ph","text":"Gain 10% experience value."}
+{"id":283205,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283206,"field_path":"description","locale":"en-ph","text":"Gain 5% experience value."}
+{"id":283206,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger"}
+{"id":283207,"field_path":"description","locale":"en-ph","text":"Get 2% experience."}
+{"id":283207,"field_path":"name","locale":"en-ph","text":"Rudolph Blessed HP Potion +6000[Discount]"}
+{"id":283208,"field_path":"description","locale":"en-ph","text":"Gain experience value 0.5%."}
+{"id":283208,"field_path":"name","locale":"en-ph","text":"Rudolph Supply HP Potion +6000[Discount]"}
+{"id":283209,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283209,"field_path":"name","locale":"en-ph","text":"Rudolph Support HP Electrolysis Bottle +6000[Discount]"}
+{"id":283210,"field_path":"description","locale":"en-ph","text":"A traditional dish eaten during the celebration of the Mid-Autumn Festival on the ancient planet called \"Earth\". After accepting the event mission \"[Pine Piece Feast!] Pine Piece Delivery\" from the race administrator, you can get rewards after giving a certain number of \"Moon Viewing Pine Pieces\" to the hero NPC.<br><br><font color='8dacda'>[Effects of Moon Pine Pieces]</font><br>After use, the attack power and defense power will be increased for a certain period of time. This effect will disappear after using other ability-boosting potions, and the effect will also disappear when it ends.<br><br><font color='8dacda'>[How to obtain moon pine flakes]</font><br>There is a certain chance that it can be obtained from active monsters.<br><br><font color='ff0000'>[Note]</font><br>This prop can only be used during the event period. It will be deleted after the event ends."}
+{"id":283210,"field_path":"name","locale":"en-ph","text":"Rice Cake Soup [New Year Event]"}
+{"id":283211,"field_path":"description","locale":"en-ph","text":"An adventurer's old treasure chest. When using it, you can randomly collect a prop equivalent to collection difficulty 1 in the collection backpack."}
+{"id":283211,"field_path":"name","locale":"en-ph","text":"888sec EXP x1.8 Potion B"}
+{"id":283212,"field_path":"description","locale":"en-ph","text":"Adventurer's Chest. When using it, you can randomly collect a prop equivalent to collection difficulty 2 in the collection backpack."}
+{"id":283212,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion B"}
+{"id":283213,"field_path":"description","locale":"en-ph","text":"An adventurer's advanced treasure chest. When using it, you can randomly collect a prop equivalent to collection difficulty 3 in the collection backpack."}
+{"id":283213,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion C"}
+{"id":283214,"field_path":"description","locale":"en-ph","text":"An adventurer's rare treasure chest. When using it, you can randomly collect a prop equivalent to collection difficulty 4 in the collection backpack."}
+{"id":283214,"field_path":"name","locale":"en-ph","text":"[30]"}
+{"id":283215,"field_path":"description","locale":"en-ph","text":"Adventurer's luxurious treasure chest. When using it, you can randomly collect a prop equivalent to collection difficulty 5 in the collection backpack."}
+{"id":283215,"field_path":"name","locale":"en-ph","text":"[30]"}
+{"id":283216,"field_path":"description","locale":"en-ph","text":"The legendary adventurer's treasure chest. When using it, you can randomly collect a prop equivalent to collection difficulty 6 in the collection backpack."}
+{"id":283216,"field_path":"name","locale":"en-ph","text":"Quick Revival Potion"}
+{"id":283217,"field_path":"description","locale":"en-ph","text":"Roasted mutated turkey. Although it feels weird, eating it has unexpected effects."}
+{"id":283217,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283218,"field_path":"description","locale":"en-ph","text":"Please accept Santa Claus' blessing! Merry Christmas!<br><br><font color='8dacda'>[Santa's Blessing Effect]</font><br>Increased attack power by 70%<br>Increased experience gained by 110%<br>Increased item drop rate 110%<br>Proficiency increased by 4.5 times<br>Mining speed increased by 4.5 times<br><br><font color='8dacda'>[Duration]</font><br>60 minutes"}
+{"id":283218,"field_path":"name","locale":"en-ph","text":"ClassRedefine Capsule"}
+{"id":283219,"field_path":"description","locale":"en-ph","text":"Translation"}
+{"id":283219,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":283220,"field_path":"description","locale":"en-ph","text":"Gain 1% experience value. A certain amount of racial currency can be obtained when selling to merchants."}
+{"id":283220,"field_path":"name","locale":"en-ph","text":"PotionBuff ExpansionCapsule"}
+{"id":283221,"field_path":"description","locale":"en-ph","text":"Gain 2% experience points. A certain amount of racial currency can be obtained when selling to merchants."}
+{"id":283221,"field_path":"name","locale":"en-ph","text":"Tiny Fruit"}
+{"id":283222,"field_path":"description","locale":"en-ph","text":"Gain 3% experience points. A certain amount of racial currency can be obtained when selling to merchants."}
+{"id":283222,"field_path":"name","locale":"en-ph","text":"Fresh Fruit"}
+{"id":283223,"field_path":"description","locale":"en-ph","text":"Gain 5% experience points. A certain amount of racial currency can be obtained when selling to merchants."}
+{"id":283223,"field_path":"name","locale":"en-ph","text":"Fruit"}
+{"id":283224,"field_path":"description","locale":"en-ph","text":"Gain 10% experience points. A certain amount of racial currency can be obtained when selling to merchants."}
+{"id":283224,"field_path":"name","locale":"en-ph","text":"Radiant Fruit"}
+{"id":283225,"field_path":"description","locale":"en-ph","text":"Can use skill as soon as revived"}
+{"id":283225,"field_path":"name","locale":"en-ph","text":"Ops Heart"}
+{"id":283226,"field_path":"description","locale":"en-ph","text":"Unbeatable for 10 seconds after transport"}
+{"id":283226,"field_path":"name","locale":"en-ph","text":"Ops Love"}
+{"id":283227,"field_path":"description","locale":"en-ph","text":"A special capsule that allows you to reset into your base class. You will need this if you wish to change your class."}
+{"id":283227,"field_path":"name","locale":"en-ph","text":"Ops Cheer"}
+{"id":283228,"field_path":"description","locale":"en-ph","text":"Use to change your character's name.<br><font color='8dacda'>[Caution]</font><br>Unable to use if you are a Guild Leader or Council Member.\\r"}
+{"id":283228,"field_path":"name","locale":"en-ph","text":"Ops Guardian"}
+{"id":283229,"field_path":"description","locale":"en-ph","text":"Miraculous capsule that allows usage of two different Buff Potions at the same time.<br><font color='8dacda'>[Caution]</font><br>Effect expires after 30 days."}
+{"id":283229,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283230,"field_path":"description","locale":"en-ph","text":"Slices of meat dropped to the floor after failed grilling. Although it fell to the ground, it was picked up within 5 seconds on the Nubas planet, so it can still be eaten. It can exert powerful effects after consumption.<br><br><font color='ff0000'>[Note]</font><br>will be deleted after the event ends."}
+{"id":283230,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283231,"field_path":"description","locale":"en-ph","text":"The top piece of meat fell to the floor after the grill failed. Although it fell to the ground, it was picked up within 5 seconds on the Nubas planet, so it can still be eaten. It can exert powerful effects after consumption."}
+{"id":283231,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283232,"field_path":"description","locale":"en-ph","text":"After use for a certain period of time, the attack power increases and the skill delay time is reduced. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends."}
+{"id":283232,"field_path":"name","locale":"en-ph","text":"[40-45] Sun EXP Potion [30%]"}
+{"id":283233,"field_path":"description","locale":"en-ph","text":"After use, the defense will increase for a certain period of time, and the movement speed will be temporarily increased. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends."}
+{"id":283233,"field_path":"name","locale":"en-ph","text":"[46-50] Sun EXP Potion [20%]"}
+{"id":283234,"field_path":"description","locale":"en-ph","text":"Collect special Halloween essences to make recovery candies. Can restore 6000HP."}
+{"id":283234,"field_path":"name","locale":"en-ph","text":"[51-55] Sun EXP Potion [10%]"}
+{"id":283235,"field_path":"description","locale":"en-ph","text":"Collect special Halloween essences to make recovery candies. Can restore 6000HP."}
+{"id":283235,"field_path":"name","locale":"en-ph","text":"[56-60] Sun EXP Potion [5%]"}
+{"id":283236,"field_path":"description","locale":"en-ph","text":"Collect special Halloween essences to make recovery candies. Can restore 6000HP."}
+{"id":283236,"field_path":"name","locale":"en-ph","text":"[61-65] Sun EXP Potion [2%]"}
+{"id":283237,"field_path":"description","locale":"en-ph","text":"The black glutinous rice balls seem to be filled with brown sugar filling. Creative Cuisine No. 1. Because it's too sweet, some people like it and some don't.<br><br>can gain 0.3% experience value after use."}
+{"id":283237,"field_path":"name","locale":"en-ph","text":"[66-69] Sun EXP Potion [0.5%]"}
+{"id":283238,"field_path":"description","locale":"en-ph","text":"Purple glutinous rice balls seem to be filled with taro filling. Creative Cuisine No. 2. Many people cannot accept taro as a dessert, but some people like it very much.<br><br>can gain 0.5% experience value after use."}
+{"id":283238,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283239,"field_path":"description","locale":"en-ph","text":"Yellow glutinous rice balls with peanut filling inside. Although the filling is common, the color seems too bright.<br><br>can gain 0.7% experience value after use."}
+{"id":283239,"field_path":"name","locale":"en-ph","text":"Moon"}
+{"id":283240,"field_path":"description","locale":"en-ph","text":"Green glutinous rice balls with matcha filling inside. Recommended for those who like a bit of tea flavor.<br><br>After use, you can gain 1% experience value."}
+{"id":283240,"field_path":"name","locale":"en-ph","text":"Treasure Box"}
+{"id":283241,"field_path":"description","locale":"en-ph","text":"The red glutinous rice balls seem to be filled with red bean filling. Good taste that most people can tolerate.<br><br>After use, you can gain 1.5% experience value."}
+{"id":283241,"field_path":"name","locale":"en-ph","text":"Treasure Box"}
+{"id":283242,"field_path":"description","locale":"en-ph","text":"White glutinous rice balls with sesame filling inside. After all, glutinous rice balls must be eaten with sesame flavor.<br><br>can gain 2% experience value after use."}
+{"id":283242,"field_path":"name","locale":"en-ph","text":"High Treasure Box"}
+{"id":283243,"field_path":"description","locale":"en-ph","text":"Colorful glutinous rice balls, you can eat all the flavors at one time, and the various flavors match each other, which will definitely satisfy your taste buds.<br><br>can gain 3% experience value after use."}
+{"id":283243,"field_path":"name","locale":"en-ph","text":"Rare Treasure Box"}
+{"id":283244,"field_path":"description","locale":"en-ph","text":"The black Lantern Festival is brown sugar flavored. It is easy to mistake it for a big pearl. Special effects can be obtained after use."}
+{"id":283244,"field_path":"name","locale":"en-ph","text":"Treasure Box"}
+{"id":283245,"field_path":"description","locale":"en-ph","text":"The purple Lantern Festival is taro flavored. It is easy to mistake it for taro balls. Special effects can be obtained after use."}
+{"id":283245,"field_path":"name","locale":"en-ph","text":"Legend Treasure Box"}
+{"id":283246,"field_path":"description","locale":"en-ph","text":"The yellow Yuanxiao is peanut flavored. It has a strong peanut flavor. Special effects can be obtained after use."}
+{"id":283246,"field_path":"name","locale":"en-ph","text":"Fire"}
+{"id":283247,"field_path":"description","locale":"en-ph","text":"The green Lantern Festival is matcha flavored. It has a strong matcha flavor. Special effects can be obtained after use."}
+{"id":283247,"field_path":"name","locale":"en-ph","text":"Xmas Blessed"}
+{"id":283248,"field_path":"description","locale":"en-ph","text":"The red Yuanxiao is red bean flavored. The sweetness is just right. Special effects can be obtained after use."}
+{"id":283248,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283249,"field_path":"description","locale":"en-ph","text":"The white Yuanxiao is a ball of sweet glutinous rice, but the sweetness is controlled just right, making you want to take one bite after another. Special effects can be obtained after use."}
+{"id":283249,"field_path":"name","locale":"en-ph","text":"EXP [1%]"}
+{"id":283250,"field_path":"description","locale":"en-ph","text":"You can eat all the colorful Yuanxiao flavors at one time, and the various flavors match each other, which will definitely satisfy your taste buds.<br><br>can gain 0.2% experience value after use."}
+{"id":283250,"field_path":"name","locale":"en-ph","text":"EXP [2%]"}
+{"id":283251,"field_path":"description","locale":"en-ph","text":"Small magic walnuts, scattered from a cracked century-old core, possess magical powers. After using it, you can be transported to the person you want.<br><br><font color='ff0000'>[Note]</font><br>will be deleted after the event ends."}
+{"id":283251,"field_path":"name","locale":"en-ph","text":"EXP [3%]"}
+{"id":283252,"field_path":"description","locale":"en-ph","text":"After use for a certain period of time, the attack power increases and the skill delay time is reduced. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends.<br><br><font color='ff0000'>[Notes]</font><br>This item can be used during the event and will be deleted after the event."}
+{"id":283252,"field_path":"name","locale":"en-ph","text":"EXP [5%]"}
+{"id":283253,"field_path":"description","locale":"en-ph","text":"After use, the defense will increase for a certain period of time, and the movement speed will be temporarily increased. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends.<br><br><font color='ff0000'>[Notes]</font><br>This item can be used during the event and will be deleted after the event."}
+{"id":283253,"field_path":"name","locale":"en-ph","text":"EXP [10%]"}
+{"id":283254,"field_path":"description","locale":"en-ph","text":"After use, HP will be increased by 100% for a certain period of time. When using other ability-enhancing potions, the effect will be overwritten and the effect will disappear after it ends."}
+{"id":283254,"field_path":"name","locale":"en-ph","text":"Scattered BBQ"}
+{"id":283255,"field_path":"description","locale":"en-ph","text":"Restores all HP, SP, and FP."}
+{"id":283255,"field_path":"name","locale":"en-ph","text":"Scattered Supreme BBQ"}
+{"id":283256,"field_path":"description","locale":"en-ph","text":"After use for a certain period of time, the attack power increases and the skill delay time is reduced. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends."}
+{"id":283256,"field_path":"name","locale":"en-ph","text":"Potion [30]"}
+{"id":283257,"field_path":"description","locale":"en-ph","text":"After use, the attack power increases for a certain period of time. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends."}
+{"id":283257,"field_path":"name","locale":"en-ph","text":"Potion [30]"}
+{"id":283258,"field_path":"description","locale":"en-ph","text":"Delicious ice cream that increases defense and reduces skill delay time for a certain period of time after use. The effect disappears when using other potions that enhance abilities, and the ability disappears when it ends."}
+{"id":283258,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283259,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283260,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283261,"field_path":"name","locale":"en-ph","text":"Black Big Rice Ball"}
+{"id":283262,"field_path":"name","locale":"en-ph","text":"Purple Big Rice Ball"}
+{"id":283263,"field_path":"name","locale":"en-ph","text":"Yellow Big Rice Ball"}
+{"id":283264,"field_path":"name","locale":"en-ph","text":"Green Big Rice Ball"}
+{"id":283265,"field_path":"name","locale":"en-ph","text":"Red Big Rice Ball"}
+{"id":283266,"field_path":"name","locale":"en-ph","text":"White Big Rice Ball"}
+{"id":283267,"field_path":"name","locale":"en-ph","text":"Colorful Big Rice Ball"}
+{"id":283268,"field_path":"name","locale":"en-ph","text":"Black Small Rice Ball"}
+{"id":283269,"field_path":"name","locale":"en-ph","text":"Purple Small Rice Ball"}
+{"id":283270,"field_path":"name","locale":"en-ph","text":"Yellow Small Rice Ball"}
+{"id":283271,"field_path":"name","locale":"en-ph","text":"Green Small Rice Ball"}
+{"id":283272,"field_path":"name","locale":"en-ph","text":"Red Small Rice Ball"}
+{"id":283273,"field_path":"name","locale":"en-ph","text":"White Small Rice Ball"}
+{"id":283274,"field_path":"name","locale":"en-ph","text":"Colorful Small Rice Ball"}
+{"id":283275,"field_path":"name","locale":"en-ph","text":"Core [1]"}
+{"id":283276,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283277,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283278,"field_path":"name","locale":"en-ph","text":"HP Potion"}
+{"id":283279,"field_path":"name","locale":"en-ph","text":"Halloween Candy +"}
+{"id":283280,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283281,"field_path":"name","locale":"en-ph","text":"Savory Soup Dumpling"}
+{"id":283282,"field_path":"name","locale":"en-ph","text":"Ice"}

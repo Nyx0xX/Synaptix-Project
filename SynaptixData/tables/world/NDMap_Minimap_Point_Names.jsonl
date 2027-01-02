@@ -1,0 +1,203 @@
+{"id":279231,"legacy_index":0,"fields":{"Name":"Bellato HQ"}}
+{"id":279232,"legacy_index":1,"fields":{"Name":"Windy Bluff"}}
+{"id":279233,"legacy_index":2,"fields":{"Name":"Barrler Vall."}}
+{"id":279234,"legacy_index":3,"fields":{"Name":"The Garden"}}
+{"id":279235,"legacy_index":4,"fields":{"Name":"Rift Cave"}}
+{"id":279236,"legacy_index":5,"fields":{"Name":"Bell. Outpost"}}
+{"id":279237,"legacy_index":6,"fields":{"Name":"Bellato Gap"}}
+{"id":279238,"legacy_index":7,"fields":{"Name":"Crawler Corr."}}
+{"id":279239,"legacy_index":8,"fields":{"Name":"Lode Falls"}}
+{"id":279240,"legacy_index":9,"fields":{"Name":"Dry Moor"}}
+{"id":279241,"legacy_index":10,"fields":{"Minimap":1,"Name":"Spire Plain"}}
+{"id":279242,"legacy_index":11,"fields":{"Minimap":1,"Name":"Crimson Coast"}}
+{"id":279243,"legacy_index":12,"fields":{"Minimap":1,"Name":"Sunny Plain"}}
+{"id":279244,"legacy_index":13,"fields":{"Minimap":1,"Name":"Hunter Cave"}}
+{"id":279245,"legacy_index":14,"fields":{"Minimap":1,"Name":"Cora Outpost"}}
+{"id":279246,"legacy_index":15,"fields":{"Minimap":1,"Name":"Dark Plain"}}
+{"id":279247,"legacy_index":16,"fields":{"Minimap":1,"Name":"Spire Forest"}}
+{"id":279248,"legacy_index":17,"fields":{"Minimap":1,"Name":"Cora HQ"}}
+{"id":279249,"legacy_index":18,"fields":{"Minimap":1,"Name":"Fog Marsh"}}
+{"id":279250,"legacy_index":19,"fields":{"Minimap":2,"Name":"Mining Area"}}
+{"id":279251,"legacy_index":20,"fields":{"Minimap":3,"Name":"Ancient Altar"}}
+{"id":279252,"legacy_index":21,"fields":{"Minimap":3,"Name":"Rambler Land"}}
+{"id":279253,"legacy_index":22,"fields":{"Minimap":3,"Name":"Crater Desert"}}
+{"id":279254,"legacy_index":23,"fields":{"Minimap":3,"Name":"Arid Cave"}}
+{"id":279255,"legacy_index":24,"fields":{"Minimap":3,"Name":"Accretia Port"}}
+{"id":279256,"legacy_index":25,"fields":{"Minimap":3,"Name":"Snatcher Shr."}}
+{"id":279257,"legacy_index":26,"fields":{"Minimap":3,"Name":"Crater Valley"}}
+{"id":279258,"legacy_index":27,"fields":{"Minimap":3,"Name":"Accretia HQ"}}
+{"id":279259,"legacy_index":28,"fields":{"Minimap":4,"Name":"Twin Cave"}}
+{"id":279260,"legacy_index":29,"fields":{"Minimap":4,"Name":"Dry Moor"}}
+{"id":279261,"legacy_index":30,"fields":{"Minimap":4,"Name":"Solus Plain"}}
+{"id":279262,"legacy_index":31,"fields":{"Minimap":4,"Name":"Cannon Valley"}}
+{"id":279263,"legacy_index":32,"fields":{"Minimap":4,"Name":"Grim Hill"}}
+{"id":279264,"legacy_index":33,"fields":{"Minimap":4,"Name":"Crawler Wood"}}
+{"id":279265,"legacy_index":34,"fields":{"Minimap":4,"Name":"Solus Sett."}}
+{"id":279266,"legacy_index":35,"fields":{"Minimap":4,"Name":"Arayan Range"}}
+{"id":279267,"legacy_index":36,"fields":{"Minimap":5,"Name":"Thunder Cliff"}}
+{"id":279268,"legacy_index":37,"fields":{"Minimap":5,"Name":"Crawler High."}}
+{"id":279269,"legacy_index":38,"fields":{"Minimap":5,"Name":"Anacaade High."}}
+{"id":279270,"legacy_index":39,"fields":{"Minimap":5,"Name":"Bellato High."}}
+{"id":279271,"legacy_index":40,"fields":{"Minimap":5,"Name":"Herodian Pla."}}
+{"id":279272,"legacy_index":41,"fields":{"Minimap":5,"Name":"Anacaade Pla."}}
+{"id":279273,"legacy_index":42,"fields":{"Minimap":5,"Name":"Anacaade Sett."}}
+{"id":279274,"legacy_index":43,"fields":{"Minimap":6,"Name":"Crimson Coast"}}
+{"id":279275,"legacy_index":44,"fields":{"Minimap":6,"Name":"Silent Marsh"}}
+{"id":279276,"legacy_index":45,"fields":{"Minimap":6,"Name":"Haram Stock."}}
+{"id":279277,"legacy_index":46,"fields":{"Minimap":6,"Name":"Chilly High."}}
+{"id":279278,"legacy_index":47,"fields":{"Minimap":6,"Name":"Rock Cavern"}}
+{"id":279279,"legacy_index":48,"fields":{"Minimap":6,"Name":"Shadow Wood"}}
+{"id":279280,"legacy_index":49,"fields":{"Minimap":7,"Name":"Numerus Stock."}}
+{"id":279281,"legacy_index":50,"fields":{"Minimap":7,"Name":"Numerus High."}}
+{"id":279282,"legacy_index":51,"fields":{"Minimap":7,"Name":"Maze Valley"}}
+{"id":279283,"legacy_index":52,"fields":{"Minimap":7,"Name":"Vafer Shrine"}}
+{"id":279284,"legacy_index":53,"fields":{"Minimap":7,"Name":"Drizzle Vale"}}
+{"id":279285,"legacy_index":54,"fields":{"Minimap":7,"Name":"Old Marsh"}}
+{"id":279286,"legacy_index":55,"fields":{"Minimap":7,"Name":"Holy Wood"}}
+{"id":279287,"legacy_index":56,"fields":{"Minimap":8,"Name":"Armory 213"}}
+{"id":279288,"legacy_index":57,"fields":{"Minimap":8,"Name":"Point 213"}}
+{"id":279289,"legacy_index":58,"fields":{"Minimap":8,"Name":"Catacombs"}}
+{"id":279290,"legacy_index":59,"fields":{"Minimap":8,"Name":"Snake Canyon"}}
+{"id":279291,"legacy_index":60,"fields":{"Minimap":8,"Name":"Cruel Moor"}}
+{"id":279292,"legacy_index":61,"fields":{"Minimap":8,"Name":"Snatcher Gate"}}
+{"id":279293,"legacy_index":62,"fields":{"Minimap":8,"Name":"Death Valley"}}
+{"id":279294,"legacy_index":63,"fields":{"Minimap":9,"Name":"Armory 117"}}
+{"id":279295,"legacy_index":64,"fields":{"Minimap":9,"Name":"Somorrah Moor"}}
+{"id":279296,"legacy_index":65,"fields":{"Minimap":9,"Name":"Wrecked Ship"}}
+{"id":279297,"legacy_index":66,"fields":{"Minimap":9,"Name":"Warehouse"}}
+{"id":279298,"legacy_index":67,"fields":{"Minimap":9,"Name":"Engine Room"}}
+{"id":279299,"legacy_index":68,"fields":{"Minimap":9,"Name":"Ground Hangar"}}
+{"id":279300,"legacy_index":69,"fields":{"Minimap":9,"Name":"Air Hangar"}}
+{"id":279301,"legacy_index":70,"fields":{"Minimap":9,"Name":"Laboratory"}}
+{"id":279302,"legacy_index":71,"fields":{"Minimap":10,"Name":"Lockout Wharf"}}
+{"id":279303,"legacy_index":72,"fields":{"Minimap":10,"Name":"Accre. Wharf"}}
+{"id":279304,"legacy_index":73,"fields":{"Minimap":10,"Name":"Kar. Graveyard"}}
+{"id":279305,"legacy_index":74,"fields":{"Minimap":10,"Name":"Bell. Wharf"}}
+{"id":279306,"legacy_index":75,"fields":{"Minimap":10,"Name":"White Hole"}}
+{"id":279307,"legacy_index":76,"fields":{"Minimap":10,"Name":"Cora Wharf"}}
+{"id":279308,"legacy_index":77,"fields":{"Minimap":10,"Name":"Bell. Repairs"}}
+{"id":279309,"legacy_index":78,"fields":{"Minimap":10,"Name":"Lemon Yard"}}
+{"id":279310,"legacy_index":79,"fields":{"Minimap":10,"Name":"Jacks Lot"}}
+{"id":279311,"legacy_index":80,"fields":{"Minimap":10,"Name":"Ether Plat."}}
+{"id":279312,"legacy_index":81,"fields":{"Minimap":10,"Name":"Lures Lot"}}
+{"id":279313,"legacy_index":82,"fields":{"Minimap":11,"Name":"Nadir Plain"}}
+{"id":279314,"legacy_index":83,"fields":{"Minimap":11,"Name":"Sette High."}}
+{"id":279315,"legacy_index":84,"fields":{"Minimap":11,"Name":"Sette Ruins"}}
+{"id":279316,"legacy_index":85,"fields":{"Minimap":11,"Name":"Thirst Plain"}}
+{"id":279317,"legacy_index":86,"fields":{"Minimap":11,"Name":"Thirst Cave"}}
+{"id":279318,"legacy_index":87,"fields":{"Minimap":11,"Name":"Windy Low."}}
+{"id":279319,"legacy_index":88,"fields":{"Minimap":11,"Name":"Windy Cave"}}
+{"id":279320,"legacy_index":89,"fields":{"Minimap":12,"Name":"Abandon Cave"}}
+{"id":279321,"legacy_index":90,"fields":{"Minimap":12,"Name":"Abandon Cave"}}
+{"id":279322,"legacy_index":91,"fields":{"Minimap":12,"Name":"Genial Spr."}}
+{"id":279323,"legacy_index":92,"fields":{"Minimap":12,"Name":"Vapor Lake"}}
+{"id":279324,"legacy_index":93,"fields":{"Minimap":12,"Name":"Evil Horn"}}
+{"id":279325,"legacy_index":94,"fields":{"Minimap":12,"Name":"Miasma Land"}}
+{"id":279326,"legacy_index":95,"fields":{"Minimap":12,"Name":"Belphegor Ca.  "}}
+{"id":279327,"legacy_index":96,"fields":{"Minimap":13,"Name":"Motu's ora"}}
+{"id":279328,"legacy_index":97,"fields":{"Minimap":13,"Name":"Silence Wood"}}
+{"id":279329,"legacy_index":98,"fields":{"Minimap":13,"Name":"Timere Caulis"}}
+{"id":279330,"legacy_index":99,"fields":{"Minimap":13,"Name":"Queer Wood"}}
+{"id":279331,"legacy_index":100,"fields":{"Minimap":13,"Name":"Grand Gallery"}}
+{"id":279332,"legacy_index":101,"fields":{"Minimap":13,"Name":"Coast port"}}
+{"id":279333,"legacy_index":102,"fields":{"Minimap":13,"Name":"Lack Jaw's Stand"}}
+{"id":279334,"legacy_index":103,"fields":{"Minimap":13,"Name":"Small Cage"}}
+{"id":279335,"legacy_index":104,"fields":{"Minimap":13,"Name":"Lemon Arena"}}
+{"id":279336,"legacy_index":105,"fields":{"Minimap":13,"Name":"Wild Eye"}}
+{"id":279337,"legacy_index":106,"fields":{"Minimap":13,"Name":"Rubyshy Tower"}}
+{"id":279338,"legacy_index":107,"fields":{"Minimap":13,"Name":"Lazhuwardian rampart"}}
+{"id":279339,"legacy_index":108,"fields":{"Minimap":13,"Name":"Lazhuwardian agora"}}
+{"id":279340,"legacy_index":109,"fields":{"Minimap":13,"Name":"Barrier ground"}}
+{"id":279341,"legacy_index":110,"fields":{"Minimap":13,"Name":"Novas Tree"}}
+{"id":279342,"legacy_index":111,"fields":{"Minimap":13,"Name":"Emerald Cave"}}
+{"id":279343,"legacy_index":112,"fields":{"Minimap":13,"Name":"Den of Dagan"}}
+{"id":279344,"legacy_index":113,"fields":{"Minimap":13,"Name":"Dagnues Nest"}}
+{"id":279345,"legacy_index":114,"fields":{"Minimap":14,"Name":"Battle Dun."}}
+{"id":279346,"legacy_index":115,"fields":{"Minimap":15,"Name":"Trans. Ship"}}
+{"id":279347,"legacy_index":116,"fields":{"Minimap":16,"Name":"Nightmare"}}
+{"id":279348,"legacy_index":117,"fields":{"Minimap":16,"Name":"Ruin Zone"}}
+{"id":279349,"legacy_index":118,"fields":{"Minimap":16,"Name":"Steamer"}}
+{"id":279350,"legacy_index":119,"fields":{"Minimap":16,"Name":"Scotoma"}}
+{"id":279351,"legacy_index":120,"fields":{"Minimap":16,"Name":"Farm of Hades"}}
+{"id":279352,"legacy_index":121,"fields":{"Minimap":16,"Name":"Chess"}}
+{"id":279353,"legacy_index":122,"fields":{"Minimap":16,"Name":"Cactus Jail"}}
+{"id":279354,"legacy_index":123,"fields":{"Minimap":16,"Name":"Gun Powder"}}
+{"id":279355,"legacy_index":124,"fields":{"Minimap":16,"Name":"Stone Wall"}}
+{"id":279356,"legacy_index":125,"fields":{"Minimap":16,"Name":"Illusion Bowl"}}
+{"id":279357,"legacy_index":126,"fields":{"Minimap":16,"Name":"Illusion Bowl"}}
+{"id":279358,"legacy_index":127,"fields":{"Minimap":16,"Name":"Illusion Bowl"}}
+{"id":279359,"legacy_index":128,"fields":{"Minimap":16,"Name":"Illusion Bowl"}}
+{"id":279360,"legacy_index":129,"fields":{"Minimap":17,"Name":"Nightmare"}}
+{"id":279361,"legacy_index":130,"fields":{"Minimap":17,"Name":"Ruin_Zone"}}
+{"id":279362,"legacy_index":131,"fields":{"Minimap":17,"Name":"Steamer"}}
+{"id":279363,"legacy_index":132,"fields":{"Minimap":17,"Name":"Scotoma"}}
+{"id":279364,"legacy_index":133,"fields":{"Minimap":17,"Name":"Farm_of_Hades"}}
+{"id":279365,"legacy_index":134,"fields":{"Minimap":17,"Name":"Chess"}}
+{"id":279366,"legacy_index":135,"fields":{"Minimap":17,"Name":"Cactus jail"}}
+{"id":279367,"legacy_index":136,"fields":{"Minimap":17,"Name":"Gun_Powder"}}
+{"id":279368,"legacy_index":137,"fields":{"Minimap":17,"Name":"Stone_Wall"}}
+{"id":279369,"legacy_index":138,"fields":{"Minimap":17,"Name":"Illusion_Bowl"}}
+{"id":279370,"legacy_index":139,"fields":{"Minimap":17,"Name":"Illusion_Bowl"}}
+{"id":279371,"legacy_index":140,"fields":{"Minimap":17,"Name":"Illusion_Bowl"}}
+{"id":279372,"legacy_index":141,"fields":{"Minimap":17,"Name":"Illusion_Bowl"}}
+{"id":279373,"legacy_index":142,"fields":{"Minimap":18,"Name":"Outcast's Plain"}}
+{"id":279374,"legacy_index":143,"fields":{"Minimap":18,"Name":"Cremul Encampment"}}
+{"id":279375,"legacy_index":144,"fields":{"Minimap":18,"Name":"Naroom Fort"}}
+{"id":279376,"legacy_index":145,"fields":{"Minimap":18,"Name":"Kukra Gate"}}
+{"id":279377,"legacy_index":146,"fields":{"Minimap":18,"Name":"Cremul Outpost"}}
+{"id":279378,"legacy_index":147,"fields":{"Minimap":18,"Name":"Twin Valley"}}
+{"id":279379,"legacy_index":148,"fields":{"Minimap":18,"Name":"Novus Altar"}}
+{"id":279380,"legacy_index":149,"fields":{"Minimap":18,"Name":"Elven Archi"}}
+{"id":279381,"legacy_index":150,"fields":{"Minimap":18,"Name":"Threatening Passage"}}
+{"id":279382,"legacy_index":151,"fields":{"Minimap":19,"Name":"Mount Beast Entry"}}
+{"id":279383,"legacy_index":152,"fields":{"Minimap":19,"Name":"Foggy Lake"}}
+{"id":279384,"legacy_index":153,"fields":{"Minimap":19,"Name":"Hunter's Forest"}}
+{"id":279385,"legacy_index":154,"fields":{"Minimap":19,"Name":"Dragon's Grave"}}
+{"id":279386,"legacy_index":155,"fields":{"Minimap":19,"Name":"Darkness Forest"}}
+{"id":279387,"legacy_index":156,"fields":{"Minimap":19,"Name":"Ancient's Road"}}
+{"id":279388,"legacy_index":157,"fields":{"Minimap":20,"Name":"Cartella Laboratory"}}
+{"id":279389,"legacy_index":158,"fields":{"Minimap":20,"Name":"Main Control Room"}}
+{"id":279390,"legacy_index":159,"fields":{"Minimap":20,"Name":"Cartella Gateway"}}
+{"id":279391,"legacy_index":160,"fields":{"Minimap":21,"Name":"Dimension of Nightmares"}}
+{"id":279392,"legacy_index":161,"fields":{"Minimap":21,"Name":"Dimension of Desolation"}}
+{"id":279393,"legacy_index":162,"fields":{"Minimap":21,"Name":"Dimension of Vengance"}}
+{"id":279394,"legacy_index":163,"fields":{"Minimap":21,"Name":"Dimension of Abyss"}}
+{"id":279395,"legacy_index":164,"fields":{"Minimap":21,"Name":"Dimension of Primal Fire"}}
+{"id":279396,"legacy_index":165,"fields":{"Minimap":21,"Name":"Dimension of Doll"}}
+{"id":279397,"legacy_index":166,"fields":{"Minimap":21,"Name":"Dimension of Manes"}}
+{"id":279398,"legacy_index":167,"fields":{"Minimap":21,"Name":"Dimension of Ruin"}}
+{"id":279399,"legacy_index":168,"fields":{"Minimap":21,"Name":"Dimension of the Unkown"}}
+{"id":279400,"legacy_index":169,"fields":{"Minimap":21,"Name":"Dimension of Illusions"}}
+{"id":279401,"legacy_index":170,"fields":{"Minimap":21,"Name":"Dimension of Illusions"}}
+{"id":279402,"legacy_index":171,"fields":{"Minimap":21,"Name":"Dimension of Illusions"}}
+{"id":279403,"legacy_index":172,"fields":{"Minimap":21,"Name":"Dimension of Illusions"}}
+{"id":279404,"legacy_index":173,"fields":{"Minimap":22,"Name":"Cartella bionics laboratory basement"}}
+{"id":279405,"legacy_index":174,"fields":{"Minimap":22,"Name":"Central control room"}}
+{"id":279406,"legacy_index":175,"fields":{"Minimap":22,"Name":"Cartella Gateway"}}
+{"id":279407,"legacy_index":176,"fields":{"Minimap":23,"Name":"Battle Dungeon"}}
+{"id":279408,"legacy_index":177,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279409,"legacy_index":178,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279410,"legacy_index":179,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279411,"legacy_index":180,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279412,"legacy_index":181,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279413,"legacy_index":182,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279414,"legacy_index":183,"fields":{"Minimap":24,"Name":"Translation"}}
+{"id":279415,"legacy_index":184,"fields":{"Minimap":25,"Name":"Translation"}}
+{"id":279416,"legacy_index":185,"fields":{"Minimap":25,"Name":"Translation"}}
+{"id":279417,"legacy_index":186,"fields":{"Minimap":25,"Name":"Translation"}}
+{"id":279418,"legacy_index":187,"fields":{"Minimap":25,"Name":"Translation"}}
+{"id":279419,"legacy_index":188,"fields":{"Minimap":25,"Name":"Translation"}}
+{"id":279420,"legacy_index":189,"fields":{"Minimap":26,"Name":"Translation"}}
+{"id":279421,"legacy_index":190,"fields":{"Minimap":26,"Name":"Translation"}}
+{"id":279422,"legacy_index":191,"fields":{"Minimap":26,"Name":"Translation"}}
+{"id":279423,"legacy_index":192,"fields":{"Minimap":26,"Name":"Translation"}}
+{"id":279424,"legacy_index":193,"fields":{"Minimap":26,"Name":"Translation"}}
+{"id":279425,"legacy_index":194,"fields":{"Minimap":27,"Name":"Translation"}}
+{"id":279426,"legacy_index":195,"fields":{"Minimap":27,"Name":"Translation"}}
+{"id":279427,"legacy_index":196,"fields":{"Minimap":27,"Name":"Translation"}}
+{"id":279428,"legacy_index":197,"fields":{"Minimap":27,"Name":"Translation"}}
+{"id":279429,"legacy_index":198,"fields":{"Minimap":27,"Name":"Translation"}}
+{"id":279430,"legacy_index":199,"fields":{"Minimap":28,"Name":"Translation"}}
+{"id":279431,"legacy_index":200,"fields":{"Minimap":29,"Name":"Translation"}}
+{"id":279432,"legacy_index":201,"fields":{"Minimap":30,"Name":"Lab Room"}}
+{"id":279433,"legacy_index":202,"fields":{"Minimap":31,"Name":"Terrain Lab"}}

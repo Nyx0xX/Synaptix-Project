@@ -1,0 +1,165 @@
+{"id":277593,"legacy_index":0,"fields":{"Description":"Physically stronger than everyone else, Warriors are great in melee combat. They can use either two-handed weapons or a one-handed weapon with a shield. After the first promotion, Warriors go on to specialize as Myrmidons, using two-hand weapons and skills like Howl and Warcry to deal big-time damage; or Sentries, using one-hand weapons, shields, and skills like Defend and Taunt to up their defensive ability.","Name":"Warrior"}}
+{"id":277594,"legacy_index":1,"fields":{"Description":"A Myrmidon is a warrior who specializes in assault, using two-handed weapons and offensive skills to deal big-time damage in melee combat. Myrmidons form the main attacking force for the Bellato Federation.","Name":"Myrmidon"}}
+{"id":277595,"legacy_index":2,"fields":{"Description":"Using weapon and shield instead of two-hand weapons, the Sentry balances attack and defense ability. With skills specializing in strategic shield techniques, Sentries play an important defensive role in the Bellato Federation.","Name":"Sentry"}}
+{"id":277596,"legacy_index":3,"fields":{"Description":"A highly specialized offensive warrior, the Berserker can attack fast and slow opponents down to deal big-time damage in melee combat. Berserkers are named after the fearsome legendary fighters from ancient history.","Name":"Berserker"}}
+{"id":277597,"legacy_index":4,"fields":{"Description":"Wardens specialize in the use of the mace, and learn both offensive and defensive mace techniques that break opponentsï¿½ balance.","Name":"Warden"}}
+{"id":277598,"legacy_index":5,"fields":{"Description":"A Sentinel is a shield specialist with the ability to absorb opponentsï¿½ HP. Sentinels can be found at the frontline of every battle.","Name":"Sentinel"}}
+{"id":277599,"legacy_index":6,"fields":{"Description":"_","Name":"-1"}}
+{"id":277600,"legacy_index":7,"fields":{"Description":"_","Name":"-1"}}
+{"id":277601,"legacy_index":8,"fields":{"Description":"_","Name":"-1"}}
+{"id":277602,"legacy_index":9,"fields":{"Description":"_","Name":"-1"}}
+{"id":277603,"legacy_index":10,"fields":{"Description":"_","Name":"-1"}}
+{"id":277604,"legacy_index":11,"fields":{"Description":"_","Name":"-1"}}
+{"id":277605,"legacy_index":12,"fields":{"Description":"_","Name":"-1"}}
+{"id":277606,"legacy_index":13,"fields":{"Description":"_","Name":"-1"}}
+{"id":277607,"legacy_index":14,"fields":{"Description":"_","Name":"-1"}}
+{"id":277608,"legacy_index":15,"fields":{"Description":"Rangers specialize in ranged combat, using bows or guns to get opponents from afar. Theyï¿½re fast enough to avoid a lot of damage. After the first promotion, Rangers go on to become Sharpshooters, which focus on doing combat damage; or Vigilantes, which learn skills like Hide and Trapping to gain the advantage over enemies.","Name":"Ranger"}}
+{"id":277609,"legacy_index":16,"fields":{"Description":"Though not as awesome as the Sharpshooter in ranged combat, the Vigilante can hold its own in both ranged and melee situations. Most of their skills focus on one-on-one melee combat using light weapons.","Name":"Vigilante"}}
+{"id":277610,"legacy_index":17,"fields":{"Description":"Sharpshooters are ranged specialists, with skills that improve accuracy and damage over long distances. They like to avoid melee combat whenever possible.","Name":"Sharpshooter"}}
+{"id":277611,"legacy_index":18,"fields":{"Description":"Snipers are better than anyone when it comes to firearm skills. Theyï¿½re usually placed at the rear of the battle, to take opponents down from afar.","Name":"Sniper"}}
+{"id":277612,"legacy_index":19,"fields":{"Description":"Harriers use both ranged skills and Force to deal with opponents. They can also keep enemies from using Force against them.","Name":"Harrier"}}
+{"id":277613,"legacy_index":20,"fields":{"Description":"A secret force! Sabeteurs penetrate enemy lines and demoralize opponents.","Name":"Saboteur"}}
+{"id":277614,"legacy_index":21,"fields":{"Description":"_","Name":"-1"}}
+{"id":277615,"legacy_index":22,"fields":{"Description":"_","Name":"-1"}}
+{"id":277616,"legacy_index":23,"fields":{"Description":"_","Name":"-1"}}
+{"id":277617,"legacy_index":24,"fields":{"Description":"_","Name":"-1"}}
+{"id":277618,"legacy_index":25,"fields":{"Description":"_","Name":"-1"}}
+{"id":277619,"legacy_index":26,"fields":{"Description":"_","Name":"-1"}}
+{"id":277620,"legacy_index":27,"fields":{"Description":"_","Name":"-1"}}
+{"id":277621,"legacy_index":28,"fields":{"Description":"_","Name":"-1"}}
+{"id":277622,"legacy_index":29,"fields":{"Description":"_","Name":"-1"}}
+{"id":277623,"legacy_index":30,"fields":{"Description":"Bellato Mystics can use any kind of Force except for those used by the Corites. After the first promotion, Mystics go on to become Mages, whch specialize in attack Forces; or Chandras, which specialize in healing and support Forces.","Name":"Mystic"}}
+{"id":277624,"legacy_index":31,"fields":{"Description":"Mages use Force and special skills to damage their opponents. They usually have just a few, if any, support Forces in their bag of tricks.","Name":"Mage"}}
+{"id":277625,"legacy_index":32,"fields":{"Description":"Chandras like to use Force constructively rather than destructively. They concentrate on suppressing Dark Force and using Light Forces to help others.","Name":"Candra"}}
+{"id":277626,"legacy_index":33,"fields":{"Description":"Possibly the most aggressive Force users, ArchMages use both staves and attack Forces to overcome even the strongest defenses.","Name":"ArchMage"}}
+{"id":277627,"legacy_index":34,"fields":{"Description":"Chronomancers serve as supportive Force users, using assisting Forces and skills, including a special ability to transfer allies to safety in sticky situations.","Name":"Chronomancer"}}
+{"id":277628,"legacy_index":35,"fields":{"Description":"SoulChandras specialize in Light Force, using it to blind opponents and heal allies. They're extremely useful in combat situations.","Name":"Soul Chandra"}}
+{"id":277629,"legacy_index":36,"fields":{"Description":"_","Name":"-1"}}
+{"id":277630,"legacy_index":37,"fields":{"Description":"_","Name":"-1"}}
+{"id":277631,"legacy_index":38,"fields":{"Description":"_","Name":"-1"}}
+{"id":277632,"legacy_index":39,"fields":{"Description":"_","Name":"-1"}}
+{"id":277633,"legacy_index":40,"fields":{"Description":"_","Name":"-1"}}
+{"id":277634,"legacy_index":41,"fields":{"Description":"_","Name":"-1"}}
+{"id":277635,"legacy_index":42,"fields":{"Description":"_","Name":"-1"}}
+{"id":277636,"legacy_index":43,"fields":{"Description":"_","Name":"-1"}}
+{"id":277637,"legacy_index":44,"fields":{"Description":"_","Name":"-1"}}
+{"id":277638,"legacy_index":45,"fields":{"Description":"Specialists are more into production than combat. While they do hunt monsters like everyone else, itï¿½s mostly to get the raw materials to make or upgrade items. After the first promotion, Specialists go on to become Mechanics, which handle high-grade production; or Riders, which operate the Massive Armor Units that are the pride of the Bellato army.","Name":"Specialist"}}
+{"id":277639,"legacy_index":46,"fields":{"Description":"Mechanics concentrate on mining, processing, producing, and upgrading items. They may not be combat soldiers, but their contribution makes combat possible for the Bellato Federation.","Name":"Mechanic"}}
+{"id":277640,"legacy_index":47,"fields":{"Description":"Only Riders and Armor Drivers have the training and skills to operate Massive Armor Units (MAUs), the Bellatoï¿½s best weapon in war. Riders can also use ranged weapons when not in harness.","Name":"Rider"}}
+{"id":277641,"legacy_index":48,"fields":{"Description":"Aside from managing the Bellato armor supply, Machinists also have medical tools and skills to heal their allies. They are production specialists and can help upgrade defense ability.","Name":"Machinist"}}
+{"id":277642,"legacy_index":49,"fields":{"Description":"Armor Drivers handle premium MAUs, which are much more powerful than standard MAUs. Only the best Riders graduate to Amor Driver status.","Name":"Armor Driver"}}
+{"id":277643,"legacy_index":50,"fields":{"Description":"_","Name":"-1"}}
+{"id":277644,"legacy_index":51,"fields":{"Description":"_","Name":"-1"}}
+{"id":277645,"legacy_index":52,"fields":{"Description":"_","Name":"-1"}}
+{"id":277646,"legacy_index":53,"fields":{"Description":"_","Name":"-1"}}
+{"id":277647,"legacy_index":54,"fields":{"Description":"_","Name":"-1"}}
+{"id":277648,"legacy_index":55,"fields":{"Description":"_","Name":"-1"}}
+{"id":277649,"legacy_index":56,"fields":{"Description":"_","Name":"-1"}}
+{"id":277650,"legacy_index":57,"fields":{"Description":"_","Name":"-1"}}
+{"id":277651,"legacy_index":58,"fields":{"Description":"_","Name":"-1"}}
+{"id":277652,"legacy_index":59,"fields":{"Description":"_","Name":"-1"}}
+{"id":277653,"legacy_index":60,"fields":{"Description":"Physically stonger than other classes, Warriors excel in melee combat. They may wield either two-handed weapons or a one-handed weapon with a shield. After the first promotion, Warriors may opt to specialize as Crusaders, employing two-hand weapons and skills such as Vision and Faith to deal major damage; or Knights, using one-hand weapons, shields, and skills such as Trust and Life Leach to amplify their defensive ability.","Name":"Warrior"}}
+{"id":277654,"legacy_index":61,"fields":{"Description":"Crusaders actively pursue DECEMï¿½s glorification by focusing on two-handed melee attack skills that deal major damage to opponents.","Name":"Crusader"}}
+{"id":277655,"legacy_index":62,"fields":{"Description":"Knights glorify DECEM by balancing good attack capability with exceptional defensive skills.","Name":"Knight"}}
+{"id":277656,"legacy_index":63,"fields":{"Description":"Blessed by DECEM with extraordinary physical might, Zealots focus on dealing damage and are implacable holy warriors in melee combat.","Name":"Zealot"}}
+{"id":277657,"legacy_index":64,"fields":{"Description":"Commonly employed as protectors of DECEMï¿½s sanctuary, Paladins are swift fighters and are able to weaken opponents.","Name":"Paladin"}}
+{"id":277658,"legacy_index":65,"fields":{"Description":"Wielders of both Dark Force and physical might, Templars possess the capability to increase their defence and employ illusions that render opponents inutile.","Name":"Templar"}}
+{"id":277659,"legacy_index":66,"fields":{"Description":"_","Name":"-1"}}
+{"id":277660,"legacy_index":67,"fields":{"Description":"_","Name":"-1"}}
+{"id":277661,"legacy_index":68,"fields":{"Description":"_","Name":"-1"}}
+{"id":277662,"legacy_index":69,"fields":{"Description":"_","Name":"-1"}}
+{"id":277663,"legacy_index":70,"fields":{"Description":"_","Name":"-1"}}
+{"id":277664,"legacy_index":71,"fields":{"Description":"_","Name":"-1"}}
+{"id":277665,"legacy_index":72,"fields":{"Description":"_","Name":"-1"}}
+{"id":277666,"legacy_index":73,"fields":{"Description":"_","Name":"-1"}}
+{"id":277667,"legacy_index":74,"fields":{"Description":"_","Name":"-1"}}
+{"id":277668,"legacy_index":75,"fields":{"Description":"Rangers are extraordinary ranged combatants, wielding bows and guns to target foes from afar. They are exceptionally swift, allowing them to avoid considerable damage. After the first promotion, Rangers may opt to become either Archers, which deal greater damage over long distances; or Hunters, which employ skills such as Extinction and Trapping to hinder foes.","Name":"Ranger"}}
+{"id":277669,"legacy_index":76,"fields":{"Description":"Archers are experts in ranged combat, preferring to employ bows in lieu of firearms. Thus the majority of their class skills emphasize bow techniques.","Name":"Archer"}}
+{"id":277670,"legacy_index":77,"fields":{"Description":"Hunters are capable in both ranged and melee combat scenarios. Often employed as advance scouts, they possess the requisite skills.","Name":"Hunter"}}
+{"id":277671,"legacy_index":78,"fields":{"Description":"Marksmen possess extraordinary senses and the skills to use them, which translate into exceptional accuracy over enormous distances.","Name":"Marksman"}}
+{"id":277672,"legacy_index":79,"fields":{"Description":"Though often self-serving, Sleepers tend to be independent and agile. This has its own usefulness, thus Sleepers are officially sanctioned by the Papal Authority.","Name":"Sleeper"}}
+{"id":277673,"legacy_index":80,"fields":{"Description":"A highly classified group, Redeemers serve as the stealth force of the Cora Alliance. Their existence is not generally known.","Name":"Redeemer"}}
+{"id":277674,"legacy_index":81,"fields":{"Description":"_","Name":"-1"}}
+{"id":277675,"legacy_index":82,"fields":{"Description":"_","Name":"-1"}}
+{"id":277676,"legacy_index":83,"fields":{"Description":"_","Name":"-1"}}
+{"id":277677,"legacy_index":84,"fields":{"Description":"_","Name":"-1"}}
+{"id":277678,"legacy_index":85,"fields":{"Description":"_","Name":"-1"}}
+{"id":277679,"legacy_index":86,"fields":{"Description":"_","Name":"-1"}}
+{"id":277680,"legacy_index":87,"fields":{"Description":"_","Name":"-1"}}
+{"id":277681,"legacy_index":88,"fields":{"Description":"_","Name":"-1"}}
+{"id":277682,"legacy_index":89,"fields":{"Description":"_","Name":"-1"}}
+{"id":277683,"legacy_index":90,"fields":{"Description":"Spiritualists employ all Forces, save those used by the Bellato, to overcome their opponents. Following the first promotion, Spiritualists may opt to become either a Magus, which use Force directly to combat foes or Graziers, which are the only Force users that can summon Anima.","Name":"Mystic"}}
+{"id":277684,"legacy_index":91,"fields":{"Description":"Considered to be the founders of Force use, Magus' have become considerably more aggresive since the War of the Color, and tend to channel their Dark Force expertise expressly for combat purposes.","Name":"Magus"}}
+{"id":277685,"legacy_index":92,"fields":{"Description":"Summoners wield Force to draw and control spiritual energy, particularly the powerful otherworldly beings known as Anima. They may wield a few direct Forces, but every Grazier prefers to employ at least one Animus.","Name":"Summoner"}}
+{"id":277686,"legacy_index":93,"fields":{"Description":"Widely recognized as the most efficient Force users, ArchMagus' possess the capability to render foes immobile and wield Force in combat to devastating effect.","Name":"ArchMagus"}}
+{"id":277687,"legacy_index":94,"fields":{"Description":"Blessed by DECEM with the capability to instantly transport comrades to safety, Reaves serve as support Force wielders for the Holy Cora Alliance.","Name":"Reave"}}
+{"id":277688,"legacy_index":95,"fields":{"Description":"Fausts have the training, comprehension, and will to call and control the most powerful Anima.","Name":"Faust"}}
+{"id":277689,"legacy_index":96,"fields":{"Description":"_","Name":"-1"}}
+{"id":277690,"legacy_index":97,"fields":{"Description":"Testing 3rd Class Selection","Name":"3rd Class #1"}}
+{"id":277691,"legacy_index":98,"fields":{"Description":"Testing 3rd Class Selection","Name":"3rd Class #2"}}
+{"id":277692,"legacy_index":99,"fields":{"Description":"Testing 3rd Class Selection","Name":"3rd Class #3"}}
+{"id":277693,"legacy_index":100,"fields":{"Description":"_","Name":"-1"}}
+{"id":277694,"legacy_index":101,"fields":{"Description":"_","Name":"-1"}}
+{"id":277695,"legacy_index":102,"fields":{"Description":"_","Name":"-1"}}
+{"id":277696,"legacy_index":103,"fields":{"Description":"_","Name":"-1"}}
+{"id":277697,"legacy_index":104,"fields":{"Description":"_","Name":"-1"}}
+{"id":277698,"legacy_index":105,"fields":{"Description":"Specialists tend more to production than combat. They engage in hunting, but more often than not, this is simply for the purpose of acquiring raw materials for creating or upgrading items. Following the first promotion, Specialists may proceed to become Craftsmen, vastly improving their production capabilities.","Name":"Specialist"}}
+{"id":277699,"legacy_index":106,"fields":{"Description":"Craftsmen possess the capability to mine, process, produce, and create quality items. They are not considered combatants per se, but are recognized as vital to the Holy Cora Alliance.","Name":"Craftsman"}}
+{"id":277700,"legacy_index":107,"fields":{"Description":"_","Name":"-1"}}
+{"id":277701,"legacy_index":108,"fields":{"Description":"Tasked with overseeing armour supply for Alliance forces, Artisans are known for imbuing their work with both functionality and artistry.","Name":"Artisan"}}
+{"id":277702,"legacy_index":109,"fields":{"Description":"_","Name":"-1"}}
+{"id":277703,"legacy_index":110,"fields":{"Description":"_","Name":"-1"}}
+{"id":277704,"legacy_index":111,"fields":{"Description":"_","Name":"-1"}}
+{"id":277705,"legacy_index":112,"fields":{"Description":"_","Name":"-1"}}
+{"id":277706,"legacy_index":113,"fields":{"Description":"_","Name":"-1"}}
+{"id":277707,"legacy_index":114,"fields":{"Description":"_","Name":"-1"}}
+{"id":277708,"legacy_index":115,"fields":{"Description":"_","Name":"-1"}}
+{"id":277709,"legacy_index":116,"fields":{"Description":"_","Name":"-1"}}
+{"id":277710,"legacy_index":117,"fields":{"Description":"_","Name":"-1"}}
+{"id":277711,"legacy_index":118,"fields":{"Description":"_","Name":"-1"}}
+{"id":277712,"legacy_index":119,"fields":{"Description":"_","Name":"-1"}}
+{"id":277713,"legacy_index":120,"fields":{"Description":"Warrior units are built for strength and melee combat, over other classes. They utilize two-handed weapons or one-handed weapons with shields. First promotion enables Warriors to become Punisher units, which utilize two-hand weapons and skills including Mangle to deal serious damage; or Gladius units, which maximize defense capability.","Name":"Warrior"}}
+{"id":277714,"legacy_index":121,"fields":{"Description":"Destroyer units function as the main force for the Accretian army. They are very competent in melee combat and are the most powerful warriors among the three races on Novus.","Name":"Destroyer"}}
+{"id":277715,"legacy_index":122,"fields":{"Description":"Gladius units utilize one-hand weapons with the unique Accretian shields, which are significantly more powerful than those of other races. Gladius class skills therefore prioritize shield techniques.","Name":"Gladius"}}
+{"id":277716,"legacy_index":123,"fields":{"Description":"Punisher units have the capacity to identify opponentsï¿½ weak points and use skills to ensnare enemies.","Name":"Punisher"}}
+{"id":277717,"legacy_index":124,"fields":{"Description":"Assaulter units equalize potent offensive and defensive capacity.","Name":"Dreadnought"}}
+{"id":277718,"legacy_index":125,"fields":{"Description":"Built to withstand Force assaults, Warders are structured with innovative frames that enable more efficient use of chargers.","Name":"Warder"}}
+{"id":277719,"legacy_index":126,"fields":{"Description":"_","Name":"-1"}}
+{"id":277720,"legacy_index":127,"fields":{"Description":"_","Name":"-1"}}
+{"id":277721,"legacy_index":128,"fields":{"Description":"_","Name":"-1"}}
+{"id":277722,"legacy_index":129,"fields":{"Description":"_","Name":"-1"}}
+{"id":277723,"legacy_index":130,"fields":{"Description":"_","Name":"-1"}}
+{"id":277724,"legacy_index":131,"fields":{"Description":"_","Name":"-1"}}
+{"id":277725,"legacy_index":132,"fields":{"Description":"_","Name":"-1"}}
+{"id":277726,"legacy_index":133,"fields":{"Description":"_","Name":"-1"}}
+{"id":277727,"legacy_index":134,"fields":{"Description":"_","Name":"-1"}}
+{"id":277728,"legacy_index":135,"fields":{"Description":"Ranger units are built for ranged combat, utilizing bows or guns. They are supplied with increased velocity to minimize damage taken. First promotion enables Rangers to become Gunner units, which utilize Launcher attack skills; or Scout units, which utilize skills such as Trapping.","Name":"Ranger"}}
+{"id":277729,"legacy_index":136,"fields":{"Description":"Gunner units are capable of both ranged and melee combat. All Accretian soldiers are able to utilize Launchers; however, Gunners are specifically structured for Launcher use.","Name":"Gunner"}}
+{"id":277730,"legacy_index":137,"fields":{"Description":"Scout units are built to perform in ranged combat as well as arm and disarm traps. Scout class skills therefore prioritize trapping techniques.","Name":"Scout"}}
+{"id":277731,"legacy_index":138,"fields":{"Description":"Annihilator units are the best designed for Launcher utilization. They are a nearly invincible force in combat.","Name":"Annihilator"}}
+{"id":277732,"legacy_index":139,"fields":{"Description":"Desolator units are built with the capacity to extricate associates from hazardous circumstances. They are able to override self-preservation mandates.","Name":"Desolator"}}
+{"id":277733,"legacy_index":140,"fields":{"Description":"Strong offense and increased velocity enable Infiltrator units to dispense critical damage. They are often deployed to infiltrate enemy headquarters.","Name":"Infiltrator"}}
+{"id":277734,"legacy_index":141,"fields":{"Description":"_","Name":"-1"}}
+{"id":277735,"legacy_index":142,"fields":{"Description":"_","Name":"-1"}}
+{"id":277736,"legacy_index":143,"fields":{"Description":"_","Name":"-1"}}
+{"id":277737,"legacy_index":144,"fields":{"Description":"_","Name":"-1"}}
+{"id":277738,"legacy_index":145,"fields":{"Description":"_","Name":"-1"}}
+{"id":277739,"legacy_index":146,"fields":{"Description":"_","Name":"-1"}}
+{"id":277740,"legacy_index":147,"fields":{"Description":"_","Name":"-1"}}
+{"id":277741,"legacy_index":148,"fields":{"Description":"_","Name":"-1"}}
+{"id":277742,"legacy_index":149,"fields":{"Description":"_","Name":"-1"}}
+{"id":277743,"legacy_index":150,"fields":{"Description":"Specialist units are built for production rather than combat. They are enabled to hunt monsters, but primarily for the purpose of obtaining raw materials to be utilized in item making and upgrading. First promotion enables Specialists to become Engineer units, which are enabled for improved production capacity.","Name":"Specialist"}}
+{"id":277744,"legacy_index":151,"fields":{"Description":"Engineer units are built for improved production and sufficient combat ability to achieve goals and enable self-preservation.","Name":"Engineer"}}
+{"id":277745,"legacy_index":152,"fields":{"Description":"_","Name":"-1"}}
+{"id":277746,"legacy_index":153,"fields":{"Description":"Scientist units are built with the capacity to repair wounded soldiers and engage in defensive combat.","Name":"Scientist"}}
+{"id":277747,"legacy_index":154,"fields":{"Description":"Battle Leader units are built with the capacity to increase associatesï¿½ speed and decrease opponentsï¿½ defense.","Name":"Battle Leader"}}
+{"id":277748,"legacy_index":155,"fields":{"Description":"_","Name":"-1"}}
+{"id":277749,"legacy_index":156,"fields":{"Description":"_","Name":"-1"}}
+{"id":277750,"legacy_index":157,"fields":{"Description":"_","Name":"-1"}}
+{"id":277751,"legacy_index":158,"fields":{"Description":"_","Name":"-1"}}
+{"id":277752,"legacy_index":159,"fields":{"Description":"_","Name":"-1"}}
+{"id":277753,"legacy_index":160,"fields":{"Description":"_","Name":"-1"}}
+{"id":277754,"legacy_index":161,"fields":{"Description":"_","Name":"-1"}}
+{"id":277755,"legacy_index":162,"fields":{"Description":"_","Name":"-1"}}
+{"id":277756,"legacy_index":163,"fields":{"Description":"_","Name":"-1"}}
+{"id":277757,"legacy_index":164,"fields":{"Description":"_","Name":"-1"}}

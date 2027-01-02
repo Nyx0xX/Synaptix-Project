@@ -1,0 +1,711 @@
+{"id":283283,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":283284,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":283285,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":283286,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":283287,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":283288,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":283289,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":283290,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":283291,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":283292,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":283293,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":283294,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":283295,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":283296,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":283297,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":283298,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":283299,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":283300,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":283301,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":283302,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":283303,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":283304,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":283305,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":283306,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":283307,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 50"}
+{"id":283308,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 125"}
+{"id":283309,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 250"}
+{"id":283310,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 500"}
+{"id":283311,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1000"}
+{"id":283312,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1500"}
+{"id":283313,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2000"}
+{"id":283314,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2500"}
+{"id":283315,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 50"}
+{"id":283316,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 125"}
+{"id":283317,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 250"}
+{"id":283318,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 500"}
+{"id":283319,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1000"}
+{"id":283320,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1500"}
+{"id":283321,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2000"}
+{"id":283322,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2500"}
+{"id":283323,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 50"}
+{"id":283324,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 125"}
+{"id":283325,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 250"}
+{"id":283326,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 500"}
+{"id":283327,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1000"}
+{"id":283328,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1500"}
+{"id":283329,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2000"}
+{"id":283330,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2500"}
+{"id":283331,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 100"}
+{"id":283332,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 200"}
+{"id":283333,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 400"}
+{"id":283334,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 800"}
+{"id":283335,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 100"}
+{"id":283336,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 200"}
+{"id":283337,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 400"}
+{"id":283338,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 800"}
+{"id":283339,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 100"}
+{"id":283340,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 200"}
+{"id":283341,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 400"}
+{"id":283342,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 800"}
+{"id":283343,"field_path":"name","locale":"en-ph","text":"Adrenalin Potion"}
+{"id":283344,"field_path":"name","locale":"en-ph","text":"Adrenalin Potion"}
+{"id":283345,"field_path":"name","locale":"en-ph","text":"Over Drive Charger"}
+{"id":283346,"field_path":"name","locale":"en-ph","text":"Training Bless HP Potion 100"}
+{"id":283347,"field_path":"name","locale":"en-ph","text":"Training Pope HP Potion 100"}
+{"id":283348,"field_path":"name","locale":"en-ph","text":"Training Venom HP Charger 100"}
+{"id":283349,"field_path":"name","locale":"en-ph","text":"Training Aid FP Potion 50"}
+{"id":283350,"field_path":"name","locale":"en-ph","text":"Training Priest FP Potion 50"}
+{"id":283351,"field_path":"name","locale":"en-ph","text":"Training Mirror FP Charger 50"}
+{"id":283352,"field_path":"name","locale":"en-ph","text":"Training Care Stamina Potion 100Recover SP."}
+{"id":283353,"field_path":"name","locale":"en-ph","text":"Training Bishop Stamina Potion 1Recover SP."}
+{"id":283354,"field_path":"name","locale":"en-ph","text":"Training Optimus Stamina ChargerRecover SP."}
+{"id":283355,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":283356,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":283357,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":283358,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":283359,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":283360,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":283361,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":283362,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":283363,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":283364,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":283365,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":283366,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":283367,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":283368,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":283369,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":283370,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":283371,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":283372,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":283373,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":283374,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":283375,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":283376,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":283377,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":283378,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":283379,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":283380,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":283381,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":283382,"field_path":"name","locale":"en-ph","text":"Chestnut"}
+{"id":283383,"field_path":"name","locale":"en-ph","text":"Jujube"}
+{"id":283384,"field_path":"name","locale":"en-ph","text":"Red-ripe Persimmon"}
+{"id":283385,"field_path":"name","locale":"en-ph","text":"Pine Needled Rice Cake"}
+{"id":283386,"field_path":"name","locale":"en-ph","text":"Pine Needled Mugwort Rice Cake"}
+{"id":283387,"field_path":"name","locale":"en-ph","text":"SuperChestnut"}
+{"id":283388,"field_path":"name","locale":"en-ph","text":"Advanced Adrenalin Potion"}
+{"id":283389,"field_path":"name","locale":"en-ph","text":"Advanced Adrenalin Potion"}
+{"id":283390,"field_path":"name","locale":"en-ph","text":"Advanced Over Drive Charger"}
+{"id":283391,"field_path":"name","locale":"en-ph","text":"Groundnut"}
+{"id":283392,"field_path":"name","locale":"en-ph","text":"Walnut"}
+{"id":283393,"field_path":"name","locale":"en-ph","text":"Pine Nut"}
+{"id":283394,"field_path":"name","locale":"en-ph","text":"Burst Potion"}
+{"id":283395,"field_path":"name","locale":"en-ph","text":"Burst Potion"}
+{"id":283396,"field_path":"name","locale":"en-ph","text":"Offense Charger"}
+{"id":283397,"field_path":"name","locale":"en-ph","text":"Protect Potion"}
+{"id":283398,"field_path":"name","locale":"en-ph","text":"Protect Potion"}
+{"id":283399,"field_path":"name","locale":"en-ph","text":"Defense Charger"}
+{"id":283400,"field_path":"name","locale":"en-ph","text":"Composed Potion"}
+{"id":283401,"field_path":"name","locale":"en-ph","text":"Composed Potion"}
+{"id":283402,"field_path":"name","locale":"en-ph","text":"Composed Charger"}
+{"id":283403,"field_path":"name","locale":"en-ph","text":"Candy"}
+{"id":283404,"field_path":"name","locale":"en-ph","text":"ChristmasCandy"}
+{"id":283405,"field_path":"name","locale":"en-ph","text":"Cake"}
+{"id":283406,"field_path":"name","locale":"en-ph","text":"DeliciousCandy"}
+{"id":283407,"field_path":"name","locale":"en-ph","text":"DeliciousChristmasCandy"}
+{"id":283408,"field_path":"name","locale":"en-ph","text":"DeliciousCake"}
+{"id":283409,"field_path":"name","locale":"en-ph","text":"Christmas AttackPowerIncrease50PIncrease HP."}
+{"id":283410,"field_path":"name","locale":"en-ph","text":"Christmas DefensePowerIncrease50Increase HP."}
+{"id":283411,"field_path":"name","locale":"en-ph","text":"Advanced Composed Potion"}
+{"id":283412,"field_path":"name","locale":"en-ph","text":"Advanced Composed Potion"}
+{"id":283413,"field_path":"name","locale":"en-ph","text":"Advanced Composed Charger"}
+{"id":283414,"field_path":"name","locale":"en-ph","text":"GuangWooPotion"}
+{"id":283415,"field_path":"name","locale":"en-ph","text":"JikNeoSacredWater"}
+{"id":283416,"field_path":"name","locale":"en-ph","text":"OGokBab"}
+{"id":283417,"field_path":"name","locale":"en-ph","text":"Yaksik"}
+{"id":283418,"field_path":"name","locale":"en-ph","text":"Fullmoon Offensive Potion"}
+{"id":283419,"field_path":"name","locale":"en-ph","text":"Fullmoon Defensive Potion"}
+{"id":283420,"field_path":"name","locale":"en-ph","text":"Fullmoon Composed Potion"}
+{"id":283421,"field_path":"name","locale":"en-ph","text":"BlessHPPotion 4000"}
+{"id":283422,"field_path":"name","locale":"en-ph","text":"PopeHPPotion 4000"}
+{"id":283423,"field_path":"name","locale":"en-ph","text":"AidHPPotion 4000"}
+{"id":283424,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+3200"}
+{"id":283425,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+3200"}
+{"id":283426,"field_path":"name","locale":"en-ph","text":"AidHPCharger+3200"}
+{"id":283427,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+3500"}
+{"id":283428,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+3500"}
+{"id":283429,"field_path":"name","locale":"en-ph","text":"AidHPCharger+3500"}
+{"id":283430,"field_path":"name","locale":"en-ph","text":"Chaos Potion"}
+{"id":283431,"field_path":"name","locale":"en-ph","text":"Chaos Potion"}
+{"id":283432,"field_path":"name","locale":"en-ph","text":"Chaos Charger"}
+{"id":283433,"field_path":"name","locale":"en-ph","text":"Chaos CurePotion"}
+{"id":283434,"field_path":"name","locale":"en-ph","text":"Chaos CurePotion"}
+{"id":283435,"field_path":"name","locale":"en-ph","text":"Chaos CureCharger"}
+{"id":283436,"field_path":"name","locale":"en-ph","text":"Small Protect Potion"}
+{"id":283437,"field_path":"name","locale":"en-ph","text":"Small Protect Potion"}
+{"id":283438,"field_path":"name","locale":"en-ph","text":"Small Defense Charger"}
+{"id":283439,"field_path":"name","locale":"en-ph","text":"Bust Potion[Quest]"}
+{"id":283440,"field_path":"name","locale":"en-ph","text":"Bust Potion[Quest]"}
+{"id":283441,"field_path":"name","locale":"en-ph","text":"Offense Charger[Quest]"}
+{"id":283442,"field_path":"name","locale":"en-ph","text":"Protect Potion[Quest]"}
+{"id":283443,"field_path":"name","locale":"en-ph","text":"Protect Potion[Quest]"}
+{"id":283444,"field_path":"name","locale":"en-ph","text":"Defense Charger[Quest]"}
+{"id":283445,"field_path":"name","locale":"en-ph","text":"Training BlessHPPotion+250"}
+{"id":283446,"field_path":"name","locale":"en-ph","text":"Training PopeHPPotion+250"}
+{"id":283447,"field_path":"name","locale":"en-ph","text":"Training AidHPCharger+250"}
+{"id":283448,"field_path":"name","locale":"en-ph","text":"Burst Potion[Premium]"}
+{"id":283449,"field_path":"name","locale":"en-ph","text":"Burst Potion[Premium]"}
+{"id":283450,"field_path":"name","locale":"en-ph","text":"Offense Charger[Premium]"}
+{"id":283451,"field_path":"name","locale":"en-ph","text":"Protect Potion[Premium]"}
+{"id":283452,"field_path":"name","locale":"en-ph","text":"Protect Potion[Premium]"}
+{"id":283453,"field_path":"name","locale":"en-ph","text":"Defense Charger[Premium]"}
+{"id":283454,"field_path":"name","locale":"en-ph","text":"Composed Potion[Premium]"}
+{"id":283455,"field_path":"name","locale":"en-ph","text":"Composed Potion[Premium]"}
+{"id":283456,"field_path":"name","locale":"en-ph","text":"Composed Charger[Premium]"}
+{"id":283457,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+2500[Premium]"}
+{"id":283458,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+2500[Premium]"}
+{"id":283459,"field_path":"name","locale":"en-ph","text":"AidHPCharger+2500[Premium]"}
+{"id":283460,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+4000[Premium]"}
+{"id":283461,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+4000[Premium]"}
+{"id":283462,"field_path":"name","locale":"en-ph","text":"AidHPCharger+4000[Premium]"}
+{"id":283463,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283464,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283465,"field_path":"name","locale":"en-ph","text":"Burst Protect Charger"}
+{"id":283466,"field_path":"name","locale":"en-ph","text":"Critical Potion"}
+{"id":283467,"field_path":"name","locale":"en-ph","text":"Critical Potion"}
+{"id":283468,"field_path":"name","locale":"en-ph","text":"Critical Charger"}
+{"id":283469,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":283470,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":283471,"field_path":"name","locale":"en-ph","text":"BuildUp Charger"}
+{"id":283472,"field_path":"name","locale":"en-ph","text":"QuickSkill Potion"}
+{"id":283473,"field_path":"name","locale":"en-ph","text":"QuickSkill Potion"}
+{"id":283474,"field_path":"name","locale":"en-ph","text":"QuickSkill Charger"}
+{"id":283475,"field_path":"name","locale":"en-ph","text":"Stealth Potion"}
+{"id":283476,"field_path":"name","locale":"en-ph","text":"StealthPotion"}
+{"id":283477,"field_path":"name","locale":"en-ph","text":"Stealth Charger"}
+{"id":283478,"field_path":"name","locale":"en-ph","text":"Smart Potion"}
+{"id":283479,"field_path":"name","locale":"en-ph","text":"Smart Potion"}
+{"id":283480,"field_path":"name","locale":"en-ph","text":"Smart Charger"}
+{"id":283481,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":283482,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":283483,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":283484,"field_path":"name","locale":"en-ph","text":"Cure Potion[Premium]"}
+{"id":283485,"field_path":"name","locale":"en-ph","text":"Cure Potion[Premium]"}
+{"id":283486,"field_path":"name","locale":"en-ph","text":"Cure Charger[Premium]"}
+{"id":283487,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283488,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283489,"field_path":"name","locale":"en-ph","text":"Offense Critical Charger"}
+{"id":283490,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283491,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283492,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger"}
+{"id":283493,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283494,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283495,"field_path":"name","locale":"en-ph","text":"Offense QuickSkill Charger"}
+{"id":283496,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283497,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283498,"field_path":"name","locale":"en-ph","text":"Offense Composed Charger"}
+{"id":283499,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion[Premium]"}
+{"id":283500,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion[Premium]"}
+{"id":283501,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger[Premium]Maximum HP and DEF are increase"}
+{"id":283502,"field_path":"name","locale":"en-ph","text":"Bust Composed QuickSkill Potion"}
+{"id":283503,"field_path":"name","locale":"en-ph","text":"Bust Composed QuickSkill Potion"}
+{"id":283504,"field_path":"name","locale":"en-ph","text":"Offense Composed QuickSkill CharIncrease ATK and ACCURACY, and"}
+{"id":283505,"field_path":"name","locale":"en-ph","text":"Bust Composed Smart Potion"}
+{"id":283506,"field_path":"name","locale":"en-ph","text":"Bust Composed Smart Potion"}
+{"id":283507,"field_path":"name","locale":"en-ph","text":"Offense Composed Smart Charger"}
+{"id":283508,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed Potion"}
+{"id":283509,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed Potion"}
+{"id":283510,"field_path":"name","locale":"en-ph","text":"Offense Defense Composed ChargerATK, DEF, ACCURACY are increase"}
+{"id":283511,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed QuickSkillATK, DEF and ACCURACY are incre"}
+{"id":283512,"field_path":"name","locale":"en-ph","text":"Bust Protect Composed QuickSkillATK, DEF and ACCURACY are incre"}
+{"id":283513,"field_path":"name","locale":"en-ph","text":"Offense Defense Composed QuickSkATK, DEF and ACCURACY are incre"}
+{"id":283514,"field_path":"name","locale":"en-ph","text":"Bust Smart Composed QuickSkill PATK, DODGE and ACCURACY are inc"}
+{"id":283515,"field_path":"name","locale":"en-ph","text":"Bust Smart Composed QuickSkill PATK, DODGE and ACCURACY are inc"}
+{"id":283516,"field_path":"name","locale":"en-ph","text":"Offense Smart Composed QuickSkilATK, DODGE and ACCURACY are inc"}
+{"id":283517,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+5000[Premium]"}
+{"id":283518,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+5000[Premium]"}
+{"id":283519,"field_path":"name","locale":"en-ph","text":"AidHPCharger+5000[Premium]"}
+{"id":283520,"field_path":"name","locale":"en-ph","text":"Lone Wolf"}
+{"id":283521,"field_path":"name","locale":"en-ph","text":"Fox's Mark"}
+{"id":283522,"field_path":"name","locale":"en-ph","text":"ClassRedefine Capsule"}
+{"id":283523,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Potion"}
+{"id":283524,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Potion"}
+{"id":283525,"field_path":"name","locale":"en-ph","text":"Maximum Adrenalin Charger"}
+{"id":283526,"field_path":"name","locale":"en-ph","text":"Maximum Protection Potion"}
+{"id":283527,"field_path":"name","locale":"en-ph","text":"Maximum Protection Potion"}
+{"id":283528,"field_path":"name","locale":"en-ph","text":"Maximum Protection Charger"}
+{"id":283529,"field_path":"name","locale":"en-ph","text":"Concentrated Poison"}
+{"id":283530,"field_path":"name","locale":"en-ph","text":"Berserker's Vial"}
+{"id":283531,"field_path":"name","locale":"en-ph","text":"Cremul Snatcher's Cast Net"}
+{"id":283532,"field_path":"name","locale":"en-ph","text":"AfterEffect Recovery Capsule"}
+{"id":283533,"field_path":"name","locale":"en-ph","text":"Cure Charger"}
+{"id":283534,"field_path":"name","locale":"en-ph","text":"AidFPPotion+50"}
+{"id":283535,"field_path":"name","locale":"en-ph","text":"AidFPPotion+125"}
+{"id":283536,"field_path":"name","locale":"en-ph","text":"AidFPPotion+250"}
+{"id":283537,"field_path":"name","locale":"en-ph","text":"AidFPPotion+500"}
+{"id":283538,"field_path":"name","locale":"en-ph","text":"AidFPPotion+1000"}
+{"id":283539,"field_path":"name","locale":"en-ph","text":"AidFPPotion+1500"}
+{"id":283540,"field_path":"name","locale":"en-ph","text":"AidFPPotion+2000"}
+{"id":283541,"field_path":"name","locale":"en-ph","text":"AidFPPotion+2500"}
+{"id":283542,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+50"}
+{"id":283543,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+125"}
+{"id":283544,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+250"}
+{"id":283545,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+500"}
+{"id":283546,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+1000"}
+{"id":283547,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+1500"}
+{"id":283548,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+2000"}
+{"id":283549,"field_path":"name","locale":"en-ph","text":"PriestFPPotion+2500"}
+{"id":283550,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+50"}
+{"id":283551,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+125"}
+{"id":283552,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+250"}
+{"id":283553,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+500"}
+{"id":283554,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+1000"}
+{"id":283555,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+1500"}
+{"id":283556,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+2000"}
+{"id":283557,"field_path":"name","locale":"en-ph","text":"MirrorFPCharger+2500"}
+{"id":283558,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":283559,"field_path":"name","locale":"en-ph","text":"Summon Potion"}
+{"id":283560,"field_path":"name","locale":"en-ph","text":"Teleport Potion"}
+{"id":283561,"field_path":"name","locale":"en-ph","text":"Gain 1%EXP Potion"}
+{"id":283562,"field_path":"name","locale":"en-ph","text":"Gain 100millionEXP Potion"}
+{"id":283563,"field_path":"name","locale":"en-ph","text":"DefenceGauge recovery potion"}
+{"id":283564,"field_path":"name","locale":"en-ph","text":"Exile Rune"}
+{"id":283565,"field_path":"name","locale":"en-ph","text":"Destruction Rune"}
+{"id":283566,"field_path":"name","locale":"en-ph","text":"Oblivion Rune"}
+{"id":283567,"field_path":"name","locale":"en-ph","text":"Restraint Rune"}
+{"id":283568,"field_path":"name","locale":"en-ph","text":"Darkness Rune"}
+{"id":283569,"field_path":"name","locale":"en-ph","text":"Convert Rune"}
+{"id":283570,"field_path":"name","locale":"en-ph","text":"Swift Rune"}
+{"id":283571,"field_path":"name","locale":"en-ph","text":"Escape Rune"}
+{"id":283572,"field_path":"name","locale":"en-ph","text":"Defense Rune"}
+{"id":283573,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 150Recover DEF GAUGE."}
+{"id":283574,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 100Recover DEF GAUGE."}
+{"id":283575,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 50"}
+{"id":283576,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 40"}
+{"id":283577,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 30"}
+{"id":283578,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 20"}
+{"id":283579,"field_path":"name","locale":"en-ph","text":"DefenseGauge recovery potion 10"}
+{"id":283580,"field_path":"name","locale":"en-ph","text":"Trap Detector 5secs"}
+{"id":283581,"field_path":"name","locale":"en-ph","text":"Trap Detector 1minute"}
+{"id":283582,"field_path":"name","locale":"en-ph","text":"Elf's Blood"}
+{"id":283583,"field_path":"name","locale":"en-ph","text":"Elf's Tear"}
+{"id":283584,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 50% for 3Increase EXP gained."}
+{"id":283585,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 100% for Increase EXP gained."}
+{"id":283586,"field_path":"name","locale":"en-ph","text":"x1 PT gains."}
+{"id":283587,"field_path":"name","locale":"en-ph","text":"x2 PT gains."}
+{"id":283588,"field_path":"name","locale":"en-ph","text":"x4 PT gains."}
+{"id":283589,"field_path":"name","locale":"en-ph","text":"Increase DROP RATE by 50% for 30Increase DROP."}
+{"id":283590,"field_path":"name","locale":"en-ph","text":"Increase DROP RATE by 100% for 1Increase DROP."}
+{"id":283591,"field_path":"name","locale":"en-ph","text":"x2 MINE RATE for 30 min."}
+{"id":283592,"field_path":"name","locale":"en-ph","text":"x4 MINE RATE for 30 min."}
+{"id":283593,"field_path":"name","locale":"en-ph","text":"Upgrade DefenseGauge recovery poRecover DEF GAUGE."}
+{"id":283594,"field_path":"name","locale":"en-ph","text":"Original place revival potion."}
+{"id":283595,"field_path":"name","locale":"en-ph","text":"PotionBuff ExpansionCapsule"}
+{"id":283596,"field_path":"name","locale":"en-ph","text":"Small EXP gain potion"}
+{"id":283597,"field_path":"name","locale":"en-ph","text":"Queen Crook Leg Food"}
+{"id":283598,"field_path":"name","locale":"en-ph","text":"Najaal's Crystal"}
+{"id":283599,"field_path":"name","locale":"en-ph","text":"Ironman's Potion"}
+{"id":283600,"field_path":"name","locale":"en-ph","text":"Customized BloodSucker"}
+{"id":283601,"field_path":"name","locale":"en-ph","text":"EXP Potion"}
+{"id":283602,"field_path":"name","locale":"en-ph","text":"Chocolate [Valentine Day Item]"}
+{"id":283603,"field_path":"name","locale":"en-ph","text":"Love Bouquet [Valentine Day Item]"}
+{"id":283604,"field_path":"name","locale":"en-ph","text":"Movement Speed+ Potion"}
+{"id":283605,"field_path":"name","locale":"en-ph","text":"Candy [White Day Item]"}
+{"id":283606,"field_path":"name","locale":"en-ph","text":"Cafe Only Burst Potion"}
+{"id":283607,"field_path":"name","locale":"en-ph","text":"Cafe Only Burst Potion"}
+{"id":283608,"field_path":"name","locale":"en-ph","text":"Cafe Only Offence Charger"}
+{"id":283609,"field_path":"name","locale":"en-ph","text":"Cafe Only Protect Potion"}
+{"id":283610,"field_path":"name","locale":"en-ph","text":"Cafe Only Protect Potion"}
+{"id":283611,"field_path":"name","locale":"en-ph","text":"Cafe Only Defence Charger"}
+{"id":283612,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Potion"}
+{"id":283613,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Potion"}
+{"id":283614,"field_path":"name","locale":"en-ph","text":"Cafe Only Composed Charger"}
+{"id":283615,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Potion"}
+{"id":283616,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Potion"}
+{"id":283617,"field_path":"name","locale":"en-ph","text":"Cafe Only Smart Charger"}
+{"id":283618,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+2000"}
+{"id":283619,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+3000"}
+{"id":283620,"field_path":"name","locale":"en-ph","text":"Cafe Only BlessHPPotion+4000"}
+{"id":283621,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+2000"}
+{"id":283622,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+3000"}
+{"id":283623,"field_path":"name","locale":"en-ph","text":"Cafe Only PopeHPPotion+4000"}
+{"id":283624,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+2000"}
+{"id":283625,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+3000"}
+{"id":283626,"field_path":"name","locale":"en-ph","text":"Cafe Only AidHPCharger+4000"}
+{"id":283627,"field_path":"name","locale":"en-ph","text":"Warehouse Expansion Capsule"}
+{"id":283628,"field_path":"name","locale":"en-ph","text":"Favored cure potion 1Lv"}
+{"id":283629,"field_path":"name","locale":"en-ph","text":"Favored cure potion 2Lv"}
+{"id":283630,"field_path":"name","locale":"en-ph","text":"Favored cure potion 3Lv"}
+{"id":283631,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 1Lv"}
+{"id":283632,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 2Lv"}
+{"id":283633,"field_path":"name","locale":"en-ph","text":"Favored Freedom Potion 3Lv"}
+{"id":283634,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+4000[Special]"}
+{"id":283635,"field_path":"name","locale":"en-ph","text":"BlessHPPotion+5000[Special]"}
+{"id":283636,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+4000[Special]"}
+{"id":283637,"field_path":"name","locale":"en-ph","text":"PopeHPPotion+5000[Special]"}
+{"id":283638,"field_path":"name","locale":"en-ph","text":"AidHPPotion+4000[Special]"}
+{"id":283639,"field_path":"name","locale":"en-ph","text":"AidHPPotion+5000[Special]"}
+{"id":283640,"field_path":"name","locale":"en-ph","text":"7% EXP Gain Potion"}
+{"id":283641,"field_path":"name","locale":"en-ph","text":"Small EXP Gain Potion"}
+{"id":283642,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Dream"}
+{"id":283643,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Defense"}
+{"id":283644,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Iron Amor"}
+{"id":283645,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Wild"}
+{"id":283646,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Double Width"}
+{"id":283647,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Disjoint"}
+{"id":283648,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Sense"}
+{"id":283649,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Hide"}
+{"id":283650,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Speed of Light"}
+{"id":283651,"field_path":"name","locale":"en-ph","text":"DNA Capsule of Silence"}
+{"id":283652,"field_path":"name","locale":"en-ph","text":"Buildup Burst Project Potion [Quest]"}
+{"id":283653,"field_path":"name","locale":"en-ph","text":"Buildup Burst Project Potion [Quest]"}
+{"id":283654,"field_path":"name","locale":"en-ph","text":"Buildup Offense Defense Potion [Quest]"}
+{"id":283655,"field_path":"name","locale":"en-ph","text":"5% EXP Gain Potion"}
+{"id":283656,"field_path":"name","locale":"en-ph","text":"Roast Chestnut"}
+{"id":283657,"field_path":"name","locale":"en-ph","text":"Roast Sweet Potato"}
+{"id":283658,"field_path":"name","locale":"en-ph","text":"Hot Chocolate"}
+{"id":283659,"field_path":"name","locale":"en-ph","text":"Trap Detector 30seconds"}
+{"id":283660,"field_path":"name","locale":"en-ph","text":"Gold Capsule+1"}
+{"id":283661,"field_path":"name","locale":"en-ph","text":"Gold Capsule+2"}
+{"id":283662,"field_path":"name","locale":"en-ph","text":"Gold Capsule+3"}
+{"id":283663,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4"}
+{"id":283664,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5"}
+{"id":283665,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6"}
+{"id":283666,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7"}
+{"id":283667,"field_path":"name","locale":"en-ph","text":"Gold Capsule+8"}
+{"id":283668,"field_path":"name","locale":"en-ph","text":"Gold Capsule+9"}
+{"id":283669,"field_path":"name","locale":"en-ph","text":"Gold Capsule+10"}
+{"id":283670,"field_path":"name","locale":"en-ph","text":"Gold Capsule+11"}
+{"id":283671,"field_path":"name","locale":"en-ph","text":"Gold Capsule+12"}
+{"id":283672,"field_path":"name","locale":"en-ph","text":"Gold Capsule+13"}
+{"id":283673,"field_path":"name","locale":"en-ph","text":"Gold Capsule+14"}
+{"id":283674,"field_path":"name","locale":"en-ph","text":"Gold Capsule+15"}
+{"id":283675,"field_path":"name","locale":"en-ph","text":"Gold Capsule+16"}
+{"id":283676,"field_path":"name","locale":"en-ph","text":"Gold Capsule+17"}
+{"id":283677,"field_path":"name","locale":"en-ph","text":"Gold Capsule+18"}
+{"id":283678,"field_path":"name","locale":"en-ph","text":"Gold Capsule+19"}
+{"id":283679,"field_path":"name","locale":"en-ph","text":"Gold Capsule+21"}
+{"id":283680,"field_path":"name","locale":"en-ph","text":"Gold Capsule+22"}
+{"id":283681,"field_path":"name","locale":"en-ph","text":"Gold Capsule+23"}
+{"id":283682,"field_path":"name","locale":"en-ph","text":"Gold Capsule+24"}
+{"id":283683,"field_path":"name","locale":"en-ph","text":"Gold Capsule+25"}
+{"id":283684,"field_path":"name","locale":"en-ph","text":"Gold Capsule+26"}
+{"id":283685,"field_path":"name","locale":"en-ph","text":"Gold Capsule+27"}
+{"id":283686,"field_path":"name","locale":"en-ph","text":"Gold Capsule+28"}
+{"id":283687,"field_path":"name","locale":"en-ph","text":"Gold Capsule+29"}
+{"id":283688,"field_path":"name","locale":"en-ph","text":"Gold Capsule+3000"}
+{"id":283689,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4000"}
+{"id":283690,"field_path":"name","locale":"en-ph","text":"Gold Capsule+4500"}
+{"id":283691,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5000"}
+{"id":283692,"field_path":"name","locale":"en-ph","text":"Gold Capsule+5500"}
+{"id":283693,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6000"}
+{"id":283694,"field_path":"name","locale":"en-ph","text":"Gold Capsule+6500"}
+{"id":283695,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7000"}
+{"id":283696,"field_path":"name","locale":"en-ph","text":"Gold Capsule+7500"}
+{"id":283697,"field_path":"name","locale":"en-ph","text":"Gold Capsule+10000"}
+{"id":283698,"field_path":"name","locale":"en-ph","text":"Gold Capsule+12500"}
+{"id":283699,"field_path":"name","locale":"en-ph","text":"Gold Capsule+15000"}
+{"id":283700,"field_path":"name","locale":"en-ph","text":"Gold Capsule+17500"}
+{"id":283701,"field_path":"name","locale":"en-ph","text":"Gold Capsule+20000"}
+{"id":283702,"field_path":"name","locale":"en-ph","text":"Gold Capsule+30000"}
+{"id":283703,"field_path":"name","locale":"en-ph","text":"Proximity PT restriction releaseProximity PT restriction is rel"}
+{"id":283704,"field_path":"name","locale":"en-ph","text":"Long range PT restriction releasLong range PT restriction is re"}
+{"id":283705,"field_path":"name","locale":"en-ph","text":"Defense PT restriction release pDefense PT restriction is relea"}
+{"id":283706,"field_path":"name","locale":"en-ph","text":"Force PT restriction release potForce PT restriction is release"}
+{"id":283707,"field_path":"name","locale":"en-ph","text":"Shield PT restriction release poShield PT restriction is releas"}
+{"id":283708,"field_path":"name","locale":"en-ph","text":"Race specilization PT restrictioRace specialization PT restrict"}
+{"id":283709,"field_path":"name","locale":"en-ph","text":"All PT restriction release potioAll PT restriction is released."}
+{"id":283710,"field_path":"name","locale":"en-ph","text":"Super Critical Potion[Cash]"}
+{"id":283711,"field_path":"name","locale":"en-ph","text":"Super Critical Potion[Cash]"}
+{"id":283712,"field_path":"name","locale":"en-ph","text":"Super Critical Charger[Cash]"}
+{"id":283713,"field_path":"name","locale":"en-ph","text":"Super Smart Potion[Cash]"}
+{"id":283714,"field_path":"name","locale":"en-ph","text":"Super Smart Potion[Cash]"}
+{"id":283715,"field_path":"name","locale":"en-ph","text":"Super Smart Charger[Cash]"}
+{"id":283716,"field_path":"name","locale":"en-ph","text":"Instant Insuperable Summon PotioInvincibility for 5 seconds aft"}
+{"id":283717,"field_path":"name","locale":"en-ph","text":"Instant Insuperable Movement PotInvincibility for 5 seconds aft"}
+{"id":283718,"field_path":"name","locale":"en-ph","text":"Invisible Potion"}
+{"id":283719,"field_path":"name","locale":"en-ph","text":"Invisible Potion"}
+{"id":283720,"field_path":"name","locale":"en-ph","text":"Invisible Charger"}
+{"id":283721,"field_path":"name","locale":"en-ph","text":"Quick Revival Potion"}
+{"id":283722,"field_path":"name","locale":"en-ph","text":"Gold Capsule+1000"}
+{"id":283723,"field_path":"name","locale":"en-ph","text":"Insuperable Movement Potion"}
+{"id":283724,"field_path":"name","locale":"en-ph","text":"Battle Summon Potion"}
+{"id":283725,"field_path":"name","locale":"en-ph","text":"Battle Teleport Potion"}
+{"id":283726,"field_path":"name","locale":"en-ph","text":"Wedding Ring"}
+{"id":283727,"field_path":"name","locale":"en-ph","text":"Full Recovery Potion"}
+{"id":283728,"field_path":"name","locale":"en-ph","text":"Neutralizing Potion"}
+{"id":283729,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 6000"}
+{"id":283730,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 6000"}
+{"id":283731,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 6000"}
+{"id":283732,"field_path":"name","locale":"en-ph","text":"ClassRedefine Capsule"}
+{"id":283733,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate bPotion that increases EXP rate"}
+{"id":283734,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate bPotion that increases EXP rate"}
+{"id":283735,"field_path":"name","locale":"en-ph","text":"Potion that increases EXP rate bPotion that increases EXP rate"}
+{"id":283736,"field_path":"name","locale":"en-ph","text":"Potion that increases PT rate byPotion that increases PT rate b"}
+{"id":283737,"field_path":"name","locale":"en-ph","text":"Potion that increases attack by Potion that increases attack by"}
+{"id":283738,"field_path":"name","locale":"en-ph","text":"Potion that increases defense byPotion that increases defense b"}
+{"id":283739,"field_path":"name","locale":"en-ph","text":"Potion that increases attack andPotion that increases attack an"}
+{"id":283740,"field_path":"name","locale":"en-ph","text":"+7777 HP Restore Potion"}
+{"id":283741,"field_path":"name","locale":"en-ph","text":"+7777 Premium Potion"}
+{"id":283742,"field_path":"name","locale":"en-ph","text":"Gain 1% EXP Potion 4X"}
+{"id":283743,"field_path":"name","locale":"en-ph","text":"Gain 1% EXP Potion 5X"}
+{"id":283744,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 4X"}
+{"id":283745,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 5X"}
+{"id":283746,"field_path":"name","locale":"en-ph","text":"Gain 7% EXP Potion 4X"}
+{"id":283747,"field_path":"name","locale":"en-ph","text":"Gain 7% EXP Potion 5X"}
+{"id":283748,"field_path":"name","locale":"en-ph","text":"Gain Small EXP Potion 4X"}
+{"id":283749,"field_path":"name","locale":"en-ph","text":"Gain Small EXP Potion 5X"}
+{"id":283750,"field_path":"name","locale":"en-ph","text":"Soma 4X"}
+{"id":283751,"field_path":"name","locale":"en-ph","text":"Soma 5X"}
+{"id":283752,"field_path":"name","locale":"en-ph","text":"5% EXP Obtain Potion 4X"}
+{"id":283753,"field_path":"name","locale":"en-ph","text":"5% EXP Obtain Potion 5X"}
+{"id":283754,"field_path":"name","locale":"en-ph","text":"88min EXP x1.8 Potion"}
+{"id":283755,"field_path":"name","locale":"en-ph","text":"88min EXP x1.8 Potion"}
+{"id":283756,"field_path":"name","locale":"en-ph","text":"888sec EXP x1.8 Potion"}
+{"id":283757,"field_path":"name","locale":"en-ph","text":"888sec EXP x1.8 Potion"}
+{"id":283758,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion"}
+{"id":283759,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion"}
+{"id":283760,"field_path":"name","locale":"en-ph","text":"8888 HP Recovery Potion"}
+{"id":283761,"field_path":"name","locale":"en-ph","text":"Increase EXP Obtain Rate I hr 10Increase EXP Obtain Rate 100% d"}
+{"id":283762,"field_path":"name","locale":"en-ph","text":"Increase Item Drop Rate I hr 100Increase Item Obtain Rate 100%"}
+{"id":283763,"field_path":"name","locale":"en-ph","text":"[40-45] Daily Quest Reward EXP PGet 1.25% experience."}
+{"id":283764,"field_path":"name","locale":"en-ph","text":"[40-45] Daily Quest Reward EXP PGet 2% experience."}
+{"id":283765,"field_path":"name","locale":"en-ph","text":"[46-50] Daily Quest Reward EXP PGet 1% experience."}
+{"id":283766,"field_path":"name","locale":"en-ph","text":"[46-50] Daily Quest Reward EXP PGet 1.25% experience."}
+{"id":283767,"field_path":"name","locale":"en-ph","text":"[51-55] Daily Quest Reward EXP PGet 1% experience."}
+{"id":283768,"field_path":"name","locale":"en-ph","text":"[51-55] Daily Quest Reward EXP PGet 1.25% experience."}
+{"id":283769,"field_path":"name","locale":"en-ph","text":"6000 HP Common Potion"}
+{"id":283770,"field_path":"name","locale":"en-ph","text":"Najaal's Crystal"}
+{"id":283771,"field_path":"name","locale":"en-ph","text":"[56-60] Daily Quest Reward EXP PGet 0.625% experience."}
+{"id":283772,"field_path":"name","locale":"en-ph","text":"Chocolate [Valentine Day Item]"}
+{"id":283773,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283774,"field_path":"name","locale":"en-ph","text":"Original place revival potion."}
+{"id":283775,"field_path":"name","locale":"en-ph","text":"Teleport Potion"}
+{"id":283776,"field_path":"name","locale":"en-ph","text":"x4 PT gains."}
+{"id":283777,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283778,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283779,"field_path":"name","locale":"en-ph","text":"Gold Capsule+10"}
+{"id":283780,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283781,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283782,"field_path":"name","locale":"en-ph","text":"Adrenalin Potion"}
+{"id":283783,"field_path":"name","locale":"en-ph","text":"Cure Potion"}
+{"id":283784,"field_path":"name","locale":"en-ph","text":"Gold Capsule+100"}
+{"id":283785,"field_path":"name","locale":"en-ph","text":"Gold Capsule+200"}
+{"id":283786,"field_path":"name","locale":"en-ph","text":"Gold Capsule+500"}
+{"id":283787,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283788,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283789,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283790,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283791,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283792,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283793,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283794,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283795,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283796,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283797,"field_path":"name","locale":"en-ph","text":"Burst Protect Potion"}
+{"id":283798,"field_path":"name","locale":"en-ph","text":"Burst Protect Charger"}
+{"id":283799,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283800,"field_path":"name","locale":"en-ph","text":"Bust Critical Potion"}
+{"id":283801,"field_path":"name","locale":"en-ph","text":"Offense Critical Charger"}
+{"id":283802,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283803,"field_path":"name","locale":"en-ph","text":"BuildUp Protect Potion"}
+{"id":283804,"field_path":"name","locale":"en-ph","text":"BuildUp Defense Charger"}
+{"id":283805,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283806,"field_path":"name","locale":"en-ph","text":"Bust QuickSkill Potion"}
+{"id":283807,"field_path":"name","locale":"en-ph","text":"Offense QuickSkill Charger"}
+{"id":283808,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283809,"field_path":"name","locale":"en-ph","text":"Bust Composed Potion"}
+{"id":283810,"field_path":"name","locale":"en-ph","text":"Offense Composed Charger"}
+{"id":283811,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 100"}
+{"id":283812,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 250"}
+{"id":283813,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 500"}
+{"id":283814,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 1000"}
+{"id":283815,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 2000"}
+{"id":283816,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 3000"}
+{"id":283817,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 4000"}
+{"id":283818,"field_path":"name","locale":"en-ph","text":"Bless HP Potion 5000"}
+{"id":283819,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 100"}
+{"id":283820,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 250"}
+{"id":283821,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 500"}
+{"id":283822,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 1000"}
+{"id":283823,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 2000"}
+{"id":283824,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 3000"}
+{"id":283825,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 4000"}
+{"id":283826,"field_path":"name","locale":"en-ph","text":"Pope HP Potion 5000"}
+{"id":283827,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 100"}
+{"id":283828,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 250"}
+{"id":283829,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 500"}
+{"id":283830,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 1000"}
+{"id":283831,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 2000"}
+{"id":283832,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 3000"}
+{"id":283833,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 4000"}
+{"id":283834,"field_path":"name","locale":"en-ph","text":"Aid HP Charger 5000"}
+{"id":283835,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 50"}
+{"id":283836,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 125"}
+{"id":283837,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 250"}
+{"id":283838,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 500"}
+{"id":283839,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1000"}
+{"id":283840,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 1500"}
+{"id":283841,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2000"}
+{"id":283842,"field_path":"name","locale":"en-ph","text":"Aid FP Potion 2500"}
+{"id":283843,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 50"}
+{"id":283844,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 125"}
+{"id":283845,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 250"}
+{"id":283846,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 500"}
+{"id":283847,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1000"}
+{"id":283848,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 1500"}
+{"id":283849,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2000"}
+{"id":283850,"field_path":"name","locale":"en-ph","text":"Priest FP Potion 2500"}
+{"id":283851,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 50"}
+{"id":283852,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 125"}
+{"id":283853,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 250"}
+{"id":283854,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 500"}
+{"id":283855,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1000"}
+{"id":283856,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 1500"}
+{"id":283857,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2000"}
+{"id":283858,"field_path":"name","locale":"en-ph","text":"Mirror FP Charger 2500"}
+{"id":283859,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 100"}
+{"id":283860,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 200"}
+{"id":283861,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 400"}
+{"id":283862,"field_path":"name","locale":"en-ph","text":"Care Stamina Potion 800"}
+{"id":283863,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 100"}
+{"id":283864,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 200"}
+{"id":283865,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 400"}
+{"id":283866,"field_path":"name","locale":"en-ph","text":"Bishop Stamina Potion 800"}
+{"id":283867,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 100"}
+{"id":283868,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 200"}
+{"id":283869,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 400"}
+{"id":283870,"field_path":"name","locale":"en-ph","text":"Optimus Stamina Charger 800"}
+{"id":283871,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 50% for 3Increase EXP gained."}
+{"id":283872,"field_path":"name","locale":"en-ph","text":"Increase EXP gained by 100% for Increase EXP gained."}
+{"id":283873,"field_path":"name","locale":"en-ph","text":"x1 PT gains."}
+{"id":283874,"field_path":"name","locale":"en-ph","text":"x2 PT gains."}
+{"id":283875,"field_path":"name","locale":"en-ph","text":"x4 PT gains."}
+{"id":283876,"field_path":"name","locale":"en-ph","text":"x2 MINE RATE for 30 min."}
+{"id":283877,"field_path":"name","locale":"en-ph","text":"x4 MINE RATE for 30 min."}
+{"id":283878,"field_path":"name","locale":"en-ph","text":"[56-60] Daily Quest Reward EXP PGet 1% experience."}
+{"id":283879,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP PGet 0.25% experience."}
+{"id":283880,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP PGet 0.3125% experience."}
+{"id":283881,"field_path":"name","locale":"en-ph","text":"[61-65] Daily Quest Reward EXP PGet 0.4% experience."}
+{"id":283882,"field_path":"name","locale":"en-ph","text":"[66-69] Daily Quest Reward EXP PGet 0.01% experience."}
+{"id":283883,"field_path":"name","locale":"en-ph","text":"[66-70] Daily Quest Reward EXP PGet 0.01% experience."}
+{"id":283884,"field_path":"name","locale":"en-ph","text":"[70-80] Daily Quest Reward EXP PGet 0.001% experience."}
+{"id":283885,"field_path":"name","locale":"en-ph","text":"[71-80] Daily Quest Reward EXP PGet 0.01% experience."}
+{"id":283886,"field_path":"name","locale":"en-ph","text":"Blast Sweet Potato"}
+{"id":283887,"field_path":"name","locale":"en-ph","text":"Fatal Candy"}
+{"id":283888,"field_path":"name","locale":"en-ph","text":"Power Capsule"}
+{"id":283889,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit HP +8000"}
+{"id":283890,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit HP +8000"}
+{"id":283891,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit HP +8000"}
+{"id":283892,"field_path":"name","locale":"en-ph","text":"Cocoa Fruit HP +8000"}
+{"id":283893,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":283894,"field_path":"name","locale":"en-ph","text":"Earnest Apple"}
+{"id":283895,"field_path":"name","locale":"en-ph","text":"Rice Cake Soup [New Year Event]"}
+{"id":283896,"field_path":"name","locale":"en-ph","text":"Quick Revival Potion"}
+{"id":283897,"field_path":"name","locale":"en-ph","text":"Increase EXP Obtain Rate I hr 1"}
+{"id":283898,"field_path":"name","locale":"en-ph","text":"Battle Teleport Potion"}
+{"id":283899,"field_path":"name","locale":"en-ph","text":"Battle Summon Potion"}
+{"id":283900,"field_path":"name","locale":"en-ph","text":"Blessed HP Potion +7000"}
+{"id":283901,"field_path":"name","locale":"en-ph","text":"HP Potion +7000"}
+{"id":283902,"field_path":"name","locale":"en-ph","text":"HP Bottle +7000"}
+{"id":283903,"field_path":"name","locale":"en-ph","text":"Blessed HP Potion +8000"}
+{"id":283904,"field_path":"name","locale":"en-ph","text":"HP Potion +8000"}
+{"id":283905,"field_path":"name","locale":"en-ph","text":"HP Bottle +8000"}
+{"id":283906,"field_path":"name","locale":"en-ph","text":"Horn EXP [ALL]"}
+{"id":283907,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-A]"}
+{"id":283908,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-B]"}
+{"id":283909,"field_path":"name","locale":"en-ph","text":"Horn EXP [A-C]"}
+{"id":283910,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-A]"}
+{"id":283911,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-B]"}
+{"id":283912,"field_path":"name","locale":"en-ph","text":"Horn EXP [B-C]"}
+{"id":283913,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-A]"}
+{"id":283914,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-B]"}
+{"id":283915,"field_path":"name","locale":"en-ph","text":"Horn EXP [C-C]"}
+{"id":283916,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":283917,"field_path":"name","locale":"en-ph","text":"BuildUp Potion"}
+{"id":283918,"field_path":"name","locale":"en-ph","text":"BuildUp Charger"}
+{"id":283919,"field_path":"name","locale":"en-ph","text":"Rudolph Blessed HP Potion +6000[Discount]"}
+{"id":283920,"field_path":"name","locale":"en-ph","text":"Rudolph Supply HP Potion +6000[Discount]"}
+{"id":283921,"field_path":"name","locale":"en-ph","text":"Rudolph Support HP Electrolysis Bottle +6000[Discount]"}
+{"id":283922,"field_path":"name","locale":"en-ph","text":"Rice Cake Soup [New Year Event]"}
+{"id":283923,"field_path":"name","locale":"en-ph","text":"Gain 1% EXP Potion 4X"}
+{"id":283924,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 4X"}
+{"id":283925,"field_path":"name","locale":"en-ph","text":"Very Small EXP gain potion 4X"}
+{"id":283926,"field_path":"name","locale":"en-ph","text":"Mysterious Aura"}
+{"id":283927,"field_path":"name","locale":"en-ph","text":"Gloom Aura"}
+{"id":283928,"field_path":"name","locale":"en-ph","text":"Quick Revival Potion"}
+{"id":283929,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283930,"field_path":"name","locale":"en-ph","text":"ClassRedefine Capsule"}
+{"id":283931,"field_path":"name","locale":"en-ph","text":"NameChange Potion"}
+{"id":283932,"field_path":"name","locale":"en-ph","text":"PotionBuff ExpansionCapsule"}
+{"id":283933,"field_path":"name","locale":"en-ph","text":"Tiny Fruit"}
+{"id":283934,"field_path":"name","locale":"en-ph","text":"Fresh Fruit"}
+{"id":283935,"field_path":"name","locale":"en-ph","text":"Mysterious Fruit"}
+{"id":283936,"field_path":"name","locale":"en-ph","text":"Radiant Fruit"}
+{"id":283937,"field_path":"name","locale":"en-ph","text":"Ops Heart"}
+{"id":283938,"field_path":"name","locale":"en-ph","text":"Ops Love"}
+{"id":283939,"field_path":"name","locale":"en-ph","text":"Ops Cheer"}
+{"id":283940,"field_path":"name","locale":"en-ph","text":"Ops Guardian"}
+{"id":283941,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283942,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283943,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283944,"field_path":"name","locale":"en-ph","text":"[40-45] Sun EXP Potion [30%]"}
+{"id":283945,"field_path":"name","locale":"en-ph","text":"[46-50] Sun EXP Potion [20%]"}
+{"id":283946,"field_path":"name","locale":"en-ph","text":"[51-55] Sun EXP Potion [10%]"}
+{"id":283947,"field_path":"name","locale":"en-ph","text":"[56-60] Sun EXP Potion [5%]"}
+{"id":283948,"field_path":"name","locale":"en-ph","text":"[61-65] Sun EXP Potion [2%]"}
+{"id":283949,"field_path":"name","locale":"en-ph","text":"[66-69] Sun EXP Potion [0.5%]"}
+{"id":283950,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283951,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283952,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283953,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283954,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283955,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283956,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283957,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283958,"field_path":"name","locale":"en-ph","text":"Fire"}
+{"id":283959,"field_path":"name","locale":"en-ph","text":"Xmas Blessed"}
+{"id":283960,"field_path":"name","locale":"en-ph","text":"Translation"}
+{"id":283961,"field_path":"name","locale":"en-ph","text":"EXP [1%]"}
+{"id":283962,"field_path":"name","locale":"en-ph","text":"EXP [2%]"}
+{"id":283963,"field_path":"name","locale":"en-ph","text":"EXP [3%]"}
+{"id":283964,"field_path":"name","locale":"en-ph","text":"EXP [5%]"}
+{"id":283965,"field_path":"name","locale":"en-ph","text":"EXP [10%]"}
+{"id":283966,"field_path":"name","locale":"en-ph","text":"Scattered BBQ"}
+{"id":283967,"field_path":"name","locale":"en-ph","text":"Scattered Supreme BBQ"}
+{"id":283968,"field_path":"name","locale":"en-ph","text":"Potion [30]"}
+{"id":283969,"field_path":"name","locale":"en-ph","text":"Potion [30]"}
+{"id":283970,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283971,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283972,"field_path":"name","locale":"en-ph","text":"Halloween Candy +6000"}
+{"id":283973,"field_path":"name","locale":"en-ph","text":"Black Big Rice Ball"}
+{"id":283974,"field_path":"name","locale":"en-ph","text":"Purple Big Rice Ball"}
+{"id":283975,"field_path":"name","locale":"en-ph","text":"Yellow Big Rice Ball"}
+{"id":283976,"field_path":"name","locale":"en-ph","text":"Green Big Rice Ball"}
+{"id":283977,"field_path":"name","locale":"en-ph","text":"Red Big Rice Ball"}
+{"id":283978,"field_path":"name","locale":"en-ph","text":"White Big Rice Ball"}
+{"id":283979,"field_path":"name","locale":"en-ph","text":"Colorful Big Rice Ball"}
+{"id":283980,"field_path":"name","locale":"en-ph","text":"Black Small Rice Ball"}
+{"id":283981,"field_path":"name","locale":"en-ph","text":"Purple Small Rice Ball"}
+{"id":283982,"field_path":"name","locale":"en-ph","text":"Yellow Small Rice Ball"}
+{"id":283983,"field_path":"name","locale":"en-ph","text":"Green Small Rice Ball"}
+{"id":283984,"field_path":"name","locale":"en-ph","text":"Red Small Rice Ball"}
+{"id":283985,"field_path":"name","locale":"en-ph","text":"White Small Rice Ball"}
+{"id":283986,"field_path":"name","locale":"en-ph","text":"Colorful Small Rice Ball"}
+{"id":283987,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283988,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283989,"field_path":"name","locale":"en-ph","text":"HP Potion"}
+{"id":283990,"field_path":"name","locale":"en-ph","text":"Halloween Candy +"}
+{"id":283991,"field_path":"name","locale":"en-ph","text":"Potion"}
+{"id":283992,"field_path":"name","locale":"en-ph","text":"Savory Soup Dumpling"}
+{"id":283993,"field_path":"name","locale":"en-ph","text":"Ice"}

@@ -1,0 +1,167 @@
+{
+  "table_name": "UnitFrame",
+  "domain": "characters",
+  "source_legacy_table": "UnitFrame.dat::UnitFrame",
+  "source_legacy_tables": [
+    "UnitFrame.dat::UnitFrame"
+  ],
+  "schema_version": 1,
+  "fields": {
+    "Arms": {
+      "name": "Arms",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Back": {
+      "name": "Back",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "BullaetArms": {
+      "name": "BullaetArms",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "BulletShould": {
+      "name": "BulletShould",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Code": {
+      "name": "Code",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "DefFacing": {
+      "name": "DefFacing",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "DefGap": {
+      "name": "DefGap",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "FRAType": {
+      "name": "FRAType",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "GoldPoint": {
+      "name": "GoldPoint",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Head": {
+      "name": "Head",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Height": {
+      "name": "Height",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "IsDestroy": {
+      "name": "IsDestroy",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "IsRepair": {
+      "name": "IsRepair",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "KillPoint": {
+      "name": "KillPoint",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Lower": {
+      "name": "Lower",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Money": {
+      "name": "Money",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "MoveRateSpeed": {
+      "name": "MoveRateSpeed",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    },
+    "ProcPoint": {
+      "name": "ProcPoint",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "RepPrice": {
+      "name": "RepPrice",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Shoulder": {
+      "name": "Shoulder",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "StdPoint": {
+      "name": "StdPoint",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StdPrice": {
+      "name": "StdPrice",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "StorePrice": {
+      "name": "StorePrice",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Unit_HP": {
+      "name": "Unit_HP",
+      "visibility": "server",
+      "field_type": "dword",
+      "default_value": 0
+    },
+    "Upper": {
+      "name": "Upper",
+      "visibility": "server",
+      "field_type": "string[64]",
+      "default_value": ""
+    },
+    "Width": {
+      "name": "Width",
+      "visibility": "server",
+      "field_type": "float",
+      "default_value": 0.0
+    }
+  }
+}
